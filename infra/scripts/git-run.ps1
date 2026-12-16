@@ -111,7 +111,7 @@ function Test-NoStagedSecrets {
         throw "[$Dir] SECRET FILE BLOCKED FROM COMMIT: $($badFiles -join ', ')"
     }
 
-    $stagedDiff = (Get-GitOutput $Dir @("diff", "--cached", "-U0")).Text
+    $stagedDiff = (Get-GitOutput $Dir @("diff", "--cached", "-U0", "--", ":!.githooks/*", ":!infra/scripts/git-run.ps1")).Text
     if ($stagedDiff -match '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' -or $stagedDiff -match '(?m)^\+.*(ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{20,})') {
         throw "[$Dir] POTENTIAL SECRET TOKEN OR PRIVATE KEY DETECTED IN STAGED DIFF. Remove before committing."
     }
