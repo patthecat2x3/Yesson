@@ -2,8 +2,10 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "composite": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "rootDir": "src",
     "outDir": "dist"
   },
+  "references": [{ "path": "../contracts" }],
   "include": ["src/**/*.ts"]
 }
