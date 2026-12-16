@@ -1,9 +1,11 @@
 import { Migrator, type Migration, type MigrationProvider } from 'kysely';
 import { createDatabase } from './client.js';
 import * as m0001 from './migrations/0001_initial_workspace_and_healthcheck.js';
+import * as m0002 from './migrations/0002_core_blocks_yjs_and_projections.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
+  '0002_core_blocks_yjs_and_projections': m0002,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

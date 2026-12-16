@@ -1,0 +1,200 @@
+import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
+import { z } from 'zod';
+import { uuidV7Schema } from './uuidv7.js';
+
+extendZodWithOpenApi(z);
+
+export const WorkspaceSchema = z
+  .object({
+    id: uuidV7Schema,
+    slug: z.string().min(1).max(120),
+    name: z.string().min(1).max(200),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('Workspace');
+
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const CreateWorkspaceRequestSchema = z
+  .object({
+    slug: z
+      .string()
+      .min(1)
+      .max(120)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with hyphens'),
+    name: z.string().min(1).max(200),
+  })
+  .openapi('CreateWorkspaceRequest');
+
+export type CreateWorkspaceRequest = z.infer<typeof CreateWorkspaceRequestSchema>;
+
+export const BlockTypeSchema = z
+  .enum(['page', 'database', 'row', 'block_ref'])
+  .openapi('BlockType');
+
+export type BlockType = z.infer<typeof BlockTypeSchema>;
+
+export const IconCoverSchema = z
+  .object({
+    icon: z
+      .object({
+        type: z.enum(['emoji', 'url']),
+        value: z.string().min(1).max(2048),
+      })
+      .nullable()
+      .optional(),
+    cover: z
+      .object({
+        type: z.enum(['color', 'gradient', 'url']),
+        value: z.string().min(1).max(2048),
+        position: z.number().min(0).max(100).optional(),
+      })
+      .nullable()
+      .optional(),
+  })
+  .passthrough()
+  .openapi('IconCover');
+
+export type IconCover = z.infer<typeof IconCoverSchema>;
+
+export const PageSettingsSchema = z
+  .object({
+    font: z.enum(['default', 'serif', 'mono']).optional(),
+    full_width: z.boolean().optional(),
+    small_text: z.boolean().optional(),
+    show_toc: z.boolean().optional(),
+    show_backlinks: z.boolean().optional(),
+  })
+  .passthrough()
+  .openapi('PageSettings');
+
+export type PageSettings = z.infer<typeof PageSettingsSchema>;
+
+export const BlockSchema = z
+  .object({
+    id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    teamspace_id: uuidV7Schema.nullable(),
+    parent_id: uuidV7Schema.nullable(),
+    type: BlockTypeSchema,
+    title: z.string(),
+    icon_cover: IconCoverSchema,
+    page_settings: PageSettingsSchema,
+    properties: z.record(z.unknown()),
+    sort_key: z.string().min(1),
+    is_locked: z.boolean(),
+    restrict_access: z.boolean(),
+    archived_at: z.string().datetime().nullable(),
+    deleted_at: z.string().datetime().nullable(),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('Block');
+
+export type Block = z.infer<typeof BlockSchema>;
+
+export const CreatePageRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    parent_id: uuidV7Schema.nullable().optional(),
+    teamspace_id: uuidV7Schema.nullable().optional(),
+    type: BlockTypeSchema.optional().default('page'),
+    title: z.string().max(1000).optional().default(''),
+    icon_cover: IconCoverSchema.optional().default({}),
+    page_settings: PageSettingsSchema.optional().default({}),
+    before_block_id: uuidV7Schema.nullable().optional(),
+    after_block_id: uuidV7Schema.nullable().optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('CreatePageRequest');
+
+export type CreatePageRequest = z.infer<typeof CreatePageRequestSchema>;
+
+export const UpdatePageRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    title: z.string().max(1000).optional(),
+    icon_cover: IconCoverSchema.optional(),
+    page_settings: PageSettingsSchema.optional(),
+    is_locked: z.boolean().optional(),
+    restrict_access: z.boolean().optional(),
+    archived_at: z.string().datetime().nullable().optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('UpdatePageRequest');
+
+export type UpdatePageRequest = z.infer<typeof UpdatePageRequestSchema>;
+
+export const MoveBlockRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    parent_id: uuidV7Schema.nullable(),
+    before_block_id: uuidV7Schema.nullable().optional(),
+    after_block_id: uuidV7Schema.nullable().optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('MoveBlockRequest');
+
+export type MoveBlockRequest = z.infer<typeof MoveBlockRequestSchema>;
+
+export const BlockMutationWorkspaceBodySchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('BlockMutationWorkspaceBody');
+
+export type BlockMutationWorkspaceBody = z.infer<typeof BlockMutationWorkspaceBodySchema>;
+
+export const BlockListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(BlockSchema),
+  })
+  .openapi('BlockListResponse');
+
+export type BlockListResponse = z.infer<typeof BlockListResponseSchema>;
+
+export const PermanentDeleteResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    id: uuidV7Schema,
+  })
+  .openapi('PermanentDeleteResponse');
+
+export type PermanentDeleteResponse = z.infer<typeof PermanentDeleteResponseSchema>;
+
+export const LinkKindSchema = z
+  .enum(['wikilink', 'mention', 'relation', 'synced_block', 'embed'])
+  .openapi('LinkKind');
+
+export type LinkKind = z.infer<typeof LinkKindSchema>;
+
+export const LinkSchema = z
+  .object({
+    id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    source_block_id: uuidV7Schema,
+    source_inner_block_id: uuidV7Schema.nullable(),
+    target_block_id: uuidV7Schema,
+    kind: LinkKindSchema,
+    created_at: z.string().datetime(),
+  })
+  .openapi('Link');
+
+export type Link = z.infer<typeof LinkSchema>;
+
+export const BlockProjectionSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    page_block_id: uuidV7Schema,
+    block_uuid: uuidV7Schema,
+    block_type: z.string().min(1),
+    position: z.number().int().nonnegative(),
+    plain_text: z.string(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('BlockProjection');
+
+export type BlockProjection = z.infer<typeof BlockProjectionSchema>;

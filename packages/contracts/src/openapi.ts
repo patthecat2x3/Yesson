@@ -1,4 +1,17 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
+import {
+  BlockListResponseSchema,
+  BlockMutationWorkspaceBodySchema,
+  BlockProjectionSchema,
+  BlockSchema,
+  CreatePageRequestSchema,
+  CreateWorkspaceRequestSchema,
+  LinkSchema,
+  MoveBlockRequestSchema,
+  PermanentDeleteResponseSchema,
+  UpdatePageRequestSchema,
+  WorkspaceSchema,
+} from './blocks.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import { PaginationQuerySchema } from './pagination.js';
 import { HealthResponseSchema, MetaResponseSchema } from './routes.js';
@@ -27,6 +40,16 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('PaginationQuery', PaginationQuerySchema);
   registry.register('HealthResponse', HealthResponseSchema);
   registry.register('MetaResponse', MetaResponseSchema);
+  registry.register('Workspace', WorkspaceSchema);
+  registry.register('CreateWorkspaceRequest', CreateWorkspaceRequestSchema);
+  registry.register('Block', BlockSchema);
+  registry.register('CreatePageRequest', CreatePageRequestSchema);
+  registry.register('UpdatePageRequest', UpdatePageRequestSchema);
+  registry.register('MoveBlockRequest', MoveBlockRequestSchema);
+  registry.register('BlockListResponse', BlockListResponseSchema);
+  registry.register('PermanentDeleteResponse', PermanentDeleteResponseSchema);
+  registry.register('BlockProjection', BlockProjectionSchema);
+  registry.register('Link', LinkSchema);
 
   registry.registerPath({
     method: 'get',
@@ -76,6 +99,140 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
             schema: ApiErrorEnvelopeSchema,
           },
         },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/pages',
+    summary: 'Create a page or block',
+    tags: ['Internal Blocks'],
+    request: {
+      body: {
+        content: {
+          'application/json': { schema: CreatePageRequestSchema },
+        },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Created page metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+      400: {
+        description: 'Validation error',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/internal/pages/{id}',
+    summary: 'Get page metadata',
+    tags: ['Internal Blocks'],
+    responses: {
+      200: {
+        description: 'Page metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+      404: {
+        description: 'Not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/internal/pages/{id}',
+    summary: 'Update page metadata or settings',
+    tags: ['Internal Blocks'],
+    request: {
+      body: {
+        content: {
+          'application/json': { schema: UpdatePageRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated page metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/blocks/{id}/move',
+    summary: 'Move or reorder a block using fractional indexing',
+    tags: ['Internal Blocks'],
+    request: {
+      body: {
+        content: {
+          'application/json': { schema: MoveBlockRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Moved block metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/blocks/{id}/trash',
+    summary: 'Soft-delete a block and its subtree to Trash',
+    tags: ['Internal Blocks'],
+    request: {
+      body: {
+        content: {
+          'application/json': { schema: BlockMutationWorkspaceBodySchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Soft-deleted block metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/blocks/{id}/restore',
+    summary: 'Restore a block and its subtree from Trash',
+    tags: ['Internal Blocks'],
+    request: {
+      body: {
+        content: {
+          'application/json': { schema: BlockMutationWorkspaceBodySchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Restored block metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/internal/blocks/{id}',
+    summary: 'Permanently delete a block',
+    tags: ['Internal Blocks'],
+    responses: {
+      200: {
+        description: 'Block permanently deleted',
+        content: { 'application/json': { schema: PermanentDeleteResponseSchema } },
       },
     },
   });

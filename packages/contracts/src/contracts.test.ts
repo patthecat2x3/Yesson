@@ -10,6 +10,9 @@ import {
   createPaginatedResponseSchema,
   createUuidV7,
   extractUuidV7Timestamp,
+  generateInitialSortKey,
+  generateSortKeyBetween,
+  generateSortKeysBetween,
   isUuidV7,
   uuidV7Schema,
 } from './index.js';
@@ -83,5 +86,36 @@ describe('@yesson/contracts', () => {
       capabilities: { realtime: false, jobs: false, openapi: true },
     });
     expect(sampleMeta.name).toBe('Yesson');
+    expect(doc.paths?.['/internal/pages']?.post).toBeDefined();
+    expect(doc.paths?.['/internal/blocks/{id}/move']?.post).toBeDefined();
+  });
+
+  it('generates strictly ordered fractional sort keys across deep bisections', () => {
+    const first = generateInitialSortKey();
+    const second = generateSortKeyBetween(first, null);
+    const beforeFirst = generateSortKeyBetween(null, first);
+    expect(beforeFirst < first).toBe(true);
+    expect(first < second).toBe(true);
+
+    // Deep repeated mid-point insertions between two adjacent keys
+    let left = first;
+    const right = second;
+    for (let i = 0; i < 60; i += 1) {
+      const mid = generateSortKeyBetween(left, right);
+      expect(left < mid).toBe(true);
+      expect(mid < right).toBe(true);
+      expect(mid.endsWith('0')).toBe(false);
+      left = mid;
+    }
+
+    const batch = generateSortKeysBetween(beforeFirst, first, 10);
+    expect(batch).toHaveLength(10);
+    for (let i = 0; i < batch.length; i += 1) {
+      expect(beforeFirst < batch[i]!).toBe(true);
+      expect(batch[i]! < first).toBe(true);
+      if (i > 0) {
+        expect(batch[i - 1]! < batch[i]!).toBe(true);
+      }
+    }
   });
 });

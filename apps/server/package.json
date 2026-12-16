@@ -9,7 +9,11 @@
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:migrate": "tsx src/db/migrate.ts"
+    "db:migrate": "tsx src/db/migrate.ts",
+    "yesson": "tsx src/cli.ts"
+  },
+  "bin": {
+    "yesson": "./dist/cli.js"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.0",
@@ -19,7 +23,8 @@
     "fastify": "^5.2.1",
     "kysely": "^0.27.6",
     "pg": "^8.14.1",
-    "pg-boss": "^10.1.5"
+    "pg-boss": "^10.1.5",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@types/pg": "^8.11.11",

@@ -12,6 +12,9 @@ import type { Kysely } from 'kysely';
 import { loadConfig, type ServerConfig } from './config.js';
 import { checkPostgresHealth, createDatabase } from './db/client.js';
 import type { Database } from './db/types.js';
+import { HttpError } from './modules/blocks/errors.js';
+import { registerBlockRoutes } from './modules/blocks/routes.js';
+import { BlocksService } from './modules/blocks/service.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -74,6 +77,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   });
 
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HttpError) {
+      const envelope = createApiError(error.statusCode, error.code, error.message, {
+        requestId: request.id,
+        ...(error.details !== undefined ? { details: error.details } : {}),
+      });
+      return reply.status(envelope.status).send(envelope);
+    }
+
     request.log.error(error);
     const statusCode =
       typeof (error as { statusCode?: unknown }).statusCode === 'number'
@@ -144,6 +155,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     });
     return reply.status(200).send(doc);
   });
+
+  if (db) {
+    const blocksService = new BlocksService(db);
+    registerBlockRoutes(app, blocksService);
+  }
 
   return app;
 }

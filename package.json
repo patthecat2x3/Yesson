@@ -19,6 +19,7 @@
     "bench:editor": "tsx benchmarks/editor-5k.ts",
     "bench:postgres": "tsx benchmarks/postgres-100k.ts",
     "db:migrate": "pnpm --filter @yesson/server db:migrate",
+    "yesson": "pnpm --filter @yesson/server yesson",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "prepare": "git config core.hooksPath .githooks || true",

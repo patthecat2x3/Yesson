@@ -1,0 +1,647 @@
+import {
+  type Block,
+  type BlockType,
+  type CreatePageRequest,
+  type CreateWorkspaceRequest,
+  type IconCover,
+  type MoveBlockRequest,
+  type PageSettings,
+  type PermanentDeleteResponse,
+  type UpdatePageRequest,
+  type Workspace,
+  createUuidV7,
+  generateSortKeyBetween,
+} from '@yesson/contracts';
+import { type Kysely, type Transaction, sql } from 'kysely';
+import * as Y from 'yjs';
+import type { BlockRow, Database, WorkspaceRow } from '../../db/types.js';
+import { HttpError } from './errors.js';
+
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function toNullableIso(value: Date | string | null): string | null {
+  return value === null ? null : toIso(value);
+}
+
+export function serializeWorkspace(row: WorkspaceRow): Workspace {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    created_at: toIso(row.created_at),
+    updated_at: toIso(row.updated_at),
+  };
+}
+
+export function serializeBlock(row: BlockRow): Block {
+  return {
+    id: row.id,
+    workspace_id: row.workspace_id,
+    teamspace_id: row.teamspace_id,
+    parent_id: row.parent_id,
+    type: row.type as BlockType,
+    title: row.title,
+    icon_cover: (row.icon_cover ?? {}) as IconCover,
+    page_settings: (row.page_settings ?? {}) as PageSettings,
+    properties: row.properties ?? {},
+    sort_key: row.sort_key,
+    is_locked: row.is_locked,
+    restrict_access: row.restrict_access,
+    archived_at: toNullableIso(row.archived_at),
+    deleted_at: toNullableIso(row.deleted_at),
+    created_at: toIso(row.created_at),
+    updated_at: toIso(row.updated_at),
+  };
+}
+
+async function appendOutboxEvent(
+  trx: Transaction<Database>,
+  workspaceId: string,
+  eventType: string,
+  payload: Record<string, unknown>,
+  actorId: string | null = null,
+): Promise<void> {
+  await trx
+    .insertInto('event_outbox')
+    .values({
+      workspace_id: workspaceId,
+      event_type: eventType,
+      actor_id: actorId,
+      payload: JSON.stringify(payload),
+    })
+    .execute();
+}
+
+async function computeSiblingSortKey(
+  trx: Transaction<Database>,
+  workspaceId: string,
+  parentId: string | null,
+  options: {
+    beforeBlockId?: string | null;
+    afterBlockId?: string | null;
+    excludeBlockId?: string;
+  },
+): Promise<string> {
+  const { beforeBlockId = null, afterBlockId = null, excludeBlockId } = options;
+
+  let query = trx
+    .selectFrom('block')
+    .select(['id', 'sort_key'])
+    .where('workspace_id', '=', workspaceId)
+    .where('deleted_at', 'is', null)
+    .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+    .orderBy('id', 'asc');
+
+  query =
+    parentId === null
+      ? query.where('parent_id', 'is', null)
+      : query.where('parent_id', '=', parentId);
+
+  if (excludeBlockId) {
+    query = query.where('id', '!=', excludeBlockId);
+  }
+
+  const siblings = await query.execute();
+
+  if (beforeBlockId !== null && afterBlockId !== null) {
+    const beforeIdx = siblings.findIndex((s) => s.id === beforeBlockId);
+    const afterIdx = siblings.findIndex((s) => s.id === afterBlockId);
+    if (beforeIdx === -1 || afterIdx === -1) {
+      throw new HttpError(400, 'validation_error', 'Reference sibling block not found under target parent');
+    }
+    const beforeKey = siblings[beforeIdx]!.sort_key;
+    const afterKey = siblings[afterIdx]!.sort_key;
+    if (beforeKey >= afterKey) {
+      throw new HttpError(400, 'validation_error', 'before_block_id must precede after_block_id');
+    }
+    return generateSortKeyBetween(beforeKey, afterKey);
+  }
+
+  if (beforeBlockId !== null) {
+    const beforeIdx = siblings.findIndex((s) => s.id === beforeBlockId);
+    if (beforeIdx === -1) {
+      throw new HttpError(400, 'validation_error', 'before_block_id not found under target parent');
+    }
+    const beforeKey = siblings[beforeIdx]!.sort_key;
+    const nextSibling = siblings[beforeIdx + 1];
+    return generateSortKeyBetween(beforeKey, nextSibling?.sort_key ?? null);
+  }
+
+  if (afterBlockId !== null) {
+    const afterIdx = siblings.findIndex((s) => s.id === afterBlockId);
+    if (afterIdx === -1) {
+      throw new HttpError(400, 'validation_error', 'after_block_id not found under target parent');
+    }
+    const prevSibling = afterIdx > 0 ? siblings[afterIdx - 1] : undefined;
+    const afterKey = siblings[afterIdx]!.sort_key;
+    return generateSortKeyBetween(prevSibling?.sort_key ?? null, afterKey);
+  }
+
+  // Default: append to the end of the sibling list
+  const lastSibling = siblings[siblings.length - 1];
+  return generateSortKeyBetween(lastSibling?.sort_key ?? null, null);
+}
+
+export class BlocksService {
+  constructor(private readonly db: Kysely<Database>) {}
+
+  async createWorkspace(input: CreateWorkspaceRequest): Promise<Workspace> {
+    const id = createUuidV7();
+    const row = await this.db
+      .insertInto('workspace')
+      .values({
+        id,
+        slug: input.slug,
+        name: input.name,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return serializeWorkspace(row);
+  }
+
+  async createPage(input: CreatePageRequest): Promise<Block> {
+    const id = createUuidV7();
+    const parentId = input.parent_id ?? null;
+    const teamspaceId = input.teamspace_id ?? null;
+    const actorId = input.actor_id ?? null;
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      if (parentId !== null) {
+        const parent = await trx
+          .selectFrom('block')
+          .select(['id', 'deleted_at'])
+          .where('id', '=', parentId)
+          .where('workspace_id', '=', input.workspace_id)
+          .executeTakeFirst();
+        if (!parent || parent.deleted_at !== null) {
+          throw new HttpError(404, 'not_found', `Parent block ${parentId} not found`);
+        }
+      }
+
+      const sortKey = await computeSiblingSortKey(trx, input.workspace_id, parentId, {
+        beforeBlockId: input.before_block_id ?? null,
+        afterBlockId: input.after_block_id ?? null,
+      });
+
+      const inserted = await trx
+        .insertInto('block')
+        .values({
+          id,
+          workspace_id: input.workspace_id,
+          teamspace_id: teamspaceId,
+          parent_id: parentId,
+          type: input.type,
+          title: input.title,
+          icon_cover: JSON.stringify(input.icon_cover ?? {}),
+          page_settings: JSON.stringify(input.page_settings ?? {}),
+          properties: JSON.stringify({}),
+          sort_key: sortKey,
+          is_locked: false,
+          restrict_access: false,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      // Every page/row starts with an authoritative Yjs document from day one (ADR-0003)
+      const emptyDoc = new Y.Doc();
+      const initialSnapshot = Buffer.from(Y.encodeStateAsUpdate(emptyDoc));
+      emptyDoc.destroy();
+
+      await trx
+        .insertInto('yjs_doc')
+        .values({
+          block_id: id,
+          workspace_id: input.workspace_id,
+          snapshot: initialSnapshot,
+          state_vector_version: 0,
+        })
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'block.created',
+        {
+          block_id: id,
+          parent_id: parentId,
+          type: inserted.type,
+          title: inserted.title,
+          sort_key: inserted.sort_key,
+        },
+        actorId,
+      );
+
+      return inserted;
+    });
+
+    return serializeBlock(row);
+  }
+
+  async getPage(workspaceId: string, blockId: string): Promise<Block> {
+    const row = await this.db
+      .selectFrom('block')
+      .selectAll()
+      .where('id', '=', blockId)
+      .where('workspace_id', '=', workspaceId)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+    }
+
+    return serializeBlock(row);
+  }
+
+  async listPages(
+    workspaceId: string,
+    options: {
+      parentId?: string | null;
+      filterByParent?: boolean;
+      includeDeleted?: boolean;
+      trashOnly?: boolean;
+    } = {},
+  ): Promise<Block[]> {
+    let query = this.db
+      .selectFrom('block')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+      .orderBy('id', 'asc');
+
+    if (options.filterByParent) {
+      query =
+        options.parentId === null || options.parentId === undefined
+          ? query.where('parent_id', 'is', null)
+          : query.where('parent_id', '=', options.parentId);
+    }
+
+    if (options.trashOnly) {
+      query = query.where('deleted_at', 'is not', null);
+    } else if (!options.includeDeleted) {
+      query = query.where('deleted_at', 'is', null);
+    }
+
+    const rows = await query.execute();
+    return rows.map(serializeBlock);
+  }
+
+  async updatePage(blockId: string, input: UpdatePageRequest): Promise<Block> {
+    const actorId = input.actor_id ?? null;
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+
+      const patch: Record<string, unknown> = {
+        updated_at: new Date(),
+      };
+      const changedFields: string[] = [];
+
+      if (input.title !== undefined) {
+        patch['title'] = input.title;
+        changedFields.push('title');
+      }
+      if (input.icon_cover !== undefined) {
+        patch['icon_cover'] = JSON.stringify(input.icon_cover);
+        changedFields.push('icon_cover');
+      }
+      if (input.page_settings !== undefined) {
+        patch['page_settings'] = JSON.stringify(input.page_settings);
+        changedFields.push('page_settings');
+      }
+      if (input.is_locked !== undefined) {
+        patch['is_locked'] = input.is_locked;
+        changedFields.push('is_locked');
+      }
+      if (input.restrict_access !== undefined) {
+        patch['restrict_access'] = input.restrict_access;
+        changedFields.push('restrict_access');
+      }
+      if (input.archived_at !== undefined) {
+        patch['archived_at'] = input.archived_at === null ? null : new Date(input.archived_at);
+        changedFields.push('archived_at');
+      }
+
+      const updated = await trx
+        .updateTable('block')
+        .set(patch)
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'block.updated',
+        {
+          block_id: blockId,
+          changed_fields: changedFields,
+          title: updated.title,
+        },
+        actorId,
+      );
+
+      return updated;
+    });
+
+    return serializeBlock(row);
+  }
+
+  async moveBlock(blockId: string, input: MoveBlockRequest): Promise<Block> {
+    const actorId = input.actor_id ?? null;
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!existing || existing.deleted_at !== null) {
+        throw new HttpError(404, 'not_found', `Active block ${blockId} not found`);
+      }
+
+      if (input.parent_id !== null) {
+        if (input.parent_id === blockId) {
+          throw new HttpError(400, 'validation_error', 'A block cannot be moved into itself');
+        }
+
+        const targetParent = await trx
+          .selectFrom('block')
+          .select(['id', 'deleted_at'])
+          .where('id', '=', input.parent_id)
+          .where('workspace_id', '=', input.workspace_id)
+          .executeTakeFirst();
+
+        if (!targetParent || targetParent.deleted_at !== null) {
+          throw new HttpError(404, 'not_found', `Target parent ${input.parent_id} not found`);
+        }
+
+        // Cycle check: ensure target parent is not a descendant of blockId
+        const cycleCheck = await sql<{ id: string }>`
+          WITH RECURSIVE descendants AS (
+            SELECT id FROM block WHERE parent_id = ${blockId}::uuid AND workspace_id = ${input.workspace_id}::uuid
+            UNION ALL
+            SELECT b.id FROM block b INNER JOIN descendants d ON b.parent_id = d.id
+            WHERE b.workspace_id = ${input.workspace_id}::uuid
+          )
+          SELECT id FROM descendants WHERE id = ${input.parent_id}::uuid LIMIT 1
+        `.execute(trx);
+
+        if (cycleCheck.rows.length > 0) {
+          throw new HttpError(
+            409,
+            'conflict',
+            'Cannot move a block inside one of its own descendants',
+          );
+        }
+      }
+
+      const sortKey = await computeSiblingSortKey(trx, input.workspace_id, input.parent_id, {
+        beforeBlockId: input.before_block_id ?? null,
+        afterBlockId: input.after_block_id ?? null,
+        excludeBlockId: blockId,
+      });
+
+      const updated = await trx
+        .updateTable('block')
+        .set({
+          parent_id: input.parent_id,
+          sort_key: sortKey,
+          updated_at: new Date(),
+        })
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'block.moved',
+        {
+          block_id: blockId,
+          old_parent_id: existing.parent_id,
+          new_parent_id: updated.parent_id,
+          sort_key: updated.sort_key,
+        },
+        actorId,
+      );
+
+      return updated;
+    });
+
+    return serializeBlock(row);
+  }
+
+  async trashBlock(
+    blockId: string,
+    workspaceId: string,
+    actorId: string | null = null,
+  ): Promise<Block> {
+    const row = await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', workspaceId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+
+      const now = new Date();
+      const subtree = await sql<{ id: string }>`
+        WITH RECURSIVE subtree AS (
+          SELECT id FROM block
+          WHERE id = ${blockId}::uuid AND workspace_id = ${workspaceId}::uuid AND deleted_at IS NULL
+          UNION ALL
+          SELECT b.id FROM block b INNER JOIN subtree s ON b.parent_id = s.id
+          WHERE b.workspace_id = ${workspaceId}::uuid AND b.deleted_at IS NULL
+        )
+        UPDATE block
+        SET deleted_at = ${now}, updated_at = ${now}
+        WHERE id IN (SELECT id FROM subtree) AND workspace_id = ${workspaceId}::uuid
+        RETURNING id
+      `.execute(trx);
+
+      const affectedIds = subtree.rows.map((r) => r.id);
+
+      const updated = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', workspaceId)
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'block.trashed',
+        {
+          block_id: blockId,
+          affected_block_ids: affectedIds,
+          deleted_at: toIso(now),
+        },
+        actorId,
+      );
+
+      return updated;
+    });
+
+    return serializeBlock(row);
+  }
+
+  async restoreBlock(
+    blockId: string,
+    workspaceId: string,
+    actorId: string | null = null,
+  ): Promise<Block> {
+    const row = await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', workspaceId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+      if (existing.deleted_at === null) {
+        return existing;
+      }
+
+      const deletedAtCutoff = existing.deleted_at;
+      const now = new Date();
+
+      // If parent is still in Trash or missing, promote restored block to workspace root
+      let nextParentId = existing.parent_id;
+      let nextSortKey = existing.sort_key;
+      if (nextParentId !== null) {
+        const parent = await trx
+          .selectFrom('block')
+          .select(['id', 'deleted_at'])
+          .where('id', '=', nextParentId)
+          .where('workspace_id', '=', workspaceId)
+          .executeTakeFirst();
+        if (!parent || parent.deleted_at !== null) {
+          nextParentId = null;
+          nextSortKey = await computeSiblingSortKey(trx, workspaceId, null, {
+            excludeBlockId: blockId,
+          });
+        }
+      }
+
+      const restoredSubtree = await sql<{ id: string }>`
+        WITH RECURSIVE subtree AS (
+          SELECT id FROM block
+          WHERE id = ${blockId}::uuid AND workspace_id = ${workspaceId}::uuid
+          UNION ALL
+          SELECT b.id FROM block b INNER JOIN subtree s ON b.parent_id = s.id
+          WHERE b.workspace_id = ${workspaceId}::uuid
+            AND b.deleted_at IS NOT NULL
+            AND b.deleted_at >= ${deletedAtCutoff}
+        )
+        UPDATE block
+        SET deleted_at = NULL, updated_at = ${now}
+        WHERE id IN (SELECT id FROM subtree) AND workspace_id = ${workspaceId}::uuid
+        RETURNING id
+      `.execute(trx);
+
+      const updated = await trx
+        .updateTable('block')
+        .set({
+          parent_id: nextParentId,
+          sort_key: nextSortKey,
+          deleted_at: null,
+          updated_at: now,
+        })
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', workspaceId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'block.restored',
+        {
+          block_id: blockId,
+          parent_id: updated.parent_id,
+          restored_block_ids: restoredSubtree.rows.map((r) => r.id),
+        },
+        actorId,
+      );
+
+      return updated;
+    });
+
+    return serializeBlock(row);
+  }
+
+  async permanentDeleteBlock(
+    blockId: string,
+    workspaceId: string,
+    actorId: string | null = null,
+  ): Promise<PermanentDeleteResponse> {
+    await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('block')
+        .select(['id'])
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', workspaceId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+
+      const subtree = await sql<{ id: string }>`
+        WITH RECURSIVE subtree AS (
+          SELECT id FROM block
+          WHERE id = ${blockId}::uuid AND workspace_id = ${workspaceId}::uuid
+          UNION ALL
+          SELECT b.id FROM block b INNER JOIN subtree s ON b.parent_id = s.id
+          WHERE b.workspace_id = ${workspaceId}::uuid
+        )
+        SELECT id FROM subtree
+      `.execute(trx);
+
+      const deletedIds = subtree.rows.map((r) => r.id);
+
+      await trx
+        .deleteFrom('block')
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', workspaceId)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'block.deleted',
+        {
+          block_id: blockId,
+          deleted_block_ids: deletedIds,
+        },
+        actorId,
+      );
+    });
+
+    return { deleted: true, id: blockId };
+  }
+}
