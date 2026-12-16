@@ -10,12 +10,15 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     toggle: {
       insertToggle: (attrs?: Partial<ToggleAttributes>) => ReturnType;
+      toggleBlockOpen: (pos?: number) => ReturnType;
+      setToggleSummary: (summary: string, pos?: number) => ReturnType;
     };
   }
 }
 
 /**
- * Custom Notion-style collapsible Toggle block node (`data-type="toggle"`).
+ * Custom Notion-style collapsible Toggle block node (`details[data-type="toggle"]`)
+ * with collapsible child blocks (SDD-01 §2.1).
  */
 export const ToggleNode = Node.create({
   name: 'toggle',
@@ -69,6 +72,74 @@ export const ToggleNode = Node.create({
             },
             content: [{ type: 'paragraph' }],
           }),
+      toggleBlockOpen:
+        (targetPos?: number) =>
+        ({ state, dispatch }) => {
+          if (typeof targetPos === 'number') {
+            const node = state.doc.nodeAt(targetPos);
+            if (!node || node.type.name !== this.name) return false;
+            if (dispatch) {
+              dispatch(
+                state.tr.setNodeMarkup(targetPos, undefined, {
+                  ...node.attrs,
+                  open: !node.attrs['open'],
+                }),
+              );
+            }
+            return true;
+          }
+          const { $from } = state.selection;
+          for (let d = $from.depth; d >= 1; d -= 1) {
+            const node = $from.node(d);
+            if (node.type.name === this.name) {
+              const pos = $from.before(d);
+              if (dispatch) {
+                dispatch(
+                  state.tr.setNodeMarkup(pos, undefined, {
+                    ...node.attrs,
+                    open: !node.attrs['open'],
+                  }),
+                );
+              }
+              return true;
+            }
+          }
+          return false;
+        },
+      setToggleSummary:
+        (summary: string, targetPos?: number) =>
+        ({ state, dispatch }) => {
+          if (typeof targetPos === 'number') {
+            const node = state.doc.nodeAt(targetPos);
+            if (!node || node.type.name !== this.name) return false;
+            if (dispatch) {
+              dispatch(
+                state.tr.setNodeMarkup(targetPos, undefined, {
+                  ...node.attrs,
+                  summary,
+                }),
+              );
+            }
+            return true;
+          }
+          const { $from } = state.selection;
+          for (let d = $from.depth; d >= 1; d -= 1) {
+            const node = $from.node(d);
+            if (node.type.name === this.name) {
+              const pos = $from.before(d);
+              if (dispatch) {
+                dispatch(
+                  state.tr.setNodeMarkup(pos, undefined, {
+                    ...node.attrs,
+                    summary,
+                  }),
+                );
+              }
+              return true;
+            }
+          }
+          return false;
+        },
     };
   },
 });

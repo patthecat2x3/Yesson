@@ -1,18 +1,24 @@
 import { Extension } from '@tiptap/core';
+import { Fragment, type Node as ProseMirrorNode, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { createUuidV7, isUuidV7 } from '@yesson/contracts';
 
 export const BLOCK_ID_TYPES = [
   'paragraph',
   'heading',
+  'toggleHeading',
+  'taskList',
+  'taskItem',
   'bulletList',
   'orderedList',
   'listItem',
+  'toggle',
   'blockquote',
+  'callout',
   'codeBlock',
   'horizontalRule',
-  'callout',
-  'toggle',
+  'childPage',
+  'linkToPage',
 ] as const;
 
 export const blockIdPluginKey = new PluginKey('yessonBlockId');
@@ -27,9 +33,46 @@ export interface BlockIdOptions {
   fastPathInlineEdits: boolean;
 }
 
+function stripBlockIdsFromFragment(fragment: Fragment, typeSet: ReadonlySet<string>): Fragment {
+  let changed = false;
+  const nodes: ProseMirrorNode[] = [];
+
+  fragment.forEach((node) => {
+    let nextChildContent = node.content;
+    if (node.content.size > 0) {
+      const strippedChildren = stripBlockIdsFromFragment(node.content, typeSet);
+      if (strippedChildren !== node.content) {
+        nextChildContent = strippedChildren;
+        changed = true;
+      }
+    }
+
+    if (typeSet.has(node.type.name) && node.attrs['blockId'] != null) {
+      changed = true;
+      nodes.push(
+        node.type.create(
+          { ...node.attrs, blockId: null },
+          nextChildContent,
+          node.marks,
+        ),
+      );
+    } else if (nextChildContent !== node.content) {
+      nodes.push(node.copy(nextChildContent));
+    } else {
+      nodes.push(node);
+    }
+  });
+
+  return changed ? Fragment.fromArray(nodes) : fragment;
+}
+
 /**
  * Assigns and preserves a stable RFC 9562 UUIDv7 `blockId` attribute on every
- * structural block node. Guarantees uniqueness when blocks are split or pasted.
+ * structural block node (top-level and nested).
+ * - Preserves `blockId` across inline edits, splits (original keeps ID, new gets fresh ID),
+ *   and merges (surviving block keeps ID).
+ * - Strips `blockId` on pasted slices (`transformPasted`) and deduplicates any colliding IDs
+ *   in `appendTransaction` so duplicated/pasted blocks always receive fresh UUIDv7s.
  */
 export const BlockIdExtension = Extension.create<BlockIdOptions>({
   name: 'blockId',
@@ -69,6 +112,45 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
     return [
       new Plugin({
         key: blockIdPluginKey,
+        view(editorView) {
+          // Ensure every initial block (top-level and nested) has a valid unique UUIDv7 on mount
+          const seen = new Set<string>();
+          let tr = editorView.state.tr;
+          let modified = false;
+          editorView.state.doc.descendants((node, pos) => {
+            if (!typeSet.has(node.type.name)) {
+              return true;
+            }
+            const currentId = node.attrs['blockId'] as string | null | undefined;
+            if (!currentId || !isUuidV7(currentId) || seen.has(currentId)) {
+              const nextId = createUuidV7();
+              seen.add(nextId);
+              tr = tr.setNodeMarkup(pos, undefined, {
+                ...node.attrs,
+                blockId: nextId,
+              });
+              modified = true;
+            } else {
+              seen.add(currentId);
+            }
+            return true;
+          });
+          if (modified) {
+            tr.setMeta('addToHistory', false);
+            tr.setMeta('yessonInitialBlockIds', true);
+            editorView.dispatch(tr);
+          }
+          return {};
+        },
+        props: {
+          transformPasted(slice) {
+            const stripped = stripBlockIdsFromFragment(slice.content, typeSet);
+            if (stripped === slice.content) {
+              return slice;
+            }
+            return new Slice(stripped, slice.openStart, slice.openEnd);
+          },
+        },
         appendTransaction(transactions, oldState, newState) {
           const docChanged = transactions.some((tr) => tr.docChanged);
           if (!docChanged) {

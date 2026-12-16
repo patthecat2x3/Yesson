@@ -16,12 +16,20 @@ export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
   { id: 'heading_1', label: 'Heading 1', keywords: ['h1', 'heading', 'title'], nodeType: 'heading' },
   { id: 'heading_2', label: 'Heading 2', keywords: ['h2', 'heading', 'subtitle'], nodeType: 'heading' },
   { id: 'heading_3', label: 'Heading 3', keywords: ['h3', 'heading'], nodeType: 'heading' },
+  { id: 'heading_4', label: 'Heading 4', keywords: ['h4', 'heading'], nodeType: 'heading' },
+  { id: 'toggle_heading_1', label: 'Toggle heading 1', keywords: ['th1', 'toggle', 'heading'], nodeType: 'toggleHeading' },
+  { id: 'toggle_heading_2', label: 'Toggle heading 2', keywords: ['th2', 'toggle', 'heading'], nodeType: 'toggleHeading' },
+  { id: 'toggle_heading_3', label: 'Toggle heading 3', keywords: ['th3', 'toggle', 'heading'], nodeType: 'toggleHeading' },
+  { id: 'todo', label: 'To-do list', keywords: ['todo', 'checkbox', 'task', 'check'], nodeType: 'taskList' },
   { id: 'bullet_list', label: 'Bulleted list', keywords: ['bullet', 'ul', 'list'], nodeType: 'bulletList' },
   { id: 'ordered_list', label: 'Numbered list', keywords: ['number', 'ol', 'list'], nodeType: 'orderedList' },
   { id: 'toggle', label: 'Toggle list', keywords: ['toggle', 'collapse', 'details'], nodeType: 'toggle' },
-  { id: 'code_block', label: 'Code', keywords: ['code', 'snippet', 'fence'], nodeType: 'codeBlock' },
+  { id: 'quote', label: 'Quote', keywords: ['quote', 'blockquote'], nodeType: 'blockquote' },
   { id: 'callout', label: 'Callout', keywords: ['callout', 'note', 'box', 'info'], nodeType: 'callout' },
+  { id: 'code_block', label: 'Code', keywords: ['code', 'snippet', 'fence'], nodeType: 'codeBlock' },
   { id: 'divider', label: 'Divider', keywords: ['divider', 'hr', 'line'], nodeType: 'horizontalRule' },
+  { id: 'child_page', label: 'Page', keywords: ['page', 'subpage', 'child'], nodeType: 'childPage' },
+  { id: 'link_to_page', label: 'Link to page', keywords: ['link', 'reference', 'page'], nodeType: 'linkToPage' },
 ];
 
 export interface SlashMenuState {
@@ -91,7 +99,7 @@ function computeSlashState(state: EditorState): SlashMenuState {
 }
 
 /**
- * Lightweight ProseMirror slash-menu trigger stub.
+ * Lightweight ProseMirror slash-menu trigger.
  * Evaluates ONLY the cursor's current textblock (O(1) regardless of document block count).
  */
 export const SlashMenuExtension = Extension.create({

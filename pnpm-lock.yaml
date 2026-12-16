@@ -288,6 +288,9 @@ importers:
       '@yesson/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@yesson/editor':
+        specifier: workspace:*
+        version: link:../../packages/editor
       '@yesson/ui':
         specifier: workspace:*
         version: link:../../packages/ui

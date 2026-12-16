@@ -1,1 +1,383 @@
 @import "tailwindcss";
+
+:root {
+  --yesson-bg: #ffffff;
+  --yesson-bg-subtle: #f7f7f5;
+  --yesson-bg-elevated: #ffffff;
+  --yesson-border: #e5e5e3;
+  --yesson-text: #37352f;
+  --yesson-text-muted: #787774;
+
+  /* Notion 10-hue text palette (light mode) */
+  --yesson-color-gray: #787774;
+  --yesson-color-brown: #9f6b53;
+  --yesson-color-orange: #d9730d;
+  --yesson-color-yellow: #cb912f;
+  --yesson-color-green: #448361;
+  --yesson-color-blue: #337ea9;
+  --yesson-color-purple: #9065b0;
+  --yesson-color-pink: #c14c8a;
+  --yesson-color-red: #d44c47;
+
+  /* Notion 10-hue background palette (light mode) */
+  --yesson-bg-gray: #f1f1ef;
+  --yesson-bg-brown: #f4eeee;
+  --yesson-bg-orange: #fbecdd;
+  --yesson-bg-yellow: #fbf3db;
+  --yesson-bg-green: #edf3ec;
+  --yesson-bg-blue: #e7f3f8;
+  --yesson-bg-purple: #f4f0f7;
+  --yesson-bg-pink: #f9f0f5;
+  --yesson-bg-red: #fdebec;
+}
+
+[data-theme="dark"] {
+  --yesson-bg: #191919;
+  --yesson-bg-subtle: #202020;
+  --yesson-bg-elevated: #252525;
+  --yesson-border: #333333;
+  --yesson-text: #e6e6e4;
+  --yesson-text-muted: #9b9b9b;
+
+  /* Notion 10-hue text palette (dark mode) */
+  --yesson-color-gray: #9b9b9b;
+  --yesson-color-brown: #ba856f;
+  --yesson-color-orange: #c77d48;
+  --yesson-color-yellow: #ca9849;
+  --yesson-color-green: #529e72;
+  --yesson-color-blue: #5e87c9;
+  --yesson-color-purple: #9d68d3;
+  --yesson-color-pink: #d15796;
+  --yesson-color-red: #df5452;
+
+  /* Notion 10-hue background palette (dark mode) */
+  --yesson-bg-gray: #2f2f2f;
+  --yesson-bg-brown: #4a3228;
+  --yesson-bg-orange: #5c3b23;
+  --yesson-bg-yellow: #564328;
+  --yesson-bg-green: #243d30;
+  --yesson-bg-blue: #1d282e;
+  --yesson-bg-purple: #3c2d49;
+  --yesson-bg-pink: #4e2c3c;
+  --yesson-bg-red: #522e2a;
+}
+
+body {
+  background-color: var(--yesson-bg);
+  color: var(--yesson-text);
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+/* ProseMirror / Yesson Editor surface */
+.yesson-editor .ProseMirror {
+  outline: none;
+  min-height: 420px;
+  line-height: 1.6;
+  font-size: 16px;
+  color: var(--yesson-text);
+}
+
+.yesson-editor .ProseMirror > * + * {
+  margin-top: 0.35rem;
+}
+
+.yesson-editor .ProseMirror h1 {
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1.5rem;
+}
+
+.yesson-editor .ProseMirror h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.25rem;
+}
+
+.yesson-editor .ProseMirror h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 1rem;
+}
+
+.yesson-editor .ProseMirror h4 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 0.75rem;
+}
+
+/* Lists */
+.yesson-editor .ProseMirror ul:not([data-type="task-list"]) {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+.yesson-editor .ProseMirror ul:not([data-type="task-list"]) ul {
+  list-style-type: circle;
+}
+
+.yesson-editor .ProseMirror ul:not([data-type="task-list"]) ul ul {
+  list-style-type: square;
+}
+
+.yesson-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+}
+
+.yesson-editor .ProseMirror ol ol {
+  list-style-type: lower-alpha;
+}
+
+.yesson-editor .ProseMirror ol ol ol {
+  list-style-type: lower-roman;
+}
+
+/* To-do list */
+.yesson-editor .ProseMirror ul[data-type="task-list"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.yesson-editor .ProseMirror li[data-type="task-item"] {
+  position: relative;
+  padding-left: 1.75rem;
+  margin-top: 0.2rem;
+}
+
+.yesson-editor .ProseMirror li[data-type="task-item"]::before {
+  content: "";
+  position: absolute;
+  left: 0.15rem;
+  top: 0.3rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 3px;
+  border: 1.5px solid var(--yesson-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.yesson-editor .ProseMirror li[data-type="task-item"][data-checked="true"]::before {
+  background-color: #2383e2;
+  border-color: #2383e2;
+  content: "✓";
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.yesson-editor .ProseMirror li[data-type="task-item"][data-checked="true"] > p {
+  text-decoration: line-through;
+  color: var(--yesson-text-muted);
+}
+
+/* Toggle & Toggle Heading */
+.yesson-editor .ProseMirror details[data-type="toggle"],
+.yesson-editor .ProseMirror details[data-type="toggle-heading"] {
+  position: relative;
+  padding-left: 1.5rem;
+  padding-top: 0.15rem;
+  padding-bottom: 0.15rem;
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle"]::before,
+.yesson-editor .ProseMirror details[data-type="toggle-heading"]::before {
+  content: "▸ " attr(data-summary);
+  display: block;
+  cursor: pointer;
+  margin-left: -1.5rem;
+  font-weight: 500;
+  user-select: none;
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle"][open]::before,
+.yesson-editor .ProseMirror details[data-type="toggle-heading"][open]::before {
+  content: "▾ " attr(data-summary);
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle"]:not([open]) > *,
+.yesson-editor .ProseMirror details[data-type="toggle-heading"]:not([open]) > * {
+  display: none;
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle-heading"][data-level="1"]::before {
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle-heading"][data-level="2"]::before {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle-heading"][data-level="3"]::before {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.yesson-editor .ProseMirror details[data-type="toggle-heading"][data-level="4"]::before {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Quote (Standard & Large) */
+.yesson-editor .ProseMirror blockquote[data-type="quote"] {
+  border-left: 3px solid var(--yesson-text);
+  padding-left: 1rem;
+  margin: 0.5rem 0;
+}
+
+.yesson-editor .ProseMirror blockquote[data-type="quote"][data-size="large"] {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  border-left-width: 4px;
+}
+
+/* Callout */
+.yesson-editor .ProseMirror div[data-type="callout"] {
+  position: relative;
+  display: block;
+  padding: 0.85rem 1rem 0.85rem 2.75rem;
+  border-radius: 6px;
+  background-color: var(--yesson-bg-gray);
+  margin: 0.5rem 0;
+}
+
+.yesson-editor .ProseMirror div[data-type="callout"]::before {
+  content: attr(data-icon);
+  position: absolute;
+  left: 0.85rem;
+  top: 0.85rem;
+  font-size: 1.2rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="gray"] { background-color: var(--yesson-bg-gray); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="brown"] { background-color: var(--yesson-bg-brown); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="orange"] { background-color: var(--yesson-bg-orange); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="yellow"] { background-color: var(--yesson-bg-yellow); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="green"] { background-color: var(--yesson-bg-green); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="blue"] { background-color: var(--yesson-bg-blue); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="purple"] { background-color: var(--yesson-bg-purple); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="pink"] { background-color: var(--yesson-bg-pink); }
+.yesson-editor .ProseMirror div[data-type="callout"][data-color="red"] { background-color: var(--yesson-bg-red); }
+
+/* Divider */
+.yesson-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--yesson-border);
+  margin: 1rem 0;
+}
+
+/* Code block & inline code */
+.yesson-editor .ProseMirror pre {
+  background-color: var(--yesson-bg-subtle);
+  border: 1px solid var(--yesson-border);
+  border-radius: 6px;
+  padding: 0.85rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  overflow-x: auto;
+}
+
+.yesson-editor .ProseMirror code:not(pre code) {
+  background-color: rgba(135, 131, 120, 0.15);
+  color: #eb5757;
+  border-radius: 4px;
+  padding: 0.15em 0.35em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+/* Child Page & Link to Page blocks */
+.yesson-editor .ProseMirror div[data-type="child-page"],
+.yesson-editor .ProseMirror div[data-type="link-to-page"] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 5px;
+  border: 1px solid var(--yesson-border);
+  background-color: var(--yesson-bg-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+
+.yesson-editor .ProseMirror .yesson-page-block-title {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--yesson-border);
+  text-underline-offset: 3px;
+}
+
+.yesson-editor .ProseMirror .yesson-page-block-badge {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--yesson-text-muted);
+}
+
+/* Links & Inline Equation */
+.yesson-editor .ProseMirror a.yesson-link {
+  color: var(--yesson-text);
+  text-decoration: underline;
+  text-decoration-color: var(--yesson-text-muted);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.yesson-editor .ProseMirror span[data-type="inline-equation"] {
+  display: inline-block;
+  font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+  font-style: italic;
+  background-color: var(--yesson-bg-subtle);
+  border: 1px solid var(--yesson-border);
+  border-radius: 4px;
+  padding: 0.05rem 0.4rem;
+  margin: 0 0.1rem;
+  cursor: pointer;
+}
+
+/* Inline Notion text & background colors */
+[data-text-color="gray"], [data-block-text-color="gray"] { color: var(--yesson-color-gray); }
+[data-text-color="brown"], [data-block-text-color="brown"] { color: var(--yesson-color-brown); }
+[data-text-color="orange"], [data-block-text-color="orange"] { color: var(--yesson-color-orange); }
+[data-text-color="yellow"], [data-block-text-color="yellow"] { color: var(--yesson-color-yellow); }
+[data-text-color="green"], [data-block-text-color="green"] { color: var(--yesson-color-green); }
+[data-text-color="blue"], [data-block-text-color="blue"] { color: var(--yesson-color-blue); }
+[data-text-color="purple"], [data-block-text-color="purple"] { color: var(--yesson-color-purple); }
+[data-text-color="pink"], [data-block-text-color="pink"] { color: var(--yesson-color-pink); }
+[data-text-color="red"], [data-block-text-color="red"] { color: var(--yesson-color-red); }
+
+[data-bg-color="gray_background"], [data-block-bg-color="gray_background"] { background-color: var(--yesson-bg-gray); border-radius: 3px; }
+[data-bg-color="brown_background"], [data-block-bg-color="brown_background"] { background-color: var(--yesson-bg-brown); border-radius: 3px; }
+[data-bg-color="orange_background"], [data-block-bg-color="orange_background"] { background-color: var(--yesson-bg-orange); border-radius: 3px; }
+[data-bg-color="yellow_background"], [data-block-bg-color="yellow_background"] { background-color: var(--yesson-bg-yellow); border-radius: 3px; }
+[data-bg-color="green_background"], [data-block-bg-color="green_background"] { background-color: var(--yesson-bg-green); border-radius: 3px; }
+[data-bg-color="blue_background"], [data-block-bg-color="blue_background"] { background-color: var(--yesson-bg-blue); border-radius: 3px; }
+[data-bg-color="purple_background"], [data-block-bg-color="purple_background"] { background-color: var(--yesson-bg-purple); border-radius: 3px; }
+[data-bg-color="pink_background"], [data-block-bg-color="pink_background"] { background-color: var(--yesson-bg-pink); border-radius: 3px; }
+[data-bg-color="red_background"], [data-block-bg-color="red_background"] { background-color: var(--yesson-bg-red); border-radius: 3px; }
+
+/* In-page Find & Replace match highlights */
+.yesson-search-match {
+  background-color: rgba(255, 212, 0, 0.35);
+  border-radius: 2px;
+}
+
+.yesson-search-match-active {
+  background-color: rgba(255, 145, 0, 0.7);
+  border-radius: 2px;
+}
