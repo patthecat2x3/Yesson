@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "files": [],
+  "references": [
+    { "path": "./packages/contracts" },
+    { "path": "./packages/storage" },
+    { "path": "./packages/editor" },
+    { "path": "./packages/formula" },
+    { "path": "./packages/ui" },
+    { "path": "./apps/server" },
+    { "path": "./apps/web" },
+    { "path": "./apps/mcp" }
+  ]
+}

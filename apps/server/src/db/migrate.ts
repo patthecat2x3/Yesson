@@ -1,0 +1,60 @@
+import { Migrator, type Migration, type MigrationProvider } from 'kysely';
+import { createDatabase } from './client.js';
+import * as m0001 from './migrations/0001_initial_workspace_and_healthcheck.js';
+
+export const migrations: Record<string, Migration> = {
+  '0001_initial_workspace_and_healthcheck': m0001,
+};
+
+class StaticMigrationProvider implements MigrationProvider {
+  async getMigrations(): Promise<Record<string, Migration>> {
+    return migrations;
+  }
+}
+
+export async function runMigrations(databaseUrl: string): Promise<void> {
+  const db = createDatabase(databaseUrl);
+  try {
+    const migrator = new Migrator({
+      db,
+      provider: new StaticMigrationProvider(),
+    });
+
+    const { error, results } = await migrator.migrateToLatest();
+
+    for (const item of results ?? []) {
+      if (item.status === 'Success') {
+        console.log(`[migrate] applied ${item.migrationName}`);
+      } else if (item.status === 'Error') {
+        console.error(`[migrate] failed ${item.migrationName}`);
+      }
+    }
+
+    if (error) {
+      throw error;
+    }
+  } finally {
+    await db.destroy();
+  }
+}
+
+const isDirectExecution =
+  process.argv[1] !== undefined &&
+  (process.argv[1].endsWith('migrate.ts') || process.argv[1].endsWith('migrate.js'));
+
+if (isDirectExecution) {
+  const databaseUrl = process.env['DATABASE_URL'];
+  if (!databaseUrl) {
+    console.error('[migrate] DATABASE_URL is required');
+    process.exit(1);
+  }
+  runMigrations(databaseUrl)
+    .then(() => {
+      console.log('[migrate] complete');
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('[migrate] error:', err);
+      process.exit(1);
+    });
+}

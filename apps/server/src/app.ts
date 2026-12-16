@@ -1,0 +1,149 @@
+import cors from '@fastify/cors';
+import {
+  HealthResponseSchema,
+  MetaResponseSchema,
+  buildOpenApiDocument,
+  createApiError,
+  type ServiceStatus,
+} from '@yesson/contracts';
+import { createBlobStore, type BlobStore } from '@yesson/storage';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Kysely } from 'kysely';
+import { loadConfig, type ServerConfig } from './config.js';
+import { checkPostgresHealth, createDatabase } from './db/client.js';
+import type { Database } from './db/types.js';
+import { checkValkeyHealth } from './valkey.js';
+
+export interface BuildServerOptions {
+  config?: Partial<ServerConfig>;
+  blobStore?: BlobStore;
+}
+
+export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
+  const config: ServerConfig = {
+    ...loadConfig(),
+    ...options.config,
+  };
+
+  const app = Fastify({
+    logger: config.nodeEnv === 'test' ? false : { level: config.logLevel },
+  });
+
+  await app.register(cors, {
+    origin: true,
+  });
+
+  const db: Kysely<Database> | null = config.databaseUrl
+    ? createDatabase(config.databaseUrl)
+    : null;
+
+  const blobStore: BlobStore =
+    options.blobStore ??
+    (config.storageDriver === 's3'
+      ? createBlobStore({
+          driver: 's3',
+          bucket: config.blobStoreS3Bucket,
+          region: config.blobStoreS3Region,
+          forcePathStyle: config.blobStoreS3ForcePathStyle,
+          ...(config.blobStoreS3Endpoint !== undefined
+            ? { endpoint: config.blobStoreS3Endpoint }
+            : {}),
+          ...(config.blobStoreS3AccessKeyId !== undefined
+            ? { accessKeyId: config.blobStoreS3AccessKeyId }
+            : {}),
+          ...(config.blobStoreS3SecretAccessKey !== undefined
+            ? { secretAccessKey: config.blobStoreS3SecretAccessKey }
+            : {}),
+        })
+      : createBlobStore({
+          driver: 'local-fs',
+          rootDir: config.blobStoreLocalDir,
+        }));
+
+  app.addHook('onClose', async () => {
+    if (db) {
+      await db.destroy();
+    }
+  });
+
+  app.setNotFoundHandler((request, reply) => {
+    const err = createApiError(404, 'not_found', `Route ${request.method} ${request.url} not found`, {
+      requestId: request.id,
+    });
+    return reply.status(404).send(err);
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    request.log.error(error);
+    const statusCode =
+      typeof (error as { statusCode?: unknown }).statusCode === 'number'
+        ? (error as { statusCode: number }).statusCode
+        : 500;
+    const envelope = createApiError(
+      statusCode >= 400 && statusCode <= 599 ? statusCode : 500,
+      statusCode === 400 ? 'validation_error' : 'internal_error',
+      error instanceof Error ? error.message : 'Internal server error',
+      { requestId: request.id },
+    );
+    return reply.status(envelope.status).send(envelope);
+  });
+
+  app.get('/health', async (_request, reply) => {
+    const postgres: ServiceStatus = db
+      ? (await checkPostgresHealth(db))
+        ? 'up'
+        : 'down'
+      : 'unconfigured';
+
+    const valkey: ServiceStatus = config.valkeyUrl
+      ? (await checkValkeyHealth(config.valkeyUrl))
+        ? 'up'
+        : 'down'
+      : 'unconfigured';
+
+    const storage: ServiceStatus = blobStore ? 'up' : 'down';
+    const isDegraded = postgres === 'down' || valkey === 'down' || storage === 'down';
+
+    const payload = HealthResponseSchema.parse({
+      status: isDegraded ? 'degraded' : 'ok',
+      service: 'yesson-server',
+      version: config.version,
+      timestamp: new Date().toISOString(),
+      uptime_seconds: Number(process.uptime().toFixed(2)),
+      checks: {
+        postgres,
+        valkey,
+        storage,
+      },
+    });
+
+    return reply.status(200).send(payload);
+  });
+
+  app.get('/v1/meta', async (_request, reply) => {
+    const payload = MetaResponseSchema.parse({
+      name: 'Yesson',
+      version: config.version,
+      api_version: config.apiVersion,
+      node_version: process.version,
+      storage_driver: config.storageDriver,
+      capabilities: {
+        realtime: config.enableHocuspocus,
+        jobs: config.enablePgBoss,
+        openapi: true,
+      },
+    });
+
+    return reply.status(200).send(payload);
+  });
+
+  app.get('/openapi.json', async (_request, reply) => {
+    const doc = buildOpenApiDocument({
+      version: config.version,
+      serverUrl: `http://localhost:${config.port}`,
+    });
+    return reply.status(200).send(doc);
+  });
+
+  return app;
+}
