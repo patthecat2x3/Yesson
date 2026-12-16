@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+set -e
+
+# 1. Hard-block pushing if ANY unmerged local branches exist relative to main
+if git show-ref --verify --quiet refs/heads/main; then
+  unmerged="$(git branch --no-merged main | tr -d '[:space:]')"
+  if [ -n "$unmerged" ]; then
+    echo "[yesson pre-push] BLOCKED: Unmerged local branch(es) detected:" >&2
+    git branch --no-merged main >&2
+    echo "Merge into 'main' and delete with 'git branch -d <branch>' before pushing." >&2
+    exit 1
+  fi
+fi
+
+# 2. Enforce trunk-based policy: only push 'main' (or tags) unless explicitly overridden
+if [ "${YESSON_ALLOW_BRANCH_PUSH:-0}" != "1" ]; then
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$remote_ref" in
+      refs/heads/main|refs/tags/*)
+        ;;
+      "")
+        ;;
+      *)
+        echo "[yesson pre-push] BLOCKED: Trunk-based policy only pushes 'main' and tags (attempted: $remote_ref)." >&2
+        echo "Merge into 'main' first, or override intentionally with YESSON_ALLOW_BRANCH_PUSH=1." >&2
+        exit 1
+        ;;
+    esac
+  done
+fi

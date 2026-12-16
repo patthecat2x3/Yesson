@@ -18,7 +18,12 @@
     "test:e2e": "playwright test",
     "db:migrate": "pnpm --filter @yesson/server db:migrate",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker-compose.yml down"
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "git:check": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/git-run.ps1 -Phase Check",
+    "git:start": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/git-run.ps1 -Phase Start",
+    "git:finish": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/git-run.ps1 -Phase Finish",
+    "git:sync-vault": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/git-run.ps1 -Phase SyncVault"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",

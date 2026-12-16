@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+set -e
+
+# 1. Block committing on detached HEAD
+branch="$(git symbolic-ref --short -q HEAD || true)"
+if [ -z "$branch" ]; then
+  echo "[yesson pre-commit] BLOCKED: Detached HEAD. Checkout 'main' before committing." >&2
+  exit 1
+fi
+
+# 2. Block staging secret files (.env, *.pem, *.key, *.p12, *.pfx)
+bad_files="$(git diff --cached --name-only | grep -E '(^|/)\.env($|\.(?!example$))|\.(pem|key|p12|pfx)$' || true)"
+if [ -n "$bad_files" ]; then
+  echo "[yesson pre-commit] BLOCKED: Sensitive file(s) staged:" >&2
+  echo "$bad_files" >&2
+  exit 1
+fi
+
+# 3. Block private keys or raw Notion API tokens in staged diff
+if git diff --cached -U0 | grep -qE '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|^\+.*(ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{20,})'; then
+  echo "[yesson pre-commit] BLOCKED: Potential private key or Notion secret token detected in staged diff." >&2
+  exit 1
+fi

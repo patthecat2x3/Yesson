@@ -22,14 +22,19 @@
 - Keep `D:\DEV\yesson-vault\02_Architecture\` focused on executable technical contracts and ADRs.
 - **Zero active "Sprint" planning terminology.** Development is strictly outcome-driven by Milestones (`MS-00` .. `MS-09+`).
 
-### `R4` — Mandatory Post-Run Hygiene Gate (Zero Routine Subagents)
-Before reporting any run done:
-1. **Tracker Sync:**
+### `R4` — Mandatory Post-Run Hygiene & Automated Git Gate (Zero Routine Subagents)
+Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://github.com/HoThanhKhoi/Yesson.git`):
+1. **Pre-Flight Start Gate (Step 0 — BEFORE editing any file):**
+   - Run `pnpm git:start -- -PromptId <P-MXX-YY>` (executes `infra/scripts/git-run.ps1 -Phase Start`).
+   - Hard-fails if not on `main`, if ANY unmerged local branch exists (`git branch --no-merged main`), or if the working tree is dirty (recover via `P-OPS-04` first). Saves rollback checkpoint `refs/checkpoints/pre-<P-MXX-YY>` without creating a stray branch.
+2. **Tracker Sync (Before Finish Gate):**
    - Sub-milestone prompts (`P-MXX-01..N-1`): update **ONLY** `D:\DEV\yesson-vault\03_Milestones\Active_Milestone_Tracker.md`.
    - Milestone closeouts: sync all closeout vault documents per `AI_Operations_and_Hygiene.md`.
-2. **Stale & Placeholder Cleanup:** Leave no broken files, stray temp artifacts, or unreferenced stubs.
-3. **Deterministic Verification:** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` (and E2E/benchmarks where applicable) plus `git status` / `git diff --stat`.
-4. **Clean Commits:** Commit cleanly on `main` (or active milestone branch) with zero uncommitted secrets.
+3. **Stale & Placeholder Cleanup:** Leave no broken files, stray temp artifacts, or unreferenced stubs.
+4. **Closeout Finish Gate (Final Step — Auto-Verifies, Commits & Pushes BOTH `main` and `vault`):**
+   - Run `pnpm git:finish -- -PromptId <P-MXX-YY> -Message "<type>(ms-XX): <summary>"` (add `-MilestoneTag ms-XX` on milestone closeouts).
+   - Runs `pnpm typecheck`, `pnpm lint`, `pnpm test`, secret scan, asserts 0 unmerged branches, commits & pushes `origin/main`, syncs & pushes `D:\DEV\yesson-vault` to orphan branch `origin/vault`, and removes the temporary checkpoint ref.
+   - Local Git hooks (`.githooks/pre-commit`, `.githooks/pre-push`) are active via `core.hooksPath = .githooks`. Never bypass hooks with `--no-verify`.
 
 ## Monorepo Layout
 
