@@ -27,8 +27,13 @@ export interface PageSnapshotEntry {
   createdAt: string;
 }
 
+export type PageSection = 'private' | 'teamspace' | 'shared';
+
 export interface WorkspacePageRecord {
   id: string;
+  workspaceId?: string;
+  section?: PageSection;
+  teamspaceId?: string | null;
   title: string;
   icon: PageIcon | null;
   cover: PageCover | null;

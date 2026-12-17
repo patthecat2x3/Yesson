@@ -14,25 +14,57 @@ import {
   SyncedBlockRegistry,
   Y,
 } from '@yesson/editor';
-import { Button } from '@yesson/ui';
+import type { PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageEditor } from './components/PageEditor';
 import { PageTreeSidebar } from './components/PageTreeSidebar';
+import { PeekOverlay } from './components/PeekOverlay';
+import { SettingsModal } from './components/SettingsModal';
+import {
+  GraphShellView,
+  HomeShellView,
+  InboxShellView,
+  QuickSearchModal,
+  TemplatesModal,
+} from './components/ShellViews';
+import { TopBar } from './components/TopBar';
+import { useNavigationHistory } from './hooks/useNavigationHistory';
+import { useUserPreferences } from './hooks/useUserPreferences';
 import {
   DEFAULT_PAGE_SETTINGS,
   iconToShortString,
   type PageCover,
   type PageIcon,
+  type PageSection,
   type PageSettingsState,
   type PageSnapshotEntry,
   type WorkspacePageRecord,
 } from './types/page';
+import type {
+  EditorViewSnapshot,
+  PageEditorHandle,
+  ShellPrimaryView,
+  TeamspaceRecord,
+  WorkspaceRecord,
+} from './types/workspace';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
+const DEFAULT_WORKSPACE_ID = 'ws-default';
+
+const INITIAL_WORKSPACES: WorkspaceRecord[] = [
+  { id: DEFAULT_WORKSPACE_ID, name: 'Yesson Workspace', icon: '✦' },
+];
+
+const INITIAL_TEAMSPACES: TeamspaceRecord[] = [
+  { id: 'ts-general', workspaceId: DEFAULT_WORKSPACE_ID, name: 'General', icon: '🏛️' },
+];
 
 const INITIAL_PAGES: WorkspacePageRecord[] = [
   {
     id: 'page-1',
+    workspaceId: DEFAULT_WORKSPACE_ID,
+    section: 'private',
+    teamspaceId: null,
     title: 'Untitled Page',
     icon: { type: 'emoji', value: '📄' },
     cover: null,
@@ -44,6 +76,9 @@ const INITIAL_PAGES: WorkspacePageRecord[] = [
   },
   {
     id: 'page-2',
+    workspaceId: DEFAULT_WORKSPACE_ID,
+    section: 'private',
+    teamspaceId: null,
     title: 'Second Page',
     icon: { type: 'emoji', value: '📝' },
     cover: null,
@@ -71,24 +106,55 @@ function collectSubtreeIds(pages: readonly WorkspacePageRecord[], rootId: string
 }
 
 export function App() {
-  const [view, setView] = useState<'editor' | 'status'>('editor');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const {
+    prefs,
+    resolvedTheme,
+    updatePreferences,
+    toggleThemeQuick,
+    toggleSidebarCollapsed,
+  } = useUserPreferences();
+
+  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(INITIAL_WORKSPACES);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(DEFAULT_WORKSPACE_ID);
+  const [teamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(INITIAL_TEAMSPACES);
   const [pages, setPages] = useState<WorkspacePageRecord[]>(INITIAL_PAGES);
-  const [activePageId, setActivePageId] = useState<string>('page-1');
-  const [splitView, setSplitView] = useState<boolean>(false);
+
+  const nav = useNavigationHistory('page-1');
+  const activeView = nav.current.view;
+  const activePageId = nav.current.pageId;
+  const peekPageId = nav.current.peekPageId;
+  const peekMode = nav.current.peekMode;
+
+  const [hoverPeekOpen, setHoverPeekOpen] = useState(false);
+  const [splitView, setSplitView] = useState(false);
   const [secondaryPageId, setSecondaryPageId] = useState<string>('page-2');
   const [copiedSyncGroupId, setCopiedSyncGroupId] = useState<string | null>(null);
   const [moveModalPageId, setMoveModalPageId] = useState<string | null>(null);
   const [snapshotsByPage, setSnapshotsByPage] = useState<Record<string, PageSnapshotEntry[]>>({});
   const [docRevisionByPage, setDocRevisionByPage] = useState<Record<string, number>>({});
+  const [activeDocStats, setActiveDocStats] = useState({ words: 0, chars: 0, blocks: 0 });
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [meta, setMeta] = useState<MetaResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
 
   const ydocsRef = useRef<Map<string, Y.Doc>>(new Map());
   const syncedRegistry = useMemo(() => new SyncedBlockRegistry(), []);
+
+  // Scroll & focus state preservation across Peek <-> Full Page transitions
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const peekScrollRef = useRef<HTMLDivElement | null>(null);
+  const primaryEditorHandleRef = useRef<PageEditorHandle | null>(null);
+  const peekEditorHandleRef = useRef<PageEditorHandle | null>(null);
+  const [pendingViewState, setPendingViewState] = useState<{
+    pageId: string;
+    state: EditorViewSnapshot;
+  } | null>(null);
 
   useEffect(() => {
     const docsMap = ydocsRef.current;
@@ -110,13 +176,9 @@ export function App() {
     return doc;
   }, []);
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
-
   const loadStatus = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    setStatusLoading(true);
+    setStatusError(null);
     try {
       const [healthRes, metaRes] = await Promise.all([
         fetch(`${API_BASE}/health`),
@@ -128,24 +190,94 @@ export function App() {
       setHealth(HealthResponseSchema.parse(await healthRes.json()));
       setMeta(MetaResponseSchema.parse(await metaRes.json()));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reach Yesson server');
+      setStatusError(err instanceof Error ? err.message : 'Failed to reach Yesson server');
     } finally {
-      setLoading(false);
+      setStatusLoading(false);
     }
   }, []);
 
+  // Global Workspace Shell Shortcuts (SDD-02 §2.4)
   useEffect(() => {
-    if (view === 'status') {
-      void loadStatus();
-    }
-  }, [view, loadStatus]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+
+      // Ctrl+\ : Toggle Sidebar
+      if (mod && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) {
+        e.preventDefault();
+        toggleSidebarCollapsed();
+        setHoverPeekOpen(false);
+        return;
+      }
+
+      // Ctrl+Shift+L : Quick Toggle Light / Dark Theme
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        toggleThemeQuick();
+        return;
+      }
+
+      // Ctrl+[ / Ctrl+] : Back / Forward Navigation History
+      if (mod && !e.shiftKey && !e.altKey && e.key === '[') {
+        e.preventDefault();
+        nav.goBack();
+        return;
+      }
+      if (mod && !e.shiftKey && !e.altKey && e.key === ']') {
+        e.preventDefault();
+        nav.goForward();
+        return;
+      }
+
+      // Ctrl+K : Quick Search (only when no text is selected in editor so inline link shortcut still works)
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) {
+          e.preventDefault();
+          setSearchOpen((v) => !v);
+        }
+        return;
+      }
+
+      // Escape closes topmost shell overlay
+      if (e.key === 'Escape') {
+        if (settingsOpen) {
+          setSettingsOpen(false);
+        } else if (templatesOpen) {
+          setTemplatesOpen(false);
+        } else if (searchOpen) {
+          setSearchOpen(false);
+        } else if (peekPageId) {
+          nav.navigate({ peekPageId: null, peekMode: 'full' });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    nav,
+    peekPageId,
+    searchOpen,
+    settingsOpen,
+    templatesOpen,
+    toggleSidebarCollapsed,
+    toggleThemeQuick,
+  ]);
+
+  const activeWorkspace =
+    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
+
+  const workspacePages = useMemo(
+    () =>
+      pages.filter((p) => (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === activeWorkspaceId),
+    [pages, activeWorkspaceId],
+  );
 
   const activePages = useMemo(
     () =>
-      pages
+      workspacePages
         .filter((p) => p.deletedAt === null)
         .sort((a, b) => a.sortOrder - b.sortOrder),
-    [pages],
+    [workspacePages],
   );
 
   const pageSummaries = useMemo(
@@ -174,7 +306,7 @@ export function App() {
           ? activePages.find((p) => p.id === current!.parentId)
           : undefined;
       }
-      return [{ id: 'workspace', title: 'Workspace', icon: '🏠' }, ...chain];
+      return chain;
     },
     [activePages],
   );
@@ -186,31 +318,91 @@ export function App() {
     [],
   );
 
-  const handleCreatePage = useCallback((parentId: string | null, title = 'Untitled Page'): string => {
-    const newId = createUuidV7();
-    setPages((prev) => {
-      const maxOrder = prev.reduce((max, p) => Math.max(max, p.sortOrder), 0);
-      return [
+  const handleSelectWorkspace = useCallback(
+    (workspaceId: string) => {
+      setActiveWorkspaceId(workspaceId);
+      const firstPage = pages.find(
+        (p) => (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === workspaceId && p.deletedAt === null,
+      );
+      if (firstPage) {
+        nav.navigate({ view: 'page', pageId: firstPage.id, peekPageId: null, peekMode: 'full' });
+      }
+    },
+    [nav, pages],
+  );
+
+  const handleCreateWorkspace = useCallback(
+    (name: string) => {
+      const wsId = createUuidV7();
+      const tsId = createUuidV7();
+      const firstPageId = createUuidV7();
+      setWorkspaces((prev) => [...prev, { id: wsId, name, icon: name.charAt(0).toUpperCase() }]);
+      setTeamspaces((prev) => [
+        ...prev,
+        { id: tsId, workspaceId: wsId, name: 'General', icon: '🏛️' },
+      ]);
+      setPages((prev) => [
         ...prev,
         {
-          id: newId,
-          title,
+          id: firstPageId,
+          workspaceId: wsId,
+          section: 'private',
+          teamspaceId: null,
+          title: `${name} Home`,
           icon: { type: 'emoji', value: '📄' },
           cover: null,
-          parentId,
-          sortOrder: maxOrder + 1000,
+          parentId: null,
+          sortOrder: 1000,
           settings: { ...DEFAULT_PAGE_SETTINGS },
           isLocked: false,
           deletedAt: null,
         },
-      ];
-    });
-    setActivePageId(newId);
-    return newId;
+      ]);
+      setActiveWorkspaceId(wsId);
+      nav.navigate({ view: 'page', pageId: firstPageId, peekPageId: null, peekMode: 'full' });
+    },
+    [nav],
+  );
+
+  const handleRenameWorkspace = useCallback((workspaceId: string, name: string) => {
+    setWorkspaces((prev) => prev.map((w) => (w.id === workspaceId ? { ...w, name } : w)));
   }, []);
 
+  const handleCreatePage = useCallback(
+    (
+      parentId: string | null,
+      options?: { title?: string; icon?: PageIcon; section?: PageSection; teamspaceId?: string | null },
+    ): string => {
+      const newId = createUuidV7();
+      const parentPage = parentId ? pages.find((p) => p.id === parentId) : undefined;
+      setPages((prev) => {
+        const maxOrder = prev.reduce((max, p) => Math.max(max, p.sortOrder), 0);
+        return [
+          ...prev,
+          {
+            id: newId,
+            workspaceId: activeWorkspaceId,
+            section: options?.section ?? parentPage?.section ?? 'private',
+            teamspaceId: options?.teamspaceId ?? parentPage?.teamspaceId ?? null,
+            title: options?.title ?? 'Untitled Page',
+            icon: options?.icon ?? { type: 'emoji', value: '📄' },
+            cover: null,
+            parentId,
+            sortOrder: maxOrder + 1000,
+            settings: { ...DEFAULT_PAGE_SETTINGS },
+            isLocked: false,
+            deletedAt: null,
+          },
+        ];
+      });
+      nav.navigate({ view: 'page', pageId: newId });
+      return newId;
+    },
+    [activeWorkspaceId, nav, pages],
+  );
+
   const handleCreateChildPageFromEditor = useCallback(
-    (title: string): string => handleCreatePage(activePageId, title),
+    (title: string): string => handleCreatePage(activePageId, { title }),
     [activePageId, handleCreatePage],
   );
 
@@ -230,7 +422,6 @@ export function App() {
       if (!source) return;
       const newId = createUuidV7();
 
-      // Clone Yjs document state into the new page
       const srcDoc = getYDocForPage(pageId);
       const dstDoc = getYDocForPage(newId);
       const stateUpdate = Y.encodeStateAsUpdate(srcDoc);
@@ -259,9 +450,9 @@ export function App() {
           },
         ];
       });
-      setActivePageId(newId);
+      nav.navigate({ view: 'page', pageId: newId });
     },
-    [getYDocForPage, pages],
+    [getYDocForPage, nav, pages],
   );
 
   const handleMovePage = useCallback(
@@ -317,13 +508,18 @@ export function App() {
           subtree.has(p.id) && p.deletedAt === null ? { ...p, deletedAt: nowIso } : p,
         );
         if (subtree.has(activePageId)) {
-          const fallback = next.find((p) => p.deletedAt === null);
+          const fallback = next.find(
+            (p) => (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === activeWorkspaceId && p.deletedAt === null,
+          );
           if (fallback) {
-            setActivePageId(fallback.id);
+            nav.navigate({ view: 'page', pageId: fallback.id, peekPageId: null, peekMode: 'full' });
           } else {
             const freshId = createUuidV7();
             next.push({
               id: freshId,
+              workspaceId: activeWorkspaceId,
+              section: 'private',
+              teamspaceId: null,
               title: 'Untitled Page',
               icon: { type: 'emoji', value: '📄' },
               cover: null,
@@ -333,13 +529,15 @@ export function App() {
               isLocked: false,
               deletedAt: null,
             });
-            setActivePageId(freshId);
+            nav.navigate({ view: 'page', pageId: freshId, peekPageId: null, peekMode: 'full' });
           }
+        } else if (peekPageId && subtree.has(peekPageId)) {
+          nav.navigate({ peekPageId: null, peekMode: 'full' });
         }
         return next;
       });
     },
-    [activePageId],
+    [activePageId, activeWorkspaceId, nav, peekPageId],
   );
 
   const handleRestorePage = useCallback((pageId: string) => {
@@ -404,7 +602,6 @@ export function App() {
       const page = pages.find((p) => p.id === pageId);
       if (!page || page.isLocked) return;
 
-      // Save a pre-restore checkpoint first so nothing is ever lost
       const currentDoc = getYDocForPage(pageId);
       const schema = createYessonSchema();
       const currentJson =
@@ -428,7 +625,6 @@ export function App() {
         return { ...prev, [pageId]: [checkpoint, ...list] };
       });
 
-      // Replace the page's Y.Doc with a fresh Y.Doc hydrated from the snapshot
       const restoredDoc = new Y.Doc();
       Y.applyUpdate(restoredDoc, snapshot.yjsUpdate);
       currentDoc.destroy();
@@ -460,234 +656,307 @@ export function App() {
     [getYDocForPage],
   );
 
+  const handleOpenPageInPeek = useCallback(
+    (pageId: string, mode: Exclude<PeekMode, 'full'>) => {
+      nav.navigate({ peekPageId: pageId, peekMode: mode });
+    },
+    [nav],
+  );
+
+  const handleChangePeekMode = useCallback(
+    (nextMode: PeekMode) => {
+      if (!peekPageId) return;
+      if (nextMode === 'full') {
+        const snapshot = peekEditorHandleRef.current?.captureViewState();
+        if (snapshot) {
+          setPendingViewState({ pageId: peekPageId, state: snapshot });
+        }
+        nav.navigate({
+          view: 'page',
+          pageId: peekPageId,
+          peekPageId: null,
+          peekMode: 'full',
+        });
+      } else {
+        // Side <-> Center keeps the exact same PageEditor mounted; preserve scroll + focus cleanly
+        const snapshot = peekEditorHandleRef.current?.captureViewState();
+        nav.navigate({ peekPageId, peekMode: nextMode });
+        if (snapshot) {
+          window.requestAnimationFrame(() => {
+            peekEditorHandleRef.current?.restoreViewState(snapshot);
+          });
+        }
+      }
+    },
+    [nav, peekPageId],
+  );
+
   const activePage = activePages.find((p) => p.id === activePageId) ?? activePages[0]!;
+  const peekPage =
+    peekPageId && (peekMode === 'side' || peekMode === 'center')
+      ? activePages.find((p) => p.id === peekPageId) ?? null
+      : null;
   const secondaryPage =
     activePages.find((p) => p.id === secondaryPageId && p.id !== activePage.id) ??
     activePages.find((p) => p.id !== activePage.id) ??
     activePages[0]!;
 
-  const renderPageEditor = (page: WorkspacePageRecord, isSecondary: boolean) => (
-    <PageEditor
-      key={`${page.id}-rev-${docRevisionByPage[page.id] ?? 0}`}
-      pageId={page.id}
-      pageTitle={page.title}
-      onChangeTitle={(nextTitle) =>
-        updatePageRecord(page.id, (p) => ({ ...p, title: nextTitle }))
-      }
-      pageIcon={page.icon}
-      onChangeIcon={(nextIcon: PageIcon | null) =>
-        updatePageRecord(page.id, (p) => ({ ...p, icon: nextIcon }))
-      }
-      pageCover={page.cover}
-      onChangeCover={(nextCover: PageCover | null) =>
-        updatePageRecord(page.id, (p) => ({ ...p, cover: nextCover }))
-      }
-      pageSettings={page.settings}
-      onChangeSettings={(patch: Partial<PageSettingsState>) =>
-        updatePageRecord(page.id, (p) => ({ ...p, settings: { ...p.settings, ...patch } }))
-      }
-      isLocked={page.isLocked}
-      onToggleLock={() =>
-        updatePageRecord(page.id, (p) => ({ ...p, isLocked: !p.isLocked }))
-      }
-      snapshots={snapshotsByPage[page.id] ?? []}
-      onSaveSnapshot={(md) => handleSaveSnapshot(page.id, md)}
-      onRestoreSnapshot={(snap) => handleRestoreSnapshot(page.id, snap)}
-      onDuplicatePage={() => handleDuplicatePage(page.id)}
-      onOpenMoveModal={() => setMoveModalPageId(page.id)}
-      onDeleteToTrash={() => handleTrashPage(page.id)}
-      ancestors={getAncestorsForPage(page.id)}
-      pages={pageSummaries}
-      onNavigatePage={(id) => {
-        if (activePages.some((p) => p.id === id)) {
-          if (isSecondary) setSecondaryPageId(id);
-          else setActivePageId(id);
-        }
-      }}
-      onCreateChildPage={handleCreateChildPageFromEditor}
-      onMoveBlocksToPage={handleMoveBlocksToPage}
-      ydoc={getYDocForPage(page.id)}
-      syncedBlockRegistry={syncedRegistry}
-      copiedSyncGroupId={copiedSyncGroupId}
-      onCopyAndSync={setCopiedSyncGroupId}
-      theme={theme}
-      onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-      compact={splitView}
-      editorTestId={isSecondary ? 'yesson-editor-secondary' : 'yesson-editor'}
-    />
+  const activeBreadcrumbs = useMemo(
+    () => getAncestorsForPage(activePage.id),
+    [activePage.id, getAncestorsForPage],
   );
 
-  return (
-    <div className="flex min-h-screen flex-col" data-theme={theme}>
-      <nav
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-2.5 text-sm"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
+  const consumePendingViewState = useCallback(() => {
+    setPendingViewState(null);
+  }, []);
+
+  const renderPageEditor = (
+    page: WorkspacePageRecord,
+    role: 'primary' | 'secondary' | 'peek',
+  ) => {
+    const isPrimary = role === 'primary';
+    const isPeek = role === 'peek';
+    const testId =
+      role === 'secondary'
+        ? 'yesson-editor-secondary'
+        : role === 'peek'
+          ? 'yesson-editor-peek'
+          : 'yesson-editor';
+
+    return (
+      <PageEditor
+        key={`${page.id}-rev-${docRevisionByPage[page.id] ?? 0}`}
+        pageId={page.id}
+        pageTitle={page.title}
+        onChangeTitle={(nextTitle) =>
+          updatePageRecord(page.id, (p) => ({ ...p, title: nextTitle }))
+        }
+        pageIcon={page.icon}
+        onChangeIcon={(nextIcon: PageIcon | null) =>
+          updatePageRecord(page.id, (p) => ({ ...p, icon: nextIcon }))
+        }
+        pageCover={page.cover}
+        onChangeCover={(nextCover: PageCover | null) =>
+          updatePageRecord(page.id, (p) => ({ ...p, cover: nextCover }))
+        }
+        pageSettings={page.settings}
+        onChangeSettings={(patch: Partial<PageSettingsState>) =>
+          updatePageRecord(page.id, (p) => ({ ...p, settings: { ...p.settings, ...patch } }))
+        }
+        isLocked={page.isLocked}
+        onToggleLock={() =>
+          updatePageRecord(page.id, (p) => ({ ...p, isLocked: !p.isLocked }))
+        }
+        snapshots={snapshotsByPage[page.id] ?? []}
+        onSaveSnapshot={(md) => handleSaveSnapshot(page.id, md)}
+        onRestoreSnapshot={(snap) => handleRestoreSnapshot(page.id, snap)}
+        onDuplicatePage={() => handleDuplicatePage(page.id)}
+        onOpenMoveModal={() => setMoveModalPageId(page.id)}
+        onDeleteToTrash={() => handleTrashPage(page.id)}
+        ancestors={[
+          { id: 'workspace', title: activeWorkspace.name, icon: activeWorkspace.icon },
+          ...getAncestorsForPage(page.id),
+        ]}
+        pages={pageSummaries}
+        onNavigatePage={(id) => {
+          if (activePages.some((p) => p.id === id)) {
+            if (role === 'secondary') setSecondaryPageId(id);
+            else if (role === 'peek') nav.navigate({ peekPageId: id, peekMode });
+            else nav.navigate({ view: 'page', pageId: id });
+          }
         }}
-      >
-        <div className="flex items-center gap-3">
-          <span className="font-semibold tracking-tight">Yesson</span>
-          {view === 'editor' && (
-            <div className="flex items-center gap-1 text-xs" data-testid="page-switcher">
-              {activePages.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  data-testid={`switch-page-${p.id}`}
-                  className={`rounded px-2 py-0.5 cursor-pointer ${
-                    p.id === activePage.id
-                      ? 'bg-blue-500/15 text-blue-600 font-medium'
-                      : 'opacity-70 hover:opacity-100'
-                  }`}
-                  onClick={() => setActivePageId(p.id)}
-                >
-                  {iconToShortString(p.icon)} {p.title}
-                </button>
-              ))}
-              <button
-                type="button"
-                data-testid="toggle-split-view"
-                className={`ml-1 rounded border px-2 py-0.5 cursor-pointer ${
-                  splitView
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
-                style={splitView ? undefined : { borderColor: 'var(--yesson-border)' }}
-                onClick={() => {
-                  if (!splitView && secondaryPageId === activePage.id) {
-                    const other = activePages.find((p) => p.id !== activePage.id);
-                    if (other) setSecondaryPageId(other.id);
-                  }
-                  setSplitView((v) => !v);
-                }}
-              >
-                {splitView ? 'Single View' : 'Split View'}
-              </button>
+        onCreateChildPage={handleCreateChildPageFromEditor}
+        onMoveBlocksToPage={handleMoveBlocksToPage}
+        ydoc={getYDocForPage(page.id)}
+        syncedBlockRegistry={syncedRegistry}
+        copiedSyncGroupId={copiedSyncGroupId}
+        onCopyAndSync={setCopiedSyncGroupId}
+        theme={resolvedTheme}
+        onToggleTheme={toggleThemeQuick}
+        compact={splitView || isPeek}
+        editorTestId={testId}
+        hideTopChromeControls={isPrimary || isPeek}
+        editorHandleRef={
+          isPrimary ? primaryEditorHandleRef : isPeek ? peekEditorHandleRef : undefined
+        }
+        scrollContainerRef={
+          isPrimary ? mainScrollRef : isPeek ? peekScrollRef : undefined
+        }
+        initialViewState={
+          isPrimary && pendingViewState?.pageId === page.id ? pendingViewState.state : null
+        }
+        onConsumeInitialViewState={consumePendingViewState}
+        onStatsChange={isPrimary ? setActiveDocStats : undefined}
+      />
+    );
+  };
+
+  return (
+    <div
+      className="flex h-screen w-screen overflow-hidden"
+      data-theme={resolvedTheme}
+      data-theme-preference={prefs.theme}
+    >
+      {/* Collapsible, Resizable Sidebar with Hover-Peek */}
+      <PageTreeSidebar
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        onSelectWorkspace={handleSelectWorkspace}
+        onCreateWorkspace={handleCreateWorkspace}
+        teamspaces={teamspaces}
+        pages={pages}
+        activeView={activeView}
+        activePageId={activePage.id}
+        sidebarWidth={prefs.sidebarWidth}
+        sidebarCollapsed={prefs.sidebarCollapsed}
+        hoverPeekOpen={hoverPeekOpen}
+        onHoverPeekChange={setHoverPeekOpen}
+        onResizeSidebar={(w) => updatePreferences({ sidebarWidth: w })}
+        onToggleCollapse={toggleSidebarCollapsed}
+        onSelectPrimaryView={(v: ShellPrimaryView) => nav.navigate({ view: v })}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenTemplates={() => setTemplatesOpen(true)}
+        onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+        onOpenPageInPeek={handleOpenPageInPeek}
+        onCreatePage={(parentId, opts) => handleCreatePage(parentId, opts)}
+        onToggleFavorite={handleToggleFavorite}
+        onDuplicatePage={handleDuplicatePage}
+        onMovePage={handleMovePage}
+        onTrashPage={handleTrashPage}
+        onRestorePage={handleRestorePage}
+        onPermanentDeletePage={handlePermanentDeletePage}
+        moveModalPageId={moveModalPageId}
+        onOpenMoveModal={setMoveModalPageId}
+      />
+
+      {/* Main Column: Top Bar + Page / Primary View Canvas */}
+      <div className="flex flex-1 min-w-0 flex-col">
+        <TopBar
+          sidebarCollapsed={prefs.sidebarCollapsed}
+          onExpandSidebar={() => {
+            updatePreferences({ sidebarCollapsed: false });
+            setHoverPeekOpen(false);
+          }}
+          onHoverSidebarTrigger={setHoverPeekOpen}
+          canGoBack={nav.canGoBack}
+          canGoForward={nav.canGoForward}
+          onGoBack={nav.goBack}
+          onGoForward={nav.goForward}
+          activeView={activeView}
+          breadcrumbs={activeBreadcrumbs}
+          onNavigateBreadcrumb={(id) => nav.navigate({ view: 'page', pageId: id })}
+          activePageTitle={activePage.title}
+          pageSettings={activePage.settings}
+          isLocked={activePage.isLocked}
+          docStats={activeDocStats}
+          onChangeSettings={(patch) =>
+            updatePageRecord(activePage.id, (p) => ({
+              ...p,
+              settings: { ...p.settings, ...patch },
+            }))
+          }
+          onToggleLock={() =>
+            updatePageRecord(activePage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
+          }
+          onCopyLink={() => primaryEditorHandleRef.current?.copyLink()}
+          onDuplicatePage={() => handleDuplicatePage(activePage.id)}
+          onOpenMoveModal={() => setMoveModalPageId(activePage.id)}
+          onOpenHistory={() => primaryEditorHandleRef.current?.openHistory()}
+          onExportMarkdown={() => primaryEditorHandleRef.current?.exportMarkdown()}
+          onExportHtml={() => primaryEditorHandleRef.current?.exportHtml()}
+          onDeleteToTrash={() => handleTrashPage(activePage.id)}
+          resolvedTheme={resolvedTheme}
+          onToggleTheme={toggleThemeQuick}
+          splitView={splitView}
+          onToggleSplitView={() => {
+            if (!splitView && secondaryPageId === activePage.id) {
+              const other = activePages.find((p) => p.id !== activePage.id);
+              if (other) setSecondaryPageId(other.id);
+            }
+            setSplitView((v) => !v);
+          }}
+        />
+
+        <div
+          ref={mainScrollRef}
+          data-testid="main-scroll-container"
+          className="flex-1 min-h-0 overflow-y-auto"
+        >
+          {activeView === 'home' ? (
+            <HomeShellView
+              pages={activePages}
+              onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+              onOpenPeek={handleOpenPageInPeek}
+              onCreatePage={() => handleCreatePage(null)}
+            />
+          ) : activeView === 'inbox' ? (
+            <InboxShellView />
+          ) : activeView === 'graph' ? (
+            <GraphShellView pageCount={activePages.length} />
+          ) : splitView ? (
+            <div
+              className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <div data-testid="split-pane-primary">{renderPageEditor(activePage, 'primary')}</div>
+              <div data-testid="split-pane-secondary">
+                {renderPageEditor(secondaryPage, 'secondary')}
+              </div>
             </div>
+          ) : (
+            renderPageEditor(activePage, 'primary')
           )}
         </div>
+      </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <button
-            type="button"
-            data-testid="nav-editor"
-            className={`rounded px-2.5 py-1 cursor-pointer ${
-              view === 'editor'
-                ? 'bg-blue-500/15 text-blue-600 font-medium'
-                : 'opacity-70 hover:opacity-100'
-            }`}
-            onClick={() => setView('editor')}
-          >
-            Page Editor
-          </button>
-          <button
-            type="button"
-            data-testid="nav-status"
-            className={`rounded px-2.5 py-1 cursor-pointer ${
-              view === 'status'
-                ? 'bg-blue-500/15 text-blue-600 font-medium'
-                : 'opacity-70 hover:opacity-100'
-            }`}
-            onClick={() => setView('status')}
-          >
-            Server Status
-          </button>
-        </div>
-      </nav>
-
-      {view === 'editor' ? (
-        <div className="flex flex-1 min-h-0">
-          <PageTreeSidebar
-            pages={pages}
-            activePageId={activePage.id}
-            onSelectPage={setActivePageId}
-            onCreatePage={(parentId) => handleCreatePage(parentId)}
-            onToggleFavorite={handleToggleFavorite}
-            onDuplicatePage={handleDuplicatePage}
-            onMovePage={handleMovePage}
-            onTrashPage={handleTrashPage}
-            onRestorePage={handleRestorePage}
-            onPermanentDeletePage={handlePermanentDeletePage}
-            moveModalPageId={moveModalPageId}
-            onOpenMoveModal={setMoveModalPageId}
-          />
-
-          <div className="flex-1 min-w-0 overflow-y-auto">
-            {splitView ? (
-              <div
-                className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <div data-testid="split-pane-primary">{renderPageEditor(activePage, false)}</div>
-                <div data-testid="split-pane-secondary">
-                  {renderPageEditor(secondaryPage, true)}
-                </div>
-              </div>
-            ) : (
-              renderPageEditor(activePage, false)
-            )}
-          </div>
-        </div>
-      ) : (
-        <main className="mx-auto flex max-w-2xl flex-col justify-center gap-6 px-6 py-12">
-          <header className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Yesson Server Status</h1>
-            <p className="text-sm opacity-70">
-              Contracts, Storage &amp; Server Health Round-Trip
-            </p>
-          </header>
-
-          <section
-            className="rounded-lg border p-5 space-y-4"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium">Health Check</h2>
-              <Button variant="secondary" onClick={() => void loadStatus()} disabled={loading}>
-                {loading ? 'Checking…' : 'Refresh'}
-              </Button>
-            </div>
-
-            {error && (
-              <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-                {error}
-              </p>
-            )}
-
-            {health && (
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="opacity-60">Status</dt>
-                  <dd className="font-mono font-medium">{health.status}</dd>
-                </div>
-                <div>
-                  <dt className="opacity-60">Version</dt>
-                  <dd className="font-mono">{health.version}</dd>
-                </div>
-                <div>
-                  <dt className="opacity-60">PostgreSQL</dt>
-                  <dd className="font-mono">{health.checks.postgres}</dd>
-                </div>
-                <div>
-                  <dt className="opacity-60">Valkey</dt>
-                  <dd className="font-mono">{health.checks.valkey}</dd>
-                </div>
-                <div>
-                  <dt className="opacity-60">Storage</dt>
-                  <dd className="font-mono">
-                    {health.checks.storage} ({meta?.storage_driver ?? 'local-fs'})
-                  </dd>
-                </div>
-                <div>
-                  <dt className="opacity-60">API Version</dt>
-                  <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
-                </div>
-              </dl>
-            )}
-          </section>
-        </main>
+      {/* URL-Synced Peek Overlay (Side Peek Drawer / Center Peek Modal) */}
+      {peekPage && (peekMode === 'side' || peekMode === 'center') && (
+        <PeekOverlay
+          page={peekPage}
+          mode={peekMode}
+          width={prefs.peekWidth}
+          onResizeWidth={(w) => updatePreferences({ peekWidth: w })}
+          onChangeMode={handleChangePeekMode}
+          onClose={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
+          scrollContainerRef={peekScrollRef}
+        >
+          {renderPageEditor(peekPage, 'peek')}
+        </PeekOverlay>
       )}
+
+      {/* User & Workspace Settings Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        prefs={prefs}
+        onUpdatePrefs={updatePreferences}
+        activeWorkspace={activeWorkspace}
+        onRenameWorkspace={handleRenameWorkspace}
+        health={health}
+        meta={meta}
+        statusError={statusError}
+        statusLoading={statusLoading}
+        onRefreshStatus={() => void loadStatus()}
+      />
+
+      {/* Quick Search Shell Modal (Ctrl+K) */}
+      <QuickSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        pages={activePages}
+        onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+        onOpenPeek={handleOpenPageInPeek}
+      />
+
+      {/* Starter Templates Modal */}
+      <TemplatesModal
+        open={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        onUseTemplate={(title, emoji) =>
+          handleCreatePage(null, { title, icon: { type: 'emoji', value: emoji } })
+        }
+      />
     </div>
   );
 }

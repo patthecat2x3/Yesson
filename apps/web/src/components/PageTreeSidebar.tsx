@@ -1,27 +1,61 @@
+import { Kbd, type PeekMode } from '@yesson/ui';
 import {
+  Check,
   ChevronDown,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsUpDown,
   Copy,
   FolderInput,
+  Home,
+  Inbox,
+  LayoutTemplate,
+  LogOut,
   MoreHorizontal,
+  Network,
+  PanelRight,
   Plus,
   RotateCcw,
   Search,
+  Settings,
+  Square,
   Star,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import type { WorkspacePageRecord } from '../types/page';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PageSection, WorkspacePageRecord } from '../types/page';
+import type { ShellPrimaryView, TeamspaceRecord, WorkspaceRecord } from '../types/workspace';
 import { PageIconDisplay } from './PageIconDisplay';
 
 export type PageDropPlacement = 'before' | 'inside' | 'after';
 
 export interface PageTreeSidebarProps {
+  workspaces: readonly WorkspaceRecord[];
+  activeWorkspaceId: string;
+  onSelectWorkspace: (workspaceId: string) => void;
+  onCreateWorkspace: (name: string) => void;
+  teamspaces: readonly TeamspaceRecord[];
   pages: readonly WorkspacePageRecord[];
+  activeView: ShellPrimaryView;
   activePageId: string;
+  sidebarWidth: number;
+  sidebarCollapsed: boolean;
+  hoverPeekOpen: boolean;
+  onHoverPeekChange: (open: boolean) => void;
+  onResizeSidebar: (width: number) => void;
+  onToggleCollapse: () => void;
+  onSelectPrimaryView: (view: ShellPrimaryView) => void;
+  onOpenSearch: () => void;
+  onOpenSettings: () => void;
+  onOpenTemplates: () => void;
   onSelectPage: (pageId: string) => void;
-  onCreatePage: (parentId: string | null) => void;
+  onOpenPageInPeek: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
+  onCreatePage: (
+    parentId: string | null,
+    options?: { section?: PageSection; teamspaceId?: string | null },
+  ) => void;
   onToggleFavorite: (pageId: string) => void;
   onDuplicatePage: (pageId: string) => void;
   onMovePage: (
@@ -56,9 +90,26 @@ function getDescendantIds(
 }
 
 export function PageTreeSidebar({
+  workspaces,
+  activeWorkspaceId,
+  onSelectWorkspace,
+  onCreateWorkspace,
+  teamspaces,
   pages,
+  activeView,
   activePageId,
+  sidebarWidth,
+  sidebarCollapsed,
+  hoverPeekOpen,
+  onHoverPeekChange,
+  onResizeSidebar,
+  onToggleCollapse,
+  onSelectPrimaryView,
+  onOpenSearch,
+  onOpenSettings,
+  onOpenTemplates,
   onSelectPage,
+  onOpenPageInPeek,
   onCreatePage,
   onToggleFavorite,
   onDuplicatePage,
@@ -71,10 +122,23 @@ export function PageTreeSidebar({
 }: PageTreeSidebarProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'page-1': true });
   const [favoritesOpen, setFavoritesOpen] = useState(true);
+  const [teamspacesOpen, setTeamspacesOpen] = useState(true);
+  const [expandedTeamspaces, setExpandedTeamspaces] = useState<Record<string, boolean>>({});
+  const [sharedOpen, setSharedOpen] = useState(true);
+  const [privateOpen, setPrivateOpen] = useState(true);
+
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [newWorkspaceName, setNewWorkspaceName] = useState('');
+  const [signOutToast, setSignOutToast] = useState(false);
+
   const [menuPageId, setMenuPageId] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const [trashQuery, setTrashQuery] = useState('');
   const [moveQuery, setMoveQuery] = useState('');
+  const [resizing, setResizing] = useState(false);
+
+  const hoverCloseTimerRef = useRef<number | null>(null);
 
   // Drag-and-drop state
   const [draggedPageId, setDraggedPageId] = useState<string | null>(null);
@@ -83,20 +147,29 @@ export function PageTreeSidebar({
     placement: PageDropPlacement;
   } | null>(null);
 
+  const activeWorkspace =
+    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
+
+  const workspacePages = useMemo(
+    () =>
+      pages.filter((p) => (p.workspaceId ?? activeWorkspaceId) === activeWorkspaceId),
+    [pages, activeWorkspaceId],
+  );
+
   const activePages = useMemo(
     () =>
-      pages
+      workspacePages
         .filter((p) => p.deletedAt === null)
         .sort((a, b) => a.sortOrder - b.sortOrder),
-    [pages],
+    [workspacePages],
   );
 
   const trashedPages = useMemo(
     () =>
-      pages
+      workspacePages
         .filter((p) => p.deletedAt !== null)
         .sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '')),
-    [pages],
+    [workspacePages],
   );
 
   const favoritePages = useMemo(
@@ -104,16 +177,97 @@ export function PageTreeSidebar({
     [activePages],
   );
 
-  const childrenByParent = useMemo(() => {
-    const map = new Map<string | null, WorkspacePageRecord[]>();
+  const sharedPages = useMemo(
+    () => activePages.filter((p) => p.section === 'shared'),
+    [activePages],
+  );
+
+  const privatePages = useMemo(
+    () => activePages.filter((p) => (p.section ?? 'private') === 'private'),
+    [activePages],
+  );
+
+  const teamspacePagesMap = useMemo(() => {
+    const map = new Map<string, WorkspacePageRecord[]>();
     for (const p of activePages) {
-      const key = p.parentId && activePages.some((x) => x.id === p.parentId) ? p.parentId : null;
+      if (p.section === 'teamspace' && p.teamspaceId) {
+        const list = map.get(p.teamspaceId) ?? [];
+        list.push(p);
+        map.set(p.teamspaceId, list);
+      }
+    }
+    return map;
+  }, [activePages]);
+
+  const workspaceTeamspaces = useMemo(
+    () => teamspaces.filter((t) => t.workspaceId === activeWorkspaceId),
+    [teamspaces, activeWorkspaceId],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (hoverCloseTimerRef.current !== null) {
+        window.clearTimeout(hoverCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleHoverClose = () => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+    }
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      onHoverPeekChange(false);
+    }, 180);
+  };
+
+  const cancelHoverClose = () => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setResizing(true);
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = ev.clientX - startX;
+      onResizeSidebar(startWidth + delta);
+    };
+    const onUp = () => {
+      setResizing(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const buildChildrenMap = (subset: readonly WorkspacePageRecord[]) => {
+    const map = new Map<string | null, WorkspacePageRecord[]>();
+    const ids = new Set(subset.map((p) => p.id));
+    for (const p of subset) {
+      const key = p.parentId && ids.has(p.parentId) ? p.parentId : null;
       const list = map.get(key) ?? [];
       list.push(p);
       map.set(key, list);
     }
     return map;
-  }, [activePages]);
+  };
+
+  const privateChildrenByParent = useMemo(
+    () => buildChildrenMap(privatePages),
+    [privatePages],
+  );
+
+  const sharedChildrenByParent = useMemo(
+    () => buildChildrenMap(sharedPages),
+    [sharedPages],
+  );
 
   const toggleExpand = (pageId: string) => {
     setExpanded((prev) => ({ ...prev, [pageId]: !(prev[pageId] ?? true) }));
@@ -134,13 +288,17 @@ export function PageTreeSidebar({
     setDropTarget(null);
   };
 
-  const renderTreeNodes = (parentId: string | null, depth: number): React.ReactNode => {
-    const nodes = childrenByParent.get(parentId) ?? [];
+  const renderTreeNodes = (
+    childrenMap: Map<string | null, WorkspacePageRecord[]>,
+    parentId: string | null,
+    depth: number,
+  ): React.ReactNode => {
+    const nodes = childrenMap.get(parentId) ?? [];
     return nodes.map((page) => {
-      const childNodes = childrenByParent.get(page.id) ?? [];
+      const childNodes = childrenMap.get(page.id) ?? [];
       const hasChildren = childNodes.length > 0;
       const isExpanded = expanded[page.id] ?? true;
-      const isActive = page.id === activePageId;
+      const isActive = activeView === 'page' && page.id === activePageId;
       const isDropHere = dropTarget?.pageId === page.id;
 
       return (
@@ -177,19 +335,27 @@ export function PageTreeSidebar({
               setDraggedPageId(null);
               setDropTarget(null);
             }}
-            className={`group relative flex items-center gap-1 rounded-md py-1 pr-1.5 text-xs select-none cursor-pointer transition-colors ${
+            className={`group relative flex items-center gap-1 rounded-md py-1 pr-1.5 text-[13px] select-none cursor-pointer transition-colors ${
               isActive
-                ? 'bg-blue-500/15 font-medium text-blue-600 dark:text-blue-400'
-                : 'hover:bg-neutral-500/10'
+                ? 'font-medium'
+                : 'opacity-85 hover:opacity-100'
             } ${
               isDropHere && dropTarget.placement === 'inside'
                 ? 'ring-2 ring-blue-500 bg-blue-500/10'
                 : ''
             }`}
-            style={{ paddingLeft: `${8 + depth * 14}px` }}
-            onClick={() => onSelectPage(page.id)}
+            style={{
+              paddingLeft: `${8 + depth * 14}px`,
+              backgroundColor: isActive ? 'var(--yesson-bg-active)' : undefined,
+            }}
+            onClick={(e) => {
+              if (e.altKey) {
+                onOpenPageInPeek(page.id, 'side');
+              } else {
+                onSelectPage(page.id);
+              }
+            }}
           >
-            {/* Top / Bottom drop line indicator */}
             {isDropHere && dropTarget.placement === 'before' && (
               <div className="pointer-events-none absolute left-2 right-2 top-0 h-0.5 bg-blue-500 rounded" />
             )}
@@ -245,7 +411,10 @@ export function PageTreeSidebar({
                 className="flex h-5 w-5 items-center justify-center rounded hover:bg-neutral-500/20 cursor-pointer"
                 onClick={() => {
                   setExpanded((prev) => ({ ...prev, [page.id]: true }));
-                  onCreatePage(page.id);
+                  onCreatePage(page.id, {
+                    section: page.section ?? 'private',
+                    teamspaceId: page.teamspaceId ?? null,
+                  });
                 }}
               >
                 <Plus size={13} />
@@ -256,14 +425,40 @@ export function PageTreeSidebar({
             {menuPageId === page.id && (
               <div
                 data-testid={`tree-menu-${page.id}`}
-                className="absolute right-1 top-7 z-50 w-44 rounded-lg border p-1 shadow-xl text-xs"
+                className="absolute right-1 top-7 z-50 w-48 rounded-lg border p-1 shadow-xl text-xs"
                 style={{
                   backgroundColor: 'var(--yesson-bg-elevated)',
                   borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
+                  boxShadow: 'var(--yesson-shadow-popover)',
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
+                <button
+                  type="button"
+                  data-testid={`tree-action-side-peek-${page.id}`}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                  onClick={() => {
+                    onOpenPageInPeek(page.id, 'side');
+                    setMenuPageId(null);
+                  }}
+                >
+                  <PanelRight size={13} />
+                  Open in Side Peek
+                </button>
+                <button
+                  type="button"
+                  data-testid={`tree-action-center-peek-${page.id}`}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                  onClick={() => {
+                    onOpenPageInPeek(page.id, 'center');
+                    setMenuPageId(null);
+                  }}
+                >
+                  <Square size={13} />
+                  Open in Center Peek
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: 'var(--yesson-border)' }} />
                 <button
                   type="button"
                   data-testid={`tree-action-favorite-${page.id}`}
@@ -319,7 +514,7 @@ export function PageTreeSidebar({
 
           {hasChildren && isExpanded && (
             <div data-testid={`tree-children-${page.id}`}>
-              {renderTreeNodes(page.id, depth + 1)}
+              {renderTreeNodes(childrenMap, page.id, depth + 1)}
             </div>
           )}
         </div>
@@ -346,99 +541,503 @@ export function PageTreeSidebar({
     return trashedPages.filter((p) => !q || p.title.toLowerCase().includes(q));
   }, [trashedPages, trashQuery]);
 
-  return (
-    <>
-      <aside
-        data-testid="page-tree-sidebar"
-        className="flex w-60 shrink-0 flex-col border-r text-xs"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
-        }}
-        onClick={() => setMenuPageId(null)}
-      >
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-          {/* Favorites Section */}
-          {favoritePages.length > 0 && (
-            <section data-testid="favorites-section">
-              <button
-                type="button"
-                className="mb-1 flex w-full items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wider opacity-60 hover:opacity-100 cursor-pointer"
-                onClick={() => setFavoritesOpen((v) => !v)}
-              >
-                {favoritesOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                Favorites
-              </button>
-              {favoritesOpen && (
-                <div className="space-y-0.5">
-                  {favoritePages.map((fav) => (
-                    <button
-                      key={`fav-${fav.id}`}
-                      type="button"
-                      data-testid={`favorite-item-${fav.id}`}
-                      className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left cursor-pointer ${
-                        fav.id === activePageId
-                          ? 'bg-blue-500/15 font-medium text-blue-600 dark:text-blue-400'
-                          : 'hover:bg-neutral-500/10'
-                      }`}
-                      onClick={() => onSelectPage(fav.id)}
-                    >
-                      <PageIconDisplay icon={fav.icon} size="sm" />
-                      <span className="truncate flex-1">{fav.title || 'Untitled'}</span>
-                      <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+  const handleSubmitNewWorkspace = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newWorkspaceName.trim();
+    if (!trimmed) return;
+    onCreateWorkspace(trimmed);
+    setNewWorkspaceName('');
+    setCreatingWorkspace(false);
+    setSwitcherOpen(false);
+  };
 
-          {/* Main Nested Page Tree */}
-          <section data-testid="pages-tree-section">
-            <div className="mb-1 flex items-center justify-between px-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-60">
-                Pages
-              </span>
+  const sidebarContent = (isFloatingPeek: boolean) => (
+    <div
+      className="flex h-full flex-col select-none"
+      onClick={() => {
+        setMenuPageId(null);
+        setSwitcherOpen(false);
+      }}
+    >
+      {/* Workspace Switcher Header */}
+      <div
+        className="relative flex items-center justify-between gap-1 px-2.5 py-2"
+        style={{ minHeight: 'var(--yesson-topbar-height)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? 'hover-peek-workspace-switcher' : 'workspace-switcher-btn'}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] font-medium hover:bg-neutral-500/10 cursor-pointer"
+          onClick={() => setSwitcherOpen((v) => !v)}
+        >
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-neutral-500/15 text-xs">
+            {activeWorkspace.icon}
+          </span>
+          <span className="truncate flex-1">{activeWorkspace.name}</span>
+          <ChevronsUpDown size={13} className="shrink-0 opacity-55" />
+        </button>
+
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
+          title={isFloatingPeek ? 'Pin sidebar open (Ctrl+\\)' : 'Collapse sidebar (Ctrl+\\)'}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-neutral-500/15 opacity-65 hover:opacity-100 cursor-pointer"
+          onClick={() => {
+            onToggleCollapse();
+            if (isFloatingPeek) {
+              onHoverPeekChange(false);
+            }
+          }}
+        >
+          <ChevronsLeft size={15} className={isFloatingPeek ? 'rotate-180' : undefined} />
+        </button>
+
+        {/* Workspace Switcher Popover (Zero AI / Zero Billing) */}
+        {switcherOpen && (
+          <div
+            data-testid="workspace-switcher-popover"
+            className="absolute left-2 top-11 z-50 w-64 rounded-xl border p-2 text-xs space-y-2"
+            style={{
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              borderColor: 'var(--yesson-border)',
+              boxShadow: 'var(--yesson-shadow-popover)',
+            }}
+          >
+            <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider opacity-55">
+              Workspaces
+            </div>
+            <div className="space-y-0.5">
+              {workspaces.map((ws) => (
+                <button
+                  key={ws.id}
+                  type="button"
+                  data-testid={`workspace-item-${ws.id}`}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                  onClick={() => {
+                    onSelectWorkspace(ws.id);
+                    setSwitcherOpen(false);
+                  }}
+                >
+                  <span className="flex h-5 w-5 items-center justify-center rounded bg-neutral-500/15 text-xs">
+                    {ws.icon}
+                  </span>
+                  <span className="truncate flex-1 font-medium">{ws.name}</span>
+                  {ws.id === activeWorkspaceId && <Check size={13} className="text-blue-500" />}
+                </button>
+              ))}
+            </div>
+
+            {creatingWorkspace ? (
+              <form onSubmit={handleSubmitNewWorkspace} className="space-y-1.5 px-1 pt-1">
+                <input
+                  type="text"
+                  data-testid="new-workspace-input"
+                  value={newWorkspaceName}
+                  onChange={(e) => setNewWorkspaceName(e.target.value)}
+                  placeholder="Workspace name…"
+                  autoFocus
+                  className="w-full rounded-md border bg-transparent px-2 py-1 text-xs outline-none focus:border-blue-500"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                />
+                <div className="flex items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    className="rounded px-2 py-1 opacity-70 hover:bg-neutral-500/10 cursor-pointer"
+                    onClick={() => setCreatingWorkspace(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="new-workspace-submit"
+                    className="rounded bg-blue-600 px-2 py-1 text-white hover:bg-blue-700 cursor-pointer"
+                  >
+                    Create
+                  </button>
+                </div>
+              </form>
+            ) : (
               <button
                 type="button"
-                data-testid="tree-new-root-page"
-                title="New page"
-                className="flex h-5 w-5 items-center justify-center rounded opacity-70 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
-                onClick={() => onCreatePage(null)}
+                data-testid="create-workspace-btn"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                onClick={() => setCreatingWorkspace(true)}
               >
                 <Plus size={13} />
+                Create workspace
+              </button>
+            )}
+
+            <div className="border-t pt-1.5 space-y-0.5" style={{ borderColor: 'var(--yesson-border)' }}>
+              <button
+                type="button"
+                data-testid="switcher-settings-btn"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                onClick={() => {
+                  setSwitcherOpen(false);
+                  onOpenSettings();
+                }}
+              >
+                <Settings size={13} />
+                Workspace &amp; user settings
+              </button>
+              <button
+                type="button"
+                data-testid="switcher-signout-btn"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left opacity-75 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+                onClick={() => {
+                  setSignOutToast(true);
+                  setSwitcherOpen(false);
+                  window.setTimeout(() => setSignOutToast(false), 2200);
+                }}
+              >
+                <LogOut size={13} />
+                Sign out
               </button>
             </div>
-            <div className="space-y-0.5">{renderTreeNodes(null, 0)}</div>
-          </section>
-        </div>
+          </div>
+        )}
+      </div>
 
-        {/* Bottom Trash Utility */}
-        <div
-          className="border-t p-2"
-          style={{ borderColor: 'var(--yesson-border)' }}
+      {signOutToast && (
+        <div className="mx-2 mb-1 rounded-md border px-2 py-1 text-[11px] opacity-80" style={{ borderColor: 'var(--yesson-border)' }}>
+          Local single-user session (multi-user auth arrives in MS-04).
+        </div>
+      )}
+
+      {/* Primary Utility Links: Search, Home, Inbox, Graph [EXTRA] */}
+      <div className="px-2 pb-2 space-y-0.5 text-[13px]" data-testid={isFloatingPeek ? undefined : 'sidebar-primary-nav'}>
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'sidebar-nav-search'}
+          className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left opacity-85 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+          onClick={onOpenSearch}
         >
+          <span className="flex items-center gap-2">
+            <Search size={14} className="opacity-70" />
+            Search
+          </span>
+          <Kbd>Ctrl+K</Kbd>
+        </button>
+
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'sidebar-nav-home'}
+          className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left cursor-pointer ${
+            activeView === 'home' ? 'font-medium' : 'opacity-85 hover:bg-neutral-500/10 hover:opacity-100'
+          }`}
+          style={{ backgroundColor: activeView === 'home' ? 'var(--yesson-bg-active)' : undefined }}
+          onClick={() => onSelectPrimaryView('home')}
+        >
+          <Home size={14} className="opacity-70" />
+          Home
+        </button>
+
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'sidebar-nav-inbox'}
+          className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left cursor-pointer ${
+            activeView === 'inbox' ? 'font-medium' : 'opacity-85 hover:bg-neutral-500/10 hover:opacity-100'
+          }`}
+          style={{ backgroundColor: activeView === 'inbox' ? 'var(--yesson-bg-active)' : undefined }}
+          onClick={() => onSelectPrimaryView('inbox')}
+        >
+          <Inbox size={14} className="opacity-70" />
+          Inbox
+        </button>
+
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'sidebar-nav-graph'}
+          className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-left cursor-pointer ${
+            activeView === 'graph' ? 'font-medium' : 'opacity-85 hover:bg-neutral-500/10 hover:opacity-100'
+          }`}
+          style={{ backgroundColor: activeView === 'graph' ? 'var(--yesson-bg-active)' : undefined }}
+          onClick={() => onSelectPrimaryView('graph')}
+        >
+          <span className="flex items-center gap-2">
+            <Network size={14} className="opacity-70" />
+            Graph
+          </span>
+          <span className="rounded px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide opacity-55 border" style={{ borderColor: 'var(--yesson-border)' }}>
+            Extra
+          </span>
+        </button>
+      </div>
+
+      {/* Scrollable Collapsible Sections: Favorites, Teamspaces, Shared, Private */}
+      <div className="flex-1 overflow-y-auto px-2 py-1 space-y-3">
+        {/* Favorites Section */}
+        {favoritePages.length > 0 && (
+          <section data-testid={isFloatingPeek ? undefined : 'favorites-section'}>
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'section-toggle-favorites'}
+              className="mb-1 flex w-full items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wider opacity-55 hover:opacity-100 cursor-pointer"
+              onClick={() => setFavoritesOpen((v) => !v)}
+            >
+              {favoritesOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+              Favorites
+            </button>
+            {favoritesOpen && (
+              <div className="space-y-0.5">
+                {favoritePages.map((fav) => (
+                  <button
+                    key={`fav-${fav.id}`}
+                    type="button"
+                    data-testid={isFloatingPeek ? undefined : `favorite-item-${fav.id}`}
+                    className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[13px] cursor-pointer ${
+                      activeView === 'page' && fav.id === activePageId
+                        ? 'font-medium'
+                        : 'opacity-85 hover:bg-neutral-500/10 hover:opacity-100'
+                    }`}
+                    style={{
+                      backgroundColor:
+                        activeView === 'page' && fav.id === activePageId
+                          ? 'var(--yesson-bg-active)'
+                          : undefined,
+                    }}
+                    onClick={(e) => {
+                      if (e.altKey) onOpenPageInPeek(fav.id, 'side');
+                      else onSelectPage(fav.id);
+                    }}
+                  >
+                    <PageIconDisplay icon={fav.icon} size="sm" />
+                    <span className="truncate flex-1">{fav.title || 'Untitled'}</span>
+                    <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Teamspaces Section */}
+        <section data-testid={isFloatingPeek ? undefined : 'teamspaces-section'}>
           <button
             type="button"
-            data-testid="open-trash-btn"
-            className="flex w-full items-center justify-between rounded-md px-2 py-1.5 hover:bg-neutral-500/10 cursor-pointer"
-            onClick={() => setTrashOpen(true)}
+            data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
+            className="mb-1 flex w-full items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wider opacity-55 hover:opacity-100 cursor-pointer"
+            onClick={() => setTeamspacesOpen((v) => !v)}
           >
-            <span className="flex items-center gap-2">
-              <Trash2 size={14} className="opacity-70" />
-              Trash
-            </span>
-            {trashedPages.length > 0 && (
-              <span
-                data-testid="trash-count-badge"
-                className="rounded-full bg-neutral-500/20 px-1.5 py-0.5 text-[10px] font-mono"
-              >
-                {trashedPages.length}
-              </span>
-            )}
+            {teamspacesOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            Teamspaces
           </button>
-        </div>
+          {teamspacesOpen && (
+            <div className="space-y-1">
+              {workspaceTeamspaces.map((ts) => {
+                const tsPages = teamspacePagesMap.get(ts.id) ?? [];
+                const tsOpen = expandedTeamspaces[ts.id] ?? true;
+                const tsChildrenMap = buildChildrenMap(tsPages);
+                return (
+                  <div key={ts.id} data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}>
+                    <div className="group flex items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-neutral-500/10">
+                      <button
+                        type="button"
+                        className="flex h-4 w-4 items-center justify-center rounded opacity-65 cursor-pointer"
+                        onClick={() =>
+                          setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: !tsOpen }))
+                        }
+                      >
+                        {tsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      </button>
+                      <span className="text-xs">{ts.icon}</span>
+                      <span className="truncate flex-1 font-medium">{ts.name}</span>
+                      <button
+                        type="button"
+                        title={`Add page to ${ts.name}`}
+                        className="flex h-5 w-5 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-neutral-500/20 cursor-pointer"
+                        onClick={() =>
+                          onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
+                        }
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
+                    {tsOpen && (
+                      <div className="pl-2">
+                        {tsPages.length === 0 ? (
+                          <p className="px-4 py-1 text-[11px] opacity-45">No pages yet</p>
+                        ) : (
+                          renderTreeNodes(tsChildrenMap, null, 0)
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Shared Section */}
+        <section data-testid={isFloatingPeek ? undefined : 'shared-section'}>
+          <button
+            type="button"
+            data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
+            className="mb-1 flex w-full items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wider opacity-55 hover:opacity-100 cursor-pointer"
+            onClick={() => setSharedOpen((v) => !v)}
+          >
+            {sharedOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            Shared
+          </button>
+          {sharedOpen && (
+            <div className="space-y-0.5">
+              {sharedPages.length === 0 ? (
+                <div className="flex items-center gap-2 px-3 py-1 text-[12px] opacity-45">
+                  <Users size={12} />
+                  <span>No shared pages</span>
+                </div>
+              ) : (
+                renderTreeNodes(sharedChildrenByParent, null, 0)
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Private Section (Main Nested Page Tree) */}
+        <section data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}>
+          <div className="mb-1 flex items-center justify-between px-2">
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
+              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider opacity-55 hover:opacity-100 cursor-pointer"
+              onClick={() => setPrivateOpen((v) => !v)}
+            >
+              {privateOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+              Private
+            </button>
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
+              title="New private page"
+              className="flex h-5 w-5 items-center justify-center rounded opacity-70 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+              onClick={() => onCreatePage(null, { section: 'private' })}
+            >
+              <Plus size={13} />
+            </button>
+          </div>
+          {privateOpen && (
+            <div className="space-y-0.5">{renderTreeNodes(privateChildrenByParent, null, 0)}</div>
+          )}
+        </section>
+      </div>
+
+      {/* Bottom Utility Links: Settings, Templates, Trash (Zero AI / Zero Upgrade) */}
+      <div
+        className="border-t p-2 space-y-0.5 text-[13px]"
+        style={{ borderColor: 'var(--yesson-border)' }}
+        data-testid={isFloatingPeek ? undefined : 'sidebar-bottom-nav'}
+      >
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'open-settings-btn'}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1 opacity-85 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+          onClick={onOpenSettings}
+        >
+          <Settings size={14} className="opacity-70" />
+          Settings
+        </button>
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'open-templates-btn'}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1 opacity-85 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+          onClick={onOpenTemplates}
+        >
+          <LayoutTemplate size={14} className="opacity-70" />
+          Templates
+        </button>
+        <button
+          type="button"
+          data-testid={isFloatingPeek ? undefined : 'open-trash-btn'}
+          className="flex w-full items-center justify-between rounded-md px-2 py-1 opacity-85 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+          onClick={() => setTrashOpen(true)}
+        >
+          <span className="flex items-center gap-2">
+            <Trash2 size={14} className="opacity-70" />
+            Trash
+          </span>
+          {trashedPages.length > 0 && (
+            <span
+              data-testid={isFloatingPeek ? undefined : 'trash-count-badge'}
+              className="rounded-full bg-neutral-500/20 px-1.5 py-0.5 text-[10px] font-mono"
+            >
+              {trashedPages.length}
+            </span>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Docked Collapsible & Resizable Sidebar */}
+      <aside
+        data-testid="page-tree-sidebar"
+        data-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        className={`relative shrink-0 overflow-hidden ${
+          resizing ? '' : 'transition-[width] duration-200 ease-out'
+        }`}
+        style={{
+          width: sidebarCollapsed ? 0 : sidebarWidth,
+          borderRight: sidebarCollapsed ? 'none' : '1px solid var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg-subtle)',
+        }}
+        aria-hidden={sidebarCollapsed}
+      >
+        {!sidebarCollapsed && (
+          <div style={{ width: sidebarWidth }} className="h-full">
+            {sidebarContent(false)}
+          </div>
+        )}
+
+        {/* Right-edge Resize Handle */}
+        {!sidebarCollapsed && (
+          <div
+            data-testid="sidebar-resize-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+            onPointerDown={startResize}
+            className={`absolute right-0 top-0 bottom-0 z-20 w-1.5 cursor-col-resize transition-colors ${
+              resizing ? 'bg-blue-500/60' : 'hover:bg-blue-500/35'
+            }`}
+          />
+        )}
       </aside>
+
+      {/* Collapsed Left-Edge Hover-Peek Trigger Zone & Floating Sidebar */}
+      {sidebarCollapsed && (
+        <>
+          <div
+            data-testid="sidebar-hover-zone"
+            className="fixed left-0 top-11 bottom-0 z-30 w-3"
+            onMouseEnter={() => {
+              cancelHoverClose();
+              onHoverPeekChange(true);
+            }}
+            onMouseLeave={scheduleHoverClose}
+          />
+          {hoverPeekOpen && (
+            <div
+              data-testid="sidebar-hover-peek"
+              className="fixed left-2 top-12 bottom-3 z-40 overflow-hidden rounded-xl border"
+              style={{
+                width: sidebarWidth,
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                borderColor: 'var(--yesson-border)',
+                boxShadow: 'var(--yesson-shadow-modal)',
+              }}
+              onMouseEnter={cancelHoverClose}
+              onMouseLeave={scheduleHoverClose}
+            >
+              {sidebarContent(true)}
+            </div>
+          )}
+        </>
+      )}
 
       {/* Move-To Modal */}
       {moveSourcePage && (

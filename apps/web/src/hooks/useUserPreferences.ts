@@ -1,0 +1,139 @@
+import {
+  clampPeekWidth,
+  clampSidebarWidth,
+  PEEK_WIDTH_DEFAULT,
+  type ResolvedTheme,
+  resolveTheme,
+  SIDEBAR_WIDTH_DEFAULT,
+  type ThemePreference,
+} from '@yesson/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { UserPreferences } from '../types/workspace';
+
+const STORAGE_KEY = 'yesson:prefs:v1';
+
+function detectDefaultTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+export function getDefaultPreferences(): UserPreferences {
+  return {
+    theme: 'light',
+    sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
+    sidebarCollapsed: false,
+    peekWidth: PEEK_WIDTH_DEFAULT,
+    language: 'en-US',
+    timezone: detectDefaultTimezone(),
+    startOfWeek: 'monday',
+  };
+}
+
+function loadStoredPreferences(): UserPreferences {
+  const defaults = getDefaultPreferences();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    const theme: ThemePreference =
+      parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system'
+        ? parsed.theme
+        : defaults.theme;
+    return {
+      theme,
+      sidebarWidth:
+        typeof parsed.sidebarWidth === 'number'
+          ? clampSidebarWidth(parsed.sidebarWidth)
+          : defaults.sidebarWidth,
+      sidebarCollapsed:
+        typeof parsed.sidebarCollapsed === 'boolean'
+          ? parsed.sidebarCollapsed
+          : defaults.sidebarCollapsed,
+      peekWidth:
+        typeof parsed.peekWidth === 'number'
+          ? clampPeekWidth(parsed.peekWidth)
+          : defaults.peekWidth,
+      language: typeof parsed.language === 'string' && parsed.language ? parsed.language : defaults.language,
+      timezone: typeof parsed.timezone === 'string' && parsed.timezone ? parsed.timezone : defaults.timezone,
+      startOfWeek:
+        parsed.startOfWeek === 'sunday' || parsed.startOfWeek === 'monday'
+          ? parsed.startOfWeek
+          : defaults.startOfWeek,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function readSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+export function useUserPreferences() {
+  const [prefs, setPrefs] = useState<UserPreferences>(loadStoredPreferences);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(readSystemPrefersDark);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedTheme: ResolvedTheme = useMemo(
+    () => resolveTheme(prefs.theme, systemPrefersDark),
+    [prefs.theme, systemPrefersDark],
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+    document.documentElement.setAttribute('data-theme-preference', prefs.theme);
+  }, [resolvedTheme, prefs.theme]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [prefs]);
+
+  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    setPrefs((prev) => ({
+      ...prev,
+      ...patch,
+      sidebarWidth:
+        patch.sidebarWidth !== undefined
+          ? clampSidebarWidth(patch.sidebarWidth)
+          : prev.sidebarWidth,
+      peekWidth:
+        patch.peekWidth !== undefined ? clampPeekWidth(patch.peekWidth) : prev.peekWidth,
+    }));
+  }, []);
+
+  const toggleThemeQuick = useCallback(() => {
+    setPrefs((prev) => {
+      const currentResolved = resolveTheme(prev.theme, systemPrefersDark);
+      return { ...prev, theme: currentResolved === 'dark' ? 'light' : 'dark' };
+    });
+  }, [systemPrefersDark]);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setPrefs((prev) => ({ ...prev, sidebarCollapsed: !prev.sidebarCollapsed }));
+  }, []);
+
+  return {
+    prefs,
+    resolvedTheme,
+    updatePreferences,
+    toggleThemeQuick,
+    toggleSidebarCollapsed,
+  };
+}

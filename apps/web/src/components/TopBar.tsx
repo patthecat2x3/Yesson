@@ -1,0 +1,363 @@
+import {
+  type BreadcrumbItem,
+  computeTruncatedBreadcrumbs,
+  IconButton,
+  type ResolvedTheme,
+} from '@yesson/ui';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clock,
+  Columns2,
+  Link2,
+  Menu,
+  Moon,
+  MoreHorizontal,
+  Share2,
+  Star,
+  Sun,
+} from 'lucide-react';
+import { useState } from 'react';
+import type { PageSettingsState } from '../types/page';
+import type { ShellPrimaryView } from '../types/workspace';
+import { PageMenu } from './PageMenu';
+
+export interface TopBarProps {
+  sidebarCollapsed: boolean;
+  onExpandSidebar: () => void;
+  onHoverSidebarTrigger: (open: boolean) => void;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onGoBack: () => void;
+  onGoForward: () => void;
+  activeView: ShellPrimaryView;
+  breadcrumbs: readonly BreadcrumbItem[];
+  onNavigateBreadcrumb: (pageId: string) => void;
+  activePageTitle: string;
+  pageSettings: PageSettingsState;
+  isLocked: boolean;
+  docStats: { words: number; chars: number; blocks: number };
+  onChangeSettings: (patch: Partial<PageSettingsState>) => void;
+  onToggleLock: () => void;
+  onCopyLink: () => void;
+  onDuplicatePage: () => void;
+  onOpenMoveModal: () => void;
+  onOpenHistory: () => void;
+  onExportMarkdown: () => void;
+  onExportHtml: () => void;
+  onDeleteToTrash: () => void;
+  resolvedTheme: ResolvedTheme;
+  onToggleTheme: () => void;
+  splitView: boolean;
+  onToggleSplitView: () => void;
+}
+
+export function TopBar({
+  sidebarCollapsed,
+  onExpandSidebar,
+  onHoverSidebarTrigger,
+  canGoBack,
+  canGoForward,
+  onGoBack,
+  onGoForward,
+  activeView,
+  breadcrumbs,
+  onNavigateBreadcrumb,
+  activePageTitle,
+  pageSettings,
+  isLocked,
+  docStats,
+  onChangeSettings,
+  onToggleLock,
+  onCopyLink,
+  onDuplicatePage,
+  onOpenMoveModal,
+  onOpenHistory,
+  onExportMarkdown,
+  onExportHtml,
+  onDeleteToTrash,
+  resolvedTheme,
+  onToggleTheme,
+  splitView,
+  onToggleSplitView,
+}: TopBarProps) {
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, 3);
+
+  const viewTitle =
+    activeView === 'home'
+      ? 'Home'
+      : activeView === 'inbox'
+        ? 'Inbox'
+        : activeView === 'graph'
+          ? 'Graph View'
+          : activePageTitle || 'Untitled';
+
+  return (
+    <header
+      data-testid="workspace-topbar"
+      className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b px-3 text-xs select-none"
+      style={{
+        height: 'var(--yesson-topbar-height)',
+        borderColor: 'var(--yesson-border)',
+        backgroundColor: 'var(--yesson-bg)',
+      }}
+      onClick={() => {
+        setOverflowOpen(false);
+        setShareOpen(false);
+      }}
+    >
+      {/* Left: Sidebar Reveal + Back/Forward + Interactive Breadcrumbs */}
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        {sidebarCollapsed && (
+          <IconButton
+            data-testid="sidebar-open-btn"
+            aria-label="Open sidebar"
+            title="Open sidebar (Ctrl+\)"
+            onMouseEnter={() => onHoverSidebarTrigger(true)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onExpandSidebar();
+            }}
+          >
+            <Menu size={15} />
+          </IconButton>
+        )}
+
+        <div className="flex items-center gap-0.5 mr-1">
+          <IconButton
+            data-testid="nav-back-btn"
+            aria-label="Go back"
+            title="Back (Ctrl+[)"
+            disabled={!canGoBack}
+            onClick={onGoBack}
+          >
+            <ArrowLeft size={14} />
+          </IconButton>
+          <IconButton
+            data-testid="nav-forward-btn"
+            aria-label="Go forward"
+            title="Forward (Ctrl+])"
+            disabled={!canGoForward}
+            onClick={onGoForward}
+          >
+            <ArrowRight size={14} />
+          </IconButton>
+        </div>
+
+        {activeView === 'page' ? (
+          <nav
+            aria-label="Breadcrumb"
+            data-testid="topbar-breadcrumbs"
+            className="flex min-w-0 items-center gap-0.5 text-[13px]"
+          >
+            {head.map((item, idx) => {
+              const isLast = overflow.length === 0 && tail.length === 0 && idx === head.length - 1;
+              return (
+                <div key={item.id} className="flex min-w-0 items-center gap-0.5">
+                  {idx > 0 && <span className="px-0.5 opacity-35">/</span>}
+                  <button
+                    type="button"
+                    data-testid={`breadcrumb-item-${item.id}`}
+                    className={`flex max-w-[160px] items-center gap-1 truncate rounded px-1.5 py-0.5 cursor-pointer hover:bg-neutral-500/10 ${
+                      isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
+                    }`}
+                    onClick={() => onNavigateBreadcrumb(item.id)}
+                  >
+                    {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
+                    <span className="truncate">{item.title || 'Untitled'}</span>
+                  </button>
+                </div>
+              );
+            })}
+
+            {overflow.length > 0 && (
+              <div
+                className="relative flex items-center gap-0.5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="px-0.5 opacity-35">/</span>
+                <button
+                  type="button"
+                  data-testid="breadcrumb-overflow-trigger"
+                  title="Show hidden ancestor pages"
+                  className="flex h-6 items-center justify-center rounded px-1.5 opacity-75 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+                  onClick={() => setOverflowOpen((v) => !v)}
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+                {overflowOpen && (
+                  <div
+                    data-testid="breadcrumb-overflow-menu"
+                    className="absolute left-2 top-7 z-50 w-56 rounded-lg border p-1 text-xs"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      borderColor: 'var(--yesson-border)',
+                      boxShadow: 'var(--yesson-shadow-popover)',
+                    }}
+                  >
+                    {overflow.map((seg) => (
+                      <button
+                        key={seg.id}
+                        type="button"
+                        data-testid={`breadcrumb-overflow-item-${seg.id}`}
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                        onClick={() => {
+                          onNavigateBreadcrumb(seg.id);
+                          setOverflowOpen(false);
+                        }}
+                      >
+                        {seg.icon && <span className="shrink-0">{seg.icon}</span>}
+                        <span className="truncate">{seg.title || 'Untitled'}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tail.map((item, idx) => {
+              const isLast = idx === tail.length - 1;
+              return (
+                <div key={item.id} className="flex min-w-0 items-center gap-0.5">
+                  <span className="px-0.5 opacity-35">/</span>
+                  <button
+                    type="button"
+                    data-testid={`breadcrumb-item-${item.id}`}
+                    className={`flex max-w-[180px] items-center gap-1 truncate rounded px-1.5 py-0.5 cursor-pointer hover:bg-neutral-500/10 ${
+                      isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
+                    }`}
+                    onClick={() => onNavigateBreadcrumb(item.id)}
+                  >
+                    {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
+                    <span className="truncate">{item.title || 'Untitled'}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+        ) : (
+          <div className="text-[13px] font-medium truncate px-1">{viewTitle}</div>
+        )}
+      </div>
+
+      {/* Right: Share stub, Updates, Favorite, Split View, Theme toggle, Page Menu (...) */}
+      <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        {activeView === 'page' && (
+          <>
+            {/* Share button stub */}
+            <div className="relative">
+              <button
+                type="button"
+                data-testid="topbar-share-btn"
+                className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:bg-neutral-500/10 cursor-pointer"
+                onClick={() => setShareOpen((v) => !v)}
+              >
+                <Share2 size={13} className="opacity-70" />
+                Share
+              </button>
+              {shareOpen && (
+                <div
+                  data-testid="share-popover"
+                  className="absolute right-0 top-8 z-50 w-72 rounded-xl border p-3 text-xs space-y-2.5"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-elevated)',
+                    borderColor: 'var(--yesson-border)',
+                    boxShadow: 'var(--yesson-shadow-popover)',
+                  }}
+                >
+                  <div className="font-semibold">Share &ldquo;{activePageTitle || 'Untitled'}&rdquo;</div>
+                  <p className="opacity-65 leading-relaxed">
+                    Workspace members and granular sharing ACLs are scheduled for MS-04. You can copy a direct page link now.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="share-copy-link-btn"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium hover:bg-neutral-500/10 cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                    onClick={() => {
+                      onCopyLink();
+                      setCopiedLink(true);
+                      window.setTimeout(() => setCopiedLink(false), 1800);
+                    }}
+                  >
+                    {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Link2 size={13} />}
+                    {copiedLink ? 'Link copied' : 'Copy link'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Updates / History button */}
+            <IconButton
+              data-testid="topbar-updates-btn"
+              title="Page updates & history"
+              aria-label="Page updates and history"
+              onClick={onOpenHistory}
+            >
+              <Clock size={15} />
+            </IconButton>
+
+            {/* Favorite star */}
+            <IconButton
+              data-testid="page-favorite-toggle"
+              title={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+              aria-label={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+              onClick={() => onChangeSettings({ isFavorite: !pageSettings.isFavorite })}
+            >
+              <Star
+                size={15}
+                className={pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-70'}
+              />
+            </IconButton>
+
+            {/* Split View toggle (preserves MS-01 synced block E2E) */}
+            <IconButton
+              data-testid="toggle-split-view"
+              active={splitView}
+              title={splitView ? 'Exit Split View' : 'Split View'}
+              aria-label={splitView ? 'Exit Split View' : 'Split View'}
+              onClick={onToggleSplitView}
+            >
+              <Columns2 size={15} />
+            </IconButton>
+          </>
+        )}
+
+        {/* Quick Theme Toggle (Ctrl+Shift+L) */}
+        <IconButton
+          data-testid="theme-toggle"
+          title="Toggle theme (Ctrl+Shift+L)"
+          aria-label="Toggle theme"
+          onClick={onToggleTheme}
+        >
+          {resolvedTheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+        </IconButton>
+
+        {/* Page Menu (...) */}
+        {activeView === 'page' && (
+          <PageMenu
+            settings={pageSettings}
+            isLocked={isLocked}
+            wordCount={docStats.words}
+            charCount={docStats.chars}
+            blockCount={docStats.blocks}
+            onChangeSettings={onChangeSettings}
+            onToggleLock={onToggleLock}
+            onCopyLink={onCopyLink}
+            onDuplicate={onDuplicatePage}
+            onMoveTo={onOpenMoveModal}
+            onOpenHistory={onOpenHistory}
+            onExportMarkdown={onExportMarkdown}
+            onExportHtml={onExportHtml}
+            onDeleteToTrash={onDeleteToTrash}
+          />
+        )}
+      </div>
+    </header>
+  );
+}

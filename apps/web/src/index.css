@@ -4,9 +4,18 @@
   --yesson-bg: #ffffff;
   --yesson-bg-subtle: #f7f7f5;
   --yesson-bg-elevated: #ffffff;
+  --yesson-bg-hover: rgba(55, 53, 47, 0.06);
+  --yesson-bg-active: rgba(55, 53, 47, 0.09);
   --yesson-border: #e5e5e3;
+  --yesson-border-subtle: #efefed;
   --yesson-text: #37352f;
   --yesson-text-muted: #787774;
+  --yesson-text-faint: #9b9a97;
+  --yesson-accent: #2383e2;
+  --yesson-topbar-height: 44px;
+  --yesson-shadow-popover: 0 4px 20px rgba(15, 15, 15, 0.08), 0 0 0 1px rgba(15, 15, 15, 0.06);
+  --yesson-shadow-modal: 0 16px 48px rgba(15, 15, 15, 0.16), 0 0 0 1px rgba(15, 15, 15, 0.08);
+  color-scheme: light;
 
   /* Notion 10-hue text palette (light mode) */
   --yesson-color-gray: #787774;
@@ -35,9 +44,17 @@
   --yesson-bg: #191919;
   --yesson-bg-subtle: #202020;
   --yesson-bg-elevated: #252525;
+  --yesson-bg-hover: rgba(255, 255, 255, 0.055);
+  --yesson-bg-active: rgba(255, 255, 255, 0.09);
   --yesson-border: #333333;
+  --yesson-border-subtle: #2a2a2a;
   --yesson-text: #e6e6e4;
   --yesson-text-muted: #9b9b9b;
+  --yesson-text-faint: #6f6f6f;
+  --yesson-accent: #529cca;
+  --yesson-shadow-popover: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --yesson-shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color-scheme: dark;
 
   /* Notion 10-hue text palette (dark mode) */
   --yesson-color-gray: #9b9b9b;

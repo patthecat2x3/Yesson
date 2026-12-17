@@ -28,6 +28,7 @@ import {
   type PageSettingsState,
   type PageSnapshotEntry,
 } from '../types/page';
+import type { EditorViewSnapshot, PageEditorHandle } from '../types/workspace';
 import { AdvancedBlockControls, EquationEditorModal } from './AdvancedBlockControls';
 import {
   BLOCK_TURN_INTO_OPTIONS,
@@ -76,6 +77,12 @@ export interface PageEditorProps {
   onToggleTheme: () => void;
   compact?: boolean;
   editorTestId?: string;
+  hideTopChromeControls?: boolean;
+  editorHandleRef?: React.RefObject<PageEditorHandle | null> | undefined;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null> | undefined;
+  initialViewState?: EditorViewSnapshot | null | undefined;
+  onConsumeInitialViewState?: (() => void) | undefined;
+  onStatsChange?: ((stats: { words: number; chars: number; blocks: number }) => void) | undefined;
 }
 
 const CALLOUT_ICONS = ['💡', '⚡', '📌', '⚠️', '✅', '🔥', '📝', '🚀'] as const;
@@ -154,6 +161,12 @@ export function PageEditor({
   onToggleTheme,
   compact = false,
   editorTestId = 'yesson-editor',
+  hideTopChromeControls = false,
+  editorHandleRef,
+  scrollContainerRef,
+  initialViewState = null,
+  onConsumeInitialViewState,
+  onStatsChange,
 }: PageEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1014,6 +1027,73 @@ export function PageEditor({
     showToast(`Copied link to block`);
   };
 
+  useEffect(() => {
+    onStatsChange?.(docStats);
+  }, [docStats, onStatsChange]);
+
+  useEffect(() => {
+    if (!editorHandleRef) return;
+    editorHandleRef.current = {
+      getStats: () => docStats,
+      openHistory: () => setHistoryOpen(true),
+      exportMarkdown: handleExportMarkdown,
+      exportHtml: handleExportHtml,
+      copyLink: handleCopyPageLink,
+      captureViewState: () => {
+        const scrollTop = scrollContainerRef?.current?.scrollTop ?? 0;
+        const selectionFrom = editor?.state.selection.from ?? 1;
+        const selectionTo = editor?.state.selection.to ?? 1;
+        const hadFocus = Boolean(editor?.isFocused);
+        return { scrollTop, selectionFrom, selectionTo, hadFocus };
+      },
+      restoreViewState: (state) => {
+        if (scrollContainerRef?.current) {
+          scrollContainerRef.current.scrollTop = state.scrollTop;
+        }
+        if (editor && !editor.isDestroyed) {
+          const maxPos = Math.max(1, editor.state.doc.content.size);
+          const from = Math.min(Math.max(1, state.selectionFrom), maxPos);
+          const to = Math.min(Math.max(1, state.selectionTo), maxPos);
+          const chain = editor.chain();
+          if (state.hadFocus) chain.focus();
+          chain.setTextSelection({ from, to }).run();
+        }
+      },
+    };
+    return () => {
+      if (editorHandleRef.current) {
+        editorHandleRef.current = null;
+      }
+    };
+  }, [
+    docStats,
+    editor,
+    editorHandleRef,
+    handleCopyPageLink,
+    handleExportHtml,
+    handleExportMarkdown,
+    scrollContainerRef,
+  ]);
+
+  useEffect(() => {
+    if (!initialViewState || !editor || editor.isDestroyed) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (scrollContainerRef?.current) {
+        scrollContainerRef.current.scrollTop = initialViewState.scrollTop;
+      }
+      if (!editor.isDestroyed) {
+        const maxPos = Math.max(1, editor.state.doc.content.size);
+        const from = Math.min(Math.max(1, initialViewState.selectionFrom), maxPos);
+        const to = Math.min(Math.max(1, initialViewState.selectionTo), maxPos);
+        const chain = editor.chain();
+        if (initialViewState.hadFocus) chain.focus();
+        chain.setTextSelection({ from, to }).run();
+      }
+      onConsumeInitialViewState?.();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [editor, initialViewState, onConsumeInitialViewState, scrollContainerRef]);
+
   return (
     <div
       ref={containerRef}
@@ -1113,44 +1193,48 @@ export function PageEditor({
           <span className="opacity-60 font-mono" data-testid="editor-block-count">
             {editor ? `${editor.state.doc.childCount} blocks` : '0 blocks'}
           </span>
-          <button
-            type="button"
-            data-testid="page-favorite-toggle"
-            title={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
-            className="flex h-7 w-7 items-center justify-center rounded border hover:bg-neutral-500/10 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => updateSettings({ isFavorite: !pageSettings.isFavorite })}
-          >
-            <Star
-              size={14}
-              className={pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-65'}
-            />
-          </button>
-          <button
-            type="button"
-            data-testid="theme-toggle"
-            className="rounded border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-          </button>
-          <PageMenu
-            settings={pageSettings}
-            isLocked={isLocked}
-            wordCount={docStats.words}
-            charCount={docStats.chars}
-            blockCount={docStats.blocks}
-            onChangeSettings={updateSettings}
-            onToggleLock={toggleLock}
-            onCopyLink={handleCopyPageLink}
-            onDuplicate={() => onDuplicatePage?.()}
-            onMoveTo={() => onOpenMoveModal?.()}
-            onOpenHistory={() => setHistoryOpen(true)}
-            onExportMarkdown={handleExportMarkdown}
-            onExportHtml={handleExportHtml}
-            onDeleteToTrash={() => onDeleteToTrash?.()}
-          />
+          {!hideTopChromeControls && (
+            <>
+              <button
+                type="button"
+                data-testid="page-favorite-toggle"
+                title={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                className="flex h-7 w-7 items-center justify-center rounded border hover:bg-neutral-500/10 cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+                onClick={() => updateSettings({ isFavorite: !pageSettings.isFavorite })}
+              >
+                <Star
+                  size={14}
+                  className={pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-65'}
+                />
+              </button>
+              <button
+                type="button"
+                data-testid="theme-toggle"
+                className="rounded border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+                onClick={onToggleTheme}
+              >
+                {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+              </button>
+              <PageMenu
+                settings={pageSettings}
+                isLocked={isLocked}
+                wordCount={docStats.words}
+                charCount={docStats.chars}
+                blockCount={docStats.blocks}
+                onChangeSettings={updateSettings}
+                onToggleLock={toggleLock}
+                onCopyLink={handleCopyPageLink}
+                onDuplicate={() => onDuplicatePage?.()}
+                onMoveTo={() => onOpenMoveModal?.()}
+                onOpenHistory={() => setHistoryOpen(true)}
+                onExportMarkdown={handleExportMarkdown}
+                onExportHtml={handleExportHtml}
+                onDeleteToTrash={() => onDeleteToTrash?.()}
+              />
+            </>
+          )}
         </div>
       </div>
 

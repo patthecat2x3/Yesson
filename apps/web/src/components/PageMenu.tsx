@@ -150,7 +150,10 @@ export function PageMenu({
               role="switch"
               aria-checked={isLocked}
               className="flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-500/10 cursor-pointer"
-              onClick={onToggleLock}
+              onClick={() => {
+                onToggleLock();
+                setOpen(false);
+              }}
             >
               <span className="flex items-center gap-1.5">
                 {isLocked ? <Lock size={13} /> : <Unlock size={13} />}
