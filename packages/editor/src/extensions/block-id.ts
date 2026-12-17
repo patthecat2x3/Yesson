@@ -19,6 +19,15 @@ export const BLOCK_ID_TYPES = [
   'horizontalRule',
   'childPage',
   'linkToPage',
+  'columnList',
+  'column',
+  'simpleTable',
+  'simpleTableRow',
+  'simpleTableCell',
+  'blockEquation',
+  'syncedBlock',
+  'tableOfContents',
+  'breadcrumb',
 ] as const;
 
 export const blockIdPluginKey = new PluginKey('yessonBlockId');

@@ -5,20 +5,37 @@ import StarterKit from '@tiptap/starter-kit';
 import { createUuidV7 } from '@yesson/contracts';
 import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from 'y-prosemirror';
 import type * as Y from 'yjs';
+import { BlockActionsExtension } from './extensions/block-actions.js';
+import { BlockEquationNode } from './extensions/block-equation.js';
 import { BlockIdExtension } from './extensions/block-id.js';
+import { BreadcrumbNode, type BreadcrumbSegment } from './extensions/breadcrumb.js';
 import { CalloutNode } from './extensions/callout.js';
+import { CodeBlockNode } from './extensions/code-block.js';
+import { ColumnListNode, ColumnNode } from './extensions/columns.js';
+import { DragHandleExtension } from './extensions/drag-handle.js';
 import { type EmojiItem, EmojiPickerExtension } from './extensions/emoji-picker.js';
 import { FindReplaceExtension } from './extensions/find-replace.js';
 import { InlineEquationNode } from './extensions/inline-equation.js';
+import { MultiBlockSelectionExtension } from './extensions/multi-block-selection.js';
 import { BlockColorExtension, NotionColorMark } from './extensions/notion-color.js';
 import { ChildPageNode, LinkToPageNode } from './extensions/page-blocks.js';
 import { QuoteNode } from './extensions/quote.js';
+import {
+  SimpleTableCellNode,
+  SimpleTableNode,
+  SimpleTableRowNode,
+} from './extensions/simple-table.js';
 import { SlashMenuExtension } from './extensions/slash-menu.js';
+import {
+  defaultSyncedBlockRegistry,
+  SyncedBlockNode,
+  type SyncedBlockRegistry,
+} from './extensions/synced-block.js';
+import { TableOfContentsNode } from './extensions/table-of-contents.js';
 import { TaskItemNode, TaskListNode } from './extensions/task-list.js';
 import { ToggleHeadingNode } from './extensions/toggle-heading.js';
 import { ToggleNode } from './extensions/toggle.js';
 import { YjsBindingExtension } from './extensions/yjs-binding.js';
-import { DragHandleExtension } from './extensions/drag-handle.js';
 
 export interface YessonEditorExtensionsOptions {
   ydoc?: Y.Doc | null;
@@ -28,18 +45,22 @@ export interface YessonEditorExtensionsOptions {
   yjsSyncMode?: 'targeted' | 'stock';
   undoCaptureTimeout?: number;
   customEmojis?: readonly EmojiItem[];
+  syncedBlockRegistry?: SyncedBlockRegistry;
+  getBreadcrumbAncestors?: () => readonly BreadcrumbSegment[];
+  onBreadcrumbNavigate?: (pageId: string) => void;
 }
 
 /**
- * Builds the canonical Yesson Tiptap/ProseMirror extension set (SDD-01 §1–§2.2, §3):
+ * Builds the canonical Yesson Tiptap/ProseMirror extension set (SDD-01 §1–§3):
  * - StarterKit (H1–H4, Bold, Italic, Underline, Strike, Code, Link w/ paste-over-selection,
- *   Bullet/Ordered lists, CodeBlock, Divider; undoRedo disabled when Yjs CRDT binding is active)
+ *   Bullet/Ordered lists, Divider; undoRedo disabled when Yjs CRDT binding is active)
  * - Stable UUIDv7 `blockId` on all top-level & nested structural blocks (regenerated on split/paste)
- * - Full Basic Blocks: Quote (standard/large), To-do list, Toggle list, Toggle Headings 1–4,
+ * - Basic Blocks: Quote (standard/large), To-do list, Toggle list, Toggle Headings 1–4,
  *   Callout, Child Page, Link to Page
- * - Inline Equation stub (`$math$`), Notion 10-hue Text & Background Color palette (light/dark)
- * - Inline `:emoji:` picker, `Ctrl+F` Find & Replace, `DragHandleExtension`, `SlashMenuExtension` (0 AI)
- * - Yjs CRDT binding with per-user undo/redo (`yUndoPlugin` / `TargetedYjsSyncController`)
+ * - Advanced Blocks: Multi-Column Layout, Simple Table, Lowlight Code Block + Mermaid,
+ *   KaTeX Inline & Block Equations, Synced Block (live Yjs sub-doc), Table of Contents, Breadcrumb
+ * - Block Ergonomics: DragHandle, BlockActions, MultiBlockSelection, Categorized Fuzzy SlashMenu (0 AI),
+ *   Inline `:emoji:` picker, `Ctrl+F` Find & Replace, Yjs CRDT binding with per-user undo/redo
  */
 export function createYessonExtensions(options: YessonEditorExtensionsOptions = {}): Extensions {
   const hasYjs = Boolean(options.ydoc);
@@ -48,6 +69,7 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
       undoRedo: hasYjs ? false : {},
       trailingNode: false,
       blockquote: false,
+      codeBlock: false,
       heading: { levels: [1, 2, 3, 4] },
       link: {
         openOnClick: false,
@@ -73,12 +95,29 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     ToggleHeadingNode,
     ChildPageNode,
     LinkToPageNode,
+    CodeBlockNode,
+    ColumnListNode,
+    ColumnNode,
+    SimpleTableNode,
+    SimpleTableRowNode,
+    SimpleTableCellNode,
     InlineEquationNode,
+    BlockEquationNode,
+    SyncedBlockNode.configure({
+      registry: options.syncedBlockRegistry ?? defaultSyncedBlockRegistry,
+    }),
+    TableOfContentsNode,
+    BreadcrumbNode.configure({
+      ...(options.getBreadcrumbAncestors ? { getAncestors: options.getBreadcrumbAncestors } : {}),
+      ...(options.onBreadcrumbNavigate ? { onNavigate: options.onBreadcrumbNavigate } : {}),
+    }),
     EmojiPickerExtension.configure({
       customEmojis: options.customEmojis ?? [],
     }),
     FindReplaceExtension,
     DragHandleExtension,
+    BlockActionsExtension,
+    MultiBlockSelectionExtension,
     SlashMenuExtension,
   ];
 

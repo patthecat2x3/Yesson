@@ -1,35 +1,270 @@
 import { Extension } from '@tiptap/core';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 
+export type SlashCommandCategory = 'Basic blocks' | 'Layout & Tables' | 'Advanced blocks';
+
 export interface SlashCommandItem {
   id: string;
   label: string;
+  description: string;
+  category: SlashCommandCategory;
+  icon: string;
   keywords: readonly string[];
   nodeType: string;
 }
 
 /**
- * Notion-parity slash menu command catalog (strictly zero AI commands per R1).
+ * Categorized Notion-parity slash menu command catalog (strictly zero AI commands per R1).
  */
 export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
-  { id: 'paragraph', label: 'Text', keywords: ['text', 'paragraph', 'p'], nodeType: 'paragraph' },
-  { id: 'heading_1', label: 'Heading 1', keywords: ['h1', 'heading', 'title'], nodeType: 'heading' },
-  { id: 'heading_2', label: 'Heading 2', keywords: ['h2', 'heading', 'subtitle'], nodeType: 'heading' },
-  { id: 'heading_3', label: 'Heading 3', keywords: ['h3', 'heading'], nodeType: 'heading' },
-  { id: 'heading_4', label: 'Heading 4', keywords: ['h4', 'heading'], nodeType: 'heading' },
-  { id: 'toggle_heading_1', label: 'Toggle heading 1', keywords: ['th1', 'toggle', 'heading'], nodeType: 'toggleHeading' },
-  { id: 'toggle_heading_2', label: 'Toggle heading 2', keywords: ['th2', 'toggle', 'heading'], nodeType: 'toggleHeading' },
-  { id: 'toggle_heading_3', label: 'Toggle heading 3', keywords: ['th3', 'toggle', 'heading'], nodeType: 'toggleHeading' },
-  { id: 'todo', label: 'To-do list', keywords: ['todo', 'checkbox', 'task', 'check'], nodeType: 'taskList' },
-  { id: 'bullet_list', label: 'Bulleted list', keywords: ['bullet', 'ul', 'list'], nodeType: 'bulletList' },
-  { id: 'ordered_list', label: 'Numbered list', keywords: ['number', 'ol', 'list'], nodeType: 'orderedList' },
-  { id: 'toggle', label: 'Toggle list', keywords: ['toggle', 'collapse', 'details'], nodeType: 'toggle' },
-  { id: 'quote', label: 'Quote', keywords: ['quote', 'blockquote'], nodeType: 'blockquote' },
-  { id: 'callout', label: 'Callout', keywords: ['callout', 'note', 'box', 'info'], nodeType: 'callout' },
-  { id: 'code_block', label: 'Code', keywords: ['code', 'snippet', 'fence'], nodeType: 'codeBlock' },
-  { id: 'divider', label: 'Divider', keywords: ['divider', 'hr', 'line'], nodeType: 'horizontalRule' },
-  { id: 'child_page', label: 'Page', keywords: ['page', 'subpage', 'child'], nodeType: 'childPage' },
-  { id: 'link_to_page', label: 'Link to page', keywords: ['link', 'reference', 'page'], nodeType: 'linkToPage' },
+  // Basic blocks
+  {
+    id: 'paragraph',
+    label: 'Text',
+    description: 'Start writing with plain text.',
+    category: 'Basic blocks',
+    icon: 'Aa',
+    keywords: ['text', 'paragraph', 'p'],
+    nodeType: 'paragraph',
+  },
+  {
+    id: 'heading_1',
+    label: 'Heading 1',
+    description: 'Big section heading.',
+    category: 'Basic blocks',
+    icon: 'H1',
+    keywords: ['h1', 'heading', 'title'],
+    nodeType: 'heading',
+  },
+  {
+    id: 'heading_2',
+    label: 'Heading 2',
+    description: 'Medium section heading.',
+    category: 'Basic blocks',
+    icon: 'H2',
+    keywords: ['h2', 'heading', 'subtitle'],
+    nodeType: 'heading',
+  },
+  {
+    id: 'heading_3',
+    label: 'Heading 3',
+    description: 'Small section heading.',
+    category: 'Basic blocks',
+    icon: 'H3',
+    keywords: ['h3', 'heading'],
+    nodeType: 'heading',
+  },
+  {
+    id: 'heading_4',
+    label: 'Heading 4',
+    description: 'Compact section heading.',
+    category: 'Basic blocks',
+    icon: 'H4',
+    keywords: ['h4', 'heading'],
+    nodeType: 'heading',
+  },
+  {
+    id: 'toggle_heading_1',
+    label: 'Toggle heading 1',
+    description: 'Collapsible big heading.',
+    category: 'Basic blocks',
+    icon: '▸H1',
+    keywords: ['th1', 'toggle', 'heading'],
+    nodeType: 'toggleHeading',
+  },
+  {
+    id: 'toggle_heading_2',
+    label: 'Toggle heading 2',
+    description: 'Collapsible medium heading.',
+    category: 'Basic blocks',
+    icon: '▸H2',
+    keywords: ['th2', 'toggle', 'heading'],
+    nodeType: 'toggleHeading',
+  },
+  {
+    id: 'toggle_heading_3',
+    label: 'Toggle heading 3',
+    description: 'Collapsible small heading.',
+    category: 'Basic blocks',
+    icon: '▸H3',
+    keywords: ['th3', 'toggle', 'heading'],
+    nodeType: 'toggleHeading',
+  },
+  {
+    id: 'todo',
+    label: 'To-do list',
+    description: 'Track tasks with a checkbox.',
+    category: 'Basic blocks',
+    icon: '☑',
+    keywords: ['todo', 'checkbox', 'task', 'check'],
+    nodeType: 'taskList',
+  },
+  {
+    id: 'bullet_list',
+    label: 'Bulleted list',
+    description: 'Create a simple bulleted list.',
+    category: 'Basic blocks',
+    icon: '•',
+    keywords: ['bullet', 'ul', 'list'],
+    nodeType: 'bulletList',
+  },
+  {
+    id: 'ordered_list',
+    label: 'Numbered list',
+    description: 'Create a list with numbering.',
+    category: 'Basic blocks',
+    icon: '1.',
+    keywords: ['number', 'ol', 'list'],
+    nodeType: 'orderedList',
+  },
+  {
+    id: 'toggle',
+    label: 'Toggle list',
+    description: 'Toggles can hide and show content inside.',
+    category: 'Basic blocks',
+    icon: '▸',
+    keywords: ['toggle', 'collapse', 'details'],
+    nodeType: 'toggle',
+  },
+  {
+    id: 'quote',
+    label: 'Quote',
+    description: 'Capture a quote.',
+    category: 'Basic blocks',
+    icon: '❝',
+    keywords: ['quote', 'blockquote'],
+    nodeType: 'blockquote',
+  },
+  {
+    id: 'callout',
+    label: 'Callout',
+    description: 'Make writing stand out.',
+    category: 'Basic blocks',
+    icon: '💡',
+    keywords: ['callout', 'note', 'box', 'info'],
+    nodeType: 'callout',
+  },
+  {
+    id: 'divider',
+    label: 'Divider',
+    description: 'Visually divide blocks.',
+    category: 'Basic blocks',
+    icon: '―',
+    keywords: ['divider', 'hr', 'line'],
+    nodeType: 'horizontalRule',
+  },
+  {
+    id: 'child_page',
+    label: 'Page',
+    description: 'Embed a sub-page inside this page.',
+    category: 'Basic blocks',
+    icon: '📄',
+    keywords: ['page', 'subpage', 'child'],
+    nodeType: 'childPage',
+  },
+  {
+    id: 'link_to_page',
+    label: 'Link to page',
+    description: 'Link to an existing page.',
+    category: 'Basic blocks',
+    icon: '↗',
+    keywords: ['link', 'reference', 'page'],
+    nodeType: 'linkToPage',
+  },
+
+  // Layout & Tables
+  {
+    id: 'simple_table',
+    label: 'Table',
+    description: 'Add a simple tabular grid.',
+    category: 'Layout & Tables',
+    icon: '⊞',
+    keywords: ['table', 'grid', 'rows', 'spreadsheet'],
+    nodeType: 'simpleTable',
+  },
+  {
+    id: 'columns_2',
+    label: '2 columns',
+    description: 'Create 2 columns of blocks.',
+    category: 'Layout & Tables',
+    icon: '▯▯',
+    keywords: ['2col', 'columns', 'split', 'layout', 'two'],
+    nodeType: 'columnList',
+  },
+  {
+    id: 'columns_3',
+    label: '3 columns',
+    description: 'Create 3 columns of blocks.',
+    category: 'Layout & Tables',
+    icon: '▯▯▯',
+    keywords: ['3col', 'columns', 'split', 'layout', 'three'],
+    nodeType: 'columnList',
+  },
+
+  // Advanced blocks
+  {
+    id: 'code_block',
+    label: 'Code',
+    description: 'Capture a code snippet with syntax highlighting.',
+    category: 'Advanced blocks',
+    icon: '</>',
+    keywords: ['code', 'snippet', 'fence', 'syntax'],
+    nodeType: 'codeBlock',
+  },
+  {
+    id: 'mermaid',
+    label: 'Mermaid diagram',
+    description: 'Flowchart, sequence, or diagram with live preview.',
+    category: 'Advanced blocks',
+    icon: '◇',
+    keywords: ['mermaid', 'diagram', 'flowchart', 'chart'],
+    nodeType: 'codeBlock',
+  },
+  {
+    id: 'block_equation',
+    label: 'Block equation',
+    description: 'Display a centered LaTeX / KaTeX math formula.',
+    category: 'Advanced blocks',
+    icon: '∑',
+    keywords: ['equation', 'math', 'katex', 'latex', 'formula'],
+    nodeType: 'blockEquation',
+  },
+  {
+    id: 'inline_equation',
+    label: 'Inline equation',
+    description: 'Insert an inline KaTeX math expression.',
+    category: 'Advanced blocks',
+    icon: '√x',
+    keywords: ['inline', 'equation', 'math', 'katex'],
+    nodeType: 'inlineEquation',
+  },
+  {
+    id: 'synced_block',
+    label: 'Synced block',
+    description: 'Sync content live across multiple pages.',
+    category: 'Advanced blocks',
+    icon: '⇄',
+    keywords: ['sync', 'synced', 'mirror', 'reuse'],
+    nodeType: 'syncedBlock',
+  },
+  {
+    id: 'table_of_contents',
+    label: 'Table of contents',
+    description: 'Show an outline of headings on this page.',
+    category: 'Advanced blocks',
+    icon: '☰',
+    keywords: ['toc', 'outline', 'contents', 'headings'],
+    nodeType: 'tableOfContents',
+  },
+  {
+    id: 'breadcrumb',
+    label: 'Breadcrumb',
+    description: 'Show the current page ancestor path.',
+    category: 'Advanced blocks',
+    icon: '›',
+    keywords: ['breadcrumb', 'path', 'navigation', 'ancestors'],
+    nodeType: 'breadcrumb',
+  },
 ];
 
 export interface SlashMenuState {
@@ -42,6 +277,22 @@ export interface SlashMenuState {
 
 export const slashMenuPluginKey = new PluginKey<SlashMenuState>('yessonSlashMenu');
 
+function fuzzySubsequenceScore(query: string, target: string): number {
+  let qi = 0;
+  let score = 0;
+  let consecutive = 0;
+  for (let ti = 0; ti < target.length && qi < query.length; ti += 1) {
+    if (target[ti] === query[qi]) {
+      qi += 1;
+      consecutive += 1;
+      score += consecutive * 2;
+    } else {
+      consecutive = 0;
+    }
+  }
+  return qi === query.length ? score : -1;
+}
+
 export function filterSlashCommands(
   query: string,
   catalog: readonly SlashCommandItem[] = SLASH_MENU_COMMANDS,
@@ -50,12 +301,40 @@ export function filterSlashCommands(
   if (normalized.length === 0) {
     return catalog;
   }
-  return catalog.filter(
-    (item) =>
-      item.label.toLowerCase().includes(normalized) ||
-      item.id.toLowerCase().includes(normalized) ||
-      item.keywords.some((kw) => kw.includes(normalized)),
-  );
+
+  // Exact/substring matches first (preserves deterministic Notion-style prefix filtering)
+  const directMatches: Array<{ item: SlashCommandItem; rank: number }> = [];
+  const fuzzyMatches: Array<{ item: SlashCommandItem; rank: number }> = [];
+
+  for (const item of catalog) {
+    const labelLower = item.label.toLowerCase();
+    const idLower = item.id.toLowerCase();
+    if (labelLower.startsWith(normalized) || idLower.startsWith(normalized)) {
+      directMatches.push({ item, rank: 100 });
+    } else if (
+      labelLower.includes(normalized) ||
+      idLower.includes(normalized) ||
+      item.keywords.some((kw) => kw.includes(normalized))
+    ) {
+      directMatches.push({ item, rank: 60 });
+    } else {
+      const fScore = Math.max(
+        fuzzySubsequenceScore(normalized, labelLower),
+        ...item.keywords.map((kw) => fuzzySubsequenceScore(normalized, kw)),
+      );
+      if (fScore > 0) {
+        fuzzyMatches.push({ item, rank: fScore });
+      }
+    }
+  }
+
+  if (directMatches.length > 0) {
+    directMatches.sort((a, b) => b.rank - a.rank);
+    return directMatches.map((entry) => entry.item);
+  }
+
+  fuzzyMatches.sort((a, b) => b.rank - a.rank);
+  return fuzzyMatches.map((entry) => entry.item);
 }
 
 export function getSlashMenuState(state: EditorState): SlashMenuState {
@@ -98,12 +377,104 @@ function computeSlashState(state: EditorState): SlashMenuState {
   };
 }
 
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    slashMenu: {
+      dismissSlashMenu: () => ReturnType;
+      executeSlashCommand: (commandId: string) => ReturnType;
+    };
+  }
+}
+
 /**
- * Lightweight ProseMirror slash-menu trigger.
+ * Lightweight ProseMirror categorized fuzzy slash-menu trigger & executor.
  * Evaluates ONLY the cursor's current textblock (O(1) regardless of document block count).
  */
 export const SlashMenuExtension = Extension.create({
   name: 'slashMenu',
+
+  addCommands() {
+    return {
+      dismissSlashMenu:
+        () =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            dispatch(tr.setMeta(slashMenuPluginKey, { dismissed: true }));
+          }
+          return true;
+        },
+
+      executeSlashCommand:
+        (commandId: string) =>
+        ({ commands, state }) => {
+          const menuState = getSlashMenuState(state);
+          if (menuState.active && menuState.from < menuState.to) {
+            commands.deleteRange({ from: menuState.from, to: menuState.to });
+          }
+
+          switch (commandId) {
+            case 'paragraph':
+              return commands.setParagraph();
+            case 'heading_1':
+              return commands.setHeading({ level: 1 });
+            case 'heading_2':
+              return commands.setHeading({ level: 2 });
+            case 'heading_3':
+              return commands.setHeading({ level: 3 });
+            case 'heading_4':
+              return commands.setHeading({ level: 4 });
+            case 'toggle_heading_1':
+              return commands.insertToggleHeading({ level: 1, summary: 'Toggle Heading 1' });
+            case 'toggle_heading_2':
+              return commands.insertToggleHeading({ level: 2, summary: 'Toggle Heading 2' });
+            case 'toggle_heading_3':
+              return commands.insertToggleHeading({ level: 3, summary: 'Toggle Heading 3' });
+            case 'todo':
+              return commands.toggleTaskList();
+            case 'bullet_list':
+              return commands.toggleBulletList();
+            case 'ordered_list':
+              return commands.toggleOrderedList();
+            case 'toggle':
+              return commands.insertToggle({ summary: 'Toggle' });
+            case 'quote':
+              return commands.setBlockquote();
+            case 'callout':
+              return commands.insertCallout({ icon: '💡', color: 'blue' });
+            case 'divider':
+              return commands.setHorizontalRule();
+            case 'child_page':
+              return commands.insertChildPage({ title: 'Untitled Page' });
+            case 'link_to_page':
+              return commands.insertLinkToPage({ title: 'Linked Page' });
+            case 'simple_table':
+              return commands.insertSimpleTable({ rows: 3, cols: 3 });
+            case 'columns_2':
+              return commands.insertColumns(2);
+            case 'columns_3':
+              return commands.insertColumns(3);
+            case 'code_block':
+              return commands.setCodeBlock({ language: 'typescript' });
+            case 'mermaid':
+              return commands.insertMermaidBlock(
+                'graph TD\n  A[Start] --> B[Yesson]\n  B --> C[Done]',
+              );
+            case 'block_equation':
+              return commands.insertBlockEquation('E = mc^2');
+            case 'inline_equation':
+              return commands.insertInlineEquation('E = mc^2');
+            case 'synced_block':
+              return commands.insertSyncedBlock();
+            case 'table_of_contents':
+              return commands.insertTableOfContents();
+            case 'breadcrumb':
+              return commands.insertBreadcrumb();
+            default:
+              return false;
+          }
+        },
+    };
+  },
 
   addProseMirrorPlugins() {
     return [
@@ -112,6 +483,10 @@ export const SlashMenuExtension = Extension.create({
         state: {
           init: (_config, state) => computeSlashState(state),
           apply(tr, prev, _oldState, newState) {
+            const meta = tr.getMeta(slashMenuPluginKey) as { dismissed?: boolean } | undefined;
+            if (meta?.dismissed) {
+              return { active: false, query: '', from: 0, to: 0, items: [] };
+            }
             if (!tr.docChanged && !tr.selectionSet) {
               return prev;
             }

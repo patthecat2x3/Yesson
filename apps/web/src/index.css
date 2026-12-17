@@ -381,3 +381,190 @@ body {
   background-color: rgba(255, 145, 0, 0.7);
   border-radius: 2px;
 }
+
+/* Multi-block marquee / Shift+Arrow selection */
+.yesson-editor .ProseMirror .yesson-block-selected {
+  background-color: rgba(35, 131, 226, 0.14);
+  border-radius: 4px;
+  outline: 1px solid rgba(35, 131, 226, 0.35);
+}
+
+/* Multi-Column Layout with responsive mobile stacking (SDD-01 §2.4) */
+.yesson-editor .ProseMirror div[data-type="column-list"] {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.yesson-editor .ProseMirror div[data-type="column"] {
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border-radius: 4px;
+}
+
+.yesson-editor .ProseMirror div[data-type="column"]:hover {
+  outline: 1px dashed var(--yesson-border);
+}
+
+@media (max-width: 640px) {
+  .yesson-editor .ProseMirror div[data-type="column-list"] {
+    flex-direction: column;
+  }
+  .yesson-editor .ProseMirror div[data-type="column"] {
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+    width: 100%;
+  }
+}
+
+/* Simple Table (SDD-01 §2.4) */
+.yesson-editor .ProseMirror table[data-type="simple-table"] {
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  table-layout: fixed;
+}
+
+.yesson-editor .ProseMirror table[data-type="simple-table"][data-fit-width="true"] {
+  width: 100%;
+}
+
+.yesson-editor .ProseMirror table[data-type="simple-table"][data-fit-width="false"] {
+  width: auto;
+}
+
+.yesson-editor .ProseMirror td[data-type="simple-table-cell"] {
+  border: 1px solid var(--yesson-border);
+  padding: 0.4rem 0.6rem;
+  min-width: 90px;
+  vertical-align: top;
+}
+
+.yesson-editor .ProseMirror table[data-header-row="true"] tr:first-child td {
+  background-color: var(--yesson-bg-subtle);
+  font-weight: 600;
+}
+
+.yesson-editor .ProseMirror table[data-header-col="true"] td:first-child {
+  background-color: var(--yesson-bg-subtle);
+  font-weight: 600;
+}
+
+/* Code Block wrap + Lowlight syntax highlighting tokens */
+.yesson-editor .ProseMirror pre.yesson-code-wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.hljs-keyword, .hljs-selector-tag, .hljs-literal { color: #a626a4; font-weight: 500; }
+.hljs-string, .hljs-attr, .hljs-template-tag { color: #50a14f; }
+.hljs-number, .hljs-symbol, .hljs-bullet { color: #986801; }
+.hljs-comment, .hljs-quote { color: #8b949e; font-style: italic; }
+.hljs-title, .hljs-function, .hljs-section { color: #4078f2; }
+.hljs-type, .hljs-built_in, .hljs-class { color: #c18401; }
+
+[data-theme="dark"] .hljs-keyword, [data-theme="dark"] .hljs-selector-tag { color: #c678dd; }
+[data-theme="dark"] .hljs-string, [data-theme="dark"] .hljs-attr { color: #98c379; }
+[data-theme="dark"] .hljs-number { color: #d19a66; }
+[data-theme="dark"] .hljs-title, [data-theme="dark"] .hljs-function { color: #61afef; }
+[data-theme="dark"] .hljs-type, [data-theme="dark"] .hljs-built_in { color: #e5c07b; }
+
+/* Block Equation (KaTeX) */
+.yesson-editor .ProseMirror div[data-type="block-equation"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.9rem 1rem;
+  margin: 0.6rem 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.yesson-editor .ProseMirror div[data-type="block-equation"]:hover {
+  background-color: var(--yesson-bg-subtle);
+}
+
+/* Synced Block (Notion coral/red ring) */
+.yesson-editor .ProseMirror div[data-type="synced-block"] {
+  border: 1.5px solid rgba(235, 87, 87, 0.55);
+  border-radius: 6px;
+  padding: 0.6rem 0.85rem;
+  margin: 0.6rem 0;
+  background-color: rgba(235, 87, 87, 0.03);
+}
+
+/* Table of Contents */
+.yesson-editor .ProseMirror nav[data-type="table-of-contents"] {
+  border-left: 2px solid var(--yesson-border);
+  padding: 0.4rem 0.85rem;
+  margin: 0.6rem 0;
+  font-size: 0.875rem;
+}
+
+.yesson-toc-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--yesson-text-muted);
+  margin-bottom: 0.35rem;
+}
+
+.yesson-toc-empty {
+  font-size: 0.8rem;
+  color: var(--yesson-text-muted);
+}
+
+.yesson-toc-list {
+  list-style: none !important;
+  padding-left: 0 !important;
+  margin: 0;
+}
+
+.yesson-toc-link {
+  background: transparent;
+  border: none;
+  padding: 0.15rem 0;
+  color: var(--yesson-text-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--yesson-border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.yesson-toc-link:hover {
+  color: var(--yesson-text);
+}
+
+/* Breadcrumb */
+.yesson-editor .ProseMirror nav[data-type="breadcrumb"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0;
+  font-size: 0.85rem;
+  color: var(--yesson-text-muted);
+}
+
+.yesson-breadcrumb-item {
+  background: transparent;
+  border: none;
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  color: var(--yesson-text);
+  cursor: pointer;
+}
+
+.yesson-breadcrumb-item:hover {
+  background-color: var(--yesson-bg-subtle);
+}
+
+.yesson-breadcrumb-sep {
+  opacity: 0.45;
+}

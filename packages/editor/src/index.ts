@@ -1,6 +1,7 @@
-export const EDITOR_PACKAGE_VERSION = '0.2.0';
+export const EDITOR_PACKAGE_VERSION = '0.3.0';
 
 export { Editor } from '@tiptap/core';
+export type { JSONContent } from '@tiptap/core';
 export type { StarterKitOptions } from '@tiptap/starter-kit';
 export { TextSelection } from '@tiptap/pm/state';
 export * as Y from 'yjs';
@@ -9,6 +10,22 @@ export { isUuidV7 } from '@yesson/contracts';
 
 export { BLOCK_ID_TYPES, BlockIdExtension, blockIdPluginKey } from './extensions/block-id.js';
 export type { BlockIdOptions } from './extensions/block-id.js';
+
+export {
+  BlockActionsExtension,
+  cloneNodeWithoutBlockIds,
+  convertBlockNode,
+  createMoveBlocksTransaction,
+  findBlockById,
+} from './extensions/block-actions.js';
+export type { BlockLocation, TurnIntoTarget } from './extensions/block-actions.js';
+
+export {
+  getMultiBlockSelectionState,
+  MultiBlockSelectionExtension,
+  multiBlockSelectionPluginKey,
+} from './extensions/multi-block-selection.js';
+export type { MultiBlockSelectionState } from './extensions/multi-block-selection.js';
 
 export {
   BlockColorExtension,
@@ -42,8 +59,49 @@ export type { QuoteAttributes, QuoteSize } from './extensions/quote.js';
 export { ChildPageNode, LinkToPageNode } from './extensions/page-blocks.js';
 export type { ChildPageAttributes, LinkToPageAttributes } from './extensions/page-blocks.js';
 
-export { InlineEquationNode } from './extensions/inline-equation.js';
+export {
+  CODE_BLOCK_LANGUAGES,
+  codeHighlightPluginKey,
+  CodeBlockNode,
+} from './extensions/code-block.js';
+export type {
+  CodeBlockAttributes,
+  CodeBlockLanguage,
+  MermaidViewMode,
+} from './extensions/code-block.js';
+
+export { ColumnListNode, ColumnNode } from './extensions/columns.js';
+export type { ColumnAttributes, ColumnSplitSide } from './extensions/columns.js';
+
+export {
+  SimpleTableCellNode,
+  SimpleTableNode,
+  SimpleTableRowNode,
+} from './extensions/simple-table.js';
+export type { SimpleTableAttributes, SimpleTableCellAttributes } from './extensions/simple-table.js';
+
+export { InlineEquationNode, renderLatexToHtml } from './extensions/inline-equation.js';
 export type { InlineEquationAttributes } from './extensions/inline-equation.js';
+
+export { BlockEquationNode } from './extensions/block-equation.js';
+export type { BlockEquationAttributes } from './extensions/block-equation.js';
+
+export {
+  defaultSyncedBlockRegistry,
+  SyncedBlockNode,
+  syncedBlockPluginKey,
+  SyncedBlockRegistry,
+} from './extensions/synced-block.js';
+export type { SyncedBlockAttributes } from './extensions/synced-block.js';
+
+export {
+  extractDocumentHeadings,
+  TableOfContentsNode,
+} from './extensions/table-of-contents.js';
+export type { TocHeadingEntry } from './extensions/table-of-contents.js';
+
+export { BreadcrumbNode } from './extensions/breadcrumb.js';
+export type { BreadcrumbExtensionOptions, BreadcrumbSegment } from './extensions/breadcrumb.js';
 
 export {
   EMOJI_CATALOG,
@@ -80,7 +138,11 @@ export {
   SlashMenuExtension,
   slashMenuPluginKey,
 } from './extensions/slash-menu.js';
-export type { SlashCommandItem, SlashMenuState } from './extensions/slash-menu.js';
+export type {
+  SlashCommandCategory,
+  SlashCommandItem,
+  SlashMenuState,
+} from './extensions/slash-menu.js';
 
 export {
   targetedYjsPluginKey,

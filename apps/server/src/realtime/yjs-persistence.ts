@@ -9,15 +9,15 @@ export interface ParsedDocumentName {
 }
 
 /**
- * Parses Hocuspocus document names of the form `page:<workspaceId>:<blockId>`
- * or `<workspaceId>:<blockId>`.
+ * Parses Hocuspocus document names of the form `page:<workspaceId>:<blockId>`,
+ * `sync:<workspaceId>:<syncGroupId>`, or `<workspaceId>:<blockId>`.
  */
 export function parseYjsDocumentName(documentName: string): ParsedDocumentName {
   const parts = documentName.split(':');
   let workspaceId: string | undefined;
   let blockId: string | undefined;
 
-  if (parts.length === 3 && parts[0] === 'page') {
+  if (parts.length === 3 && (parts[0] === 'page' || parts[0] === 'sync')) {
     workspaceId = parts[1];
     blockId = parts[2];
   } else if (parts.length === 2) {
@@ -27,7 +27,7 @@ export function parseYjsDocumentName(documentName: string): ParsedDocumentName {
 
   if (!workspaceId || !blockId || !isUuidV7(workspaceId) || !isUuidV7(blockId)) {
     throw new Error(
-      `Invalid Yjs document name "${documentName}": expected "page:<workspaceUuidV7>:<blockUuidV7>"`,
+      `Invalid Yjs document name "${documentName}": expected "page:<workspaceUuidV7>:<blockUuidV7>" or "sync:<workspaceUuidV7>:<syncGroupUuidV7>"`,
     );
   }
 
@@ -36,6 +36,10 @@ export function parseYjsDocumentName(documentName: string): ParsedDocumentName {
 
 export function formatYjsDocumentName(workspaceId: string, blockId: string): string {
   return `page:${workspaceId}:${blockId}`;
+}
+
+export function formatSyncedYjsDocumentName(workspaceId: string, syncGroupId: string): string {
+  return `sync:${workspaceId}:${syncGroupId}`;
 }
 
 export interface YjsPersistenceOptions {

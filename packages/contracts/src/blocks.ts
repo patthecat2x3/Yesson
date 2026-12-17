@@ -198,3 +198,34 @@ export const BlockProjectionSchema = z
   .openapi('BlockProjection');
 
 export type BlockProjection = z.infer<typeof BlockProjectionSchema>;
+
+export const SyncedBlockStateSchema = z
+  .object({
+    sync_group_id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    state_base64: z.string(),
+    unsynced: z.boolean(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('SyncedBlockState');
+
+export type SyncedBlockState = z.infer<typeof SyncedBlockStateSchema>;
+
+export const UpsertSyncedBlockRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    state_base64: z.string().min(1),
+  })
+  .openapi('UpsertSyncedBlockRequest');
+
+export type UpsertSyncedBlockRequest = z.infer<typeof UpsertSyncedBlockRequestSchema>;
+
+export const UnsyncAllResponseSchema = z
+  .object({
+    sync_group_id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    unsynced: z.literal(true),
+  })
+  .openapi('UnsyncAllResponse');
+
+export type UnsyncAllResponse = z.infer<typeof UnsyncAllResponseSchema>;

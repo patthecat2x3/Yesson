@@ -1,0 +1,170 @@
+import {
+  SyncedBlockStateSchema,
+  UnsyncAllResponseSchema,
+  UpsertSyncedBlockRequestSchema,
+  uuidV7Schema,
+} from '@yesson/contracts';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Kysely } from 'kysely';
+import * as Y from 'yjs';
+import type { Database } from '../../db/types.js';
+import { YjsPersistenceService } from '../../realtime/yjs-persistence.js';
+import { HttpError } from './errors.js';
+
+interface SyncedMemoryRecord {
+  state: Uint8Array;
+  unsynced: boolean;
+  updatedAt: string;
+}
+
+function parseUuidV7OrThrow(raw: unknown): string {
+  const result = uuidV7Schema.safeParse(raw);
+  if (!result.success) {
+    throw new HttpError(400, 'validation_error', 'Invalid UUIDv7 parameter', {
+      issues: result.error.issues,
+    });
+  }
+  return result.data;
+}
+
+function resolveWorkspaceId(request: FastifyRequest): string {
+  const query = request.query as Record<string, unknown> | undefined;
+  const headerVal = request.headers['x-workspace-id'];
+  const raw =
+    (typeof query?.['workspace_id'] === 'string' ? query['workspace_id'] : undefined) ??
+    (typeof headerVal === 'string' ? headerVal : undefined);
+  return parseUuidV7OrThrow(raw);
+}
+
+/**
+ * Internal Synced Block resolution endpoints (SDD-01 §2.4, R2 workspace-scoped).
+ * Persists shared Yjs sub-doc state in Postgres (`yjs_doc`) when configured, with a
+ * clean workspace-scoped in-memory fallback when running without a database.
+ */
+export function registerSyncedBlockRoutes(
+  app: FastifyInstance,
+  db: Kysely<Database> | null,
+): void {
+  const persistence = db ? new YjsPersistenceService(db) : null;
+  const memoryStore = new Map<string, SyncedMemoryRecord>();
+  const unsyncedGroups = new Set<string>();
+
+  const keyFor = (workspaceId: string, syncGroupId: string) => `${workspaceId}:${syncGroupId}`;
+
+  app.get('/internal/synced-blocks/:syncGroupId', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
+    const workspaceId = resolveWorkspaceId(request);
+    const key = keyFor(workspaceId, syncGroupId);
+
+    if (persistence) {
+      const state = await persistence.loadDocument(workspaceId, syncGroupId);
+      if (!state) {
+        throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
+      }
+      return reply.status(200).send(
+        SyncedBlockStateSchema.parse({
+          sync_group_id: syncGroupId,
+          workspace_id: workspaceId,
+          state_base64: Buffer.from(state).toString('base64'),
+          unsynced: unsyncedGroups.has(key),
+          updated_at: new Date().toISOString(),
+        }),
+      );
+    }
+
+    const record = memoryStore.get(key);
+    if (!record) {
+      throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
+    }
+    return reply.status(200).send(
+      SyncedBlockStateSchema.parse({
+        sync_group_id: syncGroupId,
+        workspace_id: workspaceId,
+        state_base64: Buffer.from(record.state).toString('base64'),
+        unsynced: record.unsynced,
+        updated_at: record.updatedAt,
+      }),
+    );
+  });
+
+  app.put('/internal/synced-blocks/:syncGroupId', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
+    const parsed = UpsertSyncedBlockRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new HttpError(400, 'validation_error', 'Invalid synced block payload', {
+        issues: parsed.error.issues,
+      });
+    }
+
+    const { workspace_id: workspaceId, state_base64: stateBase64 } = parsed.data;
+    const incomingUpdate = new Uint8Array(Buffer.from(stateBase64, 'base64'));
+    const key = keyFor(workspaceId, syncGroupId);
+    const now = new Date().toISOString();
+
+    if (persistence) {
+      const existing = await persistence.loadDocument(workspaceId, syncGroupId);
+      const merged =
+        existing && existing.byteLength > 0
+          ? Y.mergeUpdates([existing, incomingUpdate])
+          : incomingUpdate;
+      await persistence.storeDocument(workspaceId, syncGroupId, merged);
+      return reply.status(200).send(
+        SyncedBlockStateSchema.parse({
+          sync_group_id: syncGroupId,
+          workspace_id: workspaceId,
+          state_base64: Buffer.from(merged).toString('base64'),
+          unsynced: unsyncedGroups.has(key),
+          updated_at: now,
+        }),
+      );
+    }
+
+    const prev = memoryStore.get(key);
+    const merged =
+      prev && prev.state.byteLength > 0
+        ? Y.mergeUpdates([prev.state, incomingUpdate])
+        : incomingUpdate;
+    memoryStore.set(key, {
+      state: merged,
+      unsynced: false,
+      updatedAt: now,
+    });
+
+    return reply.status(200).send(
+      SyncedBlockStateSchema.parse({
+        sync_group_id: syncGroupId,
+        workspace_id: workspaceId,
+        state_base64: Buffer.from(merged).toString('base64'),
+        unsynced: false,
+        updated_at: now,
+      }),
+    );
+  });
+
+  app.post('/internal/synced-blocks/:syncGroupId/unsync-all', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
+    const workspaceId = resolveWorkspaceId(request);
+    const key = keyFor(workspaceId, syncGroupId);
+
+    unsyncedGroups.add(key);
+    const existing = memoryStore.get(key);
+    if (existing) {
+      memoryStore.set(key, {
+        ...existing,
+        unsynced: true,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    return reply.status(200).send(
+      UnsyncAllResponseSchema.parse({
+        sync_group_id: syncGroupId,
+        workspace_id: workspaceId,
+        unsynced: true,
+      }),
+    );
+  });
+}

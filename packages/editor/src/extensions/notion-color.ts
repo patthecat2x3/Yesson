@@ -147,6 +147,9 @@ export const COLORABLE_BLOCK_TYPES = [
   'bulletList',
   'orderedList',
   'listItem',
+  'blockEquation',
+  'tableOfContents',
+  'syncedBlock',
 ] as const;
 
 declare module '@tiptap/core' {

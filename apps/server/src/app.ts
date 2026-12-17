@@ -15,6 +15,7 @@ import type { Database } from './db/types.js';
 import { HttpError } from './modules/blocks/errors.js';
 import { registerBlockRoutes } from './modules/blocks/routes.js';
 import { BlocksService } from './modules/blocks/service.js';
+import { registerSyncedBlockRoutes } from './modules/blocks/synced-routes.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -160,6 +161,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const blocksService = new BlocksService(db);
     registerBlockRoutes(app, blocksService);
   }
+  registerSyncedBlockRoutes(app, db);
 
   return app;
 }

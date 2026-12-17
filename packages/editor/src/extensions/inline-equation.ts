@@ -1,7 +1,21 @@
 import { InputRule, mergeAttributes, Node } from '@tiptap/core';
+import katex from 'katex';
 
 export interface InlineEquationAttributes {
   latex: string;
+}
+
+export function renderLatexToHtml(latex: string, displayMode: boolean): string {
+  try {
+    return katex.renderToString(latex || 'E = mc^2', {
+      displayMode,
+      throwOnError: false,
+      strict: 'ignore',
+      output: 'htmlAndMathml',
+    });
+  } catch {
+    return latex;
+  }
 }
 
 declare module '@tiptap/core' {
@@ -16,9 +30,8 @@ declare module '@tiptap/core' {
 const INLINE_EQUATION_INPUT_RE = /\$([^$\s][^$]*?)\$$/;
 
 /**
- * Notion-style Inline Equation stub (`span[data-type="inline-equation"]`).
- * Full KaTeX renderer lands in P-M01-03; this provides the schema, `$math$` shortcut,
- * and editable LaTeX popover contract (SDD-01 §2.2).
+ * Notion-style Inline Equation (`span[data-type="inline-equation"]`) rendered with KaTeX.
+ * Supports `$math$` Markdown input rule and click-to-edit live preview popover (SDD-01 §2.2, §2.4).
  */
 export const InlineEquationNode = Node.create({
   name: 'inlineEquation',
@@ -54,6 +67,32 @@ export const InlineEquationNode = Node.create({
       }),
       latex.length > 0 ? latex : 'Equation',
     ];
+  },
+
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('span');
+      dom.setAttribute('data-type', 'inline-equation');
+      dom.className = 'yesson-inline-equation';
+
+      const apply = (currentNode: typeof node) => {
+        const latex = String(currentNode.attrs['latex'] ?? '');
+        dom.setAttribute('data-latex', latex);
+        dom.title = `Inline equation: ${latex}`;
+        dom.innerHTML = renderLatexToHtml(latex, false);
+      };
+
+      apply(node);
+
+      return {
+        dom,
+        update(updatedNode) {
+          if (updatedNode.type.name !== 'inlineEquation') return false;
+          apply(updatedNode);
+          return true;
+        },
+      };
+    };
   },
 
   addCommands() {
