@@ -9,9 +9,11 @@ import {
   type FindReplaceState,
   getEmojiPickerState,
   getFindReplaceState,
+  getMentionSuggestionState,
   getMultiBlockSelectionState,
   getSlashMenuState,
   type JSONContent,
+  type MentionSuggestionState,
   type MultiBlockSelectionState,
   type SlashMenuState,
   type SyncedBlockRegistry,
@@ -21,6 +23,7 @@ import {
 } from '@yesson/editor';
 import { Lock, Star } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { WorkspacePerson } from '../types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
   type PageCover,
@@ -38,6 +41,7 @@ import {
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { FindReplaceBar } from './FindReplaceBar';
 import { MediaBlockControls } from './MediaBlockControls';
+import { buildMentionOptions, MentionPopover } from './MentionPopover';
 import { PageChrome } from './PageChrome';
 import { PageHistoryDrawer } from './PageHistoryDrawer';
 import { PageMenu } from './PageMenu';
@@ -69,6 +73,15 @@ export interface PageEditorProps {
   onNavigatePage?: (pageId: string) => void;
   onCreateChildPage?: (title: string) => string;
   onMoveBlocksToPage?: (targetPageId: string, blocks: JSONContent[]) => void;
+  people?: readonly WorkspacePerson[];
+  onScheduleReminder?: (input: {
+    pageId: string;
+    title: string;
+    remindAtIso: string;
+    blockUuid: string | null;
+  }) => { id: string };
+  onMentionPerson?: (person: WorkspacePerson, pageId: string, blockUuid: string | null) => void;
+  highlightBlockUuid?: string | null;
   ydoc?: Y.Doc;
   syncedBlockRegistry?: SyncedBlockRegistry;
   copiedSyncGroupId?: string | null;
@@ -153,6 +166,10 @@ export function PageEditor({
   onNavigatePage,
   onCreateChildPage,
   onMoveBlocksToPage,
+  people = [],
+  onScheduleReminder,
+  onMentionPerson,
+  highlightBlockUuid = null,
   ydoc: externalYdoc,
   syncedBlockRegistry = defaultSyncedBlockRegistry,
   copiedSyncGroupId = null,
@@ -217,6 +234,18 @@ export function PageEditor({
   });
   const [emojiPos, setEmojiPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const [emojiIdx, setEmojiIdx] = useState(0);
+
+  const [mentionState, setMentionState] = useState<MentionSuggestionState>({
+    active: false,
+    trigger: null,
+    query: '',
+    from: 0,
+    to: 0,
+    isRemindMode: false,
+    dismissedAtPos: null,
+  });
+  const [mentionPos, setMentionPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [mentionIdx, setMentionIdx] = useState(0);
 
   const [slashState, setSlashState] = useState<SlashMenuState>({
     active: false,
@@ -434,6 +463,20 @@ export function PageEditor({
         setSlashIdx(0);
       }
 
+      // Inline @ and [[ mention suggestion state
+      const nextMention = getMentionSuggestionState(ed.state);
+      setMentionState(nextMention);
+      if (nextMention.active) {
+        try {
+          const coords = ed.view.coordsAtPos(nextMention.to);
+          setMentionPos({ top: coords.top, left: coords.left });
+        } catch {
+          // ignore
+        }
+      } else {
+        setMentionIdx(0);
+      }
+
       // Find & Replace + Multi-block selection state
       setFindState(getFindReplaceState(ed.state));
       setMultiSel(getMultiBlockSelectionState(ed.state));
@@ -494,6 +537,24 @@ export function PageEditor({
       editor.setEditable(!isLocked);
     }
   }, [editor, isLocked]);
+
+  // Jump-to-block highlight when navigating from Inbox / Search
+  useEffect(() => {
+    if (!highlightBlockUuid || !mountRef.current) return;
+    const el = mountRef.current.querySelector(
+      `[data-block-id="${highlightBlockUuid}"]`,
+    ) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    el.classList.add('yesson-block-jump-highlight');
+    const timer = window.setTimeout(() => {
+      el.classList.remove('yesson-block-jump-highlight');
+    }, 2400);
+    return () => {
+      window.clearTimeout(timer);
+      el.classList.remove('yesson-block-jump-highlight');
+    };
+  }, [highlightBlockUuid, editor]);
 
   // Live word / character counts & current Canonical Markdown snapshot
   const docStats = useMemo(() => {
@@ -619,6 +680,84 @@ export function PageEditor({
       if (e.key === 'Escape') {
         e.preventDefault();
         editor.commands.dismissSlashMenu();
+        return;
+      }
+    }
+
+    if (mentionState.active && !mentionState.isRemindMode) {
+      const opts = buildMentionOptions(mentionState, pages, people);
+      if (opts.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setMentionIdx((prev) => (prev + 1) % opts.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setMentionIdx((prev) => (prev - 1 + opts.length) % opts.length);
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = opts[mentionIdx] ?? opts[0];
+          if (chosen) {
+            if (chosen.kind === 'page') {
+              editor
+                .chain()
+                .focus()
+                .insertMention({
+                  kind: 'page',
+                  label: chosen.page.title || 'Untitled',
+                  targetId: chosen.page.id,
+                  icon: chosen.page.icon,
+                  trigger: mentionState.trigger ?? '@',
+                })
+                .run();
+            } else if (chosen.kind === 'create_page') {
+              const newId = onCreateChildPage?.(chosen.title) ?? `page-${Date.now()}`;
+              editor
+                .chain()
+                .focus()
+                .insertMention({
+                  kind: 'page',
+                  label: chosen.title,
+                  targetId: newId,
+                  icon: '📄',
+                  trigger: '[[',
+                })
+                .run();
+            } else if (chosen.kind === 'person') {
+              editor
+                .chain()
+                .focus()
+                .insertMention({
+                  kind: 'person',
+                  label: chosen.person.name,
+                  targetId: chosen.person.id,
+                  icon: chosen.person.avatar,
+                  trigger: '@',
+                })
+                .run();
+              onMentionPerson?.(chosen.person, pageId, null);
+            } else if (chosen.kind === 'date') {
+              editor
+                .chain()
+                .focus()
+                .insertMention({
+                  kind: 'date',
+                  label: `${chosen.label} (${chosen.display})`,
+                  targetId: chosen.dateIso,
+                  trigger: '@',
+                })
+                .run();
+            }
+          }
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        editor.commands.dismissMentionSuggestion();
         return;
       }
     }
@@ -889,6 +1028,18 @@ export function PageEditor({
     setActionMenu(null);
     const target = e.target as HTMLElement | null;
     if (!target) return;
+
+    // Inline mention click -> navigate to linked page
+    const mentionEl = target.closest('span[data-yesson-mention]') as HTMLElement | null;
+    if (mentionEl) {
+      const kind = mentionEl.getAttribute('data-mention-kind');
+      const targetId = mentionEl.getAttribute('data-target-id');
+      if (kind === 'page' && targetId) {
+        e.preventDefault();
+        onNavigatePage?.(targetId);
+        return;
+      }
+    }
 
     // Inline equation click -> open live KaTeX editor modal
     const inlineEq = target.closest('span[data-type="inline-equation"]') as HTMLElement | null;
@@ -1701,6 +1852,37 @@ export function PageEditor({
           position={emojiPos}
           selectedIndex={emojiIdx}
           onSelectIndex={setEmojiIdx}
+        />
+      )}
+
+      {/* Inline @ and [[ Mention + @remind Popover */}
+      {editor && mentionState.active && (
+        <MentionPopover
+          editor={editor}
+          mentionState={mentionState}
+          position={mentionPos}
+          pages={pages}
+          people={people}
+          selectedIndex={mentionIdx}
+          onSelectIndex={setMentionIdx}
+          onCreateAndLinkPage={(title) => {
+            const newId = onCreateChildPage?.(title) ?? `page-${Date.now()}`;
+            showToast(`Created and linked “${title}”`);
+            return { id: newId, title, icon: '📄' };
+          }}
+          onScheduleReminder={({ title, remindAtIso, blockUuid }) => {
+            const created = onScheduleReminder?.({
+              pageId,
+              title,
+              remindAtIso,
+              blockUuid,
+            }) ?? { id: `rem-${Date.now()}` };
+            showToast(`Reminder scheduled: ${title}`);
+            return created;
+          }}
+          onMentionPerson={(person, blockUuid) => {
+            onMentionPerson?.(person, pageId, blockUuid);
+          }}
         />
       )}
 

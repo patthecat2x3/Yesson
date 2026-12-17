@@ -89,6 +89,7 @@ export const BlockSchema = z
     restrict_access: z.boolean(),
     archived_at: z.string().datetime().nullable(),
     deleted_at: z.string().datetime().nullable(),
+    created_by: uuidV7Schema.nullable().optional(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
   })

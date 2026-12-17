@@ -57,6 +57,7 @@ export function serializeBlock(row: BlockRow): Block {
     restrict_access: row.restrict_access,
     archived_at: toNullableIso(row.archived_at),
     deleted_at: toNullableIso(row.deleted_at),
+    created_by: row.created_by ?? null,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
   };
@@ -207,6 +208,7 @@ export class BlocksService {
           sort_key: sortKey,
           is_locked: false,
           restrict_access: false,
+          created_by: actorId,
         })
         .returningAll()
         .executeTakeFirstOrThrow();

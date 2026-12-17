@@ -69,6 +69,7 @@ export interface PageTreeSidebarProps {
   onPermanentDeletePage: (pageId: string) => void;
   moveModalPageId: string | null;
   onOpenMoveModal: (pageId: string | null) => void;
+  inboxUnreadCount?: number;
 }
 
 function getDescendantIds(
@@ -119,6 +120,7 @@ export function PageTreeSidebar({
   onPermanentDeletePage,
   moveModalPageId,
   onOpenMoveModal,
+  inboxUnreadCount = 0,
 }: PageTreeSidebarProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'page-1': true });
   const [favoritesOpen, setFavoritesOpen] = useState(true);
@@ -744,7 +746,15 @@ export function PageTreeSidebar({
           onClick={() => onSelectPrimaryView('inbox')}
         >
           <Inbox size={14} className="opacity-70" />
-          Inbox
+          <span className="flex-1">Inbox</span>
+          {inboxUnreadCount > 0 && (
+            <span
+              data-testid={isFloatingPeek ? undefined : 'sidebar-inbox-badge'}
+              className="rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-semibold text-white"
+            >
+              {inboxUnreadCount}
+            </span>
+          )}
         </button>
 
         <button

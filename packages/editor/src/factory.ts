@@ -21,6 +21,7 @@ import { FileBlockNode } from './extensions/file-block.js';
 import { FindReplaceExtension } from './extensions/find-replace.js';
 import { ImageBlockNode } from './extensions/image-block.js';
 import { InlineEquationNode } from './extensions/inline-equation.js';
+import { MentionNode, MentionSuggestionExtension } from './extensions/mention.js';
 import { MultiBlockSelectionExtension } from './extensions/multi-block-selection.js';
 import { BlockColorExtension, NotionColorMark } from './extensions/notion-color.js';
 import { ChildPageNode, LinkToPageNode } from './extensions/page-blocks.js';
@@ -133,6 +134,8 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     EmojiPickerExtension.configure({
       customEmojis: options.customEmojis ?? [],
     }),
+    MentionNode,
+    MentionSuggestionExtension,
     FindReplaceExtension,
     DragHandleExtension,
     BlockActionsExtension,

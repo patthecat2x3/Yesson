@@ -1,0 +1,51 @@
+export interface WorkspacePerson {
+  id: string;
+  name: string;
+  handle: string;
+  avatar: string;
+}
+
+export interface LocalReminder {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  pageId: string;
+  pageTitle: string;
+  blockUuid: string | null;
+  title: string;
+  remindAt: string;
+  status: 'scheduled' | 'delivered' | 'dismissed' | 'cancelled';
+  deliveredAt: string | null;
+  createdAt: string;
+}
+
+export type LocalNotificationKind = 'reminder' | 'mention' | 'page_update';
+export type LocalInboxFilter = 'unread' | 'all' | 'archived';
+
+export interface LocalInboxNotification {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  kind: LocalNotificationKind;
+  title: string;
+  body: string;
+  pageId: string | null;
+  pageTitle?: string;
+  blockUuid: string | null;
+  actorName?: string | null;
+  reminderId: string | null;
+  isRead: boolean;
+  isArchived: boolean;
+  createdAt: string;
+}
+
+export interface RecentVisitEntry {
+  pageId: string;
+  visitedAt: string;
+}
+
+export const DEFAULT_WORKSPACE_PEOPLE: readonly WorkspacePerson[] = [
+  { id: 'person-alex', name: 'Alex Rivera', handle: 'alex', avatar: '🧑🏻‍💻' },
+  { id: 'person-linh', name: 'Linh Nguyễn', handle: 'linh', avatar: '👩🏻‍🎨' },
+  { id: 'person-sam', name: 'Sam Chen', handle: 'sam', avatar: '🧑🏽‍🔬' },
+];

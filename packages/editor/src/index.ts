@@ -154,6 +154,22 @@ export {
 export type { EmojiItem, EmojiPickerOptions, EmojiPickerState } from './extensions/emoji-picker.js';
 
 export {
+  formatReminderLabel,
+  getDateMentionPresets,
+  getMentionSuggestionState,
+  MentionNode,
+  MentionSuggestionExtension,
+  mentionSuggestionPluginKey,
+} from './extensions/mention.js';
+export type {
+  DateMentionPreset,
+  MentionAttributes,
+  MentionKind,
+  MentionSuggestionState,
+  MentionTrigger,
+} from './extensions/mention.js';
+
+export {
   FindReplaceExtension,
   findReplacePluginKey,
   getFindReplaceState,

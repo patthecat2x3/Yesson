@@ -230,6 +230,18 @@ function serializeInline(nodes: JSONContent[] | undefined): string {
         const latex = String(node.attrs?.['latex'] ?? '');
         return `$${latex}$`;
       }
+      if (node.type === 'mention') {
+        const kind = String(node.attrs?.['kind'] ?? 'page');
+        const label = String(node.attrs?.['label'] ?? '');
+        const trigger = String(node.attrs?.['trigger'] ?? '@');
+        if (kind === 'page' && trigger === '[[') {
+          return `[[${label}]]`;
+        }
+        if (kind === 'reminder') {
+          return `@Remind ${label}`;
+        }
+        return `@${label}`;
+      }
       if (node.type === 'hardBreak') {
         return '<br />';
       }

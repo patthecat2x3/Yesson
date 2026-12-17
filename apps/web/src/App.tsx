@@ -16,20 +16,24 @@ import {
 } from '@yesson/editor';
 import type { PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HomeView } from './components/HomeView';
+import { InboxView } from './components/InboxView';
 import { PageEditor } from './components/PageEditor';
 import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PeekOverlay } from './components/PeekOverlay';
+import { QuickSearchModal } from './components/QuickSearchModal';
 import { SettingsModal } from './components/SettingsModal';
-import {
-  GraphShellView,
-  HomeShellView,
-  InboxShellView,
-  QuickSearchModal,
-  TemplatesModal,
-} from './components/ShellViews';
+import { GraphShellView, TemplatesModal } from './components/ShellViews';
 import { TopBar } from './components/TopBar';
 import { useNavigationHistory } from './hooks/useNavigationHistory';
 import { useUserPreferences } from './hooks/useUserPreferences';
+import {
+  DEFAULT_WORKSPACE_PEOPLE,
+  type LocalInboxNotification,
+  type LocalReminder,
+  type RecentVisitEntry,
+  type WorkspacePerson,
+} from './types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
   iconToShortString,
@@ -73,6 +77,9 @@ const INITIAL_PAGES: WorkspacePageRecord[] = [
     settings: { ...DEFAULT_PAGE_SETTINGS },
     isLocked: false,
     deletedAt: null,
+    createdBy: 'person-alex',
+    createdAt: '2026-12-16T09:00:00.000Z',
+    updatedAt: '2026-12-17T10:00:00.000Z',
   },
   {
     id: 'page-2',
@@ -87,6 +94,9 @@ const INITIAL_PAGES: WorkspacePageRecord[] = [
     settings: { ...DEFAULT_PAGE_SETTINGS },
     isLocked: false,
     deletedAt: null,
+    createdBy: 'person-linh',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    updatedAt: '2026-12-17T09:30:00.000Z',
   },
 ];
 
@@ -137,6 +147,17 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+
+  // Recently visited pages, reminders, and Inbox notifications (P-M02-02)
+  const [recentVisits, setRecentVisits] = useState<RecentVisitEntry[]>([
+    { pageId: 'page-1', visitedAt: new Date().toISOString() },
+  ]);
+  const [reminders, setReminders] = useState<LocalReminder[]>([]);
+  const [notifications, setNotifications] = useState<LocalInboxNotification[]>([]);
+  const [highlightBlock, setHighlightBlock] = useState<{
+    pageId: string;
+    blockUuid: string;
+  } | null>(null);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [meta, setMeta] = useState<MetaResponse | null>(null);
@@ -228,10 +249,15 @@ export function App() {
         return;
       }
 
-      // Ctrl+K : Quick Search (only when no text is selected in editor so inline link shortcut still works)
-      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      // Ctrl+K / Ctrl+P : Quick Search (only when no text is selected in editor so inline link Ctrl+K still works)
+      if (
+        mod &&
+        !e.shiftKey &&
+        !e.altKey &&
+        (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p')
+      ) {
         const sel = window.getSelection();
-        if (!sel || sel.isCollapsed) {
+        if (e.key.toLowerCase() === 'p' || !sel || sel.isCollapsed) {
           e.preventDefault();
           setSearchOpen((v) => !v);
         }
@@ -262,6 +288,188 @@ export function App() {
     toggleSidebarCollapsed,
     toggleThemeQuick,
   ]);
+
+  // Track recently visited pages whenever active page changes
+  useEffect(() => {
+    if (activeView !== 'page' || !activePageId) return;
+    const nowIso = new Date().toISOString();
+    setRecentVisits((prev) => [
+      { pageId: activePageId, visitedAt: nowIso },
+      ...prev.filter((entry) => entry.pageId !== activePageId).slice(0, 19),
+    ]);
+  }, [activeView, activePageId]);
+
+  // Background reminder scheduler ticker — delivers due reminders into Inbox
+  useEffect(() => {
+    const deliverDue = () => {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      setReminders((prev) => {
+        const due = prev.filter(
+          (r) => r.status === 'scheduled' && new Date(r.remindAt).getTime() <= nowMs,
+        );
+        if (due.length === 0) return prev;
+
+        setNotifications((prevNotifs) => {
+          const existingReminderIds = new Set(
+            prevNotifs.map((n) => n.reminderId).filter(Boolean),
+          );
+          const fresh: LocalInboxNotification[] = [];
+          for (const rem of due) {
+            if (existingReminderIds.has(rem.id)) continue;
+            fresh.push({
+              id: createUuidV7(),
+              workspaceId: rem.workspaceId,
+              userId: rem.userId,
+              kind: 'reminder',
+              title: `Reminder: ${rem.title}`,
+              body: `Due on “${rem.pageTitle}”`,
+              pageId: rem.pageId,
+              pageTitle: rem.pageTitle,
+              blockUuid: rem.blockUuid,
+              reminderId: rem.id,
+              isRead: false,
+              isArchived: false,
+              createdAt: nowIso,
+            });
+          }
+          return fresh.length > 0 ? [...fresh, ...prevNotifs] : prevNotifs;
+        });
+
+        return prev.map((r) =>
+          r.status === 'scheduled' && new Date(r.remindAt).getTime() <= nowMs
+            ? { ...r, status: 'delivered', deliveredAt: nowIso }
+            : r,
+        );
+      });
+    };
+
+    deliverDue();
+    const timer = window.setInterval(deliverDue, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const getPagePlainText = useCallback(
+    (pageId: string): string => {
+      const doc = ydocsRef.current.get(pageId);
+      if (!doc) return '';
+      try {
+        const schema = createYessonSchema();
+        const pmDoc = readProseMirrorDocFromYDoc(doc, schema);
+        return pmDoc.textBetween(0, pmDoc.content.size, ' ', ' ').trim();
+      } catch {
+        return '';
+      }
+    },
+    [],
+  );
+
+  const handleScheduleReminder = useCallback(
+    (input: {
+      pageId: string;
+      title: string;
+      remindAtIso: string;
+      blockUuid: string | null;
+    }): { id: string } => {
+      const id = createUuidV7();
+      const pageTitle = pages.find((p) => p.id === input.pageId)?.title || 'Untitled';
+      const nowIso = new Date().toISOString();
+      const isAlreadyDue = new Date(input.remindAtIso).getTime() <= Date.now();
+
+      const newReminder: LocalReminder = {
+        id,
+        workspaceId: activeWorkspaceId,
+        userId: 'person-alex',
+        pageId: input.pageId,
+        pageTitle,
+        blockUuid: input.blockUuid,
+        title: input.title,
+        remindAt: input.remindAtIso,
+        status: isAlreadyDue ? 'delivered' : 'scheduled',
+        deliveredAt: isAlreadyDue ? nowIso : null,
+        createdAt: nowIso,
+      };
+
+      setReminders((prev) => [newReminder, ...prev]);
+
+      if (isAlreadyDue) {
+        setNotifications((prev) => [
+          {
+            id: createUuidV7(),
+            workspaceId: activeWorkspaceId,
+            userId: 'person-alex',
+            kind: 'reminder',
+            title: `Reminder: ${input.title}`,
+            body: `Due on “${pageTitle}”`,
+            pageId: input.pageId,
+            pageTitle,
+            blockUuid: input.blockUuid,
+            reminderId: id,
+            isRead: false,
+            isArchived: false,
+            createdAt: nowIso,
+          },
+          ...prev,
+        ]);
+      }
+
+      return { id };
+    },
+    [activeWorkspaceId, pages],
+  );
+
+  const handleMentionPerson = useCallback(
+    (person: WorkspacePerson, pageId: string, blockUuid: string | null) => {
+      const pageTitle = pages.find((p) => p.id === pageId)?.title || 'Untitled';
+      setNotifications((prev) => [
+        {
+          id: createUuidV7(),
+          workspaceId: activeWorkspaceId,
+          userId: 'person-alex',
+          kind: 'mention',
+          title: `Mentioned ${person.name}`,
+          body: `Referenced @${person.handle} in “${pageTitle}”`,
+          pageId,
+          pageTitle,
+          blockUuid,
+          actorName: person.name,
+          reminderId: null,
+          isRead: false,
+          isArchived: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    },
+    [activeWorkspaceId, pages],
+  );
+
+  const handleJumpToPageAndBlock = useCallback(
+    (pageId: string, blockUuid?: string | null) => {
+      nav.navigate({ view: 'page', pageId, peekPageId: null, peekMode: 'full' });
+      if (blockUuid) {
+        setHighlightBlock({ pageId, blockUuid });
+      } else {
+        setHighlightBlock(null);
+      }
+    },
+    [nav],
+  );
+
+  const workspaceReminders = useMemo(
+    () => reminders.filter((r) => r.workspaceId === activeWorkspaceId),
+    [reminders, activeWorkspaceId],
+  );
+
+  const workspaceNotifications = useMemo(
+    () => notifications.filter((n) => n.workspaceId === activeWorkspaceId),
+    [notifications, activeWorkspaceId],
+  );
+
+  const inboxUnreadCount = useMemo(
+    () => workspaceNotifications.filter((n) => !n.isArchived && !n.isRead).length,
+    [workspaceNotifications],
+  );
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
@@ -371,7 +579,13 @@ export function App() {
   const handleCreatePage = useCallback(
     (
       parentId: string | null,
-      options?: { title?: string; icon?: PageIcon; section?: PageSection; teamspaceId?: string | null },
+      options?: {
+        title?: string;
+        icon?: PageIcon;
+        section?: PageSection;
+        teamspaceId?: string | null;
+        navigate?: boolean;
+      },
     ): string => {
       const newId = createUuidV7();
       const parentPage = parentId ? pages.find((p) => p.id === parentId) : undefined;
@@ -392,17 +606,22 @@ export function App() {
             settings: { ...DEFAULT_PAGE_SETTINGS },
             isLocked: false,
             deletedAt: null,
+            createdBy: 'person-alex',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
           },
         ];
       });
-      nav.navigate({ view: 'page', pageId: newId });
+      if (options?.navigate !== false) {
+        nav.navigate({ view: 'page', pageId: newId });
+      }
       return newId;
     },
     [activeWorkspaceId, nav, pages],
   );
 
   const handleCreateChildPageFromEditor = useCallback(
-    (title: string): string => handleCreatePage(activePageId, { title }),
+    (title: string): string => handleCreatePage(activePageId, { title, navigate: false }),
     [activePageId, handleCreatePage],
   );
 
@@ -767,6 +986,12 @@ export function App() {
         }}
         onCreateChildPage={handleCreateChildPageFromEditor}
         onMoveBlocksToPage={handleMoveBlocksToPage}
+        people={DEFAULT_WORKSPACE_PEOPLE}
+        onScheduleReminder={handleScheduleReminder}
+        onMentionPerson={handleMentionPerson}
+        highlightBlockUuid={
+          isPrimary && highlightBlock?.pageId === page.id ? highlightBlock.blockUuid : null
+        }
         ydoc={getYDocForPage(page.id)}
         syncedBlockRegistry={syncedRegistry}
         copiedSyncGroupId={copiedSyncGroupId}
@@ -828,6 +1053,7 @@ export function App() {
         onPermanentDeletePage={handlePermanentDeletePage}
         moveModalPageId={moveModalPageId}
         onOpenMoveModal={setMoveModalPageId}
+        inboxUnreadCount={inboxUnreadCount}
       />
 
       {/* Main Column: Top Bar + Page / Primary View Canvas */}
@@ -884,14 +1110,44 @@ export function App() {
           className="flex-1 min-h-0 overflow-y-auto"
         >
           {activeView === 'home' ? (
-            <HomeShellView
+            <HomeView
               pages={activePages}
-              onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+              recentVisits={recentVisits}
+              reminders={workspaceReminders}
+              onSelectPage={handleJumpToPageAndBlock}
               onOpenPeek={handleOpenPageInPeek}
               onCreatePage={() => handleCreatePage(null)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onDismissReminder={(remId) =>
+                setReminders((prev) =>
+                  prev.map((r) => (r.id === remId ? { ...r, status: 'dismissed' } : r)),
+                )
+              }
             />
           ) : activeView === 'inbox' ? (
-            <InboxShellView />
+            <InboxView
+              notifications={workspaceNotifications}
+              onToggleRead={(notifId, isRead) =>
+                setNotifications((prev) =>
+                  prev.map((n) => (n.id === notifId ? { ...n, isRead } : n)),
+                )
+              }
+              onToggleArchive={(notifId, isArchived) =>
+                setNotifications((prev) =>
+                  prev.map((n) => (n.id === notifId ? { ...n, isArchived } : n)),
+                )
+              }
+              onMarkAllRead={() =>
+                setNotifications((prev) =>
+                  prev.map((n) =>
+                    n.workspaceId === activeWorkspaceId && !n.isArchived
+                      ? { ...n, isRead: true }
+                      : n,
+                  ),
+                )
+              }
+              onJumpToBlock={handleJumpToPageAndBlock}
+            />
           ) : activeView === 'graph' ? (
             <GraphShellView pageCount={activePages.length} />
           ) : splitView ? (
@@ -940,12 +1196,16 @@ export function App() {
         onRefreshStatus={() => void loadStatus()}
       />
 
-      {/* Quick Search Shell Modal (Ctrl+K) */}
+      {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}
       <QuickSearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         pages={activePages}
-        onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+        teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
+        people={DEFAULT_WORKSPACE_PEOPLE}
+        recentVisits={recentVisits}
+        getPagePlainText={getPagePlainText}
+        onSelectPage={handleJumpToPageAndBlock}
         onOpenPeek={handleOpenPageInPeek}
       />
 

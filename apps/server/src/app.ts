@@ -16,14 +16,21 @@ import { HttpError } from './modules/blocks/errors.js';
 import { registerBlockRoutes } from './modules/blocks/routes.js';
 import { BlocksService } from './modules/blocks/service.js';
 import { registerSyncedBlockRoutes } from './modules/blocks/synced-routes.js';
+import { registerInboxRoutes } from './modules/inbox/routes.js';
+import { InboxService, ReminderScheduler } from './modules/inbox/service.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
 import type { UnfurlOptions } from './modules/media/unfurl.js';
+import type { SearchAdapter } from './modules/search/adapter.js';
+import { PostgresSearchAdapter } from './modules/search/postgres-adapter.js';
+import { registerSearchRoutes } from './modules/search/routes.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
   config?: Partial<ServerConfig>;
   blobStore?: BlobStore;
   unfurlOptions?: UnfurlOptions;
+  searchAdapter?: SearchAdapter;
+  enableReminderScheduler?: boolean;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -67,7 +74,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
           rootDir: config.blobStoreLocalDir,
         }));
 
+  let reminderScheduler: ReminderScheduler | null = null;
+
   app.addHook('onClose', async () => {
+    reminderScheduler?.stop();
     if (db) {
       await db.destroy();
     }
@@ -163,6 +173,22 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   if (db) {
     const blocksService = new BlocksService(db);
     registerBlockRoutes(app, blocksService);
+
+    const searchAdapter = options.searchAdapter ?? new PostgresSearchAdapter(db);
+    registerSearchRoutes(app, searchAdapter);
+
+    const inboxService = new InboxService(db);
+    registerInboxRoutes(app, inboxService);
+
+    const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
+    if (shouldRunScheduler) {
+      reminderScheduler = new ReminderScheduler(inboxService, 15_000, (err) => {
+        app.log.error({ err }, 'ReminderScheduler tick failed');
+      });
+      reminderScheduler.start();
+    }
+  } else if (options.searchAdapter) {
+    registerSearchRoutes(app, options.searchAdapter);
   }
   registerSyncedBlockRoutes(app, db);
   registerMediaRoutes(app, {

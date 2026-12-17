@@ -66,6 +66,12 @@ function renderInlineHtml(nodes: JSONContent[] | undefined): string {
         const latex = String(node.attrs?.['latex'] ?? '');
         return `<span class="yesson-inline-eq">${renderLatexToHtml(latex, false)}</span>`;
       }
+      if (node.type === 'mention') {
+        const kind = escapeHtml(String(node.attrs?.['kind'] ?? 'page'));
+        const label = escapeHtml(String(node.attrs?.['label'] ?? ''));
+        const prefix = kind === 'person' ? '@' : kind === 'reminder' ? '⏰ ' : kind === 'date' ? '📅 ' : '📄 ';
+        return `<span class="yesson-mention yesson-mention-${kind}">${prefix}${label}</span>`;
+      }
       if (node.type !== 'text') return '';
       let out = escapeHtml(node.text ?? '');
       for (const mark of node.marks ?? []) {

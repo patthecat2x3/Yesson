@@ -42,6 +42,9 @@ export interface WorkspacePageRecord {
   settings: PageSettingsState;
   isLocked: boolean;
   deletedAt: string | null;
+  createdBy?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const DEFAULT_PAGE_SETTINGS: PageSettingsState = {

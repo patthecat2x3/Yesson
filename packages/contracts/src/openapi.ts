@@ -21,6 +21,18 @@ import {
 } from './blocks.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
+  CreateInboxNotificationRequestSchema,
+  CreateReminderRequestSchema,
+  InboxFilterSchema,
+  InboxNotificationListResponseSchema,
+  InboxNotificationSchema,
+  ProcessDueRemindersResponseSchema,
+  ReminderListResponseSchema,
+  ReminderSchema,
+  UpdateInboxNotificationRequestSchema,
+  UpdateReminderRequestSchema,
+} from './inbox.js';
+import {
   BlobAssetSchema,
   OEmbedMetadataSchema,
   UnfurlRequestSchema,
@@ -28,6 +40,12 @@ import {
 } from './media.js';
 import { PaginationQuerySchema } from './pagination.js';
 import { HealthResponseSchema, MetaResponseSchema } from './routes.js';
+import {
+  SearchQuerySchema,
+  SearchResponseSchema,
+  SearchResultItemSchema,
+  SearchSortSchema,
+} from './search.js';
 
 export interface OpenApiOptions {
   version?: string;
@@ -74,6 +92,20 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('CreateSnapshotRequest', CreateSnapshotRequestSchema);
   registry.register('RestoreSnapshotRequest', RestoreSnapshotRequestSchema);
   registry.register('RestoreSnapshotResponse', RestoreSnapshotResponseSchema);
+  registry.register('SearchSort', SearchSortSchema);
+  registry.register('SearchQuery', SearchQuerySchema);
+  registry.register('SearchResultItem', SearchResultItemSchema);
+  registry.register('SearchResponse', SearchResponseSchema);
+  registry.register('Reminder', ReminderSchema);
+  registry.register('CreateReminderRequest', CreateReminderRequestSchema);
+  registry.register('UpdateReminderRequest', UpdateReminderRequestSchema);
+  registry.register('ReminderListResponse', ReminderListResponseSchema);
+  registry.register('InboxFilter', InboxFilterSchema);
+  registry.register('InboxNotification', InboxNotificationSchema);
+  registry.register('CreateInboxNotificationRequest', CreateInboxNotificationRequestSchema);
+  registry.register('UpdateInboxNotificationRequest', UpdateInboxNotificationRequestSchema);
+  registry.register('InboxNotificationListResponse', InboxNotificationListResponseSchema);
+  registry.register('ProcessDueRemindersResponse', ProcessDueRemindersResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -369,6 +401,86 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Restored snapshot confirmation',
         content: { 'application/json': { schema: RestoreSnapshotResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/search',
+    summary: 'Search workspace pages and blocks (FTS + pg_trgm + unaccent, zero AI)',
+    tags: ['Internal Search'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: SearchQuerySchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Ranked search results',
+        content: { 'application/json': { schema: SearchResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/internal/reminders',
+    summary: 'List reminders for a workspace/user',
+    tags: ['Internal Inbox'],
+    responses: {
+      200: {
+        description: 'Reminders list',
+        content: { 'application/json': { schema: ReminderListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/reminders',
+    summary: 'Schedule a reminder',
+    tags: ['Internal Inbox'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: CreateReminderRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Scheduled reminder',
+        content: { 'application/json': { schema: ReminderSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/internal/inbox',
+    summary: 'List Inbox notifications (Unread/All/Archived)',
+    tags: ['Internal Inbox'],
+    responses: {
+      200: {
+        description: 'Inbox notifications list and unread count',
+        content: { 'application/json': { schema: InboxNotificationListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/internal/inbox/{id}',
+    summary: 'Mark an Inbox notification read/unread or archived/unarchived',
+    tags: ['Internal Inbox'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateInboxNotificationRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated notification',
+        content: { 'application/json': { schema: InboxNotificationSchema } },
       },
     },
   });

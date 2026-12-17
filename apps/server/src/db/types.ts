@@ -42,6 +42,7 @@ export interface BlockTable {
   restrict_access: ColumnType<boolean, boolean | undefined, boolean>;
   archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   deleted_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
@@ -127,6 +128,38 @@ export interface BlobAssetTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+export interface ReminderTable {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  page_id: string;
+  block_uuid: string | null;
+  title: string;
+  remind_at: ColumnType<Date, Date | string, Date | string>;
+  status: string;
+  delivered_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface InboxNotificationTable {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  kind: string;
+  title: string;
+  body: string;
+  page_id: string | null;
+  block_uuid: string | null;
+  actor_id: string | null;
+  reminder_id: string | null;
+  is_read: ColumnType<boolean, boolean | undefined, boolean>;
+  is_archived: ColumnType<boolean, boolean | undefined, boolean>;
+  read_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -139,6 +172,8 @@ export interface Database {
   event_outbox: EventOutboxTable;
   projection_cursor: ProjectionCursorTable;
   blob_asset: BlobAssetTable;
+  reminder: ReminderTable;
+  inbox_notification: InboxNotificationTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -158,3 +193,7 @@ export type EventOutboxRow = Selectable<EventOutboxTable>;
 export type ProjectionCursorRow = Selectable<ProjectionCursorTable>;
 export type BlobAssetRow = Selectable<BlobAssetTable>;
 export type NewBlobAssetRow = Insertable<BlobAssetTable>;
+export type ReminderRow = Selectable<ReminderTable>;
+export type NewReminderRow = Insertable<ReminderTable>;
+export type InboxNotificationRow = Selectable<InboxNotificationTable>;
+export type NewInboxNotificationRow = Insertable<InboxNotificationTable>;
