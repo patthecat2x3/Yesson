@@ -43,6 +43,7 @@ export interface BlockTable {
   archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   deleted_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  updated_by: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
@@ -173,6 +174,119 @@ export interface TeamspaceTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+export interface CollectionTable {
+  id: string;
+  workspace_id: string;
+  block_id: string;
+  title: string;
+  description: ColumnType<string, string | undefined, string>;
+  icon_cover: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  is_inline: ColumnType<boolean, boolean | undefined, boolean>;
+  is_locked: ColumnType<boolean, boolean | undefined, boolean>;
+  default_template_id: ColumnType<string | null, string | null | undefined, string | null>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface PropertyDefTable {
+  id: string;
+  workspace_id: string;
+  collection_id: string;
+  name: string;
+  type: string;
+  config: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  sort_key: string;
+  is_primary: ColumnType<boolean, boolean | undefined, boolean>;
+  is_visible: ColumnType<boolean, boolean | undefined, boolean>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface CollectionViewTable {
+  id: string;
+  workspace_id: string;
+  collection_id: string;
+  name: string;
+  type: string;
+  sort_key: string;
+  filter: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  sorts: ColumnType<
+    unknown[],
+    unknown[] | string | undefined,
+    unknown[] | string
+  >;
+  group_by: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  sub_group_by: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  properties_config: ColumnType<
+    unknown[],
+    unknown[] | string | undefined,
+    unknown[] | string
+  >;
+  view_settings: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  default_template_id: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface RelationEdgeTable {
+  workspace_id: string;
+  property_id: string;
+  source_row_id: string;
+  target_row_id: string;
+  sort_key: ColumnType<string, string | undefined, string>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface CollectionTemplateTable {
+  id: string;
+  workspace_id: string;
+  collection_id: string;
+  block_id: string;
+  name: string;
+  default_properties: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  is_default: ColumnType<boolean, boolean | undefined, boolean>;
+  sort_key: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface UniqueIdSeqTable {
+  workspace_id: string;
+  collection_id: string;
+  property_id: string;
+  next_value: ColumnType<string, string | number | undefined, string | number>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -188,6 +302,12 @@ export interface Database {
   reminder: ReminderTable;
   inbox_notification: InboxNotificationTable;
   teamspace: TeamspaceTable;
+  collection: CollectionTable;
+  property_def: PropertyDefTable;
+  collection_view: CollectionViewTable;
+  relation_edge: RelationEdgeTable;
+  collection_template: CollectionTemplateTable;
+  unique_id_seq: UniqueIdSeqTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -214,3 +334,23 @@ export type NewInboxNotificationRow = Insertable<InboxNotificationTable>;
 export type TeamspaceRow = Selectable<TeamspaceTable>;
 export type NewTeamspaceRow = Insertable<TeamspaceTable>;
 export type TeamspaceUpdate = Updateable<TeamspaceTable>;
+
+export type CollectionRow = Selectable<CollectionTable>;
+export type NewCollectionRow = Insertable<CollectionTable>;
+export type CollectionUpdate = Updateable<CollectionTable>;
+
+export type PropertyDefRow = Selectable<PropertyDefTable>;
+export type NewPropertyDefRow = Insertable<PropertyDefTable>;
+export type PropertyDefUpdate = Updateable<PropertyDefTable>;
+
+export type CollectionViewRow = Selectable<CollectionViewTable>;
+export type NewCollectionViewRow = Insertable<CollectionViewTable>;
+export type CollectionViewUpdate = Updateable<CollectionViewTable>;
+
+export type RelationEdgeRow = Selectable<RelationEdgeTable>;
+export type NewRelationEdgeRow = Insertable<RelationEdgeTable>;
+
+export type CollectionTemplateRow = Selectable<CollectionTemplateTable>;
+export type NewCollectionTemplateRow = Insertable<CollectionTemplateTable>;
+
+export type UniqueIdSeqRow = Selectable<UniqueIdSeqTable>;

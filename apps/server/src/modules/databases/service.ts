@@ -1,0 +1,1814 @@
+import {
+  type AddPropertyRequest,
+  type ChangePropertyTypeRequest,
+  type ChangePropertyTypeResponse,
+  type Collection,
+  type CollectionDetail,
+  type CollectionTemplate,
+  type CollectionView,
+  type CollectionViewType,
+  type CreateCollectionRequest,
+  type CreateCollectionViewRequest,
+  type CreateDatabaseRowRequest,
+  type DatabaseRow,
+  type DeleteDatabaseResourceResponse,
+  type IconCover,
+  type PageSettings,
+  type PropertyDef,
+  type PropertyType,
+  type SelectOption,
+  SelectPropertyConfigSchema,
+  UniqueIdPropertyConfigSchema,
+  type UpdateCollectionRequest,
+  type UpdateCollectionViewRequest,
+  type UpdateDatabaseRowRequest,
+  type UpdatePropertyRequest,
+  convertPropertyValue,
+  createUuidV7,
+  generateSortKeyBetween,
+  normalizePropertyConfig,
+  validateAndCoercePropertyValue,
+} from '@yesson/contracts';
+import { type Kysely, type Transaction, sql } from 'kysely';
+import * as Y from 'yjs';
+import type {
+  BlockRow,
+  CollectionRow,
+  CollectionTemplateRow,
+  CollectionViewRow,
+  Database,
+  PropertyDefRow,
+} from '../../db/types.js';
+import { HttpError } from '../blocks/errors.js';
+
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function toNullableIso(value: Date | string | null): string | null {
+  return value === null ? null : toIso(value);
+}
+
+function parseConfigOrThrow(type: PropertyType, rawConfig: Record<string, unknown> | undefined): Record<string, unknown> {
+  try {
+    return normalizePropertyConfig(type, rawConfig);
+  } catch (err) {
+    if (err && typeof err === 'object' && 'issues' in err && Array.isArray((err as { issues: unknown }).issues)) {
+      throw new HttpError(400, 'validation_error', `Invalid config for property type "${type}"`, {
+        issues: (err as { issues: unknown[] }).issues,
+      });
+    }
+    throw err;
+  }
+}
+
+function serializePropertyDef(row: PropertyDefRow): PropertyDef {
+  return {
+    id: row.id,
+    workspace_id: row.workspace_id,
+    collection_id: row.collection_id,
+    name: row.name,
+    type: row.type as PropertyType,
+    config: (row.config ?? {}) as Record<string, unknown>,
+    sort_key: row.sort_key,
+    is_primary: row.is_primary,
+    is_visible: row.is_visible,
+    created_at: toIso(row.created_at),
+    updated_at: toIso(row.updated_at),
+  };
+}
+
+function serializeCollectionView(row: CollectionViewRow): CollectionView {
+  return {
+    id: row.id,
+    workspace_id: row.workspace_id,
+    collection_id: row.collection_id,
+    name: row.name,
+    type: row.type as CollectionViewType,
+    sort_key: row.sort_key,
+    filter: (row.filter ?? {}) as Record<string, unknown>,
+    sorts: Array.isArray(row.sorts) ? row.sorts : [],
+    group_by: (row.group_by ?? null) as Record<string, unknown> | null,
+    sub_group_by: (row.sub_group_by ?? null) as Record<string, unknown> | null,
+    properties_config: Array.isArray(row.properties_config) ? row.properties_config : [],
+    view_settings: (row.view_settings ?? {}) as Record<string, unknown>,
+    default_template_id: row.default_template_id ?? null,
+    created_at: toIso(row.created_at),
+    updated_at: toIso(row.updated_at),
+  };
+}
+
+function serializeCollectionTemplate(row: CollectionTemplateRow): CollectionTemplate {
+  return {
+    id: row.id,
+    workspace_id: row.workspace_id,
+    collection_id: row.collection_id,
+    block_id: row.block_id,
+    name: row.name,
+    default_properties: (row.default_properties ?? {}) as Record<string, unknown>,
+    is_default: row.is_default,
+    sort_key: row.sort_key,
+    created_at: toIso(row.created_at),
+    updated_at: toIso(row.updated_at),
+  };
+}
+
+function serializeCollection(
+  row: CollectionRow,
+  blockMeta: { parent_id: string | null; teamspace_id: string | null },
+): Collection {
+  return {
+    id: row.id,
+    workspace_id: row.workspace_id,
+    block_id: row.block_id,
+    parent_id: blockMeta.parent_id,
+    teamspace_id: blockMeta.teamspace_id,
+    title: row.title,
+    description: row.description,
+    icon_cover: (row.icon_cover ?? {}) as IconCover,
+    is_inline: row.is_inline,
+    is_locked: row.is_locked,
+    default_template_id: row.default_template_id ?? null,
+    created_by: row.created_by ?? null,
+    created_at: toIso(row.created_at),
+    updated_at: toIso(row.updated_at),
+  };
+}
+
+function hydrateRowProperties(
+  blockRow: BlockRow,
+  propertyDefs: readonly PropertyDefRow[],
+): Record<string, unknown> {
+  const stored = { ...(blockRow.properties ?? {}) };
+  for (const def of propertyDefs) {
+    switch (def.type as PropertyType) {
+      case 'title':
+        stored[def.id] = blockRow.title;
+        break;
+      case 'created_time':
+        stored[def.id] = toIso(blockRow.created_at);
+        break;
+      case 'created_by':
+        stored[def.id] = blockRow.created_by
+          ? { id: blockRow.created_by, kind: 'user' }
+          : null;
+        break;
+      case 'last_edited_time':
+        stored[def.id] = toIso(blockRow.updated_at);
+        break;
+      case 'last_edited_by': {
+        const editorId = blockRow.updated_by ?? blockRow.created_by;
+        stored[def.id] = editorId ? { id: editorId, kind: 'user' } : null;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return stored;
+}
+
+function serializeDatabaseRow(
+  blockRow: BlockRow,
+  collectionId: string,
+  propertyDefs: readonly PropertyDefRow[],
+): DatabaseRow {
+  return {
+    id: blockRow.id,
+    workspace_id: blockRow.workspace_id,
+    collection_id: collectionId,
+    parent_id: blockRow.parent_id ?? '',
+    teamspace_id: blockRow.teamspace_id,
+    type: 'row',
+    title: blockRow.title,
+    icon_cover: (blockRow.icon_cover ?? {}) as IconCover,
+    page_settings: (blockRow.page_settings ?? {}) as PageSettings,
+    properties: hydrateRowProperties(blockRow, propertyDefs),
+    sort_key: blockRow.sort_key,
+    is_locked: blockRow.is_locked,
+    archived_at: toNullableIso(blockRow.archived_at),
+    deleted_at: toNullableIso(blockRow.deleted_at),
+    created_by: blockRow.created_by ?? null,
+    updated_by: blockRow.updated_by ?? null,
+    created_at: toIso(blockRow.created_at),
+    updated_at: toIso(blockRow.updated_at),
+  };
+}
+
+async function appendOutboxEvent(
+  trx: Transaction<Database>,
+  workspaceId: string,
+  eventType: string,
+  payload: Record<string, unknown>,
+  actorId: string | null = null,
+): Promise<void> {
+  await trx
+    .insertInto('event_outbox')
+    .values({
+      workspace_id: workspaceId,
+      event_type: eventType,
+      actor_id: actorId,
+      payload: JSON.stringify(payload),
+    })
+    .execute();
+}
+
+function computeOrderSortKey(
+  siblings: readonly { id: string; sort_key: string }[],
+  beforeId: string | null | undefined,
+  afterId: string | null | undefined,
+): string {
+  if (beforeId && afterId) {
+    const beforeIdx = siblings.findIndex((s) => s.id === beforeId);
+    const afterIdx = siblings.findIndex((s) => s.id === afterId);
+    if (beforeIdx === -1 || afterIdx === -1) {
+      throw new HttpError(400, 'validation_error', 'Reference item not found for ordering');
+    }
+    const beforeKey = siblings[beforeIdx]!.sort_key;
+    const afterKey = siblings[afterIdx]!.sort_key;
+    if (beforeKey >= afterKey) {
+      throw new HttpError(400, 'validation_error', 'before_id must precede after_id');
+    }
+    return generateSortKeyBetween(beforeKey, afterKey);
+  }
+
+  if (beforeId) {
+    const beforeIdx = siblings.findIndex((s) => s.id === beforeId);
+    if (beforeIdx === -1) {
+      throw new HttpError(400, 'validation_error', 'Reference before_id not found');
+    }
+    const beforeKey = siblings[beforeIdx]!.sort_key;
+    const next = siblings[beforeIdx + 1];
+    return generateSortKeyBetween(beforeKey, next?.sort_key ?? null);
+  }
+
+  if (afterId) {
+    const afterIdx = siblings.findIndex((s) => s.id === afterId);
+    if (afterIdx === -1) {
+      throw new HttpError(400, 'validation_error', 'Reference after_id not found');
+    }
+    const prev = afterIdx > 0 ? siblings[afterIdx - 1] : undefined;
+    const afterKey = siblings[afterIdx]!.sort_key;
+    return generateSortKeyBetween(prev?.sort_key ?? null, afterKey);
+  }
+
+  const last = siblings[siblings.length - 1];
+  return generateSortKeyBetween(last?.sort_key ?? null, null);
+}
+
+/**
+ * Atomically allocates the next integer from `unique_id_seq` for `(workspace_id, collection_id, property_id)`.
+ * Uses a single atomic INSERT ... ON CONFLICT DO UPDATE RETURNING statement so concurrent
+ * row creations serialize cleanly on the sequence row with zero duplicates or deadlocks.
+ */
+async function allocateUniqueIdNumber(
+  trx: Transaction<Database>,
+  workspaceId: string,
+  collectionId: string,
+  propertyId: string,
+): Promise<number> {
+  const result = await sql<{ allocated_value: string }>`
+    INSERT INTO unique_id_seq (workspace_id, collection_id, property_id, next_value, updated_at)
+    VALUES (${workspaceId}::uuid, ${collectionId}::uuid, ${propertyId}::uuid, 2, now())
+    ON CONFLICT (workspace_id, collection_id, property_id)
+    DO UPDATE SET
+      next_value = unique_id_seq.next_value + 1,
+      updated_at = now()
+    RETURNING (next_value - 1)::text AS allocated_value
+  `.execute(trx);
+
+  const raw = result.rows[0]?.allocated_value;
+  if (!raw) {
+    throw new HttpError(500, 'internal_error', 'Failed to allocate unique_id sequence value');
+  }
+  return Number(raw);
+}
+
+/**
+ * Applies ADR-0007 typed partial expression B-Tree indexes for hot sort/range property types
+ * (`number`, `date`, `status`) using strictly validated UUID identifiers.
+ */
+async function ensurePropertyExpressionIndex(
+  db: Kysely<Database>,
+  propertyId: string,
+  propertyType: PropertyType,
+): Promise<void> {
+  const compactId = propertyId.replace(/-/g, '').toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(compactId)) {
+    return;
+  }
+
+  const indexName = `idx_block_prop_${compactId}`;
+  if (propertyType === 'number') {
+    await sql.raw(`
+      CREATE INDEX IF NOT EXISTS ${indexName}
+      ON block (
+        workspace_id,
+        parent_id,
+        ((CASE WHEN jsonb_typeof(properties->'${propertyId}') = 'number' THEN (properties->>'${propertyId}')::double precision ELSE NULL END)),
+        id ASC
+      )
+      WHERE type = 'row' AND deleted_at IS NULL
+    `).execute(db);
+  } else if (propertyType === 'date') {
+    await sql.raw(`
+      CREATE INDEX IF NOT EXISTS ${indexName}
+      ON block (
+        workspace_id,
+        parent_id,
+        (properties->'${propertyId}'->>'start'),
+        id ASC
+      )
+      WHERE type = 'row' AND deleted_at IS NULL
+    `).execute(db);
+  } else if (propertyType === 'status') {
+    await sql.raw(`
+      CREATE INDEX IF NOT EXISTS ${indexName}
+      ON block (
+        workspace_id,
+        parent_id,
+        (properties->>'${propertyId}'),
+        id ASC
+      )
+      WHERE type = 'row' AND deleted_at IS NULL
+    `).execute(db);
+  }
+}
+
+export class DatabasesService {
+  constructor(private readonly db: Kysely<Database>) {}
+
+  private async getCollectionWithBlock(
+    executor: Kysely<Database> | Transaction<Database>,
+    workspaceId: string,
+    collectionId: string,
+  ): Promise<{ collection: CollectionRow; block: BlockRow }> {
+    const collection = await executor
+      .selectFrom('collection')
+      .selectAll()
+      .where('id', '=', collectionId)
+      .where('workspace_id', '=', workspaceId)
+      .executeTakeFirst();
+
+    if (!collection) {
+      throw new HttpError(404, 'not_found', `Database collection ${collectionId} not found`);
+    }
+
+    const block = await executor
+      .selectFrom('block')
+      .selectAll()
+      .where('id', '=', collection.block_id)
+      .where('workspace_id', '=', workspaceId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+
+    if (!block) {
+      throw new HttpError(404, 'not_found', `Database container block for ${collectionId} not found`);
+    }
+
+    return { collection, block };
+  }
+
+  // -------------------------------------------------------------------------
+  // Collection CRUD
+  // -------------------------------------------------------------------------
+
+  async createCollection(input: CreateCollectionRequest): Promise<CollectionDetail> {
+    const indexedPropsToBuild: Array<{ id: string; type: PropertyType }> = [];
+
+    const detail = await this.db.transaction().execute(async (trx) => {
+      const parentId = input.parent_id ?? null;
+      let teamspaceId = input.teamspace_id ?? null;
+
+      if (parentId !== null) {
+        const parentBlock = await trx
+          .selectFrom('block')
+          .select(['id', 'teamspace_id', 'deleted_at'])
+          .where('id', '=', parentId)
+          .where('workspace_id', '=', input.workspace_id)
+          .executeTakeFirst();
+
+        if (!parentBlock || parentBlock.deleted_at !== null) {
+          throw new HttpError(404, 'not_found', `Parent block ${parentId} not found`);
+        }
+        if (teamspaceId === null) {
+          teamspaceId = parentBlock.teamspace_id;
+        }
+      }
+
+      // Compute sort_key among sibling blocks
+      let siblingQuery = trx
+        .selectFrom('block')
+        .select(['id', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('deleted_at', 'is', null)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc');
+      siblingQuery =
+        parentId === null
+          ? siblingQuery.where('parent_id', 'is', null)
+          : siblingQuery.where('parent_id', '=', parentId);
+      const siblings = await siblingQuery.execute();
+      const blockSortKey = computeOrderSortKey(siblings, null, null);
+
+      const blockId = createUuidV7();
+      const collectionId = createUuidV7();
+      const actorId = input.actor_id ?? null;
+
+      const containerBlock = await trx
+        .insertInto('block')
+        .values({
+          id: blockId,
+          workspace_id: input.workspace_id,
+          teamspace_id: teamspaceId,
+          parent_id: parentId,
+          type: 'database',
+          title: input.title,
+          icon_cover: JSON.stringify(input.icon_cover ?? {}),
+          page_settings: JSON.stringify({}),
+          properties: JSON.stringify({}),
+          sort_key: blockSortKey,
+          created_by: actorId,
+          updated_by: actorId,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      // Initialize Yjs doc for container block
+      const emptyDoc = new Y.Doc();
+      const snapshot = Buffer.from(Y.encodeStateAsUpdate(emptyDoc));
+      emptyDoc.destroy();
+      await trx
+        .insertInto('yjs_doc')
+        .values({
+          block_id: blockId,
+          workspace_id: input.workspace_id,
+          snapshot,
+          state_vector_version: 0,
+        })
+        .execute();
+
+      const collectionRow = await trx
+        .insertInto('collection')
+        .values({
+          id: collectionId,
+          workspace_id: input.workspace_id,
+          block_id: blockId,
+          title: input.title,
+          description: input.description,
+          icon_cover: JSON.stringify(input.icon_cover ?? {}),
+          is_inline: input.is_inline,
+          is_locked: false,
+          created_by: actorId,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      // Create primary Title property + any initial properties
+      const createdProps: PropertyDefRow[] = [];
+      const seenNames = new Set<string>();
+
+      const titlePropId = createUuidV7();
+      let prevPropSortKey = generateSortKeyBetween(null, null);
+      const titlePropRow = await trx
+        .insertInto('property_def')
+        .values({
+          id: titlePropId,
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          name: input.title_property_name,
+          type: 'title',
+          config: JSON.stringify({}),
+          sort_key: prevPropSortKey,
+          is_primary: true,
+          is_visible: true,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      createdProps.push(titlePropRow);
+      seenNames.add(input.title_property_name.toLowerCase());
+
+      for (const propInput of input.properties) {
+        const lowerName = propInput.name.toLowerCase();
+        if (seenNames.has(lowerName)) {
+          throw new HttpError(409, 'conflict', `Duplicate property name "${propInput.name}"`);
+        }
+        seenNames.add(lowerName);
+
+        const normalizedConfig = parseConfigOrThrow(propInput.type, propInput.config);
+        prevPropSortKey = generateSortKeyBetween(prevPropSortKey, null);
+        const propId = createUuidV7();
+
+        const propRow = await trx
+          .insertInto('property_def')
+          .values({
+            id: propId,
+            workspace_id: input.workspace_id,
+            collection_id: collectionId,
+            name: propInput.name,
+            type: propInput.type,
+            config: JSON.stringify(normalizedConfig),
+            sort_key: prevPropSortKey,
+            is_primary: false,
+            is_visible: propInput.is_visible ?? true,
+          })
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        createdProps.push(propRow);
+
+        if (propInput.type === 'unique_id') {
+          await trx
+            .insertInto('unique_id_seq')
+            .values({
+              workspace_id: input.workspace_id,
+              collection_id: collectionId,
+              property_id: propId,
+              next_value: 1,
+            })
+            .execute();
+        }
+
+        if (propInput.type === 'number' || propInput.type === 'date' || propInput.type === 'status') {
+          indexedPropsToBuild.push({ id: propId, type: propInput.type });
+        }
+      }
+
+      // Create default view
+      const defaultView = await trx
+        .insertInto('collection_view')
+        .values({
+          id: createUuidV7(),
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          name: input.default_view_name,
+          type: input.default_view_type,
+          sort_key: generateSortKeyBetween(null, null),
+          filter: JSON.stringify({}),
+          sorts: JSON.stringify([]),
+          properties_config: JSON.stringify([]),
+          view_settings: JSON.stringify({}),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.created',
+        { collection_id: collectionId, block_id: blockId, is_inline: input.is_inline },
+        actorId,
+      );
+
+      return {
+        ...serializeCollection(collectionRow, {
+          parent_id: containerBlock.parent_id,
+          teamspace_id: containerBlock.teamspace_id,
+        }),
+        properties: createdProps.map(serializePropertyDef),
+        views: [serializeCollectionView(defaultView)],
+        templates: [],
+      };
+    });
+
+    for (const item of indexedPropsToBuild) {
+      await ensurePropertyExpressionIndex(this.db, item.id, item.type);
+    }
+
+    return detail;
+  }
+
+  async listCollections(workspaceId: string): Promise<Collection[]> {
+    const rows = await this.db
+      .selectFrom('collection')
+      .innerJoin('block', 'block.id', 'collection.block_id')
+      .select([
+        'collection.id',
+        'collection.workspace_id',
+        'collection.block_id',
+        'collection.title',
+        'collection.description',
+        'collection.icon_cover',
+        'collection.is_inline',
+        'collection.is_locked',
+        'collection.default_template_id',
+        'collection.created_by',
+        'collection.created_at',
+        'collection.updated_at',
+        'block.parent_id',
+        'block.teamspace_id',
+      ])
+      .where('collection.workspace_id', '=', workspaceId)
+      .where('block.deleted_at', 'is', null)
+      .orderBy('collection.updated_at', 'desc')
+      .execute();
+
+    return rows.map((r) =>
+      serializeCollection(r, { parent_id: r.parent_id, teamspace_id: r.teamspace_id }),
+    );
+  }
+
+  async getCollection(workspaceId: string, collectionId: string): Promise<CollectionDetail> {
+    const { collection, block } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
+
+    const [properties, views, templates] = await Promise.all([
+      this.db
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute(),
+      this.db
+        .selectFrom('collection_view')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute(),
+      this.db
+        .selectFrom('collection_template')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute(),
+    ]);
+
+    return {
+      ...serializeCollection(collection, {
+        parent_id: block.parent_id,
+        teamspace_id: block.teamspace_id,
+      }),
+      properties: properties.map(serializePropertyDef),
+      views: views.map(serializeCollectionView),
+      templates: templates.map(serializeCollectionTemplate),
+    };
+  }
+
+  async updateCollection(
+    collectionId: string,
+    input: UpdateCollectionRequest,
+  ): Promise<Collection> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection, block } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+
+      // Unlocking is always allowed; other schema updates require unlocked database
+      const isUnlocking = input.is_locked === false;
+      const isOnlyLockToggle =
+        input.is_locked !== undefined &&
+        input.title === undefined &&
+        input.description === undefined &&
+        input.icon_cover === undefined &&
+        input.is_inline === undefined &&
+        input.default_template_id === undefined;
+
+      if (collection.is_locked && !isUnlocking && !isOnlyLockToggle) {
+        throw new HttpError(423, 'locked', 'Database is locked; unlock before modifying settings');
+      }
+
+      const now = new Date();
+      const updated = await trx
+        .updateTable('collection')
+        .set({
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+          ...(input.is_inline !== undefined ? { is_inline: input.is_inline } : {}),
+          ...(input.is_locked !== undefined ? { is_locked: input.is_locked } : {}),
+          ...(input.default_template_id !== undefined
+            ? { default_template_id: input.default_template_id }
+            : {}),
+          updated_at: now,
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      if (input.title !== undefined || input.icon_cover !== undefined || input.is_locked !== undefined) {
+        await trx
+          .updateTable('block')
+          .set({
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+            ...(input.is_locked !== undefined ? { is_locked: input.is_locked } : {}),
+            updated_by: input.actor_id ?? null,
+            updated_at: now,
+          })
+          .where('id', '=', collection.block_id)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+      }
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.updated',
+        { collection_id: collectionId },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollection(updated, {
+        parent_id: block.parent_id,
+        teamspace_id: block.teamspace_id,
+      });
+    });
+  }
+
+  async deleteCollection(
+    workspaceId: string,
+    collectionId: string,
+    actorId: string | null = null,
+  ): Promise<DeleteDatabaseResourceResponse> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
+      const now = new Date();
+
+      // Soft-delete container block and all child rows
+      await trx
+        .updateTable('block')
+        .set({ deleted_at: now, updated_at: now, updated_by: actorId })
+        .where('workspace_id', '=', workspaceId)
+        .where((eb) =>
+          eb.or([eb('id', '=', collection.block_id), eb('parent_id', '=', collection.block_id)]),
+        )
+        .where('deleted_at', 'is', null)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'database.deleted',
+        { collection_id: collectionId, block_id: collection.block_id },
+        actorId,
+      );
+
+      return { deleted: true, id: collectionId };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Property CRUD (Stable property_id — Renames NEVER Rewrite Rows)
+  // -------------------------------------------------------------------------
+
+  async addProperty(collectionId: string, input: AddPropertyRequest): Promise<PropertyDef> {
+    const normalizedConfig = parseConfigOrThrow(input.type, input.config);
+
+    const created = await this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existingProps = await trx
+        .selectFrom('property_def')
+        .select(['id', 'name', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      if (existingProps.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) {
+        throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
+      }
+
+      const sortKey = computeOrderSortKey(
+        existingProps,
+        input.before_property_id,
+        input.after_property_id,
+      );
+      const propertyId = createUuidV7();
+
+      const inserted = await trx
+        .insertInto('property_def')
+        .values({
+          id: propertyId,
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          name: input.name,
+          type: input.type,
+          config: JSON.stringify(normalizedConfig),
+          sort_key: sortKey,
+          is_primary: false,
+          is_visible: input.is_visible,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      if (input.type === 'unique_id') {
+        await trx
+          .insertInto('unique_id_seq')
+          .values({
+            workspace_id: input.workspace_id,
+            collection_id: collectionId,
+            property_id: propertyId,
+            next_value: 1,
+          })
+          .execute();
+
+        // Backfill existing rows in deterministic creation order
+        const uidConfig = UniqueIdPropertyConfigSchema.parse(normalizedConfig);
+        const existingRows = await trx
+          .selectFrom('block')
+          .select(['id', 'properties'])
+          .where('workspace_id', '=', input.workspace_id)
+          .where('parent_id', '=', collection.block_id)
+          .where('type', '=', 'row')
+          .where('deleted_at', 'is', null)
+          .orderBy('created_at', 'asc')
+          .orderBy('id', 'asc')
+          .execute();
+
+        for (const row of existingRows) {
+          const seqNum = await allocateUniqueIdNumber(
+            trx,
+            input.workspace_id,
+            collectionId,
+            propertyId,
+          );
+          const nextProps = {
+            ...(row.properties ?? {}),
+            [propertyId]: { prefix: uidConfig.prefix, number: seqNum },
+          };
+          await trx
+            .updateTable('block')
+            .set({ properties: JSON.stringify(nextProps) })
+            .where('id', '=', row.id)
+            .where('workspace_id', '=', input.workspace_id)
+            .execute();
+        }
+      }
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.property.created',
+        { collection_id: collectionId, property_id: propertyId, type: input.type },
+        input.actor_id ?? null,
+      );
+
+      return serializePropertyDef(inserted);
+    });
+
+    if (input.type === 'number' || input.type === 'date' || input.type === 'status') {
+      await ensurePropertyExpressionIndex(this.db, created.id, input.type);
+    }
+
+    return created;
+  }
+
+  async updateProperty(
+    collectionId: string,
+    propertyId: string,
+    input: UpdatePropertyRequest,
+  ): Promise<PropertyDef> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('property_def')
+        .selectAll()
+        .where('id', '=', propertyId)
+        .where('collection_id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Property ${propertyId} not found`);
+      }
+
+      const allProps = await trx
+        .selectFrom('property_def')
+        .select(['id', 'name', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      if (
+        input.name !== undefined &&
+        allProps.some(
+          (p) => p.id !== propertyId && p.name.toLowerCase() === input.name!.toLowerCase(),
+        )
+      ) {
+        throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
+      }
+
+      const nextConfig =
+        input.config !== undefined
+          ? parseConfigOrThrow(existing.type as PropertyType, input.config)
+          : undefined;
+
+      let nextSortKey: string | undefined;
+      if (input.before_property_id !== undefined || input.after_property_id !== undefined) {
+        const siblings = allProps.filter((p) => p.id !== propertyId);
+        nextSortKey = computeOrderSortKey(
+          siblings,
+          input.before_property_id,
+          input.after_property_id,
+        );
+      }
+
+      // IMPORTANT: Renaming or updating property metadata NEVER touches `block` rows
+      // because `block.properties` is keyed by the immutable `property_def.id`.
+      const updated = await trx
+        .updateTable('property_def')
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(nextConfig !== undefined ? { config: JSON.stringify(nextConfig) } : {}),
+          ...(input.is_visible !== undefined ? { is_visible: input.is_visible } : {}),
+          ...(nextSortKey !== undefined ? { sort_key: nextSortKey } : {}),
+          updated_at: new Date(),
+        })
+        .where('id', '=', propertyId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.property.updated',
+        { collection_id: collectionId, property_id: propertyId },
+        input.actor_id ?? null,
+      );
+
+      return serializePropertyDef(updated);
+    });
+  }
+
+  async changePropertyType(
+    collectionId: string,
+    propertyId: string,
+    input: ChangePropertyTypeRequest,
+  ): Promise<ChangePropertyTypeResponse> {
+    const result = await this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('property_def')
+        .selectAll()
+        .where('id', '=', propertyId)
+        .where('collection_id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Property ${propertyId} not found`);
+      }
+
+      if (existing.is_primary) {
+        throw new HttpError(400, 'validation_error', 'Cannot change the type of the primary title property');
+      }
+
+      const normalizedConfig = parseConfigOrThrow(input.type, input.config);
+      const fromType = existing.type as PropertyType;
+
+      const fromPropLike = {
+        id: existing.id,
+        name: existing.name,
+        type: fromType,
+        config: (existing.config ?? {}) as Record<string, unknown>,
+      };
+      const toPropLike = {
+        id: existing.id,
+        name: existing.name,
+        type: input.type,
+        config: normalizedConfig,
+      };
+
+      const targetOptions: SelectOption[] | undefined =
+        input.type === 'select' || input.type === 'multi_select'
+          ? [...SelectPropertyConfigSchema.parse(normalizedConfig).options]
+          : undefined;
+
+      if (fromType === 'relation' && input.type !== 'relation') {
+        await trx
+          .deleteFrom('relation_edge')
+          .where('workspace_id', '=', input.workspace_id)
+          .where('property_id', '=', propertyId)
+          .execute();
+      }
+
+      if (fromType === 'unique_id' && input.type !== 'unique_id') {
+        await trx
+          .deleteFrom('unique_id_seq')
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .where('property_id', '=', propertyId)
+          .execute();
+      }
+
+      if (input.type === 'unique_id' && fromType !== 'unique_id') {
+        await trx
+          .insertInto('unique_id_seq')
+          .values({
+            workspace_id: input.workspace_id,
+            collection_id: collectionId,
+            property_id: propertyId,
+            next_value: 1,
+          })
+          .onConflict((oc) => oc.doNothing())
+          .execute();
+      }
+
+      const rows = await trx
+        .selectFrom('block')
+        .select(['id', 'properties'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .orderBy('created_at', 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      let migratedRows = 0;
+      const uidConfig =
+        input.type === 'unique_id' ? UniqueIdPropertyConfigSchema.parse(normalizedConfig) : null;
+
+      for (const row of rows) {
+        const props = { ...(row.properties ?? {}) };
+        const currentValue = props[propertyId];
+
+        let converted: unknown;
+        if (input.type === 'unique_id') {
+          const seqNum = await allocateUniqueIdNumber(
+            trx,
+            input.workspace_id,
+            collectionId,
+            propertyId,
+          );
+          converted = { prefix: uidConfig?.prefix ?? null, number: seqNum };
+        } else {
+          converted = convertPropertyValue(
+            fromPropLike,
+            toPropLike,
+            currentValue,
+            targetOptions ? { targetOptions } : {},
+          );
+        }
+
+        props[propertyId] = converted;
+        await trx
+          .updateTable('block')
+          .set({ properties: JSON.stringify(props), updated_at: new Date() })
+          .where('id', '=', row.id)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+        migratedRows += 1;
+      }
+
+      const finalConfig =
+        targetOptions !== undefined
+          ? { ...normalizedConfig, options: targetOptions }
+          : normalizedConfig;
+
+      const updated = await trx
+        .updateTable('property_def')
+        .set({
+          type: input.type,
+          config: JSON.stringify(finalConfig),
+          updated_at: new Date(),
+        })
+        .where('id', '=', propertyId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.property.type_changed',
+        {
+          collection_id: collectionId,
+          property_id: propertyId,
+          from_type: fromType,
+          to_type: input.type,
+          migrated_rows: migratedRows,
+        },
+        input.actor_id ?? null,
+      );
+
+      return {
+        property: serializePropertyDef(updated),
+        migrated_rows: migratedRows,
+      };
+    });
+
+    if (input.type === 'number' || input.type === 'date' || input.type === 'status') {
+      await ensurePropertyExpressionIndex(this.db, propertyId, input.type);
+    }
+
+    return result;
+  }
+
+  async deleteProperty(
+    workspaceId: string,
+    collectionId: string,
+    propertyId: string,
+    actorId: string | null = null,
+  ): Promise<DeleteDatabaseResourceResponse> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('property_def')
+        .select(['id', 'is_primary'])
+        .where('id', '=', propertyId)
+        .where('collection_id', '=', collectionId)
+        .where('workspace_id', '=', workspaceId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Property ${propertyId} not found`);
+      }
+
+      if (existing.is_primary) {
+        throw new HttpError(400, 'validation_error', 'Cannot delete the primary title property');
+      }
+
+      // Strip the deleted property_id key from existing row JSONB payloads
+      await sql`
+        UPDATE block
+        SET properties = properties - ${propertyId}
+        WHERE workspace_id = ${workspaceId}::uuid
+          AND parent_id = ${collection.block_id}::uuid
+          AND type = 'row'
+          AND properties ? ${propertyId}
+      `.execute(trx);
+
+      await trx
+        .deleteFrom('property_def')
+        .where('id', '=', propertyId)
+        .where('workspace_id', '=', workspaceId)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'database.property.deleted',
+        { collection_id: collectionId, property_id: propertyId },
+        actorId,
+      );
+
+      return { deleted: true, id: propertyId };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Row CRUD (Every Row is a Real `block` + `yjs_doc` Body)
+  // -------------------------------------------------------------------------
+
+  async createRow(collectionId: string, input: CreateDatabaseRowRequest): Promise<DatabaseRow> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection, block: containerBlock } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+
+      const propertyDefs = await trx
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const primaryTitleProp = propertyDefs.find((p) => p.is_primary);
+      if (!primaryTitleProp) {
+        throw new HttpError(500, 'internal_error', 'Collection is missing its primary title property');
+      }
+
+      const byId = new Map(propertyDefs.map((p) => [p.id, p]));
+      const byName = new Map(propertyDefs.map((p) => [p.name.toLowerCase(), p]));
+
+      const resolvedProperties: Record<string, unknown> = {};
+      const relationWrites: Array<{ propertyId: string; targetIds: string[] }> = [];
+
+      for (const [key, rawVal] of Object.entries(input.properties ?? {})) {
+        const def = byId.get(key) ?? byName.get(key.toLowerCase());
+        if (!def) {
+          throw new HttpError(400, 'validation_error', `Unknown property "${key}" on collection`);
+        }
+        const result = validateAndCoercePropertyValue(
+          {
+            id: def.id,
+            name: def.name,
+            type: def.type as PropertyType,
+            config: (def.config ?? {}) as Record<string, unknown>,
+          },
+          rawVal,
+        );
+        if (!result.ok) {
+          throw new HttpError(400, 'validation_error', result.error);
+        }
+        resolvedProperties[def.id] = result.value;
+        if (def.type === 'relation' && Array.isArray(result.value)) {
+          relationWrites.push({ propertyId: def.id, targetIds: result.value as string[] });
+        }
+      }
+
+      // Sync row title with primary title property
+      const titleFromProp =
+        typeof resolvedProperties[primaryTitleProp.id] === 'string'
+          ? (resolvedProperties[primaryTitleProp.id] as string)
+          : undefined;
+      const finalTitle = input.title ?? titleFromProp ?? '';
+      resolvedProperties[primaryTitleProp.id] = finalTitle;
+
+      // Atomically allocate Unique ID values for every unique_id property on this collection
+      for (const def of propertyDefs) {
+        if (def.type === 'unique_id') {
+          const cfg = UniqueIdPropertyConfigSchema.parse(def.config ?? {});
+          const allocatedNumber = await allocateUniqueIdNumber(
+            trx,
+            input.workspace_id,
+            collectionId,
+            def.id,
+          );
+          resolvedProperties[def.id] = {
+            prefix: cfg.prefix,
+            number: allocatedNumber,
+          };
+        }
+      }
+
+      const siblingRows = await trx
+        .selectFrom('block')
+        .select(['id', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const sortKey = computeOrderSortKey(siblingRows, input.before_row_id, input.after_row_id);
+      const rowId = createUuidV7();
+      const actorId = input.actor_id ?? null;
+
+      const insertedBlock = await trx
+        .insertInto('block')
+        .values({
+          id: rowId,
+          workspace_id: input.workspace_id,
+          teamspace_id: containerBlock.teamspace_id,
+          parent_id: collection.block_id,
+          type: 'row',
+          title: finalTitle,
+          icon_cover: JSON.stringify(input.icon_cover ?? {}),
+          page_settings: JSON.stringify(input.page_settings ?? {}),
+          properties: JSON.stringify(resolvedProperties),
+          sort_key: sortKey,
+          created_by: actorId,
+          updated_by: actorId,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      // Every database row is a full Yesson page backed by its own Yjs CRDT doc
+      const emptyDoc = new Y.Doc();
+      const snapshot = Buffer.from(Y.encodeStateAsUpdate(emptyDoc));
+      emptyDoc.destroy();
+      await trx
+        .insertInto('yjs_doc')
+        .values({
+          block_id: rowId,
+          workspace_id: input.workspace_id,
+          snapshot,
+          state_vector_version: 0,
+        })
+        .execute();
+
+      // Sync normalized relation_edge rows
+      for (const rel of relationWrites) {
+        let edgeSortKey = generateSortKeyBetween(null, null);
+        for (const targetRowId of rel.targetIds) {
+          await trx
+            .insertInto('relation_edge')
+            .values({
+              workspace_id: input.workspace_id,
+              property_id: rel.propertyId,
+              source_row_id: rowId,
+              target_row_id: targetRowId,
+              sort_key: edgeSortKey,
+            })
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+          edgeSortKey = generateSortKeyBetween(edgeSortKey, null);
+        }
+      }
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.row.created',
+        { collection_id: collectionId, row_id: rowId },
+        actorId,
+      );
+
+      return serializeDatabaseRow(insertedBlock, collectionId, propertyDefs);
+    });
+  }
+
+  async getRow(workspaceId: string, collectionId: string, rowId: string): Promise<DatabaseRow> {
+    const { collection } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
+
+    const [rowBlock, propertyDefs] = await Promise.all([
+      this.db
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', rowId)
+        .where('workspace_id', '=', workspaceId)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst(),
+      this.db
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute(),
+    ]);
+
+    if (!rowBlock) {
+      throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
+    }
+
+    return serializeDatabaseRow(rowBlock, collectionId, propertyDefs);
+  }
+
+  async listRows(
+    workspaceId: string,
+    collectionId: string,
+    options: { limit?: number } = {},
+  ): Promise<{ results: DatabaseRow[]; total: number }> {
+    const { collection } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
+    const limit = Math.min(Math.max(options.limit ?? 100, 1), 1000);
+
+    const [rows, countRow, propertyDefs] = await Promise.all([
+      this.db
+        .selectFrom('block')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .limit(limit)
+        .execute(),
+      this.db
+        .selectFrom('block')
+        .select((eb) => eb.fn.countAll<string>().as('total'))
+        .where('workspace_id', '=', workspaceId)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .executeTakeFirstOrThrow(),
+      this.db
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute(),
+    ]);
+
+    return {
+      results: rows.map((r) => serializeDatabaseRow(r, collectionId, propertyDefs)),
+      total: Number(countRow.total),
+    };
+  }
+
+  async updateRow(
+    collectionId: string,
+    rowId: string,
+    input: UpdateDatabaseRowRequest,
+  ): Promise<DatabaseRow> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+
+      const existingRow = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', rowId)
+        .where('workspace_id', '=', input.workspace_id)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+
+      if (!existingRow) {
+        throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
+      }
+
+      if (existingRow.is_locked && input.is_locked !== false) {
+        throw new HttpError(423, 'locked', 'Row page is locked');
+      }
+
+      const propertyDefs = await trx
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const primaryTitleProp = propertyDefs.find((p) => p.is_primary);
+      const byId = new Map(propertyDefs.map((p) => [p.id, p]));
+      const byName = new Map(propertyDefs.map((p) => [p.name.toLowerCase(), p]));
+
+      const mergedProps: Record<string, unknown> = { ...(existingRow.properties ?? {}) };
+      const relationUpdates: Array<{ propertyId: string; targetIds: string[] }> = [];
+
+      if (input.properties) {
+        for (const [key, rawVal] of Object.entries(input.properties)) {
+          const def = byId.get(key) ?? byName.get(key.toLowerCase());
+          if (!def) {
+            throw new HttpError(400, 'validation_error', `Unknown property "${key}" on collection`);
+          }
+          const result = validateAndCoercePropertyValue(
+            {
+              id: def.id,
+              name: def.name,
+              type: def.type as PropertyType,
+              config: (def.config ?? {}) as Record<string, unknown>,
+            },
+            rawVal,
+          );
+          if (!result.ok) {
+            throw new HttpError(400, 'validation_error', result.error);
+          }
+          mergedProps[def.id] = result.value;
+          if (def.type === 'relation' && Array.isArray(result.value)) {
+            relationUpdates.push({ propertyId: def.id, targetIds: result.value as string[] });
+          }
+        }
+      }
+
+      let finalTitle = existingRow.title;
+      if (input.title !== undefined) {
+        finalTitle = input.title;
+      } else if (
+        primaryTitleProp &&
+        input.properties &&
+        typeof mergedProps[primaryTitleProp.id] === 'string'
+      ) {
+        finalTitle = mergedProps[primaryTitleProp.id] as string;
+      }
+      if (primaryTitleProp) {
+        mergedProps[primaryTitleProp.id] = finalTitle;
+      }
+
+      const actorId = input.actor_id ?? null;
+      const updatedBlock = await trx
+        .updateTable('block')
+        .set({
+          title: finalTitle,
+          properties: JSON.stringify(mergedProps),
+          ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+          ...(input.page_settings !== undefined
+            ? { page_settings: JSON.stringify(input.page_settings) }
+            : {}),
+          ...(input.is_locked !== undefined ? { is_locked: input.is_locked } : {}),
+          updated_by: actorId,
+          updated_at: new Date(),
+        })
+        .where('id', '=', rowId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      for (const rel of relationUpdates) {
+        await trx
+          .deleteFrom('relation_edge')
+          .where('workspace_id', '=', input.workspace_id)
+          .where('property_id', '=', rel.propertyId)
+          .where('source_row_id', '=', rowId)
+          .execute();
+
+        let edgeSortKey = generateSortKeyBetween(null, null);
+        for (const targetRowId of rel.targetIds) {
+          await trx
+            .insertInto('relation_edge')
+            .values({
+              workspace_id: input.workspace_id,
+              property_id: rel.propertyId,
+              source_row_id: rowId,
+              target_row_id: targetRowId,
+              sort_key: edgeSortKey,
+            })
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+          edgeSortKey = generateSortKeyBetween(edgeSortKey, null);
+        }
+      }
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.row.updated',
+        { collection_id: collectionId, row_id: rowId },
+        actorId,
+      );
+
+      return serializeDatabaseRow(updatedBlock, collectionId, propertyDefs);
+    });
+  }
+
+  async deleteRow(
+    workspaceId: string,
+    collectionId: string,
+    rowId: string,
+    actorId: string | null = null,
+  ): Promise<DeleteDatabaseResourceResponse> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
+
+      const existingRow = await trx
+        .selectFrom('block')
+        .select(['id', 'is_locked'])
+        .where('id', '=', rowId)
+        .where('workspace_id', '=', workspaceId)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+
+      if (!existingRow) {
+        throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
+      }
+      if (existingRow.is_locked) {
+        throw new HttpError(423, 'locked', 'Row page is locked');
+      }
+
+      const now = new Date();
+      await trx
+        .updateTable('block')
+        .set({ deleted_at: now, updated_at: now, updated_by: actorId })
+        .where('id', '=', rowId)
+        .where('workspace_id', '=', workspaceId)
+        .execute();
+
+      await trx
+        .deleteFrom('relation_edge')
+        .where('workspace_id', '=', workspaceId)
+        .where((eb) => eb.or([eb('source_row_id', '=', rowId), eb('target_row_id', '=', rowId)]))
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'database.row.deleted',
+        { collection_id: collectionId, row_id: rowId },
+        actorId,
+      );
+
+      return { deleted: true, id: rowId };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Collection View CRUD
+  // -------------------------------------------------------------------------
+
+  async createView(
+    collectionId: string,
+    input: CreateCollectionViewRequest,
+  ): Promise<CollectionView> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existingViews = await trx
+        .selectFrom('collection_view')
+        .select(['id', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const sortKey = computeOrderSortKey(
+        existingViews,
+        input.before_view_id,
+        input.after_view_id,
+      );
+
+      const inserted = await trx
+        .insertInto('collection_view')
+        .values({
+          id: createUuidV7(),
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          name: input.name,
+          type: input.type,
+          sort_key: sortKey,
+          filter: JSON.stringify(input.filter ?? {}),
+          sorts: JSON.stringify(input.sorts ?? []),
+          group_by: input.group_by !== null ? JSON.stringify(input.group_by) : null,
+          sub_group_by: input.sub_group_by !== null ? JSON.stringify(input.sub_group_by) : null,
+          properties_config: JSON.stringify(input.properties_config ?? []),
+          view_settings: JSON.stringify(input.view_settings ?? {}),
+          default_template_id: input.default_template_id ?? null,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.view.created',
+        { collection_id: collectionId, view_id: inserted.id, type: input.type },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollectionView(inserted);
+    });
+  }
+
+  async updateView(
+    collectionId: string,
+    viewId: string,
+    input: UpdateCollectionViewRequest,
+  ): Promise<CollectionView> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('collection_view')
+        .selectAll()
+        .where('id', '=', viewId)
+        .where('collection_id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `View ${viewId} not found`);
+      }
+
+      let nextSortKey: string | undefined;
+      if (input.before_view_id !== undefined || input.after_view_id !== undefined) {
+        const siblings = await trx
+          .selectFrom('collection_view')
+          .select(['id', 'sort_key'])
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .where('id', '!=', viewId)
+          .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+          .orderBy('id', 'asc')
+          .execute();
+        nextSortKey = computeOrderSortKey(siblings, input.before_view_id, input.after_view_id);
+      }
+
+      const updated = await trx
+        .updateTable('collection_view')
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.type !== undefined ? { type: input.type } : {}),
+          ...(input.filter !== undefined ? { filter: JSON.stringify(input.filter) } : {}),
+          ...(input.sorts !== undefined ? { sorts: JSON.stringify(input.sorts) } : {}),
+          ...(input.group_by !== undefined
+            ? { group_by: input.group_by !== null ? JSON.stringify(input.group_by) : null }
+            : {}),
+          ...(input.sub_group_by !== undefined
+            ? {
+                sub_group_by:
+                  input.sub_group_by !== null ? JSON.stringify(input.sub_group_by) : null,
+              }
+            : {}),
+          ...(input.properties_config !== undefined
+            ? { properties_config: JSON.stringify(input.properties_config) }
+            : {}),
+          ...(input.view_settings !== undefined
+            ? { view_settings: JSON.stringify(input.view_settings) }
+            : {}),
+          ...(input.default_template_id !== undefined
+            ? { default_template_id: input.default_template_id }
+            : {}),
+          ...(nextSortKey !== undefined ? { sort_key: nextSortKey } : {}),
+          updated_at: new Date(),
+        })
+        .where('id', '=', viewId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.view.updated',
+        { collection_id: collectionId, view_id: viewId },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollectionView(updated);
+    });
+  }
+
+  async deleteView(
+    workspaceId: string,
+    collectionId: string,
+    viewId: string,
+    actorId: string | null = null,
+  ): Promise<DeleteDatabaseResourceResponse> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const views = await trx
+        .selectFrom('collection_view')
+        .select(['id'])
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .execute();
+
+      if (!views.some((v) => v.id === viewId)) {
+        throw new HttpError(404, 'not_found', `View ${viewId} not found`);
+      }
+
+      if (views.length <= 1) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Cannot delete the last remaining view of a database',
+        );
+      }
+
+      await trx
+        .deleteFrom('collection_view')
+        .where('id', '=', viewId)
+        .where('workspace_id', '=', workspaceId)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'database.view.deleted',
+        { collection_id: collectionId, view_id: viewId },
+        actorId,
+      );
+
+      return { deleted: true, id: viewId };
+    });
+  }
+}

@@ -9,4 +9,6 @@ export * from './search.js';
 export * from './inbox.js';
 export * from './graph.js';
 export * from './teamspaces.js';
+export * from './database-properties.js';
+export * from './databases.js';
 export * from './openapi.js';

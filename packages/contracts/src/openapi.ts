@@ -66,6 +66,43 @@ import {
   TeamspaceVisibilitySchema,
   UpdateTeamspaceRequestSchema,
 } from './teamspaces.js';
+import {
+  DatePropertyValueSchema,
+  FileMediaValueItemSchema,
+  FormulaPropertyConfigSchema,
+  NumberPropertyConfigSchema,
+  PersonValueItemSchema,
+  PlacePropertyValueSchema,
+  PropertyTypeSchema,
+  RelationPropertyConfigSchema,
+  RollupPropertyConfigSchema,
+  SelectPropertyConfigSchema,
+  StatusPropertyConfigSchema,
+  UniqueIdPropertyConfigSchema,
+  UniqueIdPropertyValueSchema,
+} from './database-properties.js';
+import {
+  AddPropertyRequestSchema,
+  ChangePropertyTypeRequestSchema,
+  ChangePropertyTypeResponseSchema,
+  CollectionDetailSchema,
+  CollectionListResponseSchema,
+  CollectionSchema,
+  CollectionTemplateSchema,
+  CollectionViewSchema,
+  CollectionViewTypeSchema,
+  CreateCollectionRequestSchema,
+  CreateCollectionViewRequestSchema,
+  CreateDatabaseRowRequestSchema,
+  DatabaseRowListResponseSchema,
+  DatabaseRowSchema,
+  DeleteDatabaseResourceResponseSchema,
+  PropertyDefSchema,
+  UpdateCollectionRequestSchema,
+  UpdateCollectionViewRequestSchema,
+  UpdateDatabaseRowRequestSchema,
+  UpdatePropertyRequestSchema,
+} from './databases.js';
 
 export interface OpenApiOptions {
   version?: string;
@@ -628,6 +665,252 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Restored teamspace',
         content: { 'application/json': { schema: TeamspaceSchema } },
+      },
+    },
+  });
+
+  // MS-03: Databases Schema Engine, Properties, Rows & Views
+  registry.register('PropertyType', PropertyTypeSchema);
+  registry.register('NumberPropertyConfig', NumberPropertyConfigSchema);
+  registry.register('SelectPropertyConfig', SelectPropertyConfigSchema);
+  registry.register('StatusPropertyConfig', StatusPropertyConfigSchema);
+  registry.register('DatePropertyValue', DatePropertyValueSchema);
+  registry.register('PersonValueItem', PersonValueItemSchema);
+  registry.register('FileMediaValueItem', FileMediaValueItemSchema);
+  registry.register('UniqueIdPropertyConfig', UniqueIdPropertyConfigSchema);
+  registry.register('UniqueIdPropertyValue', UniqueIdPropertyValueSchema);
+  registry.register('PlacePropertyValue', PlacePropertyValueSchema);
+  registry.register('RelationPropertyConfig', RelationPropertyConfigSchema);
+  registry.register('RollupPropertyConfig', RollupPropertyConfigSchema);
+  registry.register('FormulaPropertyConfig', FormulaPropertyConfigSchema);
+  registry.register('CollectionViewType', CollectionViewTypeSchema);
+  registry.register('Collection', CollectionSchema);
+  registry.register('CollectionDetail', CollectionDetailSchema);
+  registry.register('CollectionListResponse', CollectionListResponseSchema);
+  registry.register('PropertyDef', PropertyDefSchema);
+  registry.register('CollectionView', CollectionViewSchema);
+  registry.register('CollectionTemplate', CollectionTemplateSchema);
+  registry.register('DatabaseRow', DatabaseRowSchema);
+  registry.register('DatabaseRowListResponse', DatabaseRowListResponseSchema);
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases',
+    summary: 'Create a full-page or inline database collection',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateCollectionRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created collection with default Title property and View',
+        content: { 'application/json': { schema: CollectionDetailSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/databases',
+    summary: 'List databases in a workspace',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Workspace database collections',
+        content: { 'application/json': { schema: CollectionListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/databases/{id}',
+    summary: 'Get database collection with properties, views, and templates',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Collection detail',
+        content: { 'application/json': { schema: CollectionDetailSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/databases/{id}',
+    summary: 'Update database collection metadata or lock state',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateCollectionRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated collection',
+        content: { 'application/json': { schema: CollectionSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/properties',
+    summary: 'Add a property definition to a database collection',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: AddPropertyRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created property definition',
+        content: { 'application/json': { schema: PropertyDefSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/databases/{id}/properties/{propertyId}',
+    summary: 'Rename, reorder, or update config of a property without rewriting rows',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdatePropertyRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated property definition',
+        content: { 'application/json': { schema: PropertyDefSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/properties/{propertyId}/change-type',
+    summary: 'Change property type and safely migrate existing row values',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: ChangePropertyTypeRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Converted property definition and migrated row count',
+        content: { 'application/json': { schema: ChangePropertyTypeResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/databases/{id}/properties/{propertyId}',
+    summary: 'Delete a non-primary property from a collection',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Deleted property',
+        content: { 'application/json': { schema: DeleteDatabaseResourceResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/rows',
+    summary: 'Create a database row (real block with Yjs doc body and atomic unique_id)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateDatabaseRowRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created database row',
+        content: { 'application/json': { schema: DatabaseRowSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/databases/{id}/rows',
+    summary: 'List rows in a database collection',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Database rows',
+        content: { 'application/json': { schema: DatabaseRowListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/databases/{id}/rows/{rowId}',
+    summary: 'Update a database row title, metadata, or property values',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateDatabaseRowRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated database row',
+        content: { 'application/json': { schema: DatabaseRowSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/databases/{id}/rows/{rowId}',
+    summary: 'Soft-delete (trash) a database row',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Deleted row',
+        content: { 'application/json': { schema: DeleteDatabaseResourceResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/views',
+    summary: 'Create a collection view',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateCollectionViewRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created view',
+        content: { 'application/json': { schema: CollectionViewSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/databases/{id}/views/{viewId}',
+    summary: 'Update a collection view',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateCollectionViewRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated view',
+        content: { 'application/json': { schema: CollectionViewSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/databases/{id}/views/{viewId}',
+    summary: 'Delete a collection view (cannot delete the last remaining view)',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Deleted view',
+        content: { 'application/json': { schema: DeleteDatabaseResourceResponseSchema } },
       },
     },
   });

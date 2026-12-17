@@ -27,6 +27,8 @@ import { PostgresSearchAdapter } from './modules/search/postgres-adapter.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerTeamspaceRoutes } from './modules/teamspaces/routes.js';
 import { TeamspacesService } from './modules/teamspaces/service.js';
+import { registerDatabaseRoutes } from './modules/databases/routes.js';
+import { DatabasesService } from './modules/databases/service.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -189,6 +191,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const teamspacesService = new TeamspacesService(db);
     registerTeamspaceRoutes(app, teamspacesService);
+
+    const databasesService = new DatabasesService(db);
+    registerDatabaseRoutes(app, databasesService);
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {
