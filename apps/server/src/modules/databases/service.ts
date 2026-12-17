@@ -10,12 +10,16 @@ import {
   type CreateCollectionRequest,
   type CreateCollectionViewRequest,
   type CreateDatabaseRowRequest,
+  type DatabaseQueryRequest,
+  type DatabaseQueryResponse,
   type DatabaseRow,
   type DeleteDatabaseResourceResponse,
   type IconCover,
   type PageSettings,
   type PropertyDef,
   type PropertyType,
+  RelationPropertyConfigSchema,
+  RollupPropertyConfigSchema,
   type SelectOption,
   SelectPropertyConfigSchema,
   UniqueIdPropertyConfigSchema,
@@ -40,6 +44,16 @@ import type {
   PropertyDefRow,
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { executeDatabaseQuery } from './query-engine.js';
+import {
+  backfillReverseRelation,
+  cleanupDeletedRowRelations,
+  cleanupRelationProperty,
+  createPairedReverseProperty,
+  syncRowRelations,
+  validateRelationTargetCollection,
+} from './relations.js';
+import { evaluateRollupsForRows, validateRollupConfig } from './rollups.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -168,11 +182,18 @@ function hydrateRowProperties(
   return stored;
 }
 
-function serializeDatabaseRow(
+export function serializeDatabaseRow(
   blockRow: BlockRow,
   collectionId: string,
   propertyDefs: readonly PropertyDefRow[],
+  rollupValues?: Record<string, unknown>,
 ): DatabaseRow {
+  const properties = hydrateRowProperties(blockRow, propertyDefs);
+  if (rollupValues) {
+    for (const [propId, val] of Object.entries(rollupValues)) {
+      properties[propId] = val;
+    }
+  }
   return {
     id: blockRow.id,
     workspace_id: blockRow.workspace_id,
@@ -183,7 +204,7 @@ function serializeDatabaseRow(
     title: blockRow.title,
     icon_cover: (blockRow.icon_cover ?? {}) as IconCover,
     page_settings: (blockRow.page_settings ?? {}) as PageSettings,
-    properties: hydrateRowProperties(blockRow, propertyDefs),
+    properties,
     sort_key: blockRow.sort_key,
     is_locked: blockRow.is_locked,
     archived_at: toNullableIso(blockRow.archived_at),
@@ -496,10 +517,19 @@ export class DatabasesService {
         seenNames.add(lowerName);
 
         const normalizedConfig = parseConfigOrThrow(propInput.type, propInput.config);
+        if (propInput.type === 'relation') {
+          const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
+          await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
+        }
+        if (propInput.type === 'rollup') {
+          const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
+          await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
+        }
+
         prevPropSortKey = generateSortKeyBetween(prevPropSortKey, null);
         const propId = createUuidV7();
 
-        const propRow = await trx
+        let propRow = await trx
           .insertInto('property_def')
           .values({
             id: propId,
@@ -514,6 +544,26 @@ export class DatabasesService {
           })
           .returningAll()
           .executeTakeFirstOrThrow();
+
+        if (propInput.type === 'relation') {
+          const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
+          if (relCfg.relation_type === 'dual_property' && !relCfg.synced_property_id) {
+            const { reverseProp, updatedSourceConfig } = await createPairedReverseProperty(trx, {
+              workspaceId: input.workspace_id,
+              sourceCollection: collectionRow,
+              sourcePropId: propId,
+              sourcePropName: propInput.name,
+              config: relCfg,
+            });
+            propRow = { ...propRow, config: updatedSourceConfig };
+            if (reverseProp.collection_id === collectionId) {
+              createdProps.push(propRow);
+              createdProps.push(reverseProp);
+              seenNames.add(reverseProp.name.toLowerCase());
+              continue;
+            }
+          }
+        }
         createdProps.push(propRow);
 
         if (propInput.type === 'unique_id') {
@@ -784,6 +834,14 @@ export class DatabasesService {
         throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
       }
 
+      if (input.type === 'relation') {
+        const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
+        await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
+      } else if (input.type === 'rollup') {
+        const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
+        await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
+      }
+
       const sortKey = computeOrderSortKey(
         existingProps,
         input.before_property_id,
@@ -791,7 +849,7 @@ export class DatabasesService {
       );
       const propertyId = createUuidV7();
 
-      const inserted = await trx
+      let inserted = await trx
         .insertInto('property_def')
         .values({
           id: propertyId,
@@ -806,6 +864,20 @@ export class DatabasesService {
         })
         .returningAll()
         .executeTakeFirstOrThrow();
+
+      if (input.type === 'relation') {
+        const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
+        if (relCfg.relation_type === 'dual_property' && !relCfg.synced_property_id) {
+          const { updatedSourceConfig } = await createPairedReverseProperty(trx, {
+            workspaceId: input.workspace_id,
+            sourceCollection: collection,
+            sourcePropId: propertyId,
+            sourcePropName: input.name,
+            config: relCfg,
+          });
+          inserted = { ...inserted, config: updatedSourceConfig };
+        }
+      }
 
       if (input.type === 'unique_id') {
         await trx
@@ -914,10 +986,114 @@ export class DatabasesService {
         throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
       }
 
-      const nextConfig =
+      let nextConfig =
         input.config !== undefined
           ? parseConfigOrThrow(existing.type as PropertyType, input.config)
           : undefined;
+
+      if (existing.type === 'rollup' && nextConfig !== undefined) {
+        const rollupCfg = RollupPropertyConfigSchema.parse(nextConfig);
+        await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
+      }
+
+      if (existing.type === 'relation') {
+        const prevRelCfg = RelationPropertyConfigSchema.safeParse(existing.config ?? {});
+        if (nextConfig !== undefined) {
+          const nextRelCfg = RelationPropertyConfigSchema.parse(nextConfig);
+          await validateRelationTargetCollection(
+            trx,
+            input.workspace_id,
+            nextRelCfg.target_collection_id,
+          );
+
+          const wasDual = prevRelCfg.success && prevRelCfg.data.relation_type === 'dual_property';
+          const isNowDual = nextRelCfg.relation_type === 'dual_property';
+
+          if (!wasDual && isNowDual && !nextRelCfg.synced_property_id) {
+            const { reverseProp, updatedSourceConfig } = await createPairedReverseProperty(trx, {
+              workspaceId: input.workspace_id,
+              sourceCollection: collection,
+              sourcePropId: propertyId,
+              sourcePropName: input.name ?? existing.name,
+              config: nextRelCfg,
+            });
+            await backfillReverseRelation(trx, {
+              workspaceId: input.workspace_id,
+              sourcePropId: propertyId,
+              reversePropId: reverseProp.id,
+            });
+            nextConfig = updatedSourceConfig;
+          } else if (wasDual && !isNowDual) {
+            if (prevRelCfg.data.synced_property_id) {
+              const partner = await trx
+                .selectFrom('property_def')
+                .selectAll()
+                .where('id', '=', prevRelCfg.data.synced_property_id)
+                .where('workspace_id', '=', input.workspace_id)
+                .executeTakeFirst();
+              if (partner && partner.type === 'relation') {
+                const partnerParsed = RelationPropertyConfigSchema.safeParse(partner.config ?? {});
+                if (partnerParsed.success) {
+                  await trx
+                    .updateTable('property_def')
+                    .set({
+                      config: JSON.stringify({
+                        ...partnerParsed.data,
+                        relation_type: 'single_property',
+                        synced_property_id: null,
+                        synced_property_name: null,
+                      }),
+                      updated_at: new Date(),
+                    })
+                    .where('id', '=', partner.id)
+                    .where('workspace_id', '=', input.workspace_id)
+                    .execute();
+                }
+              }
+            }
+            nextConfig = {
+              ...nextRelCfg,
+              relation_type: 'single_property',
+              synced_property_id: null,
+              synced_property_name: null,
+            };
+          } else if (wasDual && isNowDual && prevRelCfg.data.synced_property_id && !nextRelCfg.synced_property_id) {
+            // Preserve existing synced link metadata when caller updates e.g. `limit`
+            nextConfig = {
+              ...nextRelCfg,
+              synced_property_id: prevRelCfg.data.synced_property_id,
+              synced_property_name: prevRelCfg.data.synced_property_name ?? null,
+            };
+          }
+        }
+
+        // Propagate rename to partner's `synced_property_name`
+        if (input.name !== undefined && prevRelCfg.success && prevRelCfg.data.synced_property_id) {
+          const partner = await trx
+            .selectFrom('property_def')
+            .selectAll()
+            .where('id', '=', prevRelCfg.data.synced_property_id)
+            .where('workspace_id', '=', input.workspace_id)
+            .executeTakeFirst();
+          if (partner && partner.type === 'relation') {
+            const partnerParsed = RelationPropertyConfigSchema.safeParse(partner.config ?? {});
+            if (partnerParsed.success && partnerParsed.data.synced_property_id === propertyId) {
+              await trx
+                .updateTable('property_def')
+                .set({
+                  config: JSON.stringify({
+                    ...partnerParsed.data,
+                    synced_property_name: input.name,
+                  }),
+                  updated_at: new Date(),
+                })
+                .where('id', '=', partner.id)
+                .where('workspace_id', '=', input.workspace_id)
+                .execute();
+            }
+          }
+        }
+      }
 
       let nextSortKey: string | undefined;
       if (input.before_property_id !== undefined || input.after_property_id !== undefined) {
@@ -1010,11 +1186,15 @@ export class DatabasesService {
           : undefined;
 
       if (fromType === 'relation' && input.type !== 'relation') {
-        await trx
-          .deleteFrom('relation_edge')
-          .where('workspace_id', '=', input.workspace_id)
-          .where('property_id', '=', propertyId)
-          .execute();
+        await cleanupRelationProperty(trx, input.workspace_id, existing);
+      }
+
+      if (input.type === 'relation') {
+        const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
+        await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
+      } else if (input.type === 'rollup') {
+        const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
+        await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
       }
 
       if (fromType === 'unique_id' && input.type !== 'unique_id') {
@@ -1144,7 +1324,7 @@ export class DatabasesService {
 
       const existing = await trx
         .selectFrom('property_def')
-        .select(['id', 'is_primary'])
+        .select(['id', 'is_primary', 'type', 'config'])
         .where('id', '=', propertyId)
         .where('collection_id', '=', collectionId)
         .where('workspace_id', '=', workspaceId)
@@ -1156,6 +1336,10 @@ export class DatabasesService {
 
       if (existing.is_primary) {
         throw new HttpError(400, 'validation_error', 'Cannot delete the primary title property');
+      }
+
+      if (existing.type === 'relation') {
+        await cleanupRelationProperty(trx, workspaceId, existing);
       }
 
       // Strip the deleted property_id key from existing row JSONB payloads
@@ -1314,24 +1498,25 @@ export class DatabasesService {
         })
         .execute();
 
-      // Sync normalized relation_edge rows
+      // Sync normalized relation_edge rows, link edges, and 2-way reverse properties
       for (const rel of relationWrites) {
-        let edgeSortKey = generateSortKeyBetween(null, null);
-        for (const targetRowId of rel.targetIds) {
-          await trx
-            .insertInto('relation_edge')
-            .values({
-              workspace_id: input.workspace_id,
-              property_id: rel.propertyId,
-              source_row_id: rowId,
-              target_row_id: targetRowId,
-              sort_key: edgeSortKey,
-            })
-            .onConflict((oc) => oc.doNothing())
-            .execute();
-          edgeSortKey = generateSortKeyBetween(edgeSortKey, null);
+        const relPropDef = byId.get(rel.propertyId);
+        if (relPropDef) {
+          await syncRowRelations(trx, {
+            workspaceId: input.workspace_id,
+            sourceRowId: rowId,
+            propDef: relPropDef,
+            nextTargetIds: rel.targetIds,
+          });
         }
       }
+
+      const rollupsByRow = await evaluateRollupsForRows(
+        trx,
+        input.workspace_id,
+        [rowId],
+        propertyDefs,
+      );
 
       await appendOutboxEvent(
         trx,
@@ -1341,7 +1526,7 @@ export class DatabasesService {
         actorId,
       );
 
-      return serializeDatabaseRow(insertedBlock, collectionId, propertyDefs);
+      return serializeDatabaseRow(insertedBlock, collectionId, propertyDefs, rollupsByRow.get(rowId));
     });
   }
 
@@ -1372,7 +1557,14 @@ export class DatabasesService {
       throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
     }
 
-    return serializeDatabaseRow(rowBlock, collectionId, propertyDefs);
+    const rollupsByRow = await evaluateRollupsForRows(
+      this.db,
+      workspaceId,
+      [rowBlock.id],
+      propertyDefs,
+    );
+
+    return serializeDatabaseRow(rowBlock, collectionId, propertyDefs, rollupsByRow.get(rowBlock.id));
   }
 
   async listRows(
@@ -1413,8 +1605,17 @@ export class DatabasesService {
         .execute(),
     ]);
 
+    const rollupsByRow = await evaluateRollupsForRows(
+      this.db,
+      workspaceId,
+      rows.map((r) => r.id),
+      propertyDefs,
+    );
+
     return {
-      results: rows.map((r) => serializeDatabaseRow(r, collectionId, propertyDefs)),
+      results: rows.map((r) =>
+        serializeDatabaseRow(r, collectionId, propertyDefs, rollupsByRow.get(r.id)),
+      ),
       total: Number(countRow.total),
     };
   }
@@ -1524,29 +1725,23 @@ export class DatabasesService {
         .executeTakeFirstOrThrow();
 
       for (const rel of relationUpdates) {
-        await trx
-          .deleteFrom('relation_edge')
-          .where('workspace_id', '=', input.workspace_id)
-          .where('property_id', '=', rel.propertyId)
-          .where('source_row_id', '=', rowId)
-          .execute();
-
-        let edgeSortKey = generateSortKeyBetween(null, null);
-        for (const targetRowId of rel.targetIds) {
-          await trx
-            .insertInto('relation_edge')
-            .values({
-              workspace_id: input.workspace_id,
-              property_id: rel.propertyId,
-              source_row_id: rowId,
-              target_row_id: targetRowId,
-              sort_key: edgeSortKey,
-            })
-            .onConflict((oc) => oc.doNothing())
-            .execute();
-          edgeSortKey = generateSortKeyBetween(edgeSortKey, null);
+        const relPropDef = byId.get(rel.propertyId);
+        if (relPropDef) {
+          await syncRowRelations(trx, {
+            workspaceId: input.workspace_id,
+            sourceRowId: rowId,
+            propDef: relPropDef,
+            nextTargetIds: rel.targetIds,
+          });
         }
       }
+
+      const rollupsByRow = await evaluateRollupsForRows(
+        trx,
+        input.workspace_id,
+        [rowId],
+        propertyDefs,
+      );
 
       await appendOutboxEvent(
         trx,
@@ -1556,7 +1751,7 @@ export class DatabasesService {
         actorId,
       );
 
-      return serializeDatabaseRow(updatedBlock, collectionId, propertyDefs);
+      return serializeDatabaseRow(updatedBlock, collectionId, propertyDefs, rollupsByRow.get(rowId));
     });
   }
 
@@ -1594,11 +1789,7 @@ export class DatabasesService {
         .where('workspace_id', '=', workspaceId)
         .execute();
 
-      await trx
-        .deleteFrom('relation_edge')
-        .where('workspace_id', '=', workspaceId)
-        .where((eb) => eb.or([eb('source_row_id', '=', rowId), eb('target_row_id', '=', rowId)]))
-        .execute();
+      await cleanupDeletedRowRelations(trx, workspaceId, rowId);
 
       await appendOutboxEvent(
         trx,
@@ -1810,5 +2001,31 @@ export class DatabasesService {
 
       return { deleted: true, id: viewId };
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Dynamic Indexed Query Engine (P-M03-02)
+  // -------------------------------------------------------------------------
+
+  async queryCollection(
+    collectionId: string,
+    input: DatabaseQueryRequest,
+  ): Promise<DatabaseQueryResponse> {
+    const { collection } = await this.getCollectionWithBlock(
+      this.db,
+      input.workspace_id,
+      collectionId,
+    );
+
+    const propertyDefs = await this.db
+      .selectFrom('property_def')
+      .selectAll()
+      .where('workspace_id', '=', input.workspace_id)
+      .where('collection_id', '=', collectionId)
+      .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+      .orderBy('id', 'asc')
+      .execute();
+
+    return executeDatabaseQuery(this.db, collection, propertyDefs, input);
   }
 }

@@ -68,6 +68,7 @@ export class ProjectionsWorker {
       .deleteFrom('link')
       .where('workspace_id', '=', workspaceId)
       .where('source_block_id', '=', pageBlockId)
+      .where('kind', '!=', 'relation')
       .execute();
 
     const block = await trx
@@ -78,16 +79,23 @@ export class ProjectionsWorker {
       .executeTakeFirst();
 
     if (!block) {
-      // Permanently deleted block: purge any incoming links referencing it as well
+      // Permanently deleted block: purge any outgoing/incoming links referencing it as well
       await trx
         .deleteFrom('link')
         .where('workspace_id', '=', workspaceId)
-        .where('target_block_id', '=', pageBlockId)
+        .where((eb) =>
+          eb.or([eb('source_block_id', '=', pageBlockId), eb('target_block_id', '=', pageBlockId)]),
+        )
         .execute();
       return { projectionsWritten: 0, linksWritten: 0 };
     }
 
     if (block.deleted_at !== null) {
+      await trx
+        .deleteFrom('link')
+        .where('workspace_id', '=', workspaceId)
+        .where('source_block_id', '=', pageBlockId)
+        .execute();
       return { projectionsWritten: 0, linksWritten: 0 };
     }
 
@@ -338,6 +346,45 @@ export class ProjectionsWorker {
           pagesProcessed += 1;
           projectionsWritten += res.projectionsWritten;
           linksWritten += res.linksWritten;
+        }
+
+        // Re-emit relation links from authoritative relation_edge table
+        const relationEdges = await trx
+          .selectFrom('relation_edge')
+          .innerJoin('block as src', (join) =>
+            join
+              .onRef('src.id', '=', 'relation_edge.source_row_id')
+              .onRef('src.workspace_id', '=', 'relation_edge.workspace_id'),
+          )
+          .innerJoin('block as tgt', (join) =>
+            join
+              .onRef('tgt.id', '=', 'relation_edge.target_row_id')
+              .onRef('tgt.workspace_id', '=', 'relation_edge.workspace_id'),
+          )
+          .select([
+            'relation_edge.source_row_id',
+            'relation_edge.property_id',
+            'relation_edge.target_row_id',
+          ])
+          .where('relation_edge.workspace_id', '=', wsId)
+          .where('src.deleted_at', 'is', null)
+          .where('tgt.deleted_at', 'is', null)
+          .execute();
+
+        for (const edge of relationEdges) {
+          await sql`
+            INSERT INTO link (id, workspace_id, source_block_id, source_inner_block_id, target_block_id, kind)
+            VALUES (
+              ${createUuidV7()}::uuid,
+              ${wsId}::uuid,
+              ${edge.source_row_id}::uuid,
+              ${edge.property_id}::uuid,
+              ${edge.target_row_id}::uuid,
+              'relation'
+            )
+            ON CONFLICT DO NOTHING
+          `.execute(trx);
+          linksWritten += 1;
         }
 
         const latestEvent = await trx

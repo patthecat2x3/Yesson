@@ -82,6 +82,17 @@ import {
   UniqueIdPropertyValueSchema,
 } from './database-properties.js';
 import {
+  DatabaseFilterSchema,
+  DatabaseGroupBySchema,
+  DatabaseQueryRequestSchema,
+  DatabaseQueryResponseSchema,
+  DatabaseSortSchema,
+  FilterConditionSchema,
+  FilterOperatorSchema,
+  QueryGroupBucketSchema,
+  SummaryCalculationSchema,
+} from './database-query.js';
+import {
   AddPropertyRequestSchema,
   ChangePropertyTypeRequestSchema,
   ChangePropertyTypeResponseSchema,
@@ -179,6 +190,15 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('GraphEdge', GraphEdgeSchema);
   registry.register('GraphStats', GraphStatsSchema);
   registry.register('GraphResponse', GraphResponseSchema);
+  registry.register('FilterOperator', FilterOperatorSchema);
+  registry.register('FilterCondition', FilterConditionSchema);
+  registry.register('DatabaseFilter', DatabaseFilterSchema);
+  registry.register('DatabaseSort', DatabaseSortSchema);
+  registry.register('DatabaseGroupBy', DatabaseGroupBySchema);
+  registry.register('SummaryCalculation', SummaryCalculationSchema);
+  registry.register('QueryGroupBucket', QueryGroupBucketSchema);
+  registry.register('DatabaseQueryRequest', DatabaseQueryRequestSchema);
+  registry.register('DatabaseQueryResponse', DatabaseQueryResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -911,6 +931,22 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Deleted view',
         content: { 'application/json': { schema: DeleteDatabaseResourceResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/query',
+    summary: 'Execute dynamic indexed database query (filters, sorts, groups, cursor pagination, rollups, aggregations)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: DatabaseQueryRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Queried database rows, groups, cursor, and column summary calculations',
+        content: { 'application/json': { schema: DatabaseQueryResponseSchema } },
       },
     },
   });

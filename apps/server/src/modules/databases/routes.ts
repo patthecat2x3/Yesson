@@ -9,6 +9,8 @@ import {
   CreateCollectionRequestSchema,
   CreateCollectionViewRequestSchema,
   CreateDatabaseRowRequestSchema,
+  DatabaseQueryRequestSchema,
+  DatabaseQueryResponseSchema,
   DatabaseRowListResponseSchema,
   DatabaseRowSchema,
   DeleteDatabaseResourceResponseSchema,
@@ -229,6 +231,15 @@ export function registerDatabaseRoutes(
         actorId,
       );
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
+    });
+
+    // Dynamic Indexed Query Engine
+    app.post(`${prefix}/:id/query`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(DatabaseQueryRequestSchema, request.body);
+      const result = await databasesService.queryCollection(collectionId, body);
+      return reply.status(200).send(DatabaseQueryResponseSchema.parse(result));
     });
   }
 }
