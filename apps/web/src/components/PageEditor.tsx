@@ -23,6 +23,7 @@ import {
 } from '@yesson/editor';
 import { Lock, Star } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ClientBacklinkItem } from '../lib/link-graph';
 import type { WorkspacePerson } from '../types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
@@ -33,6 +34,7 @@ import {
 } from '../types/page';
 import type { EditorViewSnapshot, PageEditorHandle } from '../types/workspace';
 import { AdvancedBlockControls, EquationEditorModal } from './AdvancedBlockControls';
+import { BacklinksBar } from './BacklinksBar';
 import {
   BLOCK_TURN_INTO_OPTIONS,
   BlockActionMenu,
@@ -85,7 +87,14 @@ export interface PageEditorProps {
   ydoc?: Y.Doc;
   syncedBlockRegistry?: SyncedBlockRegistry;
   copiedSyncGroupId?: string | null;
+  copiedSyncSourcePageId?: string | null;
   onCopyAndSync?: (syncGroupId: string) => void;
+  backlinks?: readonly ClientBacklinkItem[];
+  onOpenBacklink?: (pageId: string, blockUuid?: string | null) => void;
+  onOpenBacklinkPeek?: (pageId: string) => void;
+  localGraphOpen?: boolean;
+  onToggleLocalGraph?: () => void;
+  onDocumentMutated?: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   compact?: boolean;
@@ -173,7 +182,14 @@ export function PageEditor({
   ydoc: externalYdoc,
   syncedBlockRegistry = defaultSyncedBlockRegistry,
   copiedSyncGroupId = null,
+  copiedSyncSourcePageId = null,
   onCopyAndSync,
+  backlinks = [],
+  onOpenBacklink,
+  onOpenBacklinkPeek,
+  localGraphOpen = false,
+  onToggleLocalGraph,
+  onDocumentMutated,
   theme,
   onToggleTheme,
   compact = false,
@@ -301,6 +317,9 @@ export function PageEditor({
 
   const onNavigateRef = useRef(onNavigatePage);
   onNavigateRef.current = onNavigatePage;
+
+  const onDocumentMutatedRef = useRef(onDocumentMutated);
+  onDocumentMutatedRef.current = onDocumentMutated;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -511,8 +530,11 @@ export function PageEditor({
               content: [{ type: 'paragraph', content: [] }],
             },
           }),
-      onTransaction: ({ editor: ed }) => {
+      onTransaction: ({ editor: ed, transaction }) => {
         syncUiFromEditor(ed);
+        if (transaction.docChanged) {
+          onDocumentMutatedRef.current?.();
+        }
       },
       onSelectionUpdate: ({ editor: ed }) => {
         syncUiFromEditor(ed);
@@ -1318,7 +1340,11 @@ export function PageEditor({
                 editor
                   ?.chain()
                   .focus()
-                  .insertSyncedBlock({ syncGroupId: copiedSyncGroupId, isOriginal: false })
+                  .insertSyncedBlock({
+                    syncGroupId: copiedSyncGroupId,
+                    isOriginal: false,
+                    sourcePageId: copiedSyncSourcePageId ?? null,
+                  })
                   .run();
                 showToast('Inserted synced block copy');
               }}
@@ -1383,6 +1409,8 @@ export function PageEditor({
                 onExportMarkdown={handleExportMarkdown}
                 onExportHtml={handleExportHtml}
                 onDeleteToTrash={() => onDeleteToTrash?.()}
+                localGraphOpen={localGraphOpen}
+                onToggleLocalGraph={onToggleLocalGraph}
               />
             </>
           )}
@@ -1682,7 +1710,27 @@ export function PageEditor({
         disabled={isLocked}
         onChange={(e) => setPageTitle(e.target.value)}
         placeholder="Untitled"
-        className="mb-4 w-full bg-transparent text-4xl font-bold tracking-tight outline-none disabled:opacity-80"
+        className="mb-2 w-full bg-transparent text-4xl font-bold tracking-tight outline-none disabled:opacity-80"
+      />
+
+      {/* Notion Backlinks Bar (Expanded / Popover / Off via Customize Page) */}
+      <BacklinksBar
+        mode={pageSettings.backlinksMode ?? 'popover'}
+        backlinks={backlinks}
+        onOpenPage={(targetId, blockUuid) => {
+          if (onOpenBacklink) {
+            onOpenBacklink(targetId, blockUuid);
+          } else {
+            onNavigatePage?.(targetId);
+          }
+        }}
+        onOpenPagePeek={(targetId) => {
+          if (onOpenBacklinkPeek) {
+            onOpenBacklinkPeek(targetId);
+          } else {
+            onNavigatePage?.(targetId);
+          }
+        }}
       />
 
       {/* Gutter `+` (insert below; Alt+click above) and `⋮⋮` Drag Handle */}

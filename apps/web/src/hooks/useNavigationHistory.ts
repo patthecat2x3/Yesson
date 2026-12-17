@@ -2,11 +2,20 @@ import type { PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { NavLocation, ShellPrimaryView } from '../types/workspace';
 
-export function parseLocationFromUrl(search: string, defaultPageId: string): NavLocation {
+export function parseLocationFromUrl(
+  search: string,
+  defaultPageId: string,
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '/',
+): NavLocation {
   const params = new URLSearchParams(search);
   const rawView = params.get('v');
+  const isGraphPath = pathname === '/graph' || pathname.startsWith('/graph/');
   const view: ShellPrimaryView =
-    rawView === 'home' || rawView === 'inbox' || rawView === 'graph' ? rawView : 'page';
+    isGraphPath || rawView === 'graph'
+      ? 'graph'
+      : rawView === 'home' || rawView === 'inbox'
+        ? rawView
+        : 'page';
   const pageId = params.get('p') || defaultPageId;
   const rawPeek = params.get('peek');
   const rawPm = params.get('pm');
@@ -18,6 +27,14 @@ export function parseLocationFromUrl(search: string, defaultPageId: string): Nav
 
 export function serializeLocationToUrl(loc: NavLocation, defaultPageId: string): string {
   const params = new URLSearchParams();
+  if (loc.view === 'graph') {
+    if (loc.peekPageId && (loc.peekMode === 'side' || loc.peekMode === 'center')) {
+      params.set('peek', loc.peekPageId);
+      params.set('pm', loc.peekMode);
+    }
+    const qs = params.toString();
+    return qs ? `/graph?${qs}` : '/graph';
+  }
   if (loc.view !== 'page') {
     params.set('v', loc.view);
   }
@@ -31,7 +48,7 @@ export function serializeLocationToUrl(loc: NavLocation, defaultPageId: string):
     params.set('pm', loc.peekMode);
   }
   const qs = params.toString();
-  return qs ? `?${qs}` : window.location.pathname || '/';
+  return qs ? `/?${qs}` : '/';
 }
 
 function sameLocation(a: NavLocation, b: NavLocation): boolean {
@@ -130,7 +147,11 @@ export function useNavigationHistory(defaultPageId: string) {
 
   useEffect(() => {
     const onPopState = () => {
-      const parsed = parseLocationFromUrl(window.location.search, defaultPageId);
+      const parsed = parseLocationFromUrl(
+        window.location.search,
+        defaultPageId,
+        window.location.pathname,
+      );
       setHistory((prev) => {
         const cur = prev.entries[prev.index]!;
         if (sameLocation(cur, parsed)) return prev;

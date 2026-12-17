@@ -16,6 +16,8 @@ import { HttpError } from './modules/blocks/errors.js';
 import { registerBlockRoutes } from './modules/blocks/routes.js';
 import { BlocksService } from './modules/blocks/service.js';
 import { registerSyncedBlockRoutes } from './modules/blocks/synced-routes.js';
+import { registerGraphRoutes } from './modules/graph/routes.js';
+import { GraphService } from './modules/graph/service.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
 import { InboxService, ReminderScheduler } from './modules/inbox/service.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
@@ -179,6 +181,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const inboxService = new InboxService(db);
     registerInboxRoutes(app, inboxService);
+
+    const graphService = new GraphService(db);
+    registerGraphRoutes(app, graphService);
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {

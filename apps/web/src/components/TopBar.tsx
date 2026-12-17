@@ -14,6 +14,7 @@ import {
   Menu,
   Moon,
   MoreHorizontal,
+  Network,
   Share2,
   Star,
   Sun,
@@ -51,6 +52,8 @@ export interface TopBarProps {
   onToggleTheme: () => void;
   splitView: boolean;
   onToggleSplitView: () => void;
+  localGraphOpen?: boolean;
+  onToggleLocalGraph?: () => void;
 }
 
 export function TopBar({
@@ -81,6 +84,8 @@ export function TopBar({
   onToggleTheme,
   splitView,
   onToggleSplitView,
+  localGraphOpen = false,
+  onToggleLocalGraph,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -315,6 +320,19 @@ export function TopBar({
               />
             </IconButton>
 
+            {/* Local Graph drawer toggle [INTENTIONAL EXTRA] */}
+            {onToggleLocalGraph && (
+              <IconButton
+                data-testid="topbar-local-graph-btn"
+                active={localGraphOpen}
+                title={localGraphOpen ? 'Close Local Graph' : 'Open Local Graph (Extra)'}
+                aria-label="Toggle Local Graph"
+                onClick={onToggleLocalGraph}
+              >
+                <Network size={15} />
+              </IconButton>
+            )}
+
             {/* Split View toggle (preserves MS-01 synced block E2E) */}
             <IconButton
               data-testid="toggle-split-view"
@@ -355,6 +373,8 @@ export function TopBar({
             onExportMarkdown={onExportMarkdown}
             onExportHtml={onExportHtml}
             onDeleteToTrash={onDeleteToTrash}
+            localGraphOpen={localGraphOpen}
+            onToggleLocalGraph={onToggleLocalGraph}
           />
         )}
       </div>

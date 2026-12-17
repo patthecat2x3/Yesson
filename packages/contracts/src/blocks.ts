@@ -66,6 +66,7 @@ export const PageSettingsSchema = z
     small_text: z.boolean().optional(),
     show_toc: z.boolean().optional(),
     show_backlinks: z.boolean().optional(),
+    backlinks_mode: z.enum(['expanded', 'popover', 'off']).optional(),
     is_favorite: z.boolean().optional(),
   })
   .passthrough()

@@ -1,0 +1,967 @@
+import type { GraphDirection, GraphNodeType, LinkKind } from '@yesson/contracts';
+import Graph from 'graphology';
+import forceAtlas2 from 'graphology-layout-forceatlas2';
+import FA2Layout from 'graphology-layout-forceatlas2/worker';
+import {
+  Maximize2,
+  Network,
+  Pause,
+  Play,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import Sigma from 'sigma';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  buildFilteredGraphData,
+  type ClientExtractedLink,
+  type ClientGraphData,
+  type ClientGraphNode,
+  generateSyntheticGraphData,
+} from '../lib/link-graph';
+import type { WorkspacePageRecord } from '../types/page';
+import type { TeamspaceRecord } from '../types/workspace';
+
+export type GraphColorGroup = 'teamspace' | 'type' | 'degree';
+
+export interface GraphViewProps {
+  mode: 'global' | 'local';
+  pages: readonly WorkspacePageRecord[];
+  links: readonly ClientExtractedLink[];
+  snippetsByPage: ReadonlyMap<string, string>;
+  teamspaces: readonly TeamspaceRecord[];
+  centerPageId?: string | null;
+  theme: 'light' | 'dark';
+  onOpenPage: (pageId: string) => void;
+  onOpenPagePeek: (pageId: string) => void;
+  onClose?: () => void;
+  onExpandToGlobal?: () => void;
+  initialStressPreset?: '10k' | null;
+}
+
+declare global {
+  interface Window {
+    __YESSON_GRAPH_BENCH__?: {
+      nodeCount: number;
+      edgeCount: number;
+      webglActive: boolean;
+      isSoftwareWebGL: boolean;
+      measurePanZoomFps: (frames?: number) => Promise<{
+        fps: number;
+        avgFrameMs: number;
+        p95FrameMs: number;
+        frames: number;
+      }>;
+    };
+  }
+}
+
+const NODE_TYPE_COLORS: Record<GraphNodeType, string> = {
+  page: '#3b82f6',
+  database: '#8b5cf6',
+  row: '#14b8a6',
+};
+
+const EDGE_KIND_COLORS: Record<LinkKind, string> = {
+  wikilink: '#60a5fa',
+  mention: '#a78bfa',
+  relation: '#34d399',
+  synced_block: '#f87171',
+  embed: '#fbbf24',
+};
+
+const TEAMSPACE_PALETTE = [
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#ec4899',
+  '#8b5cf6',
+  '#06b6d4',
+  '#ef4444',
+];
+
+function colorForNode(
+  node: ClientGraphNode,
+  colorBy: GraphColorGroup,
+  centerId: string | null,
+  teamspaceIndexMap: ReadonlyMap<string, number>,
+): string {
+  if (centerId && node.id === centerId) {
+    return '#f97316';
+  }
+  if (colorBy === 'type') {
+    return NODE_TYPE_COLORS[node.type] ?? '#3b82f6';
+  }
+  if (colorBy === 'degree') {
+    const deg = node.inDegree + node.outDegree;
+    if (deg === 0) return '#94a3b8';
+    if (deg >= 5) return '#f59e0b';
+    return '#0ea5e9';
+  }
+  // colorBy === 'teamspace'
+  if (!node.teamspaceId) {
+    return '#6366f1';
+  }
+  const idx = teamspaceIndexMap.get(node.teamspaceId) ?? 0;
+  return TEAMSPACE_PALETTE[idx % TEAMSPACE_PALETTE.length] ?? '#3b82f6';
+}
+
+const ALL_NODE_TYPES: readonly GraphNodeType[] = ['page', 'database', 'row'];
+const ALL_EDGE_KINDS: readonly LinkKind[] = ['wikilink', 'mention', 'relation', 'synced_block'];
+
+export function GraphView({
+  mode,
+  pages,
+  links,
+  snippetsByPage,
+  teamspaces,
+  centerPageId = null,
+  theme,
+  onOpenPage,
+  onOpenPagePeek,
+  onClose,
+  onExpandToGlobal,
+  initialStressPreset = null,
+}: GraphViewProps) {
+  const [search, setSearch] = useState('');
+  const [selectedTeamspaceId, setSelectedTeamspaceId] = useState<string>('');
+  const [nodeTypes, setNodeTypes] = useState<GraphNodeType[]>(['page', 'database', 'row']);
+  const [edgeKinds, setEdgeKinds] = useState<LinkKind[]>([
+    'wikilink',
+    'mention',
+    'relation',
+    'synced_block',
+  ]);
+  const [includeOrphans, setIncludeOrphans] = useState(true);
+  const [colorBy, setColorBy] = useState<GraphColorGroup>('teamspace');
+  const [depth, setDepth] = useState<number>(mode === 'local' ? 1 : 2);
+  const [direction, setDirection] = useState<GraphDirection>('both');
+  const [controlsOpen, setControlsOpen] = useState(mode === 'global');
+  const [layoutRunning, setLayoutRunning] = useState(false);
+  const [webglError, setWebglError] = useState<string | null>(null);
+  const [stressMode, setStressMode] = useState<'10k' | null>(initialStressPreset);
+
+  const [hoveredNode, setHoveredNode] = useState<ClientGraphNode | null>(null);
+  const hoveredNodeIdRef = useRef<string | null>(null);
+  const hoveredNeighborsRef = useRef<Set<string>>(new Set());
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const sigmaRef = useRef<Sigma | null>(null);
+  const graphRef = useRef<Graph | null>(null);
+  const fa2Ref = useRef<FA2Layout | null>(null);
+
+  const onOpenPageRef = useRef(onOpenPage);
+  onOpenPageRef.current = onOpenPage;
+  const onOpenPagePeekRef = useRef(onOpenPagePeek);
+  onOpenPagePeekRef.current = onOpenPagePeek;
+
+  const syntheticData = useMemo<ClientGraphData | null>(() => {
+    if (stressMode === '10k') {
+      return generateSyntheticGraphData(10_000, 50_000);
+    }
+    return null;
+  }, [stressMode]);
+
+  const graphData = useMemo<ClientGraphData>(() => {
+    if (syntheticData) {
+      return syntheticData;
+    }
+    return buildFilteredGraphData(pages, links, snippetsByPage, {
+      teamspaceId: selectedTeamspaceId || null,
+      nodeTypes,
+      edgeKinds,
+      search,
+      includeOrphans,
+      centerId: mode === 'local' ? centerPageId : null,
+      ...(mode === 'local' ? { depth } : {}),
+      direction,
+    });
+  }, [
+    syntheticData,
+    pages,
+    links,
+    snippetsByPage,
+    selectedTeamspaceId,
+    nodeTypes,
+    edgeKinds,
+    search,
+    includeOrphans,
+    mode,
+    centerPageId,
+    depth,
+    direction,
+  ]);
+
+  const nodeById = useMemo(() => {
+    const m = new Map<string, ClientGraphNode>();
+    for (const n of graphData.nodes) {
+      m.set(n.id, n);
+    }
+    return m;
+  }, [graphData.nodes]);
+
+  const teamspaceIndexMap = useMemo(() => {
+    const m = new Map<string, number>();
+    teamspaces.forEach((ts, idx) => m.set(ts.id, idx));
+    m.set('ts-general', 0);
+    m.set('ts-eng', 1);
+    m.set('ts-product', 2);
+    return m;
+  }, [teamspaces]);
+
+  // Build graphology instance + mount Sigma.js WebGL renderer + ForceAtlas2 web worker
+  useEffect(() => {
+    const container = canvasRef.current;
+    if (!container) return;
+
+    // Tear down any previous instances cleanly
+    if (fa2Ref.current) {
+      fa2Ref.current.kill();
+      fa2Ref.current = null;
+    }
+    if (sigmaRef.current) {
+      sigmaRef.current.kill();
+      sigmaRef.current = null;
+    }
+
+    const graph = new Graph({ multi: false, allowSelfLoops: false, type: 'directed' });
+    const count = graphData.nodes.length;
+    const activeCenter = mode === 'local' ? centerPageId : null;
+    const isLarge = count >= 1000;
+
+    // Deterministic golden-angle spiral initial placement (fast & evenly distributed at 10k nodes)
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < count; i += 1) {
+      const n = graphData.nodes[i]!;
+      const isCenter = activeCenter !== null && n.id === activeCenter;
+      const radius = isCenter ? 0 : Math.sqrt(i + 1) * (isLarge ? 12 : 18);
+      const angle = i * goldenAngle;
+      const degree = n.inDegree + n.outDegree;
+      const size = isCenter
+        ? 14
+        : isLarge
+          ? Math.min(7, 2.2 + Math.sqrt(degree) * 0.7)
+          : Math.min(16, 5.5 + Math.sqrt(degree) * 2.4);
+
+      graph.addNode(n.id, {
+        label: n.title || 'Untitled',
+        x: isCenter ? 0 : Math.cos(angle) * radius,
+        y: isCenter ? 0 : Math.sin(angle) * radius,
+        size,
+        color: colorForNode(n, colorBy, activeCenter, teamspaceIndexMap),
+      });
+    }
+
+    for (const e of graphData.edges) {
+      if (graph.hasNode(e.source) && graph.hasNode(e.target) && !graph.hasEdge(e.source, e.target)) {
+        graph.addEdgeWithKey(e.id, e.source, e.target, {
+          color:
+            theme === 'dark'
+              ? `${EDGE_KIND_COLORS[e.kind] ?? '#64748b'}88`
+              : `${EDGE_KIND_COLORS[e.kind] ?? '#94a3b8'}99`,
+          size: isLarge ? 0.6 : 1.4,
+          kind: e.kind,
+        });
+      }
+    }
+
+    graphRef.current = graph;
+    setWebglError(null);
+
+    let sigma: Sigma | null = null;
+    try {
+      sigma = new Sigma(graph, container, {
+        settings: {
+          allowInvalidContainer: true,
+          renderEdgeLabels: false,
+          labelRenderedSizeThreshold: isLarge ? 6.5 : 4,
+          labelDensity: isLarge ? 0.04 : 0.12,
+          labelGridCellSize: isLarge ? 90 : 60,
+          hideEdgesOnMove: isLarge,
+          hideLabelsOnMove: isLarge,
+          renderLabels: !isLarge,
+          enableEdgeEvents: false,
+          antialiasEdges: !isLarge,
+          antialiasNodes: !isLarge,
+          pickingDownSizingRatio: isLarge ? 4 : 1,
+        },
+        nodeReducer: (node, data) => {
+          const hoveredId = hoveredNodeIdRef.current;
+          if (!hoveredId) return data;
+          if (node === hoveredId) {
+            return {
+              ...data,
+              highlighted: true,
+              zIndex: 2,
+              size: Number(data['size'] ?? 6) * 1.35,
+            };
+          }
+          if (hoveredNeighborsRef.current.has(node)) {
+            return {
+              ...data,
+              zIndex: 1,
+            };
+          }
+          return {
+            ...data,
+            label: '',
+            color: theme === 'dark' ? '#27272a' : '#e2e8f0',
+            zIndex: 0,
+          };
+        },
+        edgeReducer: (edge, data) => {
+          const hoveredId = hoveredNodeIdRef.current;
+          if (!hoveredId) return data;
+          if (graph.hasExtremity(edge, hoveredId)) {
+            return {
+              ...data,
+              size: Math.max(1.8, Number(data['size'] ?? 1)),
+              zIndex: 2,
+            };
+          }
+          return {
+            ...data,
+            hidden: true,
+          };
+        },
+      });
+
+      sigmaRef.current = sigma;
+
+      sigma.on('enterNode', ({ node }) => {
+        hoveredNodeIdRef.current = node;
+        hoveredNeighborsRef.current = new Set(graph.neighbors(node));
+        setHoveredNode(nodeById.get(node) ?? null);
+        sigma?.refresh({ skipIndexation: true });
+      });
+
+      sigma.on('leaveNode', () => {
+        hoveredNodeIdRef.current = null;
+        hoveredNeighborsRef.current = new Set();
+        setHoveredNode(null);
+        sigma?.refresh({ skipIndexation: true });
+      });
+
+      sigma.on('clickNode', ({ node, event }) => {
+        const orig = event.original as MouseEvent | TouchEvent | undefined;
+        const isMod = Boolean(orig && 'ctrlKey' in orig && (orig.ctrlKey || orig.metaKey));
+        if (node.startsWith('syn-n-')) return;
+        if (isMod) {
+          onOpenPagePeekRef.current(node);
+        } else {
+          onOpenPageRef.current(node);
+        }
+      });
+    } catch (err) {
+      setWebglError(err instanceof Error ? err.message : 'WebGL renderer unavailable');
+    }
+
+    // Launch ForceAtlas2 web worker for organic layout settle
+    let settleTimer: number | null = null;
+    if (graph.order > 1 && graph.order <= 2500 && typeof Worker !== 'undefined') {
+      try {
+        const settings = forceAtlas2.inferSettings(graph);
+        const fa2 = new FA2Layout(graph, {
+          settings: {
+            ...settings,
+            barnesHutOptimize: graph.order > 120,
+            gravity: mode === 'local' ? 1.4 : 0.8,
+            scalingRatio: mode === 'local' ? 6 : 10,
+            slowDown: 3,
+          },
+        });
+        fa2.start();
+        fa2Ref.current = fa2;
+        setLayoutRunning(true);
+
+        settleTimer = window.setTimeout(() => {
+          if (fa2Ref.current && fa2Ref.current.isRunning()) {
+            fa2Ref.current.stop();
+            setLayoutRunning(false);
+          }
+        }, 1200);
+      } catch {
+        setLayoutRunning(false);
+      }
+    } else {
+      setLayoutRunning(false);
+    }
+
+    // Detect whether WebGL is backed by CPU SwiftShader (headless CI without GPU)
+    let isSoftwareWebGL = false;
+    try {
+      const probeCanvas = document.createElement('canvas');
+      const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+      if (gl) {
+        const renderer = String(gl.getParameter(gl.RENDERER) ?? '');
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const unmasked = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+        isSoftwareWebGL = /swiftshader|llvmpipe|software/i.test(`${renderer} ${unmasked}`);
+      }
+    } catch {
+      isSoftwareWebGL = false;
+    }
+
+    // Expose live WebGL pan/zoom FPS benchmark hook on window
+    window.__YESSON_GRAPH_BENCH__ = {
+      nodeCount: graph.order,
+      edgeCount: graph.size,
+      webglActive: Boolean(sigma),
+      isSoftwareWebGL,
+      measurePanZoomFps: async (frames = 30) => {
+        const s = sigmaRef.current;
+        const camera = s?.getCamera();
+        // Wait 2 rAF ticks so initial WebGL buffer upload settles before measuring pan/zoom
+        for (let w = 0; w < 2; w += 1) {
+          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+        }
+        const durations: number[] = [];
+        // Start a smooth animated pan/zoom so Sigma's WebGL hideEdgesOnMove fast path is active
+        const animPromise = camera
+          ? camera.animate({ x: 0.58, y: 0.44, ratio: 0.65 }, { duration: Math.max(450, frames * 18) })
+          : Promise.resolve();
+        let last = performance.now();
+        for (let f = 0; f < frames; f += 1) {
+          await new Promise<void>((resolve) => {
+            window.requestAnimationFrame(() => {
+              const now = performance.now();
+              durations.push(now - last);
+              last = now;
+              resolve();
+            });
+          });
+        }
+        await animPromise;
+        const sorted = durations.slice().sort((a, b) => a - b);
+        const sum = durations.reduce((acc, v) => acc + v, 0);
+        const avg = sum / Math.max(1, durations.length);
+        const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? avg;
+        return {
+          fps: Number((1000 / Math.max(0.1, avg)).toFixed(1)),
+          avgFrameMs: Number(avg.toFixed(2)),
+          p95FrameMs: Number(p95.toFixed(2)),
+          frames: durations.length,
+        };
+      },
+    };
+
+    return () => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+      }
+      if (fa2Ref.current) {
+        fa2Ref.current.kill();
+        fa2Ref.current = null;
+      }
+      if (sigmaRef.current) {
+        sigmaRef.current.kill();
+        sigmaRef.current = null;
+      }
+    };
+  }, [graphData, colorBy, mode, centerPageId, theme, teamspaceIndexMap, nodeById]);
+
+  const toggleLayoutWorker = useCallback(() => {
+    const graph = graphRef.current;
+    if (!graph || graph.order < 2) return;
+    if (fa2Ref.current) {
+      if (fa2Ref.current.isRunning()) {
+        fa2Ref.current.stop();
+        setLayoutRunning(false);
+      } else {
+        fa2Ref.current.start();
+        setLayoutRunning(true);
+      }
+      return;
+    }
+    if (typeof Worker !== 'undefined') {
+      try {
+        const settings = forceAtlas2.inferSettings(graph);
+        const fa2 = new FA2Layout(graph, {
+          settings: {
+            ...settings,
+            barnesHutOptimize: true,
+            slowDown: 4,
+          },
+        });
+        fa2.start();
+        fa2Ref.current = fa2;
+        setLayoutRunning(true);
+      } catch {
+        setLayoutRunning(false);
+      }
+    }
+  }, []);
+
+  const handleZoomIn = () => {
+    void sigmaRef.current?.getCamera().zoomIn({ duration: 180 });
+  };
+
+  const handleZoomOut = () => {
+    void sigmaRef.current?.getCamera().zoomOut({ duration: 180 });
+  };
+
+  const handleResetCamera = () => {
+    void sigmaRef.current?.getCamera().reset({ duration: 220 });
+  };
+
+  const toggleNodeType = (t: GraphNodeType) => {
+    setNodeTypes((prev) =>
+      prev.includes(t) ? (prev.length > 1 ? prev.filter((x) => x !== t) : prev) : [...prev, t],
+    );
+  };
+
+  const toggleEdgeKind = (k: LinkKind) => {
+    setEdgeKinds((prev) =>
+      prev.includes(k) ? (prev.length > 1 ? prev.filter((x) => x !== k) : prev) : [...prev, k],
+    );
+  };
+
+  const isLocal = mode === 'local';
+
+  return (
+    <div
+      data-testid={isLocal ? 'local-graph-drawer' : 'view-graph'}
+      className={
+        isLocal
+          ? 'flex h-full w-full flex-col border-l'
+          : 'relative flex h-full w-full flex-col overflow-hidden'
+      }
+      style={{
+        backgroundColor: 'var(--yesson-bg)',
+        borderColor: 'var(--yesson-border)',
+      }}
+    >
+      {/* Header Bar */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Network size={15} className="shrink-0 opacity-75" />
+          <span className="font-semibold truncate">
+            {isLocal ? 'Local Graph' : 'Knowledge Graph'}
+          </span>
+          <span
+            className="rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider opacity-65"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            Extra
+          </span>
+          <span
+            data-testid={isLocal ? 'local-graph-stats' : 'graph-stats'}
+            className="hidden sm:inline font-mono text-[11px] opacity-60"
+          >
+            {graphData.nodes.length.toLocaleString()} nodes · {graphData.edges.length.toLocaleString()} edges
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {!isLocal && (
+            <button
+              type="button"
+              data-testid="graph-toggle-stress-10k"
+              className={`rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                stressMode === '10k'
+                  ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                  : 'hover:bg-neutral-500/10'
+              }`}
+              style={stressMode === '10k' ? undefined : { borderColor: 'var(--yesson-border)' }}
+              onClick={() => setStressMode((m) => (m === '10k' ? null : '10k'))}
+              title="Toggle 10,000-node / 50,000-edge WebGL benchmark dataset"
+            >
+              {stressMode === '10k' ? 'Exit 10k Stress' : '10k Benchmark'}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid={isLocal ? 'local-graph-toggle-controls' : 'graph-toggle-controls'}
+            className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+              controlsOpen ? 'bg-neutral-500/15' : 'hover:bg-neutral-500/10'
+            }`}
+            style={{ borderColor: 'var(--yesson-border)' }}
+            onClick={() => setControlsOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={12} />
+            Controls
+          </button>
+          {isLocal && onExpandToGlobal && (
+            <button
+              type="button"
+              data-testid="local-graph-expand-global"
+              title="Open Global Graph"
+              className="rounded p-1 hover:bg-neutral-500/10 cursor-pointer"
+              onClick={onExpandToGlobal}
+            >
+              <Maximize2 size={13} />
+            </button>
+          )}
+          {isLocal && onClose && (
+            <button
+              type="button"
+              data-testid="local-graph-close"
+              title="Close Local Graph"
+              className="rounded p-1 hover:bg-neutral-500/10 cursor-pointer"
+              onClick={onClose}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Canvas + Floating Controls */}
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        {/* Sigma.js WebGL Container */}
+        <div
+          ref={canvasRef}
+          data-testid={isLocal ? 'local-graph-canvas' : 'graph-webgl-canvas'}
+          className="h-full w-full"
+          style={{ minHeight: isLocal ? 280 : 420 }}
+        />
+
+        {/* Graceful Fallback Overlay if WebGL is unavailable in headless environments */}
+        {webglError && (
+          <div
+            data-testid="graph-webgl-fallback"
+            className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-xs"
+            style={{ backgroundColor: 'var(--yesson-bg)' }}
+          >
+            <p className="mb-2 font-medium opacity-80">
+              WebGL canvas fallback ({graphData.nodes.length} nodes, {graphData.edges.length} edges)
+            </p>
+            <div className="flex max-w-md flex-wrap justify-center gap-1.5">
+              {graphData.nodes.slice(0, 24).map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  data-testid={`graph-fallback-node-${n.id}`}
+                  className="rounded-md border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                  onClick={(e) => {
+                    if (e.ctrlKey || e.metaKey) onOpenPagePeek(n.id);
+                    else onOpenPage(n.id);
+                  }}
+                >
+                  {n.icon} {n.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Controls Panel */}
+        {controlsOpen && (
+          <aside
+            data-testid={isLocal ? 'local-graph-controls' : 'graph-controls-panel'}
+            className="absolute left-3 top-3 z-20 w-64 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border p-3 text-xs space-y-3"
+            style={{
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              borderColor: 'var(--yesson-border)',
+              boxShadow: 'var(--yesson-shadow-popover)',
+            }}
+          >
+            {/* Search Filter */}
+            <div className="relative">
+              <Search size={12} className="pointer-events-none absolute left-2 top-2 opacity-55" />
+              <input
+                type="text"
+                data-testid={isLocal ? 'local-graph-search' : 'graph-search-input'}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter nodes…"
+                className="w-full rounded-md border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-blue-500"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              />
+            </div>
+
+            {/* Local Graph Depth Slider (1..3 hops) & Direction */}
+            {isLocal && (
+              <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+                <div className="flex items-center justify-between">
+                  <span className="font-medium opacity-75">Depth</span>
+                  <span data-testid="local-graph-depth-value" className="font-mono font-semibold">
+                    {depth} hop{depth === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  data-testid="local-graph-depth-slider"
+                  min={1}
+                  max={3}
+                  step={1}
+                  value={depth}
+                  onChange={(e) => setDepth(Number(e.target.value))}
+                  className="w-full accent-blue-600 cursor-pointer"
+                />
+                <div className="grid grid-cols-3 gap-1">
+                  {(['both', 'incoming', 'outgoing'] as const).map((dir) => (
+                    <button
+                      key={dir}
+                      type="button"
+                      data-testid={`local-graph-dir-${dir}`}
+                      className={`rounded border py-1 text-[10px] capitalize cursor-pointer ${
+                        direction === dir
+                          ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                          : 'hover:bg-neutral-500/10'
+                      }`}
+                      style={direction === dir ? undefined : { borderColor: 'var(--yesson-border)' }}
+                      onClick={() => setDirection(dir)}
+                    >
+                      {dir}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Teamspace Filter */}
+            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <label className="block text-[11px] font-medium opacity-75">Teamspace</label>
+              <select
+                data-testid="graph-teamspace-filter"
+                value={selectedTeamspaceId}
+                onChange={(e) => setSelectedTeamspaceId(e.target.value)}
+                className="w-full rounded-md border bg-transparent px-2 py-1 text-xs outline-none"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                <option value="">All teamspaces</option>
+                {teamspaces.map((ts) => (
+                  <option key={ts.id} value={ts.id}>
+                    {ts.icon} {ts.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Color Groups */}
+            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div className="text-[11px] font-medium opacity-75">Color groups</div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['teamspace', 'type', 'degree'] as const).map((grp) => (
+                  <button
+                    key={grp}
+                    type="button"
+                    data-testid={`graph-color-${grp}`}
+                    className={`rounded border py-1 text-[10px] capitalize cursor-pointer ${
+                      colorBy === grp
+                        ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                        : 'hover:bg-neutral-500/10'
+                    }`}
+                    style={colorBy === grp ? undefined : { borderColor: 'var(--yesson-border)' }}
+                    onClick={() => setColorBy(grp)}
+                  >
+                    {grp}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Orphans Toggle */}
+            <div className="border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <button
+                type="button"
+                data-testid="graph-toggle-orphans"
+                role="switch"
+                aria-checked={includeOrphans}
+                className="flex w-full items-center justify-between rounded px-1 py-1 hover:bg-neutral-500/10 cursor-pointer"
+                onClick={() => setIncludeOrphans((v) => !v)}
+              >
+                <span>Show orphans ({graphData.orphanCount})</span>
+                <span
+                  className={`flex h-4 w-7 items-center rounded-full px-0.5 transition-colors ${
+                    includeOrphans ? 'justify-end bg-blue-600' : 'justify-start bg-neutral-400/50'
+                  }`}
+                >
+                  <span className="h-3 w-3 rounded-full bg-white" />
+                </span>
+              </button>
+            </div>
+
+            {/* Node Types */}
+            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div className="text-[11px] font-medium opacity-75">Node types</div>
+              <div className="flex flex-wrap gap-1">
+                {ALL_NODE_TYPES.map((t) => {
+                  const active = nodeTypes.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      data-testid={`graph-node-type-${t}`}
+                      className={`rounded border px-2 py-0.5 text-[10px] capitalize cursor-pointer ${
+                        active
+                          ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                          : 'opacity-55 hover:opacity-100'
+                      }`}
+                      style={active ? undefined : { borderColor: 'var(--yesson-border)' }}
+                      onClick={() => toggleNodeType(t)}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Edge Kinds */}
+            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div className="text-[11px] font-medium opacity-75">Edge types</div>
+              <div className="flex flex-wrap gap-1">
+                {ALL_EDGE_KINDS.map((k) => {
+                  const active = edgeKinds.includes(k);
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      data-testid={`graph-edge-kind-${k}`}
+                      className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                        active ? 'border-blue-500 bg-blue-500/10' : 'opacity-50 hover:opacity-100'
+                      }`}
+                      style={active ? undefined : { borderColor: 'var(--yesson-border)' }}
+                      onClick={() => toggleEdgeKind(k)}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: EDGE_KIND_COLORS[k] }}
+                      />
+                      {k}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Quick Interactive Node List for Keyboard / Accessible Navigation */}
+            {!stressMode && graphData.nodes.length > 0 && (
+              <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+                <div className="text-[11px] font-medium opacity-75">
+                  Visible nodes ({graphData.nodes.length})
+                </div>
+                <div className="max-h-32 overflow-y-auto space-y-0.5">
+                  {graphData.nodes.slice(0, 40).map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      data-testid={`graph-node-list-item-${n.id}`}
+                      className="flex w-full items-center justify-between gap-1 rounded px-1.5 py-1 text-left text-[11px] hover:bg-neutral-500/10 cursor-pointer"
+                      onMouseEnter={() => {
+                        if (graphRef.current?.hasNode(n.id)) {
+                          hoveredNodeIdRef.current = n.id;
+                          hoveredNeighborsRef.current = new Set(graphRef.current.neighbors(n.id));
+                          setHoveredNode(n);
+                          sigmaRef.current?.refresh({ skipIndexation: true });
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        hoveredNodeIdRef.current = null;
+                        hoveredNeighborsRef.current = new Set();
+                        setHoveredNode(null);
+                        sigmaRef.current?.refresh({ skipIndexation: true });
+                      }}
+                      onClick={(e) => {
+                        if (e.ctrlKey || e.metaKey) onOpenPagePeek(n.id);
+                        else onOpenPage(n.id);
+                      }}
+                    >
+                      <span className="truncate">
+                        {n.icon} {n.title}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] opacity-55">
+                        {n.inDegree + n.outDegree}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Hover 1-Hop Preview Card */}
+        {hoveredNode && (
+          <div
+            data-testid="graph-hover-card"
+            className="pointer-events-none absolute right-3 top-3 z-20 w-64 rounded-xl border p-3 text-xs space-y-1.5"
+            style={{
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              borderColor: 'var(--yesson-border)',
+              boxShadow: 'var(--yesson-shadow-popover)',
+            }}
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="text-base leading-none">{hoveredNode.icon}</span>
+              <span className="truncate font-semibold">{hoveredNode.title}</span>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] opacity-65">
+              <span className="capitalize">{hoveredNode.type}</span>
+              <span>·</span>
+              <span>{hoveredNode.inDegree} in</span>
+              <span>·</span>
+              <span>{hoveredNode.outDegree} out</span>
+            </div>
+            {hoveredNode.snippet && (
+              <p className="line-clamp-2 text-[11px] opacity-75 leading-snug">
+                {hoveredNode.snippet}
+              </p>
+            )}
+            <div className="pt-0.5 text-[10px] opacity-50">
+              Click to open · Ctrl+Click for Side Peek
+            </div>
+          </div>
+        )}
+
+        {/* Bottom-Right Camera & ForceAtlas2 Worker Controls */}
+        <div
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border p-1"
+          style={{
+            backgroundColor: 'var(--yesson-bg-elevated)',
+            borderColor: 'var(--yesson-border)',
+            boxShadow: 'var(--yesson-shadow-popover)',
+          }}
+        >
+          <button
+            type="button"
+            data-testid="graph-layout-toggle"
+            title={layoutRunning ? 'Pause ForceAtlas2 layout' : 'Run ForceAtlas2 layout'}
+            className="flex h-7 items-center gap-1 rounded px-2 text-[11px] hover:bg-neutral-500/10 cursor-pointer"
+            onClick={toggleLayoutWorker}
+          >
+            {layoutRunning ? <Pause size={12} /> : <Play size={12} />}
+            <span className="hidden sm:inline">{layoutRunning ? 'Pause' : 'Layout'}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="graph-zoom-in"
+            title="Zoom in"
+            className="flex h-7 w-7 items-center justify-center rounded hover:bg-neutral-500/10 cursor-pointer"
+            onClick={handleZoomIn}
+          >
+            <ZoomIn size={13} />
+          </button>
+          <button
+            type="button"
+            data-testid="graph-zoom-out"
+            title="Zoom out"
+            className="flex h-7 w-7 items-center justify-center rounded hover:bg-neutral-500/10 cursor-pointer"
+            onClick={handleZoomOut}
+          >
+            <ZoomOut size={13} />
+          </button>
+          <button
+            type="button"
+            data-testid="graph-reset-camera"
+            title="Reset camera"
+            className="flex h-7 w-7 items-center justify-center rounded hover:bg-neutral-500/10 cursor-pointer"
+            onClick={handleResetCamera}
+          >
+            <RotateCcw size={13} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

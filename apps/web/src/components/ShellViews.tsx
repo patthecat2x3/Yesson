@@ -1,30 +1,4 @@
-import { LayoutTemplate, Network, X } from 'lucide-react';
-
-export function GraphShellView({ pageCount }: { pageCount: number }) {
-  return (
-    <main data-testid="view-graph" className="mx-auto max-w-3xl px-10 py-10 space-y-4">
-      <div className="flex items-center gap-2.5">
-        <Network size={20} className="opacity-70" />
-        <h1 className="text-2xl font-semibold tracking-tight">Graph View</h1>
-        <span
-          className="rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider opacity-60"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
-          Extra
-        </span>
-      </div>
-      <div
-        className="rounded-xl border p-8 text-center text-sm opacity-70 space-y-2"
-        style={{ borderColor: 'var(--yesson-border)' }}
-      >
-        <p>Obsidian-style WebGL Knowledge Graph ({pageCount} active pages indexed).</p>
-        <p className="text-xs opacity-75">
-          Interactive 10k-node Sigma.js + ForceAtlas2 canvas lands in P-M02-03.
-        </p>
-      </div>
-    </main>
-  );
-}
+import { LayoutTemplate, X } from 'lucide-react';
 
 const STARTER_TEMPLATES = [
   {

@@ -21,6 +21,18 @@ import {
 } from './blocks.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
+  BacklinkItemSchema,
+  BacklinksDisplayModeSchema,
+  BacklinksResponseSchema,
+  GraphDirectionSchema,
+  GraphEdgeSchema,
+  GraphNodeSchema,
+  GraphNodeTypeSchema,
+  GraphQuerySchema,
+  GraphResponseSchema,
+  GraphStatsSchema,
+} from './graph.js';
+import {
   CreateInboxNotificationRequestSchema,
   CreateReminderRequestSchema,
   InboxFilterSchema,
@@ -106,6 +118,16 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('UpdateInboxNotificationRequest', UpdateInboxNotificationRequestSchema);
   registry.register('InboxNotificationListResponse', InboxNotificationListResponseSchema);
   registry.register('ProcessDueRemindersResponse', ProcessDueRemindersResponseSchema);
+  registry.register('BacklinksDisplayMode', BacklinksDisplayModeSchema);
+  registry.register('BacklinkItem', BacklinkItemSchema);
+  registry.register('BacklinksResponse', BacklinksResponseSchema);
+  registry.register('GraphDirection', GraphDirectionSchema);
+  registry.register('GraphNodeType', GraphNodeTypeSchema);
+  registry.register('GraphQuery', GraphQuerySchema);
+  registry.register('GraphNode', GraphNodeSchema);
+  registry.register('GraphEdge', GraphEdgeSchema);
+  registry.register('GraphStats', GraphStatsSchema);
+  registry.register('GraphResponse', GraphResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -481,6 +503,32 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Updated notification',
         content: { 'application/json': { schema: InboxNotificationSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/graph',
+    summary: 'Query permission-filtered Global or Local Knowledge Graph (nodes & typed edges)',
+    tags: ['Graph View'],
+    responses: {
+      200: {
+        description: 'Permission-filtered graph nodes and edges',
+        content: { 'application/json': { schema: GraphResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{id}/backlinks',
+    summary: 'List permission-filtered incoming backlinks for a page with live titles and snippets',
+    tags: ['Backlinks'],
+    responses: {
+      200: {
+        description: 'Incoming backlinks for the target page',
+        content: { 'application/json': { schema: BacklinksResponseSchema } },
       },
     },
   });

@@ -1,3 +1,4 @@
+import type { BacklinksDisplayMode } from '@yesson/contracts';
 import {
   Copy,
   Download,
@@ -7,6 +8,7 @@ import {
   Link2,
   Lock,
   MoreHorizontal,
+  Network,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -28,7 +30,15 @@ export interface PageMenuProps {
   onExportMarkdown: () => void;
   onExportHtml: () => void;
   onDeleteToTrash: () => void;
+  localGraphOpen?: boolean | undefined;
+  onToggleLocalGraph?: (() => void) | undefined;
 }
+
+const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
+  { id: 'expanded', label: 'Expanded' },
+  { id: 'popover', label: 'Popover' },
+  { id: 'off', label: 'Off' },
+];
 
 const FONT_OPTIONS: ReadonlyArray<{ id: PageFont; label: string; sampleClass: string }> = [
   { id: 'default', label: 'Default', sampleClass: 'font-sans' },
@@ -51,6 +61,8 @@ export function PageMenu({
   onExportMarkdown,
   onExportHtml,
   onDeleteToTrash,
+  localGraphOpen = false,
+  onToggleLocalGraph,
 }: PageMenuProps) {
   const [open, setOpen] = useState(false);
 
@@ -167,6 +179,59 @@ export function PageMenu({
                 <span className="h-3 w-3 rounded-full bg-white" />
               </span>
             </button>
+          </div>
+
+          {/* Customize page: Backlinks display mode & Local Graph toggle */}
+          <div className="space-y-1.5 border-t pt-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div className="px-1 text-[10px] font-semibold uppercase tracking-wider opacity-55">
+              Customize page
+            </div>
+            <div className="px-1 space-y-1">
+              <div className="text-[11px] opacity-75">Backlinks</div>
+              <div className="grid grid-cols-3 gap-1">
+                {BACKLINKS_MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`page-backlinks-mode-${opt.id}`}
+                    className={`rounded-md border py-1 text-[10px] font-medium cursor-pointer ${
+                      (settings.backlinksMode ?? 'popover') === opt.id
+                        ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                        : 'hover:bg-neutral-500/10'
+                    }`}
+                    style={
+                      (settings.backlinksMode ?? 'popover') === opt.id
+                        ? undefined
+                        : { borderColor: 'var(--yesson-border)' }
+                    }
+                    onClick={() => onChangeSettings({ backlinksMode: opt.id })}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {onToggleLocalGraph && (
+              <button
+                type="button"
+                data-testid="page-action-local-graph"
+                className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer ${
+                  localGraphOpen ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' : ''
+                }`}
+                onClick={() => {
+                  onToggleLocalGraph();
+                  setOpen(false);
+                }}
+              >
+                <span className="flex items-center gap-2">
+                  <Network size={13} />
+                  Local Graph
+                </span>
+                <span className="rounded border px-1 py-0.5 text-[9px] uppercase opacity-70" style={{ borderColor: 'var(--yesson-border)' }}>
+                  {localGraphOpen ? 'On' : 'Extra'}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Actions: Copy link, Duplicate, Move to, Page history, Export, Delete */}

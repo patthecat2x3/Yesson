@@ -130,14 +130,20 @@ export function extractProjectionsFromYDoc(
         }
         const mentionAttr = op.attributes['mention'];
         if (mentionAttr && typeof mentionAttr === 'object') {
-          const target = getUuidAttr(mentionAttr as Record<string, unknown>, [
-            'targetBlockId',
-            'blockId',
-            'pageId',
-            'id',
-          ]);
-          if (target) {
-            addLink(enclosingBlockId, target, 'mention');
+          const mentionRec = mentionAttr as Record<string, unknown>;
+          const mentionKind = mentionRec['kind'];
+          if (mentionKind === undefined || mentionKind === 'page') {
+            const target = getUuidAttr(mentionRec, [
+              'targetId',
+              'targetBlockId',
+              'blockId',
+              'pageId',
+              'id',
+            ]);
+            if (target) {
+              const linkKind: LinkKind = mentionRec['trigger'] === '[[' ? 'wikilink' : 'mention';
+              addLink(enclosingBlockId, target, linkKind);
+            }
           }
         }
       }
@@ -165,23 +171,32 @@ export function extractProjectionsFromYDoc(
       node.nodeName === 'pageLink' ||
       node.nodeName === 'linkToPage'
     ) {
-      const target = getUuidAttr(attrs, ['targetBlockId', 'pageId', 'targetId']);
-      if (target) {
+      const target = getUuidAttr(attrs, ['targetPageId', 'targetBlockId', 'pageId', 'targetId']);
+      if (target && target !== normalizedPageId) {
         addLink(activeBlockId, target, 'wikilink');
       }
     } else if (node.nodeName === 'mention') {
-      const target = getUuidAttr(attrs, ['targetBlockId', 'pageId', 'targetId', 'id']);
-      if (target) {
-        addLink(activeBlockId, target, 'mention');
+      const mentionKind = attrs['kind'];
+      if (mentionKind === undefined || mentionKind === 'page') {
+        const target = getUuidAttr(attrs, ['targetId', 'targetBlockId', 'pageId', 'id']);
+        if (target && target !== normalizedPageId) {
+          const linkKind: LinkKind = attrs['trigger'] === '[[' ? 'wikilink' : 'mention';
+          addLink(activeBlockId, target, linkKind);
+        }
       }
     } else if (node.nodeName === 'syncedBlock') {
-      const target = getUuidAttr(attrs, ['syncedFromBlockId', 'sourceBlockId', 'targetBlockId']);
-      if (target) {
+      const target = getUuidAttr(attrs, [
+        'sourcePageId',
+        'syncedFromBlockId',
+        'sourceBlockId',
+        'targetBlockId',
+      ]);
+      if (target && target !== normalizedPageId) {
         addLink(activeBlockId, target, 'synced_block');
       }
-    } else if (node.nodeName === 'embed') {
+    } else if (node.nodeName === 'embed' || node.nodeName === 'embedBlock') {
       const target = getUuidAttr(attrs, ['targetBlockId', 'pageId']);
-      if (target) {
+      if (target && target !== normalizedPageId) {
         addLink(activeBlockId, target, 'embed');
       }
     }

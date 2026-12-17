@@ -16,6 +16,7 @@ import {
 } from '@yesson/editor';
 import type { PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GraphView } from './components/GraphView';
 import { HomeView } from './components/HomeView';
 import { InboxView } from './components/InboxView';
 import { PageEditor } from './components/PageEditor';
@@ -23,10 +24,15 @@ import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PeekOverlay } from './components/PeekOverlay';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SettingsModal } from './components/SettingsModal';
-import { GraphShellView, TemplatesModal } from './components/ShellViews';
+import { TemplatesModal } from './components/ShellViews';
 import { TopBar } from './components/TopBar';
 import { useNavigationHistory } from './hooks/useNavigationHistory';
 import { useUserPreferences } from './hooks/useUserPreferences';
+import {
+  buildWorkspaceLinkIndex,
+  getBacklinksForPage,
+  propagatePageRenameToYDocs,
+} from './lib/link-graph';
 import {
   DEFAULT_WORKSPACE_PEOPLE,
   type LocalInboxNotification,
@@ -139,6 +145,9 @@ export function App() {
   const [splitView, setSplitView] = useState(false);
   const [secondaryPageId, setSecondaryPageId] = useState<string>('page-2');
   const [copiedSyncGroupId, setCopiedSyncGroupId] = useState<string | null>(null);
+  const [copiedSyncSourcePageId, setCopiedSyncSourcePageId] = useState<string | null>(null);
+  const [localGraphOpen, setLocalGraphOpen] = useState(false);
+  const [linkIndexVersion, setLinkIndexVersion] = useState(0);
   const [moveModalPageId, setMoveModalPageId] = useState<string | null>(null);
   const [snapshotsByPage, setSnapshotsByPage] = useState<Record<string, PageSnapshotEntry[]>>({});
   const [docRevisionByPage, setDocRevisionByPage] = useState<Record<string, number>>({});
@@ -522,9 +531,57 @@ export function App() {
   const updatePageRecord = useCallback(
     (pageId: string, updater: (prev: WorkspacePageRecord) => WorkspacePageRecord) => {
       setPages((prev) => prev.map((p) => (p.id === pageId ? updater(p) : p)));
+      setLinkIndexVersion((v) => v + 1);
     },
     [],
   );
+
+  const handleRenamePage = useCallback(
+    (pageId: string, nextTitle: string) => {
+      setPages((prev) =>
+        prev.map((p) =>
+          p.id === pageId ? { ...p, title: nextTitle, updatedAt: new Date().toISOString() } : p,
+        ),
+      );
+      propagatePageRenameToYDocs(ydocsRef.current, pageId, nextTitle || 'Untitled');
+      setLinkIndexVersion((v) => v + 1);
+    },
+    [],
+  );
+
+  const handleChangePageIcon = useCallback(
+    (pageId: string, nextIcon: PageIcon | null) => {
+      setPages((prev) =>
+        prev.map((p) =>
+          p.id === pageId ? { ...p, icon: nextIcon, updatedAt: new Date().toISOString() } : p,
+        ),
+      );
+      const currentTitle = pages.find((p) => p.id === pageId)?.title || 'Untitled';
+      propagatePageRenameToYDocs(
+        ydocsRef.current,
+        pageId,
+        currentTitle,
+        iconToShortString(nextIcon),
+      );
+      setLinkIndexVersion((v) => v + 1);
+    },
+    [pages],
+  );
+
+  const workspaceLinkIndex = useMemo(() => {
+    void linkIndexVersion;
+    return buildWorkspaceLinkIndex(activePages, ydocsRef.current);
+  }, [activePages, linkIndexVersion]);
+
+  const bumpLinkIndex = useCallback(() => {
+    setLinkIndexVersion((v) => v + 1);
+  }, []);
+
+  const initialGraphStressPreset = useMemo<'10k' | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('bench') === '10k' ? '10k' : null;
+  }, []);
 
   const handleSelectWorkspace = useCallback(
     (workspaceId: string) => {
@@ -947,13 +1004,9 @@ export function App() {
         key={`${page.id}-rev-${docRevisionByPage[page.id] ?? 0}`}
         pageId={page.id}
         pageTitle={page.title}
-        onChangeTitle={(nextTitle) =>
-          updatePageRecord(page.id, (p) => ({ ...p, title: nextTitle }))
-        }
+        onChangeTitle={(nextTitle) => handleRenamePage(page.id, nextTitle)}
         pageIcon={page.icon}
-        onChangeIcon={(nextIcon: PageIcon | null) =>
-          updatePageRecord(page.id, (p) => ({ ...p, icon: nextIcon }))
-        }
+        onChangeIcon={(nextIcon: PageIcon | null) => handleChangePageIcon(page.id, nextIcon)}
         pageCover={page.cover}
         onChangeCover={(nextCover: PageCover | null) =>
           updatePageRecord(page.id, (p) => ({ ...p, cover: nextCover }))
@@ -995,7 +1048,19 @@ export function App() {
         ydoc={getYDocForPage(page.id)}
         syncedBlockRegistry={syncedRegistry}
         copiedSyncGroupId={copiedSyncGroupId}
-        onCopyAndSync={setCopiedSyncGroupId}
+        copiedSyncSourcePageId={copiedSyncSourcePageId}
+        onCopyAndSync={(syncGroupId) => {
+          setCopiedSyncGroupId(syncGroupId);
+          setCopiedSyncSourcePageId(page.id);
+        }}
+        backlinks={getBacklinksForPage(page.id, activePages, workspaceLinkIndex.links)}
+        onOpenBacklink={(targetId, blockUuid) =>
+          handleJumpToPageAndBlock(targetId, blockUuid ?? null)
+        }
+        onOpenBacklinkPeek={(targetId) => handleOpenPageInPeek(targetId, 'side')}
+        localGraphOpen={localGraphOpen}
+        onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
+        onDocumentMutated={bumpLinkIndex}
         theme={resolvedTheme}
         onToggleTheme={toggleThemeQuick}
         compact={splitView || isPeek}
@@ -1102,6 +1167,8 @@ export function App() {
             }
             setSplitView((v) => !v);
           }}
+          localGraphOpen={localGraphOpen}
+          onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
         />
 
         <div
@@ -1149,7 +1216,19 @@ export function App() {
               onJumpToBlock={handleJumpToPageAndBlock}
             />
           ) : activeView === 'graph' ? (
-            <GraphShellView pageCount={activePages.length} />
+            <div className="h-full w-full">
+              <GraphView
+                mode="global"
+                pages={activePages}
+                links={workspaceLinkIndex.links}
+                snippetsByPage={workspaceLinkIndex.snippetsByPage}
+                teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
+                theme={resolvedTheme}
+                onOpenPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+                onOpenPagePeek={(id) => handleOpenPageInPeek(id, 'side')}
+                initialStressPreset={initialGraphStressPreset}
+              />
+            </div>
           ) : splitView ? (
             <div
               className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x"
@@ -1158,6 +1237,30 @@ export function App() {
               <div data-testid="split-pane-primary">{renderPageEditor(activePage, 'primary')}</div>
               <div data-testid="split-pane-secondary">
                 {renderPageEditor(secondaryPage, 'secondary')}
+              </div>
+            </div>
+          ) : localGraphOpen ? (
+            <div className="flex h-full min-h-0">
+              <div className="min-w-0 flex-1 overflow-y-auto">
+                {renderPageEditor(activePage, 'primary')}
+              </div>
+              <div className="w-[360px] shrink-0 h-full">
+                <GraphView
+                  mode="local"
+                  pages={activePages}
+                  links={workspaceLinkIndex.links}
+                  snippetsByPage={workspaceLinkIndex.snippetsByPage}
+                  teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
+                  centerPageId={activePage.id}
+                  theme={resolvedTheme}
+                  onOpenPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+                  onOpenPagePeek={(id) => handleOpenPageInPeek(id, 'side')}
+                  onClose={() => setLocalGraphOpen(false)}
+                  onExpandToGlobal={() => {
+                    setLocalGraphOpen(false);
+                    nav.navigate({ view: 'graph' });
+                  }}
+                />
               </div>
             </div>
           ) : (

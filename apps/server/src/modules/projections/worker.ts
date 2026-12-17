@@ -77,7 +77,17 @@ export class ProjectionsWorker {
       .where('id', '=', pageBlockId)
       .executeTakeFirst();
 
-    if (!block || block.deleted_at !== null) {
+    if (!block) {
+      // Permanently deleted block: purge any incoming links referencing it as well
+      await trx
+        .deleteFrom('link')
+        .where('workspace_id', '=', workspaceId)
+        .where('target_block_id', '=', pageBlockId)
+        .execute();
+      return { projectionsWritten: 0, linksWritten: 0 };
+    }
+
+    if (block.deleted_at !== null) {
       return { projectionsWritten: 0, linksWritten: 0 };
     }
 

@@ -1,3 +1,5 @@
+import type { BacklinksDisplayMode } from '@yesson/contracts';
+
 export type PageIcon =
   | { type: 'emoji'; value: string }
   | { type: 'lucide'; value: string; color?: string }
@@ -16,6 +18,7 @@ export interface PageSettingsState {
   smallText: boolean;
   fullWidth: boolean;
   isFavorite: boolean;
+  backlinksMode: BacklinksDisplayMode;
 }
 
 export interface PageSnapshotEntry {
@@ -52,6 +55,7 @@ export const DEFAULT_PAGE_SETTINGS: PageSettingsState = {
   smallText: false,
   fullWidth: false,
   isFavorite: false,
+  backlinksMode: 'popover',
 };
 
 export function iconToShortString(icon: PageIcon | null): string {
