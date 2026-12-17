@@ -1245,11 +1245,57 @@ async function computeSqlAggregations(
 // Main Query Execution Entrypoint
 // ---------------------------------------------------------------------------
 
+export interface DatabaseQueryAclContext {
+  readableBlocksSubquery: RawBuilder<unknown>;
+  filterReadableTargetIds: (candidateIds: readonly string[]) => Promise<Set<string>>;
+}
+
+async function stripUnauthorizedRelations<T extends { properties: Record<string, unknown> }>(
+  rows: T[],
+  propertyDefs: readonly PropertyDefRow[],
+  acl?: DatabaseQueryAclContext,
+): Promise<T[]> {
+  if (!acl || rows.length === 0) return rows;
+  const relationPropIds = propertyDefs.filter((p) => p.type === 'relation').map((p) => p.id);
+  if (relationPropIds.length === 0) return rows;
+
+  const targetIds = new Set<string>();
+  for (const row of rows) {
+    for (const propId of relationPropIds) {
+      const val = row.properties[propId];
+      if (Array.isArray(val)) {
+        for (const id of val) {
+          if (typeof id === 'string') targetIds.add(id);
+        }
+      }
+    }
+  }
+
+  if (targetIds.size === 0) return rows;
+  const readable = await acl.filterReadableTargetIds(Array.from(targetIds));
+  return rows.map((row) => {
+    let changed = false;
+    const nextProps = { ...row.properties };
+    for (const propId of relationPropIds) {
+      const val = nextProps[propId];
+      if (Array.isArray(val)) {
+        const filtered = val.filter((id) => typeof id === 'string' && readable.has(id));
+        if (filtered.length !== val.length) {
+          nextProps[propId] = filtered;
+          changed = true;
+        }
+      }
+    }
+    return changed ? { ...row, properties: nextProps } : row;
+  });
+}
+
 export async function executeDatabaseQuery(
   db: Kysely<Database>,
   collection: CollectionRow,
   propertyDefs: readonly PropertyDefRow[],
   input: DatabaseQueryRequest,
+  acl?: DatabaseQueryAclContext,
 ): Promise<DatabaseQueryResponse> {
   const t0 = performance.now();
 
@@ -1303,6 +1349,9 @@ export async function executeDatabaseQuery(
       sql<boolean>`block.type = 'row'`,
       sql<boolean>`block.deleted_at IS NULL`,
     ];
+    if (acl) {
+      baseWhereParts.push(sql<boolean>`block.id IN ${acl.readableBlocksSubquery}`);
+    }
     if (effectiveFilter && !needsFormulaFilter) {
       baseWhereParts.push(
         compileFilterTree(effectiveFilter, {
@@ -1328,6 +1377,7 @@ export async function executeDatabaseQuery(
       input.workspace_id,
       candidateBlocks.map((b) => b.id),
       propertyDefs,
+      acl?.readableBlocksSubquery,
     );
     const formulasByRow = await evaluateFormulasForRows(
       db,
@@ -1338,14 +1388,18 @@ export async function executeDatabaseQuery(
       { now: nowDate, timezone },
     );
 
-    let hydratedRows: DatabaseRow[] = candidateBlocks.map((b) =>
-      serializeDatabaseRow(
-        b,
-        collection.id,
-        propertyDefs,
-        rollupsByRow.get(b.id),
-        formulasByRow.get(b.id),
+    let hydratedRows: DatabaseRow[] = await stripUnauthorizedRelations(
+      candidateBlocks.map((b) =>
+        serializeDatabaseRow(
+          b,
+          collection.id,
+          propertyDefs,
+          rollupsByRow.get(b.id),
+          formulasByRow.get(b.id),
+        ),
       ),
+      propertyDefs,
+      acl,
     );
 
     if (effectiveFilter && needsFormulaFilter) {
@@ -1437,6 +1491,9 @@ export async function executeDatabaseQuery(
     sql<boolean>`block.type = 'row'`,
     sql<boolean>`block.deleted_at IS NULL`,
   ];
+  if (acl) {
+    baseWhereParts.push(sql<boolean>`block.id IN ${acl.readableBlocksSubquery}`);
+  }
   if (filterClause) {
     baseWhereParts.push(filterClause);
   }
@@ -1491,6 +1548,7 @@ export async function executeDatabaseQuery(
     input.workspace_id,
     pageBlocks.map((b) => b.id),
     propertyDefs,
+    acl?.readableBlocksSubquery,
   );
   const formulasByRow = await evaluateFormulasForRows(
     db,
@@ -1501,14 +1559,18 @@ export async function executeDatabaseQuery(
     { now: nowDate, timezone },
   );
 
-  const results: DatabaseRow[] = pageBlocks.map((b) =>
-    serializeDatabaseRow(
-      b,
-      collection.id,
-      propertyDefs,
-      rollupsByRow.get(b.id),
-      formulasByRow.get(b.id),
+  const results: DatabaseRow[] = await stripUnauthorizedRelations(
+    pageBlocks.map((b) =>
+      serializeDatabaseRow(
+        b,
+        collection.id,
+        propertyDefs,
+        rollupsByRow.get(b.id),
+        formulasByRow.get(b.id),
+      ),
     ),
+    propertyDefs,
+    acl,
   );
 
   let nextCursor: string | null = null;

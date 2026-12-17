@@ -5,7 +5,7 @@ import {
   type RollupPropertyConfig,
   RollupPropertyConfigSchema,
 } from '@yesson/contracts';
-import { type Kysely, type Transaction, sql } from 'kysely';
+import { type Kysely, type RawBuilder, type Transaction, sql } from 'kysely';
 import type { Database, PropertyDefRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 
@@ -382,6 +382,7 @@ export async function evaluateRollupsForRows(
   workspaceId: string,
   rowIds: readonly string[],
   propertyDefs: readonly PropertyDefRow[],
+  readableBlocksSubquery?: RawBuilder<unknown>,
 ): Promise<Map<string, Record<string, unknown>>> {
   const result = new Map<string, Record<string, unknown>>();
   if (rowIds.length === 0) {
@@ -416,7 +417,7 @@ export async function evaluateRollupsForRows(
   const targetPropMap = new Map(targetPropDefs.map((p) => [p.id, p]));
 
   // Query 2: Batch-fetch all related target rows for the entire batch in ONE query
-  const joinedEdges = await executor
+  let edgesQuery = executor
     .selectFrom('relation_edge as re')
     .innerJoin('block as tgt', (join) =>
       join
@@ -437,7 +438,13 @@ export async function evaluateRollupsForRows(
     .where('re.workspace_id', '=', workspaceId)
     .where('re.property_id', 'in', [...relationPropIds])
     .where('re.source_row_id', 'in', [...rowIds])
-    .where('tgt.deleted_at', 'is', null)
+    .where('tgt.deleted_at', 'is', null);
+
+  if (readableBlocksSubquery) {
+    edgesQuery = edgesQuery.where(sql<boolean>`tgt.id IN ${readableBlocksSubquery}`);
+  }
+
+  const joinedEdges = await edgesQuery
     .orderBy(sql`re.sort_key COLLATE "C"`, 'asc')
     .orderBy('re.target_row_id', 'asc')
     .execute();

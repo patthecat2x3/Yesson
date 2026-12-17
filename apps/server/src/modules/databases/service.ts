@@ -54,6 +54,7 @@ import type {
   PropertyDefRow,
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import type { PermissionsService } from '../permissions/service.js';
 import {
   exportCollectionToCsv,
   importCsvAsCollection,
@@ -380,7 +381,60 @@ async function ensurePropertyExpressionIndex(
 }
 
 export class DatabasesService {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly permissionsService?: PermissionsService,
+  ) {}
+
+  async getCollectionBlockId(workspaceId: string, collectionId: string): Promise<string> {
+    const { collection } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
+    return collection.block_id;
+  }
+
+  private async stripRelationTargetsForActor(
+    workspaceId: string,
+    actorId: string | null,
+    rows: DatabaseRow[],
+    propertyDefs: readonly PropertyDefRow[],
+  ): Promise<DatabaseRow[]> {
+    if (!this.permissionsService || rows.length === 0) return rows;
+    const relationPropIds = propertyDefs.filter((p) => p.type === 'relation').map((p) => p.id);
+    if (relationPropIds.length === 0) return rows;
+
+    const targetIds = new Set<string>();
+    for (const row of rows) {
+      for (const propId of relationPropIds) {
+        const val = row.properties[propId];
+        if (Array.isArray(val)) {
+          for (const id of val) {
+            if (typeof id === 'string') targetIds.add(id);
+          }
+        }
+      }
+    }
+    if (targetIds.size === 0) return rows;
+
+    const readable = await this.permissionsService.getReadableBlockIds(
+      workspaceId,
+      actorId,
+      Array.from(targetIds),
+    );
+    return rows.map((row) => {
+      let changed = false;
+      const nextProps = { ...row.properties };
+      for (const propId of relationPropIds) {
+        const val = nextProps[propId];
+        if (Array.isArray(val)) {
+          const filtered = val.filter((id) => typeof id === 'string' && readable.has(id));
+          if (filtered.length !== val.length) {
+            nextProps[propId] = filtered;
+            changed = true;
+          }
+        }
+      }
+      return changed ? { ...row, properties: nextProps } : row;
+    });
+  }
 
   private async getCollectionWithBlock(
     executor: Kysely<Database> | Transaction<Database>,
@@ -1680,7 +1734,12 @@ export class DatabasesService {
     });
   }
 
-  async getRow(workspaceId: string, collectionId: string, rowId: string): Promise<DatabaseRow> {
+  async getRow(
+    workspaceId: string,
+    collectionId: string,
+    rowId: string,
+    acl?: { actorId: string | null; enforceAcl: boolean },
+  ): Promise<DatabaseRow> {
     const { collection } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
 
     const [rowBlock, propertyDefs] = await Promise.all([
@@ -1707,11 +1766,17 @@ export class DatabasesService {
       throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
     }
 
+    const readableSubquery =
+      this.permissionsService && acl?.enforceAcl
+        ? (await this.permissionsService.getReadableBlocksSql(workspaceId, acl.actorId)).subquery
+        : undefined;
+
     const rollupsByRow = await evaluateRollupsForRows(
       this.db,
       workspaceId,
       [rowBlock.id],
       propertyDefs,
+      readableSubquery,
     );
     const formulasByRow = await evaluateFormulasForRows(
       this.db,
@@ -1721,43 +1786,72 @@ export class DatabasesService {
       rollupsByRow,
     );
 
-    return serializeDatabaseRow(
+    const serialized = serializeDatabaseRow(
       rowBlock,
       collectionId,
       propertyDefs,
       rollupsByRow.get(rowBlock.id),
       formulasByRow.get(rowBlock.id),
     );
+
+    if (this.permissionsService && acl?.enforceAcl) {
+      const [sanitized] = await this.stripRelationTargetsForActor(
+        workspaceId,
+        acl.actorId,
+        [serialized],
+        propertyDefs,
+      );
+      return sanitized!;
+    }
+    return serialized;
   }
 
   async listRows(
     workspaceId: string,
     collectionId: string,
-    options: { limit?: number } = {},
+    options: { limit?: number; actorId?: string | null; enforceAcl?: boolean } = {},
   ): Promise<{ results: DatabaseRow[]; total: number }> {
     const { collection } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
     const limit = Math.min(Math.max(options.limit ?? 100, 1), 1000);
 
+    const readableSubquery =
+      this.permissionsService && options.enforceAcl
+        ? (
+            await this.permissionsService.getReadableBlocksSql(
+              workspaceId,
+              options.actorId ?? null,
+            )
+          ).subquery
+        : undefined;
+
+    let rowsQuery = this.db
+      .selectFrom('block')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('parent_id', '=', collection.block_id)
+      .where('type', '=', 'row')
+      .where('deleted_at', 'is', null);
+
+    let countQuery = this.db
+      .selectFrom('block')
+      .select((eb) => eb.fn.countAll<string>().as('total'))
+      .where('workspace_id', '=', workspaceId)
+      .where('parent_id', '=', collection.block_id)
+      .where('type', '=', 'row')
+      .where('deleted_at', 'is', null);
+
+    if (readableSubquery) {
+      rowsQuery = rowsQuery.where(sql<boolean>`block.id IN ${readableSubquery}`);
+      countQuery = countQuery.where(sql<boolean>`block.id IN ${readableSubquery}`);
+    }
+
     const [rows, countRow, propertyDefs] = await Promise.all([
-      this.db
-        .selectFrom('block')
-        .selectAll()
-        .where('workspace_id', '=', workspaceId)
-        .where('parent_id', '=', collection.block_id)
-        .where('type', '=', 'row')
-        .where('deleted_at', 'is', null)
+      rowsQuery
         .orderBy(sql`sort_key COLLATE "C"`, 'asc')
         .orderBy('id', 'asc')
         .limit(limit)
         .execute(),
-      this.db
-        .selectFrom('block')
-        .select((eb) => eb.fn.countAll<string>().as('total'))
-        .where('workspace_id', '=', workspaceId)
-        .where('parent_id', '=', collection.block_id)
-        .where('type', '=', 'row')
-        .where('deleted_at', 'is', null)
-        .executeTakeFirstOrThrow(),
+      countQuery.executeTakeFirstOrThrow(),
       this.db
         .selectFrom('property_def')
         .selectAll()
@@ -1773,6 +1867,7 @@ export class DatabasesService {
       workspaceId,
       rows.map((r) => r.id),
       propertyDefs,
+      readableSubquery,
     );
     const formulasByRow = await evaluateFormulasForRows(
       this.db,
@@ -1782,16 +1877,27 @@ export class DatabasesService {
       rollupsByRow,
     );
 
-    return {
-      results: rows.map((r) =>
-        serializeDatabaseRow(
-          r,
-          collectionId,
-          propertyDefs,
-          rollupsByRow.get(r.id),
-          formulasByRow.get(r.id),
-        ),
+    let serializedRows = rows.map((r) =>
+      serializeDatabaseRow(
+        r,
+        collectionId,
+        propertyDefs,
+        rollupsByRow.get(r.id),
+        formulasByRow.get(r.id),
       ),
+    );
+
+    if (this.permissionsService && options.enforceAcl) {
+      serializedRows = await this.stripRelationTargetsForActor(
+        workspaceId,
+        options.actorId ?? null,
+        serializedRows,
+        propertyDefs,
+      );
+    }
+
+    return {
+      results: serializedRows,
       total: Number(countRow.total),
     };
   }
@@ -2528,6 +2634,7 @@ export class DatabasesService {
   async queryCollection(
     collectionId: string,
     input: DatabaseQueryRequest,
+    aclOptions?: { actorId: string | null; enforceAcl: boolean },
   ): Promise<DatabaseQueryResponse> {
     const { collection } = await this.getCollectionWithBlock(
       this.db,
@@ -2544,7 +2651,19 @@ export class DatabasesService {
       .orderBy('id', 'asc')
       .execute();
 
-    return executeDatabaseQuery(this.db, collection, propertyDefs, input);
+    const perms = this.permissionsService;
+    const acl =
+      perms && aclOptions?.enforceAcl
+        ? {
+            readableBlocksSubquery: (
+              await perms.getReadableBlocksSql(input.workspace_id, aclOptions.actorId)
+            ).subquery,
+            filterReadableTargetIds: (candidateIds: readonly string[]) =>
+              perms.getReadableBlockIds(input.workspace_id, aclOptions.actorId, candidateIds),
+          }
+        : undefined;
+
+    return executeDatabaseQuery(this.db, collection, propertyDefs, input, acl);
   }
 
   // -------------------------------------------------------------------------

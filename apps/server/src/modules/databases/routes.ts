@@ -33,8 +33,10 @@ import {
   UpdatePropertyRequestSchema,
   uuidV7Schema,
 } from '@yesson/contracts';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
+import type { PermissionsService } from '../permissions/service.js';
 import type { DatabasesService } from './service.js';
 
 function parseOrThrow<T>(
@@ -55,21 +57,54 @@ function parseOrThrow<T>(
 export function registerDatabaseRoutes(
   app: FastifyInstance,
   databasesService: DatabasesService,
+  permissionsService?: PermissionsService,
 ): void {
   const prefixes = ['/api/databases', '/internal/databases'] as const;
+
+  const assertCollectionAccess = async (
+    request: FastifyRequest,
+    workspaceId: string,
+    collectionId: string,
+    action: 'read' | 'edit_content' | 'edit' | 'delete',
+    fallbackActorId?: unknown,
+  ): Promise<{ actorId: string | null; enforceAcl: boolean }> => {
+    const actorId = resolveRequestActorId(request, fallbackActorId);
+    const enforceAcl = shouldEnforceAcl(request, actorId);
+    if (permissionsService && enforceAcl) {
+      const blockId = await databasesService.getCollectionBlockId(workspaceId, collectionId);
+      await permissionsService.assertCan(workspaceId, blockId, actorId, action);
+    }
+    return { actorId, enforceAcl };
+  };
 
   for (const prefix of prefixes) {
     // Collections
     app.post(prefix, async (request, reply) => {
       const body = parseOrThrow(CreateCollectionRequestSchema, request.body);
-      const created = await databasesService.createCollection(body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
+        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+      }
+      const created = await databasesService.createCollection({
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(201).send(CollectionDetailSchema.parse(created));
     });
 
     app.get(prefix, async (request, reply) => {
       const query = request.query as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
-      const results = await databasesService.listCollections(workspaceId);
+      const actorId = resolveRequestActorId(request, query['actor_id']);
+      let results = await databasesService.listCollections(workspaceId);
+      if (permissionsService && shouldEnforceAcl(request, actorId) && results.length > 0) {
+        const readableBlockIds = await permissionsService.getReadableBlockIds(
+          workspaceId,
+          actorId,
+          results.map((c) => c.block_id),
+        );
+        results = results.filter((c) => readableBlockIds.has(c.block_id));
+      }
       return reply
         .status(200)
         .send(CollectionListResponseSchema.parse({ object: 'list', results }));
@@ -80,6 +115,7 @@ export function registerDatabaseRoutes(
       const query = request.query as Record<string, unknown>;
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      await assertCollectionAccess(request, workspaceId, collectionId, 'read', query['actor_id']);
       const detail = await databasesService.getCollection(workspaceId, collectionId);
       return reply.status(200).send(CollectionDetailSchema.parse(detail));
     });
@@ -88,7 +124,17 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(UpdateCollectionRequestSchema, request.body);
-      const updated = await databasesService.updateCollection(collectionId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateCollection(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(CollectionSchema.parse(updated));
     });
 
@@ -98,17 +144,33 @@ export function registerDatabaseRoutes(
       const body = (request.body ?? {}) as Record<string, unknown>;
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
-      const actorId = body['actor_id'] ? parseOrThrow(uuidV7Schema, body['actor_id']) : null;
+      const { actorId } = await assertCollectionAccess(
+        request,
+        workspaceId,
+        collectionId,
+        'delete',
+        body['actor_id'] ?? query['actor_id'],
+      );
       const result = await databasesService.deleteCollection(workspaceId, collectionId, actorId);
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
-    // Properties
+    // Properties (Schema mutations require `can_edit` — rejected for `can_edit_content`)
     app.post(`${prefix}/:id/properties`, async (request, reply) => {
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(AddPropertyRequestSchema, request.body);
-      const created = await databasesService.addProperty(collectionId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const created = await databasesService.addProperty(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(201).send(PropertyDefSchema.parse(created));
     });
 
@@ -117,7 +179,17 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedPropertyId = parseOrThrow(uuidV7Schema, propertyId);
       const body = parseOrThrow(UpdatePropertyRequestSchema, request.body);
-      const updated = await databasesService.updateProperty(collectionId, parsedPropertyId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateProperty(collectionId, parsedPropertyId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(PropertyDefSchema.parse(updated));
     });
 
@@ -126,11 +198,17 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedPropertyId = parseOrThrow(uuidV7Schema, propertyId);
       const body = parseOrThrow(ChangePropertyTypeRequestSchema, request.body);
-      const result = await databasesService.changePropertyType(
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
         collectionId,
-        parsedPropertyId,
-        body,
+        'edit',
+        body.actor_id,
       );
+      const result = await databasesService.changePropertyType(collectionId, parsedPropertyId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(ChangePropertyTypeResponseSchema.parse(result));
     });
 
@@ -141,7 +219,13 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedPropertyId = parseOrThrow(uuidV7Schema, propertyId);
       const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
-      const actorId = body['actor_id'] ? parseOrThrow(uuidV7Schema, body['actor_id']) : null;
+      const { actorId } = await assertCollectionAccess(
+        request,
+        workspaceId,
+        collectionId,
+        'edit',
+        body['actor_id'] ?? query['actor_id'],
+      );
       const result = await databasesService.deleteProperty(
         workspaceId,
         collectionId,
@@ -151,12 +235,22 @@ export function registerDatabaseRoutes(
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
-    // Rows
+    // Rows (Content mutations require `can_edit_content` — permitted for `can_edit_content`+)
     app.post(`${prefix}/:id/rows`, async (request, reply) => {
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CreateDatabaseRowRequestSchema, request.body);
-      const created = await databasesService.createRow(collectionId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit_content',
+        body.actor_id,
+      );
+      const created = await databasesService.createRow(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(201).send(DatabaseRowSchema.parse(created));
     });
 
@@ -165,9 +259,18 @@ export function registerDatabaseRoutes(
       const query = request.query as Record<string, unknown>;
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      const { actorId, enforceAcl } = await assertCollectionAccess(
+        request,
+        workspaceId,
+        collectionId,
+        'read',
+        query['actor_id'],
+      );
       const rawLimit = query['limit'] !== undefined ? Number(query['limit']) : undefined;
       const { results, total } = await databasesService.listRows(workspaceId, collectionId, {
         ...(rawLimit !== undefined && Number.isFinite(rawLimit) ? { limit: rawLimit } : {}),
+        actorId,
+        enforceAcl,
       });
       return reply
         .status(200)
@@ -180,7 +283,15 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedRowId = parseOrThrow(uuidV7Schema, rowId);
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
-      const row = await databasesService.getRow(workspaceId, collectionId, parsedRowId);
+      const actorId = resolveRequestActorId(request, query['actor_id']);
+      const enforceAcl = shouldEnforceAcl(request, actorId);
+      if (permissionsService && enforceAcl) {
+        await permissionsService.assertCan(workspaceId, parsedRowId, actorId, 'read');
+      }
+      const row = await databasesService.getRow(workspaceId, collectionId, parsedRowId, {
+        actorId,
+        enforceAcl,
+      });
       return reply.status(200).send(DatabaseRowSchema.parse(row));
     });
 
@@ -189,7 +300,14 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedRowId = parseOrThrow(uuidV7Schema, rowId);
       const body = parseOrThrow(UpdateDatabaseRowRequestSchema, request.body);
-      const updated = await databasesService.updateRow(collectionId, parsedRowId, body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        await permissionsService.assertCan(body.workspace_id, parsedRowId, actorId, 'edit_content');
+      }
+      const updated = await databasesService.updateRow(collectionId, parsedRowId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(DatabaseRowSchema.parse(updated));
     });
 
@@ -200,7 +318,10 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedRowId = parseOrThrow(uuidV7Schema, rowId);
       const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
-      const actorId = body['actor_id'] ? parseOrThrow(uuidV7Schema, body['actor_id']) : null;
+      const actorId = resolveRequestActorId(request, body['actor_id'] ?? query['actor_id']);
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        await permissionsService.assertCan(workspaceId, parsedRowId, actorId, 'edit_content');
+      }
       const result = await databasesService.deleteRow(
         workspaceId,
         collectionId,
@@ -210,12 +331,22 @@ export function registerDatabaseRoutes(
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
-    // Views
+    // Views (Schema/view mutations require `can_edit` — rejected for `can_edit_content`)
     app.post(`${prefix}/:id/views`, async (request, reply) => {
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CreateCollectionViewRequestSchema, request.body);
-      const created = await databasesService.createView(collectionId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const created = await databasesService.createView(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(201).send(CollectionViewSchema.parse(created));
     });
 
@@ -224,7 +355,17 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedViewId = parseOrThrow(uuidV7Schema, viewId);
       const body = parseOrThrow(UpdateCollectionViewRequestSchema, request.body);
-      const updated = await databasesService.updateView(collectionId, parsedViewId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateView(collectionId, parsedViewId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(CollectionViewSchema.parse(updated));
     });
 
@@ -235,7 +376,13 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedViewId = parseOrThrow(uuidV7Schema, viewId);
       const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
-      const actorId = body['actor_id'] ? parseOrThrow(uuidV7Schema, body['actor_id']) : null;
+      const { actorId } = await assertCollectionAccess(
+        request,
+        workspaceId,
+        collectionId,
+        'edit',
+        body['actor_id'] ?? query['actor_id'],
+      );
       const result = await databasesService.deleteView(
         workspaceId,
         collectionId,
@@ -251,6 +398,7 @@ export function registerDatabaseRoutes(
       const query = request.query as Record<string, unknown>;
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      await assertCollectionAccess(request, workspaceId, collectionId, 'read', query['actor_id']);
       const results = await databasesService.listTemplates(workspaceId, collectionId);
       return reply
         .status(200)
@@ -261,7 +409,17 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CreateCollectionTemplateRequestSchema, request.body);
-      const created = await databasesService.createTemplate(collectionId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const created = await databasesService.createTemplate(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(201).send(CollectionTemplateSchema.parse(created));
     });
 
@@ -270,7 +428,17 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedTemplateId = parseOrThrow(uuidV7Schema, templateId);
       const body = parseOrThrow(UpdateCollectionTemplateRequestSchema, request.body);
-      const updated = await databasesService.updateTemplate(collectionId, parsedTemplateId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateTemplate(collectionId, parsedTemplateId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(CollectionTemplateSchema.parse(updated));
     });
 
@@ -281,7 +449,13 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedTemplateId = parseOrThrow(uuidV7Schema, templateId);
       const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
-      const actorId = body['actor_id'] ? parseOrThrow(uuidV7Schema, body['actor_id']) : null;
+      const { actorId } = await assertCollectionAccess(
+        request,
+        workspaceId,
+        collectionId,
+        'edit',
+        body['actor_id'] ?? query['actor_id'],
+      );
       const result = await databasesService.deleteTemplate(
         workspaceId,
         collectionId,
@@ -296,16 +470,37 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const parsedRowId = parseOrThrow(uuidV7Schema, rowId);
       const body = parseOrThrow(ApplyTemplateToRowRequestSchema, request.body);
-      const updated = await databasesService.applyTemplateToRow(collectionId, parsedRowId, body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        await permissionsService.assertCan(body.workspace_id, parsedRowId, actorId, 'edit_content');
+      }
+      const updated = await databasesService.applyTemplateToRow(collectionId, parsedRowId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(DatabaseRowSchema.parse(updated));
     });
 
-    // Dynamic Indexed Query Engine
+    // Dynamic Indexed Query Engine (enforces read + row/relation/rollup ACL filtering)
     app.post(`${prefix}/:id/query`, async (request, reply) => {
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(DatabaseQueryRequestSchema, request.body);
-      const result = await databasesService.queryCollection(collectionId, body);
+      const { actorId, enforceAcl } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'read',
+        body.actor_id,
+      );
+      const result = await databasesService.queryCollection(
+        collectionId,
+        {
+          ...body,
+          ...(actorId ? { actor_id: actorId } : {}),
+        },
+        { actorId, enforceAcl },
+      );
       return reply.status(200).send(DatabaseQueryResponseSchema.parse(result));
     });
 
@@ -318,7 +513,14 @@ export function registerDatabaseRoutes(
 
     app.post(`${prefix}/import/csv`, async (request, reply) => {
       const body = parseOrThrow(CsvImportRequestSchema, request.body);
-      const result = await databasesService.importCsv(body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
+        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+      }
+      const result = await databasesService.importCsv({
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(201).send(CsvImportResponseSchema.parse(result));
     });
 
@@ -326,7 +528,17 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CsvMergeRequestSchema, request.body);
-      const result = await databasesService.mergeCsv(collectionId, body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const result = await databasesService.mergeCsv(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
       return reply.status(200).send(CsvMergeResponseSchema.parse(result));
     });
 
@@ -334,6 +546,7 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CsvExportRequestSchema, request.body);
+      await assertCollectionAccess(request, body.workspace_id, collectionId, 'read');
       const { filename, csv } = await databasesService.exportCsv(collectionId, body);
       return reply
         .status(200)
@@ -352,6 +565,13 @@ export function registerDatabaseRoutes(
         scope: query['scope'] ?? 'view',
         timezone: query['timezone'] ?? 'UTC',
       });
+      await assertCollectionAccess(
+        request,
+        parsed.workspace_id,
+        collectionId,
+        'read',
+        query['actor_id'],
+      );
       const { filename, csv } = await databasesService.exportCsv(collectionId, parsed);
       return reply
         .status(200)

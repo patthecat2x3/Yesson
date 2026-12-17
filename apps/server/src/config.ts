@@ -19,6 +19,11 @@ export interface ServerConfig {
   blobStoreS3AccessKeyId?: string;
   blobStoreS3SecretAccessKey?: string;
   blobStoreS3ForcePathStyle: boolean;
+  authSecret: string;
+  authBaseUrl: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  requireAuth: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -37,6 +42,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     blobStoreS3Region: env['BLOB_STORE_S3_REGION'] ?? 'us-east-1',
     blobStoreS3Bucket: env['BLOB_STORE_S3_BUCKET'] ?? 'yesson-blobs',
     blobStoreS3ForcePathStyle: env['BLOB_STORE_S3_FORCE_PATH_STYLE'] !== 'false',
+    authSecret:
+      env['AUTH_SECRET'] ?? 'yesson-dev-auth-secret-please-override-in-production-32bytes',
+    authBaseUrl: env['AUTH_BASE_URL'] ?? `http://localhost:${Number(env['PORT'] ?? '3001')}`,
+    requireAuth: env['REQUIRE_AUTH'] === 'true',
   };
 
   if (env['DATABASE_URL']) {
@@ -53,6 +62,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['BLOB_STORE_S3_SECRET_ACCESS_KEY']) {
     config.blobStoreS3SecretAccessKey = env['BLOB_STORE_S3_SECRET_ACCESS_KEY'];
+  }
+  if (env['GOOGLE_CLIENT_ID']) {
+    config.googleClientId = env['GOOGLE_CLIENT_ID'];
+  }
+  if (env['GOOGLE_CLIENT_SECRET']) {
+    config.googleClientSecret = env['GOOGLE_CLIENT_SECRET'];
   }
 
   return config;

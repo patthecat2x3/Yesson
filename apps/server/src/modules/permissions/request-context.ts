@@ -1,0 +1,101 @@
+import { type AuthSessionResponse, isUuidV7 } from '@yesson/contracts';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { HttpError } from '../blocks/errors.js';
+import type { AuthAdapter } from '../identity/auth-adapter.js';
+import { fastifyHeadersToWebHeaders } from '../identity/routes.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    authSession: AuthSessionResponse | null;
+    actorId: string | null;
+    isPublicLinkRequest: boolean;
+  }
+}
+
+const PUBLIC_ROUTE_PREFIXES = ['/health', '/v1/meta', '/openapi.json', '/api/auth/'] as const;
+
+function isPublicRoute(url: string): boolean {
+  const pathOnly = url.split('?')[0] ?? url;
+  return PUBLIC_ROUTE_PREFIXES.some(
+    (prefix) => pathOnly === prefix || pathOnly.startsWith(prefix),
+  );
+}
+
+/**
+ * Registers Fastify preHandler hook that resolves the authenticated actor from
+ * Better Auth session cookies (or `x-actor-id` header in non-strict mode).
+ */
+export function registerAuthContextHook(
+  app: FastifyInstance,
+  authAdapter: AuthAdapter | null,
+  options: { requireAuth: boolean },
+): void {
+  app.decorateRequest('authSession', null);
+  app.decorateRequest('actorId', null);
+  app.decorateRequest('isPublicLinkRequest', false);
+
+  app.addHook('preHandler', async (request) => {
+    request.authSession = null;
+    request.actorId = null;
+    request.isPublicLinkRequest =
+      request.headers['x-public-link'] === 'true' ||
+      (request.query as Record<string, unknown> | undefined)?.['public_link'] === 'true';
+
+    if (authAdapter && (request.headers.cookie || request.headers.authorization)) {
+      const headers = fastifyHeadersToWebHeaders(request);
+      const session = await authAdapter.getSession(headers);
+      if (session) {
+        request.authSession = session;
+        request.actorId = session.user.id;
+      }
+    }
+
+    // Allow explicit x-actor-id header when not in strict session-only mode
+    if (!request.actorId && !options.requireAuth) {
+      const headerActor = request.headers['x-actor-id'];
+      if (typeof headerActor === 'string' && isUuidV7(headerActor)) {
+        request.actorId = headerActor;
+      }
+    }
+
+    if (
+      options.requireAuth &&
+      !request.actorId &&
+      !request.isPublicLinkRequest &&
+      !isPublicRoute(request.url)
+    ) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
+  });
+}
+
+/**
+ * Resolves the authoritative actor ID for a request:
+ * 1. Authenticated Better Auth session user ID (cannot be spoofed via query/body).
+ * 2. `x-actor-id` header (non-strict mode).
+ * 3. Optional fallback `actor_id` from query/body (when no session is present).
+ */
+export function resolveRequestActorId(
+  request: FastifyRequest,
+  fallbackActorId?: unknown,
+): string | null {
+  if (request.authSession) {
+    return request.authSession.user.id;
+  }
+  if (request.actorId) {
+    return request.actorId;
+  }
+  if (typeof fallbackActorId === 'string' && isUuidV7(fallbackActorId)) {
+    return fallbackActorId;
+  }
+  return null;
+}
+
+/**
+ * Returns true if ACL checks should be enforced on this request:
+ * - Always true when an actorId is present (authenticated session, x-actor-id, or actor_id param)
+ * - Always true when `isPublicLinkRequest` is true (anonymous public link access)
+ */
+export function shouldEnforceAcl(request: FastifyRequest, actorId: string | null): boolean {
+  return actorId !== null || request.isPublicLinkRequest;
+}

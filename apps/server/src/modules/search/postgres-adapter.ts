@@ -7,7 +7,8 @@ import {
 } from '@yesson/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../db/types.js';
-import type { SearchAdapter } from './adapter.js';
+import type { PermissionsService } from '../permissions/service.js';
+import type { SearchAclOptions, SearchAdapter } from './adapter.js';
 
 interface RawSearchRow {
   page_id: string;
@@ -43,9 +44,12 @@ function escapeLikePattern(input: string): string {
 export class PostgresSearchAdapter implements SearchAdapter {
   readonly engine = 'postgres';
 
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly permissionsService?: PermissionsService,
+  ) {}
 
-  async search(input: SearchQuery): Promise<SearchResponse> {
+  async search(input: SearchQuery, acl?: SearchAclOptions): Promise<SearchResponse> {
     const trimmed = input.query.trim();
     const hasQuery = trimmed.length > 0;
     const likePattern = `%${escapeLikePattern(trimmed)}%`;
@@ -91,6 +95,14 @@ export class PostgresSearchAdapter implements SearchAdapter {
       sql`b.deleted_at IS NULL`,
       sql`b.id IN (SELECT id FROM scoped_pages)`,
     ];
+
+    if (this.permissionsService && (acl?.enforceAcl || acl?.actorId !== undefined)) {
+      const { subquery } = await this.permissionsService.getReadableBlocksSql(
+        input.workspace_id,
+        acl?.actorId ?? null,
+      );
+      filterConditions.push(sql`b.id IN ${subquery}`);
+    }
 
     if (input.created_by) {
       filterConditions.push(sql`b.created_by = ${input.created_by}::uuid`);

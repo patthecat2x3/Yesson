@@ -12,6 +12,7 @@ import {
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import type { PermissionsService } from '../permissions/service.js';
 
 export type GraphPermissionPredicate = (
   block: {
@@ -56,6 +57,7 @@ export class GraphService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly canAccessBlock: GraphPermissionPredicate = defaultGraphPermissionPredicate,
+    private readonly permissionsService?: PermissionsService,
   ) {}
 
   async getBacklinks(
@@ -77,11 +79,21 @@ export class GraphService {
       .where('id', '=', targetPageId)
       .executeTakeFirst();
 
-    if (
-      !targetBlock ||
-      targetBlock.deleted_at !== null ||
-      !this.canAccessBlock(targetBlock, actorId)
-    ) {
+    if (!targetBlock || targetBlock.deleted_at !== null) {
+      throw new HttpError(404, 'not_found', 'Target page not found');
+    }
+
+    if (this.permissionsService) {
+      const canReadTarget = await this.permissionsService.can(
+        workspaceId,
+        targetPageId,
+        actorId,
+        'read',
+      );
+      if (!canReadTarget) {
+        throw new HttpError(404, 'not_found', 'Target page not found');
+      }
+    } else if (!this.canAccessBlock(targetBlock, actorId)) {
       throw new HttpError(404, 'not_found', 'Target page not found');
     }
 
@@ -113,18 +125,28 @@ export class GraphService {
       .orderBy('link.id', 'asc')
       .execute();
 
-    const visibleRows = rows.filter((r) =>
-      this.canAccessBlock(
-        {
-          id: r.source_page_id,
-          workspace_id: r.src_workspace_id,
-          teamspace_id: r.src_teamspace_id,
-          restrict_access: r.src_restrict_access,
-          created_by: r.src_created_by,
-        },
+    let visibleRows = rows;
+    if (this.permissionsService && rows.length > 0) {
+      const readableSourceIds = await this.permissionsService.getReadableBlockIds(
+        workspaceId,
         actorId,
-      ),
-    );
+        Array.from(new Set(rows.map((r) => r.source_page_id))),
+      );
+      visibleRows = rows.filter((r) => readableSourceIds.has(r.source_page_id));
+    } else {
+      visibleRows = rows.filter((r) =>
+        this.canAccessBlock(
+          {
+            id: r.source_page_id,
+            workspace_id: r.src_workspace_id,
+            teamspace_id: r.src_teamspace_id,
+            restrict_access: r.src_restrict_access,
+            created_by: r.src_created_by,
+          },
+          actorId,
+        ),
+      );
+    }
 
     if (visibleRows.length === 0) {
       return {
@@ -216,7 +238,17 @@ export class GraphService {
       .where('type', 'in', allowedNodeTypes)
       .execute();
 
-    const visibleBlocks = rawBlocks.filter((b) => this.canAccessBlock(b, actorId));
+    let visibleBlocks = rawBlocks;
+    if (this.permissionsService && rawBlocks.length > 0) {
+      const readableIds = await this.permissionsService.getReadableBlockIds(
+        query.workspace_id,
+        actorId,
+        rawBlocks.map((b) => b.id),
+      );
+      visibleBlocks = rawBlocks.filter((b) => readableIds.has(b.id));
+    } else {
+      visibleBlocks = rawBlocks.filter((b) => this.canAccessBlock(b, actorId));
+    }
     const visibleBlockMap = new Map(visibleBlocks.map((b) => [b.id, b]));
 
     // 2. Load edges in workspace, strictly filtered so both endpoints are visible

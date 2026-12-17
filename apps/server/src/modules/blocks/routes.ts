@@ -20,6 +20,8 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from './errors.js';
 import type { BlocksService } from './service.js';
+import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
+import type { PermissionsService } from '../permissions/service.js';
 
 interface SafeParseSchema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: unknown[] } };
@@ -44,7 +46,11 @@ function resolveWorkspaceIdFromRequest(request: FastifyRequest): string {
   return parseOrThrow(uuidV7Schema, raw);
 }
 
-export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksService): void {
+export function registerBlockRoutes(
+  app: FastifyInstance,
+  blocksService: BlocksService,
+  permissionsService?: PermissionsService,
+): void {
   // Create workspace
   app.post('/internal/workspaces', async (request, reply) => {
     const body = parseOrThrow(CreateWorkspaceRequestSchema, request.body);
@@ -67,13 +73,23 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
 
     const includeDeleted = query?.['include_deleted'] === 'true';
     const trashOnly = query?.['trash_only'] === 'true';
+    const actorId = resolveRequestActorId(request, query?.['actor_id']);
 
-    const pages = await blocksService.listPages(workspaceId, {
+    let pages = await blocksService.listPages(workspaceId, {
       parentId,
       filterByParent: hasParentParam,
       includeDeleted,
       trashOnly,
     });
+
+    if (permissionsService && shouldEnforceAcl(request, actorId) && pages.length > 0) {
+      const readableIds = await permissionsService.getReadableBlockIds(
+        workspaceId,
+        actorId,
+        pages.map((p) => p.id),
+      );
+      pages = pages.filter((p) => readableIds.has(p.id));
+    }
 
     return reply.status(200).send(
       BlockListResponseSchema.parse({
@@ -86,15 +102,27 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
   // Create page / block
   app.post('/internal/pages', async (request, reply) => {
     const body = parseOrThrow(CreatePageRequestSchema, request.body);
-    const created = await blocksService.createPage(body);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
+      await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+    }
+    const created = await blocksService.createPage({
+      ...body,
+      ...(actorId ? { actor_id: actorId } : {}),
+    });
     return reply.status(201).send(BlockSchema.parse(created));
   });
 
   // Get page metadata
   app.get('/internal/pages/:id', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const workspaceId = resolveWorkspaceIdFromRequest(request);
+    const actorId = resolveRequestActorId(request, query?.['actor_id']);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(workspaceId, id, actorId, 'read');
+    }
     const page = await blocksService.getPage(workspaceId, id);
     return reply.status(200).send(BlockSchema.parse(page));
   });
@@ -102,12 +130,25 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
   // Get ordered child blocks of a page
   app.get('/internal/pages/:id/children', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const workspaceId = resolveWorkspaceIdFromRequest(request);
-    const children = await blocksService.listPages(workspaceId, {
+    const actorId = resolveRequestActorId(request, query?.['actor_id']);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(workspaceId, id, actorId, 'read');
+    }
+    let children = await blocksService.listPages(workspaceId, {
       parentId: id,
       filterByParent: true,
     });
+    if (permissionsService && shouldEnforceAcl(request, actorId) && children.length > 0) {
+      const readableIds = await permissionsService.getReadableBlockIds(
+        workspaceId,
+        actorId,
+        children.map((c) => c.id),
+      );
+      children = children.filter((c) => readableIds.has(c.id));
+    }
     return reply.status(200).send(
       BlockListResponseSchema.parse({
         object: 'list',
@@ -121,7 +162,15 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(UpdatePageRequestSchema, request.body);
-    const updated = await blocksService.updatePage(id, body);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      const requiredAction = body.restrict_access !== undefined ? 'share' : 'edit';
+      await permissionsService.assertCan(body.workspace_id, id, actorId, requiredAction);
+    }
+    const updated = await blocksService.updatePage(id, {
+      ...body,
+      ...(actorId ? { actor_id: actorId } : {}),
+    });
     return reply.status(200).send(BlockSchema.parse(updated));
   });
 
@@ -130,7 +179,22 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(MoveBlockRequestSchema, request.body);
-    const moved = await blocksService.moveBlock(id, body);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(body.workspace_id, id, actorId, 'edit');
+      if (body.parent_id) {
+        await permissionsService.assertCan(
+          body.workspace_id,
+          body.parent_id,
+          actorId,
+          'edit_content',
+        );
+      }
+    }
+    const moved = await blocksService.moveBlock(id, {
+      ...body,
+      ...(actorId ? { actor_id: actorId } : {}),
+    });
     return reply.status(200).send(BlockSchema.parse(moved));
   });
 
@@ -139,7 +203,11 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(BlockMutationWorkspaceBodySchema, request.body);
-    const trashed = await blocksService.trashBlock(id, body.workspace_id, body.actor_id ?? null);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(body.workspace_id, id, actorId, 'delete');
+    }
+    const trashed = await blocksService.trashBlock(id, body.workspace_id, actorId);
     return reply.status(200).send(BlockSchema.parse(trashed));
   });
 
@@ -148,15 +216,24 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(BlockMutationWorkspaceBodySchema, request.body);
-    const restored = await blocksService.restoreBlock(id, body.workspace_id, body.actor_id ?? null);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(body.workspace_id, id, actorId, 'delete');
+    }
+    const restored = await blocksService.restoreBlock(id, body.workspace_id, actorId);
     return reply.status(200).send(BlockSchema.parse(restored));
   });
 
   // Permanent delete
   app.delete('/internal/blocks/:id', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const workspaceId = resolveWorkspaceIdFromRequest(request);
+    const actorId = resolveRequestActorId(request, query?.['actor_id']);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(workspaceId, id, actorId, 'delete');
+    }
     const result = await blocksService.permanentDeleteBlock(id, workspaceId);
     return reply.status(200).send(PermanentDeleteResponseSchema.parse(result));
   });
@@ -166,15 +243,27 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(DuplicatePageRequestSchema, request.body);
-    const duplicated = await blocksService.duplicatePage(id, body);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(body.workspace_id, id, actorId, 'read');
+    }
+    const duplicated = await blocksService.duplicatePage(id, {
+      ...body,
+      ...(actorId ? { actor_id: actorId } : {}),
+    });
     return reply.status(201).send(BlockSchema.parse(duplicated));
   });
 
   // List unlimited page history snapshots
   app.get('/internal/pages/:id/snapshots', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const workspaceId = resolveWorkspaceIdFromRequest(request);
+    const actorId = resolveRequestActorId(request, query?.['actor_id']);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(workspaceId, id, actorId, 'read');
+    }
     const snapshots = await blocksService.listSnapshots(workspaceId, id);
     return reply.status(200).send(
       PageSnapshotListResponseSchema.parse({
@@ -189,16 +278,28 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(CreateSnapshotRequestSchema, request.body);
-    const created = await blocksService.createSnapshot(id, body);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(body.workspace_id, id, actorId, 'edit');
+    }
+    const created = await blocksService.createSnapshot(id, {
+      ...body,
+      ...(actorId ? { actor_id: actorId } : {}),
+    });
     return reply.status(201).send(PageSnapshotSummarySchema.parse(created));
   });
 
   // Get specific page snapshot detail (including Yjs state)
   app.get('/internal/pages/:id/snapshots/:snapshotId', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const snapshotId = parseOrThrow(uuidV7Schema, params['snapshotId']);
     const workspaceId = resolveWorkspaceIdFromRequest(request);
+    const actorId = resolveRequestActorId(request, query?.['actor_id']);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(workspaceId, id, actorId, 'read');
+    }
     const detail = await blocksService.getSnapshot(workspaceId, id, snapshotId);
     return reply.status(200).send(PageSnapshotDetailSchema.parse(detail));
   });
@@ -209,7 +310,14 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const snapshotId = parseOrThrow(uuidV7Schema, params['snapshotId']);
     const body = parseOrThrow(RestoreSnapshotRequestSchema, request.body);
-    const result = await blocksService.restoreSnapshot(id, snapshotId, body);
+    const actorId = resolveRequestActorId(request, body.actor_id);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await permissionsService.assertCan(body.workspace_id, id, actorId, 'edit');
+    }
+    const result = await blocksService.restoreSnapshot(id, snapshotId, {
+      ...body,
+      ...(actorId ? { actor_id: actorId } : {}),
+    });
     return reply.status(200).send(RestoreSnapshotResponseSchema.parse(result));
   });
 }

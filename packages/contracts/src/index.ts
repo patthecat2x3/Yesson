@@ -13,4 +13,6 @@ export * from './database-properties.js';
 export * from './databases.js';
 export * from './database-query.js';
 export * from './database-csv.js';
+export * from './permissions.js';
+export * from './identity.js';
 export * from './openapi.js';

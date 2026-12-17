@@ -105,6 +105,48 @@ import {
   CsvMergeResponseSchema,
 } from './database-csv.js';
 import {
+  AcceptGuestInviteRequestSchema,
+  AddTeamspaceMemberRequestSchema,
+  AddWorkspaceGroupMemberRequestSchema,
+  AddWorkspaceMemberRequestSchema,
+  AuthSessionInfoSchema,
+  AuthSessionResponseSchema,
+  CreateGuestInviteRequestSchema,
+  CreateWorkspaceGroupRequestSchema,
+  GoogleOidcSignInRequestSchema,
+  GuestInviteListResponseSchema,
+  GuestInviteSchema,
+  GuestInviteStatusSchema,
+  PasswordResetConfirmRequestSchema,
+  PasswordResetRequestSchema,
+  SignInEmailRequestSchema,
+  SignUpEmailRequestSchema,
+  TeamspaceMemberRoleSchema,
+  TeamspaceMemberSchema,
+  UpdateWorkspaceGroupRequestSchema,
+  UpdateWorkspaceMemberRequestSchema,
+  UserSchema,
+  WorkspaceGroupListResponseSchema,
+  WorkspaceGroupMemberListResponseSchema,
+  WorkspaceGroupMemberSchema,
+  WorkspaceGroupSchema,
+  WorkspaceMemberListResponseSchema,
+  WorkspaceMemberSchema,
+  WorkspaceRoleSchema,
+} from './identity.js';
+import {
+  EffectivePermissionCapabilitiesSchema,
+  EffectivePermissionLevelSchema,
+  EffectivePermissionResponseSchema,
+  PermissionActionSchema,
+  PermissionLevelSchema,
+  PermissionRuleListResponseSchema,
+  PermissionRuleSchema,
+  PermissionSubjectTypeSchema,
+  UpdateRestrictAccessRequestSchema,
+  UpsertPermissionRuleRequestSchema,
+} from './permissions.js';
+import {
   AddPropertyRequestSchema,
   ChangePropertyTypeRequestSchema,
   ChangePropertyTypeResponseSchema,
@@ -969,6 +1011,120 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Queried database rows, groups, cursor, and column summary calculations',
         content: { 'application/json': { schema: DatabaseQueryResponseSchema } },
+      },
+    },
+  });
+
+  // Identity & Permissions schemas
+  registry.register('WorkspaceRole', WorkspaceRoleSchema);
+  registry.register('User', UserSchema);
+  registry.register('SignUpEmailRequest', SignUpEmailRequestSchema);
+  registry.register('SignInEmailRequest', SignInEmailRequestSchema);
+  registry.register('PasswordResetRequest', PasswordResetRequestSchema);
+  registry.register('PasswordResetConfirmRequest', PasswordResetConfirmRequestSchema);
+  registry.register('GoogleOidcSignInRequest', GoogleOidcSignInRequestSchema);
+  registry.register('AuthSessionInfo', AuthSessionInfoSchema);
+  registry.register('AuthSessionResponse', AuthSessionResponseSchema);
+  registry.register('WorkspaceMember', WorkspaceMemberSchema);
+  registry.register('AddWorkspaceMemberRequest', AddWorkspaceMemberRequestSchema);
+  registry.register('UpdateWorkspaceMemberRequest', UpdateWorkspaceMemberRequestSchema);
+  registry.register('WorkspaceMemberListResponse', WorkspaceMemberListResponseSchema);
+  registry.register('WorkspaceGroup', WorkspaceGroupSchema);
+  registry.register('CreateWorkspaceGroupRequest', CreateWorkspaceGroupRequestSchema);
+  registry.register('UpdateWorkspaceGroupRequest', UpdateWorkspaceGroupRequestSchema);
+  registry.register('WorkspaceGroupListResponse', WorkspaceGroupListResponseSchema);
+  registry.register('WorkspaceGroupMember', WorkspaceGroupMemberSchema);
+  registry.register('AddWorkspaceGroupMemberRequest', AddWorkspaceGroupMemberRequestSchema);
+  registry.register('WorkspaceGroupMemberListResponse', WorkspaceGroupMemberListResponseSchema);
+  registry.register('GuestInviteStatus', GuestInviteStatusSchema);
+  registry.register('GuestInvite', GuestInviteSchema);
+  registry.register('CreateGuestInviteRequest', CreateGuestInviteRequestSchema);
+  registry.register('AcceptGuestInviteRequest', AcceptGuestInviteRequestSchema);
+  registry.register('GuestInviteListResponse', GuestInviteListResponseSchema);
+  registry.register('TeamspaceMemberRole', TeamspaceMemberRoleSchema);
+  registry.register('TeamspaceMember', TeamspaceMemberSchema);
+  registry.register('AddTeamspaceMemberRequest', AddTeamspaceMemberRequestSchema);
+  registry.register('PermissionLevel', PermissionLevelSchema);
+  registry.register('EffectivePermissionLevel', EffectivePermissionLevelSchema);
+  registry.register('PermissionSubjectType', PermissionSubjectTypeSchema);
+  registry.register('PermissionAction', PermissionActionSchema);
+  registry.register('PermissionRule', PermissionRuleSchema);
+  registry.register('UpsertPermissionRuleRequest', UpsertPermissionRuleRequestSchema);
+  registry.register('PermissionRuleListResponse', PermissionRuleListResponseSchema);
+  registry.register('EffectivePermissionCapabilities', EffectivePermissionCapabilitiesSchema);
+  registry.register('EffectivePermissionResponse', EffectivePermissionResponseSchema);
+  registry.register('UpdateRestrictAccessRequest', UpdateRestrictAccessRequestSchema);
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sign-up/email',
+    summary: 'Sign up a new account with email and password (Better Auth)',
+    tags: ['Identity'],
+    request: {
+      body: { content: { 'application/json': { schema: SignUpEmailRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created user and session',
+        content: { 'application/json': { schema: AuthSessionResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sign-in/email',
+    summary: 'Sign in with email and password (sets session cookie)',
+    tags: ['Identity'],
+    request: {
+      body: { content: { 'application/json': { schema: SignInEmailRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Authenticated user and session',
+        content: { 'application/json': { schema: AuthSessionResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/session',
+    summary: 'Get current authenticated session',
+    tags: ['Identity'],
+    responses: {
+      200: {
+        description: 'Active session or null',
+        content: { 'application/json': { schema: AuthSessionResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/permissions/rules',
+    summary: 'Upsert a permission rule on a block',
+    tags: ['Permissions'],
+    request: {
+      body: { content: { 'application/json': { schema: UpsertPermissionRuleRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Upserted permission rule',
+        content: { 'application/json': { schema: PermissionRuleSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/permissions/effective',
+    summary: 'Evaluate effective inherited permission level for an actor on a block',
+    tags: ['Permissions'],
+    responses: {
+      200: {
+        description: 'Effective permission level and capabilities',
+        content: { 'application/json': { schema: EffectivePermissionResponseSchema } },
       },
     },
   });

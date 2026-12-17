@@ -1,0 +1,393 @@
+import {
+  type AuthSessionResponse,
+  type GoogleOidcSignInRequest,
+  type PasswordResetConfirmRequest,
+  type PasswordResetRequest,
+  type SignInEmailRequest,
+  type SignUpEmailRequest,
+  type User,
+  createUuidV7,
+} from '@yesson/contracts';
+import { betterAuth } from 'better-auth';
+import type { Kysely } from 'kysely';
+import type { Database } from '../../db/types.js';
+import { HttpError } from '../blocks/errors.js';
+
+export interface AuthResetEmailPayload {
+  email: string;
+  url: string;
+  token: string;
+}
+
+export interface AuthSignInResult {
+  user: User;
+  session: AuthSessionResponse['session'];
+  token?: string;
+  setCookieHeaders: string[];
+}
+
+export interface AuthSignOutResult {
+  ok: true;
+  setCookieHeaders: string[];
+}
+
+export interface AuthPasswordResetResult {
+  ok: true;
+  token?: string;
+}
+
+export interface AuthOidcStartResult {
+  url: string;
+  setCookieHeaders: string[];
+}
+
+/**
+ * Provider-agnostic authentication adapter interface (`MS-04` / `R2`).
+ * Wraps Better Auth behind a swappable boundary supporting email/password,
+ * session cookies, password reset, and Google OIDC sign-in.
+ */
+export interface AuthAdapter {
+  readonly provider: string;
+  signUpEmail(input: SignUpEmailRequest): Promise<AuthSignInResult>;
+  signInEmail(input: SignInEmailRequest): Promise<AuthSignInResult>;
+  signOut(headers: Headers): Promise<AuthSignOutResult>;
+  getSession(headers: Headers): Promise<AuthSessionResponse | null>;
+  requestPasswordReset(input: PasswordResetRequest): Promise<AuthPasswordResetResult>;
+  resetPassword(input: PasswordResetConfirmRequest): Promise<{ ok: true }>;
+  getGoogleOidcSignInUrl(input?: GoogleOidcSignInRequest): Promise<AuthOidcStartResult>;
+  handleRawRequest(request: Request): Promise<Response>;
+}
+
+export interface BetterAuthAdapterOptions {
+  db: Kysely<Database>;
+  secret: string;
+  baseUrl: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  onSendResetPassword?: (payload: AuthResetEmailPayload) => void | Promise<void>;
+}
+
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function extractSetCookies(headers: Headers): string[] {
+  const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  if (typeof getSetCookie === 'function') {
+    return getSetCookie.call(headers);
+  }
+  const single = headers.get('set-cookie');
+  return single ? [single] : [];
+}
+
+function normalizeUser(raw: {
+  id: string;
+  email: string;
+  emailVerified?: boolean | undefined;
+  name: string;
+  image?: string | null | undefined;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}): User {
+  return {
+    id: raw.id,
+    email: raw.email,
+    email_verified: Boolean(raw.emailVerified),
+    name: raw.name,
+    avatar_url: raw.image ?? null,
+    created_at: toIso(raw.createdAt),
+    updated_at: toIso(raw.updatedAt),
+  };
+}
+
+export class BetterAuthAdapter implements AuthAdapter {
+  readonly provider = 'better-auth';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private readonly auth: ReturnType<typeof betterAuth<any>>;
+  private readonly lastResetTokens = new Map<string, string>();
+  private readonly googleConfigured: boolean;
+
+  constructor(options: BetterAuthAdapterOptions) {
+    this.googleConfigured = Boolean(options.googleClientId && options.googleClientSecret);
+
+    const socialProviders =
+      options.googleClientId && options.googleClientSecret
+        ? {
+            google: {
+              clientId: options.googleClientId,
+              clientSecret: options.googleClientSecret,
+            },
+          }
+        : undefined;
+
+    this.auth = betterAuth({
+      database: {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        db: options.db as unknown as Kysely<any>,
+        type: 'postgres',
+      },
+      secret: options.secret,
+      baseURL: options.baseUrl,
+      basePath: '/api/auth',
+      user: {
+        modelName: 'user',
+        fields: {
+          emailVerified: 'email_verified',
+          image: 'avatar_url',
+          createdAt: 'created_at',
+          updatedAt: 'updated_at',
+        },
+      },
+      session: {
+        modelName: 'auth_session',
+        fields: {
+          userId: 'user_id',
+          expiresAt: 'expires_at',
+          ipAddress: 'ip_address',
+          userAgent: 'user_agent',
+          createdAt: 'created_at',
+          updatedAt: 'updated_at',
+        },
+      },
+      account: {
+        modelName: 'auth_account',
+        fields: {
+          userId: 'user_id',
+          accountId: 'account_id',
+          providerId: 'provider_id',
+          accessToken: 'access_token',
+          refreshToken: 'refresh_token',
+          idToken: 'id_token',
+          accessTokenExpiresAt: 'access_token_expires_at',
+          refreshTokenExpiresAt: 'refresh_token_expires_at',
+          createdAt: 'created_at',
+          updatedAt: 'updated_at',
+        },
+      },
+      verification: {
+        modelName: 'auth_verification',
+        fields: {
+          expiresAt: 'expires_at',
+          createdAt: 'created_at',
+          updatedAt: 'updated_at',
+        },
+      },
+      advanced: {
+        database: {
+          generateId: () => createUuidV7(),
+        },
+      },
+      emailAndPassword: {
+        enabled: true,
+        autoSignIn: true,
+        sendResetPassword: async (data: {
+          user: { email: string };
+          url: string;
+          token: string;
+        }) => {
+          this.lastResetTokens.set(data.user.email.toLowerCase(), data.token);
+          if (options.onSendResetPassword) {
+            await options.onSendResetPassword({
+              email: data.user.email,
+              url: data.url,
+              token: data.token,
+            });
+          }
+        },
+      },
+      ...(socialProviders ? { socialProviders } : {}),
+    });
+  }
+
+  async signUpEmail(input: SignUpEmailRequest): Promise<AuthSignInResult> {
+    try {
+      const response = await this.auth.api.signUpEmail({
+        body: {
+          email: input.email.toLowerCase(),
+          password: input.password,
+          name: input.name,
+          ...(input.avatar_url ? { image: input.avatar_url } : {}),
+        },
+        returnHeaders: true,
+      });
+
+      const setCookieHeaders = extractSetCookies(response.headers);
+      const user = normalizeUser(response.response.user);
+      const sessionHeaders = new Headers();
+      if (setCookieHeaders.length > 0) {
+        sessionHeaders.set(
+          'cookie',
+          setCookieHeaders.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; '),
+        );
+      }
+      const sessionInfo = await this.getSession(sessionHeaders);
+      const session: AuthSessionResponse['session'] = sessionInfo?.session ?? {
+        id: response.response.token ?? createUuidV7(),
+        user_id: user.id,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      };
+
+      return {
+        user,
+        session,
+        ...(response.response.token ? { token: response.response.token } : {}),
+        setCookieHeaders,
+      };
+    } catch (err) {
+      const statusCode =
+        typeof (err as { statusCode?: unknown }).statusCode === 'number'
+          ? (err as { statusCode: number }).statusCode
+          : 400;
+      const msg = err instanceof Error ? err.message : 'Sign up failed';
+      if (statusCode === 422 || msg.toLowerCase().includes('exist')) {
+        throw new HttpError(409, 'conflict', msg);
+      }
+      throw new HttpError(statusCode >= 400 && statusCode < 500 ? statusCode : 400, 'validation_error', msg);
+    }
+  }
+
+  async signInEmail(input: SignInEmailRequest): Promise<AuthSignInResult> {
+    try {
+      const response = await this.auth.api.signInEmail({
+        body: {
+          email: input.email.toLowerCase(),
+          password: input.password,
+        },
+        returnHeaders: true,
+      });
+
+      const setCookieHeaders = extractSetCookies(response.headers);
+      const user = normalizeUser(response.response.user);
+      const sessionHeaders = new Headers();
+      if (setCookieHeaders.length > 0) {
+        sessionHeaders.set(
+          'cookie',
+          setCookieHeaders.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; '),
+        );
+      }
+      const sessionInfo = await this.getSession(sessionHeaders);
+      const session: AuthSessionResponse['session'] = sessionInfo?.session ?? {
+        id: response.response.token ?? createUuidV7(),
+        user_id: user.id,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      };
+
+      return {
+        user,
+        session,
+        ...(response.response.token ? { token: response.response.token } : {}),
+        setCookieHeaders,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Invalid email or password';
+      throw new HttpError(401, 'unauthorized', msg);
+    }
+  }
+
+  async signOut(headers: Headers): Promise<AuthSignOutResult> {
+    try {
+      const response = await this.auth.api.signOut({
+        headers,
+        returnHeaders: true,
+      });
+      return {
+        ok: true,
+        setCookieHeaders: extractSetCookies(response.headers),
+      };
+    } catch {
+      return { ok: true, setCookieHeaders: [] };
+    }
+  }
+
+  async getSession(headers: Headers): Promise<AuthSessionResponse | null> {
+    try {
+      const result = await this.auth.api.getSession({ headers });
+      if (!result || !result.user || !result.session) {
+        return null;
+      }
+      return {
+        user: normalizeUser(result.user),
+        session: {
+          id: result.session.id,
+          user_id: result.session.userId,
+          expires_at: toIso(result.session.expiresAt),
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async requestPasswordReset(input: PasswordResetRequest): Promise<AuthPasswordResetResult> {
+    const email = input.email.toLowerCase();
+    this.lastResetTokens.delete(email);
+    try {
+      await this.auth.api.requestPasswordReset({
+        body: {
+          email,
+          ...(input.redirect_to ? { redirectTo: input.redirect_to } : {}),
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Password reset request failed';
+      throw new HttpError(400, 'validation_error', msg);
+    }
+    const token = this.lastResetTokens.get(email);
+    return {
+      ok: true,
+      ...(token ? { token } : {}),
+    };
+  }
+
+  async resetPassword(input: PasswordResetConfirmRequest): Promise<{ ok: true }> {
+    try {
+      await this.auth.api.resetPassword({
+        body: {
+          token: input.token,
+          newPassword: input.new_password,
+        },
+      });
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Invalid or expired reset token';
+      throw new HttpError(400, 'validation_error', msg);
+    }
+  }
+
+  async getGoogleOidcSignInUrl(input: GoogleOidcSignInRequest = {}): Promise<AuthOidcStartResult> {
+    if (!this.googleConfigured) {
+      throw new HttpError(
+        503,
+        'service_unavailable',
+        'Google OIDC is not configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)',
+      );
+    }
+    try {
+      const response = await this.auth.api.signInSocial({
+        body: {
+          provider: 'google',
+          ...(input.callback_url ? { callbackURL: input.callback_url } : {}),
+          ...(input.error_callback_url ? { errorCallbackURL: input.error_callback_url } : {}),
+          disableRedirect: true,
+        },
+        returnHeaders: true,
+      });
+      const url = (response.response as { url?: string }).url;
+      if (!url) {
+        throw new Error('Better Auth did not return a Google OIDC authorization URL');
+      }
+      return {
+        url,
+        setCookieHeaders: extractSetCookies(response.headers),
+      };
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      const msg = err instanceof Error ? err.message : 'Google OIDC initialization failed';
+      throw new HttpError(400, 'validation_error', msg);
+    }
+  }
+
+  async handleRawRequest(request: Request): Promise<Response> {
+    return this.auth.handler(request);
+  }
+}

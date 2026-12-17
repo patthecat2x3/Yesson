@@ -29,6 +29,16 @@ import { registerTeamspaceRoutes } from './modules/teamspaces/routes.js';
 import { TeamspacesService } from './modules/teamspaces/service.js';
 import { registerDatabaseRoutes } from './modules/databases/routes.js';
 import { DatabasesService } from './modules/databases/service.js';
+import {
+  type AuthAdapter,
+  type AuthResetEmailPayload,
+  BetterAuthAdapter,
+} from './modules/identity/auth-adapter.js';
+import { registerIdentityRoutes } from './modules/identity/routes.js';
+import { IdentityService } from './modules/identity/service.js';
+import { registerAuthContextHook } from './modules/permissions/request-context.js';
+import { registerPermissionRoutes } from './modules/permissions/routes.js';
+import { PermissionsService } from './modules/permissions/service.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -36,6 +46,8 @@ export interface BuildServerOptions {
   blobStore?: BlobStore;
   unfurlOptions?: UnfurlOptions;
   searchAdapter?: SearchAdapter;
+  authAdapter?: AuthAdapter;
+  onSendResetPassword?: (payload: AuthResetEmailPayload) => void | Promise<void>;
   enableReminderScheduler?: boolean;
 }
 
@@ -177,23 +189,45 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   });
 
   if (db) {
-    const blocksService = new BlocksService(db);
-    registerBlockRoutes(app, blocksService);
+    const authAdapter: AuthAdapter =
+      options.authAdapter ??
+      new BetterAuthAdapter({
+        db,
+        secret: config.authSecret,
+        baseUrl: config.authBaseUrl,
+        ...(config.googleClientId ? { googleClientId: config.googleClientId } : {}),
+        ...(config.googleClientSecret ? { googleClientSecret: config.googleClientSecret } : {}),
+        ...(options.onSendResetPassword
+          ? { onSendResetPassword: options.onSendResetPassword }
+          : {}),
+      });
 
-    const searchAdapter = options.searchAdapter ?? new PostgresSearchAdapter(db);
+    registerAuthContextHook(app, authAdapter, { requireAuth: config.requireAuth });
+
+    const identityService = new IdentityService(db);
+    const permissionsService = new PermissionsService(db, identityService);
+
+    registerIdentityRoutes(app, identityService, authAdapter, permissionsService);
+    registerPermissionRoutes(app, permissionsService);
+
+    const blocksService = new BlocksService(db);
+    registerBlockRoutes(app, blocksService, permissionsService);
+
+    const searchAdapter =
+      options.searchAdapter ?? new PostgresSearchAdapter(db, permissionsService);
     registerSearchRoutes(app, searchAdapter);
 
     const inboxService = new InboxService(db);
     registerInboxRoutes(app, inboxService);
 
-    const graphService = new GraphService(db);
+    const graphService = new GraphService(db, undefined, permissionsService);
     registerGraphRoutes(app, graphService);
 
     const teamspacesService = new TeamspacesService(db);
     registerTeamspaceRoutes(app, teamspacesService);
 
-    const databasesService = new DatabasesService(db);
-    registerDatabaseRoutes(app, databasesService);
+    const databasesService = new DatabasesService(db, permissionsService);
+    registerDatabaseRoutes(app, databasesService, permissionsService);
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {
@@ -202,8 +236,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       });
       reminderScheduler.start();
     }
-  } else if (options.searchAdapter) {
-    registerSearchRoutes(app, options.searchAdapter);
+  } else {
+    registerAuthContextHook(app, options.authAdapter ?? null, { requireAuth: config.requireAuth });
+    if (options.searchAdapter) {
+      registerSearchRoutes(app, options.searchAdapter);
+    }
   }
   registerSyncedBlockRoutes(app, db);
   registerMediaRoutes(app, {

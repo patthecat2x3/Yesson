@@ -287,6 +287,129 @@ export interface UniqueIdSeqTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+export interface UserTable {
+  id: string;
+  email: string;
+  email_verified: ColumnType<boolean, boolean | undefined, boolean>;
+  name: string;
+  avatar_url: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AuthSessionTable {
+  id: string;
+  user_id: string;
+  token: string;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+  ip_address: ColumnType<string | null, string | null | undefined, string | null>;
+  user_agent: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AuthAccountTable {
+  id: string;
+  user_id: string;
+  account_id: string;
+  provider_id: string;
+  access_token: ColumnType<string | null, string | null | undefined, string | null>;
+  refresh_token: ColumnType<string | null, string | null | undefined, string | null>;
+  id_token: ColumnType<string | null, string | null | undefined, string | null>;
+  access_token_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  refresh_token_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  scope: ColumnType<string | null, string | null | undefined, string | null>;
+  password: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AuthVerificationTable {
+  id: string;
+  identifier: string;
+  value: string;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface WorkspaceMemberTable {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  role: ColumnType<
+    'workspace_owner' | 'membership_admin' | 'member' | 'guest',
+    'workspace_owner' | 'membership_admin' | 'member' | 'guest' | undefined,
+    'workspace_owner' | 'membership_admin' | 'member' | 'guest'
+  >;
+  invited_by: ColumnType<string | null, string | null | undefined, string | null>;
+  joined_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface WorkspaceGroupTable {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description: ColumnType<string, string | undefined, string>;
+  icon: ColumnType<string, string | undefined, string>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface WorkspaceGroupMemberTable {
+  workspace_id: string;
+  group_id: string;
+  user_id: string;
+  added_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface TeamspaceMemberTable {
+  workspace_id: string;
+  teamspace_id: string;
+  user_id: string;
+  role: ColumnType<'owner' | 'member', 'owner' | 'member' | undefined, 'owner' | 'member'>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface GuestInviteTable {
+  id: string;
+  workspace_id: string;
+  email: string;
+  block_id: string;
+  permission_level: ColumnType<
+    'full_access' | 'can_edit' | 'can_edit_content' | 'can_comment' | 'can_view',
+    'full_access' | 'can_edit' | 'can_edit_content' | 'can_comment' | 'can_view' | undefined,
+    'full_access' | 'can_edit' | 'can_edit_content' | 'can_comment' | 'can_view'
+  >;
+  token: string;
+  status: ColumnType<
+    'pending' | 'accepted' | 'revoked' | 'expired',
+    'pending' | 'accepted' | 'revoked' | 'expired' | undefined,
+    'pending' | 'accepted' | 'revoked' | 'expired'
+  >;
+  invited_by: ColumnType<string | null, string | null | undefined, string | null>;
+  accepted_by_user_id: ColumnType<string | null, string | null | undefined, string | null>;
+  expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface PermissionRuleTable {
+  id: string;
+  workspace_id: string;
+  block_id: string;
+  subject_type: 'workspace' | 'teamspace' | 'group' | 'user' | 'guest' | 'public_link';
+  subject_id: ColumnType<string | null, string | null | undefined, string | null>;
+  level: 'full_access' | 'can_edit' | 'can_edit_content' | 'can_comment' | 'can_view';
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -308,6 +431,16 @@ export interface Database {
   relation_edge: RelationEdgeTable;
   collection_template: CollectionTemplateTable;
   unique_id_seq: UniqueIdSeqTable;
+  user: UserTable;
+  auth_session: AuthSessionTable;
+  auth_account: AuthAccountTable;
+  auth_verification: AuthVerificationTable;
+  workspace_member: WorkspaceMemberTable;
+  workspace_group: WorkspaceGroupTable;
+  workspace_group_member: WorkspaceGroupMemberTable;
+  teamspace_member: TeamspaceMemberTable;
+  guest_invite: GuestInviteTable;
+  permission_rule: PermissionRuleTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -354,3 +487,18 @@ export type CollectionTemplateRow = Selectable<CollectionTemplateTable>;
 export type NewCollectionTemplateRow = Insertable<CollectionTemplateTable>;
 
 export type UniqueIdSeqRow = Selectable<UniqueIdSeqTable>;
+export type UserRow = Selectable<UserTable>;
+export type NewUserRow = Insertable<UserTable>;
+export type UserUpdate = Updateable<UserTable>;
+export type WorkspaceMemberRow = Selectable<WorkspaceMemberTable>;
+export type NewWorkspaceMemberRow = Insertable<WorkspaceMemberTable>;
+export type WorkspaceMemberUpdate = Updateable<WorkspaceMemberTable>;
+export type WorkspaceGroupRow = Selectable<WorkspaceGroupTable>;
+export type NewWorkspaceGroupRow = Insertable<WorkspaceGroupTable>;
+export type WorkspaceGroupUpdate = Updateable<WorkspaceGroupTable>;
+export type WorkspaceGroupMemberRow = Selectable<WorkspaceGroupMemberTable>;
+export type TeamspaceMemberRow = Selectable<TeamspaceMemberTable>;
+export type GuestInviteRow = Selectable<GuestInviteTable>;
+export type NewGuestInviteRow = Insertable<GuestInviteTable>;
+export type PermissionRuleRow = Selectable<PermissionRuleTable>;
+export type NewPermissionRuleRow = Insertable<PermissionRuleTable>;

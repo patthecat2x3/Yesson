@@ -1,0 +1,404 @@
+import {
+  AcceptGuestInviteRequestSchema,
+  AddTeamspaceMemberRequestSchema,
+  AddWorkspaceGroupMemberRequestSchema,
+  AddWorkspaceMemberRequestSchema,
+  AuthSessionResponseSchema,
+  CreateGuestInviteRequestSchema,
+  CreateWorkspaceGroupRequestSchema,
+  GoogleOidcSignInRequestSchema,
+  GuestInviteListResponseSchema,
+  GuestInviteSchema,
+  PasswordResetConfirmRequestSchema,
+  PasswordResetRequestSchema,
+  SignInEmailRequestSchema,
+  SignUpEmailRequestSchema,
+  TeamspaceMemberSchema,
+  UpdateWorkspaceGroupRequestSchema,
+  UpdateWorkspaceMemberRequestSchema,
+  UserSchema,
+  WorkspaceGroupListResponseSchema,
+  WorkspaceGroupMemberListResponseSchema,
+  WorkspaceGroupMemberSchema,
+  WorkspaceGroupSchema,
+  WorkspaceMemberListResponseSchema,
+  WorkspaceMemberSchema,
+  uuidV7Schema,
+} from '@yesson/contracts';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { HttpError } from '../blocks/errors.js';
+import type { PermissionsService } from '../permissions/service.js';
+import type { AuthAdapter } from './auth-adapter.js';
+import type { IdentityService } from './service.js';
+
+function parseOrThrow<T>(
+  schema: {
+    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+  },
+  value: unknown,
+): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new HttpError(400, 'validation_error', 'Request validation failed', {
+      issues: parsed.error.issues,
+    });
+  }
+  return parsed.data;
+}
+
+export function fastifyHeadersToWebHeaders(request: FastifyRequest): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(key, item);
+    } else {
+      headers.set(key, value);
+    }
+  }
+  return headers;
+}
+
+function applySetCookieHeaders(reply: FastifyReply, cookies: string[]): void {
+  if (cookies.length === 0) return;
+  reply.header('set-cookie', cookies.length === 1 ? cookies[0]! : cookies);
+}
+
+export function registerIdentityRoutes(
+  app: FastifyInstance,
+  identityService: IdentityService,
+  authAdapter: AuthAdapter,
+  permissionsService?: PermissionsService,
+): void {
+  // ---------------------------------------------------------------------------
+  // Authentication (Better Auth behind AuthAdapter)
+  // ---------------------------------------------------------------------------
+
+  app.post('/api/auth/sign-up/email', async (request, reply) => {
+    const body = parseOrThrow(SignUpEmailRequestSchema, request.body);
+    const result = await authAdapter.signUpEmail(body);
+    applySetCookieHeaders(reply, result.setCookieHeaders);
+    return reply.status(201).send(
+      AuthSessionResponseSchema.parse({
+        user: result.user,
+        session: result.session,
+      }),
+    );
+  });
+
+  app.post('/api/auth/sign-in/email', async (request, reply) => {
+    const body = parseOrThrow(SignInEmailRequestSchema, request.body);
+    const result = await authAdapter.signInEmail(body);
+    applySetCookieHeaders(reply, result.setCookieHeaders);
+    return reply.status(200).send(
+      AuthSessionResponseSchema.parse({
+        user: result.user,
+        session: result.session,
+      }),
+    );
+  });
+
+  app.post('/api/auth/sign-out', async (request, reply) => {
+    const headers = fastifyHeadersToWebHeaders(request);
+    const result = await authAdapter.signOut(headers);
+    applySetCookieHeaders(reply, result.setCookieHeaders);
+    return reply.status(200).send({ ok: true });
+  });
+
+  app.get('/api/auth/session', async (request, reply) => {
+    const headers = fastifyHeadersToWebHeaders(request);
+    const session = await authAdapter.getSession(headers);
+    if (!session) {
+      return reply.status(200).send({ user: null, session: null });
+    }
+    return reply.status(200).send(AuthSessionResponseSchema.parse(session));
+  });
+
+  app.post('/api/auth/password-reset/request', async (request, reply) => {
+    const body = parseOrThrow(PasswordResetRequestSchema, request.body);
+    const result = await authAdapter.requestPasswordReset(body);
+    return reply.status(200).send({ ok: result.ok });
+  });
+
+  app.post('/api/auth/password-reset/confirm', async (request, reply) => {
+    const body = parseOrThrow(PasswordResetConfirmRequestSchema, request.body);
+    const result = await authAdapter.resetPassword(body);
+    return reply.status(200).send(result);
+  });
+
+  app.post('/api/auth/oauth/google', async (request, reply) => {
+    const body = parseOrThrow(GoogleOidcSignInRequestSchema, request.body ?? {});
+    const result = await authAdapter.getGoogleOidcSignInUrl(body);
+    applySetCookieHeaders(reply, result.setCookieHeaders);
+    return reply.status(200).send({ url: result.url });
+  });
+
+  // Better Auth raw passthrough for OIDC callback (/api/auth/callback/google, etc.)
+  app.all('/api/auth/callback/*', async (request, reply) => {
+    const protocol = request.protocol || 'http';
+    const host = request.headers.host || 'localhost';
+    const fullUrl = `${protocol}://${host}${request.url}`;
+    const headers = fastifyHeadersToWebHeaders(request);
+    const webRequest = new Request(fullUrl, {
+      method: request.method,
+      headers,
+      ...(request.method !== 'GET' && request.method !== 'HEAD' && request.body !== undefined
+        ? { body: typeof request.body === 'string' ? request.body : JSON.stringify(request.body) }
+        : {}),
+    });
+    const webResponse = await authAdapter.handleRawRequest(webRequest);
+    webResponse.headers.forEach((value, key) => {
+      if (key.toLowerCase() !== 'set-cookie') {
+        reply.header(key, value);
+      }
+    });
+    const getSetCookie = (webResponse.headers as Headers & { getSetCookie?: () => string[] })
+      .getSetCookie;
+    if (typeof getSetCookie === 'function') {
+      applySetCookieHeaders(reply, getSetCookie.call(webResponse.headers));
+    }
+    const text = await webResponse.text();
+    return reply.status(webResponse.status).send(text);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Users
+  // ---------------------------------------------------------------------------
+
+  app.get('/api/users/:userId', async (request, reply) => {
+    const userId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['userId']);
+    const user = await identityService.getUser(userId);
+    return reply.status(200).send(UserSchema.parse(user));
+  });
+
+  // ---------------------------------------------------------------------------
+  // Workspace Members (Unlimited members & guests per R1)
+  // ---------------------------------------------------------------------------
+
+  const memberPrefixes = ['/api/workspaces', '/internal/workspaces'] as const;
+
+  for (const prefix of memberPrefixes) {
+    app.get(`${prefix}/:workspaceId/members`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const results = await identityService.listMembers(workspaceId);
+      return reply
+        .status(200)
+        .send(WorkspaceMemberListResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.post(`${prefix}/:workspaceId/members`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const body = parseOrThrow(AddWorkspaceMemberRequestSchema, {
+        ...((request.body as Record<string, unknown>) ?? {}),
+        workspace_id: workspaceId,
+      });
+      const created = await identityService.addMember(body);
+      return reply.status(201).send(WorkspaceMemberSchema.parse(created));
+    });
+
+    app.patch(`${prefix}/:workspaceId/members/:userId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const userId = parseOrThrow(uuidV7Schema, params['userId']);
+      const body = parseOrThrow(UpdateWorkspaceMemberRequestSchema, {
+        ...((request.body as Record<string, unknown>) ?? {}),
+        workspace_id: workspaceId,
+      });
+      const updated = await identityService.updateMemberRole(userId, body);
+      return reply.status(200).send(WorkspaceMemberSchema.parse(updated));
+    });
+
+    app.delete(`${prefix}/:workspaceId/members/:userId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const userId = parseOrThrow(uuidV7Schema, params['userId']);
+      const actorId = request.actorId ?? null;
+      const result = await identityService.removeMember(workspaceId, userId, actorId);
+      return reply.status(200).send(result);
+    });
+
+    // Groups
+    app.get(`${prefix}/:workspaceId/groups`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const results = await identityService.listGroups(workspaceId);
+      return reply
+        .status(200)
+        .send(WorkspaceGroupListResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.post(`${prefix}/:workspaceId/groups`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const body = parseOrThrow(CreateWorkspaceGroupRequestSchema, {
+        ...((request.body as Record<string, unknown>) ?? {}),
+        workspace_id: workspaceId,
+      });
+      const created = await identityService.createGroup(body);
+      return reply.status(201).send(WorkspaceGroupSchema.parse(created));
+    });
+
+    app.patch(`${prefix}/:workspaceId/groups/:groupId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const body = parseOrThrow(UpdateWorkspaceGroupRequestSchema, {
+        ...((request.body as Record<string, unknown>) ?? {}),
+        workspace_id: workspaceId,
+      });
+      const updated = await identityService.updateGroup(groupId, body);
+      return reply.status(200).send(WorkspaceGroupSchema.parse(updated));
+    });
+
+    app.delete(`${prefix}/:workspaceId/groups/:groupId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const result = await identityService.deleteGroup(workspaceId, groupId);
+      return reply.status(200).send(result);
+    });
+
+    app.get(`${prefix}/:workspaceId/groups/:groupId/members`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const results = await identityService.listGroupMembers(workspaceId, groupId);
+      return reply
+        .status(200)
+        .send(WorkspaceGroupMemberListResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.post(`${prefix}/:workspaceId/groups/:groupId/members`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const body = parseOrThrow(AddWorkspaceGroupMemberRequestSchema, {
+        ...((request.body as Record<string, unknown>) ?? {}),
+        workspace_id: workspaceId,
+      });
+      const created = await identityService.addGroupMember(groupId, body);
+      return reply.status(201).send(WorkspaceGroupMemberSchema.parse(created));
+    });
+
+    app.delete(`${prefix}/:workspaceId/groups/:groupId/members/:userId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const userId = parseOrThrow(uuidV7Schema, params['userId']);
+      const result = await identityService.removeGroupMember(workspaceId, groupId, userId);
+      return reply.status(200).send(result);
+    });
+
+    // Guest Invites (Unlimited guests per R1)
+    app.get(`${prefix}/:workspaceId/guest-invites`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const query = request.query as Record<string, unknown>;
+      const blockId =
+        typeof query['block_id'] === 'string' && query['block_id'].length > 0
+          ? parseOrThrow(uuidV7Schema, query['block_id'])
+          : undefined;
+      const results = await identityService.listGuestInvites(workspaceId, blockId);
+      return reply
+        .status(200)
+        .send(GuestInviteListResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.post(`${prefix}/:workspaceId/guest-invites`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const body = parseOrThrow(CreateGuestInviteRequestSchema, {
+        ...((request.body as Record<string, unknown>) ?? {}),
+        workspace_id: workspaceId,
+      });
+      const effectiveActorId = request.actorId ?? body.actor_id ?? null;
+      if (permissionsService && effectiveActorId) {
+        await permissionsService.assertCan(workspaceId, body.block_id, effectiveActorId, 'share');
+      }
+      const created = await identityService.createGuestInvite({
+        ...body,
+        actor_id: effectiveActorId,
+      });
+      return reply.status(201).send(GuestInviteSchema.parse(created));
+    });
+
+    app.delete(`${prefix}/:workspaceId/guest-invites/:inviteId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const inviteId = parseOrThrow(uuidV7Schema, params['inviteId']);
+      const revoked = await identityService.revokeGuestInvite(
+        workspaceId,
+        inviteId,
+        request.actorId ?? null,
+      );
+      return reply.status(200).send(GuestInviteSchema.parse(revoked));
+    });
+  }
+
+  // Accept Guest Invite
+  for (const path of ['/api/guest-invites/accept', '/internal/guest-invites/accept'] as const) {
+    app.post(path, async (request, reply) => {
+      const body = parseOrThrow(AcceptGuestInviteRequestSchema, request.body);
+      const result = await identityService.acceptGuestInvite(body, request.actorId ?? null);
+      return reply.status(200).send({
+        invite: GuestInviteSchema.parse(result.invite),
+        member: WorkspaceMemberSchema.parse(result.member),
+      });
+    });
+  }
+
+  // Teamspace Members
+  for (const prefix of ['/api/teamspaces', '/internal/teamspaces'] as const) {
+    app.get(`${prefix}/:teamspaceId/members`, async (request, reply) => {
+      const teamspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['teamspaceId'],
+      );
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.query as Record<string, unknown>)['workspace_id'],
+      );
+      const results = await identityService.listTeamspaceMembers(workspaceId, teamspaceId);
+      return reply.status(200).send({
+        object: 'list',
+        results: results.map((r) => TeamspaceMemberSchema.parse(r)),
+      });
+    });
+
+    app.post(`${prefix}/:teamspaceId/members`, async (request, reply) => {
+      const teamspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['teamspaceId'],
+      );
+      const body = parseOrThrow(AddTeamspaceMemberRequestSchema, request.body);
+      const created = await identityService.addTeamspaceMember(teamspaceId, body);
+      return reply.status(201).send(TeamspaceMemberSchema.parse(created));
+    });
+
+    app.delete(`${prefix}/:teamspaceId/members/:userId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const teamspaceId = parseOrThrow(uuidV7Schema, params['teamspaceId']);
+      const userId = parseOrThrow(uuidV7Schema, params['userId']);
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.query as Record<string, unknown>)['workspace_id'],
+      );
+      const result = await identityService.removeTeamspaceMember(workspaceId, teamspaceId, userId);
+      return reply.status(200).send(result);
+    });
+  }
+}

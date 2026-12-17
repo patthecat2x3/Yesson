@@ -1,6 +1,7 @@
 import { SearchQuerySchema, SearchResponseSchema } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { SearchAdapter } from './adapter.js';
 
 function parseOrThrow<T>(
@@ -20,8 +21,13 @@ function parseOrThrow<T>(
 
 export function registerSearchRoutes(app: FastifyInstance, adapter: SearchAdapter): void {
   app.post('/internal/search', async (request, reply) => {
+    const rawBody = (request.body ?? {}) as Record<string, unknown>;
     const input = parseOrThrow(SearchQuerySchema, request.body);
-    const result = await adapter.search(input);
+    const actorId = resolveRequestActorId(request, rawBody['actor_id']);
+    const result = await adapter.search(input, {
+      actorId,
+      enforceAcl: shouldEnforceAcl(request, actorId),
+    });
     return reply.status(200).send(SearchResponseSchema.parse(result));
   });
 
@@ -42,7 +48,11 @@ export function registerSearchRoutes(app: FastifyInstance, adapter: SearchAdapte
       offset: q['offset'] !== undefined ? Number(q['offset']) : 0,
     };
     const input = parseOrThrow(SearchQuerySchema, normalized);
-    const result = await adapter.search(input);
+    const actorId = resolveRequestActorId(request, q['actor_id']);
+    const result = await adapter.search(input, {
+      actorId,
+      enforceAcl: shouldEnforceAcl(request, actorId),
+    });
     return reply.status(200).send(SearchResponseSchema.parse(result));
   });
 }
