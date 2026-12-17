@@ -39,6 +39,11 @@ import { IdentityService } from './modules/identity/service.js';
 import { registerAuthContextHook } from './modules/permissions/request-context.js';
 import { registerPermissionRoutes } from './modules/permissions/routes.js';
 import { PermissionsService } from './modules/permissions/service.js';
+import {
+  createRealtimeBundle,
+  type RealtimeBundle,
+  type RealtimeDatabaseBroadcaster,
+} from './realtime/hocuspocus.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -49,6 +54,7 @@ export interface BuildServerOptions {
   authAdapter?: AuthAdapter;
   onSendResetPassword?: (payload: AuthResetEmailPayload) => void | Promise<void>;
   enableReminderScheduler?: boolean;
+  databaseBroadcaster?: RealtimeDatabaseBroadcaster;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -93,9 +99,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         }));
 
   let reminderScheduler: ReminderScheduler | null = null;
+  let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
     reminderScheduler?.stop();
+    if (realtimeBundle) {
+      await realtimeBundle.close();
+      realtimeBundle = null;
+    }
     if (db) {
       await db.destroy();
     }
@@ -226,8 +237,23 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const teamspacesService = new TeamspacesService(db);
     registerTeamspaceRoutes(app, teamspacesService);
 
+    let databaseBroadcaster = options.databaseBroadcaster;
+    if (config.enableHocuspocus) {
+      realtimeBundle = createRealtimeBundle({
+        db,
+        permissionsService,
+        authAdapter,
+        ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
+        valkeyPrefix: config.valkeyPrefix,
+        port: config.hocuspocusPort,
+      });
+      await realtimeBundle.broadcaster.start();
+      await realtimeBundle.server.listen();
+      databaseBroadcaster ??= realtimeBundle.broadcaster;
+    }
+
     const databasesService = new DatabasesService(db, permissionsService);
-    registerDatabaseRoutes(app, databasesService, permissionsService);
+    registerDatabaseRoutes(app, databasesService, permissionsService, databaseBroadcaster);
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {

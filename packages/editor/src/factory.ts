@@ -4,6 +4,7 @@ import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import StarterKit from '@tiptap/starter-kit';
 import { createUuidV7 } from '@yesson/contracts';
 import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from 'y-prosemirror';
+import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
 import { AudioBlockNode } from './extensions/audio-block.js';
 import { BlockActionsExtension } from './extensions/block-actions.js';
@@ -45,10 +46,13 @@ import { TaskItemNode, TaskListNode } from './extensions/task-list.js';
 import { ToggleHeadingNode } from './extensions/toggle-heading.js';
 import { ToggleNode } from './extensions/toggle.js';
 import { VideoBlockNode } from './extensions/video-block.js';
+import type { PresenceUser } from './extensions/presence.js';
 import { YjsBindingExtension } from './extensions/yjs-binding.js';
 
 export interface YessonEditorExtensionsOptions {
   ydoc?: Y.Doc | null;
+  awareness?: Awareness | null;
+  presenceUser?: PresenceUser | null;
   field?: string;
   enableUndo?: boolean;
   fastPathInlineEdits?: boolean;
@@ -150,6 +154,8 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     extensions.push(
       YjsBindingExtension.configure({
         document: options.ydoc,
+        awareness: options.awareness ?? null,
+        presenceUser: options.presenceUser ?? null,
         field: options.field ?? 'prosemirror',
         enableUndo: options.enableUndo ?? true,
         syncMode: options.yjsSyncMode ?? 'targeted',

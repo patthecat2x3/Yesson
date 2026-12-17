@@ -19,10 +19,12 @@ import {
   Star,
   Sun,
 } from 'lucide-react';
+import type { CollaboratorPresence } from '@yesson/editor';
 import { useState } from 'react';
 import type { PageSettingsState } from '../types/page';
 import type { ShellPrimaryView } from '../types/workspace';
 import { PageMenu } from './PageMenu';
+import { PresenceAvatarStack } from './PresenceAvatarStack';
 
 export interface TopBarProps {
   sidebarCollapsed: boolean;
@@ -54,6 +56,8 @@ export interface TopBarProps {
   onToggleSplitView: () => void;
   localGraphOpen?: boolean;
   onToggleLocalGraph?: () => void;
+  collaborators?: readonly CollaboratorPresence[];
+  onJumpToCollaborator?: (collaborator: CollaboratorPresence) => void;
 }
 
 export function TopBar({
@@ -86,6 +90,8 @@ export function TopBar({
   onToggleSplitView,
   localGraphOpen = false,
   onToggleLocalGraph,
+  collaborators = [],
+  onJumpToCollaborator,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -250,10 +256,17 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right: Share stub, Updates, Favorite, Split View, Theme toggle, Page Menu (...) */}
+      {/* Right: Viewing now avatars, Share stub, Updates, Favorite, Split View, Theme toggle, Page Menu (...) */}
       <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
         {activeView === 'page' && (
           <>
+            {collaborators.length > 0 && onJumpToCollaborator && (
+              <PresenceAvatarStack
+                collaborators={collaborators}
+                onJumpToCollaborator={onJumpToCollaborator}
+              />
+            )}
+
             {/* Share button stub */}
             <div className="relative">
               <button

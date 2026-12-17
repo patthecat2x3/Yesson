@@ -9,8 +9,10 @@ export interface ServerConfig {
   apiVersion: string;
   databaseUrl?: string;
   valkeyUrl?: string;
+  valkeyPrefix: string;
   enablePgBoss: boolean;
   enableHocuspocus: boolean;
+  hocuspocusPort: number;
   storageDriver: 'local-fs' | 's3';
   blobStoreLocalDir: string;
   blobStoreS3Endpoint?: string;
@@ -37,6 +39,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     apiVersion: '2026-01-01',
     enablePgBoss: env['ENABLE_PG_BOSS'] === 'true',
     enableHocuspocus: env['ENABLE_HOCUSPOCUS'] === 'true',
+    hocuspocusPort: Number(env['HOCUSPOCUS_PORT'] ?? '1234'),
+    valkeyPrefix: env['VALKEY_PREFIX'] ?? 'yesson:hp',
     storageDriver,
     blobStoreLocalDir: path.resolve(env['BLOB_STORE_LOCAL_DIR'] ?? './.yesson-data/blobs'),
     blobStoreS3Region: env['BLOB_STORE_S3_REGION'] ?? 'us-east-1',

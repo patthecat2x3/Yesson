@@ -824,3 +824,38 @@ body {
   outline: 2px solid rgba(35, 131, 226, 0.45);
   transition: background-color 0.4s ease, outline-color 0.4s ease;
 }
+
+/* Live multiplayer remote cursors & text selection highlights (yCursorPlugin) */
+.ProseMirror-yjs-cursor,
+.yesson-remote-cursor {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 2px solid #2383e2;
+  word-break: normal;
+  pointer-events: none;
+  display: inline;
+}
+
+.yesson-remote-cursor-label {
+  position: absolute;
+  top: -1.35em;
+  left: -2px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #ffffff;
+  background-color: #2383e2;
+  padding: 1px 5px;
+  border-radius: 3px 3px 3px 0;
+  user-select: none;
+  pointer-events: none;
+  z-index: 25;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.ProseMirror-yjs-selection,
+.yesson-remote-selection {
+  border-radius: 2px;
+}

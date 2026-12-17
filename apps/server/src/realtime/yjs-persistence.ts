@@ -1,5 +1,5 @@
 import { createUuidV7, isUuidV7 } from '@yesson/contracts';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../db/types.js';
 import { HttpError } from '../modules/blocks/errors.js';
@@ -149,6 +149,8 @@ export class YjsPersistenceService {
     options: { actorId?: string | null; forceSnapshot?: boolean } = {},
   ): Promise<StoreDocumentResult> {
     return this.db.transaction().execute(async (trx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${blockId}))`.execute(trx);
+
       const blockLock = await trx
         .selectFrom('block')
         .select(['is_locked'])

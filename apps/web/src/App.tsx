@@ -6,10 +6,13 @@ import {
   type MetaResponse,
 } from '@yesson/contracts';
 import {
+  type CollaboratorPresence,
   createYessonSchema,
   docToMarkdown,
   type JSONContent,
+  pickCollaboratorColor,
   populateYDocFromJson,
+  type PresenceUser,
   readProseMirrorDocFromYDoc,
   SyncedBlockRegistry,
   Y,
@@ -37,6 +40,7 @@ import {
   getBacklinksForPage,
   propagatePageRenameToYDocs,
 } from './lib/link-graph';
+import { getRealtimeWsUrl, usePageRealtime } from './lib/realtime';
 import {
   isContentEditableElement,
   isTextInputElement,
@@ -189,6 +193,7 @@ export function App() {
     pageId: string;
     blockUuid: string;
   } | null>(null);
+  const [jumpBlockNonce, setJumpBlockNonce] = useState(0);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [meta, setMeta] = useState<MetaResponse | null>(null);
@@ -1027,6 +1032,44 @@ export function App() {
   );
 
   const activePage = activePages.find((p) => p.id === activePageId) ?? activePages[0]!;
+
+  // Live Presence & Hocuspocus room binding for active page (P-M04-02)
+  const localPresenceUser = useMemo<PresenceUser>(() => {
+    const me = DEFAULT_WORKSPACE_PEOPLE[0];
+    const id = me?.id ?? 'local-user';
+    const name = me?.name ?? 'You';
+    return {
+      id,
+      name,
+      color: pickCollaboratorColor(id),
+    };
+  }, []);
+
+  const activePageYDoc = getYDocForPage(activePage.id);
+  const pageRealtime = usePageRealtime({
+    workspaceId: activeWorkspaceId,
+    pageId: activePage.id,
+    ydoc: activePageYDoc,
+    presenceUser: localPresenceUser,
+  });
+  const useCollaborativeAwareness =
+    pageRealtime.connected ||
+    pageRealtime.collaborators.length > 0 ||
+    Boolean(getRealtimeWsUrl());
+
+  const handleJumpToCollaborator = useCallback(
+    (collaborator: CollaboratorPresence) => {
+      if (!collaborator.activeBlockId) {
+        return;
+      }
+      setHighlightBlock({
+        pageId: activePage.id,
+        blockUuid: collaborator.activeBlockId,
+      });
+      setJumpBlockNonce((n) => n + 1);
+    },
+    [activePage.id],
+  );
   const peekPage =
     peekPageId && (peekMode === 'side' || peekMode === 'center')
       ? activePages.find((p) => p.id === peekPageId) ?? null
@@ -1402,6 +1445,7 @@ export function App() {
       return (
         <div className="h-full min-h-0 flex-1 overflow-auto p-4">
           <DatabaseViewContainer
+            workspaceId={activeWorkspaceId}
             collectionId={page.databaseCollectionId}
             mode="full-page"
             people={DEFAULT_WORKSPACE_PEOPLE}
@@ -1478,7 +1522,14 @@ export function App() {
         highlightBlockUuid={
           isPrimary && highlightBlock?.pageId === page.id ? highlightBlock.blockUuid : null
         }
+        jumpBlockNonce={isPrimary ? jumpBlockNonce : 0}
         ydoc={getYDocForPage(page.id)}
+        awareness={
+          isPrimary && page.id === activePage.id && useCollaborativeAwareness
+            ? pageRealtime.awareness
+            : null
+        }
+        presenceUser={isPrimary ? localPresenceUser : null}
         syncedBlockRegistry={syncedRegistry}
         copiedSyncGroupId={copiedSyncGroupId}
         copiedSyncSourcePageId={copiedSyncSourcePageId}
@@ -1611,6 +1662,8 @@ export function App() {
           }}
           localGraphOpen={localGraphOpen}
           onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
+          collaborators={pageRealtime.collaborators}
+          onJumpToCollaborator={handleJumpToCollaborator}
         />
 
         <div

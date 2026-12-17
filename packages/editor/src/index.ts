@@ -5,8 +5,22 @@ export type { JSONContent } from '@tiptap/core';
 export type { StarterKitOptions } from '@tiptap/starter-kit';
 export { TextSelection } from '@tiptap/pm/state';
 export * as Y from 'yjs';
-export { ySyncPluginKey } from 'y-prosemirror';
+export { Awareness } from 'y-protocols/awareness';
+export { yCursorPlugin, yCursorPluginKey, ySyncPluginKey } from 'y-prosemirror';
 export { isUuidV7 } from '@yesson/contracts';
+
+export {
+  buildRemoteCursorElement,
+  buildRemoteSelectionAttrs,
+  COLLABORATOR_COLORS,
+  createPresenceTrackingPlugin,
+  findActiveBlockIdAtSelection,
+  getCollaboratorsFromAwareness,
+  hexToRgba,
+  pickCollaboratorColor,
+  presenceTrackingPluginKey,
+} from './extensions/presence.js';
+export type { CollaboratorPresence, PresenceUser } from './extensions/presence.js';
 
 export { BLOCK_ID_TYPES, BlockIdExtension, blockIdPluginKey } from './extensions/block-id.js';
 export type { BlockIdOptions } from './extensions/block-id.js';

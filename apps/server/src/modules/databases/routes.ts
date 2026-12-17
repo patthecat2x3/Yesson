@@ -37,6 +37,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { RealtimeDatabaseBroadcaster } from '../../realtime/hocuspocus.js';
 import type { DatabasesService } from './service.js';
 
 function parseOrThrow<T>(
@@ -58,7 +59,18 @@ export function registerDatabaseRoutes(
   app: FastifyInstance,
   databasesService: DatabasesService,
   permissionsService?: PermissionsService,
+  databaseBroadcaster?: RealtimeDatabaseBroadcaster,
 ): void {
+  const emitDbEvent = async (input: Parameters<RealtimeDatabaseBroadcaster['emit']>[0]) => {
+    if (!databaseBroadcaster) {
+      return;
+    }
+    try {
+      await databaseBroadcaster.emit(input);
+    } catch {
+      // Realtime broadcast failure must not fail the committed Postgres mutation
+    }
+  };
   const prefixes = ['/api/databases', '/internal/databases'] as const;
 
   const assertCollectionAccess = async (
@@ -135,6 +147,14 @@ export function registerDatabaseRoutes(
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
       });
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+        payload: { title: updated.title, is_locked: updated.is_locked },
+      });
       return reply.status(200).send(CollectionSchema.parse(updated));
     });
 
@@ -171,6 +191,14 @@ export function registerDatabaseRoutes(
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
       });
+      await emitDbEvent({
+        type: 'property.created',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: created.id,
+        payload: { property: created },
+      });
       return reply.status(201).send(PropertyDefSchema.parse(created));
     });
 
@@ -190,6 +218,14 @@ export function registerDatabaseRoutes(
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
       });
+      await emitDbEvent({
+        type: 'property.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: updated.id,
+        payload: { property: updated },
+      });
       return reply.status(200).send(PropertyDefSchema.parse(updated));
     });
 
@@ -208,6 +244,14 @@ export function registerDatabaseRoutes(
       const result = await databasesService.changePropertyType(collectionId, parsedPropertyId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'property.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: parsedPropertyId,
+        payload: { property: result.property, migrated_rows: result.migrated_rows },
       });
       return reply.status(200).send(ChangePropertyTypeResponseSchema.parse(result));
     });
@@ -232,6 +276,13 @@ export function registerDatabaseRoutes(
         parsedPropertyId,
         actorId,
       );
+      await emitDbEvent({
+        type: 'property.deleted',
+        workspaceId,
+        collectionId,
+        actorId,
+        resourceId: parsedPropertyId,
+      });
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
@@ -250,6 +301,14 @@ export function registerDatabaseRoutes(
       const created = await databasesService.createRow(collectionId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'row.created',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: created.id,
+        payload: { row: created },
       });
       return reply.status(201).send(DatabaseRowSchema.parse(created));
     });
@@ -308,6 +367,14 @@ export function registerDatabaseRoutes(
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
       });
+      await emitDbEvent({
+        type: 'row.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: updated.id,
+        payload: { row: updated },
+      });
       return reply.status(200).send(DatabaseRowSchema.parse(updated));
     });
 
@@ -328,6 +395,13 @@ export function registerDatabaseRoutes(
         parsedRowId,
         actorId,
       );
+      await emitDbEvent({
+        type: 'row.deleted',
+        workspaceId,
+        collectionId,
+        actorId,
+        resourceId: parsedRowId,
+      });
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
@@ -347,6 +421,14 @@ export function registerDatabaseRoutes(
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
       });
+      await emitDbEvent({
+        type: 'view.created',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: created.id,
+        payload: { view: created },
+      });
       return reply.status(201).send(CollectionViewSchema.parse(created));
     });
 
@@ -365,6 +447,14 @@ export function registerDatabaseRoutes(
       const updated = await databasesService.updateView(collectionId, parsedViewId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'view.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: updated.id,
+        payload: { view: updated },
       });
       return reply.status(200).send(CollectionViewSchema.parse(updated));
     });
@@ -389,6 +479,13 @@ export function registerDatabaseRoutes(
         parsedViewId,
         actorId,
       );
+      await emitDbEvent({
+        type: 'view.deleted',
+        workspaceId,
+        collectionId,
+        actorId,
+        resourceId: parsedViewId,
+      });
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
@@ -478,6 +575,14 @@ export function registerDatabaseRoutes(
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
       });
+      await emitDbEvent({
+        type: 'row.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: updated.id,
+        payload: { row: updated },
+      });
       return reply.status(200).send(DatabaseRowSchema.parse(updated));
     });
 
@@ -538,6 +643,13 @@ export function registerDatabaseRoutes(
       const result = await databasesService.mergeCsv(collectionId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'collection.bulk_changed',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        payload: { merged: true },
       });
       return reply.status(200).send(CsvMergeResponseSchema.parse(result));
     });

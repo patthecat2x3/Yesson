@@ -1,6 +1,7 @@
 import type { CollectionViewType, PropertyType } from '@yesson/contracts';
 import { Database, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useDatabaseRealtime } from '../../lib/realtime';
 import type { WorkspacePerson } from '../../types/inbox';
 import { DatabaseToolbar } from './DatabaseToolbar';
 import { buildClientCsvExport, triggerCsvDownload } from './csv-client';
@@ -23,6 +24,7 @@ import { TableView } from './views/TableView';
 import { TimelineView } from './views/TimelineView';
 
 export interface DatabaseViewContainerProps {
+  workspaceId?: string;
   collectionId: string;
   mode: 'full-page' | 'inline' | 'linked';
   linkedBlockId?: string | null;
@@ -41,6 +43,7 @@ export interface DatabaseViewContainerProps {
 }
 
 export function DatabaseViewContainer({
+  workspaceId = '',
   collectionId,
   mode,
   linkedBlockId = null,
@@ -61,6 +64,13 @@ export function DatabaseViewContainer({
   }, [collectionId, isLinked, mode, store]);
 
   const collection = collectionId ? store.getCollection(collectionId) : undefined;
+
+  // Live database room subscription so open Table/Board/Calendar/List/Gallery/Timeline views update in real time
+  useDatabaseRealtime({
+    workspaceId,
+    collectionId,
+    onEvent: store.applyRemoteDatabaseEvent,
+  });
   const views = useMemo(
     () => (collection ? store.getViews(collection.id, isLinked ? linkedBlockId : null) : []),
     [collection, isLinked, linkedBlockId, store],

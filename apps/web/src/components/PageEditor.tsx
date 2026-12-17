@@ -1,4 +1,5 @@
 import {
+  type Awareness,
   type BreadcrumbSegment,
   createYessonExtensions,
   defaultSyncedBlockRegistry,
@@ -15,6 +16,7 @@ import {
   type JSONContent,
   type MentionSuggestionState,
   type MultiBlockSelectionState,
+  type PresenceUser,
   type SlashMenuState,
   type SyncedBlockRegistry,
   type TurnIntoTarget,
@@ -101,7 +103,10 @@ export interface PageEditorProps {
   }) => { id: string };
   onMentionPerson?: (person: WorkspacePerson, pageId: string, blockUuid: string | null) => void;
   highlightBlockUuid?: string | null;
+  jumpBlockNonce?: number;
   ydoc?: Y.Doc;
+  awareness?: Awareness | null;
+  presenceUser?: PresenceUser | null;
   syncedBlockRegistry?: SyncedBlockRegistry;
   copiedSyncGroupId?: string | null;
   copiedSyncSourcePageId?: string | null;
@@ -200,7 +205,10 @@ export function PageEditor({
   onScheduleReminder,
   onMentionPerson,
   highlightBlockUuid = null,
+  jumpBlockNonce = 0,
   ydoc: externalYdoc,
+  awareness = null,
+  presenceUser = null,
   syncedBlockRegistry = defaultSyncedBlockRegistry,
   copiedSyncGroupId = null,
   copiedSyncSourcePageId = null,
@@ -539,6 +547,8 @@ export function PageEditor({
       element: el,
       extensions: createYessonExtensions({
         ydoc,
+        awareness,
+        presenceUser,
         undoCaptureTimeout: 150,
         syncedBlockRegistry,
         getBreadcrumbAncestors: () => ancestorsRef.current,
@@ -574,7 +584,7 @@ export function PageEditor({
       }
       setEditor(null);
     };
-  }, [externalYdoc, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
+  }, [awareness, externalYdoc, presenceUser, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
 
   // Enforce client-side Lock Page on ProseMirror/Tiptap editor instance
   useEffect(() => {
@@ -583,7 +593,7 @@ export function PageEditor({
     }
   }, [editor, isLocked]);
 
-  // Jump-to-block highlight when navigating from Inbox / Search
+  // Jump-to-block highlight when navigating from Inbox / Search / Presence Avatar Stack
   useEffect(() => {
     if (!highlightBlockUuid || !mountRef.current) return;
     const el = mountRef.current.querySelector(
@@ -599,7 +609,7 @@ export function PageEditor({
       window.clearTimeout(timer);
       el.classList.remove('yesson-block-jump-highlight');
     };
-  }, [highlightBlockUuid, editor]);
+  }, [highlightBlockUuid, jumpBlockNonce, editor]);
 
   // Live word / character counts & current Canonical Markdown snapshot
   const docStats = useMemo(() => {

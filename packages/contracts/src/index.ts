@@ -15,4 +15,5 @@ export * from './database-query.js';
 export * from './database-csv.js';
 export * from './permissions.js';
 export * from './identity.js';
+export * from './realtime.js';
 export * from './openapi.js';

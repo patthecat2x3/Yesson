@@ -5,18 +5,27 @@ import {
   prosemirrorToYXmlFragment,
   redo as yProsemirrorRedo,
   undo as yProsemirrorUndo,
+  yCursorPlugin,
+  yCursorPluginKey,
   ySyncPlugin,
   ySyncPluginKey,
   yUndoPlugin,
   yUndoPluginKey,
   yXmlFragmentToProseMirrorRootNode,
 } from 'y-prosemirror';
+import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import {
+  buildRemoteCursorElement,
+  buildRemoteSelectionAttrs,
+  createPresenceTrackingPlugin,
+  type PresenceUser,
+} from './presence.js';
 
 export const YESSON_YJS_LOCAL_ORIGIN = 'yesson-local-sync';
 export const targetedYjsPluginKey = new PluginKey<TargetedYjsSyncController>('yessonTargetedYjs');
 
-export { yUndoPlugin, yUndoPluginKey };
+export { yCursorPlugin, yCursorPluginKey, yUndoPlugin, yUndoPluginKey };
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -43,6 +52,15 @@ export interface YjsBindingOptions {
    * Capture timeout in milliseconds for grouping consecutive edits into one undo step.
    */
   undoCaptureTimeout: number;
+  /**
+   * Optional Yjs `Awareness` instance enabling live colored remote cursors,
+   * text selection highlights (`yCursorPlugin`), and active block presence tracking.
+   */
+  awareness: Awareness | null;
+  /**
+   * Local collaborator identity published to `awareness` when presence is enabled.
+   */
+  presenceUser: PresenceUser | null;
 }
 
 interface SingleBlockInlinePatch {
@@ -276,6 +294,8 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
       enableUndo: true,
       syncMode: 'targeted',
       undoCaptureTimeout: 500,
+      awareness: null,
+      presenceUser: null,
     };
   },
 
@@ -285,7 +305,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
         () =>
         ({ tr, state, dispatch }) => {
           tr.setMeta('preventDispatch', true);
-          if (this.options.syncMode === 'stock') {
+          if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
             const undoState = yUndoPluginKey.getState(state) as
               | { undoManager?: Y.UndoManager }
               | undefined;
@@ -306,7 +326,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
         () =>
         ({ tr, state, dispatch }) => {
           tr.setMeta('preventDispatch', true);
-          if (this.options.syncMode === 'stock') {
+          if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
             const undoState = yUndoPluginKey.getState(state) as
               | { undoManager?: Y.UndoManager }
               | undefined;
@@ -342,15 +362,26 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
       return [];
     }
 
-    if (this.options.syncMode === 'stock') {
+    if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
       const fragment = this.options.document.getXmlFragment(this.options.field);
-      const plugins = [ySyncPlugin(fragment)];
+      const plugins: Plugin[] = [ySyncPlugin(fragment)];
       if (this.options.enableUndo) {
         const undoManager = new Y.UndoManager(fragment, {
           trackedOrigins: new Set([ySyncPluginKey]),
           captureTimeout: this.options.undoCaptureTimeout,
         });
         plugins.push(yUndoPlugin({ undoManager }));
+      }
+      if (this.options.awareness) {
+        plugins.push(
+          yCursorPlugin(this.options.awareness, {
+            cursorBuilder: buildRemoteCursorElement,
+            selectionBuilder: buildRemoteSelectionAttrs,
+          }),
+        );
+        plugins.push(
+          createPresenceTrackingPlugin(this.options.awareness, this.options.presenceUser),
+        );
       }
       return plugins;
     }

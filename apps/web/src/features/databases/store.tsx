@@ -2,6 +2,7 @@ import {
   type CollectionViewType,
   type CsvImportColumnMapping,
   type CsvMergeColumnMapping,
+  type DatabaseRoomEvent,
   PROTECTED_CSV_MERGE_TYPES,
   createDefaultStatusConfig,
   createUuidV7,
@@ -557,6 +558,7 @@ export interface DatabaseStoreContextValue {
     skippedColumns: number;
   } | null;
   seedRowsForScaleTest: (collectionId: string, count: number) => number;
+  applyRemoteDatabaseEvent: (event: DatabaseRoomEvent) => void;
 }
 
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
@@ -1716,6 +1718,185 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
 
   const collectionList = useMemo(() => Object.values(collections), [collections]);
 
+  const applyRemoteDatabaseEvent = useCallback((event: DatabaseRoomEvent) => {
+    setCollections((prev) => {
+      const col = prev[event.collection_id];
+      if (!col) return prev;
+      const payload = event.payload ?? {};
+
+      if (event.type === 'collection.updated') {
+        return {
+          ...prev,
+          [col.id]: {
+            ...col,
+            ...(typeof payload['title'] === 'string' ? { title: payload['title'] } : {}),
+            ...(typeof payload['is_locked'] === 'boolean' ? { isLocked: payload['is_locked'] } : {}),
+          },
+        };
+      }
+
+      if (event.type === 'row.created' || event.type === 'row.updated') {
+        const rawRow = payload['row'] as
+          | {
+              id?: string;
+              title?: string;
+              properties?: Record<string, unknown>;
+              created_at?: string;
+              updated_at?: string;
+              created_by?: string | null;
+              updated_by?: string | null;
+            }
+          | undefined;
+        if (!rawRow?.id) return prev;
+        const existingIdx = col.rows.findIndex((r) => r.id === rawRow.id);
+        const nowIso = event.timestamp;
+        if (existingIdx >= 0) {
+          const existing = col.rows[existingIdx]!;
+          const nextRow: ClientDatabaseRow = {
+            ...existing,
+            title: typeof rawRow.title === 'string' ? rawRow.title : existing.title,
+            properties: rawRow.properties
+              ? { ...existing.properties, ...rawRow.properties }
+              : existing.properties,
+            updatedAt: rawRow.updated_at ?? nowIso,
+            updatedBy: rawRow.updated_by ?? existing.updatedBy,
+          };
+          const nextRows = [...col.rows];
+          nextRows[existingIdx] = nextRow;
+          return { ...prev, [col.id]: { ...col, rows: nextRows } };
+        }
+        const createdRow: ClientDatabaseRow = {
+          id: rawRow.id,
+          collectionId: col.id,
+          title: typeof rawRow.title === 'string' ? rawRow.title : 'Untitled',
+          icon: null,
+          cover: null,
+          coverPosition: 50,
+          contentSnippet: '',
+          uniqueIdNumber: col.rows.length + 1,
+          properties: rawRow.properties ?? {},
+          createdAt: rawRow.created_at ?? nowIso,
+          updatedAt: rawRow.updated_at ?? nowIso,
+          createdBy: rawRow.created_by ?? 'Collaborator',
+          updatedBy: rawRow.updated_by ?? 'Collaborator',
+        };
+        return { ...prev, [col.id]: { ...col, rows: [...col.rows, createdRow] } };
+      }
+
+      if (event.type === 'row.deleted' && event.resource_id) {
+        return {
+          ...prev,
+          [col.id]: {
+            ...col,
+            rows: col.rows.filter((r) => r.id !== event.resource_id),
+          },
+        };
+      }
+
+      if (event.type === 'property.created' || event.type === 'property.updated') {
+        const rawProp = payload['property'] as
+          | {
+              id?: string;
+              name?: string;
+              type?: PropertyType;
+              config?: Record<string, unknown>;
+              is_primary?: boolean;
+              is_visible?: boolean;
+            }
+          | undefined;
+        if (!rawProp?.id) return prev;
+        const existingIdx = col.properties.findIndex((p) => p.id === rawProp.id);
+        if (existingIdx >= 0) {
+          const existing = col.properties[existingIdx]!;
+          const nextProp: ClientPropertyDef = {
+            ...existing,
+            name: typeof rawProp.name === 'string' ? rawProp.name : existing.name,
+            type: rawProp.type ?? existing.type,
+            config: rawProp.config ?? existing.config,
+            isVisible: typeof rawProp.is_visible === 'boolean' ? rawProp.is_visible : existing.isVisible,
+          };
+          const nextProps = [...col.properties];
+          nextProps[existingIdx] = nextProp;
+          return { ...prev, [col.id]: { ...col, properties: nextProps } };
+        }
+        const createdProp: ClientPropertyDef = {
+          id: rawProp.id,
+          name: rawProp.name ?? 'Property',
+          type: rawProp.type ?? 'text',
+          config: rawProp.config ?? {},
+          isPrimary: Boolean(rawProp.is_primary),
+          isVisible: rawProp.is_visible ?? true,
+        };
+        return { ...prev, [col.id]: { ...col, properties: [...col.properties, createdProp] } };
+      }
+
+      if (event.type === 'property.deleted' && event.resource_id) {
+        return {
+          ...prev,
+          [col.id]: {
+            ...col,
+            properties: col.properties.filter((p) => p.id !== event.resource_id),
+          },
+        };
+      }
+
+      if (event.type === 'view.created' || event.type === 'view.updated') {
+        const rawView = payload['view'] as
+          | {
+              id?: string;
+              name?: string;
+              type?: CollectionViewType;
+              filter?: ClientCollectionView['filter'];
+              sorts?: ClientCollectionView['sorts'];
+              group_by?: ClientCollectionView['groupBy'];
+              sub_group_by?: ClientCollectionView['subGroupBy'];
+            }
+          | undefined;
+        if (!rawView?.id) return prev;
+        const existingIdx = col.views.findIndex((v) => v.id === rawView.id);
+        if (existingIdx >= 0) {
+          const existing = col.views[existingIdx]!;
+          const nextView: ClientCollectionView = {
+            ...existing,
+            name: typeof rawView.name === 'string' ? rawView.name : existing.name,
+            type: rawView.type ?? existing.type,
+            ...(rawView.filter !== undefined ? { filter: rawView.filter } : {}),
+            ...(rawView.sorts !== undefined ? { sorts: rawView.sorts } : {}),
+            ...(rawView.group_by !== undefined ? { groupBy: rawView.group_by } : {}),
+            ...(rawView.sub_group_by !== undefined ? { subGroupBy: rawView.sub_group_by } : {}),
+          };
+          const nextViews = [...col.views];
+          nextViews[existingIdx] = nextView;
+          return { ...prev, [col.id]: { ...col, views: nextViews } };
+        }
+        const createdView: ClientCollectionView = {
+          id: rawView.id,
+          name: rawView.name ?? 'View',
+          type: rawView.type ?? 'table',
+          filter: rawView.filter ?? null,
+          sorts: rawView.sorts ?? [],
+          groupBy: rawView.group_by ?? null,
+          subGroupBy: rawView.sub_group_by ?? null,
+          defaultTemplateId: null,
+          settings: { ...DEFAULT_VIEW_SETTINGS },
+        };
+        return { ...prev, [col.id]: { ...col, views: [...col.views, createdView] } };
+      }
+
+      if (event.type === 'view.deleted' && event.resource_id) {
+        return {
+          ...prev,
+          [col.id]: {
+            ...col,
+            views: col.views.filter((v) => v.id !== event.resource_id),
+          },
+        };
+      }
+
+      return prev;
+    });
+  }, []);
+
   const value = useMemo<DatabaseStoreContextValue>(
     () => ({
       collections,
@@ -1747,6 +1928,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       importCsvCollection,
       mergeCsvIntoCollection,
       seedRowsForScaleTest,
+      applyRemoteDatabaseEvent,
     }),
     [
       collections,
@@ -1778,6 +1960,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       importCsvCollection,
       mergeCsvIntoCollection,
       seedRowsForScaleTest,
+      applyRemoteDatabaseEvent,
     ],
   );
 
