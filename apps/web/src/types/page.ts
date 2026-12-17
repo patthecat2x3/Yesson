@@ -50,6 +50,8 @@ export interface WorkspacePageRecord {
   updatedAt?: string;
   /** When set, this page renders as a full-page Database backed by the given collectionId */
   databaseCollectionId?: string | null;
+  /** When set, this page is a Database Row page with editable property stack & templates */
+  databaseRowMeta?: { collectionId: string; rowId: string } | null;
 }
 
 export const DEFAULT_PAGE_SETTINGS: PageSettingsState = {

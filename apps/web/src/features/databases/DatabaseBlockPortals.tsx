@@ -16,6 +16,7 @@ interface MountedDatabasePortal {
 export interface DatabaseBlockPortalsProps {
   editor: Editor;
   people: readonly WorkspacePerson[];
+  startOfWeek?: 'monday' | 'sunday';
   onOpenRowPage?:
     | ((
         collectionId: string,
@@ -33,6 +34,7 @@ export interface DatabaseBlockPortalsProps {
 export function DatabaseBlockPortals({
   editor,
   people,
+  startOfWeek = 'monday',
   onOpenRowPage,
 }: DatabaseBlockPortalsProps) {
   const [portals, setPortals] = useState<MountedDatabasePortal[]>([]);
@@ -106,6 +108,7 @@ export function DatabaseBlockPortals({
             mode={p.mode}
             linkedBlockId={p.linkedBlockId}
             people={people}
+            startOfWeek={startOfWeek}
             onSelectLinkedSource={(colId, title) =>
               handleBindLinkedSource(p.linkedBlockId, colId, title)
             }

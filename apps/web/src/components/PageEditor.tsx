@@ -51,6 +51,11 @@ import { PageMenu } from './PageMenu';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
+import {
+  EmptyRowTemplatePicker,
+  RowPropertyStack,
+} from '../features/databases/RowPropertyStack';
+import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
 
 export interface PageEditorProps {
@@ -84,6 +89,8 @@ export interface PageEditorProps {
     rowTitle: string,
     peekPreference: DatabasePeekPreference,
   ) => void;
+  databaseRowMeta?: { collectionId: string; rowId: string } | null | undefined;
+  startOfWeek?: 'monday' | 'sunday' | undefined;
   onMoveBlocksToPage?: (targetPageId: string, blocks: JSONContent[]) => void;
   people?: readonly WorkspacePerson[];
   onScheduleReminder?: (input: {
@@ -186,6 +193,8 @@ export function PageEditor({
   onCreateChildPage,
   onCreateFullPageDatabase,
   onOpenDatabaseRowPage,
+  databaseRowMeta = null,
+  startOfWeek = 'monday',
   onMoveBlocksToPage,
   people = [],
   onScheduleReminder,
@@ -215,6 +224,7 @@ export function PageEditor({
 }: PageEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const dbStore = useDatabaseStore();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [, setTick] = useState(0);
   const [localTitle, setLocalTitle] = useState('Untitled Page');
@@ -1932,6 +1942,44 @@ export function PageEditor({
         }}
       />
 
+      {/* Database Row Property Stack & Empty-Row Template Picker (P-M03-05) */}
+      {databaseRowMeta && (
+        <>
+          <RowPropertyStack
+            collectionId={databaseRowMeta.collectionId}
+            rowId={databaseRowMeta.rowId}
+            people={people}
+            isLocked={isLocked}
+          />
+          {editor &&
+            !isLocked &&
+            editor.state.doc.textContent.trim().length === 0 && (
+              <EmptyRowTemplatePicker
+                templates={dbStore.getCollection(databaseRowMeta.collectionId)?.templates ?? []}
+                onApplyTemplate={(tmpl) => {
+                  dbStore.applyTemplateToRow(
+                    databaseRowMeta.collectionId,
+                    databaseRowMeta.rowId,
+                    tmpl.id,
+                  );
+                  if (!pageTitle || pageTitle === 'Untitled') {
+                    setPageTitle(tmpl.name);
+                  }
+                  if (tmpl.icon && !pageIcon) {
+                    setPageIcon({ type: 'emoji', value: tmpl.icon });
+                  }
+                  if (tmpl.bodyBlocks.length > 0) {
+                    editor.commands.setContent({
+                      type: 'doc',
+                      content: tmpl.bodyBlocks,
+                    });
+                  }
+                }}
+              />
+            )}
+        </>
+      )}
+
       {/* Gutter `+` (insert below; Alt+click above) and `⋮⋮` Drag Handle */}
       {editor && hoveredBlock && !isLocked && (
         <div
@@ -2064,6 +2112,7 @@ export function PageEditor({
         <DatabaseBlockPortals
           editor={editor}
           people={people}
+          startOfWeek={startOfWeek}
           onOpenRowPage={onOpenDatabaseRowPage}
         />
       )}

@@ -491,22 +491,34 @@ export function App() {
   const handleRenamePage = useCallback(
     (pageId: string, nextTitle: string) => {
       setPages((prev) =>
-        prev.map((p) =>
-          p.id === pageId ? { ...p, title: nextTitle, updatedAt: new Date().toISOString() } : p,
-        ),
+        prev.map((p) => {
+          if (p.id !== pageId) return p;
+          if (p.databaseRowMeta) {
+            dbStore.updateRow(p.databaseRowMeta.collectionId, p.databaseRowMeta.rowId, {
+              title: nextTitle,
+            });
+          }
+          return { ...p, title: nextTitle, updatedAt: new Date().toISOString() };
+        }),
       );
       propagatePageRenameToYDocs(ydocsRef.current, pageId, nextTitle || 'Untitled');
       setLinkIndexVersion((v) => v + 1);
     },
-    [],
+    [dbStore],
   );
 
   const handleChangePageIcon = useCallback(
     (pageId: string, nextIcon: PageIcon | null) => {
       setPages((prev) =>
-        prev.map((p) =>
-          p.id === pageId ? { ...p, icon: nextIcon, updatedAt: new Date().toISOString() } : p,
-        ),
+        prev.map((p) => {
+          if (p.id !== pageId) return p;
+          if (p.databaseRowMeta) {
+            dbStore.updateRow(p.databaseRowMeta.collectionId, p.databaseRowMeta.rowId, {
+              icon: nextIcon ? iconToShortString(nextIcon) : null,
+            });
+          }
+          return { ...p, icon: nextIcon, updatedAt: new Date().toISOString() };
+        }),
       );
       const currentTitle = pages.find((p) => p.id === pageId)?.title || 'Untitled';
       propagatePageRenameToYDocs(
@@ -517,7 +529,7 @@ export function App() {
       );
       setLinkIndexVersion((v) => v + 1);
     },
-    [pages],
+    [dbStore, pages],
   );
 
   const workspaceLinkIndex = useMemo(() => {
@@ -1260,13 +1272,52 @@ export function App() {
 
   const handleOpenDatabaseRowPage = useCallback(
     (
-      _collectionId: string,
+      collectionId: string,
       rowId: string,
       rowTitle: string,
       peekPreference: DatabasePeekPreference,
     ) => {
+      const col = dbStore.getCollection(collectionId);
+      const row = col?.rows.find((r) => r.id === rowId);
+
+      // Populate Y.Doc with template body blocks on first open if empty
+      if (row?.initialBodyBlocks && row.initialBodyBlocks.length > 0) {
+        const ydoc = getYDocForPage(rowId);
+        const xml = ydoc.getXmlFragment('default');
+        if (xml.length === 0) {
+          populateYDocFromJson(ydoc, createYessonSchema(), {
+            type: 'doc',
+            content: row.initialBodyBlocks,
+          });
+        }
+      }
+
       setPages((prev) => {
-        if (prev.some((p) => p.id === rowId)) return prev;
+        const existing = prev.find((p) => p.id === rowId);
+        const rowIcon: PageIcon | null = row?.icon
+          ? { type: 'emoji', value: row.icon }
+          : { type: 'emoji', value: '📄' };
+        const rowCover: PageCover | null = row?.cover
+          ? {
+              type: row.cover.startsWith('linear-gradient') ? 'gradient' : 'url',
+              value: row.cover,
+              position: row.coverPosition ?? 50,
+            }
+          : null;
+
+        if (existing) {
+          return prev.map((p) =>
+            p.id === rowId
+              ? {
+                  ...p,
+                  title: row?.title || rowTitle || p.title,
+                  icon: row?.icon ? rowIcon : p.icon,
+                  cover: rowCover ?? p.cover,
+                  databaseRowMeta: { collectionId, rowId },
+                }
+              : p,
+          );
+        }
         const now = new Date().toISOString();
         return [
           ...prev,
@@ -1275,9 +1326,9 @@ export function App() {
             workspaceId: activeWorkspaceId,
             section: 'private',
             teamspaceId: null,
-            title: rowTitle || 'Untitled',
-            icon: { type: 'emoji', value: '📄' },
-            cover: null,
+            title: row?.title || rowTitle || 'Untitled',
+            icon: rowIcon,
+            cover: rowCover,
             parentId: null,
             sortOrder: (prev.reduce((m, p) => Math.max(m, p.sortOrder), 0) || 0) + 1000,
             settings: { ...DEFAULT_PAGE_SETTINGS },
@@ -1286,6 +1337,7 @@ export function App() {
             createdBy: 'person-alex',
             createdAt: now,
             updatedAt: now,
+            databaseRowMeta: { collectionId, rowId },
           },
         ];
       });
@@ -1295,7 +1347,7 @@ export function App() {
         nav.navigate({ peekPageId: rowId, peekMode: peekPreference });
       }
     },
-    [activeWorkspaceId, nav],
+    [activeWorkspaceId, dbStore, getYDocForPage, nav],
   );
 
   const consumePendingViewState = useCallback(() => {
@@ -1313,6 +1365,7 @@ export function App() {
             collectionId={page.databaseCollectionId}
             mode="full-page"
             people={DEFAULT_WORKSPACE_PEOPLE}
+            startOfWeek={prefs.startOfWeek}
             onOpenRowPage={handleOpenDatabaseRowPage}
           />
         </div>
@@ -1337,9 +1390,15 @@ export function App() {
         pageIcon={page.icon}
         onChangeIcon={(nextIcon: PageIcon | null) => handleChangePageIcon(page.id, nextIcon)}
         pageCover={page.cover}
-        onChangeCover={(nextCover: PageCover | null) =>
-          updatePageRecord(page.id, (p) => ({ ...p, cover: nextCover }))
-        }
+        onChangeCover={(nextCover: PageCover | null) => {
+          updatePageRecord(page.id, (p) => ({ ...p, cover: nextCover }));
+          if (page.databaseRowMeta) {
+            dbStore.updateRow(page.databaseRowMeta.collectionId, page.databaseRowMeta.rowId, {
+              cover: nextCover?.value ?? null,
+              coverPosition: nextCover?.position ?? 50,
+            });
+          }
+        }}
         pageSettings={page.settings}
         onChangeSettings={(patch: Partial<PageSettingsState>) =>
           updatePageRecord(page.id, (p) => ({ ...p, settings: { ...p.settings, ...patch } }))
@@ -1369,6 +1428,8 @@ export function App() {
         onCreateChildPage={handleCreateChildPageFromEditor}
         onCreateFullPageDatabase={handleCreateFullPageDatabase}
         onOpenDatabaseRowPage={handleOpenDatabaseRowPage}
+        databaseRowMeta={page.databaseRowMeta}
+        startOfWeek={prefs.startOfWeek}
         onMoveBlocksToPage={handleMoveBlocksToPage}
         people={DEFAULT_WORKSPACE_PEOPLE}
         onScheduleReminder={handleScheduleReminder}

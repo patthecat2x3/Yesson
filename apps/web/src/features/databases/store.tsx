@@ -6,15 +6,39 @@ import {
   type PropertyType,
   type SelectOption,
 } from '@yesson/contracts';
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import type { JSONContent } from '@yesson/editor';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type ClientCollection,
   type ClientCollectionView,
   type ClientDatabaseRow,
+  type ClientDatabaseTemplate,
   type ClientPropertyDef,
   DEFAULT_VIEW_SETTINGS,
   getSelectOptions,
+  type RowPropertyVisibility,
 } from './types';
+
+function extractSnippetFromBlocks(blocks: readonly JSONContent[] | undefined): string {
+  if (!blocks || blocks.length === 0) return '';
+  const parts: string[] = [];
+  const walk = (node: JSONContent) => {
+    if (typeof node.text === 'string') parts.push(node.text);
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) walk(child);
+    }
+  };
+  for (const b of blocks) walk(b);
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+}
 
 function makeDefaultCollection(options: {
   id?: string;
@@ -141,13 +165,14 @@ function makeDefaultCollection(options: {
       title: 'Design system tokens',
       icon: '🎨',
       cover: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+      coverPosition: 50,
       contentSnippet: 'Audit light and dark mode palette variables across all views.',
       properties: {
         [statusPropId]: optNotStarted,
         [priorityPropId]: optHigh,
         [tagsPropId]: [tagDesign, tagFrontend],
         [pointsPropId]: 5,
-        [dueDatePropId]: { start: '2026-12-20' },
+        [dueDatePropId]: { start: '2026-12-20', end: '2026-12-23' },
         [donePropId]: false,
         [assigneePropId]: ['person-alex'],
       },
@@ -163,13 +188,14 @@ function makeDefaultCollection(options: {
       title: 'Virtualized table engine',
       icon: '⚡',
       cover: 'linear-gradient(135deg, #0ea5e9 0%, #10b981 100%)',
+      coverPosition: 50,
       contentSnippet: 'Wire TanStack Table + Virtual for smooth 100k-row scrolling.',
       properties: {
         [statusPropId]: optInProgress,
         [priorityPropId]: optHigh,
         [tagsPropId]: [tagFrontend],
         [pointsPropId]: 8,
-        [dueDatePropId]: { start: '2026-12-22' },
+        [dueDatePropId]: { start: '2026-12-22', end: '2026-12-26' },
         [donePropId]: false,
         [assigneePropId]: ['person-linh'],
       },
@@ -185,13 +211,14 @@ function makeDefaultCollection(options: {
       title: 'Formula 2.0 integration',
       icon: '🧮',
       cover: null,
+      coverPosition: 50,
       contentSnippet: 'Connect Formula 2.0 parser & evaluator with live diagnostics.',
       properties: {
         [statusPropId]: optDone,
         [priorityPropId]: optLow,
         [tagsPropId]: [tagBackend],
         [pointsPropId]: 3,
-        [dueDatePropId]: { start: '2026-12-18' },
+        [dueDatePropId]: { start: '2026-12-18', end: '2026-12-20' },
         [donePropId]: true,
         [assigneePropId]: ['person-alex'],
       },
@@ -212,6 +239,7 @@ function makeDefaultCollection(options: {
       sorts: [],
       groupBy: null,
       subGroupBy: null,
+      defaultTemplateId: null,
       settings: {
         ...DEFAULT_VIEW_SETTINGS,
         columnCalculations: { [pointsPropId]: 'sum' },
@@ -232,6 +260,7 @@ function makeDefaultCollection(options: {
         status_by: 'option',
       },
       subGroupBy: null,
+      defaultTemplateId: null,
       settings: {
         ...DEFAULT_VIEW_SETTINGS,
         boardColumnCalculation: 'count_all',
@@ -246,10 +275,99 @@ function makeDefaultCollection(options: {
       sorts: [],
       groupBy: null,
       subGroupBy: null,
+      defaultTemplateId: null,
       settings: {
         ...DEFAULT_VIEW_SETTINGS,
         listProperties: [statusPropId, priorityPropId, pointsPropId],
       },
+    },
+    {
+      id: createUuidV7(),
+      name: 'Gallery',
+      type: 'gallery',
+      filter: null,
+      sorts: [],
+      groupBy: null,
+      subGroupBy: null,
+      defaultTemplateId: null,
+      settings: {
+        ...DEFAULT_VIEW_SETTINGS,
+        cardPreview: 'page_cover',
+        cardSize: 'medium',
+        fitImage: false,
+        listProperties: [statusPropId, priorityPropId, pointsPropId],
+      },
+    },
+    {
+      id: createUuidV7(),
+      name: 'Calendar',
+      type: 'calendar',
+      filter: null,
+      sorts: [],
+      groupBy: null,
+      subGroupBy: null,
+      defaultTemplateId: null,
+      settings: {
+        ...DEFAULT_VIEW_SETTINGS,
+        calendarDatePropertyId: dueDatePropId,
+        calendarMode: 'month',
+        listProperties: [statusPropId, priorityPropId],
+      },
+    },
+    {
+      id: createUuidV7(),
+      name: 'Timeline',
+      type: 'timeline',
+      filter: null,
+      sorts: [],
+      groupBy: null,
+      subGroupBy: null,
+      defaultTemplateId: null,
+      settings: {
+        ...DEFAULT_VIEW_SETTINGS,
+        timelineDatePropertyId: dueDatePropId,
+        timelineScale: 'day',
+        timelineShowTable: true,
+        listProperties: [statusPropId, priorityPropId],
+      },
+    },
+  ];
+
+  const sampleTemplates: ClientDatabaseTemplate[] = [
+    {
+      id: createUuidV7(),
+      collectionId: id,
+      name: 'Bug Report',
+      icon: '🐛',
+      cover: 'linear-gradient(135deg, #ef4444 0%, #f97316 100%)',
+      defaultProperties: {
+        [statusPropId]: optNotStarted,
+        [priorityPropId]: optHigh,
+        [tagsPropId]: [tagBackend],
+        [pointsPropId]: 3,
+      },
+      bodyBlocks: [
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Steps to Reproduce' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Describe the exact steps to trigger this issue.' }],
+        },
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Expected vs Actual Behavior' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Expected: ... / Actual: ...' }],
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
     },
   ];
 
@@ -265,6 +383,9 @@ function makeDefaultCollection(options: {
     properties,
     views: defaultViews,
     rows,
+    templates: sampleTemplates,
+    defaultTemplateId: null,
+    rowPropertyVisibility: {},
     linkedViews: {},
   };
 }
@@ -306,14 +427,66 @@ export interface DatabaseStoreContextValue {
   // Row CRUD
   addRow: (
     collectionId: string,
-    initial?: { title?: string; properties?: Record<string, unknown> },
+    initial?: {
+      title?: string;
+      icon?: string | null;
+      cover?: string | null;
+      properties?: Record<string, unknown>;
+      templateId?: string | null;
+      viewId?: string | null;
+      linkedBlockId?: string | null;
+      skipDefaultTemplate?: boolean;
+    },
   ) => ClientDatabaseRow | null;
   updateRow: (
     collectionId: string,
     rowId: string,
-    patch: { title?: string; icon?: string | null; cover?: string | null; properties?: Record<string, unknown> },
+    patch: {
+      title?: string;
+      icon?: string | null;
+      cover?: string | null;
+      coverPosition?: number;
+      contentSnippet?: string;
+      properties?: Record<string, unknown>;
+    },
   ) => void;
   deleteRow: (collectionId: string, rowId: string) => void;
+  setRowPropertyVisibility: (
+    collectionId: string,
+    propertyId: string,
+    visibility: RowPropertyVisibility,
+  ) => void;
+
+  // Template CRUD & Instantiation (P-M03-05)
+  createTemplate: (
+    collectionId: string,
+    input: {
+      name: string;
+      icon?: string | null;
+      cover?: string | null;
+      defaultProperties?: Record<string, unknown>;
+      bodyBlocks?: JSONContent[];
+    },
+  ) => ClientDatabaseTemplate | null;
+  updateTemplate: (
+    collectionId: string,
+    templateId: string,
+    patch: Partial<
+      Pick<ClientDatabaseTemplate, 'name' | 'icon' | 'cover' | 'defaultProperties' | 'bodyBlocks'>
+    >,
+  ) => void;
+  duplicateTemplate: (collectionId: string, templateId: string) => ClientDatabaseTemplate | null;
+  deleteTemplate: (collectionId: string, templateId: string) => void;
+  setDefaultTemplate: (
+    collectionId: string,
+    templateId: string | null,
+    scope?: { viewId?: string | null; linkedBlockId?: string | null },
+  ) => void;
+  applyTemplateToRow: (
+    collectionId: string,
+    rowId: string,
+    templateId: string,
+  ) => ClientDatabaseTemplate | null;
 
   // Property CRUD
   addProperty: (
@@ -371,6 +544,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     });
     return { [sample.id]: sample };
   });
+  const collectionsRef = useRef(collections);
+  collectionsRef.current = collections;
 
   const getCollection = useCallback(
     (collectionId: string) => collections[collectionId],
@@ -414,39 +589,81 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   const addRow = useCallback(
     (
       collectionId: string,
-      initial?: { title?: string; properties?: Record<string, unknown> },
+      initial?: {
+        title?: string;
+        icon?: string | null;
+        cover?: string | null;
+        properties?: Record<string, unknown>;
+        templateId?: string | null;
+        viewId?: string | null;
+        linkedBlockId?: string | null;
+        skipDefaultTemplate?: boolean;
+      },
     ): ClientDatabaseRow | null => {
-      let created: ClientDatabaseRow | null = null;
+      const col = collectionsRef.current[collectionId];
+      if (!col) return null;
+
+      // Resolve template: explicit -> view default -> collection default
+      let resolvedTemplate: ClientDatabaseTemplate | null = null;
+      if (initial?.templateId) {
+        resolvedTemplate = col.templates.find((t) => t.id === initial.templateId) ?? null;
+      } else if (!initial?.skipDefaultTemplate) {
+        let viewDefaultId: string | null = null;
+        if (initial?.viewId) {
+          const viewList = initial.linkedBlockId
+            ? (col.linkedViews[initial.linkedBlockId] ?? col.views)
+            : col.views;
+          viewDefaultId = viewList.find((v) => v.id === initial.viewId)?.defaultTemplateId ?? null;
+        }
+        const defaultId = viewDefaultId ?? col.defaultTemplateId;
+        if (defaultId) {
+          resolvedTemplate = col.templates.find((t) => t.id === defaultId) ?? null;
+        }
+      }
+
+      const nextSeq = col.uniqueIdSeq + 1;
+      const now = new Date().toISOString();
+      const bodyBlocks = resolvedTemplate?.bodyBlocks
+        ? (JSON.parse(JSON.stringify(resolvedTemplate.bodyBlocks)) as JSONContent[])
+        : undefined;
+      const row: ClientDatabaseRow = {
+        id: createUuidV7(),
+        collectionId,
+        title:
+          initial?.title !== undefined && initial.title !== ''
+            ? initial.title
+            : resolvedTemplate
+              ? resolvedTemplate.name
+              : (initial?.title ?? ''),
+        icon: initial?.icon !== undefined ? initial.icon : (resolvedTemplate?.icon ?? null),
+        cover: initial?.cover !== undefined ? initial.cover : (resolvedTemplate?.cover ?? null),
+        coverPosition: 50,
+        contentSnippet: extractSnippetFromBlocks(bodyBlocks),
+        properties: {
+          ...(resolvedTemplate?.defaultProperties ?? {}),
+          ...(initial?.properties ?? {}),
+        },
+        ...(bodyBlocks && bodyBlocks.length > 0 ? { initialBodyBlocks: bodyBlocks } : {}),
+        uniqueIdNumber: nextSeq,
+        createdBy: 'person-alex',
+        updatedBy: 'person-alex',
+        createdAt: now,
+        updatedAt: now,
+      };
+
       setCollections((prev) => {
-        const col = prev[collectionId];
-        if (!col) return prev;
-        const nextSeq = col.uniqueIdSeq + 1;
-        const now = new Date().toISOString();
-        const row: ClientDatabaseRow = {
-          id: createUuidV7(),
-          collectionId,
-          title: initial?.title ?? '',
-          icon: null,
-          cover: null,
-          contentSnippet: '',
-          properties: { ...(initial?.properties ?? {}) },
-          uniqueIdNumber: nextSeq,
-          createdBy: 'person-alex',
-          updatedBy: 'person-alex',
-          createdAt: now,
-          updatedAt: now,
-        };
-        created = row;
+        const current = prev[collectionId];
+        if (!current) return prev;
         return {
           ...prev,
           [collectionId]: {
-            ...col,
-            uniqueIdSeq: nextSeq,
-            rows: [...col.rows, row],
+            ...current,
+            uniqueIdSeq: Math.max(current.uniqueIdSeq + 1, nextSeq),
+            rows: [...current.rows, row],
           },
         };
       });
-      return created;
+      return row;
     },
     [],
   );
@@ -459,6 +676,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         title?: string;
         icon?: string | null;
         cover?: string | null;
+        coverPosition?: number;
+        contentSnippet?: string;
         properties?: Record<string, unknown>;
       },
     ) => {
@@ -477,6 +696,12 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                 ...(patch.title !== undefined ? { title: patch.title } : {}),
                 ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
                 ...(patch.cover !== undefined ? { cover: patch.cover } : {}),
+                ...(patch.coverPosition !== undefined
+                  ? { coverPosition: Math.max(0, Math.min(100, patch.coverPosition)) }
+                  : {}),
+                ...(patch.contentSnippet !== undefined
+                  ? { contentSnippet: patch.contentSnippet }
+                  : {}),
                 properties: patch.properties
                   ? { ...r.properties, ...patch.properties }
                   : r.properties,
@@ -503,6 +728,234 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       };
     });
   }, []);
+
+  const setRowPropertyVisibility = useCallback(
+    (collectionId: string, propertyId: string, visibility: RowPropertyVisibility) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            rowPropertyVisibility: {
+              ...col.rowPropertyVisibility,
+              [propertyId]: visibility,
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const createTemplate = useCallback(
+    (
+      collectionId: string,
+      input: {
+        name: string;
+        icon?: string | null;
+        cover?: string | null;
+        defaultProperties?: Record<string, unknown>;
+        bodyBlocks?: JSONContent[];
+      },
+    ): ClientDatabaseTemplate | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col) return null;
+      const now = new Date().toISOString();
+      const tmpl: ClientDatabaseTemplate = {
+        id: createUuidV7(),
+        collectionId,
+        name: input.name.trim() || 'Untitled Template',
+        icon: input.icon ?? '📋',
+        cover: input.cover ?? null,
+        defaultProperties: { ...(input.defaultProperties ?? {}) },
+        bodyBlocks: input.bodyBlocks ? [...input.bodyBlocks] : [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            templates: [...current.templates, tmpl],
+          },
+        };
+      });
+      return tmpl;
+    },
+    [],
+  );
+
+  const updateTemplate = useCallback(
+    (
+      collectionId: string,
+      templateId: string,
+      patch: Partial<
+        Pick<ClientDatabaseTemplate, 'name' | 'icon' | 'cover' | 'defaultProperties' | 'bodyBlocks'>
+      >,
+    ) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col) return prev;
+        const now = new Date().toISOString();
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            templates: col.templates.map((t) =>
+              t.id === templateId ? { ...t, ...patch, updatedAt: now } : t,
+            ),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const duplicateTemplate = useCallback(
+    (collectionId: string, templateId: string): ClientDatabaseTemplate | null => {
+      const col = collectionsRef.current[collectionId];
+      const src = col?.templates.find((t) => t.id === templateId);
+      if (!col || !src) return null;
+      const now = new Date().toISOString();
+      const copy: ClientDatabaseTemplate = {
+        ...src,
+        id: createUuidV7(),
+        name: `${src.name} (Copy)`,
+        defaultProperties: { ...src.defaultProperties },
+        bodyBlocks: JSON.parse(JSON.stringify(src.bodyBlocks)) as JSONContent[],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            templates: [...current.templates, copy],
+          },
+        };
+      });
+      return copy;
+    },
+    [],
+  );
+
+  const deleteTemplate = useCallback((collectionId: string, templateId: string) => {
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col) return prev;
+      const nextViews = col.views.map((v) =>
+        v.defaultTemplateId === templateId ? { ...v, defaultTemplateId: null } : v,
+      );
+      const nextLinkedViews: Record<string, ClientCollectionView[]> = {};
+      for (const [k, list] of Object.entries(col.linkedViews)) {
+        nextLinkedViews[k] = list.map((v) =>
+          v.defaultTemplateId === templateId ? { ...v, defaultTemplateId: null } : v,
+        );
+      }
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          defaultTemplateId: col.defaultTemplateId === templateId ? null : col.defaultTemplateId,
+          views: nextViews,
+          linkedViews: nextLinkedViews,
+          templates: col.templates.filter((t) => t.id !== templateId),
+        },
+      };
+    });
+  }, []);
+
+  const setDefaultTemplate = useCallback(
+    (
+      collectionId: string,
+      templateId: string | null,
+      scope?: { viewId?: string | null; linkedBlockId?: string | null },
+    ) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col) return prev;
+        if (scope?.viewId) {
+          if (scope.linkedBlockId) {
+            const base =
+              col.linkedViews[scope.linkedBlockId] ??
+              col.views.map((v) => cloneViewForLinkedBlock(v));
+            return {
+              ...prev,
+              [collectionId]: {
+                ...col,
+                linkedViews: {
+                  ...col.linkedViews,
+                  [scope.linkedBlockId]: base.map((v) =>
+                    v.id === scope.viewId ? { ...v, defaultTemplateId: templateId } : v,
+                  ),
+                },
+              },
+            };
+          }
+          return {
+            ...prev,
+            [collectionId]: {
+              ...col,
+              views: col.views.map((v) =>
+                v.id === scope.viewId ? { ...v, defaultTemplateId: templateId } : v,
+              ),
+            },
+          };
+        }
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            defaultTemplateId: templateId,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const applyTemplateToRow = useCallback(
+    (collectionId: string, rowId: string, templateId: string): ClientDatabaseTemplate | null => {
+      const col = collectionsRef.current[collectionId];
+      const tmpl = col?.templates.find((t) => t.id === templateId) ?? null;
+      if (!col || !tmpl) return null;
+      const now = new Date().toISOString();
+      const snippet = extractSnippetFromBlocks(tmpl.bodyBlocks);
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            rows: current.rows.map((r) => {
+              if (r.id !== rowId) return r;
+              return {
+                ...r,
+                title: r.title || tmpl.name,
+                icon: r.icon ?? tmpl.icon,
+                cover: r.cover ?? tmpl.cover,
+                contentSnippet: r.contentSnippet || snippet,
+                properties: { ...r.properties, ...tmpl.defaultProperties },
+                initialBodyBlocks: JSON.parse(JSON.stringify(tmpl.bodyBlocks)) as JSONContent[],
+                updatedAt: now,
+              };
+            }),
+          },
+        };
+      });
+      return tmpl;
+    },
+    [],
+  );
 
   const addProperty = useCallback(
     (
@@ -681,6 +1134,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           col.properties.find((p) => p.type === 'status') ??
           col.properties.find((p) => p.type === 'select') ??
           null;
+        const defaultDateProp = col.properties.find((p) => p.type === 'date') ?? null;
         const view: ClientCollectionView = {
           id: createUuidV7(),
           name: input.name.trim() || input.type[0]!.toUpperCase() + input.type.slice(1),
@@ -698,8 +1152,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                 }
               : null,
           subGroupBy: null,
+          defaultTemplateId: null,
           settings: {
             ...DEFAULT_VIEW_SETTINGS,
+            cardPreview: input.type === 'gallery' ? 'page_cover' : DEFAULT_VIEW_SETTINGS.cardPreview,
+            calendarDatePropertyId: defaultDateProp?.id ?? null,
+            timelineDatePropertyId: defaultDateProp?.id ?? null,
+            timelineScale: 'day',
             listProperties: col.properties
               .filter((p) => !p.isPrimary)
               .slice(0, 3)
@@ -798,6 +1257,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       addRow,
       updateRow,
       deleteRow,
+      setRowPropertyVisibility,
+      createTemplate,
+      updateTemplate,
+      duplicateTemplate,
+      deleteTemplate,
+      setDefaultTemplate,
+      applyTemplateToRow,
       addProperty,
       updateProperty,
       deleteProperty,
@@ -819,6 +1285,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       addRow,
       updateRow,
       deleteRow,
+      setRowPropertyVisibility,
+      createTemplate,
+      updateTemplate,
+      duplicateTemplate,
+      deleteTemplate,
+      setDefaultTemplate,
+      applyTemplateToRow,
       addProperty,
       updateProperty,
       deleteProperty,

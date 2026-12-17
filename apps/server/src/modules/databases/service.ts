@@ -1,5 +1,6 @@
 import {
   type AddPropertyRequest,
+  type ApplyTemplateToRowRequest,
   type ChangePropertyTypeRequest,
   type ChangePropertyTypeResponse,
   type Collection,
@@ -8,6 +9,7 @@ import {
   type CollectionView,
   type CollectionViewType,
   type CreateCollectionRequest,
+  type CreateCollectionTemplateRequest,
   type CreateCollectionViewRequest,
   type CreateDatabaseRowRequest,
   type DatabaseQueryRequest,
@@ -25,6 +27,7 @@ import {
   SelectPropertyConfigSchema,
   UniqueIdPropertyConfigSchema,
   type UpdateCollectionRequest,
+  type UpdateCollectionTemplateRequest,
   type UpdateCollectionViewRequest,
   type UpdateDatabaseRowRequest,
   type UpdatePropertyRequest,
@@ -1452,10 +1455,69 @@ export class DatabasesService {
       const byId = new Map(propertyDefs.map((p) => [p.id, p]));
       const byName = new Map(propertyDefs.map((p) => [p.name.toLowerCase(), p]));
 
+      // Resolve template: explicit template_id -> view default -> collection default
+      let resolvedTemplateId: string | null = null;
+      if (input.template_id) {
+        resolvedTemplateId = input.template_id;
+      } else if (!input.skip_default_template) {
+        if (input.view_id) {
+          const viewRow = await trx
+            .selectFrom('collection_view')
+            .select(['default_template_id'])
+            .where('id', '=', input.view_id)
+            .where('workspace_id', '=', input.workspace_id)
+            .where('collection_id', '=', collectionId)
+            .executeTakeFirst();
+          resolvedTemplateId = viewRow?.default_template_id ?? collection.default_template_id ?? null;
+        } else {
+          resolvedTemplateId = collection.default_template_id ?? null;
+        }
+      }
+
+      let templateRow: CollectionTemplateRow | undefined;
+      let templateBlockIconCover: Record<string, unknown> = {};
+      let templateYjsSnapshot: Buffer | null = null;
+      if (resolvedTemplateId) {
+        templateRow = await trx
+          .selectFrom('collection_template')
+          .selectAll()
+          .where('id', '=', resolvedTemplateId)
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .executeTakeFirst();
+        if (templateRow) {
+          const tmplBlock = await trx
+            .selectFrom('block')
+            .select(['icon_cover'])
+            .where('id', '=', templateRow.block_id)
+            .where('workspace_id', '=', input.workspace_id)
+            .executeTakeFirst();
+          if (tmplBlock?.icon_cover && typeof tmplBlock.icon_cover === 'object') {
+            templateBlockIconCover = tmplBlock.icon_cover as Record<string, unknown>;
+          }
+          const tmplYjs = await trx
+            .selectFrom('yjs_doc')
+            .select(['snapshot'])
+            .where('block_id', '=', templateRow.block_id)
+            .where('workspace_id', '=', input.workspace_id)
+            .executeTakeFirst();
+          if (tmplYjs?.snapshot) {
+            templateYjsSnapshot = Buffer.from(tmplYjs.snapshot);
+          }
+        }
+      }
+
+      const mergedRawProperties: Record<string, unknown> = {
+        ...(templateRow?.default_properties && typeof templateRow.default_properties === 'object'
+          ? (templateRow.default_properties as Record<string, unknown>)
+          : {}),
+        ...(input.properties ?? {}),
+      };
+
       const resolvedProperties: Record<string, unknown> = {};
       const relationWrites: Array<{ propertyId: string; targetIds: string[] }> = [];
 
-      for (const [key, rawVal] of Object.entries(input.properties ?? {})) {
+      for (const [key, rawVal] of Object.entries(mergedRawProperties)) {
         const def = byId.get(key) ?? byName.get(key.toLowerCase());
         if (!def) {
           throw new HttpError(400, 'validation_error', `Unknown property "${key}" on collection`);
@@ -1518,6 +1580,11 @@ export class DatabasesService {
       const rowId = createUuidV7();
       const actorId = input.actor_id ?? null;
 
+      const finalIconCover =
+        input.icon_cover && Object.keys(input.icon_cover).length > 0
+          ? input.icon_cover
+          : templateBlockIconCover;
+
       const insertedBlock = await trx
         .insertInto('block')
         .values({
@@ -1527,7 +1594,7 @@ export class DatabasesService {
           parent_id: collection.block_id,
           type: 'row',
           title: finalTitle,
-          icon_cover: JSON.stringify(input.icon_cover ?? {}),
+          icon_cover: JSON.stringify(finalIconCover),
           page_settings: JSON.stringify(input.page_settings ?? {}),
           properties: JSON.stringify(resolvedProperties),
           sort_key: sortKey,
@@ -1538,9 +1605,14 @@ export class DatabasesService {
         .executeTakeFirstOrThrow();
 
       // Every database row is a full Yesson page backed by its own Yjs CRDT doc
-      const emptyDoc = new Y.Doc();
-      const snapshot = Buffer.from(Y.encodeStateAsUpdate(emptyDoc));
-      emptyDoc.destroy();
+      let snapshot: Buffer;
+      if (templateYjsSnapshot && templateYjsSnapshot.byteLength > 0) {
+        snapshot = templateYjsSnapshot;
+      } else {
+        const emptyDoc = new Y.Doc();
+        snapshot = Buffer.from(Y.encodeStateAsUpdate(emptyDoc));
+        emptyDoc.destroy();
+      }
       await trx
         .insertInto('yjs_doc')
         .values({
@@ -2105,6 +2177,335 @@ export class DatabasesService {
       );
 
       return { deleted: true, id: viewId };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Database Templates CRUD & Row Instantiation (P-M03-05)
+  // -------------------------------------------------------------------------
+
+  async listTemplates(workspaceId: string, collectionId: string): Promise<CollectionTemplate[]> {
+    await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
+    const rows = await this.db
+      .selectFrom('collection_template')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('collection_id', '=', collectionId)
+      .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+      .orderBy('id', 'asc')
+      .execute();
+    return rows.map(serializeCollectionTemplate);
+  }
+
+  async createTemplate(
+    collectionId: string,
+    input: CreateCollectionTemplateRequest,
+  ): Promise<CollectionTemplate> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection, block: containerBlock } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('collection_template')
+        .select(['id', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const sortKey = generateSortKeyBetween(existing.at(-1)?.sort_key ?? null, null);
+      const templateId = createUuidV7();
+      const blockId = createUuidV7();
+      const actorId = input.actor_id ?? null;
+
+      await trx
+        .insertInto('block')
+        .values({
+          id: blockId,
+          workspace_id: input.workspace_id,
+          teamspace_id: containerBlock.teamspace_id,
+          parent_id: collection.block_id,
+          type: 'page',
+          title: input.name,
+          icon_cover: JSON.stringify(input.icon_cover ?? {}),
+          page_settings: JSON.stringify({}),
+          properties: JSON.stringify({ is_template: true }),
+          sort_key: sortKey,
+          created_by: actorId,
+          updated_by: actorId,
+        })
+        .execute();
+
+      const emptyDoc = new Y.Doc();
+      const snapshot = Buffer.from(Y.encodeStateAsUpdate(emptyDoc));
+      emptyDoc.destroy();
+      await trx
+        .insertInto('yjs_doc')
+        .values({
+          block_id: blockId,
+          workspace_id: input.workspace_id,
+          snapshot,
+          state_vector_version: 0,
+        })
+        .execute();
+
+      if (input.is_default && !input.view_id) {
+        await trx
+          .updateTable('collection_template')
+          .set({ is_default: false, updated_at: new Date() })
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .execute();
+      }
+
+      const created = await trx
+        .insertInto('collection_template')
+        .values({
+          id: templateId,
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          block_id: blockId,
+          name: input.name,
+          default_properties: JSON.stringify(input.default_properties ?? {}),
+          is_default: Boolean(input.is_default && !input.view_id),
+          sort_key: sortKey,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      if (input.is_default) {
+        if (input.view_id) {
+          await trx
+            .updateTable('collection_view')
+            .set({ default_template_id: templateId, updated_at: new Date() })
+            .where('id', '=', input.view_id)
+            .where('workspace_id', '=', input.workspace_id)
+            .where('collection_id', '=', collectionId)
+            .execute();
+        } else {
+          await trx
+            .updateTable('collection')
+            .set({ default_template_id: templateId, updated_at: new Date() })
+            .where('id', '=', collectionId)
+            .where('workspace_id', '=', input.workspace_id)
+            .execute();
+        }
+      }
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.template.created',
+        { collection_id: collectionId, template_id: templateId },
+        actorId,
+      );
+
+      return serializeCollectionTemplate(created);
+    });
+  }
+
+  async updateTemplate(
+    collectionId: string,
+    templateId: string,
+    input: UpdateCollectionTemplateRequest,
+  ): Promise<CollectionTemplate> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('collection_template')
+        .selectAll()
+        .where('id', '=', templateId)
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Template ${templateId} not found`);
+      }
+
+      if (input.is_default === true) {
+        await trx
+          .updateTable('collection_template')
+          .set({ is_default: false, updated_at: new Date() })
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .execute();
+        await trx
+          .updateTable('collection')
+          .set({ default_template_id: templateId, updated_at: new Date() })
+          .where('id', '=', collectionId)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+      } else if (input.is_default === false && collection.default_template_id === templateId) {
+        await trx
+          .updateTable('collection')
+          .set({ default_template_id: null, updated_at: new Date() })
+          .where('id', '=', collectionId)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+      }
+
+      if (input.name !== undefined || input.icon_cover !== undefined) {
+        await trx
+          .updateTable('block')
+          .set({
+            ...(input.name !== undefined ? { title: input.name } : {}),
+            ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+            updated_at: new Date(),
+          })
+          .where('id', '=', existing.block_id)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+      }
+
+      const updated = await trx
+        .updateTable('collection_template')
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.default_properties !== undefined
+            ? { default_properties: JSON.stringify(input.default_properties) }
+            : {}),
+          ...(input.is_default !== undefined ? { is_default: input.is_default } : {}),
+          updated_at: new Date(),
+        })
+        .where('id', '=', templateId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.template.updated',
+        { collection_id: collectionId, template_id: templateId },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollectionTemplate(updated);
+    });
+  }
+
+  async deleteTemplate(
+    workspaceId: string,
+    collectionId: string,
+    templateId: string,
+    actorId: string | null = null,
+  ): Promise<DeleteDatabaseResourceResponse> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('collection_template')
+        .selectAll()
+        .where('id', '=', templateId)
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Template ${templateId} not found`);
+      }
+
+      await trx
+        .updateTable('collection')
+        .set({ default_template_id: null, updated_at: new Date() })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', workspaceId)
+        .where('default_template_id', '=', templateId)
+        .execute();
+
+      await trx
+        .updateTable('collection_view')
+        .set({ default_template_id: null, updated_at: new Date() })
+        .where('collection_id', '=', collectionId)
+        .where('workspace_id', '=', workspaceId)
+        .where('default_template_id', '=', templateId)
+        .execute();
+
+      await trx
+        .deleteFrom('collection_template')
+        .where('id', '=', templateId)
+        .where('workspace_id', '=', workspaceId)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'database.template.deleted',
+        { collection_id: collectionId, template_id: templateId },
+        actorId,
+      );
+
+      return { deleted: true, id: templateId };
+    });
+  }
+
+  async applyTemplateToRow(
+    collectionId: string,
+    rowId: string,
+    input: ApplyTemplateToRowRequest,
+  ): Promise<DatabaseRow> {
+    return this.db.transaction().execute(async (trx) => {
+      const template = await trx
+        .selectFrom('collection_template')
+        .selectAll()
+        .where('id', '=', input.template_id)
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .executeTakeFirst();
+      if (!template) {
+        throw new HttpError(404, 'not_found', `Template ${input.template_id} not found`);
+      }
+
+      const tmplYjs = await trx
+        .selectFrom('yjs_doc')
+        .select(['snapshot'])
+        .where('block_id', '=', template.block_id)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (tmplYjs?.snapshot) {
+        await trx
+          .updateTable('yjs_doc')
+          .set({
+            snapshot: Buffer.from(tmplYjs.snapshot),
+            updated_at: new Date(),
+          })
+          .where('block_id', '=', rowId)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+      }
+
+      const defaultProps =
+        template.default_properties && typeof template.default_properties === 'object'
+          ? (template.default_properties as Record<string, unknown>)
+          : {};
+
+      const updated = await this.updateRow(collectionId, rowId, {
+        workspace_id: input.workspace_id,
+        properties: defaultProps,
+        actor_id: input.actor_id ?? null,
+      });
+
+      return updated;
     });
   }
 

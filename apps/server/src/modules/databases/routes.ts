@@ -1,12 +1,16 @@
 import {
   AddPropertyRequestSchema,
+  ApplyTemplateToRowRequestSchema,
   ChangePropertyTypeRequestSchema,
   ChangePropertyTypeResponseSchema,
   CollectionDetailSchema,
   CollectionListResponseSchema,
   CollectionSchema,
+  CollectionTemplateListResponseSchema,
+  CollectionTemplateSchema,
   CollectionViewSchema,
   CreateCollectionRequestSchema,
+  CreateCollectionTemplateRequestSchema,
   CreateCollectionViewRequestSchema,
   CreateDatabaseRowRequestSchema,
   DatabaseQueryRequestSchema,
@@ -16,6 +20,7 @@ import {
   DeleteDatabaseResourceResponseSchema,
   PropertyDefSchema,
   UpdateCollectionRequestSchema,
+  UpdateCollectionTemplateRequestSchema,
   UpdateCollectionViewRequestSchema,
   UpdateDatabaseRowRequestSchema,
   UpdatePropertyRequestSchema,
@@ -231,6 +236,61 @@ export function registerDatabaseRoutes(
         actorId,
       );
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
+    });
+
+    // Templates (P-M03-05)
+    app.get(`${prefix}/:id/templates`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const query = request.query as Record<string, unknown>;
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      const results = await databasesService.listTemplates(workspaceId, collectionId);
+      return reply
+        .status(200)
+        .send(CollectionTemplateListResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.post(`${prefix}/:id/templates`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(CreateCollectionTemplateRequestSchema, request.body);
+      const created = await databasesService.createTemplate(collectionId, body);
+      return reply.status(201).send(CollectionTemplateSchema.parse(created));
+    });
+
+    app.patch(`${prefix}/:id/templates/:templateId`, async (request, reply) => {
+      const { id, templateId } = request.params as { id: string; templateId: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const parsedTemplateId = parseOrThrow(uuidV7Schema, templateId);
+      const body = parseOrThrow(UpdateCollectionTemplateRequestSchema, request.body);
+      const updated = await databasesService.updateTemplate(collectionId, parsedTemplateId, body);
+      return reply.status(200).send(CollectionTemplateSchema.parse(updated));
+    });
+
+    app.delete(`${prefix}/:id/templates/:templateId`, async (request, reply) => {
+      const { id, templateId } = request.params as { id: string; templateId: string };
+      const query = request.query as Record<string, unknown>;
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const parsedTemplateId = parseOrThrow(uuidV7Schema, templateId);
+      const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
+      const actorId = body['actor_id'] ? parseOrThrow(uuidV7Schema, body['actor_id']) : null;
+      const result = await databasesService.deleteTemplate(
+        workspaceId,
+        collectionId,
+        parsedTemplateId,
+        actorId,
+      );
+      return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
+    });
+
+    app.post(`${prefix}/:id/rows/:rowId/apply-template`, async (request, reply) => {
+      const { id, rowId } = request.params as { id: string; rowId: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const parsedRowId = parseOrThrow(uuidV7Schema, rowId);
+      const body = parseOrThrow(ApplyTemplateToRowRequestSchema, request.body);
+      const updated = await databasesService.applyTemplateToRow(collectionId, parsedRowId, body);
+      return reply.status(200).send(DatabaseRowSchema.parse(updated));
     });
 
     // Dynamic Indexed Query Engine

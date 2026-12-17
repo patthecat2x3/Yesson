@@ -266,6 +266,12 @@ export const CreateDatabaseRowRequestSchema = z
     page_settings: PageSettingsSchema.optional().default({}),
     /** Map keyed by stable `property_id` (or property name if resolved) */
     properties: z.record(z.unknown()).optional().default({}),
+    /** Explicit template to instantiate, or omit to use view/collection default */
+    template_id: uuidV7Schema.nullable().optional(),
+    /** Optional view ID whose `default_template_id` overrides collection default */
+    view_id: uuidV7Schema.nullable().optional(),
+    /** When true, skip default template resolution and create a blank row */
+    skip_default_template: z.boolean().optional().default(false),
     before_row_id: uuidV7Schema.nullable().optional(),
     after_row_id: uuidV7Schema.nullable().optional(),
     actor_id: uuidV7Schema.nullable().optional(),
@@ -327,3 +333,49 @@ export const UpdateCollectionViewRequestSchema = z
   })
   .openapi('UpdateCollectionViewRequest');
 export type UpdateCollectionViewRequest = z.infer<typeof UpdateCollectionViewRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// Database Template CRUD Requests (P-M03-05)
+// ---------------------------------------------------------------------------
+
+export const CollectionTemplateListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(CollectionTemplateSchema),
+  })
+  .openapi('CollectionTemplateListResponse');
+export type CollectionTemplateListResponse = z.infer<typeof CollectionTemplateListResponseSchema>;
+
+export const CreateCollectionTemplateRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    name: z.string().trim().min(1).max(200),
+    icon_cover: IconCoverSchema.optional().default({}),
+    default_properties: z.record(z.unknown()).optional().default({}),
+    is_default: z.boolean().optional().default(false),
+    view_id: uuidV7Schema.nullable().optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('CreateCollectionTemplateRequest');
+export type CreateCollectionTemplateRequest = z.infer<typeof CreateCollectionTemplateRequestSchema>;
+
+export const UpdateCollectionTemplateRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    name: z.string().trim().min(1).max(200).optional(),
+    icon_cover: IconCoverSchema.optional(),
+    default_properties: z.record(z.unknown()).optional(),
+    is_default: z.boolean().optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('UpdateCollectionTemplateRequest');
+export type UpdateCollectionTemplateRequest = z.infer<typeof UpdateCollectionTemplateRequestSchema>;
+
+export const ApplyTemplateToRowRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    template_id: uuidV7Schema,
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('ApplyTemplateToRowRequest');
+export type ApplyTemplateToRowRequest = z.infer<typeof ApplyTemplateToRowRequestSchema>;

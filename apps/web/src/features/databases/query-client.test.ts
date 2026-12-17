@@ -80,9 +80,13 @@ function makeFixtureCollection(): ClientCollection {
         sorts: [],
         groupBy: null,
         subGroupBy: null,
+        defaultTemplateId: null,
         settings: { ...DEFAULT_VIEW_SETTINGS },
       },
     ],
+    templates: [],
+    defaultTemplateId: null,
+    rowPropertyVisibility: {},
     linkedViews: {},
     rows: [
       {
@@ -91,6 +95,7 @@ function makeFixtureCollection(): ClientCollection {
         title: 'Alpha task',
         icon: null,
         cover: null,
+        coverPosition: 50,
         contentSnippet: '',
         properties: {
           'p-status': optTodo!.id,
@@ -110,6 +115,7 @@ function makeFixtureCollection(): ClientCollection {
         title: 'Beta task',
         icon: null,
         cover: null,
+        coverPosition: 50,
         contentSnippet: '',
         properties: {
           'p-status': optInProg!.id,
@@ -129,6 +135,7 @@ function makeFixtureCollection(): ClientCollection {
         title: 'Gamma task',
         icon: null,
         cover: null,
+        coverPosition: 50,
         contentSnippet: '',
         properties: {
           'p-status': optDone!.id,

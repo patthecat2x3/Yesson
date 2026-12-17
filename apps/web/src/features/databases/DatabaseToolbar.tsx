@@ -12,18 +12,24 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  Calendar,
+  ChevronDown,
   Copy,
   Eye,
   EyeOff,
   Filter,
+  GanttChart,
   Kanban,
   Layers,
+  LayoutGrid,
   List,
   Lock,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Settings2,
+  Star,
   Table2,
   Trash2,
   Unlock,
@@ -60,6 +66,12 @@ function getViewIcon(type: CollectionViewType) {
       return <Kanban className="h-3.5 w-3.5" />;
     case 'list':
       return <List className="h-3.5 w-3.5" />;
+    case 'gallery':
+      return <LayoutGrid className="h-3.5 w-3.5" />;
+    case 'calendar':
+      return <Calendar className="h-3.5 w-3.5" />;
+    case 'timeline':
+      return <GanttChart className="h-3.5 w-3.5" />;
     default:
       return <Table2 className="h-3.5 w-3.5" />;
   }
@@ -81,6 +93,12 @@ export interface DatabaseToolbarProps {
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onOpenAdvancedFilter: () => void;
   onAddRow: () => void;
+  onAddRowFromTemplate: (templateId: string) => void;
+  onOpenNewTemplate: () => void;
+  onEditTemplate: (templateId: string) => void;
+  onDuplicateTemplate: (templateId: string) => void;
+  onDeleteTemplate: (templateId: string) => void;
+  onSetDefaultTemplate: (templateId: string | null, scope: 'all' | 'view') => void;
   onAddProperty: (name: string, type: PropertyType) => void;
   onToggleLock: () => void;
   onRenameCollection?: ((title: string) => void) | undefined;
@@ -102,13 +120,28 @@ export function DatabaseToolbar({
   onUpdateView,
   onOpenAdvancedFilter,
   onAddRow,
+  onAddRowFromTemplate,
+  onOpenNewTemplate,
+  onEditTemplate,
+  onDuplicateTemplate,
+  onDeleteTemplate,
+  onSetDefaultTemplate,
   onAddProperty,
   onToggleLock,
   onRenameCollection,
 }: DatabaseToolbarProps) {
   const [openMenu, setOpenMenu] = useState<
-    null | 'add_view' | 'view_actions' | 'sort' | 'group' | 'properties' | 'settings' | 'quick_filter'
+    | null
+    | 'add_view'
+    | 'view_actions'
+    | 'sort'
+    | 'group'
+    | 'properties'
+    | 'settings'
+    | 'quick_filter'
+    | 'templates'
   >(null);
+  const [templateActionsId, setTemplateActionsId] = useState<string | null>(null);
   const [viewMenuTargetId, setViewMenuTargetId] = useState<string | null>(null);
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -384,6 +417,9 @@ export function DatabaseToolbar({
                     { type: 'table', label: 'Table' },
                     { type: 'board', label: 'Board' },
                     { type: 'list', label: 'List' },
+                    { type: 'gallery', label: 'Gallery' },
+                    { type: 'calendar', label: 'Calendar' },
+                    { type: 'timeline', label: 'Timeline' },
                   ] as const
                 ).map((item) => (
                   <button
@@ -423,7 +459,7 @@ export function DatabaseToolbar({
               <span>Filter{filterCount > 0 ? ` (${filterCount})` : ''}</span>
             </button>
             {openMenu === 'quick_filter' && (
-              <div className="absolute right-0 top-full z-40 mt-1 w-56 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+              <div className="absolute left-0 top-full z-40 mt-1 w-56 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
                 <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
                   Quick filter by property
                 </div>
@@ -877,7 +913,7 @@ export function DatabaseToolbar({
                   </label>
                 )}
 
-                {activeView.type === 'board' && (
+                {(activeView.type === 'board' || activeView.type === 'gallery') && (
                   <>
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
@@ -926,32 +962,50 @@ export function DatabaseToolbar({
                         <option value="large">Large</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                        Column calculation
+                    {activeView.type === 'gallery' && (
+                      <label className="flex cursor-pointer items-center justify-between">
+                        <span>Fit image</span>
+                        <input
+                          type="checkbox"
+                          data-testid="db-fit-image-toggle"
+                          checked={activeView.settings.fitImage}
+                          onChange={(e) =>
+                            onUpdateView((prev) => ({
+                              ...prev,
+                              settings: { ...prev.settings, fitImage: e.target.checked },
+                            }))
+                          }
+                        />
                       </label>
-                      <select
-                        data-testid="db-board-calc-select"
-                        value={activeView.settings.boardColumnCalculation}
-                        onChange={(e) =>
-                          onUpdateView((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              boardColumnCalculation: e.target.value as ClientCollectionView['settings']['boardColumnCalculation'],
-                              boardCalculationPropertyId:
-                                prev.settings.boardCalculationPropertyId ?? numericProps[0]?.id ?? null,
-                            },
-                          }))
-                        }
-                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      >
-                        <option value="count_all">{CALCULATION_LABELS.count_all}</option>
-                        <option value="sum">{CALCULATION_LABELS.sum}</option>
-                        <option value="average">{CALCULATION_LABELS.average}</option>
-                        <option value="none">{CALCULATION_LABELS.none}</option>
-                      </select>
-                    </div>
+                    )}
+                    {activeView.type === 'board' && (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
+                          Column calculation
+                        </label>
+                        <select
+                          data-testid="db-board-calc-select"
+                          value={activeView.settings.boardColumnCalculation}
+                          onChange={(e) =>
+                            onUpdateView((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                boardColumnCalculation: e.target.value as ClientCollectionView['settings']['boardColumnCalculation'],
+                                boardCalculationPropertyId:
+                                  prev.settings.boardCalculationPropertyId ?? numericProps[0]?.id ?? null,
+                              },
+                            }))
+                          }
+                          className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
+                        >
+                          <option value="count_all">{CALCULATION_LABELS.count_all}</option>
+                          <option value="sum">{CALCULATION_LABELS.sum}</option>
+                          <option value="average">{CALCULATION_LABELS.average}</option>
+                          <option value="none">{CALCULATION_LABELS.none}</option>
+                        </select>
+                      </div>
+                    )}
                   </>
                 )}
 
@@ -1015,16 +1069,171 @@ export function DatabaseToolbar({
             </button>
           )}
 
-          {/* New Row CTA */}
-          <button
-            type="button"
-            data-testid="db-new-row-btn"
-            onClick={onAddRow}
-            className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New</span>
-          </button>
+          {/* Split New ▾ CTA with Database Templates Dropdown */}
+          <div className="relative inline-flex items-stretch">
+            <button
+              type="button"
+              data-testid="db-new-row-btn"
+              onClick={onAddRow}
+              className="inline-flex items-center gap-1 rounded-l-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New</span>
+            </button>
+            <button
+              type="button"
+              data-testid="db-new-template-dropdown-btn"
+              onClick={() => {
+                setTemplateActionsId(null);
+                toggleMenu('templates');
+              }}
+              title="Database templates"
+              className="inline-flex items-center rounded-r-md border-l border-blue-500 bg-blue-600 px-1.5 py-1 text-white hover:bg-blue-700"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+
+            {openMenu === 'templates' && (
+              <div
+                data-testid="db-templates-dropdown"
+                className="absolute right-0 top-full z-50 mt-1 w-72 rounded-lg border border-neutral-200 bg-white p-1.5 text-xs shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+                  Templates for {collection.title}
+                </div>
+
+                {collection.templates.length === 0 ? (
+                  <div className="px-2 py-2 text-[11px] text-neutral-400">No templates yet</div>
+                ) : (
+                  <div className="max-h-60 space-y-0.5 overflow-y-auto">
+                    {collection.templates.map((tmpl) => {
+                      const isViewDefault = activeView.defaultTemplateId === tmpl.id;
+                      const isColDefault = collection.defaultTemplateId === tmpl.id;
+                      const actionsOpen = templateActionsId === tmpl.id;
+                      return (
+                        <div key={tmpl.id} className="rounded-md hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
+                          <div className="flex items-center gap-1 px-1.5 py-1">
+                            <button
+                              type="button"
+                              data-testid={`db-template-use-${tmpl.id}`}
+                              onClick={() => {
+                                onAddRowFromTemplate(tmpl.id);
+                                setOpenMenu(null);
+                              }}
+                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                            >
+                              <span>{tmpl.icon ?? '📋'}</span>
+                              <span className="truncate font-medium">{tmpl.name}</span>
+                              {(isViewDefault || isColDefault) && (
+                                <span
+                                  data-testid={`db-template-default-badge-${tmpl.id}`}
+                                  className="ml-auto shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-blue-600 dark:text-blue-400"
+                                >
+                                  {isViewDefault ? 'View default' : 'Default'}
+                                </span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`db-template-menu-${tmpl.id}`}
+                              onClick={() =>
+                                setTemplateActionsId((cur) => (cur === tmpl.id ? null : tmpl.id))
+                              }
+                              className="rounded p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700"
+                              title="Template options"
+                            >
+                              <MoreHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {actionsOpen && (
+                            <div
+                              data-testid={`db-template-actions-${tmpl.id}`}
+                              className="mx-1.5 mb-1.5 space-y-0.5 rounded border border-neutral-200 bg-white p-1 dark:border-neutral-700 dark:bg-neutral-950"
+                            >
+                              <button
+                                type="button"
+                                data-testid={`db-template-edit-${tmpl.id}`}
+                                onClick={() => {
+                                  onEditTemplate(tmpl.id);
+                                  setOpenMenu(null);
+                                }}
+                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              >
+                                <Pencil className="h-3 w-3" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`db-template-set-default-all-${tmpl.id}`}
+                                onClick={() => {
+                                  onSetDefaultTemplate(isColDefault ? null : tmpl.id, 'all');
+                                  setTemplateActionsId(null);
+                                }}
+                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              >
+                                <Star className="h-3 w-3" />
+                                {isColDefault
+                                  ? 'Remove default (all views)'
+                                  : 'Set as default (all views)'}
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`db-template-set-default-view-${tmpl.id}`}
+                                onClick={() => {
+                                  onSetDefaultTemplate(isViewDefault ? null : tmpl.id, 'view');
+                                  setTemplateActionsId(null);
+                                }}
+                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              >
+                                <Star className="h-3 w-3" />
+                                {isViewDefault
+                                  ? `Remove default (${activeView.name})`
+                                  : `Set as default (${activeView.name})`}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDuplicateTemplate(tmpl.id);
+                                  setTemplateActionsId(null);
+                                }}
+                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              >
+                                <Copy className="h-3 w-3" /> Duplicate
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteTemplate(tmpl.id);
+                                  setTemplateActionsId(null);
+                                }}
+                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] text-red-600 hover:bg-red-500/10"
+                              >
+                                <Trash2 className="h-3 w-3" /> Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-neutral-800">
+                  <button
+                    type="button"
+                    data-testid="db-new-template-btn"
+                    onClick={() => {
+                      onOpenNewTemplate();
+                      setOpenMenu(null);
+                    }}
+                    className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> New template
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

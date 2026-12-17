@@ -14,11 +14,23 @@ import type {
   SummaryCalculation,
 } from '@yesson/contracts';
 import type { FormulaValue } from '@yesson/formula';
+import type { JSONContent } from '@yesson/editor';
 
 export type DatabasePeekPreference = 'side' | 'center' | 'full';
 export type DatabaseLoadLimit = 10 | 25 | 50 | 100 | 'all';
 export type BoardCardPreview = 'none' | 'page_cover' | 'page_content' | 'files';
 export type BoardCardSize = 'small' | 'medium' | 'large';
+export type CalendarMode = 'month' | 'week';
+export type TimelineScale = 'hours' | 'day' | 'week' | 'biweek' | 'month' | 'quarter' | 'year';
+export type RowPropertyVisibility = 'always_show' | 'hide_when_empty' | 'always_hide';
+
+/** Clean dependency edge contract for MS-06 Gantt dependency arrows */
+export interface TimelineDependencyEdge {
+  id: string;
+  fromRowId: string;
+  toRowId: string;
+  type: 'finish_to_start' | 'start_to_start' | 'finish_to_finish' | 'start_to_finish';
+}
 
 export interface DatabaseViewSettings {
   openPagesIn: DatabasePeekPreference;
@@ -30,9 +42,15 @@ export interface DatabaseViewSettings {
   columnCalculations: Record<string, SummaryCalculation | 'none'>;
   cardPreview: BoardCardPreview;
   cardSize: BoardCardSize;
+  fitImage: boolean;
   boardColumnCalculation: SummaryCalculation | 'none';
   boardCalculationPropertyId: string | null;
   listProperties: string[];
+  calendarDatePropertyId: string | null;
+  calendarMode: CalendarMode;
+  timelineDatePropertyId: string | null;
+  timelineScale: TimelineScale;
+  timelineShowTable: boolean;
 }
 
 export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
@@ -45,9 +63,15 @@ export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
   columnCalculations: {},
   cardPreview: 'none',
   cardSize: 'medium',
+  fitImage: false,
   boardColumnCalculation: 'count_all',
   boardCalculationPropertyId: null,
   listProperties: [],
+  calendarDatePropertyId: null,
+  calendarMode: 'month',
+  timelineDatePropertyId: null,
+  timelineScale: 'month',
+  timelineShowTable: true,
 };
 
 export interface ClientPropertyDef {
@@ -67,7 +91,20 @@ export interface ClientCollectionView {
   sorts: DatabaseSort[];
   groupBy: DatabaseGroupBy | null;
   subGroupBy: DatabaseGroupBy | null;
+  defaultTemplateId: string | null;
   settings: DatabaseViewSettings;
+}
+
+export interface ClientDatabaseTemplate {
+  id: string;
+  collectionId: string;
+  name: string;
+  icon: string | null;
+  cover: string | null;
+  defaultProperties: Record<string, unknown>;
+  bodyBlocks: JSONContent[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ClientDatabaseRow {
@@ -76,8 +113,12 @@ export interface ClientDatabaseRow {
   title: string;
   icon: string | null;
   cover: string | null;
+  /** Vertical focal point 0–100% for cover reposition in Gallery & Row Page */
+  coverPosition: number;
   contentSnippet: string;
   properties: Record<string, unknown>;
+  /** Initial ProseMirror/Tiptap body blocks from template instantiation */
+  initialBodyBlocks?: JSONContent[];
   uniqueIdNumber: number;
   createdBy: string;
   updatedBy: string;
@@ -97,6 +138,9 @@ export interface ClientCollection {
   properties: ClientPropertyDef[];
   views: ClientCollectionView[];
   rows: ClientDatabaseRow[];
+  templates: ClientDatabaseTemplate[];
+  defaultTemplateId: string | null;
+  rowPropertyVisibility: Record<string, RowPropertyVisibility>;
   /** Independent view lists keyed by `linkedBlockId` for `/linked view of database` blocks */
   linkedViews: Record<string, ClientCollectionView[]>;
 }

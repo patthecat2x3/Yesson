@@ -11,16 +11,21 @@ import {
   sortEvaluatedRows,
 } from './query-client';
 import { useDatabaseStore } from './store';
+import { TemplateEditorModal } from './TemplateEditorModal';
 import type { ClientPropertyDef, DatabasePeekPreference } from './types';
 import { BoardView } from './views/BoardView';
+import { CalendarView } from './views/CalendarView';
+import { GalleryView } from './views/GalleryView';
 import { ListView } from './views/ListView';
 import { TableView } from './views/TableView';
+import { TimelineView } from './views/TimelineView';
 
 export interface DatabaseViewContainerProps {
   collectionId: string;
   mode: 'full-page' | 'inline' | 'linked';
   linkedBlockId?: string | null;
   people: readonly WorkspacePerson[];
+  startOfWeek?: 'monday' | 'sunday';
   onSelectLinkedSource?: (collectionId: string, title: string) => void;
   onOpenRowPage?:
     | ((
@@ -37,6 +42,7 @@ export function DatabaseViewContainer({
   mode,
   linkedBlockId = null,
   people,
+  startOfWeek = 'monday',
   onSelectLinkedSource,
   onOpenRowPage,
 }: DatabaseViewContainerProps) {
@@ -60,6 +66,9 @@ export function DatabaseViewContainer({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [formulaEditPropId, setFormulaEditPropId] = useState<string | null>(null);
+  const [templateModalState, setTemplateModalState] = useState<
+    null | { mode: 'create' } | { mode: 'edit'; templateId: string }
+  >(null);
 
   const activeView = useMemo(() => {
     if (views.length === 0) return null;
@@ -198,7 +207,39 @@ export function DatabaseViewContainer({
           store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
         }
         onOpenAdvancedFilter={() => setFilterModalOpen(true)}
-        onAddRow={() => store.addRow(collection.id, { title: '' })}
+        onAddRow={() =>
+          store.addRow(collection.id, {
+            title: '',
+            viewId: activeView.id,
+            linkedBlockId: scopeLinkedId,
+          })
+        }
+        onAddRowFromTemplate={(templateId) => {
+          const created = store.addRow(collection.id, {
+            templateId,
+            viewId: activeView.id,
+            linkedBlockId: scopeLinkedId,
+          });
+          if (created) {
+            onOpenRowPage?.(
+              collection.id,
+              created.id,
+              created.title || 'Untitled',
+              activeView.settings.openPagesIn,
+            );
+          }
+        }}
+        onOpenNewTemplate={() => setTemplateModalState({ mode: 'create' })}
+        onEditTemplate={(templateId) => setTemplateModalState({ mode: 'edit', templateId })}
+        onDuplicateTemplate={(templateId) => store.duplicateTemplate(collection.id, templateId)}
+        onDeleteTemplate={(templateId) => store.deleteTemplate(collection.id, templateId)}
+        onSetDefaultTemplate={(templateId, scope) =>
+          store.setDefaultTemplate(
+            collection.id,
+            templateId,
+            scope === 'view' ? { viewId: activeView.id, linkedBlockId: scopeLinkedId } : undefined,
+          )
+        }
         onAddProperty={(name: string, type: PropertyType) =>
           store.addProperty(collection.id, { name, type })
         }
@@ -223,7 +264,12 @@ export function DatabaseViewContainer({
           people={people}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, { title: '', properties: initialProps ?? {} })
+            store.addRow(collection.id, {
+              title: '',
+              properties: initialProps ?? {},
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
           }
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
@@ -240,12 +286,80 @@ export function DatabaseViewContainer({
           visibleProperties={visibleProperties}
           people={people}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
-          onAddRow={() => store.addRow(collection.id, { title: '' })}
+          onAddRow={() =>
+            store.addRow(collection.id, {
+              title: '',
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
+          }
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
           onOpenRow={handleOpenRow}
           onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+        />
+      ) : activeView.type === 'gallery' ? (
+        <GalleryView
+          collection={collection}
+          allCollections={store.collections}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          visibleProperties={visibleProperties}
+          people={people}
+          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onAddRow={() =>
+            store.addRow(collection.id, {
+              title: '',
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
+          }
+          onAddSelectOption={(propId, name, color) =>
+            store.addSelectOption(collection.id, propId, name, color)
+          }
+          onOpenRow={handleOpenRow}
+          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+        />
+      ) : activeView.type === 'calendar' ? (
+        <CalendarView
+          collection={collection}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          startOfWeek={startOfWeek}
+          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onAddRow={(initialProps) =>
+            store.addRow(collection.id, {
+              title: '',
+              properties: initialProps ?? {},
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
+          }
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onOpenRow={handleOpenRow}
+        />
+      ) : activeView.type === 'timeline' ? (
+        <TimelineView
+          collection={collection}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          visibleProperties={visibleProperties}
+          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onAddRow={(initialProps) =>
+            store.addRow(collection.id, {
+              title: '',
+              properties: initialProps ?? {},
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
+          }
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onOpenRow={handleOpenRow}
         />
       ) : (
         <TableView
@@ -256,7 +370,13 @@ export function DatabaseViewContainer({
           visibleProperties={visibleProperties}
           people={people}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
-          onAddRow={() => store.addRow(collection.id, { title: '' })}
+          onAddRow={() =>
+            store.addRow(collection.id, {
+              title: '',
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
+          }
           onAddPropertyQuick={() => {
             store.addProperty(collection.id, {
               name: `Property ${collection.properties.length + 1}`,
@@ -303,6 +423,53 @@ export function DatabaseViewContainer({
             })
           }
           onClose={() => setFormulaEditPropId(null)}
+        />
+      )}
+
+      {/* Database Template Create / Edit Modal */}
+      {templateModalState && (
+        <TemplateEditorModal
+          collection={collection}
+          allCollections={store.collections}
+          people={people}
+          template={
+            templateModalState.mode === 'edit'
+              ? (collection.templates.find((t) => t.id === templateModalState.templateId) ?? null)
+              : null
+          }
+          isDefaultForCollection={
+            templateModalState.mode === 'edit' &&
+            collection.defaultTemplateId === templateModalState.templateId
+          }
+          onAddSelectOption={(propId, name, color) =>
+            store.addSelectOption(collection.id, propId, name, color)
+          }
+          onSave={({ name, icon, defaultProperties, bodyBlocks, setAsCollectionDefault }) => {
+            if (templateModalState.mode === 'edit') {
+              store.updateTemplate(collection.id, templateModalState.templateId, {
+                name,
+                icon,
+                defaultProperties,
+                bodyBlocks,
+              });
+              if (setAsCollectionDefault) {
+                store.setDefaultTemplate(collection.id, templateModalState.templateId);
+              } else if (collection.defaultTemplateId === templateModalState.templateId) {
+                store.setDefaultTemplate(collection.id, null);
+              }
+            } else {
+              const created = store.createTemplate(collection.id, {
+                name,
+                icon,
+                defaultProperties,
+                bodyBlocks,
+              });
+              if (created && setAsCollectionDefault) {
+                store.setDefaultTemplate(collection.id, created.id);
+              }
+            }
+          }}
+          onClose={() => setTemplateModalState(null)}
         />
       )}
     </div>
