@@ -19,6 +19,7 @@
     "@fastify/cors": "^11.0.0",
     "@hocuspocus/server": "^2.15.2",
     "@yesson/contracts": "workspace:*",
+    "@yesson/formula": "workspace:*",
     "@yesson/storage": "workspace:*",
     "fastify": "^5.2.1",
     "kysely": "^0.27.6",

@@ -17,9 +17,18 @@ import {
   isUuidV7,
   uuidV7Schema,
 } from '@yesson/contracts';
+import { type FormulaValue } from '@yesson/formula';
 import { type Kysely, type RawBuilder, sql } from 'kysely';
 import type { BlockRow, CollectionRow, Database, PropertyDefRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import {
+  coerceDbValueToFormulaValue,
+  compareRowValuesForSort,
+  evaluateFilterTreeInMemory,
+  evaluateFormulasForRows,
+  filterReferencesFormula,
+  sortsReferenceFormula,
+} from './formulas.js';
 import { evaluateRollupsForRows } from './rollups.js';
 import { serializeDatabaseRow } from './service.js';
 
@@ -1280,13 +1289,140 @@ export async function executeDatabaseQuery(
   }
 
   const nowDate = input.now ? new Date(input.now) : new Date();
+  const timezone = input.timezone ?? 'UTC';
+  const pageSize = input.page_size ?? 100;
+
+  // Formula filter/sort path: evaluate formulas in batch and apply in-memory filtering/sorting
+  const needsFormulaFilter = filterReferencesFormula(effectiveFilter, byId, byName);
+  const needsFormulaSort = sortsReferenceFormula(effectiveSorts, byId, byName);
+
+  if (needsFormulaFilter || needsFormulaSort) {
+    const baseWhereParts: Array<RawBuilder<boolean>> = [
+      sql<boolean>`block.workspace_id = ${input.workspace_id}::uuid`,
+      sql<boolean>`block.parent_id = ${collection.block_id}::uuid`,
+      sql<boolean>`block.type = 'row'`,
+      sql<boolean>`block.deleted_at IS NULL`,
+    ];
+    if (effectiveFilter && !needsFormulaFilter) {
+      baseWhereParts.push(
+        compileFilterTree(effectiveFilter, {
+          byId,
+          byName,
+          actorId: input.actor_id ?? null,
+          nowDate,
+          timezone,
+        }),
+      );
+    }
+
+    const candidateResult = await sql<BlockRow>`
+      SELECT block.*
+      FROM block
+      WHERE ${sql.join(baseWhereParts, sql` AND `)}
+      ORDER BY block.sort_key COLLATE "C" ASC, block.id ASC
+    `.execute(db);
+
+    const candidateBlocks = candidateResult.rows;
+    const rollupsByRow = await evaluateRollupsForRows(
+      db,
+      input.workspace_id,
+      candidateBlocks.map((b) => b.id),
+      propertyDefs,
+    );
+    const formulasByRow = await evaluateFormulasForRows(
+      db,
+      input.workspace_id,
+      candidateBlocks,
+      propertyDefs,
+      rollupsByRow,
+      { now: nowDate, timezone },
+    );
+
+    let hydratedRows: DatabaseRow[] = candidateBlocks.map((b) =>
+      serializeDatabaseRow(
+        b,
+        collection.id,
+        propertyDefs,
+        rollupsByRow.get(b.id),
+        formulasByRow.get(b.id),
+      ),
+    );
+
+    if (effectiveFilter && needsFormulaFilter) {
+      hydratedRows = hydratedRows.filter((row) =>
+        evaluateFilterTreeInMemory(effectiveFilter, row.properties, byId, byName),
+      );
+    }
+
+    if (effectiveSorts.length > 0) {
+      const resolvedSorts = effectiveSorts.map((s) => ({
+        def: resolvePropertyDef(s.property_id, byId, byName),
+        direction: s.direction,
+        nulls: s.nulls ?? 'last',
+      }));
+      hydratedRows.sort((a, b) => {
+        for (const s of resolvedSorts) {
+          const aRaw = a.properties[s.def.id] ?? null;
+          const bRaw = b.properties[s.def.id] ?? null;
+          const aVal: FormulaValue =
+            s.def.type === 'formula'
+              ? (aRaw as FormulaValue)
+              : coerceDbValueToFormulaValue(s.def, aRaw);
+          const bVal: FormulaValue =
+            s.def.type === 'formula'
+              ? (bRaw as FormulaValue)
+              : coerceDbValueToFormulaValue(s.def, bRaw);
+          const cmp = compareRowValuesForSort(aVal, bVal, s.direction, s.nulls);
+          if (cmp !== 0) return cmp;
+        }
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      });
+    }
+
+    const totalCount = hydratedRows.length;
+    let offset = 0;
+    if (input.cursor) {
+      try {
+        const parsed = JSON.parse(Buffer.from(input.cursor, 'base64url').toString('utf8')) as {
+          offset?: unknown;
+        };
+        if (typeof parsed.offset === 'number' && Number.isInteger(parsed.offset) && parsed.offset >= 0) {
+          offset = parsed.offset;
+        }
+      } catch {
+        throw new HttpError(400, 'validation_error', 'Invalid pagination cursor');
+      }
+    }
+
+    const pageRows = hydratedRows.slice(offset, offset + pageSize);
+    const hasMore = offset + pageSize < totalCount;
+    const nextCursor = hasMore
+      ? Buffer.from(JSON.stringify({ offset: offset + pageSize }), 'utf8').toString('base64url')
+      : null;
+
+    const groups = effectiveGroupBy
+      ? buildGroupBuckets(pageRows, effectiveGroupBy, effectiveSubGroupBy, byId, byName)
+      : undefined;
+
+    const queryMs = Number((performance.now() - t0).toFixed(2));
+    return {
+      object: 'list',
+      results: pageRows,
+      next_cursor: nextCursor,
+      has_more: hasMore,
+      total: input.include_total ? totalCount : null,
+      ...(groups !== undefined ? { groups } : {}),
+      query_ms: queryMs,
+    };
+  }
+
   const filterClause = effectiveFilter
     ? compileFilterTree(effectiveFilter, {
         byId,
         byName,
         actorId: input.actor_id ?? null,
         nowDate,
-        timezone: input.timezone ?? 'UTC',
+        timezone,
       })
     : null;
 
@@ -1314,7 +1450,6 @@ export async function executeDatabaseQuery(
   });
   orderByParts.push(sql`block.id ASC`);
 
-  const pageSize = input.page_size ?? 100;
   const fetchLimit = pageSize + 1;
 
   // Execute page fetch, optional exact total count, and optional SQL aggregations in parallel
@@ -1350,16 +1485,30 @@ export async function executeDatabaseQuery(
   const hasMore = fetchedBlocks.length > pageSize;
   const pageBlocks = hasMore ? fetchedBlocks.slice(0, pageSize) : fetchedBlocks;
 
-  // Zero-N+1 batched rollup evaluation for all rows in this page
+  // Zero-N+1 batched rollup & formula evaluation for all rows in this page
   const rollupsByRow = await evaluateRollupsForRows(
     db,
     input.workspace_id,
     pageBlocks.map((b) => b.id),
     propertyDefs,
   );
+  const formulasByRow = await evaluateFormulasForRows(
+    db,
+    input.workspace_id,
+    pageBlocks,
+    propertyDefs,
+    rollupsByRow,
+    { now: nowDate, timezone },
+  );
 
   const results: DatabaseRow[] = pageBlocks.map((b) =>
-    serializeDatabaseRow(b, collection.id, propertyDefs, rollupsByRow.get(b.id)),
+    serializeDatabaseRow(
+      b,
+      collection.id,
+      propertyDefs,
+      rollupsByRow.get(b.id),
+      formulasByRow.get(b.id),
+    ),
   );
 
   let nextCursor: string | null = null;

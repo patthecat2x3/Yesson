@@ -229,7 +229,18 @@ export const RollupPropertyConfigSchema = z
 export type RollupPropertyConfig = z.infer<typeof RollupPropertyConfigSchema>;
 
 export const FormulaReturnTypeSchema = z
-  .enum(['string', 'number', 'boolean', 'date', 'list', 'page', 'person', 'empty', 'unknown'])
+  .enum([
+    'string',
+    'number',
+    'boolean',
+    'date',
+    'list',
+    'page',
+    'person',
+    'rich_text',
+    'empty',
+    'unknown',
+  ])
   .openapi('FormulaReturnType');
 export type FormulaReturnType = z.infer<typeof FormulaReturnTypeSchema>;
 

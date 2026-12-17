@@ -14,6 +14,7 @@ import {
   type DatabaseQueryResponse,
   type DatabaseRow,
   type DeleteDatabaseResourceResponse,
+  FormulaPropertyConfigSchema,
   type IconCover,
   type PageSettings,
   type PropertyDef,
@@ -45,6 +46,7 @@ import type {
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { executeDatabaseQuery } from './query-engine.js';
+import { evaluateFormulasForRows, validateFormulaPropertyConfig } from './formulas.js';
 import {
   backfillReverseRelation,
   cleanupDeletedRowRelations,
@@ -187,10 +189,16 @@ export function serializeDatabaseRow(
   collectionId: string,
   propertyDefs: readonly PropertyDefRow[],
   rollupValues?: Record<string, unknown>,
+  formulaValues?: Record<string, unknown>,
 ): DatabaseRow {
   const properties = hydrateRowProperties(blockRow, propertyDefs);
   if (rollupValues) {
     for (const [propId, val] of Object.entries(rollupValues)) {
+      properties[propId] = val;
+    }
+  }
+  if (formulaValues) {
+    for (const [propId, val] of Object.entries(formulaValues)) {
       properties[propId] = val;
     }
   }
@@ -809,7 +817,7 @@ export class DatabasesService {
   // -------------------------------------------------------------------------
 
   async addProperty(collectionId: string, input: AddPropertyRequest): Promise<PropertyDef> {
-    const normalizedConfig = parseConfigOrThrow(input.type, input.config);
+    let normalizedConfig = parseConfigOrThrow(input.type, input.config);
 
     const created = await this.db.transaction().execute(async (trx) => {
       const { collection } = await this.getCollectionWithBlock(
@@ -834,12 +842,28 @@ export class DatabasesService {
         throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
       }
 
+      const propertyId = createUuidV7();
+
       if (input.type === 'relation') {
         const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
         await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
       } else if (input.type === 'rollup') {
         const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
         await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
+      } else if (input.type === 'formula') {
+        const formulaCfg = FormulaPropertyConfigSchema.parse(normalizedConfig);
+        const fullExistingProps = await trx
+          .selectFrom('property_def')
+          .selectAll()
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .execute();
+        const inferredType = validateFormulaPropertyConfig(fullExistingProps, {
+          id: propertyId,
+          name: input.name,
+          expression: formulaCfg.expression,
+        });
+        normalizedConfig = { ...formulaCfg, return_type: inferredType };
       }
 
       const sortKey = computeOrderSortKey(
@@ -847,7 +871,6 @@ export class DatabasesService {
         input.before_property_id,
         input.after_property_id,
       );
-      const propertyId = createUuidV7();
 
       let inserted = await trx
         .insertInto('property_def')
@@ -994,6 +1017,22 @@ export class DatabasesService {
       if (existing.type === 'rollup' && nextConfig !== undefined) {
         const rollupCfg = RollupPropertyConfigSchema.parse(nextConfig);
         await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
+      }
+
+      if (existing.type === 'formula' && nextConfig !== undefined) {
+        const formulaCfg = FormulaPropertyConfigSchema.parse(nextConfig);
+        const fullExistingProps = await trx
+          .selectFrom('property_def')
+          .selectAll()
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .execute();
+        const inferredType = validateFormulaPropertyConfig(fullExistingProps, {
+          id: propertyId,
+          name: input.name ?? existing.name,
+          expression: formulaCfg.expression,
+        });
+        nextConfig = { ...formulaCfg, return_type: inferredType };
       }
 
       if (existing.type === 'relation') {
@@ -1164,7 +1203,7 @@ export class DatabasesService {
         throw new HttpError(400, 'validation_error', 'Cannot change the type of the primary title property');
       }
 
-      const normalizedConfig = parseConfigOrThrow(input.type, input.config);
+      let normalizedConfig = parseConfigOrThrow(input.type, input.config);
       const fromType = existing.type as PropertyType;
 
       const fromPropLike = {
@@ -1195,6 +1234,20 @@ export class DatabasesService {
       } else if (input.type === 'rollup') {
         const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
         await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
+      } else if (input.type === 'formula') {
+        const formulaCfg = FormulaPropertyConfigSchema.parse(normalizedConfig);
+        const fullExistingProps = await trx
+          .selectFrom('property_def')
+          .selectAll()
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .execute();
+        const inferredType = validateFormulaPropertyConfig(fullExistingProps, {
+          id: propertyId,
+          name: existing.name,
+          expression: formulaCfg.expression,
+        });
+        normalizedConfig = { ...formulaCfg, return_type: inferredType };
       }
 
       if (fromType === 'unique_id' && input.type !== 'unique_id') {
@@ -1517,6 +1570,13 @@ export class DatabasesService {
         [rowId],
         propertyDefs,
       );
+      const formulasByRow = await evaluateFormulasForRows(
+        trx,
+        input.workspace_id,
+        [insertedBlock],
+        propertyDefs,
+        rollupsByRow,
+      );
 
       await appendOutboxEvent(
         trx,
@@ -1526,7 +1586,13 @@ export class DatabasesService {
         actorId,
       );
 
-      return serializeDatabaseRow(insertedBlock, collectionId, propertyDefs, rollupsByRow.get(rowId));
+      return serializeDatabaseRow(
+        insertedBlock,
+        collectionId,
+        propertyDefs,
+        rollupsByRow.get(rowId),
+        formulasByRow.get(rowId),
+      );
     });
   }
 
@@ -1563,8 +1629,21 @@ export class DatabasesService {
       [rowBlock.id],
       propertyDefs,
     );
+    const formulasByRow = await evaluateFormulasForRows(
+      this.db,
+      workspaceId,
+      [rowBlock],
+      propertyDefs,
+      rollupsByRow,
+    );
 
-    return serializeDatabaseRow(rowBlock, collectionId, propertyDefs, rollupsByRow.get(rowBlock.id));
+    return serializeDatabaseRow(
+      rowBlock,
+      collectionId,
+      propertyDefs,
+      rollupsByRow.get(rowBlock.id),
+      formulasByRow.get(rowBlock.id),
+    );
   }
 
   async listRows(
@@ -1611,10 +1690,23 @@ export class DatabasesService {
       rows.map((r) => r.id),
       propertyDefs,
     );
+    const formulasByRow = await evaluateFormulasForRows(
+      this.db,
+      workspaceId,
+      rows,
+      propertyDefs,
+      rollupsByRow,
+    );
 
     return {
       results: rows.map((r) =>
-        serializeDatabaseRow(r, collectionId, propertyDefs, rollupsByRow.get(r.id)),
+        serializeDatabaseRow(
+          r,
+          collectionId,
+          propertyDefs,
+          rollupsByRow.get(r.id),
+          formulasByRow.get(r.id),
+        ),
       ),
       total: Number(countRow.total),
     };
@@ -1742,6 +1834,13 @@ export class DatabasesService {
         [rowId],
         propertyDefs,
       );
+      const formulasByRow = await evaluateFormulasForRows(
+        trx,
+        input.workspace_id,
+        [updatedBlock],
+        propertyDefs,
+        rollupsByRow,
+      );
 
       await appendOutboxEvent(
         trx,
@@ -1751,7 +1850,13 @@ export class DatabasesService {
         actorId,
       );
 
-      return serializeDatabaseRow(updatedBlock, collectionId, propertyDefs, rollupsByRow.get(rowId));
+      return serializeDatabaseRow(
+        updatedBlock,
+        collectionId,
+        propertyDefs,
+        rollupsByRow.get(rowId),
+        formulasByRow.get(rowId),
+      );
     });
   }
 

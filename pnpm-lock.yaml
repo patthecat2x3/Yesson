@@ -260,6 +260,9 @@ importers:
       '@yesson/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@yesson/formula':
+        specifier: workspace:*
+        version: link:../../packages/formula
       '@yesson/storage':
         specifier: workspace:*
         version: link:../../packages/storage
