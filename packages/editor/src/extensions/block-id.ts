@@ -28,6 +28,13 @@ export const BLOCK_ID_TYPES = [
   'syncedBlock',
   'tableOfContents',
   'breadcrumb',
+  'imageBlock',
+  'videoBlock',
+  'audioBlock',
+  'fileBlock',
+  'pdfBlock',
+  'bookmarkBlock',
+  'embedBlock',
 ] as const;
 
 export const blockIdPluginKey = new PluginKey('yessonBlockId');

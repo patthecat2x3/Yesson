@@ -15,6 +15,7 @@ interface SlashMenuPopoverProps {
 
 const CATEGORY_ORDER: readonly SlashCommandCategory[] = [
   'Basic blocks',
+  'Media & Embeds',
   'Layout & Tables',
   'Advanced blocks',
 ];

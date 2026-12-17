@@ -14,6 +14,7 @@ import {
   type SlashMenuState,
   type SyncedBlockRegistry,
   type TurnIntoTarget,
+  type UploadedMediaAsset,
   Y,
 } from '@yesson/editor';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,10 +26,13 @@ import {
 } from './BlockActionMenu';
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { FindReplaceBar } from './FindReplaceBar';
+import { MediaBlockControls } from './MediaBlockControls';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenuPopover } from './SlashMenuPopover';
 
 export interface PageEditorProps {
+  workspaceId?: string;
+  apiBaseUrl?: string;
   pageId?: string;
   pageTitle?: string;
   onChangeTitle?: (title: string) => void;
@@ -91,6 +95,8 @@ interface ColumnDividerHandle {
 }
 
 export function PageEditor({
+  workspaceId,
+  apiBaseUrl = '',
   pageId = 'page-default',
   pageTitle: controlledTitle,
   onChangeTitle,
@@ -188,6 +194,74 @@ export function PageEditor({
     setToast(msg);
     window.setTimeout(() => setToast(null), 2200);
   }, []);
+
+  const uploadMediaFile = useCallback(
+    async (file: File): Promise<UploadedMediaAsset> => {
+      if (workspaceId) {
+        try {
+          const endpoint = `${apiBaseUrl}/internal/blobs?workspace_id=${encodeURIComponent(workspaceId)}&filename=${encodeURIComponent(file.name || 'upload.bin')}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': file.type || 'application/octet-stream',
+              'x-workspace-id': workspaceId,
+              'x-filename': encodeURIComponent(file.name || 'upload.bin'),
+            },
+            body: file,
+          });
+          if (res.ok) {
+            const asset = (await res.json()) as {
+              id: string;
+              url: string;
+              original_filename: string;
+              mime_type: string;
+              byte_size: number;
+            };
+            return {
+              id: asset.id,
+              url: `${apiBaseUrl}${asset.url}`,
+              filename: asset.original_filename,
+              mimeType: asset.mime_type,
+              byteSize: asset.byte_size,
+            };
+          }
+        } catch {
+          // Fall back to local object URL in standalone/offline mode
+        }
+      }
+      return {
+        id: `local-${Date.now()}`,
+        url: URL.createObjectURL(file),
+        filename: file.name || 'upload.bin',
+        mimeType: file.type || 'application/octet-stream',
+        byteSize: file.size || 0,
+      };
+    },
+    [apiBaseUrl, workspaceId],
+  );
+
+  const unfurlExternalUrl = useCallback(
+    async (url: string) => {
+      const res = await fetch(`${apiBaseUrl}/internal/unfurl`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      if (!res.ok) {
+        throw new Error(`Unfurl failed (${res.status})`);
+      }
+      return (await res.json()) as {
+        url: string;
+        title: string | null;
+        description: string | null;
+        site_name: string | null;
+        favicon_url: string | null;
+        image_url: string | null;
+        oembed: { embed_url?: string | null; title?: string | null; height?: number | null } | null;
+      };
+    },
+    [apiBaseUrl],
+  );
 
   const refreshColumnDividers = useCallback((ed: Editor) => {
     const container = containerRef.current;
@@ -301,6 +375,7 @@ export function PageEditor({
         syncedBlockRegistry,
         getBreadcrumbAncestors: () => ancestorsRef.current,
         onBreadcrumbNavigate: (targetId) => onNavigateRef.current?.(targetId),
+        onUploadFile: uploadMediaFile,
       }),
       ...(hasInitialContent
         ? {}
@@ -328,7 +403,7 @@ export function PageEditor({
       }
       setEditor(null);
     };
-  }, [externalYdoc, syncedBlockRegistry, syncUiFromEditor]);
+  }, [externalYdoc, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
 
   // Global Ctrl+F / Cmd+F handler for in-page Find & Replace
   useEffect(() => {
@@ -1264,6 +1339,16 @@ export function PageEditor({
             onCopyAndSync?.(gid);
             showToast('Copied synced block reference — switch page to paste');
           }}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Media & Embed Block Controls (Image, Video, Audio, File, PDF, Bookmark, Embed) */}
+      {editor && (
+        <MediaBlockControls
+          editor={editor}
+          onUploadFile={uploadMediaFile}
+          onUnfurlUrl={unfurlExternalUrl}
           onToast={showToast}
         />
       )}

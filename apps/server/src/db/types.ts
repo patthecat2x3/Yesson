@@ -115,6 +115,18 @@ export interface ProjectionCursorTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+export interface BlobAssetTable {
+  id: string;
+  workspace_id: string;
+  sha256: string;
+  storage_key: string;
+  original_filename: string;
+  mime_type: string;
+  byte_size: ColumnType<string, string | number, string | number>;
+  created_by: string | null;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -126,6 +138,7 @@ export interface Database {
   page_snapshot: PageSnapshotTable;
   event_outbox: EventOutboxTable;
   projection_cursor: ProjectionCursorTable;
+  blob_asset: BlobAssetTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -143,3 +156,5 @@ export type LinkRow = Selectable<LinkTable>;
 export type PageSnapshotRow = Selectable<PageSnapshotTable>;
 export type EventOutboxRow = Selectable<EventOutboxTable>;
 export type ProjectionCursorRow = Selectable<ProjectionCursorTable>;
+export type BlobAssetRow = Selectable<BlobAssetTable>;
+export type NewBlobAssetRow = Insertable<BlobAssetTable>;

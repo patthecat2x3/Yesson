@@ -568,3 +568,175 @@ body {
 .yesson-breadcrumb-sep {
   opacity: 0.45;
 }
+
+/* =========================================================================
+   P-M01-04: Media & Embed Blocks (Image, Video, Audio, File, PDF, Bookmark, Embed)
+   ========================================================================= */
+.yesson-editor .ProseMirror .yesson-media-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border-radius: 6px;
+  border: 1px dashed var(--yesson-border);
+  background: var(--yesson-bg-elevated);
+  color: var(--yesson-text-muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.yesson-editor .ProseMirror .yesson-media-caption {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--yesson-text-muted);
+}
+
+.yesson-editor .ProseMirror figure[data-type="image-block"] {
+  display: flex;
+  flex-direction: column;
+  margin: 0.75rem 0;
+}
+
+.yesson-editor .ProseMirror figure[data-type="image-block"][data-alignment="left"] {
+  align-items: flex-start;
+}
+
+.yesson-editor .ProseMirror figure[data-type="image-block"][data-alignment="center"] {
+  align-items: center;
+}
+
+.yesson-editor .ProseMirror figure[data-type="image-block"][data-alignment="right"] {
+  align-items: flex-end;
+}
+
+.yesson-editor .ProseMirror .yesson-image-media,
+.yesson-editor .ProseMirror .yesson-video-media {
+  max-width: 100%;
+  border-radius: 6px;
+  display: block;
+}
+
+.yesson-editor .ProseMirror .yesson-audio-media {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.yesson-editor .ProseMirror .yesson-file-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--yesson-border);
+  background: var(--yesson-bg-elevated);
+}
+
+.yesson-editor .ProseMirror .yesson-file-name {
+  font-weight: 500;
+  font-size: 0.875rem;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yesson-editor .ProseMirror .yesson-file-size {
+  font-size: 0.75rem;
+  color: var(--yesson-text-muted);
+}
+
+.yesson-editor .ProseMirror .yesson-file-download,
+.yesson-editor .ProseMirror .yesson-pdf-open-link {
+  font-size: 0.75rem;
+  color: #2383e2;
+  text-decoration: none;
+}
+
+.yesson-editor .ProseMirror .yesson-pdf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--yesson-border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: var(--yesson-bg-elevated);
+  font-size: 0.8rem;
+}
+
+.yesson-editor .ProseMirror .yesson-pdf-viewport,
+.yesson-editor .ProseMirror .yesson-embed-frame-wrapper {
+  width: 100%;
+  border: 1px solid var(--yesson-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--yesson-bg-elevated);
+}
+
+.yesson-editor .ProseMirror .yesson-pdf-iframe,
+.yesson-editor .ProseMirror .yesson-embed-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid var(--yesson-border);
+  border-radius: 6px;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  background: var(--yesson-bg-elevated);
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-body {
+  padding: 0.75rem 0.9rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-description {
+  font-size: 0.8rem;
+  color: var(--yesson-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 0.45rem;
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--yesson-text-muted);
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-favicon {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-cover {
+  width: 180px;
+  flex-shrink: 0;
+}
+
+.yesson-editor .ProseMirror .yesson-bookmark-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

@@ -5,20 +5,26 @@ import StarterKit from '@tiptap/starter-kit';
 import { createUuidV7 } from '@yesson/contracts';
 import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from 'y-prosemirror';
 import type * as Y from 'yjs';
+import { AudioBlockNode } from './extensions/audio-block.js';
 import { BlockActionsExtension } from './extensions/block-actions.js';
 import { BlockEquationNode } from './extensions/block-equation.js';
 import { BlockIdExtension } from './extensions/block-id.js';
+import { BookmarkBlockNode } from './extensions/bookmark-block.js';
 import { BreadcrumbNode, type BreadcrumbSegment } from './extensions/breadcrumb.js';
 import { CalloutNode } from './extensions/callout.js';
 import { CodeBlockNode } from './extensions/code-block.js';
 import { ColumnListNode, ColumnNode } from './extensions/columns.js';
 import { DragHandleExtension } from './extensions/drag-handle.js';
+import { EmbedBlockNode } from './extensions/embed-block.js';
 import { type EmojiItem, EmojiPickerExtension } from './extensions/emoji-picker.js';
+import { FileBlockNode } from './extensions/file-block.js';
 import { FindReplaceExtension } from './extensions/find-replace.js';
+import { ImageBlockNode } from './extensions/image-block.js';
 import { InlineEquationNode } from './extensions/inline-equation.js';
 import { MultiBlockSelectionExtension } from './extensions/multi-block-selection.js';
 import { BlockColorExtension, NotionColorMark } from './extensions/notion-color.js';
 import { ChildPageNode, LinkToPageNode } from './extensions/page-blocks.js';
+import { PdfBlockNode } from './extensions/pdf-block.js';
 import { QuoteNode } from './extensions/quote.js';
 import {
   SimpleTableCellNode,
@@ -26,6 +32,7 @@ import {
   SimpleTableRowNode,
 } from './extensions/simple-table.js';
 import { SlashMenuExtension } from './extensions/slash-menu.js';
+import { SmartPasteExtension, type UploadedMediaAsset } from './extensions/smart-paste.js';
 import {
   defaultSyncedBlockRegistry,
   SyncedBlockNode,
@@ -35,6 +42,7 @@ import { TableOfContentsNode } from './extensions/table-of-contents.js';
 import { TaskItemNode, TaskListNode } from './extensions/task-list.js';
 import { ToggleHeadingNode } from './extensions/toggle-heading.js';
 import { ToggleNode } from './extensions/toggle.js';
+import { VideoBlockNode } from './extensions/video-block.js';
 import { YjsBindingExtension } from './extensions/yjs-binding.js';
 
 export interface YessonEditorExtensionsOptions {
@@ -48,6 +56,7 @@ export interface YessonEditorExtensionsOptions {
   syncedBlockRegistry?: SyncedBlockRegistry;
   getBreadcrumbAncestors?: () => readonly BreadcrumbSegment[];
   onBreadcrumbNavigate?: (pageId: string) => void;
+  onUploadFile?: (file: File) => Promise<UploadedMediaAsset>;
 }
 
 /**
@@ -110,6 +119,16 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     BreadcrumbNode.configure({
       ...(options.getBreadcrumbAncestors ? { getAncestors: options.getBreadcrumbAncestors } : {}),
       ...(options.onBreadcrumbNavigate ? { onNavigate: options.onBreadcrumbNavigate } : {}),
+    }),
+    ImageBlockNode,
+    VideoBlockNode,
+    AudioBlockNode,
+    FileBlockNode,
+    PdfBlockNode,
+    BookmarkBlockNode,
+    EmbedBlockNode,
+    SmartPasteExtension.configure({
+      ...(options.onUploadFile ? { onUploadFile: options.onUploadFile } : {}),
     }),
     EmojiPickerExtension.configure({
       customEmojis: options.customEmojis ?? [],

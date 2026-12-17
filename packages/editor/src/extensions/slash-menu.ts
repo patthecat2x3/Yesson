@@ -1,7 +1,11 @@
 import { Extension } from '@tiptap/core';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 
-export type SlashCommandCategory = 'Basic blocks' | 'Layout & Tables' | 'Advanced blocks';
+export type SlashCommandCategory =
+  | 'Basic blocks'
+  | 'Media & Embeds'
+  | 'Layout & Tables'
+  | 'Advanced blocks';
 
 export interface SlashCommandItem {
   id: string;
@@ -170,6 +174,71 @@ export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
     icon: '↗',
     keywords: ['link', 'reference', 'page'],
     nodeType: 'linkToPage',
+  },
+
+  // Media & Embeds
+  {
+    id: 'image',
+    label: 'Image',
+    description: 'Upload or embed an image with resize & lightbox.',
+    category: 'Media & Embeds',
+    icon: '🖼️',
+    keywords: ['image', 'img', 'photo', 'picture', 'upload'],
+    nodeType: 'imageBlock',
+  },
+  {
+    id: 'video',
+    label: 'Video',
+    description: 'Upload or embed a video with native controls.',
+    category: 'Media & Embeds',
+    icon: '🎬',
+    keywords: ['video', 'movie', 'mp4', 'webm'],
+    nodeType: 'videoBlock',
+  },
+  {
+    id: 'audio',
+    label: 'Audio',
+    description: 'Upload or embed an audio player.',
+    category: 'Media & Embeds',
+    icon: '🎵',
+    keywords: ['audio', 'sound', 'mp3', 'podcast'],
+    nodeType: 'audioBlock',
+  },
+  {
+    id: 'file',
+    label: 'File',
+    description: 'Upload a downloadable file attachment.',
+    category: 'Media & Embeds',
+    icon: '📎',
+    keywords: ['file', 'attachment', 'upload', 'download'],
+    nodeType: 'fileBlock',
+  },
+  {
+    id: 'pdf',
+    label: 'PDF',
+    description: 'Embed an inline scrollable PDF viewer.',
+    category: 'Media & Embeds',
+    icon: '📑',
+    keywords: ['pdf', 'document', 'viewer'],
+    nodeType: 'pdfBlock',
+  },
+  {
+    id: 'bookmark',
+    label: 'Web bookmark',
+    description: 'Save a link as a rich visual preview card.',
+    category: 'Media & Embeds',
+    icon: '🔖',
+    keywords: ['bookmark', 'link', 'preview', 'url', 'unfurl'],
+    nodeType: 'bookmarkBlock',
+  },
+  {
+    id: 'embed',
+    label: 'Embed',
+    description: 'Embed YouTube, Figma, Miro, Docs, Loom, CodePen, or iframe.',
+    category: 'Media & Embeds',
+    icon: '🌐',
+    keywords: ['embed', 'iframe', 'youtube', 'figma', 'miro', 'loom', 'codepen', 'gist', 'maps'],
+    nodeType: 'embedBlock',
   },
 
   // Layout & Tables
@@ -469,6 +538,20 @@ export const SlashMenuExtension = Extension.create({
               return commands.insertTableOfContents();
             case 'breadcrumb':
               return commands.insertBreadcrumb();
+            case 'image':
+              return commands.insertImageBlock();
+            case 'video':
+              return commands.insertVideoBlock();
+            case 'audio':
+              return commands.insertAudioBlock();
+            case 'file':
+              return commands.insertFileBlock();
+            case 'pdf':
+              return commands.insertPdfBlock();
+            case 'bookmark':
+              return commands.insertBookmarkBlock();
+            case 'embed':
+              return commands.insertEmbedBlock();
             default:
               return false;
           }

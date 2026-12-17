@@ -13,6 +13,12 @@ import {
   WorkspaceSchema,
 } from './blocks.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
+import {
+  BlobAssetSchema,
+  OEmbedMetadataSchema,
+  UnfurlRequestSchema,
+  UnfurlResponseSchema,
+} from './media.js';
 import { PaginationQuerySchema } from './pagination.js';
 import { HealthResponseSchema, MetaResponseSchema } from './routes.js';
 
@@ -50,6 +56,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('PermanentDeleteResponse', PermanentDeleteResponseSchema);
   registry.register('BlockProjection', BlockProjectionSchema);
   registry.register('Link', LinkSchema);
+  registry.register('BlobAsset', BlobAssetSchema);
+  registry.register('OEmbedMetadata', OEmbedMetadataSchema);
+  registry.register('UnfurlRequest', UnfurlRequestSchema);
+  registry.register('UnfurlResponse', UnfurlResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -233,6 +243,69 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Block permanently deleted',
         content: { 'application/json': { schema: PermanentDeleteResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/blobs',
+    summary: 'Stream-upload a media/file asset to BlobStore with SHA-256 deduplication',
+    tags: ['Internal Media'],
+    responses: {
+      201: {
+        description: 'Uploaded blob asset metadata',
+        content: { 'application/json': { schema: BlobAssetSchema } },
+      },
+      400: {
+        description: 'Validation error',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/internal/blobs/{id}',
+    summary: 'Safely serve a blob asset with Range, ETag, and CSP/Content-Disposition headers',
+    tags: ['Internal Media'],
+    responses: {
+      200: {
+        description: 'Full blob content stream',
+      },
+      206: {
+        description: 'Partial blob content stream (HTTP Range)',
+      },
+      304: {
+        description: 'Not modified (ETag match)',
+      },
+      404: {
+        description: 'Blob asset not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/unfurl',
+    summary: 'SSRF-hardened OpenGraph & oEmbed URL unfurler',
+    tags: ['Internal Media'],
+    request: {
+      body: {
+        content: {
+          'application/json': { schema: UnfurlRequestSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Unfurled URL metadata',
+        content: { 'application/json': { schema: UnfurlResponseSchema } },
+      },
+      400: {
+        description: 'Invalid or SSRF-blocked URL',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
       },
     },
   });

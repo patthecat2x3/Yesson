@@ -4,4 +4,5 @@ export * from './errors.js';
 export * from './pagination.js';
 export * from './routes.js';
 export * from './blocks.js';
+export * from './media.js';
 export * from './openapi.js';

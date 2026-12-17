@@ -1,4 +1,4 @@
-export const EDITOR_PACKAGE_VERSION = '0.3.0';
+export const EDITOR_PACKAGE_VERSION = '0.4.0';
 
 export { Editor } from '@tiptap/core';
 export type { JSONContent } from '@tiptap/core';
@@ -102,6 +102,47 @@ export type { TocHeadingEntry } from './extensions/table-of-contents.js';
 
 export { BreadcrumbNode } from './extensions/breadcrumb.js';
 export type { BreadcrumbExtensionOptions, BreadcrumbSegment } from './extensions/breadcrumb.js';
+
+export { ImageBlockNode, sanitizeMediaUrl } from './extensions/image-block.js';
+export type { ImageBlockAttributes, MediaAlignment } from './extensions/image-block.js';
+
+export { VideoBlockNode } from './extensions/video-block.js';
+export type { VideoBlockAttributes, VideoProvider } from './extensions/video-block.js';
+
+export { AudioBlockNode } from './extensions/audio-block.js';
+export type { AudioBlockAttributes, AudioProvider } from './extensions/audio-block.js';
+
+export { FileBlockNode, formatByteSize } from './extensions/file-block.js';
+export type { FileBlockAttributes } from './extensions/file-block.js';
+
+export { PdfBlockNode } from './extensions/pdf-block.js';
+export type { PdfBlockAttributes } from './extensions/pdf-block.js';
+
+export { BookmarkBlockNode } from './extensions/bookmark-block.js';
+export type { BookmarkBlockAttributes } from './extensions/bookmark-block.js';
+
+export {
+  EMBED_IFRAME_SANDBOX,
+  EMBED_PROVIDERS,
+  EmbedBlockNode,
+  resolveEmbedProvider,
+} from './extensions/embed-block.js';
+export type {
+  EmbedBlockAttributes,
+  EmbedProvider,
+  ResolvedEmbed,
+} from './extensions/embed-block.js';
+
+export {
+  isNotionClipboardHtml,
+  looksLikeMarkdown,
+  parseCsvToSimpleTable,
+  parseHtmlToBlocks,
+  parseMarkdownToBlocks,
+  SmartPasteExtension,
+  smartPastePluginKey,
+} from './extensions/smart-paste.js';
+export type { SmartPasteOptions, UploadedMediaAsset } from './extensions/smart-paste.js';
 
 export {
   EMOJI_CATALOG,

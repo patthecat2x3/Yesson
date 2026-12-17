@@ -156,7 +156,9 @@ describe('@yesson/editor — P-M01-03 Block Ergonomics & Advanced Layout Blocks'
 
   it('provides categorized fuzzy slash menu with zero AI commands and executes insertions', () => {
     const categories = new Set(SLASH_MENU_COMMANDS.map((c) => c.category));
-    expect(categories).toEqual(new Set(['Basic blocks', 'Layout & Tables', 'Advanced blocks']));
+    expect(categories).toEqual(
+      new Set(['Basic blocks', 'Media & Embeds', 'Layout & Tables', 'Advanced blocks']),
+    );
     expect(
       SLASH_MENU_COMMANDS.some((c) => /\bai\b|ask ai|assistant/i.test(`${c.id} ${c.label}`)),
     ).toBe(false);

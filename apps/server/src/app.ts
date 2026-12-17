@@ -16,11 +16,14 @@ import { HttpError } from './modules/blocks/errors.js';
 import { registerBlockRoutes } from './modules/blocks/routes.js';
 import { BlocksService } from './modules/blocks/service.js';
 import { registerSyncedBlockRoutes } from './modules/blocks/synced-routes.js';
+import { registerMediaRoutes } from './modules/media/routes.js';
+import type { UnfurlOptions } from './modules/media/unfurl.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
   config?: Partial<ServerConfig>;
   blobStore?: BlobStore;
+  unfurlOptions?: UnfurlOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -162,6 +165,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     registerBlockRoutes(app, blocksService);
   }
   registerSyncedBlockRoutes(app, db);
+  registerMediaRoutes(app, {
+    db,
+    blobStore,
+    ...(options.unfurlOptions ? { unfurlOptions: options.unfurlOptions } : {}),
+  });
 
   return app;
 }
