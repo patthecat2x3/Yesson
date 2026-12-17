@@ -5,10 +5,17 @@ import {
   BlockProjectionSchema,
   BlockSchema,
   CreatePageRequestSchema,
+  CreateSnapshotRequestSchema,
   CreateWorkspaceRequestSchema,
+  DuplicatePageRequestSchema,
   LinkSchema,
   MoveBlockRequestSchema,
+  PageSnapshotDetailSchema,
+  PageSnapshotListResponseSchema,
+  PageSnapshotSummarySchema,
   PermanentDeleteResponseSchema,
+  RestoreSnapshotRequestSchema,
+  RestoreSnapshotResponseSchema,
   UpdatePageRequestSchema,
   WorkspaceSchema,
 } from './blocks.js';
@@ -60,6 +67,13 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('OEmbedMetadata', OEmbedMetadataSchema);
   registry.register('UnfurlRequest', UnfurlRequestSchema);
   registry.register('UnfurlResponse', UnfurlResponseSchema);
+  registry.register('DuplicatePageRequest', DuplicatePageRequestSchema);
+  registry.register('PageSnapshotSummary', PageSnapshotSummarySchema);
+  registry.register('PageSnapshotDetail', PageSnapshotDetailSchema);
+  registry.register('PageSnapshotListResponse', PageSnapshotListResponseSchema);
+  registry.register('CreateSnapshotRequest', CreateSnapshotRequestSchema);
+  registry.register('RestoreSnapshotRequest', RestoreSnapshotRequestSchema);
+  registry.register('RestoreSnapshotResponse', RestoreSnapshotResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -306,6 +320,55 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       400: {
         description: 'Invalid or SSRF-blocked URL',
         content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/pages/{id}/duplicate',
+    summary: 'Duplicate a page including its Yjs content',
+    tags: ['Internal Blocks'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: DuplicatePageRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Duplicated page metadata',
+        content: { 'application/json': { schema: BlockSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/internal/pages/{id}/snapshots',
+    summary: 'List unlimited version history snapshots for a page',
+    tags: ['Internal History'],
+    responses: {
+      200: {
+        description: 'List of page snapshots (unlimited history)',
+        content: { 'application/json': { schema: PageSnapshotListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/pages/{id}/snapshots/{snapshotId}/restore',
+    summary: 'Restore a page to a historical snapshot with pre-restore checkpoint',
+    tags: ['Internal History'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: RestoreSnapshotRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Restored snapshot confirmation',
+        content: { 'application/json': { schema: RestoreSnapshotResponseSchema } },
       },
     },
   });

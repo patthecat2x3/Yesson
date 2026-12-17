@@ -195,8 +195,27 @@ export {
 } from './extensions/yjs-binding.js';
 export type { YjsBindingOptions } from './extensions/yjs-binding.js';
 
-export { compareDocumentStructure, docToMarkdown, markdownToDoc } from './markdown.js';
-export type { RoundTripReport } from './markdown.js';
+export {
+  compareDocumentStructure,
+  computeLineDiff,
+  docToMarkdown,
+  markdownToDoc,
+  parseMarkdownWithFrontmatter,
+} from './markdown.js';
+export type {
+  DiffLine,
+  MarkdownSerializeOptions,
+  PageFrontmatter,
+  ParsedMarkdownDocument,
+  RoundTripReport,
+} from './markdown.js';
+
+export { docToStandaloneHtml } from './html-export.js';
+export type {
+  ExportedAssetRef,
+  HtmlExportOptions,
+  HtmlExportResult,
+} from './html-export.js';
 
 export {
   createYessonExtensions,

@@ -39,14 +39,15 @@ export const IconCoverSchema = z
   .object({
     icon: z
       .object({
-        type: z.enum(['emoji', 'url']),
+        type: z.enum(['emoji', 'lucide', 'url']),
         value: z.string().min(1).max(2048),
+        color: z.string().max(64).optional(),
       })
       .nullable()
       .optional(),
     cover: z
       .object({
-        type: z.enum(['color', 'gradient', 'url']),
+        type: z.enum(['color', 'gradient', 'gallery', 'url']),
         value: z.string().min(1).max(2048),
         position: z.number().min(0).max(100).optional(),
       })
@@ -65,6 +66,7 @@ export const PageSettingsSchema = z
     small_text: z.boolean().optional(),
     show_toc: z.boolean().optional(),
     show_backlinks: z.boolean().optional(),
+    is_favorite: z.boolean().optional(),
   })
   .passthrough()
   .openapi('PageSettings');
@@ -229,3 +231,75 @@ export const UnsyncAllResponseSchema = z
   .openapi('UnsyncAllResponse');
 
 export type UnsyncAllResponse = z.infer<typeof UnsyncAllResponseSchema>;
+
+export const DuplicatePageRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    parent_id: uuidV7Schema.nullable().optional(),
+    title: z.string().max(1000).optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('DuplicatePageRequest');
+
+export type DuplicatePageRequest = z.infer<typeof DuplicatePageRequestSchema>;
+
+export const PageSnapshotSummarySchema = z
+  .object({
+    id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    block_id: uuidV7Schema,
+    title: z.string(),
+    state_vector_version: z.number().int().nonnegative(),
+    actor_id: uuidV7Schema.nullable(),
+    byte_size: z.number().int().nonnegative(),
+    created_at: z.string().datetime(),
+  })
+  .openapi('PageSnapshotSummary');
+
+export type PageSnapshotSummary = z.infer<typeof PageSnapshotSummarySchema>;
+
+export const PageSnapshotDetailSchema = PageSnapshotSummarySchema.extend({
+  yjs_state_base64: z.string(),
+}).openapi('PageSnapshotDetail');
+
+export type PageSnapshotDetail = z.infer<typeof PageSnapshotDetailSchema>;
+
+export const PageSnapshotListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(PageSnapshotSummarySchema),
+  })
+  .openapi('PageSnapshotListResponse');
+
+export type PageSnapshotListResponse = z.infer<typeof PageSnapshotListResponseSchema>;
+
+export const CreateSnapshotRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    title: z.string().max(1000).optional(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('CreateSnapshotRequest');
+
+export type CreateSnapshotRequest = z.infer<typeof CreateSnapshotRequestSchema>;
+
+export const RestoreSnapshotRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('RestoreSnapshotRequest');
+
+export type RestoreSnapshotRequest = z.infer<typeof RestoreSnapshotRequestSchema>;
+
+export const RestoreSnapshotResponseSchema = z
+  .object({
+    restored: z.literal(true),
+    snapshot_id: uuidV7Schema,
+    block_id: uuidV7Schema,
+    new_version: z.number().int().nonnegative(),
+    pre_restore_snapshot_id: uuidV7Schema.nullable(),
+  })
+  .openapi('RestoreSnapshotResponse');
+
+export type RestoreSnapshotResponse = z.infer<typeof RestoreSnapshotResponseSchema>;

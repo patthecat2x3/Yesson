@@ -3,9 +3,16 @@ import {
   BlockMutationWorkspaceBodySchema,
   BlockSchema,
   CreatePageRequestSchema,
+  CreateSnapshotRequestSchema,
   CreateWorkspaceRequestSchema,
+  DuplicatePageRequestSchema,
   MoveBlockRequestSchema,
+  PageSnapshotDetailSchema,
+  PageSnapshotListResponseSchema,
+  PageSnapshotSummarySchema,
   PermanentDeleteResponseSchema,
+  RestoreSnapshotRequestSchema,
+  RestoreSnapshotResponseSchema,
   UpdatePageRequestSchema,
   WorkspaceSchema,
   uuidV7Schema,
@@ -152,5 +159,57 @@ export function registerBlockRoutes(app: FastifyInstance, blocksService: BlocksS
     const workspaceId = resolveWorkspaceIdFromRequest(request);
     const result = await blocksService.permanentDeleteBlock(id, workspaceId);
     return reply.status(200).send(PermanentDeleteResponseSchema.parse(result));
+  });
+
+  // Duplicate page (metadata + Yjs state)
+  app.post('/internal/pages/:id/duplicate', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const id = parseOrThrow(uuidV7Schema, params['id']);
+    const body = parseOrThrow(DuplicatePageRequestSchema, request.body);
+    const duplicated = await blocksService.duplicatePage(id, body);
+    return reply.status(201).send(BlockSchema.parse(duplicated));
+  });
+
+  // List unlimited page history snapshots
+  app.get('/internal/pages/:id/snapshots', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const id = parseOrThrow(uuidV7Schema, params['id']);
+    const workspaceId = resolveWorkspaceIdFromRequest(request);
+    const snapshots = await blocksService.listSnapshots(workspaceId, id);
+    return reply.status(200).send(
+      PageSnapshotListResponseSchema.parse({
+        object: 'list',
+        results: snapshots,
+      }),
+    );
+  });
+
+  // Create explicit page snapshot checkpoint
+  app.post('/internal/pages/:id/snapshots', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const id = parseOrThrow(uuidV7Schema, params['id']);
+    const body = parseOrThrow(CreateSnapshotRequestSchema, request.body);
+    const created = await blocksService.createSnapshot(id, body);
+    return reply.status(201).send(PageSnapshotSummarySchema.parse(created));
+  });
+
+  // Get specific page snapshot detail (including Yjs state)
+  app.get('/internal/pages/:id/snapshots/:snapshotId', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const id = parseOrThrow(uuidV7Schema, params['id']);
+    const snapshotId = parseOrThrow(uuidV7Schema, params['snapshotId']);
+    const workspaceId = resolveWorkspaceIdFromRequest(request);
+    const detail = await blocksService.getSnapshot(workspaceId, id, snapshotId);
+    return reply.status(200).send(PageSnapshotDetailSchema.parse(detail));
+  });
+
+  // 1-click Restore snapshot (creates pre-restore checkpoint)
+  app.post('/internal/pages/:id/snapshots/:snapshotId/restore', async (request, reply) => {
+    const params = request.params as Record<string, unknown>;
+    const id = parseOrThrow(uuidV7Schema, params['id']);
+    const snapshotId = parseOrThrow(uuidV7Schema, params['snapshotId']);
+    const body = parseOrThrow(RestoreSnapshotRequestSchema, request.body);
+    const result = await blocksService.restoreSnapshot(id, snapshotId, body);
+    return reply.status(200).send(RestoreSnapshotResponseSchema.parse(result));
   });
 }

@@ -8,6 +8,7 @@ export const ApiErrorCodeSchema = z
     'validation_error',
     'unauthorized',
     'forbidden',
+    'locked',
     'not_found',
     'conflict',
     'rate_limited',

@@ -77,6 +77,21 @@ body {
   color: var(--yesson-text);
 }
 
+[data-small-text="true"] .yesson-editor .ProseMirror {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+[data-page-font="serif"] .yesson-editor .ProseMirror,
+[data-page-font="serif"] [data-testid="page-title-input"] {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+}
+
+[data-page-font="mono"] .yesson-editor .ProseMirror,
+[data-page-font="mono"] [data-testid="page-title-input"] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .yesson-editor .ProseMirror > * + * {
   margin-top: 0.35rem;
 }

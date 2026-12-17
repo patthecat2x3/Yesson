@@ -2,6 +2,8 @@ import {
   type BreadcrumbSegment,
   createYessonExtensions,
   defaultSyncedBlockRegistry,
+  docToMarkdown,
+  docToStandaloneHtml,
   Editor,
   type EmojiPickerState,
   type FindReplaceState,
@@ -17,7 +19,15 @@ import {
   type UploadedMediaAsset,
   Y,
 } from '@yesson/editor';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Lock, Star } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DEFAULT_PAGE_SETTINGS,
+  type PageCover,
+  type PageIcon,
+  type PageSettingsState,
+  type PageSnapshotEntry,
+} from '../types/page';
 import { AdvancedBlockControls, EquationEditorModal } from './AdvancedBlockControls';
 import {
   BLOCK_TURN_INTO_OPTIONS,
@@ -27,6 +37,9 @@ import {
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { FindReplaceBar } from './FindReplaceBar';
 import { MediaBlockControls } from './MediaBlockControls';
+import { PageChrome } from './PageChrome';
+import { PageHistoryDrawer } from './PageHistoryDrawer';
+import { PageMenu } from './PageMenu';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenuPopover } from './SlashMenuPopover';
 
@@ -36,6 +49,20 @@ export interface PageEditorProps {
   pageId?: string;
   pageTitle?: string;
   onChangeTitle?: (title: string) => void;
+  pageIcon?: PageIcon | null;
+  onChangeIcon?: (icon: PageIcon | null) => void;
+  pageCover?: PageCover | null;
+  onChangeCover?: (cover: PageCover | null) => void;
+  pageSettings?: PageSettingsState;
+  onChangeSettings?: (patch: Partial<PageSettingsState>) => void;
+  isLocked?: boolean;
+  onToggleLock?: () => void;
+  snapshots?: readonly PageSnapshotEntry[];
+  onSaveSnapshot?: (markdown: string) => void;
+  onRestoreSnapshot?: (snapshot: PageSnapshotEntry) => void;
+  onDuplicatePage?: () => void;
+  onOpenMoveModal?: () => void;
+  onDeleteToTrash?: () => void;
   ancestors?: readonly BreadcrumbSegment[];
   pages?: readonly WorkspacePageSummary[];
   onNavigatePage?: (pageId: string) => void;
@@ -100,6 +127,20 @@ export function PageEditor({
   pageId = 'page-default',
   pageTitle: controlledTitle,
   onChangeTitle,
+  pageIcon: controlledIcon,
+  onChangeIcon,
+  pageCover: controlledCover,
+  onChangeCover,
+  pageSettings: controlledSettings,
+  onChangeSettings,
+  isLocked: controlledLocked,
+  onToggleLock,
+  snapshots = [],
+  onSaveSnapshot,
+  onRestoreSnapshot,
+  onDuplicatePage,
+  onOpenMoveModal,
+  onDeleteToTrash,
   ancestors,
   pages = [{ id: 'page-default', title: 'Untitled Page', icon: '📄' }],
   onNavigatePage,
@@ -119,8 +160,37 @@ export function PageEditor({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [, setTick] = useState(0);
   const [localTitle, setLocalTitle] = useState('Untitled Page');
+  const [localIcon, setLocalIcon] = useState<PageIcon | null>(null);
+  const [localCover, setLocalCover] = useState<PageCover | null>(null);
+  const [localSettings, setLocalSettings] = useState<PageSettingsState>(DEFAULT_PAGE_SETTINGS);
+  const [localLocked, setLocalLocked] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   const pageTitle = controlledTitle ?? localTitle;
   const setPageTitle = onChangeTitle ?? setLocalTitle;
+  const pageIcon = controlledIcon !== undefined ? controlledIcon : localIcon;
+  const setPageIcon = onChangeIcon ?? setLocalIcon;
+  const pageCover = controlledCover !== undefined ? controlledCover : localCover;
+  const setPageCover = onChangeCover ?? setLocalCover;
+  const pageSettings = controlledSettings ?? localSettings;
+  const updateSettings = useCallback(
+    (patch: Partial<PageSettingsState>) => {
+      if (onChangeSettings) {
+        onChangeSettings(patch);
+      } else {
+        setLocalSettings((prev) => ({ ...prev, ...patch }));
+      }
+    },
+    [onChangeSettings],
+  );
+  const isLocked = controlledLocked !== undefined ? controlledLocked : localLocked;
+  const toggleLock = useCallback(() => {
+    if (onToggleLock) {
+      onToggleLock();
+    } else {
+      setLocalLocked((prev) => !prev);
+    }
+  }, [onToggleLock]);
 
   const [findOpen, setFindOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -404,6 +474,98 @@ export function PageEditor({
       setEditor(null);
     };
   }, [externalYdoc, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
+
+  // Enforce client-side Lock Page on ProseMirror/Tiptap editor instance
+  useEffect(() => {
+    if (editor) {
+      editor.setEditable(!isLocked);
+    }
+  }, [editor, isLocked]);
+
+  // Live word / character counts & current Canonical Markdown snapshot
+  const docStats = useMemo(() => {
+    if (!editor) {
+      return { words: 0, chars: pageTitle.length, blocks: 0 };
+    }
+    const bodyText = editor.state.doc.textBetween(0, editor.state.doc.content.size, ' ', ' ').trim();
+    const combined = `${pageTitle} ${bodyText}`.trim();
+    const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
+    return {
+      words,
+      chars: bodyText.length,
+      blocks: editor.state.doc.childCount,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, editor?.state.doc, pageTitle]);
+
+  const getCurrentMarkdown = useCallback((): string => {
+    if (!editor) return '';
+    return docToMarkdown(editor.getJSON(), {
+      frontmatter: {
+        id: pageId,
+        title: pageTitle,
+        font: pageSettings.font,
+        small_text: pageSettings.smallText,
+        full_width: pageSettings.fullWidth,
+        is_locked: isLocked,
+      },
+      includeBlockIds: true,
+    });
+  }, [editor, isLocked, pageId, pageSettings, pageTitle]);
+
+  const triggerDownload = (filename: string, content: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportMarkdown = useCallback(() => {
+    if (!editor) return;
+    const md = getCurrentMarkdown();
+    const slug = (pageTitle || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+    (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
+      format: 'markdown',
+      filename: `${slug}.md`,
+      content: md,
+    };
+    triggerDownload(`${slug}.md`, md, 'text/markdown;charset=utf-8');
+    showToast(`Exported ${slug}.md`);
+  }, [editor, getCurrentMarkdown, pageTitle, showToast]);
+
+  const handleExportHtml = useCallback(() => {
+    if (!editor) return;
+    const result = docToStandaloneHtml(editor.getJSON(), {
+      title: pageTitle,
+      icon: pageIcon,
+      cover: pageCover,
+      font: pageSettings.font,
+      smallText: pageSettings.smallText,
+      fullWidth: pageSettings.fullWidth,
+      theme,
+      assetMode: 'linked',
+    });
+    const slug = (pageTitle || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+    (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
+      format: 'html',
+      filename: `${slug}.html`,
+      content: result.html,
+      assets: result.assets,
+    };
+    triggerDownload(`${slug}.html`, result.html, 'text/html;charset=utf-8');
+    showToast(`Exported ${slug}.html`);
+  }, [editor, pageCover, pageIcon, pageSettings, pageTitle, showToast, theme]);
+
+  const handleCopyPageLink = useCallback(() => {
+    const url = `${window.location.origin}${window.location.pathname}?page=${encodeURIComponent(pageId)}`;
+    void navigator.clipboard?.writeText(url);
+    showToast('Copied page link');
+  }, [pageId, showToast]);
 
   // Global Ctrl+F / Cmd+F handler for in-page Find & Replace
   useEffect(() => {
@@ -856,7 +1018,17 @@ export function PageEditor({
     <div
       ref={containerRef}
       data-marquee-zone="true"
-      className={`relative mx-auto ${compact ? 'px-10 py-4' : 'max-w-4xl px-14 py-8'}`}
+      data-page-font={pageSettings.font}
+      data-small-text={pageSettings.smallText ? 'true' : 'false'}
+      data-full-width={pageSettings.fullWidth ? 'true' : 'false'}
+      data-page-locked={isLocked ? 'true' : 'false'}
+      className={`relative mx-auto ${
+        compact
+          ? 'px-10 py-4'
+          : pageSettings.fullWidth
+            ? 'max-w-full px-12 py-6'
+            : 'max-w-4xl px-14 py-8'
+      }`}
       onMouseMove={handleCanvasMouseMove}
       onPointerDown={handleCanvasPointerDown}
     >
@@ -926,9 +1098,34 @@ export function PageEditor({
         </div>
 
         <div className="flex items-center gap-2">
+          {isLocked && (
+            <button
+              type="button"
+              data-testid="page-locked-badge"
+              className="flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300 cursor-pointer"
+              onClick={toggleLock}
+              title="Click to unlock page"
+            >
+              <Lock size={12} />
+              Locked
+            </button>
+          )}
           <span className="opacity-60 font-mono" data-testid="editor-block-count">
             {editor ? `${editor.state.doc.childCount} blocks` : '0 blocks'}
           </span>
+          <button
+            type="button"
+            data-testid="page-favorite-toggle"
+            title={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+            className="flex h-7 w-7 items-center justify-center rounded border hover:bg-neutral-500/10 cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+            onClick={() => updateSettings({ isFavorite: !pageSettings.isFavorite })}
+          >
+            <Star
+              size={14}
+              className={pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-65'}
+            />
+          </button>
           <button
             type="button"
             data-testid="theme-toggle"
@@ -938,6 +1135,22 @@ export function PageEditor({
           >
             {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
           </button>
+          <PageMenu
+            settings={pageSettings}
+            isLocked={isLocked}
+            wordCount={docStats.words}
+            charCount={docStats.chars}
+            blockCount={docStats.blocks}
+            onChangeSettings={updateSettings}
+            onToggleLock={toggleLock}
+            onCopyLink={handleCopyPageLink}
+            onDuplicate={() => onDuplicatePage?.()}
+            onMoveTo={() => onOpenMoveModal?.()}
+            onOpenHistory={() => setHistoryOpen(true)}
+            onExportMarkdown={handleExportMarkdown}
+            onExportHtml={handleExportHtml}
+            onDeleteToTrash={() => onDeleteToTrash?.()}
+          />
         </div>
       </div>
 
@@ -1216,18 +1429,29 @@ export function PageEditor({
         </div>
       )}
 
+      {/* Page Chrome: Cover Banner + Icon Picker + Add Icon/Cover controls */}
+      <PageChrome
+        icon={pageIcon}
+        cover={pageCover}
+        isLocked={isLocked}
+        onChangeIcon={setPageIcon}
+        onChangeCover={setPageCover}
+        onUploadFile={uploadMediaFile}
+      />
+
       {/* Editable Page Title */}
       <input
         type="text"
         data-testid="page-title-input"
         value={pageTitle}
+        disabled={isLocked}
         onChange={(e) => setPageTitle(e.target.value)}
         placeholder="Untitled"
-        className="mb-4 w-full bg-transparent text-4xl font-bold tracking-tight outline-none"
+        className="mb-4 w-full bg-transparent text-4xl font-bold tracking-tight outline-none disabled:opacity-80"
       />
 
       {/* Gutter `+` (insert below; Alt+click above) and `⋮⋮` Drag Handle */}
-      {editor && hoveredBlock && (
+      {editor && hoveredBlock && !isLocked && (
         <div
           data-testid="block-gutter"
           data-block-target={hoveredBlock.blockId}
@@ -1418,6 +1642,26 @@ export function PageEditor({
           editor={editor}
           findState={findState}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {/* Unlimited Page History Drawer with Snapshot Diff & 1-Click Restore */}
+      {historyOpen && (
+        <PageHistoryDrawer
+          snapshots={snapshots}
+          currentMarkdown={editor ? docToMarkdown(editor.getJSON()) : ''}
+          isLocked={isLocked}
+          onSaveSnapshot={() => {
+            if (!editor) return;
+            onSaveSnapshot?.(docToMarkdown(editor.getJSON()));
+            showToast('Saved page snapshot');
+          }}
+          onRestoreSnapshot={(snap) => {
+            onRestoreSnapshot?.(snap);
+            setHistoryOpen(false);
+            showToast(`Restored snapshot v${snap.version}`);
+          }}
+          onClose={() => setHistoryOpen(false)}
         />
       )}
     </div>

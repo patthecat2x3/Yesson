@@ -15,6 +15,7 @@
     "@yesson/editor": "workspace:*",
     "@yesson/ui": "workspace:*",
     "katex": "^0.19.1",
+    "lucide-react": "^1.93.0",
     "mermaid": "13.0.0-beta.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

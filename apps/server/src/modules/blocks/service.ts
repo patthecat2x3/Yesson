@@ -2,11 +2,17 @@ import {
   type Block,
   type BlockType,
   type CreatePageRequest,
+  type CreateSnapshotRequest,
   type CreateWorkspaceRequest,
+  type DuplicatePageRequest,
   type IconCover,
   type MoveBlockRequest,
   type PageSettings,
+  type PageSnapshotDetail,
+  type PageSnapshotSummary,
   type PermanentDeleteResponse,
+  type RestoreSnapshotRequest,
+  type RestoreSnapshotResponse,
   type UpdatePageRequest,
   type Workspace,
   createUuidV7,
@@ -301,6 +307,24 @@ export class BlocksService {
 
       if (!existing) {
         throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+
+      // Server-side Lock Page enforcement (SDD-02 §1):
+      // While locked, reject content/chrome edits unless the request explicitly unlocks the page.
+      if (existing.is_locked && input.is_locked !== false) {
+        const attemptingLockedEdit =
+          input.title !== undefined ||
+          input.icon_cover !== undefined ||
+          input.archived_at !== undefined ||
+          (input.page_settings !== undefined &&
+            Object.keys(input.page_settings).some((k) => k !== 'is_favorite'));
+        if (attemptingLockedEdit) {
+          throw new HttpError(
+            423,
+            'locked',
+            `Page ${blockId} is locked; unlock it before editing`,
+          );
+        }
       }
 
       const patch: Record<string, unknown> = {
@@ -643,5 +667,380 @@ export class BlocksService {
     });
 
     return { deleted: true, id: blockId };
+  }
+
+  async duplicatePage(blockId: string, input: DuplicatePageRequest): Promise<Block> {
+    const newId = createUuidV7();
+    const actorId = input.actor_id ?? null;
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      const source = await trx
+        .selectFrom('block')
+        .selectAll()
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!source || source.deleted_at !== null) {
+        throw new HttpError(404, 'not_found', `Active block ${blockId} not found`);
+      }
+
+      const targetParentId =
+        input.parent_id !== undefined ? input.parent_id : source.parent_id;
+
+      const sortKey = await computeSiblingSortKey(trx, input.workspace_id, targetParentId, {
+        beforeBlockId: targetParentId === source.parent_id ? source.id : null,
+      });
+
+      const nextTitle =
+        input.title ?? (source.title ? `${source.title} (Copy)` : 'Untitled (Copy)');
+
+      const inserted = await trx
+        .insertInto('block')
+        .values({
+          id: newId,
+          workspace_id: input.workspace_id,
+          teamspace_id: source.teamspace_id,
+          parent_id: targetParentId,
+          type: source.type,
+          title: nextTitle,
+          icon_cover: JSON.stringify(source.icon_cover ?? {}),
+          page_settings: JSON.stringify(source.page_settings ?? {}),
+          properties: JSON.stringify(source.properties ?? {}),
+          sort_key: sortKey,
+          is_locked: false,
+          restrict_access: source.restrict_access,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      // Copy authoritative Yjs state (snapshot + any uncompacted updates)
+      const sourceDoc = await trx
+        .selectFrom('yjs_doc')
+        .select(['snapshot'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .executeTakeFirst();
+
+      const pendingUpdates = await trx
+        .selectFrom('yjs_update')
+        .select(['update_blob'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .where('compacted', '=', false)
+        .orderBy('id', 'asc')
+        .execute();
+
+      const chunks: Uint8Array[] = [];
+      if (sourceDoc && sourceDoc.snapshot.byteLength > 0) {
+        chunks.push(new Uint8Array(sourceDoc.snapshot));
+      }
+      for (const u of pendingUpdates) {
+        if (u.update_blob.byteLength > 0) {
+          chunks.push(new Uint8Array(u.update_blob));
+        }
+      }
+
+      const copiedState =
+        chunks.length === 0
+          ? Buffer.from(Y.encodeStateAsUpdate(new Y.Doc()))
+          : chunks.length === 1
+            ? Buffer.from(chunks[0]!)
+            : Buffer.from(Y.mergeUpdates(chunks));
+
+      await trx
+        .insertInto('yjs_doc')
+        .values({
+          block_id: newId,
+          workspace_id: input.workspace_id,
+          snapshot: copiedState,
+          state_vector_version: 1,
+        })
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'block.duplicated',
+        {
+          source_block_id: blockId,
+          block_id: newId,
+          parent_id: targetParentId,
+          title: nextTitle,
+        },
+        actorId,
+      );
+
+      return inserted;
+    });
+
+    return serializeBlock(row);
+  }
+
+  /**
+   * Lists ALL historical snapshots for a page (unlimited history — R1).
+   */
+  async listSnapshots(workspaceId: string, blockId: string): Promise<PageSnapshotSummary[]> {
+    const rows = await this.db
+      .selectFrom('page_snapshot')
+      .select([
+        'id',
+        'workspace_id',
+        'block_id',
+        'title',
+        'state_vector_version',
+        'actor_id',
+        'yjs_state',
+        'created_at',
+      ])
+      .where('workspace_id', '=', workspaceId)
+      .where('block_id', '=', blockId)
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+
+    return rows.map((row) => ({
+      id: row.id,
+      workspace_id: row.workspace_id,
+      block_id: row.block_id,
+      title: row.title,
+      state_vector_version: row.state_vector_version,
+      actor_id: row.actor_id,
+      byte_size: row.yjs_state.byteLength,
+      created_at: toIso(row.created_at),
+    }));
+  }
+
+  async getSnapshot(
+    workspaceId: string,
+    blockId: string,
+    snapshotId: string,
+  ): Promise<PageSnapshotDetail> {
+    const row = await this.db
+      .selectFrom('page_snapshot')
+      .selectAll()
+      .where('id', '=', snapshotId)
+      .where('workspace_id', '=', workspaceId)
+      .where('block_id', '=', blockId)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new HttpError(404, 'not_found', `Snapshot ${snapshotId} not found`);
+    }
+
+    return {
+      id: row.id,
+      workspace_id: row.workspace_id,
+      block_id: row.block_id,
+      title: row.title,
+      state_vector_version: row.state_vector_version,
+      actor_id: row.actor_id,
+      byte_size: row.yjs_state.byteLength,
+      created_at: toIso(row.created_at),
+      yjs_state_base64: Buffer.from(row.yjs_state).toString('base64'),
+    };
+  }
+
+  async createSnapshot(
+    blockId: string,
+    input: CreateSnapshotRequest,
+  ): Promise<PageSnapshotSummary> {
+    const id = createUuidV7();
+    const row = await this.db.transaction().execute(async (trx) => {
+      const block = await trx
+        .selectFrom('block')
+        .select(['id', 'title'])
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!block) {
+        throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+
+      const docRow = await trx
+        .selectFrom('yjs_doc')
+        .select(['snapshot', 'state_vector_version'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .executeTakeFirst();
+
+      const pendingUpdates = await trx
+        .selectFrom('yjs_update')
+        .select(['update_blob'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .where('compacted', '=', false)
+        .orderBy('id', 'asc')
+        .execute();
+
+      const chunks: Uint8Array[] = [];
+      if (docRow && docRow.snapshot.byteLength > 0) {
+        chunks.push(new Uint8Array(docRow.snapshot));
+      }
+      for (const u of pendingUpdates) {
+        if (u.update_blob.byteLength > 0) {
+          chunks.push(new Uint8Array(u.update_blob));
+        }
+      }
+
+      const merged =
+        chunks.length === 0
+          ? Buffer.from(Y.encodeStateAsUpdate(new Y.Doc()))
+          : chunks.length === 1
+            ? Buffer.from(chunks[0]!)
+            : Buffer.from(Y.mergeUpdates(chunks));
+
+      const inserted = await trx
+        .insertInto('page_snapshot')
+        .values({
+          id,
+          workspace_id: input.workspace_id,
+          block_id: blockId,
+          title: input.title ?? block.title,
+          yjs_state: merged,
+          state_vector_version: docRow?.state_vector_version ?? 0,
+          actor_id: input.actor_id ?? null,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      return inserted;
+    });
+
+    return {
+      id: row.id,
+      workspace_id: row.workspace_id,
+      block_id: row.block_id,
+      title: row.title,
+      state_vector_version: row.state_vector_version,
+      actor_id: row.actor_id,
+      byte_size: row.yjs_state.byteLength,
+      created_at: toIso(row.created_at),
+    };
+  }
+
+  async restoreSnapshot(
+    blockId: string,
+    snapshotId: string,
+    input: RestoreSnapshotRequest,
+  ): Promise<RestoreSnapshotResponse> {
+    const actorId = input.actor_id ?? null;
+
+    return this.db.transaction().execute(async (trx) => {
+      const block = await trx
+        .selectFrom('block')
+        .select(['id', 'title', 'is_locked'])
+        .where('id', '=', blockId)
+        .where('workspace_id', '=', input.workspace_id)
+        .executeTakeFirst();
+
+      if (!block) {
+        throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
+      }
+
+      if (block.is_locked) {
+        throw new HttpError(
+          423,
+          'locked',
+          `Page ${blockId} is locked; unlock it before restoring a snapshot`,
+        );
+      }
+
+      const targetSnap = await trx
+        .selectFrom('page_snapshot')
+        .selectAll()
+        .where('id', '=', snapshotId)
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .executeTakeFirst();
+
+      if (!targetSnap) {
+        throw new HttpError(404, 'not_found', `Snapshot ${snapshotId} not found`);
+      }
+
+      const currentDoc = await trx
+        .selectFrom('yjs_doc')
+        .select(['snapshot', 'state_vector_version'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      // Create a safety pre-restore checkpoint so restore is itself reversible
+      let preRestoreSnapshotId: string | null = null;
+      if (currentDoc) {
+        preRestoreSnapshotId = createUuidV7();
+        await trx
+          .insertInto('page_snapshot')
+          .values({
+            id: preRestoreSnapshotId,
+            workspace_id: input.workspace_id,
+            block_id: blockId,
+            title: block.title,
+            yjs_state: Buffer.from(currentDoc.snapshot),
+            state_vector_version: currentDoc.state_vector_version,
+            actor_id: actorId,
+          })
+          .execute();
+      }
+
+      const nextVersion = (currentDoc?.state_vector_version ?? 0) + 1;
+      const now = new Date();
+
+      await trx
+        .insertInto('yjs_doc')
+        .values({
+          block_id: blockId,
+          workspace_id: input.workspace_id,
+          snapshot: Buffer.from(targetSnap.yjs_state),
+          state_vector_version: nextVersion,
+          updated_at: now,
+        })
+        .onConflict((oc) =>
+          oc.column('block_id').doUpdateSet({
+            snapshot: Buffer.from(targetSnap.yjs_state),
+            state_vector_version: nextVersion,
+            updated_at: now,
+          }),
+        )
+        .execute();
+
+      await trx
+        .deleteFrom('yjs_update')
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .execute();
+
+      if (targetSnap.title && targetSnap.title !== block.title) {
+        await trx
+          .updateTable('block')
+          .set({ title: targetSnap.title, updated_at: now })
+          .where('id', '=', blockId)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+      }
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'page.snapshot_restored',
+        {
+          block_id: blockId,
+          snapshot_id: snapshotId,
+          pre_restore_snapshot_id: preRestoreSnapshotId,
+          new_version: nextVersion,
+        },
+        actorId,
+      );
+
+      return {
+        restored: true as const,
+        snapshot_id: snapshotId,
+        block_id: blockId,
+        new_version: nextVersion,
+        pre_restore_snapshot_id: preRestoreSnapshotId,
+      };
+    });
   }
 }

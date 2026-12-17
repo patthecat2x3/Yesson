@@ -1,0 +1,54 @@
+export type PageIcon =
+  | { type: 'emoji'; value: string }
+  | { type: 'lucide'; value: string; color?: string }
+  | { type: 'url'; value: string };
+
+export interface PageCover {
+  type: 'color' | 'gradient' | 'gallery' | 'url';
+  value: string;
+  position: number;
+}
+
+export type PageFont = 'default' | 'serif' | 'mono';
+
+export interface PageSettingsState {
+  font: PageFont;
+  smallText: boolean;
+  fullWidth: boolean;
+  isFavorite: boolean;
+}
+
+export interface PageSnapshotEntry {
+  id: string;
+  version: number;
+  title: string;
+  markdown: string;
+  yjsUpdate: Uint8Array;
+  createdAt: string;
+}
+
+export interface WorkspacePageRecord {
+  id: string;
+  title: string;
+  icon: PageIcon | null;
+  cover: PageCover | null;
+  parentId: string | null;
+  sortOrder: number;
+  settings: PageSettingsState;
+  isLocked: boolean;
+  deletedAt: string | null;
+}
+
+export const DEFAULT_PAGE_SETTINGS: PageSettingsState = {
+  font: 'default',
+  smallText: false,
+  fullWidth: false,
+  isFavorite: false,
+};
+
+export function iconToShortString(icon: PageIcon | null): string {
+  if (!icon) return '📄';
+  if (icon.type === 'emoji') return icon.value;
+  if (icon.type === 'lucide') return '◆';
+  return '🖼️';
+}

@@ -2,6 +2,7 @@ import { createUuidV7, isUuidV7 } from '@yesson/contracts';
 import type { Kysely } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../db/types.js';
+import { HttpError } from '../modules/blocks/errors.js';
 
 export interface ParsedDocumentName {
   workspaceId: string;
@@ -110,11 +111,20 @@ export class YjsPersistenceService {
 
   /**
    * Appends an incremental binary Yjs update to `yjs_update` for crash durability
-   * before periodic compaction runs in `storeDocument`.
+   * before periodic compaction runs in `storeDocument`. Enforces server-side page lock.
    */
   async appendUpdate(workspaceId: string, blockId: string, update: Uint8Array): Promise<void> {
     if (update.byteLength === 0) {
       return;
+    }
+    const blockLock = await this.db
+      .selectFrom('block')
+      .select(['is_locked'])
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', blockId)
+      .executeTakeFirst();
+    if (blockLock?.is_locked) {
+      throw new HttpError(423, 'locked', `Page ${blockId} is locked; Yjs update rejected`);
     }
     await this.db
       .insertInto('yjs_update')
@@ -130,7 +140,7 @@ export class YjsPersistenceService {
   /**
    * Persists the full settled Yjs state into `yjs_doc`, compacts uncompacted
    * `yjs_update` rows, periodically writes a `page_snapshot` record, and emits
-   * a transactional `yjs.stored` event to `event_outbox`.
+   * a transactional `yjs.stored` event to `event_outbox`. Enforces server-side page lock.
    */
   async storeDocument(
     workspaceId: string,
@@ -139,6 +149,16 @@ export class YjsPersistenceService {
     options: { actorId?: string | null; forceSnapshot?: boolean } = {},
   ): Promise<StoreDocumentResult> {
     return this.db.transaction().execute(async (trx) => {
+      const blockLock = await trx
+        .selectFrom('block')
+        .select(['is_locked'])
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', blockId)
+        .executeTakeFirst();
+      if (blockLock?.is_locked) {
+        throw new HttpError(423, 'locked', `Page ${blockId} is locked; document store rejected`);
+      }
+
       const existingDoc = await trx
         .selectFrom('yjs_doc')
         .select(['snapshot', 'state_vector_version'])
