@@ -442,17 +442,53 @@ export class BlocksService {
         excludeBlockId: blockId,
       });
 
+      let nextTeamspaceId: string | null = existing.teamspace_id;
+      let teamspaceChanged = false;
+      if (input.teamspace_id !== undefined) {
+        if (input.teamspace_id !== null) {
+          const ts = await trx
+            .selectFrom('teamspace')
+            .select(['id', 'archived_at'])
+            .where('id', '=', input.teamspace_id)
+            .where('workspace_id', '=', input.workspace_id)
+            .executeTakeFirst();
+          if (!ts || ts.archived_at !== null) {
+            throw new HttpError(404, 'not_found', `Active teamspace ${input.teamspace_id} not found`);
+          }
+        }
+        nextTeamspaceId = input.teamspace_id;
+        teamspaceChanged = existing.teamspace_id !== nextTeamspaceId;
+      }
+
+      const now = new Date();
       const updated = await trx
         .updateTable('block')
         .set({
           parent_id: input.parent_id,
+          teamspace_id: nextTeamspaceId,
           sort_key: sortKey,
-          updated_at: new Date(),
+          updated_at: now,
         })
         .where('id', '=', blockId)
         .where('workspace_id', '=', input.workspace_id)
         .returningAll()
         .executeTakeFirstOrThrow();
+
+      // Propagate teamspace_id across the moved subtree so nested child pages follow their parent
+      if (teamspaceChanged) {
+        await sql`
+          WITH RECURSIVE descendants AS (
+            SELECT id FROM block WHERE parent_id = ${blockId}::uuid AND workspace_id = ${input.workspace_id}::uuid
+            UNION ALL
+            SELECT b.id FROM block b INNER JOIN descendants d ON b.parent_id = d.id
+            WHERE b.workspace_id = ${input.workspace_id}::uuid
+          )
+          UPDATE block
+          SET teamspace_id = ${nextTeamspaceId}::uuid, updated_at = ${now}
+          WHERE workspace_id = ${input.workspace_id}::uuid
+            AND id IN (SELECT id FROM descendants)
+        `.execute(trx);
+      }
 
       await appendOutboxEvent(
         trx,
@@ -462,6 +498,8 @@ export class BlocksService {
           block_id: blockId,
           old_parent_id: existing.parent_id,
           new_parent_id: updated.parent_id,
+          old_teamspace_id: existing.teamspace_id,
+          new_teamspace_id: updated.teamspace_id,
           sort_key: updated.sort_key,
         },
         actorId,

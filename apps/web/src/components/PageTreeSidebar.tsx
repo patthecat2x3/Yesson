@@ -1,5 +1,6 @@
 import { Kbd, type PeekMode } from '@yesson/ui';
 import {
+  Archive,
   Check,
   ChevronDown,
   ChevronRight,
@@ -7,17 +8,22 @@ import {
   ChevronsUpDown,
   Copy,
   FolderInput,
+  Globe,
   Home,
   Inbox,
+  Keyboard,
   LayoutTemplate,
+  Lock,
   LogOut,
   MoreHorizontal,
   Network,
   PanelRight,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
   Settings,
+  Shield,
   Square,
   Star,
   Trash2,
@@ -26,7 +32,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PageSection, WorkspacePageRecord } from '../types/page';
-import type { ShellPrimaryView, TeamspaceRecord, WorkspaceRecord } from '../types/workspace';
+import type {
+  ShellPrimaryView,
+  TeamspaceRecord,
+  TeamspaceVisibility,
+  WorkspaceRecord,
+} from '../types/workspace';
 import { PageIconDisplay } from './PageIconDisplay';
 
 export type PageDropPlacement = 'before' | 'inside' | 'after';
@@ -50,6 +61,7 @@ export interface PageTreeSidebarProps {
   onOpenSearch: () => void;
   onOpenSettings: () => void;
   onOpenTemplates: () => void;
+  onOpenShortcuts: () => void;
   onSelectPage: (pageId: string) => void;
   onOpenPageInPeek: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
   onCreatePage: (
@@ -63,12 +75,34 @@ export interface PageTreeSidebarProps {
     targetParentId: string | null,
     targetSiblingId?: string | null,
     placement?: 'before' | 'after',
+    destination?: { section: PageSection; teamspaceId: string | null },
   ) => void;
   onTrashPage: (pageId: string) => void;
   onRestorePage: (pageId: string) => void;
   onPermanentDeletePage: (pageId: string) => void;
+  onCreateTeamspace: (input: {
+    name: string;
+    icon: string;
+    description: string;
+    visibility: TeamspaceVisibility;
+  }) => void;
+  onUpdateTeamspace: (
+    teamspaceId: string,
+    patch: {
+      name?: string;
+      icon?: string;
+      description?: string;
+      visibility?: TeamspaceVisibility;
+    },
+  ) => void;
+  onArchiveTeamspace: (teamspaceId: string) => void;
+  onRestoreTeamspace: (teamspaceId: string) => void;
   moveModalPageId: string | null;
   onOpenMoveModal: (pageId: string | null) => void;
+  trashOpen: boolean;
+  onTrashOpenChange: (open: boolean) => void;
+  teamspaceModalOpen: boolean;
+  onTeamspaceModalOpenChange: (open: boolean) => void;
   inboxUnreadCount?: number;
 }
 
@@ -109,6 +143,7 @@ export function PageTreeSidebar({
   onOpenSearch,
   onOpenSettings,
   onOpenTemplates,
+  onOpenShortcuts,
   onSelectPage,
   onOpenPageInPeek,
   onCreatePage,
@@ -118,14 +153,29 @@ export function PageTreeSidebar({
   onTrashPage,
   onRestorePage,
   onPermanentDeletePage,
+  onCreateTeamspace,
+  onUpdateTeamspace,
+  onArchiveTeamspace,
+  onRestoreTeamspace,
   moveModalPageId,
   onOpenMoveModal,
+  trashOpen,
+  onTrashOpenChange,
+  teamspaceModalOpen,
+  onTeamspaceModalOpenChange,
   inboxUnreadCount = 0,
 }: PageTreeSidebarProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'page-1': true });
   const [favoritesOpen, setFavoritesOpen] = useState(true);
   const [teamspacesOpen, setTeamspacesOpen] = useState(true);
   const [expandedTeamspaces, setExpandedTeamspaces] = useState<Record<string, boolean>>({});
+  const [showArchivedTeamspaces, setShowArchivedTeamspaces] = useState(false);
+  const [teamspaceMenuId, setTeamspaceMenuId] = useState<string | null>(null);
+  const [editingTeamspaceId, setEditingTeamspaceId] = useState<string | null>(null);
+  const [tsName, setTsName] = useState('');
+  const [tsIcon, setTsIcon] = useState('🏛️');
+  const [tsDescription, setTsDescription] = useState('');
+  const [tsVisibility, setTsVisibility] = useState<TeamspaceVisibility>('open');
   const [sharedOpen, setSharedOpen] = useState(true);
   const [privateOpen, setPrivateOpen] = useState(true);
 
@@ -135,7 +185,6 @@ export function PageTreeSidebar({
   const [signOutToast, setSignOutToast] = useState(false);
 
   const [menuPageId, setMenuPageId] = useState<string | null>(null);
-  const [trashOpen, setTrashOpen] = useState(false);
   const [trashQuery, setTrashQuery] = useState('');
   const [moveQuery, setMoveQuery] = useState('');
   const [resizing, setResizing] = useState(false);
@@ -148,6 +197,7 @@ export function PageTreeSidebar({
     pageId: string;
     placement: PageDropPlacement;
   } | null>(null);
+  const [dropSectionZone, setDropSectionZone] = useState<string | null>(null);
 
   const activeWorkspace =
     workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
@@ -202,9 +252,55 @@ export function PageTreeSidebar({
   }, [activePages]);
 
   const workspaceTeamspaces = useMemo(
-    () => teamspaces.filter((t) => t.workspaceId === activeWorkspaceId),
+    () => teamspaces.filter((t) => t.workspaceId === activeWorkspaceId && t.archivedAt === null),
     [teamspaces, activeWorkspaceId],
   );
+
+  const archivedTeamspaces = useMemo(
+    () => teamspaces.filter((t) => t.workspaceId === activeWorkspaceId && t.archivedAt !== null),
+    [teamspaces, activeWorkspaceId],
+  );
+
+  const openCreateTeamspaceModal = () => {
+    setEditingTeamspaceId(null);
+    setTsName('');
+    setTsIcon('🚀');
+    setTsDescription('');
+    setTsVisibility('open');
+    onTeamspaceModalOpenChange(true);
+  };
+
+  const openEditTeamspaceModal = (ts: TeamspaceRecord) => {
+    setEditingTeamspaceId(ts.id);
+    setTsName(ts.name);
+    setTsIcon(ts.icon);
+    setTsDescription(ts.description);
+    setTsVisibility(ts.visibility);
+    setTeamspaceMenuId(null);
+    onTeamspaceModalOpenChange(true);
+  };
+
+  const handleSubmitTeamspace = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = tsName.trim();
+    if (!trimmed) return;
+    if (editingTeamspaceId) {
+      onUpdateTeamspace(editingTeamspaceId, {
+        name: trimmed,
+        icon: tsIcon.trim() || '🏛️',
+        description: tsDescription.trim(),
+        visibility: tsVisibility,
+      });
+    } else {
+      onCreateTeamspace({
+        name: trimmed,
+        icon: tsIcon.trim() || '🏛️',
+        description: tsDescription.trim(),
+        visibility: tsVisibility,
+      });
+    }
+    onTeamspaceModalOpenChange(false);
+  };
 
   useEffect(() => {
     return () => {
@@ -280,14 +376,52 @@ export function PageTreeSidebar({
     const descendants = getDescendantIds(activePages, draggedPageId);
     if (descendants.has(targetPage.id)) return;
 
+    const destination = {
+      section: targetPage.section ?? 'private',
+      teamspaceId: targetPage.teamspaceId ?? null,
+    };
+
     if (placement === 'inside') {
-      onMovePage(draggedPageId, targetPage.id);
+      onMovePage(draggedPageId, targetPage.id, undefined, undefined, destination);
       setExpanded((prev) => ({ ...prev, [targetPage.id]: true }));
     } else {
-      onMovePage(draggedPageId, targetPage.parentId, targetPage.id, placement);
+      onMovePage(draggedPageId, targetPage.parentId, targetPage.id, placement, destination);
     }
     setDraggedPageId(null);
     setDropTarget(null);
+    setDropSectionZone(null);
+  };
+
+  const handleDropOnTeamspace = (e: React.DragEvent, teamspaceId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const movingId = draggedPageId || e.dataTransfer.getData('text/plain');
+    if (movingId) {
+      onMovePage(movingId, null, undefined, undefined, {
+        section: 'teamspace',
+        teamspaceId,
+      });
+      setExpandedTeamspaces((prev) => ({ ...prev, [teamspaceId]: true }));
+    }
+    setDraggedPageId(null);
+    setDropTarget(null);
+    setDropSectionZone(null);
+  };
+
+  const handleDropOnPrivate = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const movingId = draggedPageId || e.dataTransfer.getData('text/plain');
+    if (movingId) {
+      onMovePage(movingId, null, undefined, undefined, {
+        section: 'private',
+        teamspaceId: null,
+      });
+      setPrivateOpen(true);
+    }
+    setDraggedPageId(null);
+    setDropTarget(null);
+    setDropSectionZone(null);
   };
 
   const renderTreeNodes = (
@@ -825,24 +959,62 @@ export function PageTreeSidebar({
 
         {/* Teamspaces Section */}
         <section data-testid={isFloatingPeek ? undefined : 'teamspaces-section'}>
-          <button
-            type="button"
-            data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
-            className="mb-1 flex w-full items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-wider opacity-55 hover:opacity-100 cursor-pointer"
-            onClick={() => setTeamspacesOpen((v) => !v)}
-          >
-            {teamspacesOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            Teamspaces
-          </button>
+          <div className="mb-1 flex items-center justify-between px-2">
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
+              className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider opacity-55 hover:opacity-100 cursor-pointer"
+              onClick={() => setTeamspacesOpen((v) => !v)}
+            >
+              {teamspacesOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+              Teamspaces
+            </button>
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
+              title="New teamspace"
+              className="flex h-5 w-5 items-center justify-center rounded opacity-70 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+              onClick={openCreateTeamspaceModal}
+            >
+              <Plus size={13} />
+            </button>
+          </div>
           {teamspacesOpen && (
             <div className="space-y-1">
               {workspaceTeamspaces.map((ts) => {
                 const tsPages = teamspacePagesMap.get(ts.id) ?? [];
                 const tsOpen = expandedTeamspaces[ts.id] ?? true;
                 const tsChildrenMap = buildChildrenMap(tsPages);
+                const isDropHere = dropSectionZone === `ts:${ts.id}`;
+                const VisibilityIcon =
+                  ts.visibility === 'private'
+                    ? Shield
+                    : ts.visibility === 'closed'
+                      ? Lock
+                      : Globe;
                 return (
-                  <div key={ts.id} data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}>
-                    <div className="group flex items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-neutral-500/10">
+                  <div
+                    key={ts.id}
+                    data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}
+                    data-visibility={ts.visibility}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDropSectionZone(`ts:${ts.id}`);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setDropSectionZone((cur) => (cur === `ts:${ts.id}` ? null : cur));
+                      }
+                    }}
+                    onDrop={(e) => handleDropOnTeamspace(e, ts.id)}
+                    className={`relative rounded-md transition-colors ${
+                      isDropHere ? 'ring-2 ring-blue-500 bg-blue-500/10' : ''
+                    }`}
+                  >
+                    <div
+                      data-testid={isFloatingPeek ? undefined : `teamspace-dropzone-${ts.id}`}
+                      className="group flex items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-neutral-500/10"
+                    >
                       <button
                         type="button"
                         className="flex h-4 w-4 items-center justify-center rounded opacity-65 cursor-pointer"
@@ -854,8 +1026,28 @@ export function PageTreeSidebar({
                       </button>
                       <span className="text-xs">{ts.icon}</span>
                       <span className="truncate flex-1 font-medium">{ts.name}</span>
+                      <span
+                        title={`Visibility: ${ts.visibility}`}
+                        className="opacity-45 shrink-0"
+                        data-testid={isFloatingPeek ? undefined : `teamspace-visibility-badge-${ts.id}`}
+                      >
+                        <VisibilityIcon size={11} />
+                      </span>
                       <button
                         type="button"
+                        data-testid={isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`}
+                        title={`Manage ${ts.name}`}
+                        className="flex h-5 w-5 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-neutral-500/20 cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
+                        }}
+                      >
+                        <MoreHorizontal size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`}
                         title={`Add page to ${ts.name}`}
                         className="flex h-5 w-5 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-neutral-500/20 cursor-pointer"
                         onClick={() =>
@@ -865,10 +1057,46 @@ export function PageTreeSidebar({
                         <Plus size={13} />
                       </button>
                     </div>
+
+                    {teamspaceMenuId === ts.id && !isFloatingPeek && (
+                      <div
+                        data-testid={`teamspace-menu-${ts.id}`}
+                        className="absolute right-1 top-7 z-40 w-44 rounded-lg border p-1 text-xs shadow-xl"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg-elevated)',
+                          borderColor: 'var(--yesson-border)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          data-testid={`teamspace-edit-${ts.id}`}
+                          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                          onClick={() => openEditTeamspaceModal(ts)}
+                        >
+                          <Pencil size={12} />
+                          Rename &amp; settings
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`teamspace-archive-${ts.id}`}
+                          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
+                          onClick={() => {
+                            onArchiveTeamspace(ts.id);
+                            setTeamspaceMenuId(null);
+                          }}
+                        >
+                          <Archive size={12} />
+                          Archive teamspace
+                        </button>
+                      </div>
+                    )}
+
                     {tsOpen && (
                       <div className="pl-2">
                         {tsPages.length === 0 ? (
-                          <p className="px-4 py-1 text-[11px] opacity-45">No pages yet</p>
+                          <p className="px-4 py-1 text-[11px] opacity-45">
+                            Drop pages here or click +
+                          </p>
                         ) : (
                           renderTreeNodes(tsChildrenMap, null, 0)
                         )}
@@ -877,6 +1105,48 @@ export function PageTreeSidebar({
                   </div>
                 );
               })}
+
+              {archivedTeamspaces.length > 0 && !isFloatingPeek && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    data-testid="toggle-archived-teamspaces"
+                    className="flex w-full items-center gap-1 px-2 py-0.5 text-[11px] opacity-55 hover:opacity-100 cursor-pointer"
+                    onClick={() => setShowArchivedTeamspaces((v) => !v)}
+                  >
+                    {showArchivedTeamspaces ? (
+                      <ChevronDown size={11} />
+                    ) : (
+                      <ChevronRight size={11} />
+                    )}
+                    Archived ({archivedTeamspaces.length})
+                  </button>
+                  {showArchivedTeamspaces && (
+                    <div className="mt-0.5 space-y-0.5 pl-2">
+                      {archivedTeamspaces.map((ts) => (
+                        <div
+                          key={ts.id}
+                          data-testid={`archived-teamspace-${ts.id}`}
+                          className="flex items-center justify-between gap-1 rounded px-2 py-1 text-[12px] opacity-65"
+                        >
+                          <span className="truncate">
+                            {ts.icon} {ts.name}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid={`teamspace-restore-${ts.id}`}
+                            className="rounded border px-1.5 py-0.5 text-[10px] hover:bg-neutral-500/10 cursor-pointer"
+                            style={{ borderColor: 'var(--yesson-border)' }}
+                            onClick={() => onRestoreTeamspace(ts.id)}
+                          >
+                            Restore
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -907,8 +1177,26 @@ export function PageTreeSidebar({
         </section>
 
         {/* Private Section (Main Nested Page Tree) */}
-        <section data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}>
-          <div className="mb-1 flex items-center justify-between px-2">
+        <section
+          data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDropSectionZone('private');
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDropSectionZone((cur) => (cur === 'private' ? null : cur));
+            }
+          }}
+          onDrop={handleDropOnPrivate}
+          className={`rounded-md transition-colors ${
+            dropSectionZone === 'private' ? 'ring-2 ring-blue-500 bg-blue-500/10' : ''
+          }`}
+        >
+          <div
+            data-testid={isFloatingPeek ? undefined : 'private-dropzone'}
+            className="mb-1 flex items-center justify-between px-2 py-0.5"
+          >
             <button
               type="button"
               data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
@@ -960,9 +1248,21 @@ export function PageTreeSidebar({
         </button>
         <button
           type="button"
+          data-testid={isFloatingPeek ? undefined : 'open-shortcuts-btn'}
+          className="flex w-full items-center justify-between rounded-md px-2 py-1 opacity-85 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+          onClick={onOpenShortcuts}
+        >
+          <span className="flex items-center gap-2">
+            <Keyboard size={14} className="opacity-70" />
+            Shortcuts
+          </span>
+          <Kbd>?</Kbd>
+        </button>
+        <button
+          type="button"
           data-testid={isFloatingPeek ? undefined : 'open-trash-btn'}
           className="flex w-full items-center justify-between rounded-md px-2 py-1 opacity-85 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
-          onClick={() => setTrashOpen(true)}
+          onClick={() => onTrashOpenChange(true)}
         >
           <span className="flex items-center gap-2">
             <Trash2 size={14} className="opacity-70" />
@@ -1096,14 +1396,37 @@ export function PageTreeSidebar({
                 data-testid="move-target-root"
                 className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-neutral-500/10 cursor-pointer"
                 onClick={() => {
-                  onMovePage(moveSourcePage.id, null);
+                  onMovePage(moveSourcePage.id, null, undefined, undefined, {
+                    section: 'private',
+                    teamspaceId: null,
+                  });
                   onOpenMoveModal(null);
                   setMoveQuery('');
                 }}
               >
                 <span>🏠</span>
-                <span className="font-medium">Workspace Root</span>
+                <span className="font-medium">Private (Workspace Root)</span>
               </button>
+              {workspaceTeamspaces.map((ts) => (
+                <button
+                  key={`move-ts-${ts.id}`}
+                  type="button"
+                  data-testid={`move-target-teamspace-${ts.id}`}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-neutral-500/10 cursor-pointer"
+                  onClick={() => {
+                    onMovePage(moveSourcePage.id, null, undefined, undefined, {
+                      section: 'teamspace',
+                      teamspaceId: ts.id,
+                    });
+                    setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: true }));
+                    onOpenMoveModal(null);
+                    setMoveQuery('');
+                  }}
+                >
+                  <span>{ts.icon}</span>
+                  <span className="font-medium truncate">Teamspace: {ts.name}</span>
+                </button>
+              ))}
               {moveCandidates.map((cand) => (
                 <button
                   key={cand.id}
@@ -1111,7 +1434,10 @@ export function PageTreeSidebar({
                   data-testid={`move-target-${cand.id}`}
                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-neutral-500/10 cursor-pointer"
                   onClick={() => {
-                    onMovePage(moveSourcePage.id, cand.id);
+                    onMovePage(moveSourcePage.id, cand.id, undefined, undefined, {
+                      section: cand.section ?? 'private',
+                      teamspaceId: cand.teamspaceId ?? null,
+                    });
                     setExpanded((prev) => ({ ...prev, [cand.id]: true }));
                     onOpenMoveModal(null);
                     setMoveQuery('');
@@ -1131,7 +1457,7 @@ export function PageTreeSidebar({
         <div
           data-testid="trash-modal"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setTrashOpen(false)}
+          onClick={() => onTrashOpenChange(false)}
         >
           <div
             className="w-full max-w-lg rounded-xl border p-4 shadow-2xl space-y-3"
@@ -1150,7 +1476,7 @@ export function PageTreeSidebar({
                 type="button"
                 data-testid="close-trash-modal"
                 className="rounded p-1 hover:bg-neutral-500/15 cursor-pointer"
-                onClick={() => setTrashOpen(false)}
+                onClick={() => onTrashOpenChange(false)}
               >
                 <X size={15} />
               </button>
@@ -1212,6 +1538,142 @@ export function PageTreeSidebar({
               )}
             </div>
           </div>
+        </div>
+      )}
+      {/* Create / Edit Teamspace Modal */}
+      {teamspaceModalOpen && (
+        <div
+          data-testid="teamspace-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingTeamspaceId ? 'Edit teamspace' : 'Create teamspace'}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          onClick={() => onTeamspaceModalOpenChange(false)}
+        >
+          <form
+            onSubmit={handleSubmitTeamspace}
+            className="w-full max-w-md rounded-xl border p-4 shadow-2xl space-y-3 text-xs"
+            style={{
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              borderColor: 'var(--yesson-border)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">
+                {editingTeamspaceId ? 'Teamspace Settings' : 'Create a Teamspace'}
+              </h3>
+              <button
+                type="button"
+                data-testid="close-teamspace-modal"
+                className="rounded p-1 hover:bg-neutral-500/15 cursor-pointer"
+                onClick={() => onTeamspaceModalOpenChange(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium opacity-75">Icon &amp; Name</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  data-testid="teamspace-icon-input"
+                  value={tsIcon}
+                  onChange={(e) => setTsIcon(e.target.value)}
+                  className="w-12 rounded-md border bg-transparent px-2 py-1.5 text-center text-sm outline-none focus:border-blue-500"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                  maxLength={8}
+                />
+                <input
+                  type="text"
+                  data-testid="teamspace-name-input"
+                  value={tsName}
+                  onChange={(e) => setTsName(e.target.value)}
+                  placeholder="e.g. Engineering, Design, Operations…"
+                  autoFocus
+                  required
+                  className="flex-1 rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                />
+              </div>
+              <div className="flex items-center gap-1 pt-1">
+                {['🏛️', '⚙️', '🚀', '🎨', '🛡️', '📚'].map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={`rounded px-1.5 py-0.5 text-xs hover:bg-neutral-500/15 cursor-pointer ${
+                      tsIcon === emoji ? 'bg-blue-500/15 ring-1 ring-blue-500' : ''
+                    }`}
+                    onClick={() => setTsIcon(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium opacity-75">Description</label>
+              <input
+                type="text"
+                data-testid="teamspace-description-input"
+                value={tsDescription}
+                onChange={(e) => setTsDescription(e.target.value)}
+                placeholder="What is this teamspace for?"
+                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-medium opacity-75">Visibility</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['open', 'closed', 'private'] as const).map((vis) => (
+                  <button
+                    key={vis}
+                    type="button"
+                    data-testid={`teamspace-visibility-${vis}`}
+                    className={`rounded-md border px-2 py-1.5 text-left capitalize cursor-pointer ${
+                      tsVisibility === vis
+                        ? 'border-blue-500 bg-blue-500/15 font-semibold'
+                        : 'hover:bg-neutral-500/10'
+                    }`}
+                    style={{
+                      borderColor: tsVisibility === vis ? undefined : 'var(--yesson-border)',
+                    }}
+                    onClick={() => setTsVisibility(vis)}
+                  >
+                    <div>{vis}</div>
+                    <div className="text-[10px] font-normal opacity-60">
+                      {vis === 'open'
+                        ? 'Anyone can join'
+                        : vis === 'closed'
+                          ? 'Visible, invite only'
+                          : 'Hidden, invite only'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                className="rounded-md px-3 py-1.5 opacity-75 hover:bg-neutral-500/10 cursor-pointer"
+                onClick={() => onTeamspaceModalOpenChange(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                data-testid="teamspace-submit-btn"
+                className="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 cursor-pointer"
+              >
+                {editingTeamspaceId ? 'Save changes' : 'Create teamspace'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </>

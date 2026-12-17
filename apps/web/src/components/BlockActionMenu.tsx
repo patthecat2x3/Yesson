@@ -6,6 +6,7 @@ import {
   type TurnIntoTarget,
 } from '@yesson/editor';
 import { useState } from 'react';
+import { saveLastUsedColor } from '../lib/shortcuts';
 
 export interface WorkspacePageSummary {
   id: string;
@@ -280,9 +281,11 @@ export function BlockActionMenu({
                     color: theme === 'dark' ? entry.darkText : entry.lightText,
                   }}
                   onClick={() => {
+                    const hue = entry.hue as NotionColorHue;
                     editor.commands.setBlocksColor(blockIds, {
-                      textColor: entry.hue as NotionColorHue,
+                      textColor: hue,
                     });
+                    saveLastUsedColor({ kind: 'text', value: hue });
                     onClose();
                   }}
                 >
@@ -306,9 +309,11 @@ export function BlockActionMenu({
                     backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
                   }}
                   onClick={() => {
+                    const bg = entry.backgroundKey as NotionBackgroundColor;
                     editor.commands.setBlocksColor(blockIds, {
-                      backgroundColor: entry.backgroundKey as NotionBackgroundColor,
+                      backgroundColor: bg,
                     });
+                    saveLastUsedColor({ kind: 'background', value: bg });
                     onClose();
                   }}
                 >

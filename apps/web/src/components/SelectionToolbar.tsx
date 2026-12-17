@@ -4,12 +4,14 @@ import {
   type NotionBackgroundColor,
   type NotionColorHue,
 } from '@yesson/editor';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { saveLastUsedColor } from '../lib/shortcuts';
 
 interface SelectionToolbarProps {
   editor: Editor;
   position: { top: number; left: number };
   theme: 'light' | 'dark';
+  openLinkTrigger?: number;
 }
 
 type OpenSubmenu = 'none' | 'turnInto' | 'link' | 'color' | 'equation';
@@ -69,10 +71,23 @@ function currentBlockLabel(editor: Editor): string {
  * Turn into | Bold | Italic | Underline | Strike | Code | Inline Equation | Link | Color
  * Strictly zero AI commands/buttons per R1.
  */
-export function SelectionToolbar({ editor, position, theme }: SelectionToolbarProps) {
+export function SelectionToolbar({
+  editor,
+  position,
+  theme,
+  openLinkTrigger = 0,
+}: SelectionToolbarProps) {
   const [submenu, setSubmenu] = useState<OpenSubmenu>('none');
   const [linkUrl, setLinkUrl] = useState('');
   const [latexInput, setLatexInput] = useState('');
+
+  useEffect(() => {
+    if (openLinkTrigger > 0) {
+      const existing = (editor.getAttributes('link')['href'] as string | undefined) ?? '';
+      setLinkUrl(existing);
+      setSubmenu('link');
+    }
+  }, [editor, openLinkTrigger]);
 
   const toggleSubmenu = (next: OpenSubmenu) => {
     if (submenu === next) {
@@ -382,7 +397,9 @@ export function SelectionToolbar({ editor, position, theme }: SelectionToolbarPr
                     color: theme === 'dark' ? entry.darkText : entry.lightText,
                   }}
                   onClick={() => {
-                    editor.chain().focus().setTextColor(entry.hue as NotionColorHue).run();
+                    const hue = entry.hue as NotionColorHue;
+                    editor.chain().focus().setTextColor(hue).run();
+                    saveLastUsedColor({ kind: 'text', value: hue });
                     setSubmenu('none');
                   }}
                 >
@@ -409,11 +426,9 @@ export function SelectionToolbar({ editor, position, theme }: SelectionToolbarPr
                     backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
                   }}
                   onClick={() => {
-                    editor
-                      .chain()
-                      .focus()
-                      .setBackgroundColor(entry.backgroundKey as NotionBackgroundColor)
-                      .run();
+                    const bg = entry.backgroundKey as NotionBackgroundColor;
+                    editor.chain().focus().setBackgroundColor(bg).run();
+                    saveLastUsedColor({ kind: 'background', value: bg });
                     setSubmenu('none');
                   }}
                 >

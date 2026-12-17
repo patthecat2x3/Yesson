@@ -160,6 +160,19 @@ export interface InboxNotificationTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+export interface TeamspaceTable {
+  id: string;
+  workspace_id: string;
+  name: string;
+  icon: ColumnType<string, string | undefined, string>;
+  description: ColumnType<string, string | undefined, string>;
+  visibility: ColumnType<'open' | 'closed' | 'private', 'open' | 'closed' | 'private' | undefined, 'open' | 'closed' | 'private'>;
+  is_default: ColumnType<boolean, boolean | undefined, boolean>;
+  archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -174,6 +187,7 @@ export interface Database {
   blob_asset: BlobAssetTable;
   reminder: ReminderTable;
   inbox_notification: InboxNotificationTable;
+  teamspace: TeamspaceTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -197,3 +211,6 @@ export type ReminderRow = Selectable<ReminderTable>;
 export type NewReminderRow = Insertable<ReminderTable>;
 export type InboxNotificationRow = Selectable<InboxNotificationTable>;
 export type NewInboxNotificationRow = Insertable<InboxNotificationTable>;
+export type TeamspaceRow = Selectable<TeamspaceTable>;
+export type NewTeamspaceRow = Insertable<TeamspaceTable>;
+export type TeamspaceUpdate = Updateable<TeamspaceTable>;

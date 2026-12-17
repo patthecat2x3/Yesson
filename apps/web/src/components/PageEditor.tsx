@@ -24,6 +24,7 @@ import {
 import { Lock, Star } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
+import { loadLastUsedColor } from '../lib/shortcuts';
 import type { WorkspacePerson } from '../types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
@@ -239,6 +240,7 @@ export function PageEditor({
   }, [onToggleLock]);
 
   const [findOpen, setFindOpen] = useState(false);
+  const [openLinkTrigger, setOpenLinkTrigger] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [selectionPos, setSelectionPos] = useState<{ top: number; left: number } | null>(null);
   const [emojiState, setEmojiState] = useState<EmojiPickerState>({
@@ -1232,6 +1234,171 @@ export function PageEditor({
           chain.setTextSelection({ from, to }).run();
         }
       },
+      turnActiveBlockInto: (target) => {
+        if (!editor || editor.isDestroyed || isLocked) return false;
+        const selectedIds = multiSel.selectedBlockIds;
+        let blockIds: string[] = [...selectedIds];
+        if (blockIds.length === 0) {
+          const { $from } = editor.state.selection;
+          if ($from.depth >= 1) {
+            const topNode = $from.node(1);
+            const id = topNode.attrs['blockId'];
+            if (typeof id === 'string' && id.length > 0) {
+              blockIds = [id];
+            }
+          }
+        }
+        if (blockIds.length === 0) return false;
+
+        if (target === 'turn_into_page') {
+          const firstId = blockIds[0]!;
+          let blockTitle = 'Untitled Page';
+          editor.state.doc.descendants((node) => {
+            if (node.attrs['blockId'] === firstId) {
+              const txt = node.textContent.trim();
+              if (txt.length > 0) blockTitle = txt;
+              return false;
+            }
+            return true;
+          });
+          const newPageId = onCreateChildPage?.(blockTitle);
+          editor.commands.turnBlockIntoPage(firstId, newPageId);
+          showToast(`Turned into page "${blockTitle}"`);
+          return true;
+        }
+
+        const ok = editor.commands.turnBlocksInto(blockIds, target);
+        if (ok) {
+          editor.commands.focus();
+        }
+        return ok;
+      },
+      duplicateActiveBlock: () => {
+        if (!editor || editor.isDestroyed || isLocked) return false;
+        let blockIds: string[] = [...multiSel.selectedBlockIds];
+        if (blockIds.length === 0) {
+          const { $from } = editor.state.selection;
+          if ($from.depth >= 1) {
+            const id = $from.node(1).attrs['blockId'];
+            if (typeof id === 'string' && id.length > 0) {
+              blockIds = [id];
+            }
+          }
+        }
+        if (blockIds.length === 0) return false;
+        const ok = editor.commands.duplicateBlocksByIds(blockIds);
+        if (ok) {
+          showToast(blockIds.length > 1 ? `Duplicated ${blockIds.length} blocks` : 'Duplicated block');
+        }
+        return ok;
+      },
+      applyLastColor: () => {
+        if (!editor || editor.isDestroyed || isLocked) return false;
+        const last = loadLastUsedColor();
+        if (!editor.state.selection.empty) {
+          if (last.kind === 'text') {
+            editor.chain().focus().setTextColor(last.value).run();
+          } else {
+            editor.chain().focus().setBackgroundColor(last.value).run();
+          }
+          showToast(`Applied last color (${last.value.replace('_background', ' highlight')})`);
+          return true;
+        }
+
+        let blockIds: string[] = [...multiSel.selectedBlockIds];
+        if (blockIds.length === 0) {
+          const { $from } = editor.state.selection;
+          if ($from.depth >= 1) {
+            const id = $from.node(1).attrs['blockId'];
+            if (typeof id === 'string' && id.length > 0) {
+              blockIds = [id];
+            }
+          }
+        }
+        if (blockIds.length === 0) return false;
+
+        if (last.kind === 'text') {
+          editor.commands.setBlocksColor(blockIds, { textColor: last.value });
+        } else {
+          editor.commands.setBlocksColor(blockIds, { backgroundColor: last.value });
+        }
+        showToast(`Applied last color (${last.value.replace('_background', ' highlight')})`);
+        return true;
+      },
+      toggleAllToggles: () => {
+        if (!editor || editor.isDestroyed) return false;
+        const positions: Array<{ pos: number; attrs: Record<string, unknown>; open: boolean }> = [];
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'toggle' || node.type.name === 'toggleHeading') {
+            positions.push({
+              pos,
+              attrs: node.attrs as Record<string, unknown>,
+              open: Boolean(node.attrs['open']),
+            });
+          }
+        });
+        if (positions.length === 0) return false;
+        const nextOpen = positions.some((item) => !item.open);
+        const tr = editor.state.tr;
+        for (const item of positions) {
+          tr.setNodeMarkup(item.pos, undefined, { ...item.attrs, open: nextOpen });
+        }
+        editor.view.dispatch(tr);
+        showToast(nextOpen ? 'Expanded all toggles' : 'Collapsed all toggles');
+        return true;
+      },
+      dismissTopOverlay: () => {
+        if (slashState.active && editor) {
+          editor.commands.dismissSlashMenu();
+          return true;
+        }
+        if (mentionState.active && editor) {
+          editor.commands.dismissMentionSuggestion();
+          return true;
+        }
+        if (emojiState.active) {
+          setEmojiState((prev) => ({ ...prev, active: false }));
+          return true;
+        }
+        if (actionMenu) {
+          setActionMenu(null);
+          return true;
+        }
+        if (equationModal) {
+          setEquationModal(null);
+          return true;
+        }
+        if (historyOpen) {
+          setHistoryOpen(false);
+          return true;
+        }
+        if (findOpen) {
+          setFindOpen(false);
+          return true;
+        }
+        if (multiSel.selectedBlockIds.length > 0 && editor) {
+          editor.commands.setSelectedBlockIds([]);
+          return true;
+        }
+        return false;
+      },
+      hasOpenMenu: () =>
+        Boolean(
+          slashState.active ||
+            mentionState.active ||
+            emojiState.active ||
+            actionMenu ||
+            equationModal ||
+            historyOpen,
+        ),
+      openFindReplace: () => {
+        setFindOpen(true);
+      },
+      openInlineLinkPrompt: () => {
+        if (!editor || editor.isDestroyed || editor.state.selection.empty) return false;
+        setOpenLinkTrigger((n) => n + 1);
+        return true;
+      },
     };
     return () => {
       if (editorHandleRef.current) {
@@ -1239,13 +1406,24 @@ export function PageEditor({
       }
     };
   }, [
+    actionMenu,
     docStats,
     editor,
     editorHandleRef,
+    emojiState.active,
+    equationModal,
+    findOpen,
     handleCopyPageLink,
     handleExportHtml,
     handleExportMarkdown,
+    historyOpen,
+    isLocked,
+    mentionState.active,
+    multiSel.selectedBlockIds,
+    onCreateChildPage,
     scrollContainerRef,
+    showToast,
+    slashState.active,
   ]);
 
   useEffect(() => {
@@ -1862,7 +2040,12 @@ export function PageEditor({
 
       {/* Floating Selection Bubble Toolbar */}
       {editor && selectionPos && (
-        <SelectionToolbar editor={editor} position={selectionPos} theme={theme} />
+        <SelectionToolbar
+          editor={editor}
+          position={selectionPos}
+          theme={theme}
+          openLinkTrigger={openLinkTrigger}
+        />
       )}
 
       {/* Categorized Fuzzy `/` Slash Menu Popover */}

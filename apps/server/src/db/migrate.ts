@@ -4,12 +4,14 @@ import * as m0001 from './migrations/0001_initial_workspace_and_healthcheck.js';
 import * as m0002 from './migrations/0002_core_blocks_yjs_and_projections.js';
 import * as m0003 from './migrations/0003_blob_assets.js';
 import * as m0004 from './migrations/0004_search_reminders_and_inbox.js';
+import * as m0005 from './migrations/0005_teamspaces.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
   '0002_core_blocks_yjs_and_projections': m0002,
   '0003_blob_assets': m0003,
   '0004_search_reminders_and_inbox': m0004,
+  '0005_teamspaces': m0005,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

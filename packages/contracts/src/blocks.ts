@@ -134,6 +134,7 @@ export const MoveBlockRequestSchema = z
   .object({
     workspace_id: uuidV7Schema,
     parent_id: uuidV7Schema.nullable(),
+    teamspace_id: uuidV7Schema.nullable().optional(),
     before_block_id: uuidV7Schema.nullable().optional(),
     after_block_id: uuidV7Schema.nullable().optional(),
     actor_id: uuidV7Schema.nullable().optional(),

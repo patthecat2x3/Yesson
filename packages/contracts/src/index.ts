@@ -8,4 +8,5 @@ export * from './media.js';
 export * from './search.js';
 export * from './inbox.js';
 export * from './graph.js';
+export * from './teamspaces.js';
 export * from './openapi.js';

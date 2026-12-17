@@ -25,6 +25,8 @@ import type { UnfurlOptions } from './modules/media/unfurl.js';
 import type { SearchAdapter } from './modules/search/adapter.js';
 import { PostgresSearchAdapter } from './modules/search/postgres-adapter.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
+import { registerTeamspaceRoutes } from './modules/teamspaces/routes.js';
+import { TeamspacesService } from './modules/teamspaces/service.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -184,6 +186,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const graphService = new GraphService(db);
     registerGraphRoutes(app, graphService);
+
+    const teamspacesService = new TeamspacesService(db);
+    registerTeamspaceRoutes(app, teamspacesService);
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {

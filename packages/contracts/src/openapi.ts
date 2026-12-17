@@ -58,6 +58,14 @@ import {
   SearchResultItemSchema,
   SearchSortSchema,
 } from './search.js';
+import {
+  CreateTeamspaceRequestSchema,
+  TeamspaceListResponseSchema,
+  TeamspaceMutationWorkspaceBodySchema,
+  TeamspaceSchema,
+  TeamspaceVisibilitySchema,
+  UpdateTeamspaceRequestSchema,
+} from './teamspaces.js';
 
 export interface OpenApiOptions {
   version?: string;
@@ -118,6 +126,12 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('UpdateInboxNotificationRequest', UpdateInboxNotificationRequestSchema);
   registry.register('InboxNotificationListResponse', InboxNotificationListResponseSchema);
   registry.register('ProcessDueRemindersResponse', ProcessDueRemindersResponseSchema);
+  registry.register('TeamspaceVisibility', TeamspaceVisibilitySchema);
+  registry.register('Teamspace', TeamspaceSchema);
+  registry.register('CreateTeamspaceRequest', CreateTeamspaceRequestSchema);
+  registry.register('UpdateTeamspaceRequest', UpdateTeamspaceRequestSchema);
+  registry.register('TeamspaceMutationWorkspaceBody', TeamspaceMutationWorkspaceBodySchema);
+  registry.register('TeamspaceListResponse', TeamspaceListResponseSchema);
   registry.register('BacklinksDisplayMode', BacklinksDisplayModeSchema);
   registry.register('BacklinkItem', BacklinkItemSchema);
   registry.register('BacklinksResponse', BacklinksResponseSchema);
@@ -529,6 +543,91 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Incoming backlinks for the target page',
         content: { 'application/json': { schema: BacklinksResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/teamspaces',
+    summary: 'List workspace teamspaces (active or including archived)',
+    tags: ['Teamspaces'],
+    responses: {
+      200: {
+        description: 'Teamspaces list',
+        content: { 'application/json': { schema: TeamspaceListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/teamspaces',
+    summary: 'Create a new teamspace (open, closed, or private)',
+    tags: ['Teamspaces'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: CreateTeamspaceRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Created teamspace',
+        content: { 'application/json': { schema: TeamspaceSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/teamspaces/{id}',
+    summary: 'Rename or update teamspace icon, description, or visibility',
+    tags: ['Teamspaces'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateTeamspaceRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated teamspace',
+        content: { 'application/json': { schema: TeamspaceSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/teamspaces/{id}/archive',
+    summary: 'Archive a teamspace',
+    tags: ['Teamspaces'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: TeamspaceMutationWorkspaceBodySchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Archived teamspace',
+        content: { 'application/json': { schema: TeamspaceSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/teamspaces/{id}/restore',
+    summary: 'Restore an archived teamspace',
+    tags: ['Teamspaces'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: TeamspaceMutationWorkspaceBodySchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Restored teamspace',
+        content: { 'application/json': { schema: TeamspaceSchema } },
       },
     },
   });

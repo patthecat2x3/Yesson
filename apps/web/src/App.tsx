@@ -25,6 +25,7 @@ import { PeekOverlay } from './components/PeekOverlay';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TemplatesModal } from './components/ShellViews';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
 import { useNavigationHistory } from './hooks/useNavigationHistory';
 import { useUserPreferences } from './hooks/useUserPreferences';
@@ -33,6 +34,11 @@ import {
   getBacklinksForPage,
   propagatePageRenameToYDocs,
 } from './lib/link-graph';
+import {
+  isContentEditableElement,
+  isTextInputElement,
+  matchShortcutEvent,
+} from './lib/shortcuts';
 import {
   DEFAULT_WORKSPACE_PEOPLE,
   type LocalInboxNotification,
@@ -55,6 +61,7 @@ import type {
   PageEditorHandle,
   ShellPrimaryView,
   TeamspaceRecord,
+  TeamspaceVisibility,
   WorkspaceRecord,
 } from './types/workspace';
 
@@ -66,7 +73,15 @@ const INITIAL_WORKSPACES: WorkspaceRecord[] = [
 ];
 
 const INITIAL_TEAMSPACES: TeamspaceRecord[] = [
-  { id: 'ts-general', workspaceId: DEFAULT_WORKSPACE_ID, name: 'General', icon: '🏛️' },
+  {
+    id: 'ts-general',
+    workspaceId: DEFAULT_WORKSPACE_ID,
+    name: 'General',
+    icon: '🏛️',
+    description: 'Default workspace teamspace',
+    visibility: 'open',
+    archivedAt: null,
+  },
 ];
 
 const INITIAL_PAGES: WorkspacePageRecord[] = [
@@ -156,6 +171,9 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [teamspaceModalOpen, setTeamspaceModalOpen] = useState(false);
 
   // Recently visited pages, reminders, and Inbox notifications (P-M02-02)
   const [recentVisits, setRecentVisits] = useState<RecentVisitEntry[]>([
@@ -226,77 +244,7 @@ export function App() {
     }
   }, []);
 
-  // Global Workspace Shell Shortcuts (SDD-02 §2.4)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-
-      // Ctrl+\ : Toggle Sidebar
-      if (mod && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) {
-        e.preventDefault();
-        toggleSidebarCollapsed();
-        setHoverPeekOpen(false);
-        return;
-      }
-
-      // Ctrl+Shift+L : Quick Toggle Light / Dark Theme
-      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') {
-        e.preventDefault();
-        toggleThemeQuick();
-        return;
-      }
-
-      // Ctrl+[ / Ctrl+] : Back / Forward Navigation History
-      if (mod && !e.shiftKey && !e.altKey && e.key === '[') {
-        e.preventDefault();
-        nav.goBack();
-        return;
-      }
-      if (mod && !e.shiftKey && !e.altKey && e.key === ']') {
-        e.preventDefault();
-        nav.goForward();
-        return;
-      }
-
-      // Ctrl+K / Ctrl+P : Quick Search (only when no text is selected in editor so inline link Ctrl+K still works)
-      if (
-        mod &&
-        !e.shiftKey &&
-        !e.altKey &&
-        (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p')
-      ) {
-        const sel = window.getSelection();
-        if (e.key.toLowerCase() === 'p' || !sel || sel.isCollapsed) {
-          e.preventDefault();
-          setSearchOpen((v) => !v);
-        }
-        return;
-      }
-
-      // Escape closes topmost shell overlay
-      if (e.key === 'Escape') {
-        if (settingsOpen) {
-          setSettingsOpen(false);
-        } else if (templatesOpen) {
-          setTemplatesOpen(false);
-        } else if (searchOpen) {
-          setSearchOpen(false);
-        } else if (peekPageId) {
-          nav.navigate({ peekPageId: null, peekMode: 'full' });
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    nav,
-    peekPageId,
-    searchOpen,
-    settingsOpen,
-    templatesOpen,
-    toggleSidebarCollapsed,
-    toggleThemeQuick,
-  ]);
+  // Centralized keyboard shortcuts are registered below after page & teamspace handlers.
 
   // Track recently visited pages whenever active page changes
   useEffect(() => {
@@ -604,7 +552,15 @@ export function App() {
       setWorkspaces((prev) => [...prev, { id: wsId, name, icon: name.charAt(0).toUpperCase() }]);
       setTeamspaces((prev) => [
         ...prev,
-        { id: tsId, workspaceId: wsId, name: 'General', icon: '🏛️' },
+        {
+          id: tsId,
+          workspaceId: wsId,
+          name: 'General',
+          icon: '🏛️',
+          description: 'Default workspace teamspace',
+          visibility: 'open',
+          archivedAt: null,
+        },
       ]);
       setPages((prev) => [
         ...prev,
@@ -731,16 +687,72 @@ export function App() {
     [getYDocForPage, nav, pages],
   );
 
+  const handleCreateTeamspace = useCallback(
+    (input: {
+      name: string;
+      icon: string;
+      description: string;
+      visibility: TeamspaceVisibility;
+    }) => {
+      const id = createUuidV7();
+      setTeamspaces((prev) => [
+        ...prev,
+        {
+          id,
+          workspaceId: activeWorkspaceId,
+          name: input.name,
+          icon: input.icon || '🏛️',
+          description: input.description,
+          visibility: input.visibility,
+          archivedAt: null,
+        },
+      ]);
+    },
+    [activeWorkspaceId],
+  );
+
+  const handleUpdateTeamspace = useCallback(
+    (
+      teamspaceId: string,
+      patch: {
+        name?: string;
+        icon?: string;
+        description?: string;
+        visibility?: TeamspaceVisibility;
+      },
+    ) => {
+      setTeamspaces((prev) =>
+        prev.map((ts) => (ts.id === teamspaceId ? { ...ts, ...patch } : ts)),
+      );
+    },
+    [],
+  );
+
+  const handleArchiveTeamspace = useCallback((teamspaceId: string) => {
+    const nowIso = new Date().toISOString();
+    setTeamspaces((prev) =>
+      prev.map((ts) => (ts.id === teamspaceId ? { ...ts, archivedAt: nowIso } : ts)),
+    );
+  }, []);
+
+  const handleRestoreTeamspace = useCallback((teamspaceId: string) => {
+    setTeamspaces((prev) =>
+      prev.map((ts) => (ts.id === teamspaceId ? { ...ts, archivedAt: null } : ts)),
+    );
+  }, []);
+
   const handleMovePage = useCallback(
     (
       pageId: string,
       targetParentId: string | null,
       targetSiblingId?: string | null,
       placement?: 'before' | 'after',
+      destination?: { section: PageSection; teamspaceId: string | null },
     ) => {
       setPages((prev) => {
         if (targetParentId === pageId) return prev;
-        if (targetParentId && collectSubtreeIds(prev, pageId).has(targetParentId)) {
+        const subtree = collectSubtreeIds(prev, pageId);
+        if (targetParentId && subtree.has(targetParentId)) {
           return prev;
         }
         const siblings = prev
@@ -767,9 +779,40 @@ export function App() {
           }
         }
 
-        return prev.map((p) =>
-          p.id === pageId ? { ...p, parentId: targetParentId, sortOrder: nextOrder } : p,
-        );
+        const resolvedDest =
+          destination ??
+          (targetParentId
+            ? (() => {
+                const parent = prev.find((p) => p.id === targetParentId);
+                return parent
+                  ? {
+                      section: parent.section ?? 'private',
+                      teamspaceId: parent.teamspaceId ?? null,
+                    }
+                  : undefined;
+              })()
+            : undefined);
+
+        return prev.map((p) => {
+          if (p.id === pageId) {
+            return {
+              ...p,
+              parentId: targetParentId,
+              sortOrder: nextOrder,
+              ...(resolvedDest
+                ? { section: resolvedDest.section, teamspaceId: resolvedDest.teamspaceId }
+                : {}),
+            };
+          }
+          if (resolvedDest && subtree.has(p.id)) {
+            return {
+              ...p,
+              section: resolvedDest.section,
+              teamspaceId: resolvedDest.teamspaceId,
+            };
+          }
+          return p;
+        });
       });
     },
     [],
@@ -982,6 +1025,204 @@ export function App() {
     [activePage.id, getAncestorsForPage],
   );
 
+  // Centralized Keyboard Shortcut Registry & Context Stack (SDD-02 §2.4, P-M02-04)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      const inTextInput = isTextInputElement(target);
+      const inEditor = isContentEditableElement(target);
+      const sel = window.getSelection();
+      const hasNonCollapsedSelection = Boolean(sel && !sel.isCollapsed);
+
+      const hasOpenModal = Boolean(
+        shortcutsOpen ||
+          teamspaceModalOpen ||
+          settingsOpen ||
+          templatesOpen ||
+          moveModalPageId !== null ||
+          trashOpen ||
+          searchOpen,
+      );
+
+      const activeEditorHandle = peekPageId
+        ? peekEditorHandleRef.current ?? primaryEditorHandleRef.current
+        : primaryEditorHandleRef.current;
+
+      const hasOpenMenu = Boolean(activeEditorHandle?.hasOpenMenu());
+
+      const matched = matchShortcutEvent(e, {
+        hasOpenModal,
+        quickSearchOpen: searchOpen,
+        hasOpenMenu,
+        inTextInput,
+        inEditor,
+        hasNonCollapsedSelection,
+      });
+
+      if (!matched) return;
+
+      // Respect ProseMirror's own Escape (block-select) and Mod-d (block duplicate) when no modal is open
+      if (
+        e.defaultPrevented &&
+        !hasOpenModal &&
+        (matched.id === 'escape_stack' || matched.id === 'duplicate_block')
+      ) {
+        return;
+      }
+
+      switch (matched.id) {
+        case 'escape_stack': {
+          // Strict priority stack: pop ONLY the topmost active layer
+          if (shortcutsOpen) {
+            e.preventDefault();
+            setShortcutsOpen(false);
+          } else if (teamspaceModalOpen) {
+            e.preventDefault();
+            setTeamspaceModalOpen(false);
+          } else if (settingsOpen) {
+            e.preventDefault();
+            setSettingsOpen(false);
+          } else if (templatesOpen) {
+            e.preventDefault();
+            setTemplatesOpen(false);
+          } else if (moveModalPageId !== null) {
+            e.preventDefault();
+            setMoveModalPageId(null);
+          } else if (trashOpen) {
+            e.preventDefault();
+            setTrashOpen(false);
+          } else if (searchOpen) {
+            e.preventDefault();
+            setSearchOpen(false);
+          } else if (activeEditorHandle?.dismissTopOverlay()) {
+            e.preventDefault();
+          } else if (localGraphOpen) {
+            e.preventDefault();
+            setLocalGraphOpen(false);
+          } else if (peekPageId) {
+            e.preventDefault();
+            nav.navigate({ peekPageId: null, peekMode: 'full' });
+          }
+          return;
+        }
+        case 'quick_search': {
+          e.preventDefault();
+          setSearchOpen((v) => !v);
+          return;
+        }
+        case 'inline_link': {
+          if (activeEditorHandle?.openInlineLinkPrompt()) {
+            e.preventDefault();
+          }
+          return;
+        }
+        case 'toggle_sidebar': {
+          e.preventDefault();
+          toggleSidebarCollapsed();
+          setHoverPeekOpen(false);
+          return;
+        }
+        case 'toggle_theme': {
+          e.preventDefault();
+          toggleThemeQuick();
+          return;
+        }
+        case 'nav_back': {
+          e.preventDefault();
+          nav.goBack();
+          return;
+        }
+        case 'nav_forward': {
+          e.preventDefault();
+          nav.goForward();
+          return;
+        }
+        case 'go_parent_page': {
+          e.preventDefault();
+          if (activePage.parentId) {
+            nav.navigate({ view: 'page', pageId: activePage.parentId });
+          }
+          return;
+        }
+        case 'new_page': {
+          e.preventDefault();
+          handleCreatePage(null, {
+            section: activePage.section ?? 'private',
+            teamspaceId: activePage.teamspaceId ?? null,
+          });
+          return;
+        }
+        case 'move_to': {
+          e.preventDefault();
+          setMoveModalPageId(activePage.id);
+          return;
+        }
+        case 'duplicate_block': {
+          e.preventDefault();
+          if (inEditor && activeEditorHandle?.duplicateActiveBlock()) {
+            return;
+          }
+          handleDuplicatePage(activePage.id);
+          return;
+        }
+        case 'apply_last_color': {
+          if (activeEditorHandle?.applyLastColor()) {
+            e.preventDefault();
+          }
+          return;
+        }
+        case 'toggle_all_toggles': {
+          if (activeEditorHandle?.toggleAllToggles()) {
+            e.preventDefault();
+          }
+          return;
+        }
+        case 'shortcuts_help': {
+          e.preventDefault();
+          setShortcutsOpen(true);
+          return;
+        }
+        case 'turn_text':
+        case 'turn_h1':
+        case 'turn_h2':
+        case 'turn_h3':
+        case 'turn_todo':
+        case 'turn_bullet':
+        case 'turn_ordered':
+        case 'turn_toggle':
+        case 'turn_code':
+        case 'turn_page': {
+          if (activeEditorHandle?.turnActiveBlockInto(matched.target)) {
+            e.preventDefault();
+          }
+          return;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activePage.id,
+    activePage.parentId,
+    activePage.section,
+    activePage.teamspaceId,
+    handleCreatePage,
+    handleDuplicatePage,
+    localGraphOpen,
+    moveModalPageId,
+    nav,
+    peekPageId,
+    searchOpen,
+    settingsOpen,
+    shortcutsOpen,
+    teamspaceModalOpen,
+    templatesOpen,
+    toggleSidebarCollapsed,
+    toggleThemeQuick,
+    trashOpen,
+  ]);
+
   const consumePendingViewState = useCallback(() => {
     setPendingViewState(null);
   }, []);
@@ -1107,6 +1348,7 @@ export function App() {
         onOpenSearch={() => setSearchOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenTemplates={() => setTemplatesOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
         onOpenPageInPeek={handleOpenPageInPeek}
         onCreatePage={(parentId, opts) => handleCreatePage(parentId, opts)}
@@ -1116,8 +1358,16 @@ export function App() {
         onTrashPage={handleTrashPage}
         onRestorePage={handleRestorePage}
         onPermanentDeletePage={handlePermanentDeletePage}
+        onCreateTeamspace={handleCreateTeamspace}
+        onUpdateTeamspace={handleUpdateTeamspace}
+        onArchiveTeamspace={handleArchiveTeamspace}
+        onRestoreTeamspace={handleRestoreTeamspace}
         moveModalPageId={moveModalPageId}
         onOpenMoveModal={setMoveModalPageId}
+        trashOpen={trashOpen}
+        onTrashOpenChange={setTrashOpen}
+        teamspaceModalOpen={teamspaceModalOpen}
+        onTeamspaceModalOpenChange={setTeamspaceModalOpen}
         inboxUnreadCount={inboxUnreadCount}
       />
 
@@ -1320,6 +1570,9 @@ export function App() {
           handleCreatePage(null, { title, icon: { type: 'emoji', value: emoji } })
         }
       />
+
+      {/* Keyboard Shortcuts Reference Modal (?) */}
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

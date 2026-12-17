@@ -1,7 +1,9 @@
+import type { TurnIntoTarget } from '@yesson/editor';
 import type { PeekMode, ThemePreference } from '@yesson/ui';
 
 export type StartOfWeek = 'monday' | 'sunday';
 export type ShellPrimaryView = 'page' | 'home' | 'inbox' | 'graph';
+export type TeamspaceVisibility = 'open' | 'closed' | 'private';
 
 export interface WorkspaceRecord {
   id: string;
@@ -14,6 +16,9 @@ export interface TeamspaceRecord {
   workspaceId: string;
   name: string;
   icon: string;
+  description: string;
+  visibility: TeamspaceVisibility;
+  archivedAt: string | null;
 }
 
 export interface UserPreferences {
@@ -48,4 +53,12 @@ export interface PageEditorHandle {
   copyLink: () => void;
   captureViewState: () => EditorViewSnapshot;
   restoreViewState: (state: EditorViewSnapshot) => void;
+  turnActiveBlockInto: (target: TurnIntoTarget | 'turn_into_page') => boolean;
+  duplicateActiveBlock: () => boolean;
+  applyLastColor: () => boolean;
+  toggleAllToggles: () => boolean;
+  dismissTopOverlay: () => boolean;
+  hasOpenMenu: () => boolean;
+  openFindReplace: () => void;
+  openInlineLinkPrompt: () => boolean;
 }
