@@ -11,10 +11,12 @@ interface SlashMenuPopoverProps {
   position: { top: number; left: number };
   selectedIndex: number;
   onSelectIndex: (idx: number) => void;
+  onExecuteCommand?: (commandId: string) => boolean;
 }
 
 const CATEGORY_ORDER: readonly SlashCommandCategory[] = [
   'Basic blocks',
+  'Databases',
   'Media & Embeds',
   'Layout & Tables',
   'Advanced blocks',
@@ -30,6 +32,7 @@ export function SlashMenuPopover({
   position,
   selectedIndex,
   onSelectIndex,
+  onExecuteCommand,
 }: SlashMenuPopoverProps) {
   if (!menuState.active) return null;
 
@@ -89,6 +92,7 @@ export function SlashMenuPopover({
                   }`}
                   onMouseEnter={() => onSelectIndex(itemIndex)}
                   onClick={() => {
+                    if (onExecuteCommand?.(item.id)) return;
                     editor.commands.executeSlashCommand(item.id);
                   }}
                 >

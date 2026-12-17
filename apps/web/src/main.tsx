@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import { App } from './App.js';
+import { DatabaseStoreProvider } from './features/databases/store';
 import './index.css';
 
 const rootEl = document.getElementById('root');
@@ -11,6 +12,8 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <App />
+    <DatabaseStoreProvider>
+      <App />
+    </DatabaseStoreProvider>
   </StrictMode>,
 );

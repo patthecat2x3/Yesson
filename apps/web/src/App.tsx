@@ -27,6 +27,9 @@ import { SettingsModal } from './components/SettingsModal';
 import { TemplatesModal } from './components/ShellViews';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
+import { DatabaseViewContainer } from './features/databases/DatabaseViewContainer';
+import { useDatabaseStore } from './features/databases/store';
+import type { DatabasePeekPreference } from './features/databases/types';
 import { useNavigationHistory } from './hooks/useNavigationHistory';
 import { useUserPreferences } from './hooks/useUserPreferences';
 import {
@@ -137,6 +140,7 @@ function collectSubtreeIds(pages: readonly WorkspacePageRecord[], rootId: string
 }
 
 export function App() {
+  const dbStore = useDatabaseStore();
   const {
     prefs,
     resolvedTheme,
@@ -1223,6 +1227,77 @@ export function App() {
     trashOpen,
   ]);
 
+  const handleCreateFullPageDatabase = useCallback(
+    (title: string): { pageId: string; collectionId: string } => {
+      const col = dbStore.createCollection({ title, isInline: false });
+      const newPageId = createUuidV7();
+      const now = new Date().toISOString();
+      const parentPage = pages.find((p) => p.id === activePageId) ?? null;
+      const newPage: WorkspacePageRecord = {
+        id: newPageId,
+        workspaceId: activeWorkspaceId,
+        section: parentPage?.section ?? 'private',
+        teamspaceId: parentPage?.teamspaceId ?? null,
+        title: col.title,
+        icon: { type: 'emoji', value: '▦' },
+        cover: null,
+        parentId: activePageId,
+        sortOrder: (pages.reduce((m, p) => Math.max(m, p.sortOrder), 0) || 0) + 1000,
+        settings: { ...DEFAULT_PAGE_SETTINGS, fullWidth: true },
+        isLocked: false,
+        deletedAt: null,
+        createdBy: 'person-alex',
+        createdAt: now,
+        updatedAt: now,
+        databaseCollectionId: col.id,
+      };
+      setPages((prev) => [...prev, newPage]);
+      nav.navigate({ view: 'page', pageId: newPageId, peekPageId: null, peekMode: 'full' });
+      return { pageId: newPageId, collectionId: col.id };
+    },
+    [activePageId, activeWorkspaceId, dbStore, nav, pages],
+  );
+
+  const handleOpenDatabaseRowPage = useCallback(
+    (
+      _collectionId: string,
+      rowId: string,
+      rowTitle: string,
+      peekPreference: DatabasePeekPreference,
+    ) => {
+      setPages((prev) => {
+        if (prev.some((p) => p.id === rowId)) return prev;
+        const now = new Date().toISOString();
+        return [
+          ...prev,
+          {
+            id: rowId,
+            workspaceId: activeWorkspaceId,
+            section: 'private',
+            teamspaceId: null,
+            title: rowTitle || 'Untitled',
+            icon: { type: 'emoji', value: '📄' },
+            cover: null,
+            parentId: null,
+            sortOrder: (prev.reduce((m, p) => Math.max(m, p.sortOrder), 0) || 0) + 1000,
+            settings: { ...DEFAULT_PAGE_SETTINGS },
+            isLocked: false,
+            deletedAt: null,
+            createdBy: 'person-alex',
+            createdAt: now,
+            updatedAt: now,
+          },
+        ];
+      });
+      if (peekPreference === 'full') {
+        nav.navigate({ view: 'page', pageId: rowId, peekPageId: null, peekMode: 'full' });
+      } else {
+        nav.navigate({ peekPageId: rowId, peekMode: peekPreference });
+      }
+    },
+    [activeWorkspaceId, nav],
+  );
+
   const consumePendingViewState = useCallback(() => {
     setPendingViewState(null);
   }, []);
@@ -1231,6 +1306,19 @@ export function App() {
     page: WorkspacePageRecord,
     role: 'primary' | 'secondary' | 'peek',
   ) => {
+    if (page.databaseCollectionId) {
+      return (
+        <div className="h-full min-h-0 flex-1 overflow-auto p-4">
+          <DatabaseViewContainer
+            collectionId={page.databaseCollectionId}
+            mode="full-page"
+            people={DEFAULT_WORKSPACE_PEOPLE}
+            onOpenRowPage={handleOpenDatabaseRowPage}
+          />
+        </div>
+      );
+    }
+
     const isPrimary = role === 'primary';
     const isPeek = role === 'peek';
     const testId =
@@ -1279,6 +1367,8 @@ export function App() {
           }
         }}
         onCreateChildPage={handleCreateChildPageFromEditor}
+        onCreateFullPageDatabase={handleCreateFullPageDatabase}
+        onOpenDatabaseRowPage={handleOpenDatabaseRowPage}
         onMoveBlocksToPage={handleMoveBlocksToPage}
         people={DEFAULT_WORKSPACE_PEOPLE}
         onScheduleReminder={handleScheduleReminder}

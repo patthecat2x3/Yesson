@@ -59,6 +59,12 @@ export type { QuoteAttributes, QuoteSize } from './extensions/quote.js';
 export { ChildPageNode, LinkToPageNode } from './extensions/page-blocks.js';
 export type { ChildPageAttributes, LinkToPageAttributes } from './extensions/page-blocks.js';
 
+export { InlineDatabaseNode, LinkedDatabaseNode } from './extensions/database-blocks.js';
+export type {
+  InlineDatabaseAttributes,
+  LinkedDatabaseAttributes,
+} from './extensions/database-blocks.js';
+
 export {
   CODE_BLOCK_LANGUAGES,
   codeHighlightPluginKey,

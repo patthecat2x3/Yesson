@@ -14,6 +14,7 @@ import { BreadcrumbNode, type BreadcrumbSegment } from './extensions/breadcrumb.
 import { CalloutNode } from './extensions/callout.js';
 import { CodeBlockNode } from './extensions/code-block.js';
 import { ColumnListNode, ColumnNode } from './extensions/columns.js';
+import { InlineDatabaseNode, LinkedDatabaseNode } from './extensions/database-blocks.js';
 import { DragHandleExtension } from './extensions/drag-handle.js';
 import { EmbedBlockNode } from './extensions/embed-block.js';
 import { type EmojiItem, EmojiPickerExtension } from './extensions/emoji-picker.js';
@@ -128,6 +129,8 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     PdfBlockNode,
     BookmarkBlockNode,
     EmbedBlockNode,
+    InlineDatabaseNode,
+    LinkedDatabaseNode,
     SmartPasteExtension.configure({
       ...(options.onUploadFile ? { onUploadFile: options.onUploadFile } : {}),
     }),

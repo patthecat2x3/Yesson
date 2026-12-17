@@ -3,6 +3,7 @@ import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 
 export type SlashCommandCategory =
   | 'Basic blocks'
+  | 'Databases'
   | 'Media & Embeds'
   | 'Layout & Tables'
   | 'Advanced blocks';
@@ -239,6 +240,35 @@ export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
     icon: '🌐',
     keywords: ['embed', 'iframe', 'youtube', 'figma', 'miro', 'loom', 'codepen', 'gist', 'maps'],
     nodeType: 'embedBlock',
+  },
+
+  // Databases
+  {
+    id: 'database_inline',
+    label: 'Database - Inline',
+    description: 'Create an inline database inside this page.',
+    category: 'Databases',
+    icon: '▦',
+    keywords: ['database', 'db', 'inline', 'table', 'collection', 'database - inline'],
+    nodeType: 'inlineDatabase',
+  },
+  {
+    id: 'database_full_page',
+    label: 'Database - Full page',
+    description: 'Create a full-page database as a sub-page.',
+    category: 'Databases',
+    icon: '▤',
+    keywords: ['database', 'db', 'full', 'page', 'collection', 'database - full page'],
+    nodeType: 'childPage',
+  },
+  {
+    id: 'linked_database',
+    label: 'Linked view of database',
+    description: 'Embed a live synced view of an existing database.',
+    category: 'Databases',
+    icon: '↗▦',
+    keywords: ['linked', 'view', 'database', 'db', 'mirror', 'linked view of database'],
+    nodeType: 'linkedDatabase',
   },
 
   // Layout & Tables
@@ -552,6 +582,12 @@ export const SlashMenuExtension = Extension.create({
               return commands.insertBookmarkBlock();
             case 'embed':
               return commands.insertEmbedBlock();
+            case 'database_inline':
+              return commands.insertInlineDatabase({ title: 'Untitled Database' });
+            case 'database_full_page':
+              return commands.insertChildPage({ title: 'Untitled Database', icon: '▦' });
+            case 'linked_database':
+              return commands.insertLinkedDatabase({ title: 'Linked Database' });
             default:
               return false;
           }

@@ -11,8 +11,11 @@
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.1.2",
+    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-virtual": "^3.15.1",
     "@yesson/contracts": "workspace:*",
     "@yesson/editor": "workspace:*",
+    "@yesson/formula": "workspace:*",
     "@yesson/ui": "workspace:*",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",

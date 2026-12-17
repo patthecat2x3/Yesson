@@ -48,6 +48,8 @@ export interface WorkspacePageRecord {
   createdBy?: string | null;
   createdAt?: string;
   updatedAt?: string;
+  /** When set, this page renders as a full-page Database backed by the given collectionId */
+  databaseCollectionId?: string | null;
 }
 
 export const DEFAULT_PAGE_SETTINGS: PageSettingsState = {

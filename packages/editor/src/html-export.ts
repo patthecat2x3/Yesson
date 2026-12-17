@@ -211,6 +211,14 @@ function renderBlockHtml(
       const title = escapeHtml(String(node.attrs?.['title'] ?? 'Untitled'));
       return `<div class="yesson-page-link">↗ <span>${title}</span></div>`;
     }
+    case 'inlineDatabase': {
+      const title = escapeHtml(String(node.attrs?.['title'] ?? 'Untitled Database'));
+      return `<div class="yesson-page-link">▦ <span>${title}</span></div>`;
+    }
+    case 'linkedDatabase': {
+      const title = escapeHtml(String(node.attrs?.['title'] ?? 'Linked Database'));
+      return `<div class="yesson-page-link">↗▦ <span>${title}</span></div>`;
+    }
     case 'imageBlock': {
       const rawSrc = String(node.attrs?.['src'] ?? '');
       const src = safeHref(resolveAsset(rawSrc, 'image', options, assets));

@@ -50,6 +50,8 @@ import { PageHistoryDrawer } from './PageHistoryDrawer';
 import { PageMenu } from './PageMenu';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenuPopover } from './SlashMenuPopover';
+import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
+import type { DatabasePeekPreference } from '../features/databases/types';
 
 export interface PageEditorProps {
   workspaceId?: string;
@@ -75,6 +77,13 @@ export interface PageEditorProps {
   pages?: readonly WorkspacePageSummary[];
   onNavigatePage?: (pageId: string) => void;
   onCreateChildPage?: (title: string) => string;
+  onCreateFullPageDatabase?: (title: string) => { pageId: string; collectionId: string };
+  onOpenDatabaseRowPage?: (
+    collectionId: string,
+    rowId: string,
+    rowTitle: string,
+    peekPreference: DatabasePeekPreference,
+  ) => void;
   onMoveBlocksToPage?: (targetPageId: string, blocks: JSONContent[]) => void;
   people?: readonly WorkspacePerson[];
   onScheduleReminder?: (input: {
@@ -175,6 +184,8 @@ export function PageEditor({
   pages = [{ id: 'page-default', title: 'Untitled Page', icon: '📄' }],
   onNavigatePage,
   onCreateChildPage,
+  onCreateFullPageDatabase,
+  onOpenDatabaseRowPage,
   onMoveBlocksToPage,
   people = [],
   onScheduleReminder,
@@ -697,6 +708,16 @@ export function PageEditor({
         e.preventDefault();
         const chosen = slashState.items[slashIdx] ?? slashState.items[0];
         if (chosen) {
+          if (chosen.id === 'database_full_page' && onCreateFullPageDatabase) {
+            const created = onCreateFullPageDatabase('Untitled Database');
+            editor.chain().focus().deleteRange({ from: slashState.from, to: slashState.to }).insertChildPage({
+              pageId: created.pageId,
+              title: 'Untitled Database',
+              icon: '▦',
+            }).run();
+            onNavigatePage?.(created.pageId);
+            return;
+          }
           editor.commands.executeSlashCommand(chosen.id);
         }
         return;
@@ -2038,6 +2059,15 @@ export function PageEditor({
         />
       )}
 
+      {/* Live Inline & Linked Database Portals (P-M03-04) */}
+      {editor && (
+        <DatabaseBlockPortals
+          editor={editor}
+          people={people}
+          onOpenRowPage={onOpenDatabaseRowPage}
+        />
+      )}
+
       {/* Floating Selection Bubble Toolbar */}
       {editor && selectionPos && (
         <SelectionToolbar
@@ -2056,6 +2086,24 @@ export function PageEditor({
           position={slashPos}
           selectedIndex={slashIdx}
           onSelectIndex={setSlashIdx}
+          onExecuteCommand={(commandId) => {
+            if (commandId === 'database_full_page' && onCreateFullPageDatabase) {
+              const created = onCreateFullPageDatabase('Untitled Database');
+              editor
+                .chain()
+                .focus()
+                .deleteRange({ from: slashState.from, to: slashState.to })
+                .insertChildPage({
+                  pageId: created.pageId,
+                  title: 'Untitled Database',
+                  icon: '▦',
+                })
+                .run();
+              onNavigatePage?.(created.pageId);
+              return true;
+            }
+            return false;
+          }}
         />
       )}
 
