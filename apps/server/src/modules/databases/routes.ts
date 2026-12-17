@@ -13,6 +13,13 @@ import {
   CreateCollectionTemplateRequestSchema,
   CreateCollectionViewRequestSchema,
   CreateDatabaseRowRequestSchema,
+  CsvExportRequestSchema,
+  CsvImportPreviewRequestSchema,
+  CsvImportPreviewResponseSchema,
+  CsvImportRequestSchema,
+  CsvImportResponseSchema,
+  CsvMergeRequestSchema,
+  CsvMergeResponseSchema,
   DatabaseQueryRequestSchema,
   DatabaseQueryResponseSchema,
   DatabaseRowListResponseSchema,
@@ -300,6 +307,57 @@ export function registerDatabaseRoutes(
       const body = parseOrThrow(DatabaseQueryRequestSchema, request.body);
       const result = await databasesService.queryCollection(collectionId, body);
       return reply.status(200).send(DatabaseQueryResponseSchema.parse(result));
+    });
+
+    // CSV Import, Merge & Export (P-M03-06)
+    app.post(`${prefix}/import/csv/preview`, async (request, reply) => {
+      const body = parseOrThrow(CsvImportPreviewRequestSchema, request.body);
+      const preview = databasesService.previewCsvImport(body.csv);
+      return reply.status(200).send(CsvImportPreviewResponseSchema.parse(preview));
+    });
+
+    app.post(`${prefix}/import/csv`, async (request, reply) => {
+      const body = parseOrThrow(CsvImportRequestSchema, request.body);
+      const result = await databasesService.importCsv(body);
+      return reply.status(201).send(CsvImportResponseSchema.parse(result));
+    });
+
+    app.post(`${prefix}/:id/merge/csv`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(CsvMergeRequestSchema, request.body);
+      const result = await databasesService.mergeCsv(collectionId, body);
+      return reply.status(200).send(CsvMergeResponseSchema.parse(result));
+    });
+
+    app.post(`${prefix}/:id/export/csv`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(CsvExportRequestSchema, request.body);
+      const { filename, csv } = await databasesService.exportCsv(collectionId, body);
+      return reply
+        .status(200)
+        .header('Content-Type', 'text/csv; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename="${filename}"`)
+        .send(csv);
+    });
+
+    app.get(`${prefix}/:id/export/csv`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const query = request.query as Record<string, unknown>;
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const parsed = parseOrThrow(CsvExportRequestSchema, {
+        workspace_id: query['workspace_id'],
+        view_id: query['view_id'] ?? null,
+        scope: query['scope'] ?? 'view',
+        timezone: query['timezone'] ?? 'UTC',
+      });
+      const { filename, csv } = await databasesService.exportCsv(collectionId, parsed);
+      return reply
+        .status(200)
+        .header('Content-Type', 'text/csv; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename="${filename}"`)
+        .send(csv);
     });
   }
 }

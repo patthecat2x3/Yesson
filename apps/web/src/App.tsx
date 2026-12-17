@@ -1239,6 +1239,46 @@ export function App() {
     trashOpen,
   ]);
 
+  const handleOpenImportedDatabase = useCallback(
+    (collectionId: string, title: string) => {
+      const newPageId = createUuidV7();
+      const now = new Date().toISOString();
+      const parentPage = pages.find((p) => p.id === activePageId) ?? null;
+      const newPage: WorkspacePageRecord = {
+        id: newPageId,
+        workspaceId: activeWorkspaceId,
+        section: parentPage?.section ?? 'private',
+        teamspaceId: parentPage?.teamspaceId ?? null,
+        title,
+        icon: { type: 'emoji', value: '📊' },
+        cover: null,
+        parentId: null,
+        sortOrder: (pages.reduce((m, p) => Math.max(m, p.sortOrder), 0) || 0) + 1000,
+        settings: { ...DEFAULT_PAGE_SETTINGS, fullWidth: true },
+        isLocked: false,
+        deletedAt: null,
+        createdBy: 'person-alex',
+        createdAt: now,
+        updatedAt: now,
+        databaseCollectionId: collectionId,
+      };
+      setPages((prev) => [...prev, newPage]);
+      nav.navigate({ view: 'page', pageId: newPageId, peekPageId: null, peekMode: 'full' });
+    },
+    [activePageId, activeWorkspaceId, nav, pages],
+  );
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ collectionId: string; title: string }>).detail;
+      if (detail?.collectionId) {
+        handleOpenImportedDatabase(detail.collectionId, detail.title || 'Imported CSV');
+      }
+    };
+    window.addEventListener('yesson:open-imported-database', handler);
+    return () => window.removeEventListener('yesson:open-imported-database', handler);
+  }, [handleOpenImportedDatabase]);
+
   const handleCreateFullPageDatabase = useCallback(
     (title: string): { pageId: string; collectionId: string } => {
       const col = dbStore.createCollection({ title, isInline: false });
@@ -1367,6 +1407,7 @@ export function App() {
             people={DEFAULT_WORKSPACE_PEOPLE}
             startOfWeek={prefs.startOfWeek}
             onOpenRowPage={handleOpenDatabaseRowPage}
+            onOpenImportedDatabase={handleOpenImportedDatabase}
           />
         </div>
       );

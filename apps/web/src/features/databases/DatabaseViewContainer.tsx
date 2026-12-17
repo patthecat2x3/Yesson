@@ -3,6 +3,8 @@ import { Database, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
 import { DatabaseToolbar } from './DatabaseToolbar';
+import { buildClientCsvExport, triggerCsvDownload } from './csv-client';
+import { CsvImportModal, CsvMergeModal } from './CsvWorkflowModals';
 import { FilterModal } from './FilterModal';
 import { FormulaEditorPopover } from './FormulaEditorPopover';
 import {
@@ -35,6 +37,7 @@ export interface DatabaseViewContainerProps {
         peekPreference: DatabasePeekPreference,
       ) => void)
     | undefined;
+  onOpenImportedDatabase?: ((collectionId: string, title: string) => void) | undefined;
 }
 
 export function DatabaseViewContainer({
@@ -45,6 +48,7 @@ export function DatabaseViewContainer({
   startOfWeek = 'monday',
   onSelectLinkedSource,
   onOpenRowPage,
+  onOpenImportedDatabase,
 }: DatabaseViewContainerProps) {
   const store = useDatabaseStore();
   const isLinked = mode === 'linked';
@@ -69,6 +73,21 @@ export function DatabaseViewContainer({
   const [templateModalState, setTemplateModalState] = useState<
     null | { mode: 'create' } | { mode: 'edit'; templateId: string }
   >(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [csvMergeOpen, setCsvMergeOpen] = useState(false);
+
+  // Expose scale-test hook for automated 100k-row Table virtualization E2E verification
+  useEffect(() => {
+    if (!collection) return;
+    const win = window as unknown as {
+      __yessonSeedRows?: (count: number) => number;
+      __yessonLastCsvExport?: { filename: string; csv: string; rowCount: number };
+    };
+    win.__yessonSeedRows = (count: number) => store.seedRowsForScaleTest(collection.id, count);
+    return () => {
+      delete win.__yessonSeedRows;
+    };
+  }, [collection, store]);
 
   const activeView = useMemo(() => {
     if (views.length === 0) return null;
@@ -251,6 +270,25 @@ export function DatabaseViewContainer({
             ? (title) => store.updateCollection(collection.id, { title })
             : undefined
         }
+        onOpenCsvImport={() => setCsvImportOpen(true)}
+        onOpenCsvMerge={!isLinked ? () => setCsvMergeOpen(true) : undefined}
+        onExportCsv={(scope) => {
+          const result = buildClientCsvExport({
+            collection,
+            allCollections: store.collections,
+            view: activeView,
+            viewRows: filteredAndSortedRows,
+            visibleProperties,
+            people,
+            scope,
+          });
+          (
+            window as unknown as {
+              __yessonLastCsvExport?: { filename: string; csv: string; rowCount: number };
+            }
+          ).__yessonLastCsvExport = result;
+          triggerCsvDownload(result.filename, result.csv);
+        }}
       />
 
       {/* Active View Body */}
@@ -470,6 +508,40 @@ export function DatabaseViewContainer({
             }
           }}
           onClose={() => setTemplateModalState(null)}
+        />
+      )}
+
+      {/* CSV Import Modal */}
+      {csvImportOpen && (
+        <CsvImportModal
+          onClose={() => setCsvImportOpen(false)}
+          onImport={({ title, csv, columns }) => {
+            const res = store.importCsvCollection({ title, csv, columns, isInline: false });
+            setCsvImportOpen(false);
+            if (res) {
+              if (onOpenImportedDatabase) {
+                onOpenImportedDatabase(res.collection.id, res.collection.title);
+              } else {
+                window.dispatchEvent(
+                  new CustomEvent('yesson:open-imported-database', {
+                    detail: { collectionId: res.collection.id, title: res.collection.title },
+                  }),
+                );
+              }
+            }
+          }}
+        />
+      )}
+
+      {/* CSV Merge Modal */}
+      {csvMergeOpen && (
+        <CsvMergeModal
+          collection={collection}
+          onClose={() => setCsvMergeOpen(false)}
+          onMerge={({ csv, columnMappings }) => {
+            store.mergeCsvIntoCollection(collection.id, { csv, columnMappings });
+            setCsvMergeOpen(false);
+          }}
         />
       )}
     </div>

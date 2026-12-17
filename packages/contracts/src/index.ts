@@ -12,4 +12,5 @@ export * from './teamspaces.js';
 export * from './database-properties.js';
 export * from './databases.js';
 export * from './database-query.js';
+export * from './database-csv.js';
 export * from './openapi.js';

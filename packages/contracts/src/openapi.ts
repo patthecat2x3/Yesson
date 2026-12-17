@@ -93,6 +93,18 @@ import {
   SummaryCalculationSchema,
 } from './database-query.js';
 import {
+  CsvExportRequestSchema,
+  CsvImportColumnMappingSchema,
+  CsvImportPreviewColumnSchema,
+  CsvImportPreviewRequestSchema,
+  CsvImportPreviewResponseSchema,
+  CsvImportRequestSchema,
+  CsvImportResponseSchema,
+  CsvMergeColumnMappingSchema,
+  CsvMergeRequestSchema,
+  CsvMergeResponseSchema,
+} from './database-csv.js';
+import {
   AddPropertyRequestSchema,
   ChangePropertyTypeRequestSchema,
   ChangePropertyTypeResponseSchema,
@@ -199,6 +211,16 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('QueryGroupBucket', QueryGroupBucketSchema);
   registry.register('DatabaseQueryRequest', DatabaseQueryRequestSchema);
   registry.register('DatabaseQueryResponse', DatabaseQueryResponseSchema);
+  registry.register('CsvImportColumnMapping', CsvImportColumnMappingSchema);
+  registry.register('CsvImportPreviewColumn', CsvImportPreviewColumnSchema);
+  registry.register('CsvImportPreviewRequest', CsvImportPreviewRequestSchema);
+  registry.register('CsvImportPreviewResponse', CsvImportPreviewResponseSchema);
+  registry.register('CsvImportRequest', CsvImportRequestSchema);
+  registry.register('CsvImportResponse', CsvImportResponseSchema);
+  registry.register('CsvMergeColumnMapping', CsvMergeColumnMappingSchema);
+  registry.register('CsvMergeRequest', CsvMergeRequestSchema);
+  registry.register('CsvMergeResponse', CsvMergeResponseSchema);
+  registry.register('CsvExportRequest', CsvExportRequestSchema);
 
   registry.registerPath({
     method: 'get',

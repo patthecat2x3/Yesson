@@ -12,6 +12,12 @@ import {
   type CreateCollectionTemplateRequest,
   type CreateCollectionViewRequest,
   type CreateDatabaseRowRequest,
+  type CsvExportRequest,
+  type CsvImportPreviewResponse,
+  type CsvImportRequest,
+  type CsvImportResponse,
+  type CsvMergeRequest,
+  type CsvMergeResponse,
   type DatabaseQueryRequest,
   type DatabaseQueryResponse,
   type DatabaseRow,
@@ -48,6 +54,12 @@ import type {
   PropertyDefRow,
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import {
+  exportCollectionToCsv,
+  importCsvAsCollection,
+  mergeCsvIntoCollection,
+  previewCsvImport as previewCsvImportImpl,
+} from './csv.js';
 import { executeDatabaseQuery } from './query-engine.js';
 import { evaluateFormulasForRows, validateFormulaPropertyConfig } from './formulas.js';
 import {
@@ -2533,5 +2545,28 @@ export class DatabasesService {
       .execute();
 
     return executeDatabaseQuery(this.db, collection, propertyDefs, input);
+  }
+
+  // -------------------------------------------------------------------------
+  // CSV Import, Merge & Export (P-M03-06)
+  // -------------------------------------------------------------------------
+
+  previewCsvImport(csv: string): CsvImportPreviewResponse {
+    return previewCsvImportImpl(csv);
+  }
+
+  async importCsv(input: CsvImportRequest): Promise<CsvImportResponse> {
+    return importCsvAsCollection(this, input);
+  }
+
+  async mergeCsv(collectionId: string, input: CsvMergeRequest): Promise<CsvMergeResponse> {
+    return mergeCsvIntoCollection(this, collectionId, input);
+  }
+
+  async exportCsv(
+    collectionId: string,
+    input: CsvExportRequest,
+  ): Promise<{ filename: string; csv: string; rowCount: number }> {
+    return exportCollectionToCsv(this, this.db, collectionId, input);
   }
 }

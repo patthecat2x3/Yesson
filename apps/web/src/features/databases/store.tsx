@@ -1,10 +1,18 @@
 import {
   type CollectionViewType,
+  type CsvImportColumnMapping,
+  type CsvMergeColumnMapping,
+  PROTECTED_CSV_MERGE_TYPES,
   createDefaultStatusConfig,
   createUuidV7,
+  inferCsvSchema,
+  parseCsv,
+  parseCsvCellForProperty,
+  planCsvMerge,
   type PropertyOptionColor,
   type PropertyType,
   type SelectOption,
+  SelectPropertyConfigSchema,
 } from '@yesson/contracts';
 import type { JSONContent } from '@yesson/editor';
 import {
@@ -531,6 +539,24 @@ export interface DatabaseStoreContextValue {
     toIndex: number,
     linkedBlockId?: string | null,
   ) => void;
+
+  // CSV Workflows (P-M03-06)
+  importCsvCollection: (input: {
+    title: string;
+    csv: string;
+    columns?: CsvImportColumnMapping[];
+    isInline?: boolean;
+  }) => { collection: ClientCollection; importedRows: number; createdProperties: number } | null;
+  mergeCsvIntoCollection: (
+    collectionId: string,
+    input: { csv: string; columnMappings?: CsvMergeColumnMapping[] },
+  ) => {
+    mergedRows: number;
+    matchedColumns: number;
+    createdProperties: number;
+    skippedColumns: number;
+  } | null;
+  seedRowsForScaleTest: (collectionId: string, count: number) => number;
 }
 
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
@@ -1244,6 +1270,450 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     [mutateViewList],
   );
 
+  const importCsvCollection = useCallback(
+    (input: {
+      title: string;
+      csv: string;
+      columns?: CsvImportColumnMapping[];
+      isInline?: boolean;
+    }) => {
+      const parsed = parseCsv(input.csv);
+      if (parsed.headers.length === 0) return null;
+
+      const inferred = inferCsvSchema(parsed);
+      const mappings: CsvImportColumnMapping[] =
+        input.columns && input.columns.length > 0
+          ? input.columns.filter((c) => !c.skip && c.source_index < parsed.headers.length)
+          : inferred.map((col) => ({
+              source_index: col.source_index,
+              name: col.header,
+              type: col.inferred_type,
+              config: col.inferred_config,
+              is_primary: col.is_primary,
+              skip: false,
+            }));
+
+      if (mappings.length === 0) return null;
+
+      const primaryCol = mappings.find((m) => m.is_primary || m.type === 'title') ?? mappings[0]!;
+      const nonPrimaryCols = mappings.filter((m) => m !== primaryCol);
+
+      const collectionId = createUuidV7();
+      const now = new Date().toISOString();
+      const titlePropId = createUuidV7();
+
+      const properties: ClientPropertyDef[] = [
+        {
+          id: titlePropId,
+          name: primaryCol.name.trim() || 'Name',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
+      ];
+
+      const colMeta: Array<{
+        source_index: number;
+        prop: ClientPropertyDef;
+        mutableOptions?: SelectOption[];
+      }> = [];
+
+      const usedNames = new Set<string>([properties[0]!.name.toLowerCase()]);
+
+      for (const col of nonPrimaryCols) {
+        const safeType: PropertyType =
+          col.type === 'title' || PROTECTED_CSV_MERGE_TYPES.has(col.type) ? 'text' : col.type;
+        const baseName = col.name.trim() || `Column ${col.source_index + 1}`;
+        let finalName = baseName;
+        let suffix = 2;
+        while (usedNames.has(finalName.toLowerCase())) {
+          finalName = `${baseName} (${suffix})`;
+          suffix += 1;
+        }
+        usedNames.add(finalName.toLowerCase());
+
+        const inferredCol = inferred[col.source_index];
+        const config: Record<string, unknown> = col.config
+          ? { ...col.config }
+          : inferredCol?.inferred_type === safeType
+            ? { ...inferredCol.inferred_config }
+            : safeType === 'status'
+              ? (createDefaultStatusConfig() as unknown as Record<string, unknown>)
+              : safeType === 'number'
+                ? { format: 'number', display: 'plain' }
+                : safeType === 'select' || safeType === 'multi_select'
+                  ? { options: [] }
+                  : {};
+
+        let mutableOptions: SelectOption[] | undefined;
+        if (safeType === 'select' || safeType === 'multi_select') {
+          const parsedCfg = SelectPropertyConfigSchema.safeParse(config);
+          mutableOptions = parsedCfg.success ? [...parsedCfg.data.options] : [];
+          for (const rawRow of parsed.rows) {
+            parseCsvCellForProperty(
+              rawRow[col.source_index] ?? '',
+              safeType,
+              { options: mutableOptions },
+              mutableOptions,
+            );
+          }
+          config['options'] = mutableOptions;
+        }
+
+        const prop: ClientPropertyDef = {
+          id: createUuidV7(),
+          name: finalName,
+          type: safeType,
+          config,
+          isPrimary: false,
+          isVisible: true,
+        };
+        properties.push(prop);
+        colMeta.push({
+          source_index: col.source_index,
+          prop,
+          ...(mutableOptions ? { mutableOptions } : {}),
+        });
+      }
+
+      const rows: ClientDatabaseRow[] = parsed.rows.map((rawRow, idx) => {
+        const rowProps: Record<string, unknown> = {};
+        for (const meta of colMeta) {
+          const coerced = parseCsvCellForProperty(
+            rawRow[meta.source_index] ?? '',
+            meta.prop.type,
+            meta.prop.config,
+            meta.mutableOptions,
+          );
+          if (coerced !== null && coerced !== undefined) {
+            rowProps[meta.prop.id] = coerced;
+          }
+        }
+        return {
+          id: createUuidV7(),
+          collectionId,
+          title: (rawRow[primaryCol.source_index] ?? '').trim(),
+          icon: '📄',
+          cover: null,
+          coverPosition: 50,
+          contentSnippet: '',
+          properties: rowProps,
+          uniqueIdNumber: idx + 1,
+          createdBy: 'person-alex',
+          updatedBy: 'person-alex',
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+
+      const tableView: ClientCollectionView = {
+        id: createUuidV7(),
+        name: 'Table',
+        type: 'table',
+        filter: null,
+        sorts: [],
+        groupBy: null,
+        subGroupBy: null,
+        defaultTemplateId: null,
+        settings: { ...DEFAULT_VIEW_SETTINGS },
+      };
+
+      const newCol: ClientCollection = {
+        id: collectionId,
+        title: input.title.trim() || 'Imported CSV',
+        description: '',
+        icon: '📊',
+        isInline: input.isInline ?? false,
+        isLocked: false,
+        defaultTemplateId: null,
+        properties,
+        rows,
+        views: [tableView],
+        linkedViews: {},
+        templates: [],
+        rowPropertyVisibility: {},
+        uniqueIdPrefix: 'CSV',
+        uniqueIdSeq: rows.length,
+      };
+
+      setCollections((prev) => ({ ...prev, [newCol.id]: newCol }));
+      return {
+        collection: newCol,
+        importedRows: rows.length,
+        createdProperties: colMeta.length,
+      };
+    },
+    [],
+  );
+
+  const mergeCsvIntoCollection = useCallback(
+    (
+      collectionId: string,
+      input: { csv: string; columnMappings?: CsvMergeColumnMapping[] },
+    ) => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return null;
+
+      const parsed = parseCsv(input.csv);
+      if (parsed.headers.length === 0) return null;
+
+      const autoPlan = planCsvMerge(
+        parsed,
+        col.properties.map((p) => ({
+          id: p.id,
+          name: p.name,
+          type: p.type,
+          is_primary: p.isPrimary,
+          config: p.config,
+        })),
+      );
+
+      const mappings: CsvMergeColumnMapping[] =
+        input.columnMappings && input.columnMappings.length > 0
+          ? input.columnMappings
+          : autoPlan.map((c) => ({
+              source_index: c.source_index,
+              action: c.action,
+              target_property_id: c.target_property_id,
+              name: c.target_property_name ?? c.header,
+              type: c.target_property_type,
+              config: c.inferred_config,
+            }));
+
+      const nextProperties: ClientPropertyDef[] = col.properties.map((p) => ({
+        ...p,
+        config: { ...p.config },
+      }));
+      const propById = new Map(nextProperties.map((p) => [p.id, p]));
+      const existingNames = new Set(nextProperties.map((p) => p.name.trim().toLowerCase()));
+
+      let matchedColumns = 0;
+      let createdProperties = 0;
+      let skippedColumns = 0;
+      let titleSourceIndex: number | null = null;
+
+      const resolvedCols: Array<{
+        source_index: number;
+        prop: ClientPropertyDef;
+        mutableOptions?: SelectOption[];
+      }> = [];
+
+      for (const m of mappings) {
+        if (m.source_index >= parsed.headers.length || m.action === 'skip') {
+          skippedColumns += 1;
+          continue;
+        }
+        if (m.action === 'match') {
+          const target = m.target_property_id ? propById.get(m.target_property_id) : undefined;
+          if (!target || PROTECTED_CSV_MERGE_TYPES.has(target.type)) {
+            skippedColumns += 1;
+            continue;
+          }
+          matchedColumns += 1;
+          if (target.isPrimary || target.type === 'title') {
+            titleSourceIndex = m.source_index;
+          } else if (target.type === 'select' || target.type === 'multi_select') {
+            const parsedCfg = SelectPropertyConfigSchema.safeParse(target.config);
+            const opts: SelectOption[] = parsedCfg.success ? [...parsedCfg.data.options] : [];
+            for (const rawRow of parsed.rows) {
+              parseCsvCellForProperty(
+                rawRow[m.source_index] ?? '',
+                target.type,
+                { options: opts },
+                opts,
+              );
+            }
+            target.config = { ...target.config, options: opts };
+            resolvedCols.push({ source_index: m.source_index, prop: target, mutableOptions: opts });
+          } else {
+            resolvedCols.push({ source_index: m.source_index, prop: target });
+          }
+          continue;
+        }
+
+        // create
+        const rawType: PropertyType =
+          m.type && m.type !== 'title' && !PROTECTED_CSV_MERGE_TYPES.has(m.type)
+            ? m.type
+            : autoPlan[m.source_index]?.target_property_type ?? 'text';
+        const safeType: PropertyType =
+          rawType === 'title' || PROTECTED_CSV_MERGE_TYPES.has(rawType) ? 'text' : rawType;
+
+        const baseName = (
+          m.name ??
+          parsed.headers[m.source_index] ??
+          `Column ${m.source_index + 1}`
+        ).trim();
+        let finalName = baseName;
+        let suffix = 2;
+        while (existingNames.has(finalName.toLowerCase())) {
+          finalName = `${baseName} (${suffix})`;
+          suffix += 1;
+        }
+        existingNames.add(finalName.toLowerCase());
+
+        const config: Record<string, unknown> = m.config
+          ? { ...m.config }
+          : autoPlan[m.source_index]?.inferred_config
+            ? { ...autoPlan[m.source_index]!.inferred_config }
+            : safeType === 'status'
+              ? (createDefaultStatusConfig() as unknown as Record<string, unknown>)
+              : safeType === 'number'
+                ? { format: 'number', display: 'plain' }
+                : safeType === 'select' || safeType === 'multi_select'
+                  ? { options: [] }
+                  : {};
+
+        let mutableOptions: SelectOption[] | undefined;
+        if (safeType === 'select' || safeType === 'multi_select') {
+          const parsedCfg = SelectPropertyConfigSchema.safeParse(config);
+          mutableOptions = parsedCfg.success ? [...parsedCfg.data.options] : [];
+          for (const rawRow of parsed.rows) {
+            parseCsvCellForProperty(
+              rawRow[m.source_index] ?? '',
+              safeType,
+              { options: mutableOptions },
+              mutableOptions,
+            );
+          }
+          config['options'] = mutableOptions;
+        }
+
+        const newProp: ClientPropertyDef = {
+          id: createUuidV7(),
+          name: finalName,
+          type: safeType,
+          config,
+          isPrimary: false,
+          isVisible: true,
+        };
+        nextProperties.push(newProp);
+        createdProperties += 1;
+        resolvedCols.push({
+          source_index: m.source_index,
+          prop: newProp,
+          ...(mutableOptions ? { mutableOptions } : {}),
+        });
+      }
+
+      const now = new Date().toISOString();
+      let seq = col.uniqueIdSeq;
+      const appendedRows: ClientDatabaseRow[] = parsed.rows.map((rawRow) => {
+        seq += 1;
+        const rowProps: Record<string, unknown> = {};
+        for (const rc of resolvedCols) {
+          const coerced = parseCsvCellForProperty(
+            rawRow[rc.source_index] ?? '',
+            rc.prop.type,
+            rc.prop.config,
+            rc.mutableOptions,
+          );
+          if (coerced !== null && coerced !== undefined) {
+            rowProps[rc.prop.id] = coerced;
+          }
+        }
+        return {
+          id: createUuidV7(),
+          collectionId,
+          title: titleSourceIndex !== null ? (rawRow[titleSourceIndex] ?? '').trim() : '',
+          icon: '📄',
+          cover: null,
+          coverPosition: 50,
+          contentSnippet: '',
+          properties: rowProps,
+          uniqueIdNumber: seq,
+          createdBy: 'person-alex',
+          updatedBy: 'person-alex',
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            properties: nextProperties,
+            rows: [...current.rows, ...appendedRows],
+            uniqueIdSeq: seq,
+          },
+        };
+      });
+
+      return {
+        mergedRows: appendedRows.length,
+        matchedColumns,
+        createdProperties,
+        skippedColumns,
+      };
+    },
+    [],
+  );
+
+  const seedRowsForScaleTest = useCallback((collectionId: string, count: number): number => {
+    const col = collectionsRef.current[collectionId];
+    if (!col || count <= 0) return 0;
+
+    const statusProp = col.properties.find((p) => p.type === 'status');
+    const numberProp = col.properties.find((p) => p.type === 'number');
+    const checkboxProp = col.properties.find((p) => p.type === 'checkbox');
+    const statusOpts = statusProp ? getSelectOptions(statusProp) : [];
+    const now = new Date().toISOString();
+
+    const generated: ClientDatabaseRow[] = new Array(count);
+    const baseSeq = col.uniqueIdSeq;
+    for (let i = 0; i < count; i += 1) {
+      const n = i + 1;
+      const props: Record<string, unknown> = {};
+      if (statusProp && statusOpts.length > 0) {
+        props[statusProp.id] = statusOpts[i % statusOpts.length]!.id;
+      }
+      if (numberProp) {
+        props[numberProp.id] = (n * 7) % 100;
+      }
+      if (checkboxProp) {
+        props[checkboxProp.id] = i % 2 === 0;
+      }
+      generated[i] = {
+        id: `scale-row-${n}`,
+        collectionId,
+        title: `Scale Row #${n}`,
+        icon: '📄',
+        cover: null,
+        coverPosition: 50,
+        contentSnippet: '',
+        properties: props,
+        uniqueIdNumber: baseSeq + n,
+        createdBy: 'person-alex',
+        updatedBy: 'person-alex',
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    setCollections((prev) => {
+      const current = prev[collectionId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...current,
+          rows: generated,
+          views: current.views.map((v) => ({
+            ...v,
+            settings: { ...v.settings, loadLimit: 'all' },
+          })),
+          uniqueIdSeq: baseSeq + count,
+        },
+      };
+    });
+    return count;
+  }, []);
+
   const collectionList = useMemo(() => Object.values(collections), [collections]);
 
   const value = useMemo<DatabaseStoreContextValue>(
@@ -1274,6 +1744,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       duplicateView,
       deleteView,
       reorderViews,
+      importCsvCollection,
+      mergeCsvIntoCollection,
+      seedRowsForScaleTest,
     }),
     [
       collections,
@@ -1302,6 +1775,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       duplicateView,
       deleteView,
       reorderViews,
+      importCsvCollection,
+      mergeCsvIntoCollection,
+      seedRowsForScaleTest,
     ],
   );
 

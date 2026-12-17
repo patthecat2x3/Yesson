@@ -15,8 +15,10 @@ import {
   Calendar,
   ChevronDown,
   Copy,
+  Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Filter,
   GanttChart,
   Kanban,
@@ -33,6 +35,7 @@ import {
   Table2,
   Trash2,
   Unlock,
+  Upload,
   WrapText,
   X,
 } from 'lucide-react';
@@ -102,6 +105,9 @@ export interface DatabaseToolbarProps {
   onAddProperty: (name: string, type: PropertyType) => void;
   onToggleLock: () => void;
   onRenameCollection?: ((title: string) => void) | undefined;
+  onOpenCsvImport?: (() => void) | undefined;
+  onOpenCsvMerge?: (() => void) | undefined;
+  onExportCsv?: ((scope: 'view' | 'full') => void) | undefined;
 }
 
 export function DatabaseToolbar({
@@ -129,6 +135,9 @@ export function DatabaseToolbar({
   onAddProperty,
   onToggleLock,
   onRenameCollection,
+  onOpenCsvImport,
+  onOpenCsvMerge,
+  onExportCsv,
 }: DatabaseToolbarProps) {
   const [openMenu, setOpenMenu] = useState<
     | null
@@ -1008,6 +1017,65 @@ export function DatabaseToolbar({
                     )}
                   </>
                 )}
+
+                <div className="space-y-0.5 border-t border-neutral-200 pt-2 dark:border-neutral-700">
+                  <div className="px-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+                    CSV Workflows
+                  </div>
+                  {onOpenCsvImport && (
+                    <button
+                      type="button"
+                      data-testid="db-csv-import-btn"
+                      onClick={() => {
+                        onOpenCsvImport();
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" /> Import CSV as new DB
+                    </button>
+                  )}
+                  {onOpenCsvMerge && (
+                    <button
+                      type="button"
+                      data-testid="db-csv-merge-btn"
+                      disabled={collection.isLocked}
+                      onClick={() => {
+                        onOpenCsvMerge();
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
+                    >
+                      <Upload className="h-3.5 w-3.5" /> Merge with CSV
+                    </button>
+                  )}
+                  {onExportCsv && (
+                    <>
+                      <button
+                        type="button"
+                        data-testid="db-csv-export-view-btn"
+                        onClick={() => {
+                          onExportCsv('view');
+                          setOpenMenu(null);
+                        }}
+                        className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Export view (CSV)
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="db-csv-export-full-btn"
+                        onClick={() => {
+                          onExportCsv('full');
+                          setOpenMenu(null);
+                        }}
+                        className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Export full database (CSV)
+                      </button>
+                    </>
+                  )}
+                </div>
 
                 <div className="border-t border-neutral-200 pt-2 dark:border-neutral-700">
                   <button
