@@ -19,4 +19,5 @@ export * from './identity.js';
 export * from './realtime.js';
 export * from './comments.js';
 export * from './updates.js';
+export * from './portability.js';
 export * from './openapi.js';

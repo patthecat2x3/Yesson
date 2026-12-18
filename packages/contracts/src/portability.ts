@@ -1,0 +1,226 @@
+import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
+import { z } from 'zod';
+import { uuidV7Schema } from './uuidv7.js';
+
+extendZodWithOpenApi(z);
+
+export const ImportSourceSchema = z
+  .enum(['notion_api', 'notion_zip'])
+  .openapi('ImportSource');
+export type ImportSource = z.infer<typeof ImportSourceSchema>;
+
+export const ImportJobStatusSchema = z
+  .enum(['pending', 'running', 'paused', 'completed', 'failed', 'cancelled'])
+  .openapi('ImportJobStatus');
+export type ImportJobStatus = z.infer<typeof ImportJobStatusSchema>;
+
+export const ImportJobPhaseSchema = z
+  .enum([
+    'discover',
+    'pass1_pages',
+    'pass1_databases',
+    'pass1_rows',
+    'pass1_blocks',
+    'pass2_links',
+    'pass2_relations',
+    'pass2_formulas',
+    'pass2_comments',
+    'verify_parity',
+    'done',
+  ])
+  .openapi('ImportJobPhase');
+export type ImportJobPhase = z.infer<typeof ImportJobPhaseSchema>;
+
+export const ImportEntityTypeSchema = z
+  .enum([
+    'page',
+    'database',
+    'collection',
+    'row',
+    'block',
+    'property',
+    'file',
+    'comment_thread',
+    'comment_message',
+    'synced_group',
+    'user',
+  ])
+  .openapi('ImportEntityType');
+export type ImportEntityType = z.infer<typeof ImportEntityTypeSchema>;
+
+export const ImportProgressStatsSchema = z
+  .object({
+    percent: z.number().min(0).max(100),
+    discovered_pages: z.number().int().nonnegative(),
+    discovered_databases: z.number().int().nonnegative(),
+    pages_imported: z.number().int().nonnegative(),
+    databases_imported: z.number().int().nonnegative(),
+    rows_imported: z.number().int().nonnegative(),
+    blocks_imported: z.number().int().nonnegative(),
+    files_rehosted: z.number().int().nonnegative(),
+    relations_resolved: z.number().int().nonnegative(),
+    rollups_resolved: z.number().int().nonnegative(),
+    formulas_checked: z.number().int().nonnegative(),
+    formulas_matched: z.number().int().nonnegative(),
+    comments_imported: z.number().int().nonnegative(),
+    links_resolved: z.number().int().nonnegative(),
+    synced_blocks_resolved: z.number().int().nonnegative(),
+    skipped_ai_blocks: z.number().int().nonnegative(),
+    warnings_count: z.number().int().nonnegative(),
+    rate_limit_retries: z.number().int().nonnegative(),
+  })
+  .openapi('ImportProgressStats');
+export type ImportProgressStats = z.infer<typeof ImportProgressStatsSchema>;
+
+export const ParityFormulaCheckSchema = z
+  .object({
+    collection_id: uuidV7Schema,
+    collection_title: z.string(),
+    property_id: uuidV7Schema,
+    property_name: z.string(),
+    expression: z.string(),
+    row_id: uuidV7Schema,
+    row_title: z.string(),
+    notion_value: z.string().nullable(),
+    yesson_value: z.string().nullable(),
+    matched: z.boolean(),
+    error: z.string().nullable(),
+  })
+  .openapi('ParityFormulaCheck');
+export type ParityFormulaCheck = z.infer<typeof ParityFormulaCheckSchema>;
+
+export const ParitySkippedBlockSchema = z
+  .object({
+    external_page_id: z.string(),
+    yesson_page_id: uuidV7Schema.nullable(),
+    page_title: z.string(),
+    external_block_id: z.string(),
+    notion_type: z.string(),
+    reason: z.string(),
+  })
+  .openapi('ParitySkippedBlock');
+export type ParitySkippedBlock = z.infer<typeof ParitySkippedBlockSchema>;
+
+export const ParityWarningSchema = z
+  .object({
+    code: z.string(),
+    message: z.string(),
+    external_id: z.string().nullable(),
+    yesson_id: z.string().nullable(),
+  })
+  .openapi('ParityWarning');
+export type ParityWarning = z.infer<typeof ParityWarningSchema>;
+
+export const ParityPageSummarySchema = z
+  .object({
+    external_id: z.string(),
+    yesson_id: uuidV7Schema,
+    title: z.string(),
+    kind: z.enum(['page', 'database', 'row']),
+    blocks_imported: z.number().int().nonnegative(),
+    files_rehosted: z.number().int().nonnegative(),
+    comments_imported: z.number().int().nonnegative(),
+    skipped_ai_blocks: z.number().int().nonnegative(),
+    warnings_count: z.number().int().nonnegative(),
+  })
+  .openapi('ParityPageSummary');
+export type ParityPageSummary = z.infer<typeof ParityPageSummarySchema>;
+
+export const ParityReportSchema = z
+  .object({
+    job_id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    source: ImportSourceSchema,
+    generated_at: z.string().datetime(),
+    summary: ImportProgressStatsSchema,
+    pages: z.array(ParityPageSummarySchema),
+    formula_checks: z.array(ParityFormulaCheckSchema),
+    skipped_ai_blocks: z.array(ParitySkippedBlockSchema),
+    warnings: z.array(ParityWarningSchema),
+  })
+  .openapi('ParityReport');
+export type ParityReport = z.infer<typeof ParityReportSchema>;
+
+export const ImportJobSchema = z
+  .object({
+    id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    source: ImportSourceSchema,
+    status: ImportJobStatusSchema,
+    phase: ImportJobPhaseSchema,
+    stats: ImportProgressStatsSchema,
+    parity_report: ParityReportSchema.nullable(),
+    error_message: z.string().nullable(),
+    created_by: z.string().nullable(),
+    started_at: z.string().datetime().nullable(),
+    completed_at: z.string().datetime().nullable(),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('ImportJob');
+export type ImportJob = z.infer<typeof ImportJobSchema>;
+
+export const ImportJobListResponseSchema = z
+  .object({
+    items: z.array(ImportJobSchema),
+  })
+  .openapi('ImportJobListResponse');
+export type ImportJobListResponse = z.infer<typeof ImportJobListResponseSchema>;
+
+export const StartNotionApiImportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    notion_token: z.string().min(1),
+    root_page_id: z.string().min(1).optional(),
+    include_comments: z.boolean().default(true),
+    resume_job_id: uuidV7Schema.optional(),
+    notion_version: z.string().min(1).default('2022-06-28'),
+    api_base_url: z.string().url().optional(),
+    wait: z.boolean().default(false),
+  })
+  .openapi('StartNotionApiImportRequest');
+export type StartNotionApiImportRequest = z.infer<typeof StartNotionApiImportRequestSchema>;
+
+export const ResumeNotionApiImportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    notion_token: z.string().min(1),
+    notion_version: z.string().min(1).default('2022-06-28'),
+    api_base_url: z.string().url().optional(),
+    wait: z.boolean().default(false),
+  })
+  .openapi('ResumeNotionApiImportRequest');
+export type ResumeNotionApiImportRequest = z.infer<typeof ResumeNotionApiImportRequestSchema>;
+
+export const StartNotionZipImportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    filename: z.string().min(1).default('notion-export.zip'),
+    zip_base64: z.string().min(1),
+    wait: z.boolean().default(true),
+  })
+  .openapi('StartNotionZipImportRequest');
+export type StartNotionZipImportRequest = z.infer<typeof StartNotionZipImportRequestSchema>;
+
+export function createEmptyImportStats(): ImportProgressStats {
+  return {
+    percent: 0,
+    discovered_pages: 0,
+    discovered_databases: 0,
+    pages_imported: 0,
+    databases_imported: 0,
+    rows_imported: 0,
+    blocks_imported: 0,
+    files_rehosted: 0,
+    relations_resolved: 0,
+    rollups_resolved: 0,
+    formulas_checked: 0,
+    formulas_matched: 0,
+    comments_imported: 0,
+    links_resolved: 0,
+    synced_blocks_resolved: 0,
+    skipped_ai_blocks: 0,
+    warnings_count: 0,
+    rate_limit_retries: 0,
+  };
+}

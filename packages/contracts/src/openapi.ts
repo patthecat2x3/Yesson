@@ -46,6 +46,23 @@ import {
   SuggestionActionSchema,
   TogglePageFollowRequestSchema,
 } from './updates.js';
+import {
+  ImportEntityTypeSchema,
+  ImportJobListResponseSchema,
+  ImportJobPhaseSchema,
+  ImportJobSchema,
+  ImportJobStatusSchema,
+  ImportProgressStatsSchema,
+  ImportSourceSchema,
+  ParityFormulaCheckSchema,
+  ParityPageSummarySchema,
+  ParityReportSchema,
+  ParitySkippedBlockSchema,
+  ParityWarningSchema,
+  ResumeNotionApiImportRequestSchema,
+  StartNotionApiImportRequestSchema,
+  StartNotionZipImportRequestSchema,
+} from './portability.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
   BacklinkItemSchema,
@@ -1392,6 +1409,110 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Email digest delivery stats',
         content: { 'application/json': { schema: SendEmailDigestResponseSchema } },
+      },
+    },
+  });
+
+  // Portability & Notion Importer (MS-05)
+  registry.register('ImportSource', ImportSourceSchema);
+  registry.register('ImportJobStatus', ImportJobStatusSchema);
+  registry.register('ImportJobPhase', ImportJobPhaseSchema);
+  registry.register('ImportEntityType', ImportEntityTypeSchema);
+  registry.register('ImportProgressStats', ImportProgressStatsSchema);
+  registry.register('ParityFormulaCheck', ParityFormulaCheckSchema);
+  registry.register('ParitySkippedBlock', ParitySkippedBlockSchema);
+  registry.register('ParityWarning', ParityWarningSchema);
+  registry.register('ParityPageSummary', ParityPageSummarySchema);
+  registry.register('ParityReport', ParityReportSchema);
+  registry.register('ImportJob', ImportJobSchema);
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/import/notion/api',
+    summary: 'Start or resume a resumable Notion API import job',
+    tags: ['Portability'],
+    request: {
+      body: { content: { 'application/json': { schema: StartNotionApiImportRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Import job started or completed',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+      202: {
+        description: 'Import job accepted for background execution',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/import/notion/zip',
+    summary: 'Import a Notion Markdown & CSV ZIP export (offline fallback)',
+    tags: ['Portability'],
+    request: {
+      body: { content: { 'application/json': { schema: StartNotionZipImportRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'ZIP import job completed or started',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/import/jobs',
+    summary: 'List import jobs in a workspace',
+    tags: ['Portability'],
+    responses: {
+      200: {
+        description: 'Workspace import jobs',
+        content: { 'application/json': { schema: ImportJobListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/import/jobs/{id}',
+    summary: 'Get import job status, progress stats, and Parity Report',
+    tags: ['Portability'],
+    responses: {
+      200: {
+        description: 'Import job record',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/import/jobs/{id}/resume',
+    summary: 'Resume an interrupted or failed Notion API import job',
+    tags: ['Portability'],
+    request: {
+      body: { content: { 'application/json': { schema: ResumeNotionApiImportRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Resumed import job state',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/import/jobs/{id}/report',
+    summary: 'Download Parity Report as JSON or Markdown',
+    tags: ['Portability'],
+    responses: {
+      200: {
+        description: 'Parity Report JSON',
+        content: { 'application/json': { schema: ParityReportSchema } },
       },
     },
   });

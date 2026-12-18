@@ -1,8 +1,9 @@
 import type { HealthResponse, MetaResponse } from '@yesson/contracts';
 import { Button, Kbd, type ThemePreference } from '@yesson/ui';
-import { Activity, Building2, Globe, Monitor, Moon, Palette, Sun, X } from 'lucide-react';
+import { Activity, Building2, Download, Globe, Monitor, Moon, Palette, Sun, X } from 'lucide-react';
 import { useState } from 'react';
 import type { StartOfWeek, UserPreferences, WorkspaceRecord } from '../types/workspace';
+import { NotionImportPanel } from './NotionImportPanel';
 
 export interface SettingsModalProps {
   open: boolean;
@@ -18,7 +19,7 @@ export interface SettingsModalProps {
   onRefreshStatus: () => void;
 }
 
-type SettingsTab = 'preferences' | 'workspace' | 'status';
+type SettingsTab = 'preferences' | 'workspace' | 'import' | 'status';
 
 const LANGUAGES = [
   { code: 'en-US', label: 'English (US)' },
@@ -133,6 +134,20 @@ export function SettingsModal({
           </button>
           <button
             type="button"
+            data-testid="settings-tab-import"
+            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
+              tab === 'import' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
+            }`}
+            style={{
+              backgroundColor: tab === 'import' ? 'var(--yesson-bg-active)' : undefined,
+            }}
+            onClick={() => setTab('import')}
+          >
+            <Download size={14} />
+            Import
+          </button>
+          <button
+            type="button"
             data-testid="settings-tab-status"
             className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
               tab === 'status' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
@@ -161,7 +176,9 @@ export function SettingsModal({
                 ? 'My Preferences'
                 : tab === 'workspace'
                   ? 'Workspace Settings'
-                  : 'Server Status'}
+                  : tab === 'import'
+                    ? 'Import · Notion'
+                    : 'Server Status'}
             </h2>
             <button
               type="button"
@@ -324,6 +341,8 @@ export function SettingsModal({
                 </p>
               </section>
             )}
+
+            {tab === 'import' && <NotionImportPanel workspaceId={activeWorkspace.id} />}
 
             {tab === 'status' && (
               <section className="space-y-4">

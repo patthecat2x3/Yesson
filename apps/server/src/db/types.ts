@@ -514,6 +514,8 @@ export interface Database {
   comment_reaction: CommentReactionTable;
   page_follow: PageFollowTable;
   page_activity: PageActivityTable;
+  import_job: ImportJobTable;
+  import_id_map: ImportIdMapTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -578,5 +580,53 @@ export type NewPermissionRuleRow = Insertable<PermissionRuleTable>;
 export type CommentThreadRow = Selectable<CommentThreadTable>;
 export type CommentMessageRow = Selectable<CommentMessageTable>;
 export type CommentReactionRow = Selectable<CommentReactionTable>;
+export interface ImportJobTable {
+  id: string;
+  workspace_id: string;
+  source: 'notion_api' | 'notion_zip';
+  status: 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  phase: string;
+  cursor_state: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  stats: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  parity_report: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  error_message: ColumnType<string | null, string | null | undefined, string | null>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  started_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  completed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface ImportIdMapTable {
+  job_id: string;
+  workspace_id: string;
+  external_id: string;
+  entity_type: string;
+  yesson_id: string;
+  metadata: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export type PageFollowRow = Selectable<PageFollowTable>;
 export type PageActivityRow = Selectable<PageActivityTable>;
+export type ImportJobRow = Selectable<ImportJobTable>;
+export type NewImportJobRow = Insertable<ImportJobTable>;
+export type ImportJobUpdate = Updateable<ImportJobTable>;
+export type ImportIdMapRow = Selectable<ImportIdMapTable>;
+export type NewImportIdMapRow = Insertable<ImportIdMapTable>;

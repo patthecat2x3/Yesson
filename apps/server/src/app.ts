@@ -51,6 +51,9 @@ import { registerPermissionRoutes } from './modules/permissions/routes.js';
 import { PermissionsService } from './modules/permissions/service.js';
 import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
 import { SharingService } from './modules/permissions/sharing.js';
+import type { FetchLike } from './modules/portability/notion-client.js';
+import { PortabilityImportService } from './modules/portability/notion-importer.js';
+import { registerPortabilityRoutes } from './modules/portability/routes.js';
 import {
   createRealtimeBundle,
   type RealtimeBundle,
@@ -69,6 +72,8 @@ export interface BuildServerOptions {
   enableNotificationWorker?: boolean;
   emailDigestTransport?: EmailDigestTransport | null;
   databaseBroadcaster?: RealtimeDatabaseBroadcaster;
+  notionFetchFn?: FetchLike;
+  notionRetryBaseDelayMs?: number;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -299,6 +304,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const databasesService = new DatabasesService(db, permissionsService);
     registerDatabaseRoutes(app, databasesService, permissionsService, databaseBroadcaster);
+
+    const portabilityService = new PortabilityImportService(db, blobStore);
+    registerPortabilityRoutes(app, portabilityService, {
+      ...(options.notionFetchFn ? { notionFetchFn: options.notionFetchFn } : {}),
+      ...(options.notionRetryBaseDelayMs !== undefined
+        ? { retryBaseDelayMs: options.notionRetryBaseDelayMs }
+        : {}),
+    });
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {
