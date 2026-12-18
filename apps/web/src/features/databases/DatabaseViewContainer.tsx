@@ -302,6 +302,13 @@ export function DatabaseViewContainer({
         }
         onOpenPageLayoutBuilder={() => setLayoutBuilderOpen(true)}
         onOpenAutomations={() => setAutomationsOpen(true)}
+        onToggleTasksDatabase={() => {
+          if (collection.tasksConfig?.enabled) {
+            store.disableTasksDatabase(collection.id);
+          } else {
+            store.enableTasksDatabase(collection.id);
+          }
+        }}
         onRenameCollection={
           mode !== 'linked'
             ? (title) => store.updateCollection(collection.id, { title })

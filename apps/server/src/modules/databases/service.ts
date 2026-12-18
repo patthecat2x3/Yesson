@@ -10,6 +10,7 @@ import {
   type CollectionTemplate,
   type CollectionView,
   type CollectionViewType,
+  type ConnectedTaskDatabase,
   type CreateCollectionRequest,
   type CreateCollectionTemplateRequest,
   type CreateCollectionViewRequest,
@@ -32,6 +33,8 @@ import {
   type FormSubmitResponse,
   FormulaPropertyConfigSchema,
   type IconCover,
+  type MyTaskItem,
+  type MyTasksResponse,
   type PageLayoutConfig,
   PageLayoutConfigSchema,
   type PageSettings,
@@ -42,8 +45,12 @@ import {
   RollupPropertyConfigSchema,
   type SelectOption,
   SelectPropertyConfigSchema,
+  type StatusGroupKey,
+  StatusPropertyConfigSchema,
   type SubItemsConfig,
   SubItemsConfigSchema,
+  type TasksDatabaseConfig,
+  TasksDatabaseConfigSchema,
   type TemplateRecurrence,
   TemplateRecurrenceSchema,
   UniqueIdPropertyConfigSchema,
@@ -54,7 +61,10 @@ import {
   type UpdateDependenciesConfigRequest,
   type UpdatePageLayoutRequest,
   type UpdatePropertyRequest,
+  type UpdateTasksConfigRequest,
   type UpdateTemplateRecurrenceRequest,
+  type WikiConfig,
+  WikiConfigSchema,
   convertPropertyValue,
   createUuidV7,
   generateSortKeyBetween,
@@ -204,6 +214,12 @@ function serializeCollection(
       : null,
     page_layout: row.page_layout
       ? (PageLayoutConfigSchema.safeParse(row.page_layout).data ?? null)
+      : null,
+    tasks_config: row.tasks_config
+      ? (TasksDatabaseConfigSchema.safeParse(row.tasks_config).data ?? null)
+      : null,
+    wiki_config: row.wiki_config
+      ? (WikiConfigSchema.safeParse(row.wiki_config).data ?? null)
       : null,
     created_by: row.created_by ?? null,
     created_at: toIso(row.created_at),
@@ -770,6 +786,8 @@ export class DatabasesService {
         'collection.sub_items_config',
         'collection.dependencies_config',
         'collection.page_layout',
+        'collection.tasks_config',
+        'collection.wiki_config',
         'collection.created_by',
         'collection.created_at',
         'collection.updated_at',
@@ -3267,6 +3285,377 @@ export class DatabasesService {
         teamspace_id: block.teamspace_id,
       });
     });
+  }
+
+  async updateTasksConfig(
+    collectionId: string,
+    input: UpdateTasksConfigRequest,
+  ): Promise<Collection> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection, block } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const props = await trx
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .execute();
+      const byId = new Map(props.map((p) => [p.id, p]));
+
+      const assigneeProp = byId.get(input.assignee_property_id);
+      if (!assigneeProp || assigneeProp.type !== 'person') {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Tasks database assignee_property_id must reference a person property',
+        );
+      }
+
+      const statusProp = byId.get(input.status_property_id);
+      if (!statusProp || statusProp.type !== 'status') {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Tasks database status_property_id must reference a status property',
+        );
+      }
+
+      const dueDatePropId = input.due_date_property_id ?? null;
+      if (dueDatePropId) {
+        const dueProp = byId.get(dueDatePropId);
+        if (!dueProp || dueProp.type !== 'date') {
+          throw new HttpError(
+            400,
+            'validation_error',
+            'Tasks database due_date_property_id must reference a date property',
+          );
+        }
+      }
+
+      const config: TasksDatabaseConfig = TasksDatabaseConfigSchema.parse({
+        enabled: true,
+        assignee_property_id: input.assignee_property_id,
+        status_property_id: input.status_property_id,
+        due_date_property_id: dueDatePropId,
+      });
+
+      const updated = await trx
+        .updateTable('collection')
+        .set({
+          tasks_config: JSON.stringify(config),
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.tasks_config.updated',
+        { collection_id: collectionId, enabled: true },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollection(updated, {
+        parent_id: block.parent_id,
+        teamspace_id: block.teamspace_id,
+      });
+    });
+  }
+
+  async disableTasksConfig(
+    collectionId: string,
+    workspaceId: string,
+    actorId: string | null = null,
+  ): Promise<Collection> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection, block } = await this.getCollectionWithBlock(
+        trx,
+        workspaceId,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const updated = await trx
+        .updateTable('collection')
+        .set({
+          tasks_config: null,
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', workspaceId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        workspaceId,
+        'database.tasks_config.updated',
+        { collection_id: collectionId, enabled: false },
+        actorId,
+      );
+
+      return serializeCollection(updated, {
+        parent_id: block.parent_id,
+        teamspace_id: block.teamspace_id,
+      });
+    });
+  }
+
+  async updateWikiConfig(
+    collectionId: string,
+    workspaceId: string,
+    config: WikiConfig | null,
+  ): Promise<Collection> {
+    return this.db.transaction().execute(async (trx) => {
+      const { block } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
+      const parsed = config ? WikiConfigSchema.parse(config) : null;
+      const updated = await trx
+        .updateTable('collection')
+        .set({
+          wiki_config: parsed ? JSON.stringify(parsed) : null,
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', workspaceId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      return serializeCollection(updated, {
+        parent_id: block.parent_id,
+        teamspace_id: block.teamspace_id,
+      });
+    });
+  }
+
+  async getMyTasks(
+    workspaceId: string,
+    options: {
+      assigneeId?: string | null;
+      includeUnassigned?: boolean;
+      statusGroup?: StatusGroupKey | 'active' | 'all';
+      readableBlockIds?: ReadonlySet<string> | null;
+    } = {},
+  ): Promise<MyTasksResponse> {
+    const collections = await this.db
+      .selectFrom('collection')
+      .innerJoin('block', 'block.id', 'collection.block_id')
+      .select([
+        'collection.id',
+        'collection.block_id',
+        'collection.title',
+        'collection.icon_cover',
+        'collection.tasks_config',
+      ])
+      .where('collection.workspace_id', '=', workspaceId)
+      .where('block.deleted_at', 'is', null)
+      .where('collection.tasks_config', 'is not', null)
+      .execute();
+
+    const activeTaskCollections: Array<{
+      id: string;
+      block_id: string;
+      title: string;
+      icon: string | null;
+      config: TasksDatabaseConfig;
+    }> = [];
+
+    for (const col of collections) {
+      if (options.readableBlockIds && !options.readableBlockIds.has(col.block_id)) {
+        continue;
+      }
+      const parsed = TasksDatabaseConfigSchema.safeParse(col.tasks_config);
+      if (!parsed.success || !parsed.data.enabled) continue;
+      const iconObj = (col.icon_cover ?? {}) as { icon?: { value?: string } };
+      activeTaskCollections.push({
+        id: col.id,
+        block_id: col.block_id,
+        title: col.title,
+        icon: typeof iconObj.icon?.value === 'string' ? iconObj.icon.value : null,
+        config: parsed.data,
+      });
+    }
+
+    if (activeTaskCollections.length === 0) {
+      return {
+        object: 'list',
+        results: [],
+        connected_databases: [],
+        total: 0,
+      };
+    }
+
+    const collectionIds = activeTaskCollections.map((c) => c.id);
+    const blockIds = activeTaskCollections.map((c) => c.block_id);
+
+    const [propDefs, rows] = await Promise.all([
+      this.db
+        .selectFrom('property_def')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', 'in', collectionIds)
+        .execute(),
+      this.db
+        .selectFrom('block')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('type', '=', 'row')
+        .where('parent_id', 'in', blockIds)
+        .where('deleted_at', 'is', null)
+        .execute(),
+    ]);
+
+    const propById = new Map(propDefs.map((p) => [p.id, p]));
+    const colByBlockId = new Map(activeTaskCollections.map((c) => [c.block_id, c]));
+    const taskCountByCollection = new Map<string, number>();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const statusFilter = options.statusGroup ?? 'all';
+
+    const items: MyTaskItem[] = [];
+
+    for (const row of rows) {
+      if (options.readableBlockIds && !options.readableBlockIds.has(row.id)) {
+        continue;
+      }
+      const col = row.parent_id ? colByBlockId.get(row.parent_id) : undefined;
+      if (!col) continue;
+
+      const props = (row.properties ?? {}) as Record<string, unknown>;
+      const rawAssignees = props[col.config.assignee_property_id];
+      const assigneeIds: string[] = Array.isArray(rawAssignees)
+        ? rawAssignees
+            .map((v) => {
+              if (typeof v === 'string' && v.length > 0) return v;
+              if (v && typeof v === 'object' && 'id' in v && typeof (v as { id?: unknown }).id === 'string') {
+                return (v as { id: string }).id;
+              }
+              return null;
+            })
+            .filter((v): v is string => v !== null && v.length > 0)
+        : typeof rawAssignees === 'string' && rawAssignees.length > 0
+          ? [rawAssignees]
+          : [];
+
+      if (options.assigneeId) {
+        const matchesUser = assigneeIds.includes(options.assigneeId);
+        const matchesUnassigned = Boolean(options.includeUnassigned) && assigneeIds.length === 0;
+        if (!matchesUser && !matchesUnassigned) {
+          continue;
+        }
+      }
+
+      const statusDef = propById.get(col.config.status_property_id);
+      const parsedStatusConfig = statusDef
+        ? StatusPropertyConfigSchema.safeParse(statusDef.config)
+        : null;
+      const rawStatus = props[col.config.status_property_id];
+      const statusOptionId = typeof rawStatus === 'string' ? rawStatus : null;
+      const matchedOpt =
+        statusOptionId && parsedStatusConfig?.success
+          ? parsedStatusConfig.data.options.find(
+              (o) => o.id === statusOptionId || o.name === statusOptionId,
+            )
+          : undefined;
+      const statusGroup: StatusGroupKey | null =
+        matchedOpt && parsedStatusConfig?.success
+          ? (parsedStatusConfig.data.groups.find((g) => g.option_ids.includes(matchedOpt.id))
+              ?.key ?? null)
+          : null;
+
+      if (statusFilter === 'active' && statusGroup === 'complete') {
+        continue;
+      }
+      if (
+        statusFilter !== 'all' &&
+        statusFilter !== 'active' &&
+        statusGroup !== statusFilter
+      ) {
+        continue;
+      }
+
+      let dueDate: string | null = null;
+      if (col.config.due_date_property_id) {
+        const rawDue = props[col.config.due_date_property_id];
+        if (typeof rawDue === 'string' && rawDue.trim()) {
+          dueDate = rawDue.trim();
+        } else if (rawDue && typeof rawDue === 'object' && 'start' in rawDue) {
+          const start = (rawDue as { start?: unknown }).start;
+          if (typeof start === 'string' && start.trim()) {
+            dueDate = start.trim();
+          }
+        }
+      }
+
+      const isOverdue =
+        dueDate !== null &&
+        dueDate.slice(0, 10) < todayIso &&
+        statusGroup !== 'complete';
+
+      taskCountByCollection.set(col.id, (taskCountByCollection.get(col.id) ?? 0) + 1);
+
+      items.push({
+        row_id: row.id,
+        collection_id: col.id,
+        collection_title: col.title,
+        collection_icon: col.icon,
+        title: row.title || 'Untitled',
+        status_property_id: col.config.status_property_id,
+        status_option_id: matchedOpt?.id ?? statusOptionId,
+        status_name: matchedOpt?.name ?? null,
+        status_group: statusGroup,
+        status_color: matchedOpt?.color ?? null,
+        due_date_property_id: col.config.due_date_property_id ?? null,
+        due_date: dueDate,
+        is_overdue: isOverdue,
+        assignee_property_id: col.config.assignee_property_id,
+        assignee_ids: assigneeIds,
+        updated_at: toIso(row.updated_at),
+      });
+    }
+
+    // Sort: incomplete overdue first -> soonest due date -> undated incomplete -> completed last
+    items.sort((a, b) => {
+      const aDone = a.status_group === 'complete' ? 1 : 0;
+      const bDone = b.status_group === 'complete' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      if (a.is_overdue !== b.is_overdue) return a.is_overdue ? -1 : 1;
+      if (a.due_date && b.due_date) {
+        const cmp = a.due_date.localeCompare(b.due_date);
+        if (cmp !== 0) return cmp;
+      } else if (a.due_date !== b.due_date) {
+        return a.due_date ? -1 : 1;
+      }
+      return b.updated_at.localeCompare(a.updated_at);
+    });
+
+    const connectedDatabases: ConnectedTaskDatabase[] = activeTaskCollections.map((c) => ({
+      collection_id: c.id,
+      block_id: c.block_id,
+      title: c.title,
+      icon: c.icon,
+      assignee_property_id: c.config.assignee_property_id,
+      status_property_id: c.config.status_property_id,
+      due_date_property_id: c.config.due_date_property_id ?? null,
+      task_count: taskCountByCollection.get(c.id) ?? 0,
+    }));
+
+    return {
+      object: 'list',
+      results: items,
+      connected_databases: connectedDatabases,
+      total: items.length,
+    };
   }
 
   async updateTemplateRecurrence(

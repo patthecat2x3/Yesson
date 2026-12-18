@@ -13,6 +13,13 @@ import {
   UpdateAutomationRuleRequestSchema,
 } from './automations.js';
 import {
+  InstallSystemTemplateRequestSchema,
+  InstallSystemTemplateResponseSchema,
+  MyTasksResponseSchema,
+  SystemTemplateCatalogResponseSchema,
+  UpdateTasksConfigRequestSchema,
+} from './system-templates.js';
+import {
   BlockListResponseSchema,
   BlockMutationWorkspaceBodySchema,
   BlockProjectionSchema,
@@ -1898,6 +1905,78 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Button block execution result',
         content: { 'application/json': { schema: ButtonExecutionResponseSchema } },
+      },
+    },
+  });
+
+  // Built-In Starter System Templates & Home My Tasks (MS-06 Part 4)
+  registry.registerPath({
+    method: 'get',
+    path: '/api/templates/system',
+    summary: 'List built-in free starter system templates (zero paid marketplace, zero AI)',
+    tags: ['Templates'],
+    responses: {
+      200: {
+        description: 'Built-in starter system templates catalog',
+        content: { 'application/json': { schema: SystemTemplateCatalogResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/templates/system/install',
+    summary: 'Instantly install a built-in free starter template into a workspace',
+    tags: ['Templates'],
+    request: {
+      body: { content: { 'application/json': { schema: InstallSystemTemplateRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Installed template summary with created page and collection IDs',
+        content: { 'application/json': { schema: InstallSystemTemplateResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/api/databases/{id}/tasks-config',
+    summary: 'Mark a database as a Tasks database wired into Home My Tasks',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateTasksConfigRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated collection with tasks_config enabled',
+        content: { 'application/json': { schema: CollectionSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/databases/{id}/tasks-config',
+    summary: 'Unmark a database as a Tasks database',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Updated collection with tasks_config cleared',
+        content: { 'application/json': { schema: CollectionSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/home/my-tasks',
+    summary: 'Roll up tasks assigned to the active user across all marked Tasks databases',
+    tags: ['Home'],
+    responses: {
+      200: {
+        description: 'Rolled-up My Tasks list and connected Tasks databases',
+        content: { 'application/json': { schema: MyTasksResponseSchema } },
       },
     },
   });

@@ -17,6 +17,8 @@ import {
   PROTECTED_CSV_MERGE_TYPES,
   READ_ONLY_PROPERTY_TYPES,
   type SubItemsConfig,
+  type SystemTemplateId,
+  type TasksDatabaseConfig,
   type TemplateRecurrence,
   computeDependencyDateShifts,
   createDefaultStatusConfig,
@@ -55,6 +57,11 @@ import {
   type RowPropertyVisibility,
 } from './types';
 import { stampClientDynamicMentions } from './hierarchy';
+import {
+  autoDetectTasksConfig,
+  buildClientSystemTemplateInstall,
+  type ClientTemplateInstallBundle,
+} from './system-templates';
 
 function extractSnippetFromBlocks(blocks: readonly JSONContent[] | undefined): string {
   if (!blocks || blocks.length === 0) return '';
@@ -634,6 +641,16 @@ export interface DatabaseStoreContextValue {
   } | null;
   seedRowsForScaleTest: (collectionId: string, count: number) => number;
   applyRemoteDatabaseEvent: (event: DatabaseRoomEvent) => void;
+  // System Templates & Home My Tasks (P-M06-04)
+  enableTasksDatabase: (
+    collectionId: string,
+    config?: Partial<TasksDatabaseConfig>,
+  ) => TasksDatabaseConfig | null;
+  disableTasksDatabase: (collectionId: string) => void;
+  installSystemTemplate: (
+    templateId: SystemTemplateId,
+    actorName?: string,
+  ) => ClientTemplateInstallBundle;
 }
 
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
@@ -2734,6 +2751,72 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     [executeClientButtonActions],
   );
 
+  const enableTasksDatabase = useCallback(
+    (
+      collectionId: string,
+      config?: Partial<TasksDatabaseConfig>,
+    ): TasksDatabaseConfig | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return null;
+      const detected = autoDetectTasksConfig(col);
+      const assigneeId = config?.assignee_property_id ?? detected?.assignee_property_id;
+      const statusId = config?.status_property_id ?? detected?.status_property_id;
+      const dueDateId =
+        config?.due_date_property_id !== undefined
+          ? config.due_date_property_id
+          : (detected?.due_date_property_id ?? null);
+      if (!assigneeId || !statusId) return null;
+      const nextConfig: TasksDatabaseConfig = {
+        enabled: true,
+        assignee_property_id: assigneeId,
+        status_property_id: statusId,
+        due_date_property_id: dueDateId,
+      };
+      setCollections((prev) => {
+        const cur = prev[collectionId];
+        if (!cur || cur.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...cur,
+            tasksConfig: nextConfig,
+          },
+        };
+      });
+      return nextConfig;
+    },
+    [],
+  );
+
+  const disableTasksDatabase = useCallback((collectionId: string) => {
+    setCollections((prev) => {
+      const cur = prev[collectionId];
+      if (!cur || cur.isLocked) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...cur,
+          tasksConfig: null,
+        },
+      };
+    });
+  }, []);
+
+  const installSystemTemplate = useCallback(
+    (templateId: SystemTemplateId, actorName = 'You'): ClientTemplateInstallBundle => {
+      const bundle = buildClientSystemTemplateInstall(templateId, actorName);
+      setCollections((prev) => {
+        const next = { ...prev };
+        for (const col of bundle.collections) {
+          next[col.id] = col;
+        }
+        return next;
+      });
+      return bundle;
+    },
+    [],
+  );
+
   const value = useMemo<DatabaseStoreContextValue>(
     () => ({
       collections,
@@ -2779,6 +2862,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       mergeCsvIntoCollection,
       seedRowsForScaleTest,
       applyRemoteDatabaseEvent,
+      enableTasksDatabase,
+      disableTasksDatabase,
+      installSystemTemplate,
     }),
     [
       collections,
@@ -2824,6 +2910,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       mergeCsvIntoCollection,
       seedRowsForScaleTest,
       applyRemoteDatabaseEvent,
+      enableTasksDatabase,
+      disableTasksDatabase,
+      installSystemTemplate,
     ],
   );
 

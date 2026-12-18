@@ -8,6 +8,7 @@ import {
   TemplateRecurrenceSchema,
 } from './database-advanced.js';
 import { PropertyTypeSchema } from './database-properties.js';
+import { TasksDatabaseConfigSchema, WikiConfigSchema } from './system-templates.js';
 import { uuidV7Schema } from './uuidv7.js';
 
 extendZodWithOpenApi(z);
@@ -92,6 +93,8 @@ export const CollectionSchema = z
     sub_items_config: SubItemsConfigSchema.nullable().optional().default(null),
     dependencies_config: DependenciesConfigSchema.nullable().optional().default(null),
     page_layout: PageLayoutConfigSchema.nullable().optional().default(null),
+    tasks_config: TasksDatabaseConfigSchema.nullable().optional().default(null),
+    wiki_config: WikiConfigSchema.nullable().optional().default(null),
     created_by: uuidV7Schema.nullable(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),

@@ -30,6 +30,7 @@ import {
   LayoutGrid,
   LayoutPanelTop,
   List,
+  ListTodo,
   ListTree,
   Lock,
   MapPin,
@@ -127,6 +128,7 @@ export interface DatabaseToolbarProps {
   onChangeDependencyShiftMode?: ((mode: DependencyShiftMode) => void) | undefined;
   onOpenPageLayoutBuilder?: (() => void) | undefined;
   onOpenAutomations?: (() => void) | undefined;
+  onToggleTasksDatabase?: (() => void) | undefined;
   onRenameCollection?: ((title: string) => void) | undefined;
   onOpenCsvImport?: (() => void) | undefined;
   onOpenCsvMerge?: (() => void) | undefined;
@@ -162,6 +164,7 @@ export function DatabaseToolbar({
   onChangeDependencyShiftMode,
   onOpenPageLayoutBuilder,
   onOpenAutomations,
+  onToggleTasksDatabase,
   onRenameCollection,
   onOpenCsvImport,
   onOpenCsvMerge,
@@ -1218,6 +1221,33 @@ export function DatabaseToolbar({
                       className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
                     >
                       <LayoutPanelTop className="h-3.5 w-3.5" /> Customize layout
+                    </button>
+                  )}
+                  {onToggleTasksDatabase && (
+                    <button
+                      type="button"
+                      data-testid="db-toggle-tasks-db-btn"
+                      disabled={
+                        collection.isLocked ||
+                        (!collection.tasksConfig?.enabled &&
+                          (!collection.properties.some((p) => p.type === 'person') ||
+                            !collection.properties.some((p) => p.type === 'status')))
+                      }
+                      onClick={() => {
+                        onToggleTasksDatabase();
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ListTodo className="h-3.5 w-3.5" />
+                        {collection.tasksConfig?.enabled
+                          ? 'Tasks database (My Tasks)'
+                          : 'Turn into Tasks database'}
+                      </span>
+                      <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                        {collection.tasksConfig?.enabled ? 'On' : 'Off'}
+                      </span>
                     </button>
                   )}
                 </div>

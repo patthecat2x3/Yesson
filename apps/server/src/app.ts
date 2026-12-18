@@ -44,6 +44,8 @@ import { DatabasesService } from './modules/databases/service.js';
 import { AutomationService, AutomationWorkerScheduler } from './modules/automation/engine.js';
 import { registerAutomationRoutes } from './modules/automation/routes.js';
 import type { WebhookDeliveryOptions } from './modules/automation/webhook.js';
+import { registerSystemTemplateAndHomeRoutes } from './modules/templates/routes.js';
+import { SystemTemplatesService } from './modules/templates/seeder.js';
 import {
   type AuthAdapter,
   type AuthResetEmailPayload,
@@ -350,6 +352,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       databaseBroadcaster,
       options.publicFormRateLimit,
       recurringTemplateScheduler,
+    );
+
+    const systemTemplatesService = new SystemTemplatesService(blocksService, databasesService);
+    registerSystemTemplateAndHomeRoutes(
+      app,
+      systemTemplatesService,
+      databasesService,
+      permissionsService,
     );
 
     const automationService = new AutomationService(db, databasesService, {

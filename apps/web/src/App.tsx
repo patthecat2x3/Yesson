@@ -4,6 +4,7 @@ import {
   MetaResponseSchema,
   type HealthResponse,
   type MetaResponse,
+  type SystemTemplateId,
 } from '@yesson/contracts';
 import {
   type CollaboratorPresence,
@@ -729,6 +730,99 @@ export function App() {
   const handleCreateChildPageFromEditor = useCallback(
     (title: string): string => handleCreatePage(activePageId, { title, navigate: false }),
     [activePageId, handleCreatePage],
+  );
+
+  const handleInstallSystemTemplate = useCallback(
+    (templateId: SystemTemplateId) => {
+      const bundle = dbStore.installSystemTemplate(templateId, currentUser.name);
+      const now = new Date().toISOString();
+      const createdPages: WorkspacePageRecord[] = [];
+      let landingPageId: string | null = null;
+
+      if (bundle.collections.length === 1) {
+        const col = bundle.collections[0]!;
+        const dbPageId = createUuidV7();
+        createdPages.push({
+          id: dbPageId,
+          workspaceId: activeWorkspaceId,
+          section: 'private',
+          teamspaceId: null,
+          title: col.title,
+          icon: { type: 'emoji', value: col.icon },
+          cover: null,
+          parentId: null,
+          sortOrder: Date.now(),
+          settings: { ...DEFAULT_PAGE_SETTINGS },
+          isLocked: false,
+          deletedAt: null,
+          createdBy: currentUser.id,
+          createdAt: now,
+          updatedAt: now,
+          databaseCollectionId: col.id,
+        });
+        landingPageId = dbPageId;
+      } else {
+        const hubId = createUuidV7();
+        createdPages.push({
+          id: hubId,
+          workspaceId: activeWorkspaceId,
+          section: 'private',
+          teamspaceId: null,
+          title: bundle.rootTitle,
+          icon: { type: 'emoji', value: bundle.rootIcon },
+          cover: null,
+          parentId: null,
+          sortOrder: Date.now(),
+          settings: { ...DEFAULT_PAGE_SETTINGS },
+          isLocked: false,
+          deletedAt: null,
+          createdBy: currentUser.id,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        let tasksLandingId: string | null = null;
+        bundle.collections.forEach((col, idx) => {
+          const dbPageId = createUuidV7();
+          createdPages.push({
+            id: dbPageId,
+            workspaceId: activeWorkspaceId,
+            section: 'private',
+            teamspaceId: null,
+            title: col.title,
+            icon: { type: 'emoji', value: col.icon },
+            cover: null,
+            parentId: hubId,
+            sortOrder: Date.now() + (idx + 1) * 100,
+            settings: { ...DEFAULT_PAGE_SETTINGS },
+            isLocked: false,
+            deletedAt: null,
+            createdBy: currentUser.id,
+            createdAt: now,
+            updatedAt: now,
+            databaseCollectionId: col.id,
+          });
+          if (col.tasksConfig?.enabled && !tasksLandingId) {
+            tasksLandingId = dbPageId;
+          }
+        });
+        landingPageId = tasksLandingId ?? createdPages[1]?.id ?? hubId;
+      }
+
+      setPages((prev) => {
+        const baseOrder = prev.reduce((max, p) => Math.max(max, p.sortOrder), 0);
+        const normalized = createdPages.map((p, idx) => ({
+          ...p,
+          sortOrder: baseOrder + (idx + 1) * 1000,
+        }));
+        return [...prev, ...normalized];
+      });
+
+      if (landingPageId) {
+        nav.navigate({ view: 'page', pageId: landingPageId, peekPageId: null, peekMode: 'full' });
+      }
+    },
+    [activeWorkspaceId, currentUser.id, currentUser.name, dbStore, nav],
   );
 
   const handleToggleFavorite = useCallback(
@@ -2340,10 +2434,14 @@ export function App() {
               pages={activePages}
               recentVisits={recentVisits}
               reminders={workspaceReminders}
+              currentUserId={currentUser.id}
+              currentUserName={currentUser.name}
               onSelectPage={handleJumpToPageAndBlock}
               onOpenPeek={handleOpenPageInPeek}
               onCreatePage={() => handleCreatePage(null)}
               onOpenSearch={() => setSearchOpen(true)}
+              onOpenTemplates={() => setTemplatesOpen(true)}
+              onOpenDatabaseRow={handleOpenDatabaseRowPage}
               onDismissReminder={(remId) =>
                 setReminders((prev) =>
                   prev.map((r) => (r.id === remId ? { ...r, status: 'dismissed' } : r)),
@@ -2527,9 +2625,7 @@ export function App() {
       <TemplatesModal
         open={templatesOpen}
         onClose={() => setTemplatesOpen(false)}
-        onUseTemplate={(title, emoji) =>
-          handleCreatePage(null, { title, icon: { type: 'emoji', value: emoji } })
-        }
+        onInstallTemplate={handleInstallSystemTemplate}
       />
 
       {/* Keyboard Shortcuts Reference Modal (?) */}

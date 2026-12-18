@@ -11,6 +11,7 @@ import * as m0008 from './migrations/0008_comments_suggestions_updates_and_follo
 import * as m0009 from './migrations/0009_portability_import_jobs.js';
 import * as m0010 from './migrations/0010_advanced_db_features.js';
 import * as m0011 from './migrations/0011_automations.js';
+import * as m0012 from './migrations/0012_system_templates_and_tasks_config.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -24,6 +25,7 @@ export const migrations: Record<string, Migration> = {
   '0009_portability_import_jobs': m0009,
   '0010_advanced_db_features': m0010,
   '0011_automations': m0011,
+  '0012_system_templates_and_tasks_config': m0012,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

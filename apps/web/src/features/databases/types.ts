@@ -26,7 +26,9 @@ import type {
   StatusPropertyConfig,
   SubItemsConfig,
   SummaryCalculation,
+  TasksDatabaseConfig,
   TemplateRecurrence,
+  WikiConfig,
 } from '@yesson/contracts';
 import type { FormulaValue } from '@yesson/formula';
 import type { JSONContent } from '@yesson/editor';
@@ -247,6 +249,8 @@ export interface ClientCollection {
   subItemsConfig?: SubItemsConfig | null;
   dependenciesConfig?: DependenciesConfig | null;
   pageLayout?: PageLayoutConfig | null;
+  tasksConfig?: TasksDatabaseConfig | null;
+  wikiConfig?: WikiConfig | null;
   automations?: AutomationRule[];
   automationRunLogs?: AutomationRunLog[];
   rowPropertyVisibility: Record<string, RowPropertyVisibility>;
@@ -263,7 +267,9 @@ export type {
   DependencyShiftMode,
   PageLayoutConfig,
   SubItemsConfig,
+  TasksDatabaseConfig,
   TemplateRecurrence,
+  WikiConfig,
 };
 
 export interface EvaluatedRow {

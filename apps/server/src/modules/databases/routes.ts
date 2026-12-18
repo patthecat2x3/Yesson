@@ -40,6 +40,7 @@ import {
   UpdateDependenciesConfigRequestSchema,
   UpdatePageLayoutRequestSchema,
   UpdatePropertyRequestSchema,
+  UpdateTasksConfigRequestSchema,
   UpdateTemplateRecurrenceRequestSchema,
   uuidV7Schema,
 } from '@yesson/contracts';
@@ -860,6 +861,56 @@ export function registerDatabaseRoutes(
         });
       }
       return reply.status(200).send(CollectionTemplateSchema.parse(updated));
+    });
+
+    // Tasks Database configuration (Home My Tasks rollup binding — P-M06-04)
+    app.put(`${prefix}/:id/tasks-config`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(UpdateTasksConfigRequestSchema, request.body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateTasksConfig(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+      });
+      return reply.status(200).send(CollectionSchema.parse(updated));
+    });
+
+    app.delete(`${prefix}/:id/tasks-config`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const query = request.query as Record<string, unknown>;
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? query['workspace_id']);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        workspaceId,
+        collectionId,
+        'edit',
+        body['actor_id'] ?? query['actor_id'],
+      );
+      const updated = await databasesService.disableTasksConfig(collectionId, workspaceId, actorId);
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+      });
+      return reply.status(200).send(CollectionSchema.parse(updated));
     });
   }
 
