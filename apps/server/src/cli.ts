@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 import { isUuidV7 } from '@yesson/contracts';
-import { createBlobStore } from '@yesson/storage';
+import {
+  createBlobStore,
+  createBlobStoreFromUri,
+  migrateBlobs,
+  redactBlobStoreUri,
+} from '@yesson/storage';
+import { buildServer } from './app.js';
 import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
 import { ExportMirrorService } from './modules/portability/export-mirror.js';
@@ -104,10 +110,24 @@ export async function runCli(
               ? { secretAccessKey: config.blobStoreS3SecretAccessKey }
               : {}),
           })
-        : createBlobStore({
-            driver: 'local-fs',
-            rootDir: config.blobStoreLocalDir,
-          });
+        : config.storageDriver === 'gdrive'
+          ? createBlobStore({
+              driver: 'gdrive',
+              folderId: config.blobStoreGdriveFolderId,
+              ...(config.blobStoreGdriveAccessToken !== undefined
+                ? { accessToken: config.blobStoreGdriveAccessToken }
+                : {}),
+              ...(config.blobStoreGdriveApiBaseUrl !== undefined
+                ? { apiBaseUrl: config.blobStoreGdriveApiBaseUrl }
+                : {}),
+              ...(config.blobStoreGdriveUploadBaseUrl !== undefined
+                ? { uploadBaseUrl: config.blobStoreGdriveUploadBaseUrl }
+                : {}),
+            })
+          : createBlobStore({
+              driver: 'local-fs',
+              rootDir: config.blobStoreLocalDir,
+            });
 
     const db = createDatabase(databaseUrl);
     try {
@@ -128,10 +148,122 @@ export async function runCli(
     }
   }
 
+  if (group === 'storage' && command === 'migrate') {
+    let fromUri: string | undefined;
+    let toUri: string | undefined;
+    let verify = false;
+    let dryRun = false;
+    let prefix = 'blobs/sha256/';
+    let concurrency = 4;
+
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i];
+      if (arg === '--from' && rest[i + 1]) {
+        fromUri = rest[i + 1];
+        i += 1;
+      } else if (arg === '--to' && rest[i + 1]) {
+        toUri = rest[i + 1];
+        i += 1;
+      } else if (arg === '--verify') {
+        verify = true;
+      } else if (arg === '--dry-run') {
+        dryRun = true;
+      } else if (arg === '--prefix' && rest[i + 1] !== undefined) {
+        prefix = rest[i + 1] ?? '';
+        i += 1;
+      } else if (arg === '--concurrency' && rest[i + 1]) {
+        const parsed = Number(rest[i + 1]);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 32) {
+          return {
+            exitCode: 1,
+            output: `Error: --concurrency must be an integer between 1 and 32, received "${rest[i + 1]}"`,
+          };
+        }
+        concurrency = parsed;
+        i += 1;
+      }
+    }
+
+    if (!fromUri || !toUri) {
+      return {
+        exitCode: 1,
+        output:
+          'Error: both --from <driver-uri> and --to <driver-uri> are required for storage migrate',
+      };
+    }
+
+    try {
+      const fromStore = createBlobStoreFromUri(fromUri, env);
+      const toStore = createBlobStoreFromUri(toUri, env);
+      const result = await migrateBlobs({
+        from: fromStore,
+        to: toStore,
+        prefix,
+        verify,
+        dryRun,
+        concurrency,
+      });
+
+      const ok = result.failed === 0 && (!verify || dryRun || result.verified === result.totalScanned);
+      return {
+        exitCode: ok ? 0 : 1,
+        output: JSON.stringify({
+          command: 'storage migrate',
+          from: redactBlobStoreUri(fromUri),
+          to: redactBlobStoreUri(toUri),
+          ...result,
+        }),
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        exitCode: 1,
+        output: `Error: storage migrate failed: ${message}`,
+      };
+    }
+  }
+
+  if (group === 'health') {
+    const config = loadConfig(env);
+    const app = await buildServer({
+      config: {
+        ...config,
+        nodeEnv: 'test',
+        enablePgBoss: false,
+        enableHocuspocus: false,
+        exportMirrorEnabled: false,
+      },
+      enableReminderScheduler: false,
+      enableNotificationWorker: false,
+    });
+    try {
+      const res = await app.inject({ method: 'GET', url: '/health' });
+      const body = res.json() as {
+        status?: string;
+        checks?: { postgres?: string; storage?: string; valkey?: string };
+      };
+      const ok =
+        res.statusCode === 200 &&
+        body.status === 'ok' &&
+        body.checks?.postgres === 'up' &&
+        body.checks?.storage === 'up';
+      return {
+        exitCode: ok ? 0 : 1,
+        output: JSON.stringify({
+          command: 'health',
+          statusCode: res.statusCode,
+          ...body,
+        }),
+      };
+    } finally {
+      await app.close();
+    }
+  }
+
   return {
     exitCode: 1,
     output:
-      'Usage:\n  yesson projections rebuild [--workspace <uuidv7>]\n  yesson export mirror --workspace <uuidv7> --out <dir>',
+      'Usage:\n  yesson health\n  yesson projections rebuild [--workspace <uuidv7>]\n  yesson export mirror --workspace <uuidv7> --out <dir>\n  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]',
   };
 }
 

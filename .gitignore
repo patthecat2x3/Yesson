@@ -21,6 +21,7 @@ test-results/
 
 # Local storage & temp data
 .yesson-data/
+.yesson-backups/
 tmp/
 *.log
 

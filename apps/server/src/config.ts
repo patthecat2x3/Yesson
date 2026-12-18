@@ -13,7 +13,7 @@ export interface ServerConfig {
   enablePgBoss: boolean;
   enableHocuspocus: boolean;
   hocuspocusPort: number;
-  storageDriver: 'local-fs' | 's3';
+  storageDriver: 'local-fs' | 's3' | 'gdrive';
   blobStoreLocalDir: string;
   blobStoreS3Endpoint?: string;
   blobStoreS3Region: string;
@@ -21,6 +21,10 @@ export interface ServerConfig {
   blobStoreS3AccessKeyId?: string;
   blobStoreS3SecretAccessKey?: string;
   blobStoreS3ForcePathStyle: boolean;
+  blobStoreGdriveFolderId: string;
+  blobStoreGdriveAccessToken?: string;
+  blobStoreGdriveApiBaseUrl?: string;
+  blobStoreGdriveUploadBaseUrl?: string;
   authSecret: string;
   authBaseUrl: string;
   googleClientId?: string;
@@ -39,7 +43,9 @@ export interface ServerConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const storageDriver = env['BLOB_STORE_DRIVER'] === 's3' ? 's3' : 'local-fs';
+  const rawDriver = env['BLOB_STORE_DRIVER'];
+  const storageDriver: 'local-fs' | 's3' | 'gdrive' =
+    rawDriver === 's3' ? 's3' : rawDriver === 'gdrive' ? 'gdrive' : 'local-fs';
   const config: ServerConfig = {
     nodeEnv: env['NODE_ENV'] ?? 'development',
     host: env['HOST'] ?? '0.0.0.0',
@@ -56,6 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     blobStoreS3Region: env['BLOB_STORE_S3_REGION'] ?? 'us-east-1',
     blobStoreS3Bucket: env['BLOB_STORE_S3_BUCKET'] ?? 'yesson-blobs',
     blobStoreS3ForcePathStyle: env['BLOB_STORE_S3_FORCE_PATH_STYLE'] !== 'false',
+    blobStoreGdriveFolderId: env['BLOB_STORE_GDRIVE_FOLDER_ID'] ?? 'root',
     authSecret:
       env['AUTH_SECRET'] ?? 'yesson-dev-auth-secret-please-override-in-production-32bytes',
     authBaseUrl: env['AUTH_BASE_URL'] ?? `http://localhost:${Number(env['PORT'] ?? '3001')}`,
@@ -81,6 +88,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['BLOB_STORE_S3_SECRET_ACCESS_KEY']) {
     config.blobStoreS3SecretAccessKey = env['BLOB_STORE_S3_SECRET_ACCESS_KEY'];
+  }
+  if (env['BLOB_STORE_GDRIVE_ACCESS_TOKEN']) {
+    config.blobStoreGdriveAccessToken = env['BLOB_STORE_GDRIVE_ACCESS_TOKEN'];
+  }
+  if (env['BLOB_STORE_GDRIVE_API_BASE_URL']) {
+    config.blobStoreGdriveApiBaseUrl = env['BLOB_STORE_GDRIVE_API_BASE_URL'];
+  }
+  if (env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL']) {
+    config.blobStoreGdriveUploadBaseUrl = env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL'];
   }
   if (env['GOOGLE_CLIENT_ID']) {
     config.googleClientId = env['GOOGLE_CLIENT_ID'];

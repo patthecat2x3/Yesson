@@ -114,10 +114,24 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
             ? { secretAccessKey: config.blobStoreS3SecretAccessKey }
             : {}),
         })
-      : createBlobStore({
-          driver: 'local-fs',
-          rootDir: config.blobStoreLocalDir,
-        }));
+      : config.storageDriver === 'gdrive'
+        ? createBlobStore({
+            driver: 'gdrive',
+            folderId: config.blobStoreGdriveFolderId,
+            ...(config.blobStoreGdriveAccessToken !== undefined
+              ? { accessToken: config.blobStoreGdriveAccessToken }
+              : {}),
+            ...(config.blobStoreGdriveApiBaseUrl !== undefined
+              ? { apiBaseUrl: config.blobStoreGdriveApiBaseUrl }
+              : {}),
+            ...(config.blobStoreGdriveUploadBaseUrl !== undefined
+              ? { uploadBaseUrl: config.blobStoreGdriveUploadBaseUrl }
+              : {}),
+          })
+        : createBlobStore({
+            driver: 'local-fs',
+            rootDir: config.blobStoreLocalDir,
+          }));
 
   let reminderScheduler: ReminderScheduler | null = null;
   let notificationScheduler: NotificationWorkerScheduler | null = null;
