@@ -5,6 +5,7 @@ import {
   type ImportJobPhase,
   type ImportJobStatus,
   type ImportProgressStats,
+  type ImportSource,
   type ParityFormulaCheck,
   type ParityPageSummary,
   type ParityReport,
@@ -370,7 +371,7 @@ export class PortabilityImportService {
 
   async createImportJob(params: {
     workspaceId: string;
-    source: 'notion_api' | 'notion_zip';
+    source: ImportSource;
     actorId?: string | null;
     includeComments?: boolean;
   }): Promise<ImportJob> {

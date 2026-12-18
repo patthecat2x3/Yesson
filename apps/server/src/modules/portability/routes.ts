@@ -1,10 +1,16 @@
 import {
+  ExportMirrorRequestSchema,
   ResumeNotionApiImportRequestSchema,
+  StartHtmlImportRequestSchema,
+  StartMarkdownVaultImportRequestSchema,
   StartNotionApiImportRequestSchema,
   StartNotionZipImportRequestSchema,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import type { ExportMirrorService } from './export-mirror.js';
+import { runHtmlImport } from './html-importer.js';
+import { runMarkdownVaultImport } from './markdown-vault-importer.js';
 import type { FetchLike } from './notion-client.js';
 import type { PortabilityImportService } from './notion-importer.js';
 import { runNotionZipImport } from './notion-zip-importer.js';
@@ -13,6 +19,7 @@ import { formatParityReportMarkdown } from './parity-report.js';
 export interface PortabilityRoutesOptions {
   notionFetchFn?: FetchLike;
   retryBaseDelayMs?: number;
+  exportMirrorService?: ExportMirrorService;
 }
 
 export function registerPortabilityRoutes(
@@ -208,5 +215,92 @@ export function registerPortabilityRoutes(
       `attachment; filename="yesson-parity-report-${job.id.slice(0, 8)}.json"`,
     );
     return reply.status(200).send(job.parity_report);
+  });
+
+  // 7. Import an Obsidian / Markdown vault (ZIP, folder, or file batch)
+  app.post('/api/import/markdown', { bodyLimit: 100 * 1024 * 1024 }, async (request, reply) => {
+    const parsed = StartMarkdownVaultImportRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        'Invalid Markdown/Obsidian vault import request',
+        parsed.error.flatten(),
+      );
+    }
+
+    const data = parsed.data;
+    const actorId = request.actorId ?? null;
+    const completed = await runMarkdownVaultImport(service, {
+      workspaceId: data.workspace_id,
+      ...(data.parent_id !== undefined ? { parentId: data.parent_id } : {}),
+      actorId,
+      ...(data.zip_base64 ? { zipBuffer: Buffer.from(data.zip_base64, 'base64') } : {}),
+      ...(data.folder_path ? { folderPath: data.folder_path } : {}),
+      ...(data.files
+        ? {
+            files: data.files.map((f) => ({
+              path: f.path,
+              data: Buffer.from(f.content_base64, 'base64'),
+            })),
+          }
+        : {}),
+    });
+
+    return reply.status(201).send(completed);
+  });
+
+  // 8. Import a standalone HTML file cleanly into Yesson blocks
+  app.post('/api/import/html', { bodyLimit: 50 * 1024 * 1024 }, async (request, reply) => {
+    const parsed = StartHtmlImportRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        'Invalid HTML import request',
+        parsed.error.flatten(),
+      );
+    }
+
+    const data = parsed.data;
+    const actorId = request.actorId ?? null;
+    const htmlContent =
+      data.html !== undefined
+        ? data.html
+        : Buffer.from(data.html_base64 ?? '', 'base64').toString('utf8');
+
+    const completed = await runHtmlImport(service, {
+      workspaceId: data.workspace_id,
+      ...(data.parent_id !== undefined ? { parentId: data.parent_id } : {}),
+      actorId,
+      filename: data.filename,
+      ...(data.title ? { title: data.title } : {}),
+      html: htmlContent,
+    });
+
+    return reply.status(201).send(completed);
+  });
+
+  // 9. Trigger an atomic Obsidian-compatible export mirror (ADR-0004)
+  app.post('/api/export/mirror', async (request, reply) => {
+    if (!options.exportMirrorService) {
+      throw new HttpError(503, 'service_unavailable', 'Export mirror service is not configured');
+    }
+    const parsed = ExportMirrorRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        'Invalid export mirror request',
+        parsed.error.flatten(),
+      );
+    }
+
+    const result = await options.exportMirrorService.exportWorkspaceMirror({
+      workspaceId: parsed.data.workspace_id,
+      outDir: parsed.data.out_dir,
+    });
+
+    return reply.status(200).send(result);
   });
 }

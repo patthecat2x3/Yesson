@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Download,
   FileArchive,
+  FileCode2,
+  FolderArchive,
   KeyRound,
   RefreshCw,
   ShieldAlert,
@@ -16,6 +18,8 @@ import {
   getImportJob,
   listImportJobs,
   resumeNotionApiImport,
+  startHtmlImport,
+  startMarkdownVaultImport,
   startNotionApiImport,
   startNotionZipImport,
   triggerReportDownload,
@@ -25,7 +29,7 @@ export interface NotionImportPanelProps {
   workspaceId: string;
 }
 
-type ImportMode = 'api' | 'zip';
+type ImportMode = 'api' | 'zip' | 'obsidian' | 'html';
 
 const PHASE_LABELS: Record<string, string> = {
   discover: 'Discovering workspace pages & databases…',
@@ -47,6 +51,8 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   const [rootPageId, setRootPageId] = useState('');
   const [includeComments, setIncludeComments] = useState(true);
   const [selectedZipFile, setSelectedZipFile] = useState<File | null>(null);
+  const [selectedVaultZipFile, setSelectedVaultZipFile] = useState<File | null>(null);
+  const [selectedHtmlFile, setSelectedHtmlFile] = useState<File | null>(null);
 
   const [activeJob, setActiveJob] = useState<ImportJob | null>(null);
   const [recentJobs, setRecentJobs] = useState<ImportJob[]>([]);
@@ -137,6 +143,54 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
     }
   };
 
+  const handleStartVaultImport = async () => {
+    if (!selectedVaultZipFile) {
+      setError('Please choose an Obsidian / Markdown vault .zip file.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const zipBase64 = await fileToBase64(selectedVaultZipFile);
+      const job = await startMarkdownVaultImport({
+        workspaceId,
+        filename: selectedVaultZipFile.name,
+        zipBase64,
+      });
+      setActiveJob(job);
+      const updatedList = await listImportJobs(workspaceId).catch(() => []);
+      if (updatedList.length > 0) setRecentJobs(updatedList);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import Markdown / Obsidian vault');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStartHtmlImport = async () => {
+    if (!selectedHtmlFile) {
+      setError('Please choose a standalone .html file.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const html = await selectedHtmlFile.text();
+      const job = await startHtmlImport({
+        workspaceId,
+        filename: selectedHtmlFile.name,
+        html,
+      });
+      setActiveJob(job);
+      const updatedList = await listImportJobs(workspaceId).catch(() => []);
+      if (updatedList.length > 0) setRecentJobs(updatedList);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import HTML file');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleResumeJob = async (jobId: string) => {
     if (!notionToken.trim()) {
       setError('Re-enter your Notion Integration Token to resume this job (tokens are never stored).');
@@ -205,7 +259,41 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           }}
         >
           <FileArchive size={14} />
-          Markdown &amp; CSV ZIP
+          Notion ZIP Export
+        </button>
+        <button
+          type="button"
+          data-testid="import-mode-obsidian"
+          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer transition-colors ${
+            mode === 'obsidian'
+              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+              : 'hover:bg-neutral-500/10'
+          }`}
+          style={mode === 'obsidian' ? undefined : { borderColor: 'var(--yesson-border)' }}
+          onClick={() => {
+            setMode('obsidian');
+            setError(null);
+          }}
+        >
+          <FolderArchive size={14} />
+          Markdown / Obsidian Vault
+        </button>
+        <button
+          type="button"
+          data-testid="import-mode-html"
+          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer transition-colors ${
+            mode === 'html'
+              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+              : 'hover:bg-neutral-500/10'
+          }`}
+          style={mode === 'html' ? undefined : { borderColor: 'var(--yesson-border)' }}
+          onClick={() => {
+            setMode('html');
+            setError(null);
+          }}
+        >
+          <FileCode2 size={14} />
+          Standalone HTML
         </button>
       </div>
 
@@ -314,6 +402,98 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               disabled={submitting || !selectedZipFile}
             >
               {submitting ? 'Importing ZIP…' : 'Import ZIP Archive'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Markdown / Obsidian Vault ZIP Mode Form */}
+      {mode === 'obsidian' && (
+        <div
+          className="space-y-3 rounded-lg border p-3.5"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          <label className="block space-y-1.5">
+            <span className="font-medium block">Obsidian / Markdown Vault (.zip)</span>
+            <span className="text-[11px] opacity-65 block">
+              Preserves nested folders, YAML frontmatter properties, [[wikilinks]], callouts,
+              relative images (BlobStore), and exported Yesson databases.
+            </span>
+            <div
+              className="flex items-center justify-between rounded-md border border-dashed px-3 py-3"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <div className="flex items-center gap-2 opacity-80">
+                <Upload size={14} />
+                <span>
+                  {selectedVaultZipFile
+                    ? selectedVaultZipFile.name
+                    : 'Select Obsidian vault or export mirror .zip…'}
+                </span>
+              </div>
+              <input
+                type="file"
+                accept=".zip,application/zip"
+                data-testid="obsidian-zip-file-input"
+                className="text-xs max-w-[180px]"
+                onChange={(e) => setSelectedVaultZipFile(e.target.files?.[0] ?? null)}
+              />
+            </div>
+          </label>
+
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="primary"
+              data-testid="start-obsidian-import-btn"
+              onClick={handleStartVaultImport}
+              disabled={submitting || !selectedVaultZipFile}
+            >
+              {submitting ? 'Importing Vault…' : 'Import Markdown / Obsidian Vault'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Standalone HTML Mode Form */}
+      {mode === 'html' && (
+        <div
+          className="space-y-3 rounded-lg border p-3.5"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          <label className="block space-y-1.5">
+            <span className="font-medium block">Standalone HTML File (.html, .htm)</span>
+            <span className="text-[11px] opacity-65 block">
+              Converts headings, formatted paragraphs, lists, tables, code blocks, toggles, and
+              embedded images into native Yesson blocks.
+            </span>
+            <div
+              className="flex items-center justify-between rounded-md border border-dashed px-3 py-3"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <div className="flex items-center gap-2 opacity-80">
+                <Upload size={14} />
+                <span>
+                  {selectedHtmlFile ? selectedHtmlFile.name : 'Select standalone .html file…'}
+                </span>
+              </div>
+              <input
+                type="file"
+                accept=".html,.htm,text/html"
+                data-testid="html-file-input"
+                className="text-xs max-w-[180px]"
+                onChange={(e) => setSelectedHtmlFile(e.target.files?.[0] ?? null)}
+              />
+            </div>
+          </label>
+
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="primary"
+              data-testid="start-html-import-btn"
+              onClick={handleStartHtmlImport}
+              disabled={submitting || !selectedHtmlFile}
+            >
+              {submitting ? 'Importing HTML…' : 'Import HTML Page'}
             </Button>
           </div>
         </div>

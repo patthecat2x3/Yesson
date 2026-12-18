@@ -32,6 +32,10 @@ export interface ServerConfig {
   smtpUser?: string;
   smtpPass?: string;
   smtpFrom: string;
+  exportMirrorEnabled: boolean;
+  exportMirrorWorkspaceId?: string;
+  exportMirrorOutDir?: string;
+  exportMirrorSchedule: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -59,6 +63,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     smtpPort: Number(env['SMTP_PORT'] ?? '587'),
     smtpSecure: env['SMTP_SECURE'] === 'true',
     smtpFrom: env['SMTP_FROM'] ?? 'noreply@yesson.local',
+    exportMirrorEnabled: env['EXPORT_MIRROR_ENABLED'] === 'true',
+    exportMirrorSchedule: env['EXPORT_MIRROR_SCHEDULE'] ?? '0 2 * * *',
   };
 
   if (env['DATABASE_URL']) {
@@ -90,6 +96,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['SMTP_PASS']) {
     config.smtpPass = env['SMTP_PASS'];
+  }
+  if (env['EXPORT_MIRROR_WORKSPACE_ID']) {
+    config.exportMirrorWorkspaceId = env['EXPORT_MIRROR_WORKSPACE_ID'];
+  }
+  if (env['EXPORT_MIRROR_OUT_DIR']) {
+    config.exportMirrorOutDir = path.resolve(env['EXPORT_MIRROR_OUT_DIR']);
   }
 
   return config;

@@ -5,7 +5,7 @@ import { uuidV7Schema } from './uuidv7.js';
 extendZodWithOpenApi(z);
 
 export const ImportSourceSchema = z
-  .enum(['notion_api', 'notion_zip'])
+  .enum(['notion_api', 'notion_zip', 'markdown_vault', 'html'])
   .openapi('ImportSource');
 export type ImportSource = z.infer<typeof ImportSourceSchema>;
 
@@ -201,6 +201,74 @@ export const StartNotionZipImportRequestSchema = z
   })
   .openapi('StartNotionZipImportRequest');
 export type StartNotionZipImportRequest = z.infer<typeof StartNotionZipImportRequestSchema>;
+
+export const MarkdownVaultFileInputSchema = z
+  .object({
+    path: z.string().min(1),
+    content_base64: z.string(),
+  })
+  .openapi('MarkdownVaultFileInput');
+export type MarkdownVaultFileInput = z.infer<typeof MarkdownVaultFileInputSchema>;
+
+export const StartMarkdownVaultImportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    parent_id: uuidV7Schema.nullable().optional(),
+    filename: z.string().min(1).default('vault.zip'),
+    zip_base64: z.string().min(1).optional(),
+    folder_path: z.string().min(1).optional(),
+    files: z.array(MarkdownVaultFileInputSchema).optional(),
+  })
+  .refine(
+    (v) =>
+      Boolean(v.zip_base64) ||
+      Boolean(v.folder_path) ||
+      (Array.isArray(v.files) && v.files.length > 0),
+    { message: 'One of zip_base64, folder_path, or non-empty files is required' },
+  )
+  .openapi('StartMarkdownVaultImportRequest');
+export type StartMarkdownVaultImportRequest = z.infer<
+  typeof StartMarkdownVaultImportRequestSchema
+>;
+
+export const StartHtmlImportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    parent_id: uuidV7Schema.nullable().optional(),
+    filename: z.string().min(1).default('imported.html'),
+    title: z.string().min(1).optional(),
+    html: z.string().optional(),
+    html_base64: z.string().optional(),
+  })
+  .refine((v) => v.html !== undefined || v.html_base64 !== undefined, {
+    message: 'Either html or html_base64 is required',
+  })
+  .openapi('StartHtmlImportRequest');
+export type StartHtmlImportRequest = z.infer<typeof StartHtmlImportRequestSchema>;
+
+export const ExportMirrorRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    out_dir: z.string().min(1),
+  })
+  .openapi('ExportMirrorRequest');
+export type ExportMirrorRequest = z.infer<typeof ExportMirrorRequestSchema>;
+
+export const ExportMirrorResultSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    out_dir: z.string(),
+    exported_at: z.string().datetime(),
+    pages_exported: z.number().int().nonnegative(),
+    databases_exported: z.number().int().nonnegative(),
+    rows_exported: z.number().int().nonnegative(),
+    attachments_exported: z.number().int().nonnegative(),
+    files_written: z.number().int().nonnegative(),
+    atomic_swap: z.boolean(),
+    manifest_path: z.string(),
+  })
+  .openapi('ExportMirrorResult');
+export type ExportMirrorResult = z.infer<typeof ExportMirrorResultSchema>;
 
 export function createEmptyImportStats(): ImportProgressStats {
   return {

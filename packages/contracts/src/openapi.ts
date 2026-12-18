@@ -47,6 +47,8 @@ import {
   TogglePageFollowRequestSchema,
 } from './updates.js';
 import {
+  ExportMirrorRequestSchema,
+  ExportMirrorResultSchema,
   ImportEntityTypeSchema,
   ImportJobListResponseSchema,
   ImportJobPhaseSchema,
@@ -54,12 +56,15 @@ import {
   ImportJobStatusSchema,
   ImportProgressStatsSchema,
   ImportSourceSchema,
+  MarkdownVaultFileInputSchema,
   ParityFormulaCheckSchema,
   ParityPageSummarySchema,
   ParityReportSchema,
   ParitySkippedBlockSchema,
   ParityWarningSchema,
   ResumeNotionApiImportRequestSchema,
+  StartHtmlImportRequestSchema,
+  StartMarkdownVaultImportRequestSchema,
   StartNotionApiImportRequestSchema,
   StartNotionZipImportRequestSchema,
 } from './portability.js';
@@ -1425,6 +1430,11 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('ParityPageSummary', ParityPageSummarySchema);
   registry.register('ParityReport', ParityReportSchema);
   registry.register('ImportJob', ImportJobSchema);
+  registry.register('MarkdownVaultFileInput', MarkdownVaultFileInputSchema);
+  registry.register('StartMarkdownVaultImportRequest', StartMarkdownVaultImportRequestSchema);
+  registry.register('StartHtmlImportRequest', StartHtmlImportRequestSchema);
+  registry.register('ExportMirrorRequest', ExportMirrorRequestSchema);
+  registry.register('ExportMirrorResult', ExportMirrorResultSchema);
 
   registry.registerPath({
     method: 'post',
@@ -1513,6 +1523,54 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Parity Report JSON',
         content: { 'application/json': { schema: ParityReportSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/import/markdown',
+    summary: 'Import an Obsidian/Markdown vault (folder, ZIP, or file batch) into Yesson',
+    tags: ['Portability'],
+    request: {
+      body: { content: { 'application/json': { schema: StartMarkdownVaultImportRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Markdown vault import completed',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/import/html',
+    summary: 'Import a standalone HTML file into a Yesson page',
+    tags: ['Portability'],
+    request: {
+      body: { content: { 'application/json': { schema: StartHtmlImportRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'HTML import completed',
+        content: { 'application/json': { schema: ImportJobSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/export/mirror',
+    summary: 'Trigger an atomic Obsidian-compatible workspace export mirror (ADR-0004)',
+    tags: ['Portability'],
+    request: {
+      body: { content: { 'application/json': { schema: ExportMirrorRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Export mirror completed atomically',
+        content: { 'application/json': { schema: ExportMirrorResultSchema } },
       },
     },
   });

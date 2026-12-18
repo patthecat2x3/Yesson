@@ -56,6 +56,40 @@ export async function startNotionZipImport(params: {
   return parseJsonOrThrow<ImportJob>(res);
 }
 
+export async function startMarkdownVaultImport(params: {
+  workspaceId: string;
+  filename: string;
+  zipBase64: string;
+}): Promise<ImportJob> {
+  const res = await fetch(`${API_BASE}/import/markdown`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      workspace_id: params.workspaceId,
+      filename: params.filename,
+      zip_base64: params.zipBase64,
+    }),
+  });
+  return parseJsonOrThrow<ImportJob>(res);
+}
+
+export async function startHtmlImport(params: {
+  workspaceId: string;
+  filename: string;
+  html: string;
+}): Promise<ImportJob> {
+  const res = await fetch(`${API_BASE}/import/html`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      workspace_id: params.workspaceId,
+      filename: params.filename,
+      html: params.html,
+    }),
+  });
+  return parseJsonOrThrow<ImportJob>(res);
+}
+
 export async function getImportJob(workspaceId: string, jobId: string): Promise<ImportJob> {
   const qs = new URLSearchParams({ workspace_id: workspaceId });
   const res = await fetch(`${API_BASE}/import/jobs/${encodeURIComponent(jobId)}?${qs.toString()}`);

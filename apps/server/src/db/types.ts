@@ -583,7 +583,7 @@ export type CommentReactionRow = Selectable<CommentReactionTable>;
 export interface ImportJobTable {
   id: string;
   workspace_id: string;
-  source: 'notion_api' | 'notion_zip';
+  source: 'notion_api' | 'notion_zip' | 'markdown_vault' | 'html';
   status: 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
   phase: string;
   cursor_state: ColumnType<

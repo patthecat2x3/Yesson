@@ -51,6 +51,8 @@ import { registerPermissionRoutes } from './modules/permissions/routes.js';
 import { PermissionsService } from './modules/permissions/service.js';
 import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
 import { SharingService } from './modules/permissions/sharing.js';
+import { ExportMirrorService } from './modules/portability/export-mirror.js';
+import { ExportMirrorScheduler } from './modules/portability/export-mirror-scheduler.js';
 import type { FetchLike } from './modules/portability/notion-client.js';
 import { PortabilityImportService } from './modules/portability/notion-importer.js';
 import { registerPortabilityRoutes } from './modules/portability/routes.js';
@@ -119,11 +121,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
   let reminderScheduler: ReminderScheduler | null = null;
   let notificationScheduler: NotificationWorkerScheduler | null = null;
+  let exportMirrorScheduler: ExportMirrorScheduler | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
     reminderScheduler?.stop();
     notificationScheduler?.stop();
+    exportMirrorScheduler?.stop();
     if (realtimeBundle) {
       await realtimeBundle.close();
       realtimeBundle = null;
@@ -306,12 +310,33 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     registerDatabaseRoutes(app, databasesService, permissionsService, databaseBroadcaster);
 
     const portabilityService = new PortabilityImportService(db, blobStore);
+    const exportMirrorService = new ExportMirrorService(db, blobStore);
     registerPortabilityRoutes(app, portabilityService, {
+      exportMirrorService,
       ...(options.notionFetchFn ? { notionFetchFn: options.notionFetchFn } : {}),
       ...(options.notionRetryBaseDelayMs !== undefined
         ? { retryBaseDelayMs: options.notionRetryBaseDelayMs }
         : {}),
     });
+
+    if (
+      config.exportMirrorEnabled &&
+      config.exportMirrorWorkspaceId &&
+      config.exportMirrorOutDir &&
+      config.nodeEnv !== 'test'
+    ) {
+      exportMirrorScheduler = new ExportMirrorScheduler({
+        db,
+        mirrorService: exportMirrorService,
+        workspaceId: config.exportMirrorWorkspaceId,
+        outDir: config.exportMirrorOutDir,
+        schedule: config.exportMirrorSchedule,
+        onError: (err) => {
+          app.log.error({ err }, 'ExportMirrorScheduler run failed');
+        },
+      });
+      exportMirrorScheduler.start();
+    }
 
     const shouldRunScheduler = options.enableReminderScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunScheduler) {
