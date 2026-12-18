@@ -66,6 +66,7 @@ import { PageMenu } from './PageMenu';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
+import { ButtonBlockPortals } from './ButtonBlockPortals';
 import {
   EmptyRowTemplatePicker,
   RowPropertyStack,
@@ -2307,6 +2308,15 @@ export function PageEditor({
           editor={editor}
           people={people}
           startOfWeek={startOfWeek}
+          onOpenRowPage={onOpenDatabaseRowPage}
+        />
+      )}
+
+      {/* Live /button Block Portals (P-M06-03) */}
+      {editor && (
+        <ButtonBlockPortals
+          editor={editor}
+          onOpenPage={onNavigatePage}
           onOpenRowPage={onOpenDatabaseRowPage}
         />
       )}

@@ -1,4 +1,11 @@
 import {
+  type AutomationAction,
+  type AutomationRule,
+  type AutomationRunLog,
+  type AutomationStepResult,
+  type AutomationTrigger,
+  type ButtonAction,
+  ButtonPropertyConfigSchema,
   type CollectionViewType,
   type CsvImportColumnMapping,
   type CsvMergeColumnMapping,
@@ -525,6 +532,33 @@ export interface DatabaseStoreContextValue {
     patch: Partial<Pick<DependenciesConfig, 'shift_mode' | 'date_property_id' | 'enabled'>>,
   ) => void;
   updatePageLayout: (collectionId: string, layout: PageLayoutConfig | null) => void;
+
+  // Automations & Button Properties (P-M06-03)
+  addAutomationRule: (
+    collectionId: string,
+    input: {
+      name: string;
+      description?: string;
+      enabled?: boolean;
+      trigger: AutomationTrigger;
+      actions: AutomationAction[];
+    },
+  ) => AutomationRule | null;
+  updateAutomationRule: (
+    collectionId: string,
+    ruleId: string,
+    patch: Partial<Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>>,
+  ) => void;
+  deleteAutomationRule: (collectionId: string, ruleId: string) => void;
+  runButtonProperty: (
+    collectionId: string,
+    rowId: string,
+    propertyId: string,
+  ) => { status: 'succeeded' | 'failed'; createdPageIds: string[]; openPageId: string | null; message: string };
+  executeClientButtonActions: (
+    actions: readonly ButtonAction[],
+    context: { collectionId?: string | null; rowId?: string | null },
+  ) => { status: 'succeeded' | 'failed'; createdPageIds: string[]; openPageId: string | null; message: string };
   duplicateTemplate: (collectionId: string, templateId: string) => ClientDatabaseTemplate | null;
   deleteTemplate: (collectionId: string, templateId: string) => void;
   setDefaultTemplate: (
@@ -2424,6 +2458,282 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const addAutomationRule = useCallback(
+    (
+      collectionId: string,
+      input: {
+        name: string;
+        description?: string;
+        enabled?: boolean;
+        trigger: AutomationTrigger;
+        actions: AutomationAction[];
+      },
+    ): AutomationRule | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return null;
+      const now = new Date().toISOString();
+      const rule: AutomationRule = {
+        id: createUuidV7(),
+        workspace_id: createUuidV7(),
+        collection_id: collectionId,
+        name: input.name.trim() || 'Untitled automation',
+        description: input.description ?? '',
+        enabled: input.enabled ?? true,
+        trigger: input.trigger,
+        actions: input.actions,
+        created_by: null,
+        created_at: now,
+        updated_at: now,
+      };
+      setCollections((prev) => {
+        const cur = prev[collectionId];
+        if (!cur || cur.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...cur,
+            automations: [...(cur.automations ?? []), rule],
+          },
+        };
+      });
+      return rule;
+    },
+    [],
+  );
+
+  const updateAutomationRule = useCallback(
+    (
+      collectionId: string,
+      ruleId: string,
+      patch: Partial<Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>>,
+    ) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        const now = new Date().toISOString();
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            automations: (col.automations ?? []).map((r) =>
+              r.id === ruleId ? { ...r, ...patch, updated_at: now } : r,
+            ),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const deleteAutomationRule = useCallback((collectionId: string, ruleId: string) => {
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col || col.isLocked) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          automations: (col.automations ?? []).filter((r) => r.id !== ruleId),
+        },
+      };
+    });
+  }, []);
+
+  const executeClientButtonActions = useCallback(
+    (
+      actions: readonly ButtonAction[],
+      context: { collectionId?: string | null; rowId?: string | null },
+    ): { status: 'succeeded' | 'failed'; createdPageIds: string[]; openPageId: string | null; message: string } => {
+      const createdPageIds: string[] = [];
+      let openPageId: string | null = null;
+      const steps: AutomationStepResult[] = [];
+      const startedAt = new Date().toISOString();
+
+      const resolveSpecValue = (
+        spec: { mode: 'static'; value?: unknown } | { mode: 'dynamic'; token: string } | { mode: 'formula'; expression: string },
+        targetProp: ClientPropertyDef | undefined,
+      ): unknown => {
+        if (spec.mode === 'static') return spec.value;
+        if (spec.mode === 'dynamic') {
+          if (spec.token === 'now') {
+            const iso = new Date().toISOString();
+            return targetProp?.type === 'date' ? { start: iso, end: null } : iso;
+          }
+          if (spec.token === 'today') {
+            const d = new Date().toISOString().slice(0, 10);
+            return targetProp?.type === 'date' ? { start: d, end: null } : d;
+          }
+          return null;
+        }
+        return spec.expression;
+      };
+
+      for (let idx = 0; idx < actions.length; idx++) {
+        const action = actions[idx]!;
+        const t0 = Date.now();
+        if (action.type === 'edit_property' && context.collectionId && context.rowId) {
+          const col = collectionsRef.current[context.collectionId];
+          if (col) {
+            const propsPatch: Record<string, unknown> = {};
+            let titlePatch: string | undefined;
+            for (const a of action.assignments) {
+              const def =
+                col.properties.find((p) => p.id === a.property) ??
+                col.properties.find((p) => p.name.toLowerCase() === a.property.toLowerCase());
+              const val = resolveSpecValue(a.value, def);
+              if (def?.isPrimary) {
+                titlePatch = String(val ?? '');
+              } else if (def) {
+                propsPatch[def.id] = val;
+              }
+            }
+            updateRow(context.collectionId, context.rowId, {
+              ...(titlePatch !== undefined ? { title: titlePatch } : {}),
+              properties: propsPatch,
+            });
+            steps.push({
+              index: idx,
+              action_type: 'edit_property',
+              status: 'succeeded',
+              duration_ms: Date.now() - t0,
+              summary: `Updated ${action.assignments.length} property(ies)`,
+            });
+          }
+        } else if (action.type === 'add_page') {
+          const targetColId = action.target_collection_id ?? context.collectionId;
+          if (targetColId) {
+            const col = collectionsRef.current[targetColId];
+            const propsPatch: Record<string, unknown> = {};
+            if (col) {
+              for (const a of action.assignments ?? []) {
+                const def =
+                  col.properties.find((p) => p.id === a.property) ??
+                  col.properties.find((p) => p.name.toLowerCase() === a.property.toLowerCase());
+                if (def && !def.isPrimary) {
+                  propsPatch[def.id] = resolveSpecValue(a.value, def);
+                }
+              }
+            }
+            const created = addRow(targetColId, {
+              title: action.title ?? 'Untitled',
+              ...(action.template_id ? { templateId: action.template_id } : {}),
+              properties: propsPatch,
+            });
+            if (created) {
+              createdPageIds.push(created.id);
+            }
+            steps.push({
+              index: idx,
+              action_type: 'add_page',
+              status: 'succeeded',
+              duration_ms: Date.now() - t0,
+              summary: created ? `Created "${created.title}"` : 'Skipped',
+            });
+          }
+        } else if (action.type === 'edit_pages') {
+          const targetColId = action.target_collection_id ?? context.collectionId;
+          const col = targetColId ? collectionsRef.current[targetColId] : undefined;
+          if (targetColId && col) {
+            let count = 0;
+            for (const row of col.rows) {
+              const propsPatch: Record<string, unknown> = {};
+              for (const a of action.assignments) {
+                const def =
+                  col.properties.find((p) => p.id === a.property) ??
+                  col.properties.find((p) => p.name.toLowerCase() === a.property.toLowerCase());
+                if (def && !def.isPrimary) {
+                  propsPatch[def.id] = resolveSpecValue(a.value, def);
+                }
+              }
+              updateRow(targetColId, row.id, { properties: propsPatch });
+              count++;
+            }
+            steps.push({
+              index: idx,
+              action_type: 'edit_pages',
+              status: 'succeeded',
+              duration_ms: Date.now() - t0,
+              summary: `Updated ${count} page(s)`,
+            });
+          }
+        } else if (action.type === 'open_page') {
+          openPageId =
+            action.target === 'new_page'
+              ? (createdPageIds[createdPageIds.length - 1] ?? action.page_id ?? null)
+              : (action.page_id ?? null);
+          steps.push({
+            index: idx,
+            action_type: 'open_page',
+            status: 'succeeded',
+            duration_ms: Date.now() - t0,
+            summary: openPageId ? `Open page ${openPageId}` : 'No page to open',
+          });
+        } else {
+          steps.push({
+            index: idx,
+            action_type: action.type,
+            status: 'succeeded',
+            duration_ms: Date.now() - t0,
+            summary: `Executed ${action.type}`,
+          });
+        }
+      }
+
+      if (context.collectionId) {
+        const runLog: AutomationRunLog = {
+          id: createUuidV7(),
+          workspace_id: createUuidV7(),
+          rule_id: null,
+          collection_id: context.collectionId,
+          trigger_event_seq: null,
+          trigger_block_id: context.rowId ?? null,
+          source: context.rowId ? 'button_property' : 'button_block',
+          status: 'succeeded',
+          chain_depth: 0,
+          visited_pairs: [],
+          steps,
+          error_message: null,
+          actor_id: null,
+          started_at: startedAt,
+          completed_at: new Date().toISOString(),
+        };
+        setCollections((prev) => {
+          const cur = prev[context.collectionId!];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [context.collectionId!]: {
+              ...cur,
+              automationRunLogs: [runLog, ...(cur.automationRunLogs ?? [])].slice(0, 100),
+            },
+          };
+        });
+      }
+
+      return {
+        status: 'succeeded',
+        createdPageIds,
+        openPageId,
+        message: `Ran ${steps.length} step(s)`,
+      };
+    },
+    [addRow, updateRow],
+  );
+
+  const runButtonProperty = useCallback(
+    (collectionId: string, rowId: string, propertyId: string) => {
+      const col = collectionsRef.current[collectionId];
+      const prop = col?.properties.find((p) => p.id === propertyId && p.type === 'button');
+      if (!col || !prop) {
+        return { status: 'failed' as const, createdPageIds: [], openPageId: null, message: 'Button property not found' };
+      }
+      const parsed = ButtonPropertyConfigSchema.safeParse(prop.config ?? {});
+      const actions = parsed.success ? parsed.data.actions : [];
+      return executeClientButtonActions(actions, { collectionId, rowId });
+    },
+    [executeClientButtonActions],
+  );
+
   const value = useMemo<DatabaseStoreContextValue>(
     () => ({
       collections,
@@ -2450,6 +2760,11 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       disableDependencies,
       updateDependenciesConfig,
       updatePageLayout,
+      addAutomationRule,
+      updateAutomationRule,
+      deleteAutomationRule,
+      runButtonProperty,
+      executeClientButtonActions,
       addProperty,
       updateProperty,
       deleteProperty,
@@ -2490,6 +2805,11 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       disableDependencies,
       updateDependenciesConfig,
       updatePageLayout,
+      addAutomationRule,
+      updateAutomationRule,
+      deleteAutomationRule,
+      runButtonProperty,
+      executeClientButtonActions,
       addProperty,
       updateProperty,
       deleteProperty,

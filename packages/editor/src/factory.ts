@@ -12,6 +12,7 @@ import { BlockEquationNode } from './extensions/block-equation.js';
 import { BlockIdExtension } from './extensions/block-id.js';
 import { BookmarkBlockNode } from './extensions/bookmark-block.js';
 import { BreadcrumbNode, type BreadcrumbSegment } from './extensions/breadcrumb.js';
+import { ButtonBlockNode } from './extensions/button-block.js';
 import { CalloutNode } from './extensions/callout.js';
 import { CodeBlockNode } from './extensions/code-block.js';
 import { CommentAnchorMark } from './extensions/comment-anchor.js';
@@ -151,6 +152,7 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     EmbedBlockNode,
     InlineDatabaseNode,
     LinkedDatabaseNode,
+    ButtonBlockNode,
     SmartPasteExtension.configure({
       ...(options.onUploadFile ? { onUploadFile: options.onUploadFile } : {}),
     }),

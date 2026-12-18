@@ -41,6 +41,9 @@ import type { PublicFormRateLimitOptions } from './modules/databases/forms.js';
 import { RecurringTemplateScheduler } from './modules/databases/recurring-templates.js';
 import { registerDatabaseRoutes } from './modules/databases/routes.js';
 import { DatabasesService } from './modules/databases/service.js';
+import { AutomationService, AutomationWorkerScheduler } from './modules/automation/engine.js';
+import { registerAutomationRoutes } from './modules/automation/routes.js';
+import type { WebhookDeliveryOptions } from './modules/automation/webhook.js';
 import {
   type AuthAdapter,
   type AuthResetEmailPayload,
@@ -79,6 +82,8 @@ export interface BuildServerOptions {
   notionFetchFn?: FetchLike;
   notionRetryBaseDelayMs?: number;
   publicFormRateLimit?: PublicFormRateLimitOptions;
+  enableAutomationWorker?: boolean;
+  webhookOptions?: WebhookDeliveryOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -140,12 +145,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   let notificationScheduler: NotificationWorkerScheduler | null = null;
   let exportMirrorScheduler: ExportMirrorScheduler | null = null;
   let recurringTemplateScheduler: RecurringTemplateScheduler | null = null;
+  let automationScheduler: AutomationWorkerScheduler | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
     reminderScheduler?.stop();
     notificationScheduler?.stop();
     exportMirrorScheduler?.stop();
+    automationScheduler?.stop();
     if (recurringTemplateScheduler) {
       await recurringTemplateScheduler.stop();
       recurringTemplateScheduler = null;
@@ -344,6 +351,19 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       options.publicFormRateLimit,
       recurringTemplateScheduler,
     );
+
+    const automationService = new AutomationService(db, databasesService, {
+      ...(options.webhookOptions ? { webhookOptions: options.webhookOptions } : {}),
+    });
+    registerAutomationRoutes(app, db, automationService, permissionsService);
+
+    const shouldRunAutomationWorker = options.enableAutomationWorker ?? config.nodeEnv !== 'test';
+    if (shouldRunAutomationWorker) {
+      automationScheduler = new AutomationWorkerScheduler(automationService, 2_000, (err) => {
+        app.log.error({ err }, 'AutomationWorkerScheduler tick failed');
+      });
+      automationScheduler.start();
+    }
 
     const portabilityService = new PortabilityImportService(db, blobStore);
     const exportMirrorService = new ExportMirrorService(db, blobStore);

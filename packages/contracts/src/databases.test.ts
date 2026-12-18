@@ -13,7 +13,7 @@ import {
 } from './index.js';
 
 describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
-  it('covers all 22 core, relational, and computed property types', () => {
+  it('covers all 23 core, relational, computed, and button property types', () => {
     expect(PROPERTY_TYPES).toEqual(
       expect.arrayContaining([
         'title',
@@ -38,9 +38,10 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
         'relation',
         'rollup',
         'formula',
+        'button',
       ]),
     );
-    expect(PROPERTY_TYPES).toHaveLength(22);
+    expect(PROPERTY_TYPES).toHaveLength(23);
   });
 
   it('validates and coerces Title, Text, Number (formats/bar/ring), and Checkbox', () => {

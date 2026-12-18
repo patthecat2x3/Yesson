@@ -302,6 +302,15 @@ export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
 
   // Advanced blocks
   {
+    id: 'button',
+    label: 'Button',
+    description: 'Run custom actions like inserting blocks or updating databases with 1 click.',
+    category: 'Advanced blocks',
+    icon: '⚡',
+    keywords: ['button', 'action', 'automation', 'click', 'workflow', 'insert'],
+    nodeType: 'buttonBlock',
+  },
+  {
     id: 'code_block',
     label: 'Code',
     description: 'Capture a code snippet with syntax highlighting.',
@@ -554,6 +563,8 @@ export const SlashMenuExtension = Extension.create({
               return commands.insertColumns(3);
             case 'code_block':
               return commands.setCodeBlock({ language: 'typescript' });
+            case 'button':
+              return commands.insertButtonBlock({ label: 'Click me', icon: '⚡', actions: [] });
             case 'mermaid':
               return commands.insertMermaidBlock(
                 'graph TD\n  A[Start] --> B[Yesson]\n  B --> C[Done]',

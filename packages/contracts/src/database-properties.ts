@@ -1,5 +1,6 @@
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { ButtonPropertyConfigSchema } from './automations.js';
 import { createUuidV7, uuidV7Schema } from './uuidv7.js';
 
 extendZodWithOpenApi(z);
@@ -31,6 +32,7 @@ export const PROPERTY_TYPES = [
   'relation',
   'rollup',
   'formula',
+  'button',
 ] as const;
 
 export const PropertyTypeSchema = z.enum(PROPERTY_TYPES).openapi('PropertyType');
@@ -44,6 +46,7 @@ export const READ_ONLY_PROPERTY_TYPES: ReadonlySet<PropertyType> = new Set([
   'unique_id',
   'rollup',
   'formula',
+  'button',
 ]);
 
 export const PropertyOptionColorSchema = z
@@ -293,6 +296,8 @@ export function normalizePropertyConfig(
       return RollupPropertyConfigSchema.parse(input);
     case 'formula':
       return FormulaPropertyConfigSchema.parse(input);
+    case 'button':
+      return ButtonPropertyConfigSchema.parse(input);
     default:
       return EmptyPropertyConfigSchema.parse(input);
   }
@@ -807,6 +812,7 @@ export function validateAndCoercePropertyValue(
 
     case 'rollup':
     case 'formula':
+    case 'button':
       return { ok: true, value: rawValue };
   }
 }

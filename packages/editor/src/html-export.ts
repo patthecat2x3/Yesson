@@ -215,6 +215,11 @@ function renderBlockHtml(
       const title = escapeHtml(String(node.attrs?.['title'] ?? 'Untitled Database'));
       return `<div class="yesson-page-link">▦ <span>${title}</span></div>`;
     }
+    case 'buttonBlock': {
+      const label = escapeHtml(String(node.attrs?.['label'] ?? 'Click me'));
+      const icon = escapeHtml(String(node.attrs?.['icon'] ?? '⚡'));
+      return `<div class="yesson-button-block"><button type="button">${icon} ${label}</button></div>`;
+    }
     case 'linkedDatabase': {
       const title = escapeHtml(String(node.attrs?.['title'] ?? 'Linked Database'));
       return `<div class="yesson-page-link">↗▦ <span>${title}</span></div>`;

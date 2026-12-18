@@ -1,0 +1,598 @@
+import type { ButtonAction, ButtonInsertBlockItem } from '@yesson/contracts';
+import type { Editor, JSONContent } from '@yesson/editor';
+import { Plus, Settings2, Trash2, X, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useDatabaseStore } from '../features/databases/store';
+import type { DatabasePeekPreference } from '../features/databases/types';
+
+interface MountedButtonPortal {
+  portalId: string;
+  blockId: string;
+  element: HTMLElement;
+  label: string;
+  icon: string;
+  actions: ButtonAction[];
+}
+
+export interface ButtonBlockPortalsProps {
+  editor: Editor;
+  onOpenPage?: ((pageId: string) => void) | undefined;
+  onOpenRowPage?:
+    | ((
+        collectionId: string,
+        rowId: string,
+        rowTitle: string,
+        peekPreference: DatabasePeekPreference,
+      ) => void)
+    | undefined;
+}
+
+function parseActionsAttr(raw: string | null): ButtonAction[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ButtonAction[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function buildJsonBlocks(items: readonly ButtonInsertBlockItem[]): JSONContent[] {
+  return items.map((item): JSONContent => {
+    switch (item.type) {
+      case 'heading':
+        return {
+          type: 'heading',
+          attrs: { level: item.level ?? 2 },
+          content: item.text ? [{ type: 'text', text: item.text }] : [],
+        };
+      case 'todo':
+        return {
+          type: 'taskList',
+          content: [
+            {
+              type: 'taskItem',
+              attrs: { checked: Boolean(item.checked) },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: item.text ? [{ type: 'text', text: item.text }] : [],
+                },
+              ],
+            },
+          ],
+        };
+      case 'bullet':
+        return {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: item.text ? [{ type: 'text', text: item.text }] : [],
+                },
+              ],
+            },
+          ],
+        };
+      case 'callout':
+        return {
+          type: 'callout',
+          attrs: { icon: item.icon ?? '💡', color: 'blue' },
+          content: [
+            {
+              type: 'paragraph',
+              content: item.text ? [{ type: 'text', text: item.text }] : [],
+            },
+          ],
+        };
+      case 'divider':
+        return { type: 'horizontalRule' };
+      default:
+        return {
+          type: 'paragraph',
+          content: item.text ? [{ type: 'text', text: item.text }] : [],
+        };
+    }
+  });
+}
+
+function findButtonBlockPos(editor: Editor, blockId: string): { pos: number; nodeSize: number } | null {
+  let found: { pos: number; nodeSize: number } | null = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === 'buttonBlock' && String(node.attrs['blockId'] ?? '') === blockId) {
+      found = { pos, nodeSize: node.nodeSize };
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
+/**
+ * Discovers ProseMirror `buttonBlock` NodeView containers and portals interactive
+ * `/button` controls, confirmation dialogs, and action configuration modals into them.
+ */
+export function ButtonBlockPortals({
+  editor,
+  onOpenPage,
+  onOpenRowPage,
+}: ButtonBlockPortalsProps) {
+  const store = useDatabaseStore();
+  const [portals, setPortals] = useState<MountedButtonPortal[]>([]);
+  const [editingPortal, setEditingPortal] = useState<MountedButtonPortal | null>(null);
+  const [draftLabel, setDraftLabel] = useState('');
+  const [draftIcon, setDraftIcon] = useState('⚡');
+  const [draftActions, setDraftActions] = useState<ButtonAction[]>([]);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    cancelLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const [flashByBlock, setFlashByBlock] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const syncPortals = () => {
+      if (editor.isDestroyed) return;
+      const root = editor.view.dom;
+      const nodes = root.querySelectorAll<HTMLElement>('[data-button-portal-id]');
+      const next: MountedButtonPortal[] = [];
+      nodes.forEach((el) => {
+        const portalId = el.getAttribute('data-button-portal-id') ?? '';
+        const blockId = el.getAttribute('data-block-id') ?? '';
+        const label = el.getAttribute('data-label') ?? 'Click me';
+        const icon = el.getAttribute('data-icon') ?? '⚡';
+        const actions = parseActionsAttr(el.getAttribute('data-actions'));
+        if (!portalId) return;
+        next.push({ portalId, blockId, element: el, label, icon, actions });
+      });
+      setPortals(next);
+    };
+
+    syncPortals();
+    editor.on('update', syncPortals);
+    editor.on('transaction', syncPortals);
+    return () => {
+      editor.off('update', syncPortals);
+      editor.off('transaction', syncPortals);
+    };
+  }, [editor]);
+
+  const runActionsFromIndex = (
+    portal: MountedButtonPortal,
+    actions: readonly ButtonAction[],
+    startIndex: number,
+    lastCreated: { collectionId: string; rowId: string; title: string } | null = null,
+  ) => {
+    let createdRef = lastCreated;
+
+    for (let i = startIndex; i < actions.length; i++) {
+      const action = actions[i]!;
+
+      if (action.type === 'show_confirmation') {
+        setPendingConfirm({
+          title: action.title || 'Are you sure?',
+          message: action.message || 'Confirm to continue running this button.',
+          confirmLabel: action.confirm_label || 'Continue',
+          cancelLabel: action.cancel_label || 'Cancel',
+          onConfirm: () => {
+            setPendingConfirm(null);
+            runActionsFromIndex(portal, actions, i + 1, createdRef);
+          },
+        });
+        return;
+      }
+
+      if (action.type === 'insert_blocks') {
+        const loc = findButtonBlockPos(editor, portal.blockId);
+        if (loc) {
+          const insertPos = action.position === 'above' ? loc.pos : loc.pos + loc.nodeSize;
+          const content = buildJsonBlocks(action.blocks);
+          editor.chain().focus().insertContentAt(insertPos, content).run();
+        }
+        continue;
+      }
+
+      if (action.type === 'open_page') {
+        const targetId =
+          action.target === 'new_page'
+            ? (createdRef?.rowId ?? action.page_id ?? null)
+            : (action.page_id ?? null);
+        if (targetId) {
+          if (createdRef && targetId === createdRef.rowId && onOpenRowPage) {
+            onOpenRowPage(
+              createdRef.collectionId,
+              createdRef.rowId,
+              createdRef.title,
+              action.peek ?? 'side',
+            );
+          } else if (onOpenPage) {
+            onOpenPage(targetId);
+          }
+        }
+        continue;
+      }
+
+      if (action.type === 'add_page') {
+        const res = store.executeClientButtonActions([action], {
+          collectionId: action.target_collection_id ?? store.collectionList[0]?.id ?? null,
+        });
+        const newId = res.createdPageIds[0];
+        const targetColId = action.target_collection_id ?? store.collectionList[0]?.id ?? '';
+        if (newId && targetColId) {
+          createdRef = {
+            collectionId: targetColId,
+            rowId: newId,
+            title: action.title ?? 'Untitled',
+          };
+        }
+        continue;
+      }
+
+      // edit_pages / edit_property / send_notification / send_webhook
+      store.executeClientButtonActions([action], {
+        collectionId:
+          ('target_collection_id' in action ? action.target_collection_id : null) ??
+          store.collectionList[0]?.id ??
+          null,
+      });
+    }
+
+    setFlashByBlock((prev) => ({ ...prev, [portal.portalId]: 'Done' }));
+    setTimeout(() => {
+      setFlashByBlock((prev) => {
+        const copy = { ...prev };
+        delete copy[portal.portalId];
+        return copy;
+      });
+    }, 1200);
+  };
+
+  const openConfig = (portal: MountedButtonPortal) => {
+    setEditingPortal(portal);
+    setDraftLabel(portal.label);
+    setDraftIcon(portal.icon);
+    setDraftActions(portal.actions.map((a) => ({ ...a })));
+  };
+
+  const saveConfig = () => {
+    if (!editingPortal) return;
+    const loc = findButtonBlockPos(editor, editingPortal.blockId);
+    if (loc) {
+      editor.commands.updateButtonBlock(
+        {
+          label: draftLabel.trim() || 'Click me',
+          icon: draftIcon.trim() || '⚡',
+          actions: draftActions,
+        },
+        loc.pos,
+      );
+    }
+    setEditingPortal(null);
+  };
+
+  const addDraftAction = (type: ButtonAction['type']) => {
+    const firstColId = store.collectionList[0]?.id ?? null;
+    switch (type) {
+      case 'insert_blocks':
+        setDraftActions((prev) => [
+          ...prev,
+          {
+            type: 'insert_blocks',
+            position: 'below',
+            blocks: [{ type: 'todo', text: 'New checklist item', checked: false }],
+          },
+        ]);
+        break;
+      case 'show_confirmation':
+        setDraftActions((prev) => [
+          ...prev,
+          {
+            type: 'show_confirmation',
+            title: 'Confirm action',
+            message: 'Are you sure you want to continue?',
+            confirm_label: 'Continue',
+            cancel_label: 'Cancel',
+          },
+        ]);
+        break;
+      case 'add_page':
+        setDraftActions((prev) => [
+          ...prev,
+          {
+            type: 'add_page',
+            target_collection_id: firstColId,
+            title: 'New item',
+            assignments: [],
+          },
+        ]);
+        break;
+      case 'open_page':
+        setDraftActions((prev) => [
+          ...prev,
+          {
+            type: 'open_page',
+            target: 'new_page',
+            peek: 'side',
+          },
+        ]);
+        break;
+      default:
+        break;
+    }
+  };
+
+  return (
+    <>
+      {portals.map((portal) =>
+        createPortal(
+          <div
+            key={portal.portalId}
+            className="group/btn my-1.5 inline-flex items-center gap-1.5"
+          >
+            <button
+              type="button"
+              data-testid={`editor-button-block-${portal.blockId}`}
+              onClick={() => runActionsFromIndex(portal, portal.actions, 0)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/40"
+            >
+              {portal.icon ? <span>{portal.icon}</span> : <Zap className="h-3.5 w-3.5 text-amber-500" />}
+              <span>{flashByBlock[portal.portalId] ?? portal.label}</span>
+            </button>
+            <button
+              type="button"
+              data-testid={`editor-button-config-${portal.blockId}`}
+              onClick={() => openConfig(portal)}
+              title="Configure button actions"
+              className="rounded p-1 text-neutral-400 opacity-70 transition hover:bg-neutral-100 hover:text-neutral-700 group-hover/btn:opacity-100 dark:hover:bg-neutral-800"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+            </button>
+          </div>,
+          portal.element,
+          portal.portalId,
+        ),
+      )}
+
+      {/* Confirmation Dialog */}
+      {pendingConfirm && (
+        <div
+          data-testid="button-confirmation-dialog"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          onClick={() => setPendingConfirm(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              {pendingConfirm.title}
+            </h3>
+            <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+              {pendingConfirm.message}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingConfirm(null)}
+                className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300"
+              >
+                {pendingConfirm.cancelLabel}
+              </button>
+              <button
+                type="button"
+                data-testid="button-confirm-continue-btn"
+                onClick={pendingConfirm.onConfirm}
+                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                {pendingConfirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Button Block Config Modal */}
+      {editingPortal && (
+        <div
+          data-testid="button-config-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          onClick={() => setEditingPortal(null)}
+        >
+          <div
+            className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
+              <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                Configure Button
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditingPortal(null)}
+                className="rounded p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] text-neutral-500">Icon</label>
+                  <input
+                    value={draftIcon}
+                    onChange={(e) => setDraftIcon(e.target.value)}
+                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-center dark:border-neutral-700 dark:bg-neutral-800"
+                  />
+                </div>
+                <div className="col-span-3">
+                  <label className="mb-1 block text-[11px] text-neutral-500">Button label</label>
+                  <input
+                    value={draftLabel}
+                    onChange={(e) => setDraftLabel(e.target.value)}
+                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-800"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-neutral-600 dark:text-neutral-300">
+                    Steps ({draftActions.length})
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => addDraftAction('insert_blocks')}
+                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    >
+                      <Plus className="h-3 w-3" /> Insert blocks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addDraftAction('add_page')}
+                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    >
+                      <Plus className="h-3 w-3" /> Add page
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addDraftAction('show_confirmation')}
+                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    >
+                      <Plus className="h-3 w-3" /> Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addDraftAction('open_page')}
+                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    >
+                      <Plus className="h-3 w-3" /> Open page
+                    </button>
+                  </div>
+                </div>
+
+                {draftActions.map((act, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-1.5 rounded border border-neutral-200 bg-neutral-50 p-2 dark:border-neutral-800 dark:bg-neutral-800/40"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">
+                        {idx + 1}. {act.type.replace('_', ' ')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftActions((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="rounded p-0.5 text-neutral-400 hover:text-red-500"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {act.type === 'insert_blocks' && (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <select
+                          value={act.position}
+                          onChange={(e) =>
+                            setDraftActions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx && item.type === 'insert_blocks'
+                                  ? { ...item, position: e.target.value as 'below' | 'above' }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="rounded border border-neutral-300 bg-white px-1.5 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                        >
+                          <option value="below">Below button</option>
+                          <option value="above">Above button</option>
+                        </select>
+                        <input
+                          value={act.blocks[0]?.text ?? ''}
+                          onChange={(e) =>
+                            setDraftActions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx && item.type === 'insert_blocks'
+                                  ? {
+                                      ...item,
+                                      blocks: [
+                                        {
+                                          ...(item.blocks[0] ?? { type: 'paragraph' }),
+                                          text: e.target.value,
+                                        },
+                                      ],
+                                    }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder="Block text"
+                          className="col-span-2 rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                        />
+                      </div>
+                    )}
+                    {act.type === 'add_page' && (
+                      <input
+                        value={act.title ?? ''}
+                        onChange={(e) =>
+                          setDraftActions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx && item.type === 'add_page'
+                                ? { ...item, title: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder="New page title"
+                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                      />
+                    )}
+                    {act.type === 'show_confirmation' && (
+                      <input
+                        value={act.message ?? ''}
+                        onChange={(e) =>
+                          setDraftActions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx && item.type === 'show_confirmation'
+                                ? { ...item, message: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder="Confirmation message"
+                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-neutral-200 px-4 py-3 dark:border-neutral-800">
+              <button
+                type="button"
+                onClick={() => setEditingPortal(null)}
+                className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveConfig}
+                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Save button
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

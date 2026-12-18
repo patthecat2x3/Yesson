@@ -538,6 +538,8 @@ export interface Database {
   page_activity: PageActivityTable;
   import_job: ImportJobTable;
   import_id_map: ImportIdMapTable;
+  automation_rule: AutomationRuleTable;
+  automation_run_log: AutomationRunLogTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -650,5 +652,60 @@ export type PageActivityRow = Selectable<PageActivityTable>;
 export type ImportJobRow = Selectable<ImportJobTable>;
 export type NewImportJobRow = Insertable<ImportJobTable>;
 export type ImportJobUpdate = Updateable<ImportJobTable>;
+export interface AutomationRuleTable {
+  id: string;
+  workspace_id: string;
+  collection_id: string;
+  name: string;
+  description: ColumnType<string, string | undefined, string>;
+  enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  trigger: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string,
+    Record<string, unknown> | string
+  >;
+  actions: ColumnType<
+    unknown[],
+    unknown[] | string | undefined,
+    unknown[] | string
+  >;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AutomationRunLogTable {
+  id: string;
+  workspace_id: string;
+  rule_id: ColumnType<string | null, string | null | undefined, string | null>;
+  collection_id: string;
+  trigger_event_seq: ColumnType<string | null, string | number | null | undefined, string | number | null>;
+  trigger_block_id: ColumnType<string | null, string | null | undefined, string | null>;
+  source: ColumnType<'rule' | 'button_property' | 'button_block', 'rule' | 'button_property' | 'button_block' | undefined, 'rule' | 'button_property' | 'button_block'>;
+  status: ColumnType<'running' | 'succeeded' | 'failed' | 'cycle_stopped', 'running' | 'succeeded' | 'failed' | 'cycle_stopped' | undefined, 'running' | 'succeeded' | 'failed' | 'cycle_stopped'>;
+  chain_depth: ColumnType<number, number | undefined, number>;
+  visited_pairs: ColumnType<
+    Array<{ rule_id: string; block_id: string }>,
+    Array<{ rule_id: string; block_id: string }> | string | undefined,
+    Array<{ rule_id: string; block_id: string }> | string
+  >;
+  steps: ColumnType<
+    Array<Record<string, unknown>>,
+    Array<Record<string, unknown>> | string | undefined,
+    Array<Record<string, unknown>> | string
+  >;
+  error_message: ColumnType<string | null, string | null | undefined, string | null>;
+  actor_id: ColumnType<string | null, string | null | undefined, string | null>;
+  started_at: ColumnType<Date, Date | string | undefined, never>;
+  completed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+}
+
+export type AutomationRuleRow = Selectable<AutomationRuleTable>;
+export type NewAutomationRuleRow = Insertable<AutomationRuleTable>;
+export type AutomationRuleUpdate = Updateable<AutomationRuleTable>;
+export type AutomationRunLogRow = Selectable<AutomationRunLogTable>;
+export type NewAutomationRunLogRow = Insertable<AutomationRunLogTable>;
+export type AutomationRunLogUpdate = Updateable<AutomationRunLogTable>;
+
 export type ImportIdMapRow = Selectable<ImportIdMapTable>;
 export type NewImportIdMapRow = Insertable<ImportIdMapTable>;

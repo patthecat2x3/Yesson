@@ -424,6 +424,11 @@ async function ensurePropertyExpressionIndex(
   }
 }
 
+export interface AutomationEventContext {
+  chainDepth: number;
+  visitedPairs: Array<{ rule_id: string; block_id: string }>;
+}
+
 export class DatabasesService {
   constructor(
     private readonly db: Kysely<Database>,
@@ -1543,7 +1548,11 @@ export class DatabasesService {
   // Row CRUD (Every Row is a Real `block` + `yjs_doc` Body)
   // -------------------------------------------------------------------------
 
-  async createRow(collectionId: string, input: CreateDatabaseRowRequest): Promise<DatabaseRow> {
+  async createRow(
+    collectionId: string,
+    input: CreateDatabaseRowRequest,
+    automationContext?: AutomationEventContext,
+  ): Promise<DatabaseRow> {
     return this.db.transaction().execute(async (trx) => {
       const { collection, block: containerBlock } = await this.getCollectionWithBlock(
         trx,
@@ -1767,7 +1776,14 @@ export class DatabasesService {
         trx,
         input.workspace_id,
         'database.row.created',
-        { collection_id: collectionId, row_id: rowId },
+        {
+          collection_id: collectionId,
+          row_id: rowId,
+          next_title: insertedBlock.title,
+          next_properties: (insertedBlock.properties ?? {}) as Record<string, unknown>,
+          automation_chain_depth: automationContext?.chainDepth ?? 0,
+          automation_visited: automationContext?.visitedPairs ?? [],
+        },
         actorId,
       );
 
@@ -1953,6 +1969,7 @@ export class DatabasesService {
     collectionId: string,
     rowId: string,
     input: UpdateDatabaseRowRequest,
+    automationContext?: AutomationEventContext,
   ): Promise<DatabaseRow> {
     return this.db.transaction().execute(async (trx) => {
       const { collection } = await this.getCollectionWithBlock(
@@ -2114,11 +2131,38 @@ export class DatabasesService {
         rollupsByRow,
       );
 
+      const prevProps = (existingRow.properties ?? {}) as Record<string, unknown>;
+      const nextProps = (updatedBlock.properties ?? {}) as Record<string, unknown>;
+      const changedPropertyIds: string[] = [];
+      for (const def of propertyDefs) {
+        if (def.is_primary) {
+          if (existingRow.title !== updatedBlock.title) {
+            changedPropertyIds.push(def.id);
+          }
+          continue;
+        }
+        const beforeVal = prevProps[def.id];
+        const afterVal = nextProps[def.id];
+        if (JSON.stringify(beforeVal ?? null) !== JSON.stringify(afterVal ?? null)) {
+          changedPropertyIds.push(def.id);
+        }
+      }
+
       await appendOutboxEvent(
         trx,
         input.workspace_id,
         'database.row.updated',
-        { collection_id: collectionId, row_id: rowId },
+        {
+          collection_id: collectionId,
+          row_id: rowId,
+          changed_property_ids: changedPropertyIds,
+          previous_title: existingRow.title,
+          next_title: updatedBlock.title,
+          previous_properties: prevProps,
+          next_properties: nextProps,
+          automation_chain_depth: automationContext?.chainDepth ?? 0,
+          automation_visited: automationContext?.visitedPairs ?? [],
+        },
         actorId,
       );
 

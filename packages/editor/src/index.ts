@@ -57,6 +57,8 @@ export type {
 
 export { CalloutNode } from './extensions/callout.js';
 export type { CalloutAttributes } from './extensions/callout.js';
+export { ButtonBlockNode } from './extensions/button-block.js';
+export type { ButtonBlockAttributes } from './extensions/button-block.js';
 
 export { ToggleNode } from './extensions/toggle.js';
 export type { ToggleAttributes } from './extensions/toggle.js';

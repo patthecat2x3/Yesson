@@ -47,6 +47,7 @@ import {
   Upload,
   WrapText,
   X,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -125,6 +126,7 @@ export interface DatabaseToolbarProps {
   onToggleDependencies?: (() => void) | undefined;
   onChangeDependencyShiftMode?: ((mode: DependencyShiftMode) => void) | undefined;
   onOpenPageLayoutBuilder?: (() => void) | undefined;
+  onOpenAutomations?: (() => void) | undefined;
   onRenameCollection?: ((title: string) => void) | undefined;
   onOpenCsvImport?: (() => void) | undefined;
   onOpenCsvMerge?: (() => void) | undefined;
@@ -159,6 +161,7 @@ export function DatabaseToolbar({
   onToggleDependencies,
   onChangeDependencyShiftMode,
   onOpenPageLayoutBuilder,
+  onOpenAutomations,
   onRenameCollection,
   onOpenCsvImport,
   onOpenCsvMerge,
@@ -636,6 +639,26 @@ export function DatabaseToolbar({
               </div>
             )}
           </div>
+
+          {/* Lightning-Bolt Automations Menu (P-M06-03) */}
+          {onOpenAutomations && (
+            <button
+              type="button"
+              data-testid="db-automations-btn"
+              onClick={onOpenAutomations}
+              title="Database automations & run logs"
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
+                (collection.automations ?? []).some((r) => r.enabled)
+                  ? 'bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300'
+                  : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
+              }`}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              {(collection.automations ?? []).filter((r) => r.enabled).length > 0 && (
+                <span>{(collection.automations ?? []).filter((r) => r.enabled).length}</span>
+              )}
+            </button>
+          )}
 
           {/* Group & Sub-group Config */}
           <div className="relative">

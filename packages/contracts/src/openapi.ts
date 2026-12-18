@@ -1,5 +1,18 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
+  AutomationRuleListResponseSchema,
+  AutomationRuleSchema,
+  AutomationRunLogListResponseSchema,
+  AutomationRunLogSchema,
+  ButtonExecutionResponseSchema,
+  CreateAutomationRuleRequestSchema,
+  ExecuteButtonBlockRequestSchema,
+  ExecuteButtonPropertyRequestSchema,
+  ProcessAutomationsRequestSchema,
+  ProcessAutomationsResponseSchema,
+  UpdateAutomationRuleRequestSchema,
+} from './automations.js';
+import {
   BlockListResponseSchema,
   BlockMutationWorkspaceBodySchema,
   BlockProjectionSchema,
@@ -1761,6 +1774,130 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Updated database template with recurrence schedule',
         content: { 'application/json': { schema: CollectionTemplateSchema } },
+      },
+    },
+  });
+
+  // Automations & Buttons (P-M06-03)
+  registry.register('AutomationRule', AutomationRuleSchema);
+  registry.register('AutomationRunLog', AutomationRunLogSchema);
+  registry.register('ButtonExecutionResponse', ButtonExecutionResponseSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/databases/{id}/automations',
+    summary: 'List all automation rules for a database (unlimited per R1)',
+    tags: ['Automations'],
+    responses: {
+      200: {
+        description: 'Database automation rules',
+        content: { 'application/json': { schema: AutomationRuleListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/automations',
+    summary: 'Create a database automation rule',
+    tags: ['Automations'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateAutomationRuleRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created automation rule',
+        content: { 'application/json': { schema: AutomationRuleSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/databases/{id}/automations/{ruleId}',
+    summary: 'Update or toggle a database automation rule',
+    tags: ['Automations'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateAutomationRuleRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated automation rule',
+        content: { 'application/json': { schema: AutomationRuleSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/databases/{id}/automations/{ruleId}',
+    summary: 'Delete a database automation rule',
+    tags: ['Automations'],
+    responses: {
+      200: {
+        description: 'Deleted automation rule',
+        content: { 'application/json': { schema: DeleteDatabaseResourceResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/databases/{id}/automations/runs',
+    summary: 'List automation execution run logs for a database',
+    tags: ['Automations'],
+    responses: {
+      200: {
+        description: 'Automation run logs',
+        content: { 'application/json': { schema: AutomationRunLogListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/automations/process',
+    summary: 'Process pending event_outbox automation triggers deterministically',
+    tags: ['Automations'],
+    request: {
+      body: { content: { 'application/json': { schema: ProcessAutomationsRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Automation processing summary',
+        content: { 'application/json': { schema: ProcessAutomationsResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/rows/{rowId}/buttons/{propertyId}/run',
+    summary: 'Execute a Database Button property on a specific row',
+    tags: ['Automations'],
+    request: {
+      body: { content: { 'application/json': { schema: ExecuteButtonPropertyRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Button execution result',
+        content: { 'application/json': { schema: ButtonExecutionResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/buttons/execute',
+    summary: 'Execute server-side actions for an editor /button block',
+    tags: ['Automations'],
+    request: {
+      body: { content: { 'application/json': { schema: ExecuteButtonBlockRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Button block execution result',
+        content: { 'application/json': { schema: ButtonExecutionResponseSchema } },
       },
     },
   });

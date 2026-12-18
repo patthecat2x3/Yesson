@@ -3,6 +3,7 @@ import { Database, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useDatabaseRealtime } from '../../lib/realtime';
 import type { WorkspacePerson } from '../../types/inbox';
+import { AutomationsModal } from './AutomationsModal';
 import { DatabaseToolbar } from './DatabaseToolbar';
 import { buildClientCsvExport, triggerCsvDownload } from './csv-client';
 import { CsvImportModal, CsvMergeModal } from './CsvWorkflowModals';
@@ -91,6 +92,7 @@ export function DatabaseViewContainer({
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [csvMergeOpen, setCsvMergeOpen] = useState(false);
   const [layoutBuilderOpen, setLayoutBuilderOpen] = useState(false);
+  const [automationsOpen, setAutomationsOpen] = useState(false);
 
   // Expose scale-test hook for automated 100k-row Table virtualization E2E verification
   useEffect(() => {
@@ -299,6 +301,7 @@ export function DatabaseViewContainer({
           store.updateDependenciesConfig(collection.id, { shift_mode: mode })
         }
         onOpenPageLayoutBuilder={() => setLayoutBuilderOpen(true)}
+        onOpenAutomations={() => setAutomationsOpen(true)}
         onRenameCollection={
           mode !== 'linked'
             ? (title) => store.updateCollection(collection.id, { title })
@@ -655,6 +658,18 @@ export function DatabaseViewContainer({
           collection={collection}
           onSave={(layout) => store.updatePageLayout(collection.id, layout)}
           onClose={() => setLayoutBuilderOpen(false)}
+        />
+      )}
+
+      {/* Database Automations & Run Logs Modal (P-M06-03) */}
+      {automationsOpen && (
+        <AutomationsModal
+          collection={collection}
+          allCollections={store.collectionList}
+          onClose={() => setAutomationsOpen(false)}
+          onCreateRule={(input) => store.addAutomationRule(collection.id, input)}
+          onUpdateRule={(ruleId, patch) => store.updateAutomationRule(collection.id, ruleId, patch)}
+          onDeleteRule={(ruleId) => store.deleteAutomationRule(collection.id, ruleId)}
         />
       )}
 

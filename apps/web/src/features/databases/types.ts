@@ -1,4 +1,8 @@
 import type {
+  AutomationRule,
+  AutomationRunLog,
+  ButtonAction,
+  ButtonPropertyConfig,
   ChartAggregationFn,
   ChartColorPalette,
   ChartDateBucket,
@@ -243,12 +247,24 @@ export interface ClientCollection {
   subItemsConfig?: SubItemsConfig | null;
   dependenciesConfig?: DependenciesConfig | null;
   pageLayout?: PageLayoutConfig | null;
+  automations?: AutomationRule[];
+  automationRunLogs?: AutomationRunLog[];
   rowPropertyVisibility: Record<string, RowPropertyVisibility>;
   /** Independent view lists keyed by `linkedBlockId` for `/linked view of database` blocks */
   linkedViews: Record<string, ClientCollectionView[]>;
 }
 
-export type { DependenciesConfig, DependencyShiftMode, PageLayoutConfig, SubItemsConfig, TemplateRecurrence };
+export type {
+  AutomationRule,
+  AutomationRunLog,
+  ButtonAction,
+  ButtonPropertyConfig,
+  DependenciesConfig,
+  DependencyShiftMode,
+  PageLayoutConfig,
+  SubItemsConfig,
+  TemplateRecurrence,
+};
 
 export interface EvaluatedRow {
   row: ClientDatabaseRow;
@@ -354,6 +370,7 @@ export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
   relation: 'Relation',
   rollup: 'Rollup',
   formula: 'Formula',
+  button: 'Button',
 };
 
 export const CALCULATION_LABELS: Record<SummaryCalculation | 'none', string> = {

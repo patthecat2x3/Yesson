@@ -1,4 +1,7 @@
-import type { PropertyOptionColor } from '@yesson/contracts';
+import {
+  ButtonPropertyConfigSchema,
+  type PropertyOptionColor,
+} from '@yesson/contracts';
 import {
   ExternalLink,
   FileText,
@@ -8,10 +11,12 @@ import {
   Plus,
   Sigma,
   X,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
 import { formatFormulaDisplayValue, getEffectivePropertyValue } from './query-client';
+import { useDatabaseStore } from './store';
 import {
   type ClientCollection,
   type ClientPropertyDef,
@@ -82,6 +87,8 @@ export function PropertyEditor({
   const [draft, setDraft] = useState('');
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [newOptionName, setNewOptionName] = useState('');
+  const [buttonFlash, setButtonFlash] = useState<string | null>(null);
+  const store = useDatabaseStore();
 
   const value = getEffectivePropertyValue(evalRow, property);
   const wrapClass = wrap ? 'whitespace-normal break-words' : 'truncate whitespace-nowrap';
@@ -869,6 +876,38 @@ export function PropertyEditor({
           </div>
         )}
       </div>
+    );
+  }
+
+  // 12b. Button property (1-click row-scoped actions)
+  if (property.type === 'button') {
+    const parsedCfg = ButtonPropertyConfigSchema.safeParse(property.config ?? {});
+    const btnLabel = parsedCfg.success ? parsedCfg.data.label : property.name || 'Run';
+    const btnIcon = parsedCfg.success ? (parsedCfg.data.icon ?? '⚡') : '⚡';
+    const actions = parsedCfg.success ? parsedCfg.data.actions : [];
+
+    const handleClick = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const confirmStep = actions.find((a) => a.type === 'show_confirmation');
+      if (confirmStep && confirmStep.type === 'show_confirmation') {
+        const confirmed = window.confirm(`${confirmStep.title}\n\n${confirmStep.message ?? ''}`);
+        if (!confirmed) return;
+      }
+      const res = store.runButtonProperty(collection.id, evalRow.row.id, property.id);
+      setButtonFlash(res.status === 'succeeded' ? 'Done' : 'Error');
+      setTimeout(() => setButtonFlash(null), 1200);
+    };
+
+    return (
+      <button
+        type="button"
+        data-testid={`button-prop-${evalRow.row.id}-${property.id}`}
+        onClick={handleClick}
+        className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2 py-0.5 text-xs font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+      >
+        {btnIcon ? <span>{btnIcon}</span> : <Zap className="h-3 w-3 text-amber-500" />}
+        <span>{buttonFlash ?? btnLabel}</span>
+      </button>
     );
   }
 

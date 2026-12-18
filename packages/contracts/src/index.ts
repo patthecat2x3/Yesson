@@ -14,6 +14,7 @@ export * from './databases.js';
 export * from './database-query.js';
 export * from './database-views.js';
 export * from './database-advanced.js';
+export * from './automations.js';
 export * from './database-csv.js';
 export * from './permissions.js';
 export * from './sharing.js';

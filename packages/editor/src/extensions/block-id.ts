@@ -37,6 +37,7 @@ export const BLOCK_ID_TYPES = [
   'embedBlock',
   'inlineDatabase',
   'linkedDatabase',
+  'buttonBlock',
 ] as const;
 
 export const blockIdPluginKey = new PluginKey('yessonBlockId');
