@@ -1,10 +1,16 @@
 import type {
+  ChartAggregationFn,
+  ChartColorPalette,
+  ChartDateBucket,
+  ChartSortBy,
+  ChartType,
   CollectionViewType,
   DatabaseFilter,
   DatabaseGroupBy,
   DatabaseSort,
   FilterCondition,
   FilterOperator,
+  FormQuestion,
   NumberPropertyConfig,
   PropertyOptionColor,
   PropertyType,
@@ -32,6 +38,86 @@ export interface TimelineDependencyEdge {
   type: 'finish_to_start' | 'start_to_start' | 'finish_to_finish' | 'start_to_finish';
 }
 
+export interface ChartViewSettings {
+  chartType: ChartType;
+  xPropertyId: string | null;
+  yPropertyId: string | null;
+  aggregation: ChartAggregationFn;
+  groupByPropertyId: string | null;
+  dateBucket: ChartDateBucket;
+  sortBy: ChartSortBy;
+  palette: ChartColorPalette;
+  showAxisLabels: boolean;
+  showDataLabels: boolean;
+  showLegend: boolean;
+  omitZeroValues: boolean;
+  xAxisLabel: string;
+  yAxisLabel: string;
+}
+
+export interface FeedViewSettings {
+  showAuthor: boolean;
+  showTimestamps: boolean;
+  showSnippet: boolean;
+  snippetLines: 2 | 3 | 5;
+}
+
+export interface MapViewSettings {
+  placePropertyId: string | null;
+  clusterMarkers: boolean;
+  showLabels: boolean;
+}
+
+export interface FormViewSettings {
+  title: string;
+  description: string;
+  confirmationMessage: string;
+  isPublic: boolean;
+  acceptResponses: boolean;
+  shareSlug: string;
+  questions: FormQuestion[];
+}
+
+export const DEFAULT_CHART_VIEW_SETTINGS: ChartViewSettings = {
+  chartType: 'vertical_bar',
+  xPropertyId: null,
+  yPropertyId: null,
+  aggregation: 'count',
+  groupByPropertyId: null,
+  dateBucket: 'month',
+  sortBy: 'x_asc',
+  palette: 'colorful',
+  showAxisLabels: true,
+  showDataLabels: false,
+  showLegend: true,
+  omitZeroValues: false,
+  xAxisLabel: '',
+  yAxisLabel: '',
+};
+
+export const DEFAULT_FEED_VIEW_SETTINGS: FeedViewSettings = {
+  showAuthor: true,
+  showTimestamps: true,
+  showSnippet: true,
+  snippetLines: 3,
+};
+
+export const DEFAULT_MAP_VIEW_SETTINGS: MapViewSettings = {
+  placePropertyId: null,
+  clusterMarkers: true,
+  showLabels: true,
+};
+
+export const DEFAULT_FORM_VIEW_SETTINGS: FormViewSettings = {
+  title: 'Untitled Form',
+  description: '',
+  confirmationMessage: 'Thanks! Your response has been recorded.',
+  isPublic: true,
+  acceptResponses: true,
+  shareSlug: '',
+  questions: [],
+};
+
 export interface DatabaseViewSettings {
   openPagesIn: DatabasePeekPreference;
   loadLimit: DatabaseLoadLimit;
@@ -51,6 +137,10 @@ export interface DatabaseViewSettings {
   timelineDatePropertyId: string | null;
   timelineScale: TimelineScale;
   timelineShowTable: boolean;
+  chart: ChartViewSettings;
+  feed: FeedViewSettings;
+  map: MapViewSettings;
+  form: FormViewSettings;
 }
 
 export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
@@ -72,6 +162,10 @@ export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
   timelineDatePropertyId: null,
   timelineScale: 'month',
   timelineShowTable: true,
+  chart: DEFAULT_CHART_VIEW_SETTINGS,
+  feed: DEFAULT_FEED_VIEW_SETTINGS,
+  map: DEFAULT_MAP_VIEW_SETTINGS,
+  form: DEFAULT_FORM_VIEW_SETTINGS,
 };
 
 export interface ClientPropertyDef {

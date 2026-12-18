@@ -68,6 +68,23 @@ import {
   StartNotionApiImportRequestSchema,
   StartNotionZipImportRequestSchema,
 } from './portability.js';
+import {
+  ChartAggregateRequestSchema,
+  ChartAggregateResponseSchema,
+  ChartAggregationFnSchema,
+  ChartBucketSchema,
+  ChartColorPaletteSchema,
+  ChartDateBucketSchema,
+  ChartSeriesDefSchema,
+  ChartSortBySchema,
+  ChartTypeSchema,
+  FormQuestionSchema,
+  FormSubmitRequestSchema,
+  FormSubmitResponseSchema,
+  FormViewConfigSchema,
+  PublicFormMetaResponseSchema,
+  PublicFormQuestionSchema,
+} from './database-views.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
   BacklinkItemSchema,
@@ -1571,6 +1588,67 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Export mirror completed atomically',
         content: { 'application/json': { schema: ExportMirrorResultSchema } },
+      },
+    },
+  });
+
+  registry.register('ChartType', ChartTypeSchema);
+  registry.register('ChartAggregationFn', ChartAggregationFnSchema);
+  registry.register('ChartDateBucket', ChartDateBucketSchema);
+  registry.register('ChartSortBy', ChartSortBySchema);
+  registry.register('ChartColorPalette', ChartColorPaletteSchema);
+  registry.register('ChartAggregateRequest', ChartAggregateRequestSchema);
+  registry.register('ChartSeriesDef', ChartSeriesDefSchema);
+  registry.register('ChartBucket', ChartBucketSchema);
+  registry.register('ChartAggregateResponse', ChartAggregateResponseSchema);
+  registry.register('FormQuestion', FormQuestionSchema);
+  registry.register('FormViewConfig', FormViewConfigSchema);
+  registry.register('PublicFormQuestion', PublicFormQuestionSchema);
+  registry.register('PublicFormMetaResponse', PublicFormMetaResponseSchema);
+  registry.register('FormSubmitRequest', FormSubmitRequestSchema);
+  registry.register('FormSubmitResponse', FormSubmitResponseSchema);
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/chart',
+    summary: 'Compute server-side Chart View aggregations (X/Y grouping, stacked series, date bucketing, sorting)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: ChartAggregateRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Aggregated chart buckets and series',
+        content: { 'application/json': { schema: ChartAggregateResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/forms/{slug}',
+    summary: 'Fetch sanitized Form View metadata by view ID or share slug (public or internal ACL)',
+    tags: ['Databases'],
+    responses: {
+      200: {
+        description: 'Sanitized form metadata',
+        content: { 'application/json': { schema: PublicFormMetaResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/forms/{slug}/submit',
+    summary: 'Submit a Form View response to create a validated database row (rate-limited for public forms)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: FormSubmitRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Form response created as a new database row',
+        content: { 'application/json': { schema: FormSubmitResponseSchema } },
       },
     },
   });

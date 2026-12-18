@@ -3,6 +3,8 @@ import {
   ApplyTemplateToRowRequestSchema,
   ChangePropertyTypeRequestSchema,
   ChangePropertyTypeResponseSchema,
+  ChartAggregateRequestSchema,
+  ChartAggregateResponseSchema,
   CollectionDetailSchema,
   CollectionListResponseSchema,
   CollectionSchema,
@@ -25,7 +27,10 @@ import {
   DatabaseRowListResponseSchema,
   DatabaseRowSchema,
   DeleteDatabaseResourceResponseSchema,
+  FormSubmitRequestSchema,
+  FormSubmitResponseSchema,
   PropertyDefSchema,
+  PublicFormMetaResponseSchema,
   UpdateCollectionRequestSchema,
   UpdateCollectionTemplateRequestSchema,
   UpdateCollectionViewRequestSchema,
@@ -38,6 +43,7 @@ import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { RealtimeDatabaseBroadcaster } from '../../realtime/hocuspocus.js';
+import { PublicFormRateLimiter, type PublicFormRateLimitOptions } from './forms.js';
 import type { DatabasesService } from './service.js';
 
 function parseOrThrow<T>(
@@ -60,7 +66,9 @@ export function registerDatabaseRoutes(
   databasesService: DatabasesService,
   permissionsService?: PermissionsService,
   databaseBroadcaster?: RealtimeDatabaseBroadcaster,
+  formRateLimitOptions?: PublicFormRateLimitOptions,
 ): void {
+  const publicFormRateLimiter = new PublicFormRateLimiter(formRateLimitOptions);
   const emitDbEvent = async (input: Parameters<RealtimeDatabaseBroadcaster['emit']>[0]) => {
     if (!databaseBroadcaster) {
       return;
@@ -690,6 +698,72 @@ export function registerDatabaseRoutes(
         .header('Content-Type', 'text/csv; charset=utf-8')
         .header('Content-Disposition', `attachment; filename="${filename}"`)
         .send(csv);
+    });
+
+    // Chart View Server Aggregation (P-M06-01)
+    app.post(`${prefix}/:id/chart`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(ChartAggregateRequestSchema, request.body);
+      const acl = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'read',
+        body.actor_id,
+      );
+      const result = await databasesService.aggregateChart(collectionId, body, acl);
+      return reply.status(200).send(ChartAggregateResponseSchema.parse(result));
+    });
+  }
+
+  // Form View Public & Internal Endpoints (P-M06-01)
+  const formPrefixes = ['/api/forms', '/internal/forms'] as const;
+  for (const formPrefix of formPrefixes) {
+    app.get(`${formPrefix}/:identifier`, async (request, reply) => {
+      const { identifier } = request.params as { identifier: string };
+      const query = request.query as Record<string, unknown>;
+      const actorId = resolveRequestActorId(request, query['actor_id']);
+      const meta = await databasesService.getFormMetadata(identifier, { actorId });
+      return reply.status(200).send(PublicFormMetaResponseSchema.parse(meta));
+    });
+
+    app.post(`${formPrefix}/:identifier/submit`, async (request, reply) => {
+      const { identifier } = request.params as { identifier: string };
+      const query = request.query as Record<string, unknown>;
+      const body = parseOrThrow(FormSubmitRequestSchema, request.body);
+      const actorId = resolveRequestActorId(request, query['actor_id']);
+      const forwarded = request.headers['x-forwarded-for'];
+      const clientIp =
+        typeof forwarded === 'string' && forwarded.trim() !== ''
+          ? forwarded.split(',')[0]!.trim()
+          : request.ip || '127.0.0.1';
+
+      try {
+        const result = await databasesService.submitFormResponse(identifier, body, {
+          clientIp,
+          actorId,
+          rateLimiter: publicFormRateLimiter,
+        });
+        await emitDbEvent({
+          type: 'row.created',
+          workspaceId: result.workspaceId,
+          collectionId: result.collectionId,
+          actorId,
+          resourceId: result.rowId,
+          payload: { source: 'form' },
+        });
+        return reply.status(201).send(FormSubmitResponseSchema.parse(result.response));
+      } catch (err) {
+        if (err instanceof HttpError && err.statusCode === 429) {
+          const retryAfter =
+            err.details && typeof err.details['retry_after_seconds'] === 'number'
+              ? String(err.details['retry_after_seconds'])
+              : '60';
+          reply.header('Retry-After', retryAfter);
+        }
+        throw err;
+      }
     });
   }
 }

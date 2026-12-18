@@ -717,7 +717,159 @@ export function PropertyEditor({
     );
   }
 
-  // 13. Text / URL / Email / Phone / Place
+  // 12b. Place (name, address, latitude, longitude — powers Map View)
+  if (property.type === 'place') {
+    const placeObj =
+      value && typeof value === 'object'
+        ? (value as {
+            name?: string;
+            address?: string | null;
+            latitude?: number | null;
+            longitude?: number | null;
+          })
+        : typeof value === 'string' && value.trim()
+          ? { name: value.trim() }
+          : null;
+
+    const placeName = placeObj?.name ?? '';
+    const hasCoords =
+      typeof placeObj?.latitude === 'number' && typeof placeObj?.longitude === 'number';
+
+    const savePlace = (next: {
+      name: string;
+      address?: string;
+      latitude?: string;
+      longitude?: string;
+    }) => {
+      const trimmedName = next.name.trim();
+      if (!trimmedName) {
+        onUpdateRow({ properties: { [property.id]: null } });
+        return;
+      }
+      const lat = next.latitude !== undefined && next.latitude.trim() !== '' ? Number(next.latitude) : null;
+      const lng = next.longitude !== undefined && next.longitude.trim() !== '' ? Number(next.longitude) : null;
+      onUpdateRow({
+        properties: {
+          [property.id]: {
+            name: trimmedName,
+            ...(next.address?.trim() ? { address: next.address.trim() } : {}),
+            ...(lat !== null && Number.isFinite(lat) && lat >= -90 && lat <= 90 ? { latitude: lat } : {}),
+            ...(lng !== null && Number.isFinite(lng) && lng >= -180 && lng <= 180 ? { longitude: lng } : {}),
+          },
+        },
+      });
+    };
+
+    return (
+      <div className="relative w-full">
+        <button
+          type="button"
+          disabled={readOnly}
+          data-testid={`cell-place-${evalRow.row.id}-${property.id}`}
+          onClick={() => {
+            if (!readOnly) setPopoverOpen((v) => !v);
+          }}
+          className={`flex min-h-[20px] w-full items-center gap-1 text-left text-xs ${
+            placeName ? '' : 'text-neutral-400'
+          }`}
+        >
+          {placeName && <MapPin className="h-3 w-3 shrink-0 text-rose-500" />}
+          <span className="truncate">{placeName || (compact ? '' : '—')}</span>
+          {hasCoords && !compact && (
+            <span className="ml-auto shrink-0 text-[10px] text-neutral-400">
+              {placeObj!.latitude!.toFixed(2)}, {placeObj!.longitude!.toFixed(2)}
+            </span>
+          )}
+        </button>
+        {popoverOpen && !readOnly && (
+          <div
+            data-testid={`place-popover-${evalRow.row.id}-${property.id}`}
+            className="absolute left-0 top-full z-40 mt-1 w-64 space-y-2 rounded-lg border border-neutral-200 bg-white p-2.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            <div className="text-[11px] font-semibold text-neutral-500">Location / Place</div>
+            <input
+              type="text"
+              placeholder="Place name (e.g. San Francisco)"
+              defaultValue={placeName}
+              data-testid="place-name-input"
+              id={`place-name-${evalRow.row.id}-${property.id}`}
+              className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
+            />
+            <input
+              type="text"
+              placeholder="Address (optional)"
+              defaultValue={placeObj?.address ?? ''}
+              data-testid="place-address-input"
+              id={`place-addr-${evalRow.row.id}-${property.id}`}
+              className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
+            />
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="number"
+                step="any"
+                placeholder="Latitude"
+                defaultValue={placeObj?.latitude ?? ''}
+                data-testid="place-lat-input"
+                id={`place-lat-${evalRow.row.id}-${property.id}`}
+                className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
+              />
+              <input
+                type="number"
+                step="any"
+                placeholder="Longitude"
+                defaultValue={placeObj?.longitude ?? ''}
+                data-testid="place-lng-input"
+                id={`place-lng-${evalRow.row.id}-${property.id}`}
+                className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
+              />
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateRow({ properties: { [property.id]: null } });
+                  setPopoverOpen(false);
+                }}
+                className="text-[11px] text-neutral-500 hover:text-red-500"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                data-testid="place-save-btn"
+                onClick={() => {
+                  const nameEl = document.getElementById(
+                    `place-name-${evalRow.row.id}-${property.id}`,
+                  ) as HTMLInputElement | null;
+                  const addrEl = document.getElementById(
+                    `place-addr-${evalRow.row.id}-${property.id}`,
+                  ) as HTMLInputElement | null;
+                  const latEl = document.getElementById(
+                    `place-lat-${evalRow.row.id}-${property.id}`,
+                  ) as HTMLInputElement | null;
+                  const lngEl = document.getElementById(
+                    `place-lng-${evalRow.row.id}-${property.id}`,
+                  ) as HTMLInputElement | null;
+                  savePlace({
+                    name: nameEl?.value ?? '',
+                    address: addrEl?.value ?? '',
+                    latitude: latEl?.value ?? '',
+                    longitude: lngEl?.value ?? '',
+                  });
+                  setPopoverOpen(false);
+                }}
+                className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 13. Text / URL / Email / Phone
   const strVal = value === null || value === undefined ? '' : String(value);
 
   if (editing && !readOnly) {
@@ -759,7 +911,6 @@ export function PropertyEditor({
       {property.type === 'url' && strVal && <ExternalLink className="h-3 w-3 shrink-0 text-blue-500" />}
       {property.type === 'email' && strVal && <Mail className="h-3 w-3 shrink-0 text-neutral-400" />}
       {property.type === 'phone' && strVal && <Phone className="h-3 w-3 shrink-0 text-neutral-400" />}
-      {property.type === 'place' && strVal && <MapPin className="h-3 w-3 shrink-0 text-rose-500" />}
       <span>{strVal || (compact ? '' : '—')}</span>
     </div>
   );

@@ -18,8 +18,12 @@ import { TemplateEditorModal } from './TemplateEditorModal';
 import type { ClientPropertyDef, DatabasePeekPreference } from './types';
 import { BoardView } from './views/BoardView';
 import { CalendarView } from './views/CalendarView';
+import { ChartView } from './views/ChartView';
+import { FeedView } from './views/FeedView';
+import { FormView } from './views/FormView';
 import { GalleryView } from './views/GalleryView';
 import { ListView } from './views/ListView';
+import { MapView } from './views/MapView';
 import { TableView } from './views/TableView';
 import { TimelineView } from './views/TimelineView';
 
@@ -408,6 +412,95 @@ export function DatabaseViewContainer({
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
+        />
+      ) : activeView.type === 'chart' ? (
+        <ChartView
+          collection={collection}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+        />
+      ) : activeView.type === 'feed' ? (
+        <FeedView
+          collection={collection}
+          allCollections={store.collections}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          visibleProperties={visibleProperties}
+          people={people}
+          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onAddRow={(initial) =>
+            store.addRow(collection.id, {
+              title: initial.title,
+              ...(initial.contentSnippet !== undefined
+                ? { contentSnippet: initial.contentSnippet }
+                : {}),
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            })
+          }
+          onAddSelectOption={(propId, name, color) =>
+            store.addSelectOption(collection.id, propId, name, color)
+          }
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onOpenRow={handleOpenRow}
+          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+        />
+      ) : activeView.type === 'map' ? (
+        <MapView
+          collection={collection}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          onAddPlaceProperty={() => {
+            const created = store.addProperty(collection.id, { name: 'Location', type: 'place' });
+            if (created) {
+              store.updateView(
+                collection.id,
+                activeView.id,
+                (prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    map: {
+                      ...prev.settings.map,
+                      placePropertyId: created.id,
+                    },
+                  },
+                }),
+                scopeLinkedId,
+              );
+            }
+          }}
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onOpenRow={handleOpenRow}
+        />
+      ) : activeView.type === 'form' ? (
+        <FormView
+          collection={collection}
+          view={activeView}
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onAddProperty={(name, type) => store.addProperty(collection.id, { name, type })}
+          onSubmitFormRow={({ title, properties }) => {
+            store.addRow(collection.id, {
+              title,
+              properties,
+              viewId: activeView.id,
+              linkedBlockId: scopeLinkedId,
+            });
+          }}
+          onOpenFormUrl={(shareSlug) => {
+            window.dispatchEvent(
+              new CustomEvent('yesson:open-standalone-form', { detail: { shareSlug } }),
+            );
+          }}
         />
       ) : (
         <TableView

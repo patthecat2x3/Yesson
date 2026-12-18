@@ -4,6 +4,7 @@ import {
   type CsvMergeColumnMapping,
   type DatabaseRoomEvent,
   PROTECTED_CSV_MERGE_TYPES,
+  READ_ONLY_PROPERTY_TYPES,
   createDefaultStatusConfig,
   createUuidV7,
   inferCsvSchema,
@@ -31,6 +32,10 @@ import {
   type ClientDatabaseRow,
   type ClientDatabaseTemplate,
   type ClientPropertyDef,
+  DEFAULT_CHART_VIEW_SETTINGS,
+  DEFAULT_FEED_VIEW_SETTINGS,
+  DEFAULT_FORM_VIEW_SETTINGS,
+  DEFAULT_MAP_VIEW_SETTINGS,
   DEFAULT_VIEW_SETTINGS,
   getSelectOptions,
   type RowPropertyVisibility,
@@ -440,6 +445,7 @@ export interface DatabaseStoreContextValue {
       title?: string;
       icon?: string | null;
       cover?: string | null;
+      contentSnippet?: string;
       properties?: Record<string, unknown>;
       templateId?: string | null;
       viewId?: string | null;
@@ -621,6 +627,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         title?: string;
         icon?: string | null;
         cover?: string | null;
+        contentSnippet?: string;
         properties?: Record<string, unknown>;
         templateId?: string | null;
         viewId?: string | null;
@@ -666,7 +673,10 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         icon: initial?.icon !== undefined ? initial.icon : (resolvedTemplate?.icon ?? null),
         cover: initial?.cover !== undefined ? initial.cover : (resolvedTemplate?.cover ?? null),
         coverPosition: 50,
-        contentSnippet: extractSnippetFromBlocks(bodyBlocks),
+        contentSnippet:
+          initial?.contentSnippet !== undefined
+            ? initial.contentSnippet
+            : extractSnippetFromBlocks(bodyBlocks),
         properties: {
           ...(resolvedTemplate?.defaultProperties ?? {}),
           ...(initial?.properties ?? {}),
@@ -1163,8 +1173,23 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           col.properties.find((p) => p.type === 'select') ??
           null;
         const defaultDateProp = col.properties.find((p) => p.type === 'date') ?? null;
+        const defaultNumberProp = col.properties.find((p) => p.type === 'number') ?? null;
+        const defaultPlaceProp = col.properties.find((p) => p.type === 'place') ?? null;
+        const newViewId = createUuidV7();
+        const formSlug = `form-${newViewId.slice(-8)}`;
+        const defaultFormQuestions = col.properties
+          .filter((p) => !READ_ONLY_PROPERTY_TYPES.has(p.type))
+          .map((p, idx) => ({
+            id: `q-${p.id}`,
+            property_id: p.id,
+            label: p.name,
+            help_text: '',
+            required: p.isPrimary,
+            hidden: false,
+            order: idx,
+          }));
         const view: ClientCollectionView = {
-          id: createUuidV7(),
+          id: newViewId,
           name: input.name.trim() || input.type[0]!.toUpperCase() + input.type.slice(1),
           type: input.type,
           filter: null,
@@ -1191,6 +1216,23 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               .filter((p) => !p.isPrimary)
               .slice(0, 3)
               .map((p) => p.id),
+            chart: {
+              ...DEFAULT_CHART_VIEW_SETTINGS,
+              xPropertyId: defaultGroupProp?.id ?? col.properties[0]?.id ?? null,
+              yPropertyId: defaultNumberProp?.id ?? null,
+            },
+            feed: { ...DEFAULT_FEED_VIEW_SETTINGS },
+            map: {
+              ...DEFAULT_MAP_VIEW_SETTINGS,
+              placePropertyId: defaultPlaceProp?.id ?? null,
+            },
+            form: {
+              ...DEFAULT_FORM_VIEW_SETTINGS,
+              title: `${col.title} Form`,
+              description: `Submit a new entry to ${col.title}.`,
+              shareSlug: formSlug,
+              questions: defaultFormQuestions,
+            },
           },
         };
         created = view;

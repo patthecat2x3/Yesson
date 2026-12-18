@@ -37,6 +37,7 @@ import { PostgresSearchAdapter } from './modules/search/postgres-adapter.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerTeamspaceRoutes } from './modules/teamspaces/routes.js';
 import { TeamspacesService } from './modules/teamspaces/service.js';
+import type { PublicFormRateLimitOptions } from './modules/databases/forms.js';
 import { registerDatabaseRoutes } from './modules/databases/routes.js';
 import { DatabasesService } from './modules/databases/service.js';
 import {
@@ -76,6 +77,7 @@ export interface BuildServerOptions {
   databaseBroadcaster?: RealtimeDatabaseBroadcaster;
   notionFetchFn?: FetchLike;
   notionRetryBaseDelayMs?: number;
+  publicFormRateLimit?: PublicFormRateLimitOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -321,7 +323,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     }
 
     const databasesService = new DatabasesService(db, permissionsService);
-    registerDatabaseRoutes(app, databasesService, permissionsService, databaseBroadcaster);
+    registerDatabaseRoutes(
+      app,
+      databasesService,
+      permissionsService,
+      databaseBroadcaster,
+      options.publicFormRateLimit,
+    );
 
     const portabilityService = new PortabilityImportService(db, blobStore);
     const exportMirrorService = new ExportMirrorService(db, blobStore);

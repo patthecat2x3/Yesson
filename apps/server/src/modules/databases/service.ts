@@ -3,6 +3,8 @@ import {
   type ApplyTemplateToRowRequest,
   type ChangePropertyTypeRequest,
   type ChangePropertyTypeResponse,
+  type ChartAggregateRequest,
+  type ChartAggregateResponse,
   type Collection,
   type CollectionDetail,
   type CollectionTemplate,
@@ -22,11 +24,14 @@ import {
   type DatabaseQueryResponse,
   type DatabaseRow,
   type DeleteDatabaseResourceResponse,
+  type FormSubmitRequest,
+  type FormSubmitResponse,
   FormulaPropertyConfigSchema,
   type IconCover,
   type PageSettings,
   type PropertyDef,
   type PropertyType,
+  type PublicFormMetaResponse,
   RelationPropertyConfigSchema,
   RollupPropertyConfigSchema,
   type SelectOption,
@@ -55,12 +60,18 @@ import type {
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
+import { aggregateDatabaseChart } from './chart-engine.js';
 import {
   exportCollectionToCsv,
   importCsvAsCollection,
   mergeCsvIntoCollection,
   previewCsvImport as previewCsvImportImpl,
 } from './csv.js';
+import {
+  getFormMetadata as getFormMetadataImpl,
+  type PublicFormRateLimiter,
+  submitFormResponse as submitFormResponseImpl,
+} from './forms.js';
 import { executeDatabaseQuery } from './query-engine.js';
 import { evaluateFormulasForRows, validateFormulaPropertyConfig } from './formulas.js';
 import {
@@ -2687,5 +2698,49 @@ export class DatabasesService {
     input: CsvExportRequest,
   ): Promise<{ filename: string; csv: string; rowCount: number }> {
     return exportCollectionToCsv(this, this.db, collectionId, input);
+  }
+
+  // -------------------------------------------------------------------------
+  // Chart Aggregations & Form Views (P-M06-01)
+  // -------------------------------------------------------------------------
+
+  async aggregateChart(
+    collectionId: string,
+    input: ChartAggregateRequest,
+    aclOptions?: { actorId: string | null; enforceAcl: boolean },
+  ): Promise<ChartAggregateResponse> {
+    return aggregateDatabaseChart(this.db, this, collectionId, input, aclOptions);
+  }
+
+  async getFormMetadata(
+    identifier: string,
+    options: { actorId: string | null },
+  ): Promise<PublicFormMetaResponse> {
+    return getFormMetadataImpl(this.db, identifier, {
+      actorId: options.actorId,
+      permissionsService: this.permissionsService,
+    });
+  }
+
+  async submitFormResponse(
+    identifier: string,
+    input: FormSubmitRequest,
+    options: {
+      clientIp: string;
+      actorId: string | null;
+      rateLimiter: PublicFormRateLimiter;
+    },
+  ): Promise<{
+    response: FormSubmitResponse;
+    workspaceId: string;
+    collectionId: string;
+    rowId: string;
+  }> {
+    return submitFormResponseImpl(this.db, this, identifier, input, {
+      clientIp: options.clientIp,
+      actorId: options.actorId,
+      permissionsService: this.permissionsService,
+      rateLimiter: options.rateLimiter,
+    });
   }
 }

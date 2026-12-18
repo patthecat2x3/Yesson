@@ -12,8 +12,10 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  BarChart3,
   Calendar,
   ChevronDown,
+  ClipboardList,
   Copy,
   Download,
   Eye,
@@ -26,7 +28,9 @@ import {
   LayoutGrid,
   List,
   Lock,
+  MapPin,
   MoreHorizontal,
+  Newspaper,
   Pencil,
   Plus,
   Search,
@@ -75,6 +79,14 @@ function getViewIcon(type: CollectionViewType) {
       return <Calendar className="h-3.5 w-3.5" />;
     case 'timeline':
       return <GanttChart className="h-3.5 w-3.5" />;
+    case 'chart':
+      return <BarChart3 className="h-3.5 w-3.5" />;
+    case 'feed':
+      return <Newspaper className="h-3.5 w-3.5" />;
+    case 'map':
+      return <MapPin className="h-3.5 w-3.5" />;
+    case 'form':
+      return <ClipboardList className="h-3.5 w-3.5" />;
     default:
       return <Table2 className="h-3.5 w-3.5" />;
   }
@@ -429,6 +441,10 @@ export function DatabaseToolbar({
                     { type: 'gallery', label: 'Gallery' },
                     { type: 'calendar', label: 'Calendar' },
                     { type: 'timeline', label: 'Timeline' },
+                    { type: 'chart', label: 'Chart' },
+                    { type: 'feed', label: 'Feed' },
+                    { type: 'map', label: 'Map' },
+                    { type: 'form', label: 'Form' },
                   ] as const
                 ).map((item) => (
                   <button
