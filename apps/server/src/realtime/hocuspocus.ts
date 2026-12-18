@@ -250,6 +250,39 @@ export function createAclAuthExtension(
 export function createPostgresPersistenceExtension(
   persistence: YjsPersistenceService,
 ): Extension {
+  // Per-document serializing coalescer: guarantees at most 1 in-flight `appendUpdate`
+  // DB query per room even under 25+ concurrent editors while preserving immediate
+  // crash-recovery durability when `onChange` resolves.
+  const pendingByDoc = new Map<string, Uint8Array[]>();
+  const activeFlushByDoc = new Map<string, Promise<void>>();
+
+  const flushDoc = (docKey: string, workspaceId: string, blockId: string): Promise<void> => {
+    const existing = activeFlushByDoc.get(docKey);
+    if (existing) {
+      return existing;
+    }
+
+    const runner = (async () => {
+      try {
+        while (true) {
+          const batch = pendingByDoc.get(docKey);
+          if (!batch || batch.length === 0) {
+            pendingByDoc.delete(docKey);
+            break;
+          }
+          pendingByDoc.delete(docKey);
+          const merged = batch.length === 1 ? batch[0]! : Y.mergeUpdates(batch);
+          await persistence.appendUpdate(workspaceId, blockId, merged);
+        }
+      } finally {
+        activeFlushByDoc.delete(docKey);
+      }
+    })();
+
+    activeFlushByDoc.set(docKey, runner);
+    return runner;
+  };
+
   return {
     extensionName: 'yesson-postgres-persistence',
 
@@ -275,13 +308,25 @@ export function createPostgresPersistenceExtension(
       if (parsed.kind === 'db') {
         return;
       }
-      await persistence.appendUpdate(parsed.workspaceId, parsed.resourceId, data.update);
+      const docKey = `${parsed.workspaceId}:${parsed.resourceId}`;
+      const queue = pendingByDoc.get(docKey);
+      if (queue) {
+        queue.push(data.update);
+      } else {
+        pendingByDoc.set(docKey, [data.update]);
+      }
+      await flushDoc(docKey, parsed.workspaceId, parsed.resourceId);
     },
 
     async onStoreDocument(data: onStoreDocumentPayload): Promise<void> {
       const parsed = parseRealtimeRoomName(data.documentName);
       if (parsed.kind === 'db') {
         return;
+      }
+      const docKey = `${parsed.workspaceId}:${parsed.resourceId}`;
+      const inflight = activeFlushByDoc.get(docKey);
+      if (inflight) {
+        await inflight.catch(() => {});
       }
       const fullState = Y.encodeStateAsUpdate(data.document);
       await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState);

@@ -174,6 +174,15 @@ import {
   UpsertPermissionRuleRequestSchema,
 } from './permissions.js';
 import {
+  GeneralAccessModeSchema,
+  ShareEntrySchema,
+  ShareGeneralAccessSchema,
+  ShareInviteRequestSchema,
+  ShareInviteResultSchema,
+  ShareSnapshotSchema,
+  UpdateGeneralAccessRequestSchema,
+} from './sharing.js';
+import {
   AddPropertyRequestSchema,
   ChangePropertyTypeRequestSchema,
   ChangePropertyTypeResponseSchema,
@@ -1152,6 +1161,60 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Effective permission level and capabilities',
         content: { 'application/json': { schema: EffectivePermissionResponseSchema } },
+      },
+    },
+  });
+
+  // Share Menu (`SDD-04` §2.3)
+  registry.register('GeneralAccessMode', GeneralAccessModeSchema);
+  registry.register('ShareGeneralAccess', ShareGeneralAccessSchema);
+  registry.register('ShareEntry', ShareEntrySchema);
+  registry.register('ShareSnapshot', ShareSnapshotSchema);
+  registry.register('UpdateGeneralAccessRequest', UpdateGeneralAccessRequestSchema);
+  registry.register('ShareInviteRequest', ShareInviteRequestSchema);
+  registry.register('ShareInviteResult', ShareInviteResultSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{id}/share',
+    summary: 'Share Menu snapshot (people, groups, guests, general access, inherited badges)',
+    tags: ['Permissions'],
+    responses: {
+      200: {
+        description: 'Permission-filtered share snapshot',
+        content: { 'application/json': { schema: ShareSnapshotSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/api/pages/{id}/share/general-access',
+    summary: 'Set General Access (Private / Anyone in workspace / Anyone with link)',
+    tags: ['Permissions'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateGeneralAccessRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated share snapshot',
+        content: { 'application/json': { schema: ShareSnapshotSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/pages/{id}/share/invite',
+    summary: 'Invite a member, group, or external guest by email with a permission level',
+    tags: ['Permissions'],
+    request: {
+      body: { content: { 'application/json': { schema: ShareInviteRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Invite result with updated share snapshot',
+        content: { 'application/json': { schema: ShareInviteResultSchema } },
       },
     },
   });

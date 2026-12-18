@@ -310,7 +310,23 @@ export function registerIdentityRoutes(
         typeof query['block_id'] === 'string' && query['block_id'].length > 0
           ? parseOrThrow(uuidV7Schema, query['block_id'])
           : undefined;
-      const results = await identityService.listGuestInvites(workspaceId, blockId);
+      const allInvites = await identityService.listGuestInvites(workspaceId, blockId);
+      // Zero-leak: invite emails and acceptance tokens are only visible to actors who can
+      // `share` the invited block (Full access). Everyone else sees an empty list.
+      const listActorId = request.actorId ?? null;
+      let results = allInvites;
+      if (permissionsService && (listActorId || request.isPublicLinkRequest)) {
+        const shareable = new Map<string, boolean>();
+        for (const inv of allInvites) {
+          if (!shareable.has(inv.block_id)) {
+            shareable.set(
+              inv.block_id,
+              await permissionsService.can(workspaceId, inv.block_id, listActorId, 'share'),
+            );
+          }
+        }
+        results = allInvites.filter((inv) => shareable.get(inv.block_id) === true);
+      }
       return reply
         .status(200)
         .send(GuestInviteListResponseSchema.parse({ object: 'list', results }));
@@ -340,6 +356,19 @@ export function registerIdentityRoutes(
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const inviteId = parseOrThrow(uuidV7Schema, params['inviteId']);
+      const revokeActorId = request.actorId ?? null;
+      if (permissionsService && (revokeActorId || request.isPublicLinkRequest)) {
+        const existingInvite = await identityService.getGuestInvite(workspaceId, inviteId);
+        if (!existingInvite) {
+          throw new HttpError(404, 'not_found', `Guest invite ${inviteId} not found`);
+        }
+        await permissionsService.assertCan(
+          workspaceId,
+          existingInvite.block_id,
+          revokeActorId,
+          'share',
+        );
+      }
       const revoked = await identityService.revokeGuestInvite(
         workspaceId,
         inviteId,

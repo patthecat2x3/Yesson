@@ -49,6 +49,8 @@ import { IdentityService } from './modules/identity/service.js';
 import { registerAuthContextHook } from './modules/permissions/request-context.js';
 import { registerPermissionRoutes } from './modules/permissions/routes.js';
 import { PermissionsService } from './modules/permissions/service.js';
+import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
+import { SharingService } from './modules/permissions/sharing.js';
 import {
   createRealtimeBundle,
   type RealtimeBundle,
@@ -234,6 +236,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     registerIdentityRoutes(app, identityService, authAdapter, permissionsService);
     registerPermissionRoutes(app, permissionsService);
+    registerSharingRoutes(app, new SharingService(db, identityService, permissionsService));
 
     const blocksService = new BlocksService(db);
     registerBlockRoutes(app, blocksService, permissionsService);

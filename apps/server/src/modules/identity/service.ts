@@ -643,6 +643,16 @@ export class IdentityService {
     return rows.map(serializeGuestInvite);
   }
 
+  async getGuestInvite(workspaceId: string, inviteId: string): Promise<GuestInvite | null> {
+    const row = await this.db
+      .selectFrom('guest_invite')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', inviteId)
+      .executeTakeFirst();
+    return row ? serializeGuestInvite(row) : null;
+  }
+
   async createGuestInvite(input: CreateGuestInviteRequest): Promise<GuestInvite> {
     // R1: Unlimited guests — zero seat-limit checks.
     const block = await this.db

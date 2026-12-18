@@ -14,6 +14,7 @@ export * from './databases.js';
 export * from './database-query.js';
 export * from './database-csv.js';
 export * from './permissions.js';
+export * from './sharing.js';
 export * from './identity.js';
 export * from './realtime.js';
 export * from './comments.js';

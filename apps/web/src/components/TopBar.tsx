@@ -12,7 +12,6 @@ import {
   Clock,
   Columns2,
   FileDiff,
-  Link2,
   Menu,
   MessageSquare,
   Moon,
@@ -26,6 +25,13 @@ import {
 import type { CollaboratorPresence } from '@yesson/editor';
 import { useState } from 'react';
 import {
+  type ClientGeneralAccessMode,
+  type ClientShareSubjectType,
+  type ClientWorkspaceGroup,
+  DEFAULT_WORKSPACE_GROUPS,
+  type ResolvedPageShareState,
+} from '../lib/sharing';
+import {
   type ClientPermissionLevel,
   PERMISSION_LEVEL_LABELS,
 } from '../types/collaboration';
@@ -34,6 +40,7 @@ import type { PageSettingsState } from '../types/page';
 import type { ShellPrimaryView } from '../types/workspace';
 import { PageMenu } from './PageMenu';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
+import { type ShareInvitePayload, ShareMenu } from './ShareMenu';
 
 export interface TopBarProps {
   sidebarCollapsed: boolean;
@@ -78,6 +85,20 @@ export interface TopBarProps {
   onToggleComments?: () => void;
   updatesOpen?: boolean;
   onToggleUpdates?: () => void;
+  shareState?: ResolvedPageShareState;
+  groups?: readonly ClientWorkspaceGroup[];
+  onShareInvite?: (payload: ShareInvitePayload) => void;
+  onShareUpdateEntryLevel?: (
+    subjectType: ClientShareSubjectType,
+    subjectId: string,
+    level: ClientPermissionLevel,
+  ) => void;
+  onShareRemoveEntry?: (subjectType: ClientShareSubjectType, subjectId: string) => void;
+  onShareUpdateGeneralAccess?: (
+    mode: ClientGeneralAccessMode,
+    level: ClientPermissionLevel | null,
+  ) => void;
+  onShareToggleRestrictAccess?: (restrict: boolean) => void;
 }
 
 export function TopBar({
@@ -123,11 +144,17 @@ export function TopBar({
   onToggleComments,
   updatesOpen = false,
   onToggleUpdates,
+  shareState,
+  groups = DEFAULT_WORKSPACE_GROUPS,
+  onShareInvite,
+  onShareUpdateEntryLevel,
+  onShareRemoveEntry,
+  onShareUpdateGeneralAccess,
+  onShareToggleRestrictAccess,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, 3);
 
@@ -442,46 +469,34 @@ export function TopBar({
               </IconButton>
             )}
 
-            {/* Share button stub */}
+            {/* Share Menu (SDD-04 §2.3) */}
             <div className="relative">
               <button
                 type="button"
                 data-testid="topbar-share-btn"
                 className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:bg-neutral-500/10 cursor-pointer"
-                onClick={() => setShareOpen((v) => !v)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShareOpen((v) => !v);
+                }}
               >
                 <Share2 size={13} className="opacity-70" />
                 Share
               </button>
-              {shareOpen && (
-                <div
-                  data-testid="share-popover"
-                  className="absolute right-0 top-8 z-50 w-72 rounded-xl border p-3 text-xs space-y-2.5"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg-elevated)',
-                    borderColor: 'var(--yesson-border)',
-                    boxShadow: 'var(--yesson-shadow-popover)',
-                  }}
-                >
-                  <div className="font-semibold">Share &ldquo;{activePageTitle || 'Untitled'}&rdquo;</div>
-                  <p className="opacity-65 leading-relaxed">
-                    Workspace members and granular sharing ACLs are scheduled for MS-04. You can copy a direct page link now.
-                  </p>
-                  <button
-                    type="button"
-                    data-testid="share-copy-link-btn"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium hover:bg-neutral-500/10 cursor-pointer"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                    onClick={() => {
-                      onCopyLink();
-                      setCopiedLink(true);
-                      window.setTimeout(() => setCopiedLink(false), 1800);
-                    }}
-                  >
-                    {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Link2 size={13} />}
-                    {copiedLink ? 'Link copied' : 'Copy link'}
-                  </button>
-                </div>
+              {shareOpen && shareState && (
+                <ShareMenu
+                  pageTitle={activePageTitle}
+                  shareState={shareState}
+                  canShare={permissionLevel === 'full_access'}
+                  people={people}
+                  groups={groups}
+                  onInvite={(payload) => onShareInvite?.(payload)}
+                  onUpdateEntryLevel={(st, sid, lvl) => onShareUpdateEntryLevel?.(st, sid, lvl)}
+                  onRemoveEntry={(st, sid) => onShareRemoveEntry?.(st, sid)}
+                  onUpdateGeneralAccess={(mode, lvl) => onShareUpdateGeneralAccess?.(mode, lvl)}
+                  onToggleRestrictAccess={(restrict) => onShareToggleRestrictAccess?.(restrict)}
+                  onCopyLink={onCopyLink}
+                />
               )}
             </div>
 
