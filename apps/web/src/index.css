@@ -859,3 +859,45 @@ body {
 .yesson-remote-selection {
   border-radius: 2px;
 }
+
+/* Inline comment anchor highlights (P-M04-03) */
+.yesson-editor .ProseMirror .yesson-comment-anchor {
+  background-color: rgba(250, 204, 21, 0.32);
+  border-bottom: 2px solid rgba(234, 179, 8, 0.85);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.yesson-editor .ProseMirror .yesson-comment-anchor:hover {
+  background-color: rgba(250, 204, 21, 0.52);
+}
+
+.yesson-editor .ProseMirror .yesson-comment-anchor-resolved {
+  background-color: transparent;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.45);
+}
+
+/* Suggested edits / Track changes marks (P-M04-03) */
+.yesson-editor .ProseMirror .yesson-suggestion-insert {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(16, 185, 129, 0.85);
+  text-underline-offset: 2px;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.yesson-editor .ProseMirror .yesson-suggestion-delete {
+  background-color: rgba(244, 63, 94, 0.16);
+  color: rgba(190, 18, 60, 0.9);
+  text-decoration: line-through;
+  text-decoration-color: rgba(225, 29, 72, 0.9);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.dark .yesson-editor .ProseMirror .yesson-suggestion-delete {
+  color: rgba(253, 164, 175, 0.95);
+}

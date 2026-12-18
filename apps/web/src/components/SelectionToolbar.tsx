@@ -12,6 +12,9 @@ interface SelectionToolbarProps {
   position: { top: number; left: number };
   theme: 'light' | 'dark';
   openLinkTrigger?: number;
+  canComment?: boolean | undefined;
+  readOnlyCanComment?: boolean | undefined;
+  onStartInlineComment?: (() => void) | undefined;
 }
 
 type OpenSubmenu = 'none' | 'turnInto' | 'link' | 'color' | 'equation';
@@ -76,6 +79,9 @@ export function SelectionToolbar({
   position,
   theme,
   openLinkTrigger = 0,
+  canComment = true,
+  readOnlyCanComment = false,
+  onStartInlineComment,
 }: SelectionToolbarProps) {
   const [submenu, setSubmenu] = useState<OpenSubmenu>('none');
   const [linkUrl, setLinkUrl] = useState('');
@@ -152,6 +158,22 @@ export function SelectionToolbar({
           color: 'var(--yesson-text)',
         }}
       >
+        {canComment && onStartInlineComment && (
+          <button
+            type="button"
+            data-testid="selection-comment-btn"
+            title="Add inline comment"
+            className={`${baseBtnClass} flex items-center gap-1 ${readOnlyCanComment ? '' : 'border-r pr-2 mr-0.5'}`}
+            style={readOnlyCanComment ? undefined : { borderColor: 'var(--yesson-border)' }}
+            onClick={() => onStartInlineComment()}
+          >
+            <span>💬</span>
+            <span>Comment</span>
+          </button>
+        )}
+
+        {!readOnlyCanComment && (
+          <>
         {/* 1. Turn into */}
         <button
           type="button"
@@ -258,6 +280,8 @@ export function SelectionToolbar({
           <span className="font-semibold">A</span>
           <span className="text-[10px] opacity-60">▾</span>
         </button>
+          </>
+        )}
       </div>
 
       {/* Turn Into Dropdown */}

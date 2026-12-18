@@ -20,6 +20,7 @@ import {
 import type { PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GraphView } from './components/GraphView';
+import { CommentsSidebarPanel } from './components/CommentsPanel';
 import { HomeView } from './components/HomeView';
 import { InboxView } from './components/InboxView';
 import { PageEditor } from './components/PageEditor';
@@ -30,6 +31,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { TemplatesModal } from './components/ShellViews';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
+import { UpdatesDrawer } from './components/UpdatesDrawer';
 import { DatabaseViewContainer } from './features/databases/DatabaseViewContainer';
 import { useDatabaseStore } from './features/databases/store';
 import type { DatabasePeekPreference } from './features/databases/types';
@@ -47,8 +49,19 @@ import {
   matchShortcutEvent,
 } from './lib/shortcuts';
 import {
+  canCommentWithLevel,
+  type ClientCommentAttachment,
+  type ClientCommentThread,
+  type ClientPageActivityCategory,
+  type ClientPageActivityItem,
+  type ClientPermissionLevel,
+  type PendingCommentDraft,
+  PERMISSION_LEVEL_LABELS,
+} from './types/collaboration';
+import {
   DEFAULT_WORKSPACE_PEOPLE,
   type LocalInboxNotification,
+  type LocalNotificationKind,
   type LocalReminder,
   type RecentVisitEntry,
   type WorkspacePerson,
@@ -182,6 +195,24 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [teamspaceModalOpen, setTeamspaceModalOpen] = useState(false);
+
+  // Collaboration state: active user/permission, comments, suggested edits, updates & follows (P-M04-03)
+  const [currentUser, setCurrentUser] = useState<WorkspacePerson>(DEFAULT_WORKSPACE_PEOPLE[0]!);
+  const [permissionLevel, setPermissionLevel] = useState<ClientPermissionLevel>('full_access');
+  const [suggestingMode, setSuggestingMode] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [commentsByPage, setCommentsByPage] = useState<Record<string, ClientCommentThread[]>>({});
+  const [activeCommentThreadId, setActiveCommentThreadId] = useState<string | null>(null);
+  const [pendingCommentTarget, setPendingCommentTarget] = useState<{
+    pageId: string;
+    draft: PendingCommentDraft;
+  } | null>(null);
+  const pendingInlineMarkApplierRef = useRef<((threadId: string) => void) | null>(null);
+  const [activitiesByPage, setActivitiesByPage] = useState<
+    Record<string, ClientPageActivityItem[]>
+  >({});
+  const [followedPageIds, setFollowedPageIds] = useState<Record<string, boolean>>({});
 
   // Recently visited pages, reminders, and Inbox notifications (P-M02-02)
   const [recentVisits, setRecentVisits] = useState<RecentVisitEntry[]>([
@@ -1437,6 +1468,295 @@ export function App() {
     setPendingViewState(null);
   }, []);
 
+  // Collaboration helpers: activity feed, Inbox delivery, comments, suggestions, page follows (P-M04-03)
+  const pushCollaborationNotification = useCallback(
+    (
+      kind: LocalNotificationKind,
+      title: string,
+      body: string,
+      pageId: string,
+      blockUuid: string | null = null,
+    ) => {
+      const targetPage = pages.find((p) => p.id === pageId);
+      setNotifications((prev) => [
+        {
+          id: createUuidV7(),
+          workspaceId: activeWorkspaceId,
+          userId: currentUser.id,
+          kind,
+          title,
+          body,
+          pageId,
+          pageTitle: targetPage?.title || 'Untitled',
+          blockUuid,
+          actorName: currentUser.name,
+          reminderId: null,
+          isRead: false,
+          isArchived: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    },
+    [activeWorkspaceId, currentUser.id, currentUser.name, pages],
+  );
+
+  const recordPageActivity = useCallback(
+    (
+      pageId: string,
+      category: ClientPageActivityCategory,
+      eventType: string,
+      summary: string,
+    ) => {
+      const item: ClientPageActivityItem = {
+        id: createUuidV7(),
+        pageId,
+        category,
+        eventType,
+        actorId: currentUser.id,
+        actorName: currentUser.name,
+        actorAvatar: currentUser.avatar,
+        summary,
+        createdAt: new Date().toISOString(),
+      };
+      setActivitiesByPage((prev) => ({
+        ...prev,
+        [pageId]: [item, ...(prev[pageId] ?? [])],
+      }));
+    },
+    [currentUser],
+  );
+
+  const handleCreateCommentThread = useCallback(
+    (
+      pageId: string,
+      draft: PendingCommentDraft,
+      body: string,
+      mentions: string[],
+      attachments: ClientCommentAttachment[],
+    ) => {
+      const threadId = createUuidV7();
+      const now = new Date().toISOString();
+      const inlineMarkId = draft.anchorType === 'inline' ? threadId : (draft.inlineMarkId ?? null);
+
+      if (draft.anchorType === 'inline' && pendingInlineMarkApplierRef.current) {
+        pendingInlineMarkApplierRef.current(threadId);
+        pendingInlineMarkApplierRef.current = null;
+      }
+
+      const newThread: ClientCommentThread = {
+        id: threadId,
+        pageId,
+        anchorType: draft.anchorType,
+        blockId: draft.blockId ?? null,
+        inlineMarkId,
+        propertyId: draft.propertyId ?? null,
+        propertyName: draft.propertyName ?? null,
+        quotedText: draft.quotedText ?? '',
+        status: 'open',
+        createdBy: currentUser.id,
+        resolvedBy: null,
+        resolvedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        messages: [
+          {
+            id: createUuidV7(),
+            threadId,
+            authorId: currentUser.id,
+            authorName: currentUser.name,
+            authorAvatar: currentUser.avatar,
+            body,
+            mentions,
+            attachments,
+            reactions: [],
+            createdAt: now,
+            editedAt: null,
+          },
+        ],
+      };
+
+      setCommentsByPage((prev) => ({
+        ...prev,
+        [pageId]: [newThread, ...(prev[pageId] ?? [])],
+      }));
+      setActiveCommentThreadId(threadId);
+      setPendingCommentTarget(null);
+
+      recordPageActivity(
+        pageId,
+        'comment',
+        'comment.created',
+        draft.quotedText
+          ? `Commented on "${draft.quotedText.slice(0, 50)}": ${body.slice(0, 100)}`
+          : draft.propertyName
+            ? `Commented on property "${draft.propertyName}": ${body.slice(0, 100)}`
+            : `Added comment: ${body.slice(0, 120)}`,
+      );
+
+      if (mentions.length > 0) {
+        pushCollaborationNotification(
+          'mention',
+          `${currentUser.name} mentioned you in a comment`,
+          body.slice(0, 200),
+          pageId,
+          draft.blockId ?? null,
+        );
+      } else if (followedPageIds[pageId]) {
+        pushCollaborationNotification(
+          'comment_reply',
+          `New comment by ${currentUser.name}`,
+          body.slice(0, 200),
+          pageId,
+          draft.blockId ?? null,
+        );
+      }
+    },
+    [currentUser, followedPageIds, pushCollaborationNotification, recordPageActivity],
+  );
+
+  const handleAddCommentReply = useCallback(
+    (
+      pageId: string,
+      threadId: string,
+      body: string,
+      mentions: string[],
+      attachments: ClientCommentAttachment[],
+    ) => {
+      const now = new Date().toISOString();
+      const msg = {
+        id: createUuidV7(),
+        threadId,
+        authorId: currentUser.id,
+        authorName: currentUser.name,
+        authorAvatar: currentUser.avatar,
+        body,
+        mentions,
+        attachments,
+        reactions: [],
+        createdAt: now,
+        editedAt: null,
+      };
+      setCommentsByPage((prev) => ({
+        ...prev,
+        [pageId]: (prev[pageId] ?? []).map((t) =>
+          t.id === threadId ? { ...t, updatedAt: now, messages: [...t.messages, msg] } : t,
+        ),
+      }));
+
+      recordPageActivity(pageId, 'comment', 'comment.replied', `Replied to comment: ${body.slice(0, 120)}`);
+      pushCollaborationNotification(
+        mentions.length > 0 ? 'mention' : 'comment_reply',
+        mentions.length > 0
+          ? `${currentUser.name} mentioned you in a reply`
+          : `New comment reply from ${currentUser.name}`,
+        body.slice(0, 200),
+        pageId,
+        null,
+      );
+    },
+    [currentUser, pushCollaborationNotification, recordPageActivity],
+  );
+
+  const handleToggleCommentReaction = useCallback(
+    (pageId: string, threadId: string, messageId: string, emoji: string) => {
+      setCommentsByPage((prev) => ({
+        ...prev,
+        [pageId]: (prev[pageId] ?? []).map((t) => {
+          if (t.id !== threadId) return t;
+          return {
+            ...t,
+            messages: t.messages.map((m) => {
+              if (m.id !== messageId) return m;
+              const existing = m.reactions.find((r) => r.emoji === emoji);
+              let nextReactions = m.reactions;
+              if (existing) {
+                const hasMe = existing.userIds.includes(currentUser.id);
+                const nextUsers = hasMe
+                  ? existing.userIds.filter((id) => id !== currentUser.id)
+                  : [...existing.userIds, currentUser.id];
+                nextReactions =
+                  nextUsers.length === 0
+                    ? m.reactions.filter((r) => r.emoji !== emoji)
+                    : m.reactions.map((r) =>
+                        r.emoji === emoji ? { ...r, userIds: nextUsers, count: nextUsers.length } : r,
+                      );
+              } else {
+                nextReactions = [
+                  ...m.reactions,
+                  { emoji, userIds: [currentUser.id], count: 1 },
+                ];
+              }
+              return { ...m, reactions: nextReactions };
+            }),
+          };
+        }),
+      }));
+    },
+    [currentUser.id],
+  );
+
+  const handleSetCommentThreadStatus = useCallback(
+    (pageId: string, threadId: string, status: 'open' | 'resolved') => {
+      const now = new Date().toISOString();
+      setCommentsByPage((prev) => ({
+        ...prev,
+        [pageId]: (prev[pageId] ?? []).map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                status,
+                resolvedBy: status === 'resolved' ? currentUser.id : null,
+                resolvedAt: status === 'resolved' ? now : null,
+                updatedAt: now,
+              }
+            : t,
+        ),
+      }));
+      recordPageActivity(
+        pageId,
+        'comment',
+        status === 'resolved' ? 'comment.resolved' : 'comment.reopened',
+        status === 'resolved' ? 'Resolved a comment thread' : 'Reopened a comment thread',
+      );
+    },
+    [currentUser.id, recordPageActivity],
+  );
+
+  const handleChangeActorAndPermission = useCallback(
+    (user: WorkspacePerson, level: ClientPermissionLevel) => {
+      setCurrentUser(user);
+      setPermissionLevel(level);
+      if (level === 'can_view') {
+        setSuggestingMode(false);
+      }
+      recordPageActivity(
+        activePage.id,
+        'permission',
+        'permission_rule.upserted',
+        `Switched active role for ${user.name} to ${PERMISSION_LEVEL_LABELS[level]}`,
+      );
+      if (followedPageIds[activePage.id]) {
+        pushCollaborationNotification(
+          'page_update',
+          `Permissions updated on "${activePage.title || 'Untitled'}"`,
+          `${user.name} set to ${PERMISSION_LEVEL_LABELS[level]}`,
+          activePage.id,
+          null,
+        );
+      }
+    },
+    [activePage.id, activePage.title, followedPageIds, pushCollaborationNotification, recordPageActivity],
+  );
+
+  const activeCommentsPageId = pendingCommentTarget?.pageId ?? peekPage?.id ?? activePage.id;
+  const activePageComments = commentsByPage[activeCommentsPageId] ?? [];
+  const activePageOpenCommentsCount = (commentsByPage[activePage.id] ?? []).filter(
+    (t) => t.status === 'open',
+  ).length;
+  const activePageActivities = activitiesByPage[activePage.id] ?? [];
+  const isFollowingActivePage = Boolean(followedPageIds[activePage.id]);
+
   const renderPageEditor = (
     page: WorkspacePageRecord,
     role: 'primary' | 'secondary' | 'peek',
@@ -1544,7 +1864,73 @@ export function App() {
         onOpenBacklinkPeek={(targetId) => handleOpenPageInPeek(targetId, 'side')}
         localGraphOpen={localGraphOpen}
         onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
-        onDocumentMutated={bumpLinkIndex}
+        onDocumentMutated={() => {
+          bumpLinkIndex();
+          recordPageActivity(page.id, 'edit', 'block.updated', `Edited "${page.title || 'Untitled'}"`);
+        }}
+        permissionLevel={permissionLevel}
+        suggestingMode={suggestingMode}
+        currentUser={currentUser}
+        commentThreads={commentsByPage[page.id] ?? []}
+        onRequestInlineComment={(draft, applyMark) => {
+          pendingInlineMarkApplierRef.current = applyMark;
+          setPendingCommentTarget({ pageId: page.id, draft });
+          setCommentsOpen(true);
+        }}
+        onCreatePageComment={(body, mentions, attachments) =>
+          handleCreateCommentThread(page.id, { anchorType: 'page' }, body, mentions, attachments)
+        }
+        onReplyComment={(threadId, body, mentions, attachments) =>
+          handleAddCommentReply(page.id, threadId, body, mentions, attachments)
+        }
+        onToggleCommentReaction={(threadId, messageId, emoji) =>
+          handleToggleCommentReaction(page.id, threadId, messageId, emoji)
+        }
+        onSetCommentThreadStatus={(threadId, status) =>
+          handleSetCommentThreadStatus(page.id, threadId, status)
+        }
+        onSelectCommentThread={(threadId) => {
+          setActiveCommentThreadId(threadId);
+          setCommentsOpen(true);
+        }}
+        onCommentProperty={(propertyId, propertyName) => {
+          setPendingCommentTarget({
+            pageId: page.id,
+            draft: {
+              anchorType: 'property',
+              propertyId,
+              propertyName,
+              quotedText: propertyName,
+            },
+          });
+          setCommentsOpen(true);
+        }}
+        onSuggestionAction={(action, s) => {
+          const snippet = [
+            s.deletedText ? `-"${s.deletedText.slice(0, 40)}"` : '',
+            s.insertedText ? `+"${s.insertedText.slice(0, 40)}"` : '',
+          ]
+            .filter(Boolean)
+            .join(' → ');
+          const summary =
+            action === 'created'
+              ? `Suggested edit${snippet ? `: ${snippet}` : ''}`
+              : action === 'accepted'
+                ? `Accepted suggested edit${snippet ? `: ${snippet}` : ''}`
+                : `Rejected suggested edit${snippet ? `: ${snippet}` : ''}`;
+          recordPageActivity(page.id, 'suggestion', `suggestion.${action}`, summary);
+          pushCollaborationNotification(
+            'suggestion',
+            action === 'created'
+              ? `New suggested edit by ${s.authorName}`
+              : action === 'accepted'
+                ? `Suggested edit accepted by ${currentUser.name}`
+                : `Suggested edit rejected by ${currentUser.name}`,
+            summary,
+            page.id,
+            s.blockId,
+          );
+        }}
         theme={resolvedTheme}
         onToggleTheme={toggleThemeQuick}
         compact={splitView || isPeek}
@@ -1664,6 +2050,17 @@ export function App() {
           onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
           collaborators={pageRealtime.collaborators}
           onJumpToCollaborator={handleJumpToCollaborator}
+          currentUser={currentUser}
+          people={DEFAULT_WORKSPACE_PEOPLE}
+          permissionLevel={permissionLevel}
+          onChangeActorAndPermission={handleChangeActorAndPermission}
+          suggestingMode={suggestingMode}
+          onToggleSuggestingMode={() => setSuggestingMode((v) => !v)}
+          commentsOpen={commentsOpen}
+          openCommentCount={activePageOpenCommentsCount}
+          onToggleComments={() => setCommentsOpen((v) => !v)}
+          updatesOpen={updatesOpen}
+          onToggleUpdates={() => setUpdatesOpen((v) => !v)}
         />
 
         <div
@@ -1777,6 +2174,58 @@ export function App() {
         >
           {renderPageEditor(peekPage, 'peek')}
         </PeekOverlay>
+      )}
+
+      {/* Open / Resolved Comments Sidebar Panel (P-M04-03) */}
+      {commentsOpen && (
+        <div className="fixed inset-y-0 right-0 z-50 flex shadow-2xl">
+          <CommentsSidebarPanel
+            threads={activePageComments}
+            activeThreadId={activeCommentThreadId}
+            pendingDraft={pendingCommentTarget?.draft ?? null}
+            currentUserId={currentUser.id}
+            canComment={canCommentWithLevel(permissionLevel)}
+            people={DEFAULT_WORKSPACE_PEOPLE}
+            onClose={() => {
+              setCommentsOpen(false);
+              setPendingCommentTarget(null);
+              pendingInlineMarkApplierRef.current = null;
+            }}
+            onCancelDraft={() => {
+              setPendingCommentTarget(null);
+              pendingInlineMarkApplierRef.current = null;
+            }}
+            onSubmitDraft={(draft, body, mentions, attachments) =>
+              handleCreateCommentThread(activeCommentsPageId, draft, body, mentions, attachments)
+            }
+            onSelectThread={(tid) => setActiveCommentThreadId(tid)}
+            onReply={(tid, body, mentions, attachments) =>
+              handleAddCommentReply(activeCommentsPageId, tid, body, mentions, attachments)
+            }
+            onToggleReaction={(tid, mid, emoji) =>
+              handleToggleCommentReaction(activeCommentsPageId, tid, mid, emoji)
+            }
+            onSetStatus={(tid, status) =>
+              handleSetCommentThreadStatus(activeCommentsPageId, tid, status)
+            }
+          />
+        </div>
+      )}
+
+      {/* Per-Page Updates Feed & Follow Drawer (P-M04-03) */}
+      {updatesOpen && (
+        <UpdatesDrawer
+          pageTitle={activePage.title}
+          isFollowing={isFollowingActivePage}
+          onToggleFollow={() =>
+            setFollowedPageIds((prev) => ({
+              ...prev,
+              [activePage.id]: !prev[activePage.id],
+            }))
+          }
+          activities={activePageActivities}
+          onClose={() => setUpdatesOpen(false)}
+        />
       )}
 
       {/* User & Workspace Settings Modal */}

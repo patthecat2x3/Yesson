@@ -5,22 +5,31 @@ import {
   type ResolvedTheme,
 } from '@yesson/ui';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Check,
   Clock,
   Columns2,
+  FileDiff,
   Link2,
   Menu,
+  MessageSquare,
   Moon,
   MoreHorizontal,
   Network,
   Share2,
+  Shield,
   Star,
   Sun,
 } from 'lucide-react';
 import type { CollaboratorPresence } from '@yesson/editor';
 import { useState } from 'react';
+import {
+  type ClientPermissionLevel,
+  PERMISSION_LEVEL_LABELS,
+} from '../types/collaboration';
+import type { WorkspacePerson } from '../types/inbox';
 import type { PageSettingsState } from '../types/page';
 import type { ShellPrimaryView } from '../types/workspace';
 import { PageMenu } from './PageMenu';
@@ -58,6 +67,17 @@ export interface TopBarProps {
   onToggleLocalGraph?: () => void;
   collaborators?: readonly CollaboratorPresence[];
   onJumpToCollaborator?: (collaborator: CollaboratorPresence) => void;
+  currentUser?: WorkspacePerson;
+  people?: readonly WorkspacePerson[];
+  permissionLevel?: ClientPermissionLevel;
+  onChangeActorAndPermission?: (user: WorkspacePerson, level: ClientPermissionLevel) => void;
+  suggestingMode?: boolean;
+  onToggleSuggestingMode?: () => void;
+  commentsOpen?: boolean;
+  openCommentCount?: number;
+  onToggleComments?: () => void;
+  updatesOpen?: boolean;
+  onToggleUpdates?: () => void;
 }
 
 export function TopBar({
@@ -92,9 +112,21 @@ export function TopBar({
   onToggleLocalGraph,
   collaborators = [],
   onJumpToCollaborator,
+  currentUser,
+  people = [],
+  permissionLevel = 'full_access',
+  onChangeActorAndPermission,
+  suggestingMode = false,
+  onToggleSuggestingMode,
+  commentsOpen = false,
+  openCommentCount = 0,
+  onToggleComments,
+  updatesOpen = false,
+  onToggleUpdates,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, 3);
@@ -265,6 +297,149 @@ export function TopBar({
                 collaborators={collaborators}
                 onJumpToCollaborator={onJumpToCollaborator}
               />
+            )}
+
+            {/* Active User / Permission Level Switcher */}
+            {currentUser && onChangeActorAndPermission && (
+              <div className="relative">
+                <button
+                  type="button"
+                  data-testid="permission-role-switcher"
+                  title="Switch active collaborator & permission level"
+                  onClick={() => setRoleMenuOpen((v) => !v)}
+                  className="flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium hover:bg-neutral-500/10 cursor-pointer"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <Shield size={11} className="opacity-70" />
+                  <span>{currentUser.avatar}</span>
+                  <span className="max-w-[84px] truncate">{currentUser.name.split(' ')[0]}</span>
+                  <span className="opacity-60">· {PERMISSION_LEVEL_LABELS[permissionLevel]}</span>
+                </button>
+                {roleMenuOpen && (
+                  <div
+                    data-testid="permission-role-menu"
+                    className="absolute right-0 top-8 z-50 w-64 rounded-xl border p-2 text-xs space-y-1 shadow-xl"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      borderColor: 'var(--yesson-border)',
+                    }}
+                  >
+                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide opacity-60">
+                      Active Collaborator &amp; Role
+                    </div>
+                    {(
+                      [
+                        {
+                          id: 'preset-full',
+                          user: people[0] ?? currentUser,
+                          level: 'full_access' as ClientPermissionLevel,
+                          label: `${(people[0] ?? currentUser).name} (Full access)`,
+                        },
+                        {
+                          id: 'preset-edit',
+                          user: people[2] ?? currentUser,
+                          level: 'can_edit' as ClientPermissionLevel,
+                          label: `${(people[2] ?? currentUser).name} (Can edit)`,
+                        },
+                        {
+                          id: 'preset-comment',
+                          user: people[1] ?? currentUser,
+                          level: 'can_comment' as ClientPermissionLevel,
+                          label: `${(people[1] ?? currentUser).name} (Can comment)`,
+                        },
+                        {
+                          id: 'preset-view',
+                          user: {
+                            id: 'person-guest',
+                            name: 'Guest Viewer',
+                            handle: 'guest',
+                            avatar: '👀',
+                          },
+                          level: 'can_view' as ClientPermissionLevel,
+                          label: 'Guest Viewer (Can view)',
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`role-option-${opt.level}`}
+                        onClick={() => {
+                          onChangeActorAndPermission(opt.user, opt.level);
+                          setRoleMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer ${
+                          permissionLevel === opt.level && currentUser.id === opt.user.id
+                            ? 'bg-blue-500/15 font-semibold text-blue-600 dark:text-blue-400'
+                            : ''
+                        }`}
+                      >
+                        <span className="truncate">
+                          {opt.user.avatar} {opt.label}
+                        </span>
+                        {permissionLevel === opt.level && currentUser.id === opt.user.id && (
+                          <Check size={12} />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Suggesting Mode (Track Changes) toggle */}
+            {onToggleSuggestingMode && permissionLevel !== 'can_view' && (
+              <button
+                type="button"
+                data-testid="topbar-suggesting-toggle"
+                aria-pressed={suggestingMode}
+                title={suggestingMode ? 'Exit Suggesting mode' : 'Turn on Suggesting mode'}
+                onClick={onToggleSuggestingMode}
+                className={`flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium cursor-pointer ${
+                  suggestingMode
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/40'
+                    : 'hover:bg-neutral-500/10'
+                }`}
+              >
+                <FileDiff size={13} />
+                <span>{suggestingMode ? 'Suggesting' : 'Suggest'}</span>
+              </button>
+            )}
+
+            {/* Comments Sidebar button */}
+            {onToggleComments && (
+              <IconButton
+                data-testid="topbar-comments-btn"
+                active={commentsOpen}
+                title="Open / Resolved Comments"
+                aria-label="Toggle comments sidebar"
+                onClick={onToggleComments}
+              >
+                <span className="relative inline-flex items-center">
+                  <MessageSquare size={15} />
+                  {openCommentCount > 0 && (
+                    <span
+                      data-testid="topbar-comments-badge"
+                      className="ml-0.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-tight"
+                    >
+                      {openCommentCount}
+                    </span>
+                  )}
+                </span>
+              </IconButton>
+            )}
+
+            {/* Updates Feed & Follow drawer button */}
+            {onToggleUpdates && (
+              <IconButton
+                data-testid="topbar-activity-btn"
+                active={updatesOpen}
+                title="Page Updates & Follow"
+                aria-label="Open page updates drawer"
+                onClick={onToggleUpdates}
+              >
+                <Activity size={15} />
+              </IconButton>
             )}
 
             {/* Share button stub */}

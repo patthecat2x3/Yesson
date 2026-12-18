@@ -158,6 +158,7 @@ export interface InboxNotificationTable {
   is_archived: ColumnType<boolean, boolean | undefined, boolean>;
   read_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  emailed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
@@ -410,6 +411,73 @@ export interface PermissionRuleTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+export interface CommentThreadTable {
+  id: string;
+  workspace_id: string;
+  page_id: string;
+  anchor_type: 'page' | 'block' | 'inline' | 'property';
+  block_id: ColumnType<string | null, string | null | undefined, string | null>;
+  inline_mark_id: ColumnType<string | null, string | null | undefined, string | null>;
+  property_id: ColumnType<string | null, string | null | undefined, string | null>;
+  quoted_text: ColumnType<string, string | undefined, string>;
+  status: ColumnType<'open' | 'resolved', 'open' | 'resolved' | undefined, 'open' | 'resolved'>;
+  created_by: string;
+  resolved_by: ColumnType<string | null, string | null | undefined, string | null>;
+  resolved_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface CommentMessageTable {
+  id: string;
+  workspace_id: string;
+  thread_id: string;
+  author_id: string;
+  body: string;
+  mentions: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  attachments: ColumnType<
+    Array<Record<string, unknown>>,
+    Array<Record<string, unknown>> | string | undefined,
+    Array<Record<string, unknown>> | string
+  >;
+  edited_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  deleted_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface CommentReactionTable {
+  id: string;
+  workspace_id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface PageFollowTable {
+  workspace_id: string;
+  page_id: string;
+  user_id: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface PageActivityTable {
+  id: string;
+  workspace_id: string;
+  page_id: string;
+  category: 'edit' | 'comment' | 'suggestion' | 'permission';
+  event_type: string;
+  actor_id: ColumnType<string | null, string | null | undefined, string | null>;
+  summary: string;
+  metadata: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -441,6 +509,11 @@ export interface Database {
   teamspace_member: TeamspaceMemberTable;
   guest_invite: GuestInviteTable;
   permission_rule: PermissionRuleTable;
+  comment_thread: CommentThreadTable;
+  comment_message: CommentMessageTable;
+  comment_reaction: CommentReactionTable;
+  page_follow: PageFollowTable;
+  page_activity: PageActivityTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -502,3 +575,8 @@ export type GuestInviteRow = Selectable<GuestInviteTable>;
 export type NewGuestInviteRow = Insertable<GuestInviteTable>;
 export type PermissionRuleRow = Selectable<PermissionRuleTable>;
 export type NewPermissionRuleRow = Insertable<PermissionRuleTable>;
+export type CommentThreadRow = Selectable<CommentThreadTable>;
+export type CommentMessageRow = Selectable<CommentMessageTable>;
+export type CommentReactionRow = Selectable<CommentReactionTable>;
+export type PageFollowRow = Selectable<PageFollowTable>;
+export type PageActivityRow = Selectable<PageActivityTable>;

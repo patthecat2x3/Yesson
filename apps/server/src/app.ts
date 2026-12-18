@@ -18,8 +18,18 @@ import { BlocksService } from './modules/blocks/service.js';
 import { registerSyncedBlockRoutes } from './modules/blocks/synced-routes.js';
 import { registerGraphRoutes } from './modules/graph/routes.js';
 import { GraphService } from './modules/graph/service.js';
+import { registerCommentRoutes } from './modules/comments/routes.js';
+import { CommentsService } from './modules/comments/service.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
 import { InboxService, ReminderScheduler } from './modules/inbox/service.js';
+import { registerNotificationRoutes } from './modules/notifications/routes.js';
+import { type EmailDigestTransport, SmtpEmailTransport } from './modules/notifications/smtp.js';
+import {
+  NotificationWorker,
+  NotificationWorkerScheduler,
+} from './modules/notifications/worker.js';
+import { registerUpdateRoutes } from './modules/updates/routes.js';
+import { UpdatesService } from './modules/updates/service.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
 import type { UnfurlOptions } from './modules/media/unfurl.js';
 import type { SearchAdapter } from './modules/search/adapter.js';
@@ -54,6 +64,8 @@ export interface BuildServerOptions {
   authAdapter?: AuthAdapter;
   onSendResetPassword?: (payload: AuthResetEmailPayload) => void | Promise<void>;
   enableReminderScheduler?: boolean;
+  enableNotificationWorker?: boolean;
+  emailDigestTransport?: EmailDigestTransport | null;
   databaseBroadcaster?: RealtimeDatabaseBroadcaster;
 }
 
@@ -99,10 +111,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         }));
 
   let reminderScheduler: ReminderScheduler | null = null;
+  let notificationScheduler: NotificationWorkerScheduler | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
     reminderScheduler?.stop();
+    notificationScheduler?.stop();
     if (realtimeBundle) {
       await realtimeBundle.close();
       realtimeBundle = null;
@@ -231,6 +245,34 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const inboxService = new InboxService(db);
     registerInboxRoutes(app, inboxService);
 
+    const commentsService = new CommentsService(db, permissionsService);
+    registerCommentRoutes(app, commentsService);
+
+    const updatesService = new UpdatesService(db, permissionsService);
+    registerUpdateRoutes(app, updatesService);
+
+    const emailTransport: EmailDigestTransport | null =
+      options.emailDigestTransport !== undefined
+        ? options.emailDigestTransport
+        : config.smtpHost
+          ? new SmtpEmailTransport({
+              host: config.smtpHost,
+              port: config.smtpPort,
+              secure: config.smtpSecure,
+              ...(config.smtpUser ? { user: config.smtpUser } : {}),
+              ...(config.smtpPass ? { pass: config.smtpPass } : {}),
+              from: config.smtpFrom,
+            })
+          : null;
+
+    const notificationWorker = new NotificationWorker(
+      db,
+      permissionsService,
+      emailTransport,
+      config.smtpFrom,
+    );
+    registerNotificationRoutes(app, notificationWorker);
+
     const graphService = new GraphService(db, undefined, permissionsService);
     registerGraphRoutes(app, graphService);
 
@@ -261,6 +303,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         app.log.error({ err }, 'ReminderScheduler tick failed');
       });
       reminderScheduler.start();
+    }
+
+    const shouldRunNotifWorker = options.enableNotificationWorker ?? config.nodeEnv !== 'test';
+    if (shouldRunNotifWorker) {
+      notificationScheduler = new NotificationWorkerScheduler(notificationWorker, 5_000, (err) => {
+        app.log.error({ err }, 'NotificationWorker tick failed');
+      });
+      notificationScheduler.start();
     }
   } else {
     registerAuthContextHook(app, options.authAdapter ?? null, { requireAuth: config.requireAuth });

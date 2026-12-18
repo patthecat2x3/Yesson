@@ -14,6 +14,7 @@ import { BookmarkBlockNode } from './extensions/bookmark-block.js';
 import { BreadcrumbNode, type BreadcrumbSegment } from './extensions/breadcrumb.js';
 import { CalloutNode } from './extensions/callout.js';
 import { CodeBlockNode } from './extensions/code-block.js';
+import { CommentAnchorMark } from './extensions/comment-anchor.js';
 import { ColumnListNode, ColumnNode } from './extensions/columns.js';
 import { InlineDatabaseNode, LinkedDatabaseNode } from './extensions/database-blocks.js';
 import { DragHandleExtension } from './extensions/drag-handle.js';
@@ -36,6 +37,12 @@ import {
 } from './extensions/simple-table.js';
 import { SlashMenuExtension } from './extensions/slash-menu.js';
 import { SmartPasteExtension, type UploadedMediaAsset } from './extensions/smart-paste.js';
+import {
+  type SuggestionAuthor,
+  SuggestedEditsExtension,
+  SuggestionDeletionMark,
+  SuggestionInsertionMark,
+} from './extensions/suggested-edits.js';
 import {
   defaultSyncedBlockRegistry,
   SyncedBlockNode,
@@ -63,6 +70,8 @@ export interface YessonEditorExtensionsOptions {
   getBreadcrumbAncestors?: () => readonly BreadcrumbSegment[];
   onBreadcrumbNavigate?: (pageId: string) => void;
   onUploadFile?: (file: File) => Promise<UploadedMediaAsset>;
+  initialSuggesting?: boolean;
+  suggestionAuthor?: SuggestionAuthor;
 }
 
 /**
@@ -102,6 +111,13 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     }),
     NotionColorMark,
     BlockColorExtension,
+    CommentAnchorMark,
+    SuggestionInsertionMark,
+    SuggestionDeletionMark,
+    SuggestedEditsExtension.configure({
+      initialSuggesting: options.initialSuggesting ?? false,
+      ...(options.suggestionAuthor ? { author: options.suggestionAuthor } : {}),
+    }),
     QuoteNode,
     TaskListNode,
     TaskItemNode,

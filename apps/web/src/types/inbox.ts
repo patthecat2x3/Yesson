@@ -19,7 +19,12 @@ export interface LocalReminder {
   createdAt: string;
 }
 
-export type LocalNotificationKind = 'reminder' | 'mention' | 'page_update';
+export type LocalNotificationKind =
+  | 'reminder'
+  | 'mention'
+  | 'comment_reply'
+  | 'suggestion'
+  | 'page_update';
 export type LocalInboxFilter = 'unread' | 'all' | 'archived';
 
 export interface LocalInboxNotification {

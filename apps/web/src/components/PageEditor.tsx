@@ -7,6 +7,7 @@ import {
   docToStandaloneHtml,
   Editor,
   type EmojiPickerState,
+  extractSuggestionsFromDoc,
   type FindReplaceState,
   getEmojiPickerState,
   getFindReplaceState,
@@ -18,6 +19,7 @@ import {
   type MultiBlockSelectionState,
   type PresenceUser,
   type SlashMenuState,
+  type SuggestionCardData,
   type SyncedBlockRegistry,
   type TurnIntoTarget,
   type UploadedMediaAsset,
@@ -27,6 +29,15 @@ import { Lock, Star } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 import { loadLastUsedColor } from '../lib/shortcuts';
+import {
+  canAcceptSuggestionsWithLevel,
+  canCommentWithLevel,
+  canEditWithLevel,
+  type ClientCommentAttachment,
+  type ClientCommentThread,
+  type ClientPermissionLevel,
+  type PendingCommentDraft,
+} from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
@@ -38,6 +49,8 @@ import {
 import type { EditorViewSnapshot, PageEditorHandle } from '../types/workspace';
 import { AdvancedBlockControls, EquationEditorModal } from './AdvancedBlockControls';
 import { BacklinksBar } from './BacklinksBar';
+import { PageDiscussionsSection } from './CommentsPanel';
+import { SuggestionsMargin } from './SuggestionsMargin';
 import {
   BLOCK_TURN_INTO_OPTIONS,
   BlockActionMenu,
@@ -127,6 +140,33 @@ export interface PageEditorProps {
   initialViewState?: EditorViewSnapshot | null | undefined;
   onConsumeInitialViewState?: (() => void) | undefined;
   onStatsChange?: ((stats: { words: number; chars: number; blocks: number }) => void) | undefined;
+  permissionLevel?: ClientPermissionLevel;
+  suggestingMode?: boolean;
+  currentUser?: WorkspacePerson;
+  commentThreads?: readonly ClientCommentThread[];
+  onRequestInlineComment?: (
+    draft: PendingCommentDraft,
+    applyMark: (threadId: string) => void,
+  ) => void;
+  onCreatePageComment?: (
+    body: string,
+    mentions: string[],
+    attachments: ClientCommentAttachment[],
+  ) => void;
+  onReplyComment?: (
+    threadId: string,
+    body: string,
+    mentions: string[],
+    attachments: ClientCommentAttachment[],
+  ) => void;
+  onToggleCommentReaction?: (threadId: string, messageId: string, emoji: string) => void;
+  onSetCommentThreadStatus?: (threadId: string, status: 'open' | 'resolved') => void;
+  onSelectCommentThread?: (threadId: string) => void;
+  onCommentProperty?: (propertyId: string, propertyName: string) => void;
+  onSuggestionAction?: (
+    action: 'created' | 'accepted' | 'rejected',
+    suggestion: SuggestionCardData,
+  ) => void;
 }
 
 const CALLOUT_ICONS = ['💡', '⚡', '📌', '⚠️', '✅', '🔥', '📝', '🚀'] as const;
@@ -229,7 +269,31 @@ export function PageEditor({
   initialViewState = null,
   onConsumeInitialViewState,
   onStatsChange,
+  permissionLevel = 'full_access',
+  suggestingMode = false,
+  currentUser,
+  commentThreads = [],
+  onRequestInlineComment,
+  onCreatePageComment,
+  onReplyComment,
+  onToggleCommentReaction,
+  onSetCommentThreadStatus,
+  onSelectCommentThread,
+  onCommentProperty,
+  onSuggestionAction,
 }: PageEditorProps) {
+  const canEdit = canEditWithLevel(permissionLevel);
+  const canComment = canCommentWithLevel(permissionLevel);
+  const canAcceptSuggestions = canAcceptSuggestionsWithLevel(permissionLevel);
+  const [suggestions, setSuggestions] = useState<SuggestionCardData[]>([]);
+  const [readOnlySelection, setReadOnlySelection] = useState<{
+    from: number;
+    to: number;
+    text: string;
+  } | null>(null);
+  const knownSuggestionIdsRef = useRef<Set<string>>(new Set());
+  const onSuggestionActionRef = useRef(onSuggestionAction);
+  onSuggestionActionRef.current = onSuggestionAction;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const dbStore = useDatabaseStore();
@@ -260,6 +324,7 @@ export function PageEditor({
     [onChangeSettings],
   );
   const isLocked = controlledLocked !== undefined ? controlledLocked : localLocked;
+  const effectiveReadOnly = isLocked || !canEdit;
   const toggleLock = useCallback(() => {
     if (onToggleLock) {
       onToggleLock();
@@ -527,9 +592,17 @@ export function PageEditor({
         setMentionIdx(0);
       }
 
-      // Find & Replace + Multi-block selection state
+      // Find & Replace + Multi-block selection + Suggested Edits state
       setFindState(getFindReplaceState(ed.state));
       setMultiSel(getMultiBlockSelectionState(ed.state));
+      const nextSuggestions = extractSuggestionsFromDoc(ed.state.doc);
+      setSuggestions(nextSuggestions);
+      for (const s of nextSuggestions) {
+        if (!knownSuggestionIdsRef.current.has(s.id)) {
+          knownSuggestionIdsRef.current.add(s.id);
+          onSuggestionActionRef.current?.('created', s);
+        }
+      }
       refreshColumnDividers(ed);
     },
     [refreshColumnDividers],
@@ -586,12 +659,29 @@ export function PageEditor({
     };
   }, [awareness, externalYdoc, presenceUser, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
 
-  // Enforce client-side Lock Page on ProseMirror/Tiptap editor instance
+  // Enforce client-side Lock Page & Permission Level + Suggesting Mode on ProseMirror/Tiptap
   useEffect(() => {
-    if (editor) {
-      editor.setEditable(!isLocked);
+    if (!editor || editor.isDestroyed) return;
+    const allowTyping = !isLocked && (canEdit || (canComment && suggestingMode));
+    editor.setEditable(allowTyping);
+    editor.commands.setSuggestingMode(suggestingMode && canComment && !isLocked);
+    if (currentUser) {
+      editor.commands.setSuggestionAuthor({
+        id: currentUser.id,
+        name: currentUser.name,
+      });
     }
-  }, [editor, isLocked]);
+  }, [editor, isLocked, canEdit, canComment, suggestingMode, currentUser]);
+
+  // Keep inline comment anchor resolved states synchronized with thread statuses
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    for (const thread of commentThreads) {
+      if (thread.anchorType === 'inline' && thread.inlineMarkId) {
+        editor.commands.setCommentAnchorResolved(thread.inlineMarkId, thread.status === 'resolved');
+      }
+    }
+  }, [editor, commentThreads]);
 
   // Jump-to-block highlight when navigating from Inbox / Search / Presence Avatar Stack
   useEffect(() => {
@@ -1093,6 +1183,15 @@ export function PageEditor({
     setActionMenu(null);
     const target = e.target as HTMLElement | null;
     if (!target) return;
+
+    // Inline comment anchor click -> select thread in sidebar
+    const commentEl = target.closest('span[data-comment-id]') as HTMLElement | null;
+    if (commentEl) {
+      const commentId = commentEl.getAttribute('data-comment-id');
+      if (commentId) {
+        onSelectCommentThread?.(commentId);
+      }
+    }
 
     // Inline mention click -> navigate to linked page
     const mentionEl = target.closest('span[data-yesson-mention]') as HTMLElement | null;
@@ -1926,11 +2025,23 @@ export function PageEditor({
         type="text"
         data-testid="page-title-input"
         value={pageTitle}
-        disabled={isLocked}
+        disabled={effectiveReadOnly}
         onChange={(e) => setPageTitle(e.target.value)}
         placeholder="Untitled"
         className="mb-2 w-full bg-transparent text-4xl font-bold tracking-tight outline-none disabled:opacity-80"
       />
+
+      {/* Suggesting mode banner */}
+      {suggestingMode && canComment && !isLocked && (
+        <div
+          data-testid="suggesting-mode-banner"
+          className="mb-3 flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300"
+        >
+          <span>
+            <strong>Suggesting mode active</strong> — edits are tracked as suggestions for review.
+          </span>
+        </div>
+      )}
 
       {/* Notion Backlinks Bar (Expanded / Popover / Off via Customize Page) */}
       <BacklinksBar
@@ -1959,7 +2070,15 @@ export function PageEditor({
             collectionId={databaseRowMeta.collectionId}
             rowId={databaseRowMeta.rowId}
             people={people}
-            isLocked={isLocked}
+            isLocked={effectiveReadOnly}
+            canComment={canComment}
+            propertyCommentCounts={commentThreads.reduce<Record<string, number>>((acc, t) => {
+              if (t.anchorType === 'property' && t.propertyId && t.status === 'open') {
+                acc[t.propertyId] = (acc[t.propertyId] ?? 0) + 1;
+              }
+              return acc;
+            }, {})}
+            onCommentProperty={onCommentProperty}
           />
           {editor &&
             !isLocked &&
@@ -2084,14 +2203,79 @@ export function PageEditor({
         />
       )}
 
-      {/* ProseMirror / Tiptap Editor Canvas */}
-      <div
-        ref={mountRef}
-        data-testid={editorTestId}
-        className="yesson-editor"
-        onKeyDownCapture={handleEditorKeyDown}
-        onClick={handleEditorClick}
-      />
+      {/* Page Top Discussions (P-M04-03) */}
+      {!compact && onCreatePageComment && onReplyComment && onToggleCommentReaction && onSetCommentThreadStatus && (
+        <PageDiscussionsSection
+          threads={commentThreads}
+          currentUserId={currentUser?.id ?? 'person-alex'}
+          canComment={canComment}
+          people={people}
+          onCreatePageComment={onCreatePageComment}
+          onReply={onReplyComment}
+          onToggleReaction={onToggleCommentReaction}
+          onSetStatus={onSetCommentThreadStatus}
+        />
+      )}
+
+      {/* ProseMirror / Tiptap Editor Canvas + Right-Margin Suggestion Cards */}
+      <div className="flex items-start gap-4">
+        <div
+          ref={mountRef}
+          data-testid={editorTestId}
+          className="yesson-editor min-w-0 flex-1"
+          onKeyDownCapture={handleEditorKeyDown}
+          onClick={handleEditorClick}
+          onMouseUp={() => {
+            if (!editor || editor.isEditable || !canComment) return;
+            const sel = window.getSelection();
+            if (!sel || sel.isCollapsed || !sel.rangeCount || !mountRef.current) {
+              setReadOnlySelection(null);
+              setSelectionPos(null);
+              return;
+            }
+            const range = sel.getRangeAt(0);
+            if (!mountRef.current.contains(range.commonAncestorContainer)) return;
+            const text = sel.toString().trim();
+            if (!text) {
+              setReadOnlySelection(null);
+              setSelectionPos(null);
+              return;
+            }
+            try {
+              const p1 = editor.view.posAtDOM(range.startContainer, range.startOffset);
+              const p2 = editor.view.posAtDOM(range.endContainer, range.endOffset);
+              const from = Math.min(p1, p2);
+              const to = Math.max(p1, p2);
+              if (from < to) {
+                const rect = range.getBoundingClientRect();
+                setReadOnlySelection({ from, to, text });
+                setSelectionPos({ top: rect.top, left: rect.left });
+              }
+            } catch {
+              // ignore unmapped DOM selection
+            }
+          }}
+        />
+
+        <SuggestionsMargin
+          suggestions={suggestions}
+          canAcceptReject={canAcceptSuggestions && !isLocked}
+          onAccept={(s) => {
+            if (!editor || !canAcceptSuggestions) return;
+            editor.commands.acceptSuggestion(s.id);
+            knownSuggestionIdsRef.current.delete(s.id);
+            onSuggestionAction?.('accepted', s);
+            showToast('Accepted suggested edit');
+          }}
+          onReject={(s) => {
+            if (!editor || !canAcceptSuggestions) return;
+            editor.commands.rejectSuggestion(s.id);
+            knownSuggestionIdsRef.current.delete(s.id);
+            onSuggestionAction?.('rejected', s);
+            showToast('Rejected suggested edit');
+          }}
+        />
+      </div>
 
       {/* Advanced Block Controls (Simple Tables, Code/Mermaid, Synced Blocks) */}
       {editor && (
@@ -2128,12 +2312,54 @@ export function PageEditor({
       )}
 
       {/* Floating Selection Bubble Toolbar */}
-      {editor && selectionPos && (
+      {editor && selectionPos && (canEdit || canComment) && (
         <SelectionToolbar
           editor={editor}
           position={selectionPos}
           theme={theme}
           openLinkTrigger={openLinkTrigger}
+          canComment={canComment}
+          readOnlyCanComment={!canEdit && canComment}
+          onStartInlineComment={
+            canComment && onRequestInlineComment
+              ? () => {
+                  const range =
+                    readOnlySelection && readOnlySelection.from < readOnlySelection.to
+                      ? { from: readOnlySelection.from, to: readOnlySelection.to }
+                      : { from: editor.state.selection.from, to: editor.state.selection.to };
+                  if (range.from >= range.to) return;
+                  const quotedText =
+                    readOnlySelection?.text ||
+                    editor.state.doc.textBetween(range.from, range.to, ' ').trim();
+                  let blockId: string | null = null;
+                  try {
+                    const $from = editor.state.doc.resolve(range.from);
+                    for (let d = $from.depth; d >= 1; d -= 1) {
+                      const candidate = $from.node(d).attrs['blockId'];
+                      if (typeof candidate === 'string' && candidate.length > 0) {
+                        blockId = candidate;
+                        break;
+                      }
+                    }
+                  } catch {
+                    // ignore
+                  }
+                  onRequestInlineComment(
+                    {
+                      anchorType: 'inline',
+                      blockId,
+                      quotedText,
+                      selectionRange: range,
+                    },
+                    (threadId) => {
+                      editor.commands.setCommentAnchor(threadId, range);
+                    },
+                  );
+                  setReadOnlySelection(null);
+                  setSelectionPos(null);
+                }
+              : undefined
+          }
         />
       )}
 

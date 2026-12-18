@@ -1,5 +1,5 @@
 import { PROPERTY_TYPES, type PropertyType } from '@yesson/contracts';
-import { ChevronDown, ChevronRight, Eye, EyeOff, FileText, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, EyeOff, FileText, MessageSquare, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
 import { PropertyEditor } from './PropertyEditor';
@@ -29,6 +29,9 @@ export interface RowPropertyStackProps {
   rowId: string;
   people: readonly WorkspacePerson[];
   isLocked?: boolean;
+  canComment?: boolean | undefined;
+  propertyCommentCounts?: Record<string, number> | undefined;
+  onCommentProperty?: ((propertyId: string, propertyName: string) => void) | undefined;
 }
 
 export function RowPropertyStack({
@@ -36,6 +39,9 @@ export function RowPropertyStack({
   rowId,
   people,
   isLocked = false,
+  canComment = true,
+  propertyCommentCounts,
+  onCommentProperty,
 }: RowPropertyStackProps) {
   const store = useDatabaseStore();
   const collection = store.getCollection(collectionId);
@@ -147,6 +153,26 @@ export function RowPropertyStack({
             }
           />
         </div>
+
+        {/* Property-level Comment Button */}
+        {canComment && onCommentProperty && (
+          <button
+            type="button"
+            data-testid={`row-prop-comment-btn-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
+            title={`Comment on ${prop.name}`}
+            onClick={() => onCommentProperty(prop.id, prop.name)}
+            className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition cursor-pointer ${
+              (propertyCommentCounts?.[prop.id] ?? 0) > 0
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 opacity-100'
+                : 'text-neutral-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200'
+            }`}
+          >
+            <MessageSquare className="h-3 w-3" />
+            {(propertyCommentCounts?.[prop.id] ?? 0) > 0 && (
+              <span>{propertyCommentCounts?.[prop.id]}</span>
+            )}
+          </button>
+        )}
       </div>
     );
   };

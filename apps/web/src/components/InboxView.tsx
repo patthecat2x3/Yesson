@@ -5,10 +5,12 @@ import {
   Bell,
   CheckCheck,
   ExternalLink,
+  FileDiff,
   FileText,
   Inbox,
   Mail,
   MailOpen,
+  MessageSquare,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { LocalInboxFilter, LocalInboxNotification } from '../types/inbox';
@@ -145,6 +147,10 @@ export function InboxView({
                     <Bell size={16} className="text-amber-500" />
                   ) : notif.kind === 'mention' ? (
                     <AtSign size={16} className="text-blue-500" />
+                  ) : notif.kind === 'comment_reply' ? (
+                    <MessageSquare size={16} className="text-emerald-500" />
+                  ) : notif.kind === 'suggestion' ? (
+                    <FileDiff size={16} className="text-purple-500" />
                   ) : (
                     <FileText size={16} className="opacity-65" />
                   )}

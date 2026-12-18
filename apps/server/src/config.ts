@@ -26,6 +26,12 @@ export interface ServerConfig {
   googleClientId?: string;
   googleClientSecret?: string;
   requireAuth: boolean;
+  smtpHost?: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -50,6 +56,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       env['AUTH_SECRET'] ?? 'yesson-dev-auth-secret-please-override-in-production-32bytes',
     authBaseUrl: env['AUTH_BASE_URL'] ?? `http://localhost:${Number(env['PORT'] ?? '3001')}`,
     requireAuth: env['REQUIRE_AUTH'] === 'true',
+    smtpPort: Number(env['SMTP_PORT'] ?? '587'),
+    smtpSecure: env['SMTP_SECURE'] === 'true',
+    smtpFrom: env['SMTP_FROM'] ?? 'noreply@yesson.local',
   };
 
   if (env['DATABASE_URL']) {
@@ -72,6 +81,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['GOOGLE_CLIENT_SECRET']) {
     config.googleClientSecret = env['GOOGLE_CLIENT_SECRET'];
+  }
+  if (env['SMTP_HOST']) {
+    config.smtpHost = env['SMTP_HOST'];
+  }
+  if (env['SMTP_USER']) {
+    config.smtpUser = env['SMTP_USER'];
+  }
+  if (env['SMTP_PASS']) {
+    config.smtpPass = env['SMTP_PASS'];
   }
 
   return config;

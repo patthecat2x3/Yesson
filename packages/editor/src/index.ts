@@ -253,6 +253,23 @@ export type {
   HtmlExportResult,
 } from './html-export.js';
 
+export { CommentAnchorMark } from './extensions/comment-anchor.js';
+export type { CommentAnchorAttributes } from './extensions/comment-anchor.js';
+
+export {
+  extractSuggestionsFromDoc,
+  SuggestedEditsExtension,
+  suggestedEditsPluginKey,
+  SuggestionDeletionMark,
+  SuggestionInsertionMark,
+} from './extensions/suggested-edits.js';
+export type {
+  SuggestedEditsOptions,
+  SuggestedEditsStorage,
+  SuggestionAuthor,
+  SuggestionCardData,
+} from './extensions/suggested-edits.js';
+
 export {
   createYessonExtensions,
   createYessonSchema,

@@ -19,6 +19,33 @@ import {
   UpdatePageRequestSchema,
   WorkspaceSchema,
 } from './blocks.js';
+import {
+  CommentAnchorTypeSchema,
+  CommentAttachmentSchema,
+  CommentMessageSchema,
+  CommentReactionGroupSchema,
+  CommentReactionSchema,
+  CommentThreadSchema,
+  CommentThreadStatusSchema,
+  CreateCommentReplyRequestSchema,
+  CreateCommentThreadRequestSchema,
+  ListCommentThreadsResponseSchema,
+  ResolveCommentThreadRequestSchema,
+  ToggleCommentReactionRequestSchema,
+  ToggleCommentReactionResponseSchema,
+  UpdateCommentMessageRequestSchema,
+} from './comments.js';
+import {
+  PageActivityCategorySchema,
+  PageActivityItemSchema,
+  PageFollowStatusSchema,
+  PageUpdatesResponseSchema,
+  ProcessNotificationsResponseSchema,
+  RecordSuggestionEventRequestSchema,
+  SendEmailDigestResponseSchema,
+  SuggestionActionSchema,
+  TogglePageFollowRequestSchema,
+} from './updates.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
   BacklinkItemSchema,
@@ -1125,6 +1152,183 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Effective permission level and capabilities',
         content: { 'application/json': { schema: EffectivePermissionResponseSchema } },
+      },
+    },
+  });
+
+  // Comments & Discussions
+  registry.register('CommentAnchorType', CommentAnchorTypeSchema);
+  registry.register('CommentThreadStatus', CommentThreadStatusSchema);
+  registry.register('CommentAttachment', CommentAttachmentSchema);
+  registry.register('CommentReaction', CommentReactionSchema);
+  registry.register('CommentReactionGroup', CommentReactionGroupSchema);
+  registry.register('CommentMessage', CommentMessageSchema);
+  registry.register('CommentThread', CommentThreadSchema);
+  registry.register('PageActivityCategory', PageActivityCategorySchema);
+  registry.register('PageActivityItem', PageActivityItemSchema);
+  registry.register('SuggestionAction', SuggestionActionSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{pageId}/comments',
+    summary: 'List comment threads for a page',
+    tags: ['Comments'],
+    responses: {
+      200: {
+        description: 'Comment threads with messages and grouped reactions',
+        content: { 'application/json': { schema: ListCommentThreadsResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/pages/{pageId}/comments',
+    summary: 'Create a page, block, inline, or property-anchored comment thread',
+    tags: ['Comments'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateCommentThreadRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created comment thread',
+        content: { 'application/json': { schema: CommentThreadSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/comments/{threadId}/replies',
+    summary: 'Add a reply to a comment thread',
+    tags: ['Comments'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateCommentReplyRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created comment reply',
+        content: { 'application/json': { schema: CommentMessageSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/comments/messages/{messageId}',
+    summary: 'Edit a comment message',
+    tags: ['Comments'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateCommentMessageRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated comment message',
+        content: { 'application/json': { schema: CommentMessageSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/comments/{threadId}/status',
+    summary: 'Resolve or reopen a comment thread',
+    tags: ['Comments'],
+    request: {
+      body: { content: { 'application/json': { schema: ResolveCommentThreadRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated comment thread',
+        content: { 'application/json': { schema: CommentThreadSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/comments/messages/{messageId}/reactions',
+    summary: 'Toggle an emoji reaction on a comment message',
+    tags: ['Comments'],
+    request: {
+      body: { content: { 'application/json': { schema: ToggleCommentReactionRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated message reactions',
+        content: { 'application/json': { schema: ToggleCommentReactionResponseSchema } },
+      },
+    },
+  });
+
+  // Updates Feed, Follows & Notifications
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{pageId}/updates',
+    summary: 'Get chronological updates feed and follow status for a page',
+    tags: ['Updates'],
+    responses: {
+      200: {
+        description: 'Page updates feed',
+        content: { 'application/json': { schema: PageUpdatesResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/api/pages/{pageId}/follow',
+    summary: 'Follow or unfollow a page for updates notifications',
+    tags: ['Updates'],
+    request: {
+      body: { content: { 'application/json': { schema: TogglePageFollowRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated page follow status',
+        content: { 'application/json': { schema: PageFollowStatusSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/pages/{pageId}/suggestions/events',
+    summary: 'Record a suggested edit creation, acceptance, or rejection event',
+    tags: ['Updates'],
+    request: {
+      body: { content: { 'application/json': { schema: RecordSuggestionEventRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Recorded suggestion activity item',
+        content: { 'application/json': { schema: PageActivityItemSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/notifications/process',
+    summary: 'Process event_outbox into Inbox notifications',
+    tags: ['Notifications'],
+    responses: {
+      200: {
+        description: 'Notification worker processing stats',
+        content: { 'application/json': { schema: ProcessNotificationsResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/internal/notifications/send-digests',
+    summary: 'Send pending SMTP email digests for unread Inbox notifications',
+    tags: ['Notifications'],
+    responses: {
+      200: {
+        description: 'Email digest delivery stats',
+        content: { 'application/json': { schema: SendEmailDigestResponseSchema } },
       },
     },
   });
