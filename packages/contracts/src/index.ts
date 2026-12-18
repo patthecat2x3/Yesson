@@ -13,6 +13,7 @@ export * from './database-properties.js';
 export * from './databases.js';
 export * from './database-query.js';
 export * from './database-views.js';
+export * from './database-advanced.js';
 export * from './database-csv.js';
 export * from './permissions.js';
 export * from './sharing.js';

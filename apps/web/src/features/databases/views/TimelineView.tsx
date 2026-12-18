@@ -1,5 +1,14 @@
-import { Calendar as CalendarIcon, PanelLeft, Plus } from 'lucide-react';
+import type { DependencyShiftMode } from '@yesson/contracts';
+import {
+  Calendar as CalendarIcon,
+  ChevronDown,
+  ChevronRight,
+  GitBranch,
+  PanelLeft,
+  Plus,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildSubItemTree } from '../hierarchy';
 import type {
   ClientCollection,
   ClientCollectionView,
@@ -21,6 +30,8 @@ export interface TimelineViewProps {
     patch: { title?: string; properties?: Record<string, unknown> },
   ) => void;
   onAddRow: (initialProperties?: Record<string, unknown>) => void;
+  onAddSubItem?: ((parentRowId: string) => void) | undefined;
+  onUpdateShiftMode?: ((mode: DependencyShiftMode) => void) | undefined;
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onOpenRow: (rowId: string) => void;
 }
@@ -110,9 +121,57 @@ export function TimelineView({
   dependencies = [],
   onUpdateRow,
   onAddRow,
+  onAddSubItem,
+  onUpdateShiftMode,
   onUpdateView,
   onOpenRow,
 }: TimelineViewProps) {
+  const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
+  const subItemsEnabled = Boolean(collection.subItemsConfig?.enabled);
+
+  const hierarchyRows = useMemo(() => {
+    const expanded = new Set<string>();
+    for (const er of rows) {
+      if (!collapsedParentIds.has(er.row.id)) expanded.add(er.row.id);
+    }
+    return buildSubItemTree(rows, collection.subItemsConfig, expanded);
+  }, [collapsedParentIds, collection.subItemsConfig, rows]);
+
+  const displayRows = useMemo(() => hierarchyRows.map((h) => h.evalRow), [hierarchyRows]);
+
+  const resolvedDependencies = useMemo<TimelineDependencyEdge[]>(() => {
+    const edges: TimelineDependencyEdge[] = [...dependencies];
+    const seen = new Set(edges.map((e) => `${e.fromRowId}->${e.toRowId}`));
+    const depCfg = collection.dependenciesConfig;
+    if (depCfg?.enabled) {
+      for (const er of displayRows) {
+        const rawBlocking = er.row.properties[depCfg.blocking_property_id];
+        if (!Array.isArray(rawBlocking)) continue;
+        for (const targetId of rawBlocking) {
+          if (typeof targetId !== 'string') continue;
+          const key = `${er.row.id}->${targetId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          edges.push({
+            id: key,
+            fromRowId: er.row.id,
+            toRowId: targetId,
+            type: 'finish_to_start',
+          });
+        }
+      }
+    }
+    return edges;
+  }, [collection.dependenciesConfig, dependencies, displayRows]);
+
+  const toggleSubItemExpand = (rowId: string) => {
+    setCollapsedParentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowId)) next.delete(rowId);
+      else next.add(rowId);
+      return next;
+    });
+  };
   const dateProps = useMemo(
     () => collection.properties.filter((p) => p.type === 'date'),
     [collection.properties],
@@ -229,13 +288,13 @@ export function TimelineView({
     scrollRef.current.scrollLeft = Math.max(0, todayLeftPx - scrollRef.current.clientWidth / 2);
   };
 
-  // Compute bar coordinates for each row (and for MS-06 dependency SVG layer)
+  // Compute bar coordinates for each visible row (and for MS-06 dependency SVG layer)
   const barGeometry = useMemo(() => {
     const map = new Map<
       string,
       { left: number; width: number; rowIndex: number; startIso: string; endIso: string }
     >();
-    rows.forEach((er, idx) => {
+    displayRows.forEach((er, idx) => {
       const span = getRowDateSpan(er.row, activeDatePropId, todayIso);
       let start = span.start;
       let end = span.end;
@@ -262,7 +321,7 @@ export function TimelineView({
       });
     });
     return map;
-  }, [activeDatePropId, cfg.pxPerDay, dragState, rows, timelineOrigin, todayIso]);
+  }, [activeDatePropId, cfg.pxPerDay, displayRows, dragState, timelineOrigin, todayIso]);
 
   const secondaryProps = visibleProperties.filter((p) => !p.isPrimary).slice(0, 1);
 
@@ -306,6 +365,26 @@ export function TimelineView({
         </div>
 
         <div className="flex items-center gap-2">
+          {collection.dependenciesConfig?.enabled && onUpdateShiftMode && (
+            <label className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
+              <GitBranch className="h-3 w-3 text-blue-500" />
+              <span>Shift:</span>
+              <select
+                data-testid="timeline-shift-mode-select"
+                disabled={collection.isLocked}
+                value={collection.dependenciesConfig.shift_mode}
+                onChange={(e) => onUpdateShiftMode(e.target.value as DependencyShiftMode)}
+                className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-xs text-neutral-800 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+              >
+                <option value="shift_only_when_overlapping">Shift only when overlapping</option>
+                <option value="shift_and_maintain_time">
+                  Shift and maintain time between items
+                </option>
+                <option value="do_not_shift">Do not automatically shift</option>
+              </select>
+            </label>
+          )}
+
           {dateProps.length > 0 && (
             <label className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
               <CalendarIcon className="h-3 w-3" />
@@ -367,17 +446,55 @@ export function TimelineView({
               )}
             </div>
 
-            {rows.map((er) => (
+            {hierarchyRows.map(({ evalRow: er, depth, hasChildren, isExpanded }) => (
               <div
                 key={er.row.id}
+                data-testid={`timeline-table-row-${er.row.id}`}
+                data-depth={depth}
                 onClick={() => onOpenRow(er.row.id)}
-                style={{ height: ROW_HEIGHT }}
-                className="flex cursor-pointer items-center justify-between gap-2 border-b border-neutral-100 px-3 text-xs hover:bg-neutral-50 dark:border-neutral-800/70 dark:hover:bg-neutral-900"
+                style={{ height: ROW_HEIGHT, paddingLeft: subItemsEnabled ? 12 + depth * 16 : 12 }}
+                className="group/trow flex cursor-pointer items-center justify-between gap-1 border-b border-neutral-100 pr-2 text-xs hover:bg-neutral-50 dark:border-neutral-800/70 dark:hover:bg-neutral-900"
               >
-                <span className="truncate font-medium">
-                  {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                  {er.row.title || 'Untitled'}
-                </span>
+                <div className="flex min-w-0 items-center gap-1">
+                  {subItemsEnabled &&
+                    (hasChildren ? (
+                      <button
+                        type="button"
+                        data-testid={`timeline-subitem-toggle-${er.row.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSubItemExpand(er.row.id);
+                        }}
+                        className="rounded p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-800"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="h-3 w-3" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3" />
+                        )}
+                      </button>
+                    ) : (
+                      <span className="inline-block w-4 shrink-0" />
+                    ))}
+                  <span className="truncate font-medium">
+                    {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
+                    {er.row.title || 'Untitled'}
+                  </span>
+                </div>
+                {subItemsEnabled && onAddSubItem && (
+                  <button
+                    type="button"
+                    data-testid={`timeline-add-subitem-btn-${er.row.id}`}
+                    title="Add sub-item"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddSubItem(er.row.id);
+                    }}
+                    className="rounded p-0.5 text-neutral-400 opacity-0 hover:bg-neutral-200 hover:text-neutral-800 group-hover/trow:opacity-100 dark:hover:bg-neutral-800"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             ))}
 
@@ -418,7 +535,7 @@ export function TimelineView({
             {/* Gantt Lanes */}
             <div
               className="relative"
-              style={{ height: Math.max(rows.length * ROW_HEIGHT + 36, 180) }}
+              style={{ height: Math.max(displayRows.length * ROW_HEIGHT + 36, 180) }}
             >
               {/* Background vertical grid lines */}
               {headerTicks.map((tick) => (
@@ -455,7 +572,7 @@ export function TimelineView({
                     <path d="M0,0 L6,3 L0,6 Z" className="fill-neutral-400 dark:fill-neutral-500" />
                   </marker>
                 </defs>
-                {dependencies.map((edge) => {
+                {resolvedDependencies.map((edge) => {
                   const from = barGeometry.get(edge.fromRowId);
                   const to = barGeometry.get(edge.toRowId);
                   if (!from || !to) return null;
@@ -467,10 +584,11 @@ export function TimelineView({
                   return (
                     <path
                       key={edge.id}
+                      data-testid={`timeline-dep-arrow-${edge.fromRowId}-${edge.toRowId}`}
                       d={`M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`}
                       fill="none"
-                      strokeWidth="1.5"
-                      className="stroke-neutral-400 dark:stroke-neutral-500"
+                      strokeWidth="1.75"
+                      className="stroke-blue-500/80 dark:stroke-blue-400/80"
                       markerEnd="url(#yesson-dep-arrow)"
                     />
                   );
@@ -478,7 +596,7 @@ export function TimelineView({
               </svg>
 
               {/* Row Bars */}
-              {rows.map((er, idx) => {
+              {displayRows.map((er, idx) => {
                 const geom = barGeometry.get(er.row.id);
                 if (!geom) return null;
                 const span = getRowDateSpan(er.row, activeDatePropId, todayIso);

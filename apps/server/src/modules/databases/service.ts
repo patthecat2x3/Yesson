@@ -24,10 +24,16 @@ import {
   type DatabaseQueryResponse,
   type DatabaseRow,
   type DeleteDatabaseResourceResponse,
+  type DependenciesConfig,
+  DependenciesConfigSchema,
+  type EnableDependenciesRequest,
+  type EnableSubItemsRequest,
   type FormSubmitRequest,
   type FormSubmitResponse,
   FormulaPropertyConfigSchema,
   type IconCover,
+  type PageLayoutConfig,
+  PageLayoutConfigSchema,
   type PageSettings,
   type PropertyDef,
   type PropertyType,
@@ -36,12 +42,19 @@ import {
   RollupPropertyConfigSchema,
   type SelectOption,
   SelectPropertyConfigSchema,
+  type SubItemsConfig,
+  SubItemsConfigSchema,
+  type TemplateRecurrence,
+  TemplateRecurrenceSchema,
   UniqueIdPropertyConfigSchema,
   type UpdateCollectionRequest,
   type UpdateCollectionTemplateRequest,
   type UpdateCollectionViewRequest,
   type UpdateDatabaseRowRequest,
+  type UpdateDependenciesConfigRequest,
+  type UpdatePageLayoutRequest,
   type UpdatePropertyRequest,
+  type UpdateTemplateRecurrenceRequest,
   convertPropertyValue,
   createUuidV7,
   generateSortKeyBetween,
@@ -83,6 +96,14 @@ import {
   validateRelationTargetCollection,
 } from './relations.js';
 import { evaluateRollupsForRows, validateRollupConfig } from './rollups.js';
+import {
+  buildCronExpression,
+  computeNextRunAt,
+  stampDynamicMentionsInProperties,
+  stampDynamicMentionsInText,
+  stampDynamicMentionsInYjsSnapshot,
+} from './recurring-templates.js';
+import { applyDependencyAutoShifts } from './sub-items-dependencies.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -150,6 +171,9 @@ function serializeCollectionTemplate(row: CollectionTemplateRow): CollectionTemp
     name: row.name,
     default_properties: (row.default_properties ?? {}) as Record<string, unknown>,
     is_default: row.is_default,
+    recurrence: row.recurrence
+      ? (TemplateRecurrenceSchema.safeParse(row.recurrence).data ?? null)
+      : null,
     sort_key: row.sort_key,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
@@ -172,6 +196,15 @@ function serializeCollection(
     is_inline: row.is_inline,
     is_locked: row.is_locked,
     default_template_id: row.default_template_id ?? null,
+    sub_items_config: row.sub_items_config
+      ? (SubItemsConfigSchema.safeParse(row.sub_items_config).data ?? null)
+      : null,
+    dependencies_config: row.dependencies_config
+      ? (DependenciesConfigSchema.safeParse(row.dependencies_config).data ?? null)
+      : null,
+    page_layout: row.page_layout
+      ? (PageLayoutConfigSchema.safeParse(row.page_layout).data ?? null)
+      : null,
     created_by: row.created_by ?? null,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
@@ -729,6 +762,9 @@ export class DatabasesService {
         'collection.is_inline',
         'collection.is_locked',
         'collection.default_template_id',
+        'collection.sub_items_config',
+        'collection.dependencies_config',
+        'collection.page_layout',
         'collection.created_by',
         'collection.created_at',
         'collection.updated_at',
@@ -2029,6 +2065,41 @@ export class DatabasesService {
         }
       }
 
+      // P-M06-02: Auto-shift downstream Blocking -> Blocked by rows when dependency date changes
+      const parsedDeps = collection.dependencies_config
+        ? DependenciesConfigSchema.safeParse(collection.dependencies_config)
+        : null;
+      if (
+        parsedDeps?.success &&
+        parsedDeps.data.enabled &&
+        parsedDeps.data.date_property_id &&
+        input.properties
+      ) {
+        const depDatePropId = parsedDeps.data.date_property_id;
+        const depDatePropDef = byId.get(depDatePropId);
+        const dateWasUpdated =
+          depDatePropId in input.properties ||
+          (depDatePropDef &&
+            Object.keys(input.properties).some(
+              (k) => k.toLowerCase() === depDatePropDef.name.toLowerCase(),
+            ));
+        if (dateWasUpdated) {
+          const prevDateVal = ((existingRow.properties ?? {}) as Record<string, unknown>)[
+            depDatePropId
+          ];
+          const nextDateVal = mergedProps[depDatePropId];
+          await applyDependencyAutoShifts(trx, {
+            workspaceId: input.workspace_id,
+            collectionBlockId: collection.block_id,
+            dependenciesConfig: parsedDeps.data,
+            changedRowId: rowId,
+            previousDateValue: prevDateVal,
+            nextDateValue: nextDateVal,
+            actorId,
+          });
+        }
+      }
+
       const rollupsByRow = await evaluateRollupsForRows(
         trx,
         input.workspace_id,
@@ -2394,6 +2465,19 @@ export class DatabasesService {
           .execute();
       }
 
+      const now = new Date();
+      let normalizedRecurrence: TemplateRecurrence | null = null;
+      let nextRunAt: Date | null = null;
+      if (input.recurrence) {
+        const cron = buildCronExpression(input.recurrence);
+        nextRunAt = input.recurrence.enabled ? computeNextRunAt(input.recurrence, now) : null;
+        normalizedRecurrence = {
+          ...input.recurrence,
+          cron_expression: cron,
+          next_run_at: nextRunAt ? nextRunAt.toISOString() : null,
+        };
+      }
+
       const created = await trx
         .insertInto('collection_template')
         .values({
@@ -2404,6 +2488,8 @@ export class DatabasesService {
           name: input.name,
           default_properties: JSON.stringify(input.default_properties ?? {}),
           is_default: Boolean(input.is_default && !input.view_id),
+          recurrence: normalizedRecurrence ? JSON.stringify(normalizedRecurrence) : null,
+          next_run_at: nextRunAt,
           sort_key: sortKey,
         })
         .returningAll()
@@ -2502,6 +2588,25 @@ export class DatabasesService {
           .execute();
       }
 
+      let recurrencePatch:
+        | { recurrence: string | null; next_run_at: Date | null }
+        | undefined;
+      if (input.recurrence !== undefined) {
+        if (input.recurrence === null) {
+          recurrencePatch = { recurrence: null, next_run_at: null };
+        } else {
+          const now = new Date();
+          const cron = buildCronExpression(input.recurrence);
+          const nextRun = input.recurrence.enabled ? computeNextRunAt(input.recurrence, now) : null;
+          const normalized: TemplateRecurrence = {
+            ...input.recurrence,
+            cron_expression: cron,
+            next_run_at: nextRun ? nextRun.toISOString() : null,
+          };
+          recurrencePatch = { recurrence: JSON.stringify(normalized), next_run_at: nextRun };
+        }
+      }
+
       const updated = await trx
         .updateTable('collection_template')
         .set({
@@ -2510,6 +2615,7 @@ export class DatabasesService {
             ? { default_properties: JSON.stringify(input.default_properties) }
             : {}),
           ...(input.is_default !== undefined ? { is_default: input.is_default } : {}),
+          ...(recurrencePatch ?? {}),
           updated_at: new Date(),
         })
         .where('id', '=', templateId)
@@ -2742,5 +2848,525 @@ export class DatabasesService {
       permissionsService: this.permissionsService,
       rateLimiter: options.rateLimiter,
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Sub-Items, Dependencies, Recurring Templates & Page Layouts (P-M06-02)
+  // -------------------------------------------------------------------------
+
+  async enableSubItems(
+    collectionId: string,
+    input: EnableSubItemsRequest,
+  ): Promise<CollectionDetail> {
+    await this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existingParsed = collection.sub_items_config
+        ? SubItemsConfigSchema.safeParse(collection.sub_items_config)
+        : null;
+
+      if (!input.enabled) {
+        const nextConfig: SubItemsConfig | null = existingParsed?.success
+          ? { ...existingParsed.data, enabled: false }
+          : null;
+        await trx
+          .updateTable('collection')
+          .set({
+            sub_items_config: nextConfig ? JSON.stringify(nextConfig) : null,
+            updated_at: new Date(),
+          })
+          .where('id', '=', collectionId)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+        return;
+      }
+
+      if (existingParsed?.success) {
+        // Verify paired properties still exist
+        const existingProps = await trx
+          .selectFrom('property_def')
+          .select(['id'])
+          .where('workspace_id', '=', input.workspace_id)
+          .where('collection_id', '=', collectionId)
+          .where('id', 'in', [
+            existingParsed.data.parent_property_id,
+            existingParsed.data.sub_item_property_id,
+          ])
+          .execute();
+
+        if (existingProps.length === 2) {
+          const nextConfig: SubItemsConfig = { ...existingParsed.data, enabled: true };
+          await trx
+            .updateTable('collection')
+            .set({
+              sub_items_config: JSON.stringify(nextConfig),
+              updated_at: new Date(),
+            })
+            .where('id', '=', collectionId)
+            .where('workspace_id', '=', input.workspace_id)
+            .execute();
+          return;
+        }
+      }
+
+      // Create paired Parent item (limit: 1) <-> Sub-item (limit: null) self-relation
+      const existingProps = await trx
+        .selectFrom('property_def')
+        .select(['id', 'name', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const existingNames = new Set(existingProps.map((p) => p.name.toLowerCase()));
+      let parentName = input.parent_property_name.trim() || 'Parent item';
+      if (existingNames.has(parentName.toLowerCase())) {
+        let i = 2;
+        while (existingNames.has(`${parentName} (${i})`.toLowerCase())) i += 1;
+        parentName = `${parentName} (${i})`;
+      }
+
+      const parentPropId = createUuidV7();
+      const parentSortKey = generateSortKeyBetween(existingProps.at(-1)?.sort_key ?? null, null);
+      const initialConfig = {
+        target_collection_id: collectionId,
+        relation_type: 'dual_property' as const,
+        synced_property_id: null,
+        synced_property_name: input.sub_item_property_name.trim() || 'Sub-item',
+        limit: 1 as const,
+      };
+
+      await trx
+        .insertInto('property_def')
+        .values({
+          id: parentPropId,
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          name: parentName,
+          type: 'relation',
+          config: JSON.stringify(initialConfig),
+          sort_key: parentSortKey,
+          is_primary: false,
+          is_visible: true,
+        })
+        .execute();
+
+      const { reverseProp } = await createPairedReverseProperty(trx, {
+        workspaceId: input.workspace_id,
+        sourceCollection: collection,
+        sourcePropId: parentPropId,
+        sourcePropName: parentName,
+        config: initialConfig,
+      });
+
+      const config: SubItemsConfig = {
+        enabled: true,
+        parent_property_id: parentPropId,
+        sub_item_property_id: reverseProp.id,
+      };
+
+      await trx
+        .updateTable('collection')
+        .set({
+          sub_items_config: JSON.stringify(config),
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.sub_items.updated',
+        { collection_id: collectionId, config },
+        input.actor_id ?? null,
+      );
+    });
+
+    return this.getCollection(input.workspace_id, collectionId);
+  }
+
+  async enableDependencies(
+    collectionId: string,
+    input: EnableDependenciesRequest,
+  ): Promise<CollectionDetail> {
+    await this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existingParsed = collection.dependencies_config
+        ? DependenciesConfigSchema.safeParse(collection.dependencies_config)
+        : null;
+
+      if (!input.enabled) {
+        const nextConfig: DependenciesConfig | null = existingParsed?.success
+          ? { ...existingParsed.data, enabled: false }
+          : null;
+        await trx
+          .updateTable('collection')
+          .set({
+            dependencies_config: nextConfig ? JSON.stringify(nextConfig) : null,
+            updated_at: new Date(),
+          })
+          .where('id', '=', collectionId)
+          .where('workspace_id', '=', input.workspace_id)
+          .execute();
+        return;
+      }
+
+      const allProps = await trx
+        .selectFrom('property_def')
+        .select(['id', 'name', 'type', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const resolvedDatePropId =
+        input.date_property_id !== undefined
+          ? input.date_property_id
+          : (allProps.find((p) => p.type === 'date')?.id ?? null);
+
+      if (existingParsed?.success) {
+        const hasBoth =
+          allProps.some((p) => p.id === existingParsed.data.blocking_property_id) &&
+          allProps.some((p) => p.id === existingParsed.data.blocked_by_property_id);
+        if (hasBoth) {
+          const nextConfig: DependenciesConfig = {
+            ...existingParsed.data,
+            enabled: true,
+            date_property_id: resolvedDatePropId ?? existingParsed.data.date_property_id,
+            shift_mode: input.shift_mode ?? existingParsed.data.shift_mode,
+          };
+          await trx
+            .updateTable('collection')
+            .set({
+              dependencies_config: JSON.stringify(nextConfig),
+              updated_at: new Date(),
+            })
+            .where('id', '=', collectionId)
+            .where('workspace_id', '=', input.workspace_id)
+            .execute();
+          return;
+        }
+      }
+
+      // Create paired Blocking <-> Blocked by dual self-relation
+      const existingNames = new Set(allProps.map((p) => p.name.toLowerCase()));
+      let blockingName = input.blocking_property_name.trim() || 'Blocking';
+      if (existingNames.has(blockingName.toLowerCase())) {
+        let i = 2;
+        while (existingNames.has(`${blockingName} (${i})`.toLowerCase())) i += 1;
+        blockingName = `${blockingName} (${i})`;
+      }
+
+      const blockingPropId = createUuidV7();
+      const blockingSortKey = generateSortKeyBetween(allProps.at(-1)?.sort_key ?? null, null);
+      const initialConfig = {
+        target_collection_id: collectionId,
+        relation_type: 'dual_property' as const,
+        synced_property_id: null,
+        synced_property_name: input.blocked_by_property_name.trim() || 'Blocked by',
+        limit: null,
+      };
+
+      await trx
+        .insertInto('property_def')
+        .values({
+          id: blockingPropId,
+          workspace_id: input.workspace_id,
+          collection_id: collectionId,
+          name: blockingName,
+          type: 'relation',
+          config: JSON.stringify(initialConfig),
+          sort_key: blockingSortKey,
+          is_primary: false,
+          is_visible: true,
+        })
+        .execute();
+
+      const { reverseProp } = await createPairedReverseProperty(trx, {
+        workspaceId: input.workspace_id,
+        sourceCollection: collection,
+        sourcePropId: blockingPropId,
+        sourcePropName: blockingName,
+        config: initialConfig,
+      });
+
+      const config: DependenciesConfig = {
+        enabled: true,
+        blocking_property_id: blockingPropId,
+        blocked_by_property_id: reverseProp.id,
+        date_property_id: resolvedDatePropId,
+        shift_mode: input.shift_mode ?? 'shift_only_when_overlapping',
+      };
+
+      await trx
+        .updateTable('collection')
+        .set({
+          dependencies_config: JSON.stringify(config),
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .execute();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.dependencies.updated',
+        { collection_id: collectionId, config },
+        input.actor_id ?? null,
+      );
+    });
+
+    return this.getCollection(input.workspace_id, collectionId);
+  }
+
+  async updateDependenciesConfig(
+    collectionId: string,
+    input: UpdateDependenciesConfigRequest,
+  ): Promise<CollectionDetail> {
+    await this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existingParsed = collection.dependencies_config
+        ? DependenciesConfigSchema.safeParse(collection.dependencies_config)
+        : null;
+      if (!existingParsed?.success) {
+        throw new HttpError(400, 'validation_error', 'Dependencies are not enabled on this collection');
+      }
+
+      const nextConfig: DependenciesConfig = {
+        ...existingParsed.data,
+        ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+        ...(input.date_property_id !== undefined
+          ? { date_property_id: input.date_property_id }
+          : {}),
+        ...(input.shift_mode !== undefined ? { shift_mode: input.shift_mode } : {}),
+      };
+
+      await trx
+        .updateTable('collection')
+        .set({
+          dependencies_config: JSON.stringify(nextConfig),
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .execute();
+    });
+
+    return this.getCollection(input.workspace_id, collectionId);
+  }
+
+  async updatePageLayout(
+    collectionId: string,
+    input: UpdatePageLayoutRequest,
+  ): Promise<Collection> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection, block } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const validatedLayout: PageLayoutConfig = PageLayoutConfigSchema.parse(input.page_layout);
+
+      const updated = await trx
+        .updateTable('collection')
+        .set({
+          page_layout: JSON.stringify(validatedLayout),
+          updated_at: new Date(),
+        })
+        .where('id', '=', collectionId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.page_layout.updated',
+        { collection_id: collectionId },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollection(updated, {
+        parent_id: block.parent_id,
+        teamspace_id: block.teamspace_id,
+      });
+    });
+  }
+
+  async updateTemplateRecurrence(
+    collectionId: string,
+    templateId: string,
+    input: UpdateTemplateRecurrenceRequest,
+    nowOverride?: Date,
+  ): Promise<CollectionTemplate> {
+    return this.db.transaction().execute(async (trx) => {
+      const { collection } = await this.getCollectionWithBlock(
+        trx,
+        input.workspace_id,
+        collectionId,
+      );
+      if (collection.is_locked) {
+        throw new HttpError(423, 'locked', 'Database schema is locked');
+      }
+
+      const existing = await trx
+        .selectFrom('collection_template')
+        .selectAll()
+        .where('id', '=', templateId)
+        .where('workspace_id', '=', input.workspace_id)
+        .where('collection_id', '=', collectionId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Template ${templateId} not found`);
+      }
+
+      const now = nowOverride ?? new Date();
+      let normalized: TemplateRecurrence | null = null;
+      let nextRunAt: Date | null = null;
+
+      if (input.recurrence) {
+        const cron = buildCronExpression(input.recurrence);
+        nextRunAt = input.recurrence.enabled ? computeNextRunAt(input.recurrence, now) : null;
+        normalized = {
+          ...input.recurrence,
+          cron_expression: cron,
+          next_run_at: nextRunAt ? nextRunAt.toISOString() : null,
+          last_run_at: input.recurrence.last_run_at ?? null,
+        };
+      }
+
+      const updated = await trx
+        .updateTable('collection_template')
+        .set({
+          recurrence: normalized ? JSON.stringify(normalized) : null,
+          next_run_at: nextRunAt,
+          updated_at: now,
+        })
+        .where('id', '=', templateId)
+        .where('workspace_id', '=', input.workspace_id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await appendOutboxEvent(
+        trx,
+        input.workspace_id,
+        'database.template.recurrence_updated',
+        { collection_id: collectionId, template_id: templateId, recurrence: normalized },
+        input.actor_id ?? null,
+      );
+
+      return serializeCollectionTemplate(updated);
+    });
+  }
+
+  /**
+   * Instantiates a new row from a recurring Database Template at `runAt`, cleanly stamping
+   * `@Today` and `@Now` dynamic mentions into the row title, default properties, and Yjs body.
+   */
+  async instantiateRecurringTemplate(params: {
+    workspaceId: string;
+    collectionId: string;
+    templateId: string;
+    runAt: Date;
+    timezone: string;
+  }): Promise<DatabaseRow> {
+    const { workspaceId, collectionId, templateId, runAt, timezone } = params;
+
+    const tmpl = await this.db
+      .selectFrom('collection_template')
+      .selectAll()
+      .where('id', '=', templateId)
+      .where('workspace_id', '=', workspaceId)
+      .where('collection_id', '=', collectionId)
+      .executeTakeFirst();
+
+    if (!tmpl) {
+      throw new HttpError(404, 'not_found', `Template ${templateId} not found`);
+    }
+
+    const propDefs = await this.db
+      .selectFrom('property_def')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('collection_id', '=', collectionId)
+      .execute();
+
+    const stampedTitle = stampDynamicMentionsInText(tmpl.name, runAt, timezone);
+    const stampedProperties = stampDynamicMentionsInProperties(
+      (tmpl.default_properties ?? {}) as Record<string, unknown>,
+      propDefs,
+      runAt,
+      timezone,
+    );
+
+    const createdRow = await this.createRow(collectionId, {
+      workspace_id: workspaceId,
+      title: stampedTitle,
+      icon_cover: {},
+      page_settings: {},
+      properties: stampedProperties,
+      template_id: templateId,
+      skip_default_template: false,
+    });
+
+    // Stamp @Today / @Now inside the cloned Yjs body document cleanly
+    const yjsRow = await this.db
+      .selectFrom('yjs_doc')
+      .select(['snapshot'])
+      .where('block_id', '=', createdRow.id)
+      .where('workspace_id', '=', workspaceId)
+      .executeTakeFirst();
+
+    if (yjsRow && yjsRow.snapshot.length > 0) {
+      const stampedSnapshot = stampDynamicMentionsInYjsSnapshot(
+        yjsRow.snapshot,
+        runAt,
+        timezone,
+      );
+      await this.db
+        .updateTable('yjs_doc')
+        .set({
+          snapshot: stampedSnapshot,
+          updated_at: runAt,
+        })
+        .where('block_id', '=', createdRow.id)
+        .where('workspace_id', '=', workspaceId)
+        .execute();
+    }
+
+    return createdRow;
   }
 }

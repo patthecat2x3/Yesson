@@ -38,6 +38,7 @@ import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerTeamspaceRoutes } from './modules/teamspaces/routes.js';
 import { TeamspacesService } from './modules/teamspaces/service.js';
 import type { PublicFormRateLimitOptions } from './modules/databases/forms.js';
+import { RecurringTemplateScheduler } from './modules/databases/recurring-templates.js';
 import { registerDatabaseRoutes } from './modules/databases/routes.js';
 import { DatabasesService } from './modules/databases/service.js';
 import {
@@ -138,12 +139,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   let reminderScheduler: ReminderScheduler | null = null;
   let notificationScheduler: NotificationWorkerScheduler | null = null;
   let exportMirrorScheduler: ExportMirrorScheduler | null = null;
+  let recurringTemplateScheduler: RecurringTemplateScheduler | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
     reminderScheduler?.stop();
     notificationScheduler?.stop();
     exportMirrorScheduler?.stop();
+    if (recurringTemplateScheduler) {
+      await recurringTemplateScheduler.stop();
+      recurringTemplateScheduler = null;
+    }
     if (realtimeBundle) {
       await realtimeBundle.close();
       realtimeBundle = null;
@@ -323,12 +329,20 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     }
 
     const databasesService = new DatabasesService(db, permissionsService);
+    const shouldRunRecurring = config.nodeEnv !== 'test' && config.enablePgBoss;
+    if (shouldRunRecurring) {
+      recurringTemplateScheduler = new RecurringTemplateScheduler(db, databasesService, {
+        ...(config.databaseUrl ? { databaseUrl: config.databaseUrl } : {}),
+      });
+      await recurringTemplateScheduler.start();
+    }
     registerDatabaseRoutes(
       app,
       databasesService,
       permissionsService,
       databaseBroadcaster,
       options.publicFormRateLimit,
+      recurringTemplateScheduler,
     );
 
     const portabilityService = new PortabilityImportService(db, blobStore);

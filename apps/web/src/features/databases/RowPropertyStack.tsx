@@ -1,7 +1,19 @@
 import { PROPERTY_TYPES, type PropertyType } from '@yesson/contracts';
-import { ChevronDown, ChevronRight, Eye, EyeOff, FileText, MessageSquare, Plus } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  FileText,
+  LayoutPanelTop,
+  Link2,
+  MessageSquare,
+  Pin,
+  Plus,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
+import { PageLayoutBuilderModal } from './PageLayoutBuilderModal';
 import { PropertyEditor } from './PropertyEditor';
 import { evaluateCollectionRows } from './query-client';
 import { useDatabaseStore } from './store';
@@ -50,6 +62,9 @@ export function RowPropertyStack({
   const [addingProp, setAddingProp] = useState(false);
   const [newPropName, setNewPropName] = useState('');
   const [newPropType, setNewPropType] = useState<PropertyType>('text');
+  const [layoutModalOpen, setLayoutModalOpen] = useState(false);
+  const [activeTabId, setActiveTabId] = useState<string>('');
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
   const evaluatedRows = useMemo(
     () => (collection ? evaluateCollectionRows(collection, store.collections) : []),
@@ -177,6 +192,20 @@ export function RowPropertyStack({
     );
   };
 
+  const layout = collection.pageLayout ?? null;
+  const pinnedPropIds = layout ? layout.pinned_property_ids.slice(0, 4) : [];
+  const pinnedSet = new Set(pinnedPropIds);
+  const pinnedProps = pinnedPropIds
+    .map((id) => nonPrimaryProps.find((p) => p.id === id))
+    .filter((p): p is (typeof nonPrimaryProps)[number] => Boolean(p));
+
+  const remainingVisibleProps = visibleProps.filter((p) => !pinnedSet.has(p.id));
+  const enabledSideModules = layout
+    ? layout.side_panel_modules.filter((m) => m.enabled)
+    : [];
+
+  const totalOpenComments = Object.values(propertyCommentCounts ?? {}).reduce((a, b) => a + b, 0);
+
   return (
     <div
       data-testid="row-property-stack"
@@ -188,9 +217,232 @@ export function RowPropertyStack({
         <span>
           {collection.icon} {collection.title}
         </span>
+        {!isLocked && !collection.isLocked && (
+          <button
+            type="button"
+            data-testid="row-customize-layout-btn"
+            onClick={() => setLayoutModalOpen(true)}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          >
+            <LayoutPanelTop className="h-3 w-3" />
+            <span>Customize layout</span>
+          </button>
+        )}
       </div>
 
-      <div className="space-y-0.5">{visibleProps.map(renderPropertyRow)}</div>
+      {/* Pinned Properties Top Bar (up to 4) */}
+      {pinnedProps.length > 0 && (
+        <div
+          data-testid="row-pinned-properties-bar"
+          className="mb-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/70 px-2.5 py-1.5 dark:border-neutral-800 dark:bg-neutral-900/50"
+        >
+          {pinnedProps.map((prop) => (
+            <div
+              key={prop.id}
+              data-testid={`row-pinned-prop-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
+              className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
+            >
+              <Pin className="h-2.5 w-2.5 text-blue-500" />
+              <span className="text-[11px] font-medium text-neutral-500">{prop.name}:</span>
+              <div className="max-w-[140px]">
+                <PropertyEditor
+                  collection={collection}
+                  allCollections={store.collections}
+                  evalRow={evalRow}
+                  property={prop}
+                  people={people}
+                  compact
+                  onUpdateRow={(patch) => {
+                    if (!isLocked) store.updateRow(collection.id, rowId, patch);
+                  }}
+                  onAddSelectOption={(propId, name, color) =>
+                    store.addSelectOption(collection.id, propId, name, color)
+                  }
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Main Properties + Optional Side-Panel Modules */}
+      <div className={enabledSideModules.length > 0 ? 'grid gap-3 md:grid-cols-[1fr_220px]' : ''}>
+        <div className="min-w-0">
+          {layout && layout.sections.length > 0 ? (
+            layout.use_tabs ? (
+              <div data-testid="row-layout-tabs">
+                <div className="mb-2 flex flex-wrap gap-1 border-b border-neutral-200 pb-1 dark:border-neutral-800">
+                  {layout.sections.map((sec, idx) => {
+                    const isActive = activeTabId ? activeTabId === sec.id : idx === 0;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        data-testid={`row-layout-tab-${sec.id}`}
+                        onClick={() => setActiveTabId(sec.id)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                          isActive
+                            ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                            : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                        }`}
+                      >
+                        {sec.title}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const activeSec =
+                    layout.sections.find((s) => s.id === activeTabId) ?? layout.sections[0]!;
+                  const secProps = activeSec.property_ids
+                    .map((id) => remainingVisibleProps.find((p) => p.id === id))
+                    .filter((p): p is (typeof nonPrimaryProps)[number] => Boolean(p));
+                  return (
+                    <div className="space-y-0.5">
+                      {secProps.length > 0 ? (
+                        secProps.map(renderPropertyRow)
+                      ) : (
+                        <div className="px-2 py-1 text-[11px] text-neutral-400">
+                          No properties in this tab.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : (
+              <div data-testid="row-layout-sections" className="space-y-2">
+                {layout.sections.map((sec) => {
+                  const isCollapsed =
+                    collapsedSections[sec.id] ?? Boolean(sec.collapsed_by_default);
+                  const secProps = sec.property_ids
+                    .map((id) => remainingVisibleProps.find((p) => p.id === id))
+                    .filter((p): p is (typeof nonPrimaryProps)[number] => Boolean(p));
+                  return (
+                    <div
+                      key={sec.id}
+                      data-testid={`row-layout-section-${sec.id}`}
+                      className="rounded-lg border border-neutral-200/80 dark:border-neutral-800"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedSections((prev) => ({ ...prev, [sec.id]: !isCollapsed }))
+                        }
+                        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                      >
+                        {isCollapsed ? (
+                          <ChevronRight className="h-3 w-3" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3" />
+                        )}
+                        <span>{sec.title}</span>
+                      </button>
+                      {!isCollapsed && (
+                        <div className="space-y-0.5 px-1 pb-1.5">
+                          {secProps.map(renderPropertyRow)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            <div className="space-y-0.5">{remainingVisibleProps.map(renderPropertyRow)}</div>
+          )}
+        </div>
+
+        {/* Configurable Side-Panel Modules */}
+        {enabledSideModules.length > 0 && (
+          <aside
+            data-testid="row-side-panel-modules"
+            className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50/60 p-2.5 text-xs dark:border-neutral-800 dark:bg-neutral-900/40"
+          >
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+              Page Panel
+            </div>
+            {enabledSideModules.map((mod) => {
+              if (mod.type === 'backlinks') {
+                return (
+                  <div
+                    key={mod.id}
+                    data-testid="side-panel-module-backlinks"
+                    className="rounded border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                  >
+                    <div className="mb-0.5 flex items-center gap-1 font-medium">
+                      <Link2 className="h-3 w-3 text-blue-500" />
+                      <span>{mod.title}</span>
+                    </div>
+                    <div className="text-[11px] text-neutral-400">
+                      Linked references appear here.
+                    </div>
+                  </div>
+                );
+              }
+              if (mod.type === 'comments') {
+                return (
+                  <div
+                    key={mod.id}
+                    data-testid="side-panel-module-comments"
+                    className="rounded border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                  >
+                    <div className="mb-0.5 flex items-center gap-1 font-medium">
+                      <MessageSquare className="h-3 w-3 text-amber-500" />
+                      <span>{mod.title}</span>
+                    </div>
+                    <div className="text-[11px] text-neutral-400">
+                      {totalOpenComments} open property {totalOpenComments === 1 ? 'thread' : 'threads'}
+                    </div>
+                  </div>
+                );
+              }
+              // related_db_view
+              const relIds =
+                mod.relation_property_id && Array.isArray(evalRow.row.properties[mod.relation_property_id])
+                  ? (evalRow.row.properties[mod.relation_property_id] as string[])
+                  : [];
+              const targetCol = mod.target_collection_id
+                ? store.collections[mod.target_collection_id]
+                : collection;
+              return (
+                <div
+                  key={mod.id}
+                  data-testid={`side-panel-module-related-${mod.id}`}
+                  className="rounded border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                >
+                  <div className="mb-1 font-medium">{mod.title}</div>
+                  {relIds.length === 0 ? (
+                    <div className="text-[11px] text-neutral-400">No linked items</div>
+                  ) : (
+                    <div className="space-y-0.5">
+                      {relIds.map((rid) => {
+                        const relatedRow = targetCol?.rows.find((r) => r.id === rid);
+                        return (
+                          <div
+                            key={rid}
+                            className="truncate rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800"
+                          >
+                            {relatedRow?.title || 'Untitled'}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </aside>
+        )}
+      </div>
+
+      {layoutModalOpen && (
+        <PageLayoutBuilderModal
+          collection={collection}
+          onSave={(nextLayout) => store.updatePageLayout(collection.id, nextLayout)}
+          onClose={() => setLayoutModalOpen(false)}
+        />
+      )}
 
       {hiddenProps.length > 0 && (
         <div className="mt-1">

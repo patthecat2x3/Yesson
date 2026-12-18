@@ -85,6 +85,22 @@ import {
   PublicFormMetaResponseSchema,
   PublicFormQuestionSchema,
 } from './database-views.js';
+import {
+  DependenciesConfigSchema,
+  DependencyShiftEntrySchema,
+  DependencyShiftModeSchema,
+  EnableDependenciesRequestSchema,
+  EnableSubItemsRequestSchema,
+  PageLayoutConfigSchema,
+  PageLayoutSectionSchema,
+  PageLayoutSidePanelModuleSchema,
+  RecurrenceFrequencySchema,
+  SubItemsConfigSchema,
+  TemplateRecurrenceSchema,
+  UpdateDependenciesConfigRequestSchema,
+  UpdatePageLayoutRequestSchema,
+  UpdateTemplateRecurrenceRequestSchema,
+} from './database-advanced.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
   BacklinkItemSchema,
@@ -1649,6 +1665,102 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       201: {
         description: 'Form response created as a new database row',
         content: { 'application/json': { schema: FormSubmitResponseSchema } },
+      },
+    },
+  });
+
+  // P-M06-02: Sub-Items, Dependencies, Recurring Templates & Page Layouts
+  registry.register('SubItemsConfig', SubItemsConfigSchema);
+  registry.register('EnableSubItemsRequest', EnableSubItemsRequestSchema);
+  registry.register('DependencyShiftMode', DependencyShiftModeSchema);
+  registry.register('DependenciesConfig', DependenciesConfigSchema);
+  registry.register('EnableDependenciesRequest', EnableDependenciesRequestSchema);
+  registry.register('UpdateDependenciesConfigRequest', UpdateDependenciesConfigRequestSchema);
+  registry.register('DependencyShiftEntry', DependencyShiftEntrySchema);
+  registry.register('RecurrenceFrequency', RecurrenceFrequencySchema);
+  registry.register('TemplateRecurrence', TemplateRecurrenceSchema);
+  registry.register('UpdateTemplateRecurrenceRequest', UpdateTemplateRecurrenceRequestSchema);
+  registry.register('PageLayoutSection', PageLayoutSectionSchema);
+  registry.register('PageLayoutSidePanelModule', PageLayoutSidePanelModuleSchema);
+  registry.register('PageLayoutConfig', PageLayoutConfigSchema);
+  registry.register('UpdatePageLayoutRequest', UpdatePageLayoutRequestSchema);
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/sub-items',
+    summary: '1-click enable or disable Sub-Items (paired Parent/Sub-item self-relation)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: EnableSubItemsRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated collection detail with sub_items_config',
+        content: { 'application/json': { schema: CollectionDetailSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/databases/{id}/dependencies',
+    summary: '1-click enable or disable Dependencies (paired Blocking/Blocked by self-relation & shift mode)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: EnableDependenciesRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated collection detail with dependencies_config',
+        content: { 'application/json': { schema: CollectionDetailSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/databases/{id}/dependencies',
+    summary: 'Update Dependencies shift mode or date property',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateDependenciesConfigRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated collection detail',
+        content: { 'application/json': { schema: CollectionDetailSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/api/databases/{id}/page-layout',
+    summary: 'Save customizable row Page Layout (up to 4 pinned properties, sections/tabs, side panel modules)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdatePageLayoutRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated collection with persisted page_layout',
+        content: { 'application/json': { schema: CollectionSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/api/databases/{id}/templates/{templateId}/recurrence',
+    summary: 'Configure or disable recurring schedule on a Database Template (pg-boss cron)',
+    tags: ['Databases'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateTemplateRecurrenceRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated database template with recurrence schedule',
+        content: { 'application/json': { schema: CollectionTemplateSchema } },
       },
     },
   });

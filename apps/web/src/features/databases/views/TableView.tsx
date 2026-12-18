@@ -5,9 +5,10 @@ import {
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor, SummaryCalculation } from '@yesson/contracts';
-import { Plus, Sigma } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Sigma } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
+import { buildSubItemTree, type FlattenedHierarchyRow } from '../hierarchy';
 import { PropertyEditor } from '../PropertyEditor';
 import { computeColumnCalculation } from '../query-client';
 import {
@@ -30,6 +31,7 @@ export interface TableViewProps {
     patch: { title?: string; properties?: Record<string, unknown> },
   ) => void;
   onAddRow: () => void;
+  onAddSubItem?: ((parentRowId: string) => void) | undefined;
   onAddPropertyQuick: () => void;
   onAddSelectOption: (
     propertyId: string,
@@ -73,6 +75,7 @@ export function TableView({
   people,
   onUpdateRow,
   onAddRow,
+  onAddSubItem,
   onAddPropertyQuick,
   onAddSelectOption,
   onUpdateView,
@@ -82,11 +85,31 @@ export function TableView({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
   const [draggingColId, setDraggingColId] = useState<string | null>(null);
+  const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
 
-  const columns = useMemo<ColumnDef<EvaluatedRow>[]>(() => {
+  const subItemsEnabled = Boolean(collection.subItemsConfig?.enabled);
+
+  const hierarchyRows = useMemo<FlattenedHierarchyRow[]>(() => {
+    const expanded = new Set<string>();
+    for (const er of rows) {
+      if (!collapsedParentIds.has(er.row.id)) expanded.add(er.row.id);
+    }
+    return buildSubItemTree(rows, collection.subItemsConfig, expanded);
+  }, [collapsedParentIds, collection.subItemsConfig, rows]);
+
+  const toggleSubItemExpand = (rowId: string) => {
+    setCollapsedParentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowId)) next.delete(rowId);
+      else next.add(rowId);
+      return next;
+    });
+  };
+
+  const columns = useMemo<ColumnDef<FlattenedHierarchyRow>[]>(() => {
     return visibleProperties.map((prop) => {
       const savedWidth = view.settings.columnWidths[prop.id];
-      const defaultWidth = prop.isPrimary ? 240 : prop.type === 'checkbox' ? 90 : 160;
+      const defaultWidth = prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160;
       return {
         id: prop.id,
         header: prop.name,
@@ -98,7 +121,7 @@ export function TableView({
   }, [view.settings.columnWidths, visibleProperties]);
 
   const table = useReactTable({
-    data: rows as EvaluatedRow[],
+    data: hierarchyRows,
     columns,
     getCoreRowModel: getCoreRowModel(),
     columnResizeMode: 'onChange',
@@ -268,11 +291,14 @@ export function TableView({
             <div style={{ height: totalHeight, position: 'relative' }}>
               {virtualItems.map((virtualRow) => {
                 const row = tableRows[virtualRow.index]!;
+                const hRow = row.original;
+                const evalRow = hRow.evalRow;
                 return (
                   <div
-                    key={row.original.row.id}
-                    data-testid={`table-row-${row.original.row.id}`}
+                    key={evalRow.row.id}
+                    data-testid={`table-row-${evalRow.row.id}`}
                     data-row-index={virtualRow.index}
+                    data-depth={hRow.depth}
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -281,13 +307,13 @@ export function TableView({
                       transform: `translateY(${virtualRow.start}px)`,
                       minHeight: rowHeight,
                     }}
-                    className="flex border-b border-neutral-100 bg-white hover:bg-neutral-50/80 dark:border-neutral-800/80 dark:bg-neutral-950 dark:hover:bg-neutral-900/60"
+                    className="group/row flex border-b border-neutral-100 bg-white hover:bg-neutral-50/80 dark:border-neutral-800/80 dark:bg-neutral-950 dark:hover:bg-neutral-900/60"
                   >
                     {row.getVisibleCells().map((cell, colIdx) => {
                       const prop = visibleProperties[colIdx]!;
                       const width =
                         view.settings.columnWidths[prop.id] ??
-                        (prop.isPrimary ? 240 : prop.type === 'checkbox' ? 90 : 160);
+                        (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160);
                       const isStickyTitle = prop.isPrimary || colIdx === 0;
                       const isFocused =
                         focusedCell?.row === virtualRow.index && focusedCell?.col === colIdx;
@@ -307,21 +333,70 @@ export function TableView({
                               : ''
                           } ${isFocused ? 'ring-2 ring-inset ring-blue-500/70' : ''}`}
                         >
-                          {prop && (
-                            <PropertyEditor
-                              collection={collection}
-                              allCollections={allCollections}
-                              evalRow={row.original}
-                              property={prop}
-                              people={people}
-                              wrap={view.settings.wrapCells}
-                              onUpdateRow={(patch) => onUpdateRow(row.original.row.id, patch)}
-                              onAddSelectOption={onAddSelectOption}
-                              onOpenRow={
-                                prop.isPrimary ? () => onOpenRow(row.original.row.id) : undefined
-                              }
-                              onEditFormula={onEditFormula}
-                            />
+                          {isStickyTitle && subItemsEnabled && (
+                            <div
+                              style={{ paddingLeft: hRow.depth * 20 }}
+                              className="mr-1 flex shrink-0 items-center gap-0.5"
+                            >
+                              {hRow.hasChildren ? (
+                                <button
+                                  type="button"
+                                  data-testid={`subitem-toggle-${evalRow.row.id}`}
+                                  aria-label={hRow.isExpanded ? 'Collapse sub-items' : 'Expand sub-items'}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleSubItemExpand(evalRow.row.id);
+                                  }}
+                                  className="rounded p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                                >
+                                  {hRow.isExpanded ? (
+                                    <ChevronDown className="h-3 w-3" />
+                                  ) : (
+                                    <ChevronRight className="h-3 w-3" />
+                                  )}
+                                </button>
+                              ) : (
+                                <span className="inline-block w-4" />
+                              )}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            {prop && (
+                              <PropertyEditor
+                                collection={collection}
+                                allCollections={allCollections}
+                                evalRow={evalRow}
+                                property={prop}
+                                people={people}
+                                wrap={view.settings.wrapCells}
+                                onUpdateRow={(patch) => onUpdateRow(evalRow.row.id, patch)}
+                                onAddSelectOption={onAddSelectOption}
+                                onOpenRow={
+                                  prop.isPrimary ? () => onOpenRow(evalRow.row.id) : undefined
+                                }
+                                onEditFormula={onEditFormula}
+                              />
+                            )}
+                          </div>
+                          {isStickyTitle && subItemsEnabled && onAddSubItem && (
+                            <button
+                              type="button"
+                              data-testid={`add-subitem-btn-${evalRow.row.id}`}
+                              title="Add sub-item"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCollapsedParentIds((prev) => {
+                                  if (!prev.has(evalRow.row.id)) return prev;
+                                  const next = new Set(prev);
+                                  next.delete(evalRow.row.id);
+                                  return next;
+                                });
+                                onAddSubItem(evalRow.row.id);
+                              }}
+                              className="ml-1 shrink-0 rounded p-0.5 text-neutral-400 opacity-0 transition hover:bg-neutral-200 hover:text-neutral-800 group-hover/row:opacity-100 focus:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
                           )}
                         </div>
                       );

@@ -8,6 +8,7 @@ import { buildClientCsvExport, triggerCsvDownload } from './csv-client';
 import { CsvImportModal, CsvMergeModal } from './CsvWorkflowModals';
 import { FilterModal } from './FilterModal';
 import { FormulaEditorPopover } from './FormulaEditorPopover';
+import { PageLayoutBuilderModal } from './PageLayoutBuilderModal';
 import {
   evaluateCollectionRows,
   evaluateFilterTree,
@@ -89,6 +90,7 @@ export function DatabaseViewContainer({
   >(null);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [csvMergeOpen, setCsvMergeOpen] = useState(false);
+  const [layoutBuilderOpen, setLayoutBuilderOpen] = useState(false);
 
   // Expose scale-test hook for automated 100k-row Table virtualization E2E verification
   useEffect(() => {
@@ -279,6 +281,24 @@ export function DatabaseViewContainer({
         onToggleLock={() =>
           store.updateCollection(collection.id, { isLocked: !collection.isLocked })
         }
+        onToggleSubItems={() => {
+          if (collection.subItemsConfig?.enabled) {
+            store.disableSubItems(collection.id);
+          } else {
+            store.enableSubItems(collection.id);
+          }
+        }}
+        onToggleDependencies={() => {
+          if (collection.dependenciesConfig?.enabled) {
+            store.disableDependencies(collection.id);
+          } else {
+            store.enableDependencies(collection.id);
+          }
+        }}
+        onChangeDependencyShiftMode={(mode) =>
+          store.updateDependenciesConfig(collection.id, { shift_mode: mode })
+        }
+        onOpenPageLayoutBuilder={() => setLayoutBuilderOpen(true)}
         onRenameCollection={
           mode !== 'linked'
             ? (title) => store.updateCollection(collection.id, { title })
@@ -345,6 +365,7 @@ export function DatabaseViewContainer({
               linkedBlockId: scopeLinkedId,
             })
           }
+          onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
@@ -407,6 +428,10 @@ export function DatabaseViewContainer({
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
+          }
+          onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
+          onUpdateShiftMode={(mode) =>
+            store.updateDependenciesConfig(collection.id, { shift_mode: mode })
           }
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
@@ -518,6 +543,7 @@ export function DatabaseViewContainer({
               linkedBlockId: scopeLinkedId,
             })
           }
+          onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
           onAddPropertyQuick={() => {
             store.addProperty(collection.id, {
               name: `Property ${collection.properties.length + 1}`,
@@ -585,13 +611,21 @@ export function DatabaseViewContainer({
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
-          onSave={({ name, icon, defaultProperties, bodyBlocks, setAsCollectionDefault }) => {
+          onSave={({
+            name,
+            icon,
+            defaultProperties,
+            bodyBlocks,
+            setAsCollectionDefault,
+            recurrence,
+          }) => {
             if (templateModalState.mode === 'edit') {
               store.updateTemplate(collection.id, templateModalState.templateId, {
                 name,
                 icon,
                 defaultProperties,
                 bodyBlocks,
+                recurrence,
               });
               if (setAsCollectionDefault) {
                 store.setDefaultTemplate(collection.id, templateModalState.templateId);
@@ -604,6 +638,7 @@ export function DatabaseViewContainer({
                 icon,
                 defaultProperties,
                 bodyBlocks,
+                recurrence,
               });
               if (created && setAsCollectionDefault) {
                 store.setDefaultTemplate(collection.id, created.id);
@@ -611,6 +646,15 @@ export function DatabaseViewContainer({
             }
           }}
           onClose={() => setTemplateModalState(null)}
+        />
+      )}
+
+      {/* Customizable Row Page Layout Builder Modal (P-M06-02) */}
+      {layoutBuilderOpen && (
+        <PageLayoutBuilderModal
+          collection={collection}
+          onSave={(layout) => store.updatePageLayout(collection.id, layout)}
+          onClose={() => setLayoutBuilderOpen(false)}
         />
       )}
 

@@ -3,8 +3,15 @@ import {
   type CsvImportColumnMapping,
   type CsvMergeColumnMapping,
   type DatabaseRoomEvent,
+  type DependenciesConfig,
+  type DependencyGraphRow,
+  type DependencyShiftMode,
+  type PageLayoutConfig,
   PROTECTED_CSV_MERGE_TYPES,
   READ_ONLY_PROPERTY_TYPES,
+  type SubItemsConfig,
+  type TemplateRecurrence,
+  computeDependencyDateShifts,
   createDefaultStatusConfig,
   createUuidV7,
   inferCsvSchema,
@@ -40,6 +47,7 @@ import {
   getSelectOptions,
   type RowPropertyVisibility,
 } from './types';
+import { stampClientDynamicMentions } from './hierarchy';
 
 function extractSnippetFromBlocks(blocks: readonly JSONContent[] | undefined): string {
   if (!blocks || blocks.length === 0) return '';
@@ -399,6 +407,9 @@ function makeDefaultCollection(options: {
     rows,
     templates: sampleTemplates,
     defaultTemplateId: null,
+    subItemsConfig: null,
+    dependenciesConfig: null,
+    pageLayout: null,
     rowPropertyVisibility: {},
     linkedViews: {},
   };
@@ -472,7 +483,7 @@ export interface DatabaseStoreContextValue {
     visibility: RowPropertyVisibility,
   ) => void;
 
-  // Template CRUD & Instantiation (P-M03-05)
+  // Template CRUD & Instantiation (P-M03-05 + P-M06-02 Recurring)
   createTemplate: (
     collectionId: string,
     input: {
@@ -481,15 +492,39 @@ export interface DatabaseStoreContextValue {
       cover?: string | null;
       defaultProperties?: Record<string, unknown>;
       bodyBlocks?: JSONContent[];
+      recurrence?: TemplateRecurrence | null;
     },
   ) => ClientDatabaseTemplate | null;
   updateTemplate: (
     collectionId: string,
     templateId: string,
     patch: Partial<
-      Pick<ClientDatabaseTemplate, 'name' | 'icon' | 'cover' | 'defaultProperties' | 'bodyBlocks'>
+      Pick<
+        ClientDatabaseTemplate,
+        'name' | 'icon' | 'cover' | 'defaultProperties' | 'bodyBlocks' | 'recurrence'
+      >
     >,
   ) => void;
+  updateTemplateRecurrence: (
+    collectionId: string,
+    templateId: string,
+    recurrence: TemplateRecurrence | null,
+  ) => void;
+
+  // Sub-Items, Dependencies & Page Layouts (P-M06-02)
+  enableSubItems: (collectionId: string) => SubItemsConfig | null;
+  disableSubItems: (collectionId: string) => void;
+  addSubItem: (collectionId: string, parentRowId: string, title?: string) => ClientDatabaseRow | null;
+  enableDependencies: (
+    collectionId: string,
+    shiftMode?: DependencyShiftMode,
+  ) => DependenciesConfig | null;
+  disableDependencies: (collectionId: string) => void;
+  updateDependenciesConfig: (
+    collectionId: string,
+    patch: Partial<Pick<DependenciesConfig, 'shift_mode' | 'date_property_id' | 'enabled'>>,
+  ) => void;
+  updatePageLayout: (collectionId: string, layout: PageLayoutConfig | null) => void;
   duplicateTemplate: (collectionId: string, templateId: string) => ClientDatabaseTemplate | null;
   deleteTemplate: (collectionId: string, templateId: string) => void;
   setDefaultTemplate: (
@@ -658,17 +693,26 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
 
       const nextSeq = col.uniqueIdSeq + 1;
       const now = new Date().toISOString();
-      const bodyBlocks = resolvedTemplate?.bodyBlocks
-        ? (JSON.parse(JSON.stringify(resolvedTemplate.bodyBlocks)) as JSONContent[])
-        : undefined;
+      const stampedTemplate = resolvedTemplate
+        ? stampClientDynamicMentions({
+            title: resolvedTemplate.name,
+            properties: resolvedTemplate.defaultProperties,
+            bodyBlocks: resolvedTemplate.bodyBlocks,
+            propertyDefs: col.properties,
+            ...(resolvedTemplate.recurrence?.timezone
+              ? { timezone: resolvedTemplate.recurrence.timezone }
+              : {}),
+          })
+        : null;
+      const bodyBlocks = stampedTemplate?.bodyBlocks;
       const row: ClientDatabaseRow = {
         id: createUuidV7(),
         collectionId,
         title:
           initial?.title !== undefined && initial.title !== ''
             ? initial.title
-            : resolvedTemplate
-              ? resolvedTemplate.name
+            : stampedTemplate
+              ? stampedTemplate.title
               : (initial?.title ?? ''),
         icon: initial?.icon !== undefined ? initial.icon : (resolvedTemplate?.icon ?? null),
         cover: initial?.cover !== undefined ? initial.cover : (resolvedTemplate?.cover ?? null),
@@ -678,7 +722,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
             ? initial.contentSnippet
             : extractSnippetFromBlocks(bodyBlocks),
         properties: {
-          ...(resolvedTemplate?.defaultProperties ?? {}),
+          ...(stampedTemplate?.properties ?? {}),
           ...(initial?.properties ?? {}),
         },
         ...(bodyBlocks && bodyBlocks.length > 0 ? { initialBodyBlocks: bodyBlocks } : {}),
@@ -722,30 +766,162 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       setCollections((prev) => {
         const col = prev[collectionId];
         if (!col) return prev;
+        const targetRow = col.rows.find((r) => r.id === rowId);
+        if (!targetRow) return prev;
+
         const now = new Date().toISOString();
+        const prevProps = targetRow.properties;
+        const nextProps = patch.properties ? { ...prevProps, ...patch.properties } : prevProps;
+
+        let updatedRows = col.rows.map((r) => {
+          if (r.id !== rowId) return r;
+          return {
+            ...r,
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+            ...(patch.cover !== undefined ? { cover: patch.cover } : {}),
+            ...(patch.coverPosition !== undefined
+              ? { coverPosition: Math.max(0, Math.min(100, patch.coverPosition)) }
+              : {}),
+            ...(patch.contentSnippet !== undefined
+              ? { contentSnippet: patch.contentSnippet }
+              : {}),
+            properties: nextProps,
+            updatedAt: now,
+          };
+        });
+
+        // Keep paired 2-way self-relations (Sub-Items & Dependencies) in sync
+        if (patch.properties) {
+          for (const [propId, rawVal] of Object.entries(patch.properties)) {
+            const propDef = col.properties.find((p) => p.id === propId);
+            if (!propDef || propDef.type !== 'relation') continue;
+            const cfg = propDef.config as {
+              target_collection_id?: string;
+              relation_type?: string;
+              synced_property_id?: string;
+            };
+            if (
+              cfg.relation_type === 'dual_property' &&
+              cfg.target_collection_id === collectionId &&
+              cfg.synced_property_id
+            ) {
+              const reversePropId = cfg.synced_property_id;
+              const prevIds = new Set(
+                Array.isArray(prevProps[propId])
+                  ? (prevProps[propId] as unknown[]).filter((x): x is string => typeof x === 'string')
+                  : [],
+              );
+              const nextIds = new Set(
+                Array.isArray(rawVal)
+                  ? (rawVal as unknown[]).filter((x): x is string => typeof x === 'string')
+                  : [],
+              );
+              updatedRows = updatedRows.map((r) => {
+                if (r.id === rowId) return r;
+                const currentRev = Array.isArray(r.properties[reversePropId])
+                  ? (r.properties[reversePropId] as unknown[]).filter(
+                      (x): x is string => typeof x === 'string',
+                    )
+                  : [];
+                if (nextIds.has(r.id) && !currentRev.includes(rowId)) {
+                  return {
+                    ...r,
+                    properties: { ...r.properties, [reversePropId]: [...currentRev, rowId] },
+                    updatedAt: now,
+                  };
+                }
+                if (prevIds.has(r.id) && !nextIds.has(r.id) && currentRev.includes(rowId)) {
+                  return {
+                    ...r,
+                    properties: {
+                      ...r.properties,
+                      [reversePropId]: currentRev.filter((x) => x !== rowId),
+                    },
+                    updatedAt: now,
+                  };
+                }
+                return r;
+              });
+            }
+          }
+        }
+
+        // Auto-shift downstream Blocking -> Blocked by rows when dependency date changes
+        const depCfg = col.dependenciesConfig;
+        if (
+          depCfg?.enabled &&
+          depCfg.date_property_id &&
+          depCfg.shift_mode !== 'do_not_shift' &&
+          patch.properties &&
+          depCfg.date_property_id in patch.properties
+        ) {
+          const datePropId = depCfg.date_property_id;
+          const blockingPropId = depCfg.blocking_property_id;
+          const extractRange = (val: unknown): { start: string; end?: string | null } | null => {
+            if (typeof val === 'string' && val.trim()) {
+              return { start: val.slice(0, 10), end: val.slice(0, 10) };
+            }
+            if (val && typeof val === 'object' && 'start' in val) {
+              const obj = val as { start?: unknown; end?: unknown };
+              if (typeof obj.start === 'string' && obj.start.trim()) {
+                return {
+                  start: obj.start.slice(0, 10),
+                  end:
+                    typeof obj.end === 'string' && obj.end.trim()
+                      ? obj.end.slice(0, 10)
+                      : obj.start.slice(0, 10),
+                };
+              }
+            }
+            return null;
+          };
+
+          const graphRows: DependencyGraphRow[] = updatedRows.map((r) => ({
+            id: r.id,
+            dateRange: extractRange(r.properties[datePropId]),
+            blockingIds: Array.isArray(r.properties[blockingPropId])
+              ? (r.properties[blockingPropId] as unknown[]).filter(
+                  (x): x is string => typeof x === 'string',
+                )
+              : [],
+          }));
+
+          const shifts = computeDependencyDateShifts({
+            changedRowId: rowId,
+            previousRange: extractRange(prevProps[datePropId]),
+            nextRange: extractRange(nextProps[datePropId]),
+            shiftMode: depCfg.shift_mode,
+            rows: graphRows,
+          });
+
+          if (shifts.length > 0) {
+            const shiftMap = new Map(shifts.map((s) => [s.row_id, s]));
+            updatedRows = updatedRows.map((r) => {
+              const shift = shiftMap.get(r.id);
+              if (!shift) return r;
+              const existingDate = r.properties[datePropId];
+              const base =
+                existingDate && typeof existingDate === 'object' && !Array.isArray(existingDate)
+                  ? { ...(existingDate as Record<string, unknown>) }
+                  : {};
+              return {
+                ...r,
+                properties: {
+                  ...r.properties,
+                  [datePropId]: { ...base, start: shift.next_start, end: shift.next_end },
+                },
+                updatedAt: now,
+              };
+            });
+          }
+        }
+
         return {
           ...prev,
           [collectionId]: {
             ...col,
-            rows: col.rows.map((r) => {
-              if (r.id !== rowId) return r;
-              return {
-                ...r,
-                ...(patch.title !== undefined ? { title: patch.title } : {}),
-                ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-                ...(patch.cover !== undefined ? { cover: patch.cover } : {}),
-                ...(patch.coverPosition !== undefined
-                  ? { coverPosition: Math.max(0, Math.min(100, patch.coverPosition)) }
-                  : {}),
-                ...(patch.contentSnippet !== undefined
-                  ? { contentSnippet: patch.contentSnippet }
-                  : {}),
-                properties: patch.properties
-                  ? { ...r.properties, ...patch.properties }
-                  : r.properties,
-                updatedAt: now,
-              };
-            }),
+            rows: updatedRows,
           },
         };
       });
@@ -796,10 +972,11 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         cover?: string | null;
         defaultProperties?: Record<string, unknown>;
         bodyBlocks?: JSONContent[];
+        recurrence?: TemplateRecurrence | null;
       },
     ): ClientDatabaseTemplate | null => {
       const col = collectionsRef.current[collectionId];
-      if (!col) return null;
+      if (!col || col.isLocked) return null;
       const now = new Date().toISOString();
       const tmpl: ClientDatabaseTemplate = {
         id: createUuidV7(),
@@ -809,12 +986,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         cover: input.cover ?? null,
         defaultProperties: { ...(input.defaultProperties ?? {}) },
         bodyBlocks: input.bodyBlocks ? [...input.bodyBlocks] : [],
+        recurrence: input.recurrence ?? null,
         createdAt: now,
         updatedAt: now,
       };
       setCollections((prev) => {
         const current = prev[collectionId];
-        if (!current) return prev;
+        if (!current || current.isLocked) return prev;
         return {
           ...prev,
           [collectionId]: {
@@ -833,12 +1011,15 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       collectionId: string,
       templateId: string,
       patch: Partial<
-        Pick<ClientDatabaseTemplate, 'name' | 'icon' | 'cover' | 'defaultProperties' | 'bodyBlocks'>
+        Pick<
+          ClientDatabaseTemplate,
+          'name' | 'icon' | 'cover' | 'defaultProperties' | 'bodyBlocks' | 'recurrence'
+        >
       >,
     ) => {
       setCollections((prev) => {
         const col = prev[collectionId];
-        if (!col) return prev;
+        if (!col || col.isLocked) return prev;
         const now = new Date().toISOString();
         return {
           ...prev,
@@ -966,7 +1147,14 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       const tmpl = col?.templates.find((t) => t.id === templateId) ?? null;
       if (!col || !tmpl) return null;
       const now = new Date().toISOString();
-      const snippet = extractSnippetFromBlocks(tmpl.bodyBlocks);
+      const stamped = stampClientDynamicMentions({
+        title: tmpl.name,
+        properties: tmpl.defaultProperties,
+        bodyBlocks: tmpl.bodyBlocks,
+        propertyDefs: col.properties,
+        ...(tmpl.recurrence?.timezone ? { timezone: tmpl.recurrence.timezone } : {}),
+      });
+      const snippet = extractSnippetFromBlocks(stamped.bodyBlocks);
       setCollections((prev) => {
         const current = prev[collectionId];
         if (!current) return prev;
@@ -978,12 +1166,12 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               if (r.id !== rowId) return r;
               return {
                 ...r,
-                title: r.title || tmpl.name,
+                title: r.title || stamped.title,
                 icon: r.icon ?? tmpl.icon,
                 cover: r.cover ?? tmpl.cover,
                 contentSnippet: r.contentSnippet || snippet,
-                properties: { ...r.properties, ...tmpl.defaultProperties },
-                initialBodyBlocks: JSON.parse(JSON.stringify(tmpl.bodyBlocks)) as JSONContent[],
+                properties: { ...r.properties, ...stamped.properties },
+                initialBodyBlocks: stamped.bodyBlocks,
                 updatedAt: now,
               };
             }),
@@ -1135,7 +1323,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     ) => {
       setCollections((prev) => {
         const col = prev[collectionId];
-        if (!col) return prev;
+        if (!col || (!linkedBlockId && col.isLocked)) return prev;
         if (linkedBlockId) {
           const base =
             col.linkedViews[linkedBlockId] ?? col.views.map((v) => cloneViewForLinkedBlock(v));
@@ -1939,6 +2127,303 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const updateTemplateRecurrence = useCallback(
+    (collectionId: string, templateId: string, recurrence: TemplateRecurrence | null) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        const now = new Date().toISOString();
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            templates: col.templates.map((t) =>
+              t.id === templateId ? { ...t, recurrence, updatedAt: now } : t,
+            ),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const enableSubItems = useCallback((collectionId: string): SubItemsConfig | null => {
+    const col = collectionsRef.current[collectionId];
+    if (!col || col.isLocked) return null;
+
+    if (
+      col.subItemsConfig &&
+      col.properties.some((p) => p.id === col.subItemsConfig!.parent_property_id) &&
+      col.properties.some((p) => p.id === col.subItemsConfig!.sub_item_property_id)
+    ) {
+      const reenabled: SubItemsConfig = { ...col.subItemsConfig, enabled: true };
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current || current.isLocked) return prev;
+        return { ...prev, [collectionId]: { ...current, subItemsConfig: reenabled } };
+      });
+      return reenabled;
+    }
+
+    const parentPropId = createUuidV7();
+    const subItemPropId = createUuidV7();
+    const parentProp: ClientPropertyDef = {
+      id: parentPropId,
+      name: 'Parent item',
+      type: 'relation',
+      config: {
+        target_collection_id: collectionId,
+        relation_type: 'dual_property',
+        synced_property_id: subItemPropId,
+        synced_property_name: 'Sub-item',
+        limit: 1,
+      },
+      isPrimary: false,
+      isVisible: true,
+    };
+    const subItemProp: ClientPropertyDef = {
+      id: subItemPropId,
+      name: 'Sub-item',
+      type: 'relation',
+      config: {
+        target_collection_id: collectionId,
+        relation_type: 'dual_property',
+        synced_property_id: parentPropId,
+        synced_property_name: 'Parent item',
+        limit: null,
+      },
+      isPrimary: false,
+      isVisible: true,
+    };
+    const cfg: SubItemsConfig = {
+      enabled: true,
+      parent_property_id: parentPropId,
+      sub_item_property_id: subItemPropId,
+    };
+
+    setCollections((prev) => {
+      const current = prev[collectionId];
+      if (!current || current.isLocked) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...current,
+          properties: [...current.properties, parentProp, subItemProp],
+          subItemsConfig: cfg,
+        },
+      };
+    });
+    return cfg;
+  }, []);
+
+  const disableSubItems = useCallback((collectionId: string) => {
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col || col.isLocked || !col.subItemsConfig) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          subItemsConfig: { ...col.subItemsConfig, enabled: false },
+        },
+      };
+    });
+  }, []);
+
+  const addSubItem = useCallback(
+    (collectionId: string, parentRowId: string, title = ''): ClientDatabaseRow | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || !col.subItemsConfig?.enabled) return null;
+      const { parent_property_id, sub_item_property_id } = col.subItemsConfig;
+      const now = new Date().toISOString();
+      const childRow: ClientDatabaseRow = {
+        id: createUuidV7(),
+        collectionId,
+        title,
+        icon: null,
+        cover: null,
+        coverPosition: 50,
+        contentSnippet: '',
+        properties: { [parent_property_id]: [parentRowId] },
+        uniqueIdNumber: col.uniqueIdSeq + 1,
+        createdBy: 'person-alex',
+        updatedBy: 'person-alex',
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            uniqueIdSeq: current.uniqueIdSeq + 1,
+            rows: [
+              ...current.rows.map((r) => {
+                if (r.id !== parentRowId) return r;
+                const existing = Array.isArray(r.properties[sub_item_property_id])
+                  ? (r.properties[sub_item_property_id] as string[])
+                  : [];
+                return {
+                  ...r,
+                  properties: {
+                    ...r.properties,
+                    [sub_item_property_id]: [...existing, childRow.id],
+                  },
+                  updatedAt: now,
+                };
+              }),
+              childRow,
+            ],
+          },
+        };
+      });
+      return childRow;
+    },
+    [],
+  );
+
+  const enableDependencies = useCallback(
+    (
+      collectionId: string,
+      shiftMode: DependencyShiftMode = 'shift_only_when_overlapping',
+    ): DependenciesConfig | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return null;
+      const defaultDateProp = col.properties.find((p) => p.type === 'date')?.id ?? null;
+
+      if (
+        col.dependenciesConfig &&
+        col.properties.some((p) => p.id === col.dependenciesConfig!.blocking_property_id) &&
+        col.properties.some((p) => p.id === col.dependenciesConfig!.blocked_by_property_id)
+      ) {
+        const reenabled: DependenciesConfig = {
+          ...col.dependenciesConfig,
+          enabled: true,
+          date_property_id: col.dependenciesConfig.date_property_id ?? defaultDateProp,
+          shift_mode: shiftMode,
+        };
+        setCollections((prev) => {
+          const current = prev[collectionId];
+          if (!current || current.isLocked) return prev;
+          return { ...prev, [collectionId]: { ...current, dependenciesConfig: reenabled } };
+        });
+        return reenabled;
+      }
+
+      const blockingPropId = createUuidV7();
+      const blockedByPropId = createUuidV7();
+      const blockingProp: ClientPropertyDef = {
+        id: blockingPropId,
+        name: 'Blocking',
+        type: 'relation',
+        config: {
+          target_collection_id: collectionId,
+          relation_type: 'dual_property',
+          synced_property_id: blockedByPropId,
+          synced_property_name: 'Blocked by',
+          limit: null,
+        },
+        isPrimary: false,
+        isVisible: true,
+      };
+      const blockedByProp: ClientPropertyDef = {
+        id: blockedByPropId,
+        name: 'Blocked by',
+        type: 'relation',
+        config: {
+          target_collection_id: collectionId,
+          relation_type: 'dual_property',
+          synced_property_id: blockingPropId,
+          synced_property_name: 'Blocking',
+          limit: null,
+        },
+        isPrimary: false,
+        isVisible: true,
+      };
+      const cfg: DependenciesConfig = {
+        enabled: true,
+        blocking_property_id: blockingPropId,
+        blocked_by_property_id: blockedByPropId,
+        date_property_id: defaultDateProp,
+        shift_mode: shiftMode,
+      };
+
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current || current.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            properties: [...current.properties, blockingProp, blockedByProp],
+            dependenciesConfig: cfg,
+          },
+        };
+      });
+      return cfg;
+    },
+    [],
+  );
+
+  const disableDependencies = useCallback((collectionId: string) => {
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col || col.isLocked || !col.dependenciesConfig) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          dependenciesConfig: { ...col.dependenciesConfig, enabled: false },
+        },
+      };
+    });
+  }, []);
+
+  const updateDependenciesConfig = useCallback(
+    (
+      collectionId: string,
+      patch: Partial<Pick<DependenciesConfig, 'shift_mode' | 'date_property_id' | 'enabled'>>,
+    ) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked || !col.dependenciesConfig) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            dependenciesConfig: { ...col.dependenciesConfig, ...patch },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const updatePageLayout = useCallback(
+    (collectionId: string, layout: PageLayoutConfig | null) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        const normalized: PageLayoutConfig | null = layout
+          ? {
+              ...layout,
+              pinned_property_ids: layout.pinned_property_ids.slice(0, 4),
+            }
+          : null;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            pageLayout: normalized,
+          },
+        };
+      });
+    },
+    [],
+  );
+
   const value = useMemo<DatabaseStoreContextValue>(
     () => ({
       collections,
@@ -1953,10 +2438,18 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       setRowPropertyVisibility,
       createTemplate,
       updateTemplate,
+      updateTemplateRecurrence,
       duplicateTemplate,
       deleteTemplate,
       setDefaultTemplate,
       applyTemplateToRow,
+      enableSubItems,
+      disableSubItems,
+      addSubItem,
+      enableDependencies,
+      disableDependencies,
+      updateDependenciesConfig,
+      updatePageLayout,
       addProperty,
       updateProperty,
       deleteProperty,
@@ -1985,10 +2478,18 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       setRowPropertyVisibility,
       createTemplate,
       updateTemplate,
+      updateTemplateRecurrence,
       duplicateTemplate,
       deleteTemplate,
       setDefaultTemplate,
       applyTemplateToRow,
+      enableSubItems,
+      disableSubItems,
+      addSubItem,
+      enableDependencies,
+      disableDependencies,
+      updateDependenciesConfig,
+      updatePageLayout,
       addProperty,
       updateProperty,
       deleteProperty,

@@ -3,6 +3,7 @@ import {
   type DatabaseFilter,
   type DatabaseGroupBy,
   type DatabaseSort,
+  type DependencyShiftMode,
   PROPERTY_TYPES,
   type PropertyType,
 } from '@yesson/contracts';
@@ -23,16 +24,20 @@ import {
   FileSpreadsheet,
   Filter,
   GanttChart,
+  GitBranch,
   Kanban,
   Layers,
   LayoutGrid,
+  LayoutPanelTop,
   List,
+  ListTree,
   Lock,
   MapPin,
   MoreHorizontal,
   Newspaper,
   Pencil,
   Plus,
+  Repeat,
   Search,
   Settings2,
   Star,
@@ -116,6 +121,10 @@ export interface DatabaseToolbarProps {
   onSetDefaultTemplate: (templateId: string | null, scope: 'all' | 'view') => void;
   onAddProperty: (name: string, type: PropertyType) => void;
   onToggleLock: () => void;
+  onToggleSubItems?: (() => void) | undefined;
+  onToggleDependencies?: (() => void) | undefined;
+  onChangeDependencyShiftMode?: ((mode: DependencyShiftMode) => void) | undefined;
+  onOpenPageLayoutBuilder?: (() => void) | undefined;
   onRenameCollection?: ((title: string) => void) | undefined;
   onOpenCsvImport?: (() => void) | undefined;
   onOpenCsvMerge?: (() => void) | undefined;
@@ -146,6 +155,10 @@ export function DatabaseToolbar({
   onSetDefaultTemplate,
   onAddProperty,
   onToggleLock,
+  onToggleSubItems,
+  onToggleDependencies,
+  onChangeDependencyShiftMode,
+  onOpenPageLayoutBuilder,
   onRenameCollection,
   onOpenCsvImport,
   onOpenCsvMerge,
@@ -419,9 +432,10 @@ export function DatabaseToolbar({
             <button
               type="button"
               data-testid="db-add-view-btn"
+              disabled={!isLinked && collection.isLocked}
               onClick={() => toggleMenu('add_view')}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-              title="Add view"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+              title={!isLinked && collection.isLocked ? 'Database is locked' : 'Add view'}
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -1093,6 +1107,98 @@ export function DatabaseToolbar({
                   )}
                 </div>
 
+                {/* Sub-Items, Dependencies & Page Layout (P-M06-02) */}
+                <div className="space-y-1 border-t border-neutral-200 pt-2 dark:border-neutral-700">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+                    Structure & Layout
+                  </div>
+                  {onToggleSubItems && (
+                    <button
+                      type="button"
+                      data-testid="db-toggle-subitems-btn"
+                      disabled={collection.isLocked}
+                      onClick={() => {
+                        onToggleSubItems();
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <ListTree className="h-3.5 w-3.5" /> Sub-items
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          collection.subItemsConfig?.enabled
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
+                        }`}
+                      >
+                        {collection.subItemsConfig?.enabled ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
+                  {onToggleDependencies && (
+                    <button
+                      type="button"
+                      data-testid="db-toggle-dependencies-btn"
+                      disabled={collection.isLocked}
+                      onClick={() => {
+                        onToggleDependencies();
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <GitBranch className="h-3.5 w-3.5" /> Dependencies
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          collection.dependenciesConfig?.enabled
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
+                        }`}
+                      >
+                        {collection.dependenciesConfig?.enabled ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
+                  {collection.dependenciesConfig?.enabled && onChangeDependencyShiftMode && (
+                    <div className="px-1.5 py-1">
+                      <select
+                        data-testid="db-dependencies-shift-mode"
+                        disabled={collection.isLocked}
+                        value={collection.dependenciesConfig.shift_mode}
+                        onChange={(e) =>
+                          onChangeDependencyShiftMode(e.target.value as DependencyShiftMode)
+                        }
+                        className="w-full rounded border border-neutral-300 bg-white px-1.5 py-1 text-[11px] disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-950"
+                      >
+                        <option value="shift_only_when_overlapping">
+                          Shift only when overlapping
+                        </option>
+                        <option value="shift_and_maintain_time">
+                          Shift and maintain time between items
+                        </option>
+                        <option value="do_not_shift">Do not automatically shift</option>
+                      </select>
+                    </div>
+                  )}
+                  {onOpenPageLayoutBuilder && (
+                    <button
+                      type="button"
+                      data-testid="db-customize-layout-btn"
+                      disabled={collection.isLocked}
+                      onClick={() => {
+                        onOpenPageLayoutBuilder();
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
+                    >
+                      <LayoutPanelTop className="h-3.5 w-3.5" /> Customize layout
+                    </button>
+                  )}
+                </div>
+
                 <div className="border-t border-neutral-200 pt-2 dark:border-neutral-700">
                   <button
                     type="button"
@@ -1208,6 +1314,16 @@ export function DatabaseToolbar({
                             >
                               <span>{tmpl.icon ?? '📋'}</span>
                               <span className="truncate font-medium">{tmpl.name}</span>
+                              {tmpl.recurrence?.enabled && (
+                                <span
+                                  data-testid={`db-template-repeat-badge-${tmpl.id}`}
+                                  title={`Repeats ${tmpl.recurrence.frequency} at ${tmpl.recurrence.time_of_day} (${tmpl.recurrence.timezone})`}
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                >
+                                  <Repeat className="h-2.5 w-2.5" />
+                                  {tmpl.recurrence.frequency}
+                                </span>
+                              )}
                               {(isViewDefault || isColDefault) && (
                                 <span
                                   data-testid={`db-template-default-badge-${tmpl.id}`}
@@ -1306,11 +1422,12 @@ export function DatabaseToolbar({
                   <button
                     type="button"
                     data-testid="db-new-template-btn"
+                    disabled={collection.isLocked}
                     onClick={() => {
                       onOpenNewTemplate();
                       setOpenMenu(null);
                     }}
-                    className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400"
+                    className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left font-medium text-blue-600 hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-blue-400"
                   >
                     <Plus className="h-3.5 w-3.5" /> New template
                   </button>

@@ -27,6 +27,8 @@ import {
   DatabaseRowListResponseSchema,
   DatabaseRowSchema,
   DeleteDatabaseResourceResponseSchema,
+  EnableDependenciesRequestSchema,
+  EnableSubItemsRequestSchema,
   FormSubmitRequestSchema,
   FormSubmitResponseSchema,
   PropertyDefSchema,
@@ -35,7 +37,10 @@ import {
   UpdateCollectionTemplateRequestSchema,
   UpdateCollectionViewRequestSchema,
   UpdateDatabaseRowRequestSchema,
+  UpdateDependenciesConfigRequestSchema,
+  UpdatePageLayoutRequestSchema,
   UpdatePropertyRequestSchema,
+  UpdateTemplateRecurrenceRequestSchema,
   uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -44,6 +49,7 @@ import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-
 import type { PermissionsService } from '../permissions/service.js';
 import type { RealtimeDatabaseBroadcaster } from '../../realtime/hocuspocus.js';
 import { PublicFormRateLimiter, type PublicFormRateLimitOptions } from './forms.js';
+import type { RecurringTemplateScheduler } from './recurring-templates.js';
 import type { DatabasesService } from './service.js';
 
 function parseOrThrow<T>(
@@ -67,6 +73,7 @@ export function registerDatabaseRoutes(
   permissionsService?: PermissionsService,
   databaseBroadcaster?: RealtimeDatabaseBroadcaster,
   formRateLimitOptions?: PublicFormRateLimitOptions,
+  recurringScheduler?: RecurringTemplateScheduler | null,
 ): void {
   const publicFormRateLimiter = new PublicFormRateLimiter(formRateLimitOptions);
   const emitDbEvent = async (input: Parameters<RealtimeDatabaseBroadcaster['emit']>[0]) => {
@@ -714,6 +721,145 @@ export function registerDatabaseRoutes(
       );
       const result = await databasesService.aggregateChart(collectionId, body, acl);
       return reply.status(200).send(ChartAggregateResponseSchema.parse(result));
+    });
+
+    // Sub-Items 1-Click Enable / Disable (P-M06-02)
+    app.post(`${prefix}/:id/sub-items`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(EnableSubItemsRequestSchema, request.body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.enableSubItems(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+        payload: { sub_items_config: updated.sub_items_config },
+      });
+      return reply.status(200).send(CollectionDetailSchema.parse(updated));
+    });
+
+    // Dependencies 1-Click Enable / Disable & Shift Mode Update (P-M06-02)
+    app.post(`${prefix}/:id/dependencies`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(EnableDependenciesRequestSchema, request.body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.enableDependencies(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+        payload: { dependencies_config: updated.dependencies_config },
+      });
+      return reply.status(200).send(CollectionDetailSchema.parse(updated));
+    });
+
+    app.patch(`${prefix}/:id/dependencies`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(UpdateDependenciesConfigRequestSchema, request.body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateDependenciesConfig(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+        payload: { dependencies_config: updated.dependencies_config },
+      });
+      return reply.status(200).send(CollectionDetailSchema.parse(updated));
+    });
+
+    // Customizable Row Page Layout Builder (P-M06-02)
+    app.put(`${prefix}/:id/page-layout`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(UpdatePageLayoutRequestSchema, request.body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updatePageLayout(collectionId, {
+        ...body,
+        ...(actorId ? { actor_id: actorId } : {}),
+      });
+      await emitDbEvent({
+        type: 'collection.updated',
+        workspaceId: body.workspace_id,
+        collectionId,
+        actorId,
+        resourceId: collectionId,
+        payload: { page_layout: updated.page_layout },
+      });
+      return reply.status(200).send(CollectionSchema.parse(updated));
+    });
+
+    // Recurring Database Template Schedule (P-M06-02)
+    app.put(`${prefix}/:id/templates/:templateId/recurrence`, async (request, reply) => {
+      const { id, templateId } = request.params as { id: string; templateId: string };
+      const collectionId = parseOrThrow(uuidV7Schema, id);
+      const parsedTemplateId = parseOrThrow(uuidV7Schema, templateId);
+      const body = parseOrThrow(UpdateTemplateRecurrenceRequestSchema, request.body);
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'edit',
+        body.actor_id,
+      );
+      const updated = await databasesService.updateTemplateRecurrence(
+        collectionId,
+        parsedTemplateId,
+        {
+          ...body,
+          ...(actorId ? { actor_id: actorId } : {}),
+        },
+      );
+      if (recurringScheduler) {
+        await recurringScheduler.syncTemplateSchedule({
+          workspaceId: body.workspace_id,
+          collectionId,
+          templateId: parsedTemplateId,
+          recurrence: updated.recurrence ?? null,
+        });
+      }
+      return reply.status(200).send(CollectionTemplateSchema.parse(updated));
     });
   }
 

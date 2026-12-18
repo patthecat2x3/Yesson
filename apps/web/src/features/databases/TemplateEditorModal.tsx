@@ -1,6 +1,10 @@
-import type { PropertyOptionColor } from '@yesson/contracts';
+import type {
+  PropertyOptionColor,
+  RecurrenceFrequency,
+  TemplateRecurrence,
+} from '@yesson/contracts';
 import type { JSONContent } from '@yesson/editor';
-import { FileText, Plus, Trash2, X } from 'lucide-react';
+import { FileText, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
 import { PropertyEditor } from './PropertyEditor';
@@ -88,6 +92,7 @@ export interface TemplateEditorModalProps {
     defaultProperties: Record<string, unknown>;
     bodyBlocks: JSONContent[];
     setAsCollectionDefault: boolean;
+    recurrence: TemplateRecurrence | null;
   }) => void;
   onClose: () => void;
 }
@@ -121,6 +126,28 @@ export function TemplateEditorModal({
     template ? blocksToDrafts(template.bodyBlocks) : [{ kind: 'heading', text: '' }],
   );
   const [setAsCollectionDefault, setSetAsCollectionDefault] = useState(isDefaultForCollection);
+  const [repeatEnabled, setRepeatEnabled] = useState<boolean>(
+    Boolean(template?.recurrence?.enabled),
+  );
+  const [repeatFreq, setRepeatFreq] = useState<RecurrenceFrequency>(
+    template?.recurrence?.frequency ?? 'daily',
+  );
+  const [repeatInterval, setRepeatInterval] = useState<number>(
+    template?.recurrence?.interval ?? 1,
+  );
+  const [repeatTime, setRepeatTime] = useState<string>(
+    template?.recurrence?.time_of_day ?? '09:00',
+  );
+  const [repeatTimezone, setRepeatTimezone] = useState<string>(
+    template?.recurrence?.timezone ??
+      (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),
+  );
+  const [repeatDaysOfWeek, setRepeatDaysOfWeek] = useState<number[]>(
+    template?.recurrence?.days_of_week ?? [1],
+  );
+  const [repeatDayOfMonth, setRepeatDayOfMonth] = useState<number>(
+    template?.recurrence?.day_of_month ?? 1,
+  );
 
   const editableProps = collection.properties.filter(
     (p) => !p.isPrimary && !READONLY_PROP_TYPES.has(p.type),
@@ -145,12 +172,26 @@ export function TemplateEditorModal({
   const syntheticEvalRow: EvaluatedRow = { row: syntheticRow, computed: {} };
 
   const handleSave = () => {
+    const recurrence: TemplateRecurrence | null = repeatEnabled
+      ? {
+          enabled: true,
+          frequency: repeatFreq,
+          interval: Math.max(1, repeatInterval),
+          time_of_day: repeatTime || '09:00',
+          timezone: repeatTimezone || 'UTC',
+          ...(repeatFreq === 'weekly' ? { days_of_week: repeatDaysOfWeek } : {}),
+          ...(repeatFreq === 'monthly' || repeatFreq === 'yearly'
+            ? { day_of_month: repeatDayOfMonth }
+            : {}),
+        }
+      : null;
     onSave({
       name: name.trim() || 'Untitled Template',
       icon,
       defaultProperties,
       bodyBlocks: draftsToBlocks(blockDrafts),
       setAsCollectionDefault,
+      recurrence,
     });
     onClose();
   };
@@ -207,9 +248,28 @@ export function TemplateEditorModal({
               data-testid="template-name-input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Template name (e.g. Sprint Spec, Bug Report)..."
+              placeholder="Template name (e.g. Daily Standup @Today)..."
               className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base font-semibold focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
             />
+            <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+              <span>Insert dynamic date mention:</span>
+              <button
+                type="button"
+                data-testid="template-insert-today"
+                onClick={() => setName((prev) => `${prev ? `${prev} ` : ''}@Today`)}
+                className="rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-[10px] hover:bg-blue-50 hover:text-blue-600 dark:border-neutral-700 dark:bg-neutral-800"
+              >
+                @Today
+              </button>
+              <button
+                type="button"
+                data-testid="template-insert-now"
+                onClick={() => setName((prev) => `${prev ? `${prev} ` : ''}@Now`)}
+                className="rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-[10px] hover:bg-blue-50 hover:text-blue-600 dark:border-neutral-700 dark:bg-neutral-800"
+              >
+                @Now
+              </button>
+            </div>
           </div>
 
           {/* Prefilled Properties */}
@@ -313,6 +373,148 @@ export function TemplateEditorModal({
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Recurring Schedule (P-M06-02) */}
+          <div
+            data-testid="template-recurrence-section"
+            className="space-y-2.5 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <Repeat className="h-3.5 w-3.5 text-blue-500" />
+                <span>Repeat (Recurring Template)</span>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
+                <input
+                  type="checkbox"
+                  data-testid="template-repeat-toggle"
+                  checked={repeatEnabled}
+                  onChange={(e) => setRepeatEnabled(e.target.checked)}
+                />
+                <span>{repeatEnabled ? 'Enabled' : 'Off'}</span>
+              </label>
+            </div>
+
+            {repeatEnabled && (
+              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                <label className="space-y-1">
+                  <span className="text-neutral-500">Frequency</span>
+                  <select
+                    data-testid="template-repeat-frequency"
+                    value={repeatFreq}
+                    onChange={(e) => setRepeatFreq(e.target.value as RecurrenceFrequency)}
+                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-950"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-neutral-500">Every</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    data-testid="template-repeat-interval"
+                    value={repeatInterval}
+                    onChange={(e) => setRepeatInterval(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-950"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-neutral-500">Time (24h)</span>
+                  <input
+                    type="time"
+                    data-testid="template-repeat-time"
+                    value={repeatTime}
+                    onChange={(e) => setRepeatTime(e.target.value)}
+                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-950"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-neutral-500">Timezone</span>
+                  <select
+                    data-testid="template-repeat-timezone"
+                    value={repeatTimezone}
+                    onChange={(e) => setRepeatTimezone(e.target.value)}
+                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-950"
+                  >
+                    {Array.from(
+                      new Set([
+                        repeatTimezone,
+                        'UTC',
+                        'America/New_York',
+                        'America/Los_Angeles',
+                        'Europe/London',
+                        'Asia/Ho_Chi_Minh',
+                        'Asia/Tokyo',
+                      ]),
+                    ).map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {repeatFreq === 'weekly' && (
+                  <div className="col-span-2 space-y-1">
+                    <span className="text-neutral-500">Days of week</span>
+                    <div className="flex flex-wrap gap-1">
+                      {(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const).map(
+                        (label, idx) => {
+                          const active = repeatDaysOfWeek.includes(idx);
+                          return (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() =>
+                                setRepeatDaysOfWeek((prev) =>
+                                  prev.includes(idx)
+                                    ? prev.length > 1
+                                      ? prev.filter((d) => d !== idx)
+                                      : prev
+                                    : [...prev, idx].sort((a, b) => a - b),
+                                )
+                              }
+                              className={`rounded border px-2 py-0.5 text-[10px] font-medium ${
+                                active
+                                  ? 'border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                  : 'border-neutral-200 dark:border-neutral-700'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {(repeatFreq === 'monthly' || repeatFreq === 'yearly') && (
+                  <label className="col-span-2 space-y-1">
+                    <span className="text-neutral-500">Day of month</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={repeatDayOfMonth}
+                      onChange={(e) =>
+                        setRepeatDayOfMonth(Math.min(31, Math.max(1, Number(e.target.value) || 1)))
+                      }
+                      className="w-24 rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-950"
+                    />
+                  </label>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Default Toggle */}

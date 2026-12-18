@@ -189,6 +189,21 @@ export interface CollectionTable {
   is_inline: ColumnType<boolean, boolean | undefined, boolean>;
   is_locked: ColumnType<boolean, boolean | undefined, boolean>;
   default_template_id: ColumnType<string | null, string | null | undefined, string | null>;
+  sub_items_config: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  dependencies_config: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  page_layout: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
   created_by: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
@@ -275,6 +290,13 @@ export interface CollectionTemplateTable {
     Record<string, unknown> | string
   >;
   is_default: ColumnType<boolean, boolean | undefined, boolean>;
+  recurrence: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  next_run_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  last_run_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   sort_key: string;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;

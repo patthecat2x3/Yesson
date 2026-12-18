@@ -381,6 +381,7 @@ export function PropertyEditor({
     return (
       <div className="relative w-full">
         <div
+          data-testid={`relation-trigger-${property.name.toLowerCase().replace(/\s+/g, '-')}`}
           onClick={(e) => {
             e.stopPropagation();
             if (!readOnly) setPopoverOpen((v) => !v);
@@ -516,6 +517,7 @@ export function PropertyEditor({
     return (
       <div className="relative w-full">
         <div
+          data-testid={`relation-trigger-${property.name.toLowerCase().replace(/\s+/g, '-')}`}
           onClick={(e) => {
             e.stopPropagation();
             if (!readOnly) setPopoverOpen((v) => !v);
@@ -607,6 +609,7 @@ export function PropertyEditor({
     return (
       <div className="relative w-full">
         <div
+          data-testid={`relation-trigger-${property.name.toLowerCase().replace(/\s+/g, '-')}`}
           onClick={(e) => {
             e.stopPropagation();
             if (!readOnly) setPopoverOpen((v) => !v);

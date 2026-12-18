@@ -8,16 +8,21 @@ import type {
   DatabaseFilter,
   DatabaseGroupBy,
   DatabaseSort,
+  DependenciesConfig,
+  DependencyShiftMode,
   FilterCondition,
   FilterOperator,
   FormQuestion,
   NumberPropertyConfig,
+  PageLayoutConfig,
   PropertyOptionColor,
   PropertyType,
   SelectOption,
   StatusGroup,
   StatusPropertyConfig,
+  SubItemsConfig,
   SummaryCalculation,
+  TemplateRecurrence,
 } from '@yesson/contracts';
 import type { FormulaValue } from '@yesson/formula';
 import type { JSONContent } from '@yesson/editor';
@@ -197,6 +202,7 @@ export interface ClientDatabaseTemplate {
   cover: string | null;
   defaultProperties: Record<string, unknown>;
   bodyBlocks: JSONContent[];
+  recurrence?: TemplateRecurrence | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -234,10 +240,15 @@ export interface ClientCollection {
   rows: ClientDatabaseRow[];
   templates: ClientDatabaseTemplate[];
   defaultTemplateId: string | null;
+  subItemsConfig?: SubItemsConfig | null;
+  dependenciesConfig?: DependenciesConfig | null;
+  pageLayout?: PageLayoutConfig | null;
   rowPropertyVisibility: Record<string, RowPropertyVisibility>;
   /** Independent view lists keyed by `linkedBlockId` for `/linked view of database` blocks */
   linkedViews: Record<string, ClientCollectionView[]>;
 }
+
+export type { DependenciesConfig, DependencyShiftMode, PageLayoutConfig, SubItemsConfig, TemplateRecurrence };
 
 export interface EvaluatedRow {
   row: ClientDatabaseRow;

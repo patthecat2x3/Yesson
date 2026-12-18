@@ -1,6 +1,12 @@
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import { IconCoverSchema, PageSettingsSchema } from './blocks.js';
+import {
+  DependenciesConfigSchema,
+  PageLayoutConfigSchema,
+  SubItemsConfigSchema,
+  TemplateRecurrenceSchema,
+} from './database-advanced.js';
 import { PropertyTypeSchema } from './database-properties.js';
 import { uuidV7Schema } from './uuidv7.js';
 
@@ -62,6 +68,7 @@ export const CollectionTemplateSchema = z
     name: z.string().min(1).max(200),
     default_properties: z.record(z.unknown()),
     is_default: z.boolean(),
+    recurrence: TemplateRecurrenceSchema.nullable().optional().default(null),
     sort_key: z.string().min(1),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
@@ -82,6 +89,9 @@ export const CollectionSchema = z
     is_inline: z.boolean(),
     is_locked: z.boolean(),
     default_template_id: uuidV7Schema.nullable(),
+    sub_items_config: SubItemsConfigSchema.nullable().optional().default(null),
+    dependencies_config: DependenciesConfigSchema.nullable().optional().default(null),
+    page_layout: PageLayoutConfigSchema.nullable().optional().default(null),
     created_by: uuidV7Schema.nullable(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
@@ -353,6 +363,7 @@ export const CreateCollectionTemplateRequestSchema = z
     icon_cover: IconCoverSchema.optional().default({}),
     default_properties: z.record(z.unknown()).optional().default({}),
     is_default: z.boolean().optional().default(false),
+    recurrence: TemplateRecurrenceSchema.nullable().optional(),
     view_id: uuidV7Schema.nullable().optional(),
     actor_id: uuidV7Schema.nullable().optional(),
   })
@@ -366,6 +377,7 @@ export const UpdateCollectionTemplateRequestSchema = z
     icon_cover: IconCoverSchema.optional(),
     default_properties: z.record(z.unknown()).optional(),
     is_default: z.boolean().optional(),
+    recurrence: TemplateRecurrenceSchema.nullable().optional(),
     actor_id: uuidV7Schema.nullable().optional(),
   })
   .openapi('UpdateCollectionTemplateRequest');
