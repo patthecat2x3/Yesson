@@ -196,6 +196,11 @@ export interface PageEditorProps {
   onOpenImport?: (() => void) | undefined;
   onUserTyping?: (() => void) | undefined;
   onOpenUpdates?: (() => void) | undefined;
+  enterAddsNewline?: boolean | undefined;
+  onEditCommentMessage?: ((threadId: string, messageId: string, newBody: string) => void) | undefined;
+  onDeleteCommentMessage?: ((threadId: string, messageId: string) => void) | undefined;
+  historyOpenControlled?: boolean | undefined;
+  onHistoryOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 
@@ -420,6 +425,11 @@ export function PageEditor({
   onOpenImport,
   onUserTyping,
   onOpenUpdates,
+  enterAddsNewline = false,
+  onEditCommentMessage,
+  onDeleteCommentMessage,
+  historyOpenControlled,
+  onHistoryOpenChange,
 }: PageEditorProps) {
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
@@ -443,8 +453,44 @@ export function PageEditor({
   const [localTitle, setLocalTitle] = useState('');
   const [localIcon, setLocalIcon] = useState<PageIcon | null>(null);
   const [localCover, setLocalCover] = useState<PageCover | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [localHistoryOpen, setLocalHistoryOpen] = useState(false);
+  const historyOpen = historyOpenControlled !== undefined ? historyOpenControlled : localHistoryOpen;
+  const setHistoryOpen = useCallback(
+    (next: boolean) => {
+      if (onHistoryOpenChange) {
+        onHistoryOpenChange(next);
+      } else {
+        setLocalHistoryOpen(next);
+      }
+    },
+    [onHistoryOpenChange],
+  );
   const [discussionsRevealed, setDiscussionsRevealed] = useState(false);
+
+  // Automatic periodic snapshots (every 5 minutes when markdown content changed)
+  const lastAutoSnapshotMdRef = useRef<string | null>(null);
+  const onSaveSnapshotRef = useRef(onSaveSnapshot);
+  onSaveSnapshotRef.current = onSaveSnapshot;
+
+  useEffect(() => {
+    lastAutoSnapshotMdRef.current = snapshots[0]?.markdown ?? null;
+  }, [pageId, snapshots]);
+
+  useEffect(() => {
+    if (!editor || compact || !onSaveSnapshotRef.current) return;
+    if (lastAutoSnapshotMdRef.current === null) {
+      lastAutoSnapshotMdRef.current = docToMarkdown(editor.getJSON());
+    }
+    const timer = window.setInterval(() => {
+      if (!editor || !onSaveSnapshotRef.current) return;
+      const currentMd = docToMarkdown(editor.getJSON());
+      if (currentMd.trim().length > 0 && currentMd !== lastAutoSnapshotMdRef.current) {
+        lastAutoSnapshotMdRef.current = currentMd;
+        onSaveSnapshotRef.current(currentMd);
+      }
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [editor, compact, pageId]);
 
   const pageTitle = controlledTitle ?? localTitle;
   const setPageTitle = onChangeTitle ?? setLocalTitle;
@@ -2146,6 +2192,7 @@ export function PageEditor({
     multiSel.selectedBlockIds,
     onCreateChildPage,
     scrollContainerRef,
+    setHistoryOpen,
     showToast,
     slashState.active,
   ]);
@@ -2479,10 +2526,13 @@ export function PageEditor({
           currentUserId={currentUser?.id ?? 'person-alex'}
           canComment={canComment}
           people={people}
+          enterAddsNewline={enterAddsNewline}
           forceVisible={discussionsRevealed || Boolean(pageSettings.showPageDiscussions)}
           autoFocusComposer={discussionsRevealed}
           onCreatePageComment={onCreatePageComment}
           onReply={onReplyComment}
+          onEditMessage={onEditCommentMessage}
+          onDeleteMessage={onDeleteCommentMessage}
           onToggleReaction={onToggleCommentReaction}
           onSetStatus={onSetCommentThreadStatus}
         />
@@ -2532,6 +2582,7 @@ export function PageEditor({
         <SuggestionsMargin
           suggestions={suggestions}
           canAcceptReject={canAcceptSuggestions && !isLocked}
+          editorContainerRef={mountRef}
           onAccept={(s) => {
             if (!editor || !canAcceptSuggestions) return;
             editor.commands.acceptSuggestion(s.id);
@@ -2705,6 +2756,7 @@ export function PageEditor({
                       blockId,
                       quotedText,
                       selectionRange: range,
+                      anchorTop: selectionPos?.top ?? null,
                     },
                     (threadId) => {
                       editor.commands.setCommentAnchor(threadId, range);
@@ -2898,7 +2950,7 @@ export function PageEditor({
         />
       )}
 
-      {/* Unlimited Page History Drawer with Snapshot Diff & 1-Click Restore */}
+      {/* Page History Drawer with Snapshot Preview, Diff & 1-Click Restore */}
       {historyOpen && (
         <PageHistoryDrawer
           snapshots={snapshots}

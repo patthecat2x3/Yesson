@@ -33,17 +33,103 @@ type ImportMode = 'api' | 'zip' | 'obsidian' | 'html';
 
 const PHASE_LABELS: Record<string, string> = {
   discover: 'Discovering workspace pages & databases…',
-  pass1_pages: 'Pass 1: Importing pages & hierarchy…',
-  pass1_databases: 'Pass 1: Creating databases & property schemas…',
-  pass1_rows: 'Pass 1: Importing database rows & re-hosting files…',
-  pass1_blocks: 'Pass 1: Importing block trees & media into BlobStore…',
-  pass2_links: 'Pass 2: Resolving internal links, @ mentions & synced blocks…',
-  pass2_relations: 'Pass 2: Wiring 1-way & 2-way relations…',
-  pass2_formulas: 'Pass 2: Verifying rollups & Formula 2.0 parity…',
-  pass2_comments: 'Pass 2: Importing page comments…',
-  verify_parity: 'Generating Parity Report…',
+  pass1_pages: 'Importing pages & hierarchy…',
+  pass1_databases: 'Creating databases & property schemas…',
+  pass1_rows: 'Importing database rows & files…',
+  pass1_blocks: 'Importing page blocks & media…',
+  pass2_links: 'Resolving internal links, @ mentions & synced blocks…',
+  pass2_relations: 'Wiring 1-way & 2-way relations…',
+  pass2_formulas: 'Verifying rollups & formulas…',
+  pass2_comments: 'Importing page comments…',
+  verify_parity: 'Generating import report…',
   done: 'Import complete',
 };
+
+function ImportDropzone({
+  accept,
+  acceptExtensions,
+  testId,
+  dropzoneTestId,
+  selectedFile,
+  placeholder,
+  onSelectFile,
+  onInvalidFile,
+}: {
+  accept: string;
+  acceptExtensions: readonly string[];
+  testId: string;
+  dropzoneTestId: string;
+  selectedFile: File | null;
+  placeholder: string;
+  onSelectFile: (file: File | null) => void;
+  onInvalidFile: (msg: string) => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    const ok = acceptExtensions.some((ext) => lower.endsWith(ext));
+    if (!ok) {
+      onInvalidFile(`Please drop a ${acceptExtensions.join(' or ')} file.`);
+      return;
+    }
+    onSelectFile(file);
+  };
+
+  return (
+    <div
+      data-testid={dropzoneTestId}
+      data-dragging={dragging ? 'true' : 'false'}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!dragging) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={handleDrop}
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border-2 border-dashed px-3.5 py-4 transition-colors"
+      style={{
+        borderColor: dragging ? 'var(--yesson-accent)' : 'var(--yesson-border-strong)',
+        backgroundColor: dragging ? 'var(--yesson-accent-subtle)' : 'var(--yesson-bg-subtle)',
+      }}
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <Upload size={15} className="shrink-0 opacity-75" />
+        <div className="min-w-0">
+          <div className="truncate font-medium">
+            {selectedFile ? selectedFile.name : placeholder}
+          </div>
+          <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            {dragging ? 'Drop file to attach' : 'Drag & drop a file here, or choose from your computer'}
+          </div>
+        </div>
+      </div>
+      <input
+        type="file"
+        accept={accept}
+        data-testid={testId}
+        className="text-xs max-w-[190px] shrink-0 cursor-pointer"
+        onChange={(e) => onSelectFile(e.target.files?.[0] ?? null)}
+      />
+    </div>
+  );
+}
 
 export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   const [mode, setMode] = useState<ImportMode>('api');
@@ -217,11 +303,11 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   return (
     <div data-testid="notion-import-panel" className="space-y-5">
       <div>
-        <h3 className="text-sm font-medium">Import from Notion</h3>
-        <p className="opacity-65 mt-0.5">
-          Resumable two-pass importer transferring pages, databases, relations, rollups, Formula 2.0,
-          files (re-hosted in Yesson BlobStore), mentions, and comments. Notion-AI-only blocks are
-          skipped cleanly and logged in the Parity Report.
+        <h3 className="text-sm font-medium">Import into your workspace</h3>
+        <p className="mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
+          Import Notion exports, Obsidian Markdown vaults, or HTML files with pages, databases,
+          relations, formulas, media, mentions, and comments preserved. Unsupported third-party
+          blocks are skipped cleanly and logged in the import report.
         </p>
       </div>
 
@@ -326,8 +412,8 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 font-mono"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
-            <span className="text-[11px] opacity-60 block">
-              Held in memory only for the active import. Never stored in Postgres or Git.
+            <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
+              API tokens are used only for this import session and are not saved.
             </span>
           </label>
 
@@ -372,27 +458,22 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           className="space-y-3 rounded-lg border p-3.5"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="font-medium block">Notion Export Archive (.zip)</span>
-            <div
-              className="flex items-center justify-between rounded-md border border-dashed px-3 py-3"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
-              <div className="flex items-center gap-2 opacity-80">
-                <Upload size={14} />
-                <span>
-                  {selectedZipFile ? selectedZipFile.name : 'Select Markdown & CSV .zip export…'}
-                </span>
-              </div>
-              <input
-                type="file"
-                accept=".zip,application/zip"
-                data-testid="notion-zip-file-input"
-                className="text-xs max-w-[180px]"
-                onChange={(e) => setSelectedZipFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
-          </label>
+            <ImportDropzone
+              accept=".zip,application/zip"
+              acceptExtensions={['.zip']}
+              testId="notion-zip-file-input"
+              dropzoneTestId="notion-zip-dropzone"
+              selectedFile={selectedZipFile}
+              placeholder="Select Notion Markdown & CSV .zip export…"
+              onSelectFile={(f) => {
+                setError(null);
+                setSelectedZipFile(f);
+              }}
+              onInvalidFile={setError}
+            />
+          </div>
 
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -413,33 +494,26 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           className="space-y-3 rounded-lg border p-3.5"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="font-medium block">Obsidian / Markdown Vault (.zip)</span>
-            <span className="text-[11px] opacity-65 block">
+            <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
               Preserves nested folders, YAML frontmatter properties, [[wikilinks]], callouts,
-              relative images (BlobStore), and exported Yesson databases.
+              relative images, and exported databases.
             </span>
-            <div
-              className="flex items-center justify-between rounded-md border border-dashed px-3 py-3"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
-              <div className="flex items-center gap-2 opacity-80">
-                <Upload size={14} />
-                <span>
-                  {selectedVaultZipFile
-                    ? selectedVaultZipFile.name
-                    : 'Select Obsidian vault or export mirror .zip…'}
-                </span>
-              </div>
-              <input
-                type="file"
-                accept=".zip,application/zip"
-                data-testid="obsidian-zip-file-input"
-                className="text-xs max-w-[180px]"
-                onChange={(e) => setSelectedVaultZipFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
-          </label>
+            <ImportDropzone
+              accept=".zip,application/zip"
+              acceptExtensions={['.zip']}
+              testId="obsidian-zip-file-input"
+              dropzoneTestId="obsidian-zip-dropzone"
+              selectedFile={selectedVaultZipFile}
+              placeholder="Select Obsidian vault or export mirror .zip…"
+              onSelectFile={(f) => {
+                setError(null);
+                setSelectedVaultZipFile(f);
+              }}
+              onInvalidFile={setError}
+            />
+          </div>
 
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -460,31 +534,26 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           className="space-y-3 rounded-lg border p-3.5"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="font-medium block">Standalone HTML File (.html, .htm)</span>
-            <span className="text-[11px] opacity-65 block">
+            <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
               Converts headings, formatted paragraphs, lists, tables, code blocks, toggles, and
-              embedded images into native Yesson blocks.
+              embedded images into native workspace blocks.
             </span>
-            <div
-              className="flex items-center justify-between rounded-md border border-dashed px-3 py-3"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
-              <div className="flex items-center gap-2 opacity-80">
-                <Upload size={14} />
-                <span>
-                  {selectedHtmlFile ? selectedHtmlFile.name : 'Select standalone .html file…'}
-                </span>
-              </div>
-              <input
-                type="file"
-                accept=".html,.htm,text/html"
-                data-testid="html-file-input"
-                className="text-xs max-w-[180px]"
-                onChange={(e) => setSelectedHtmlFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
-          </label>
+            <ImportDropzone
+              accept=".html,.htm,text/html"
+              acceptExtensions={['.html', '.htm']}
+              testId="html-file-input"
+              dropzoneTestId="html-dropzone"
+              selectedFile={selectedHtmlFile}
+              placeholder="Select standalone .html file…"
+              onSelectFile={(f) => {
+                setError(null);
+                setSelectedHtmlFile(f);
+              }}
+              onInvalidFile={setError}
+            />
+          </div>
 
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -584,7 +653,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               <p className="text-[11px] opacity-65">
                 {report.summary.rows_imported} rows · {report.summary.relations_resolved} relations ·{' '}
                 {report.summary.comments_imported} comments · {report.summary.skipped_ai_blocks}{' '}
-                AI blocks skipped
+                unsupported blocks skipped
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -653,7 +722,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           {report.skipped_ai_blocks.length > 0 && (
             <div className="space-y-1">
               <div className="font-medium text-[11px]">
-                Skipped Notion-AI-Only Blocks ({report.skipped_ai_blocks.length})
+                Skipped Unsupported Blocks ({report.skipped_ai_blocks.length})
               </div>
               <ul className="space-y-1 text-[11px] opacity-80">
                 {report.skipped_ai_blocks.map((sk) => (

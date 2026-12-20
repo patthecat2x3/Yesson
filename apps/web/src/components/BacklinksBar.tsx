@@ -1,6 +1,7 @@
-import type { BacklinksDisplayMode, LinkKind } from '@yesson/contracts';
+import type { BacklinksDisplayMode } from '@yesson/contracts';
+import { Popover } from '@yesson/ui';
 import { ArrowUpRight, ChevronDown, ChevronRight, Link2, PanelRightOpen } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 
 export interface BacklinksBarProps {
@@ -10,14 +11,6 @@ export interface BacklinksBarProps {
   onOpenPagePeek: (pageId: string) => void;
 }
 
-const KIND_LABELS: Record<LinkKind, string> = {
-  wikilink: '[[link]]',
-  mention: '@mention',
-  relation: 'relation',
-  synced_block: 'synced',
-  embed: 'embed',
-};
-
 export function BacklinksBar({
   mode,
   backlinks,
@@ -25,6 +18,7 @@ export function BacklinksBar({
   onOpenPagePeek,
 }: BacklinksBarProps) {
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   if (mode === 'off') {
     return null;
@@ -40,7 +34,7 @@ export function BacklinksBar({
     <div
       key={item.id}
       data-testid={`backlink-item-${item.sourcePageId}`}
-      className="group flex items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors hover:bg-neutral-500/10"
+      className="group flex items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors yesson-hover"
     >
       <button
         type="button"
@@ -60,15 +54,14 @@ export function BacklinksBar({
           <span className="truncate font-medium" data-testid={`backlink-title-${item.sourcePageId}`}>
             {item.sourceTitle || 'Untitled'}
           </span>
-          <span
-            className="shrink-0 rounded border px-1 py-0.5 text-[10px] font-mono opacity-65"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            {KIND_LABELS[item.kind]}
-          </span>
         </div>
         {item.snippet && (
-          <p className="line-clamp-2 pl-5 text-[11px] opacity-65 leading-snug">{item.snippet}</p>
+          <p
+            className="line-clamp-2 pl-5 text-[11px] leading-snug"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            {item.snippet}
+          </p>
         )}
       </button>
 
@@ -77,7 +70,7 @@ export function BacklinksBar({
         data-testid={`backlink-peek-${item.sourcePageId}`}
         title="Open in Side Peek (Ctrl+Click)"
         aria-label={`Open ${item.sourceTitle || 'Untitled'} in Side Peek`}
-        className="mt-0.5 shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-80 hover:bg-neutral-500/15 hover:!opacity-100 cursor-pointer"
+        className="mt-0.5 shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-80 yesson-hover hover:!opacity-100 cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           onOpenPagePeek(item.sourcePageId);
@@ -98,7 +91,7 @@ export function BacklinksBar({
         className="mb-4 rounded-xl border px-3 py-2"
         style={{
           borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle, rgba(128,128,128,0.04))',
+          backgroundColor: 'var(--yesson-bg-subtle)',
         }}
       >
         <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium opacity-70">
@@ -112,7 +105,7 @@ export function BacklinksBar({
     );
   }
 
-  // Popover mode (Notion default)
+  // Popover mode (Notion default) using portal Popover with outside-click + Escape dismiss
   return (
     <div
       data-testid="backlinks-bar"
@@ -120,9 +113,11 @@ export function BacklinksBar({
       className="relative mb-4 inline-block"
     >
       <button
+        ref={triggerRef}
         type="button"
         data-testid="backlinks-popover-trigger"
-        className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs opacity-70 transition-colors hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
+        aria-expanded={popoverOpen}
+        className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs opacity-70 transition-colors yesson-hover hover:opacity-100 cursor-pointer"
         onClick={() => setPopoverOpen((v) => !v)}
       >
         <Link2 size={13} />
@@ -130,24 +125,26 @@ export function BacklinksBar({
         {popoverOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
       </button>
 
-      {popoverOpen && (
+      <Popover
+        open={popoverOpen}
+        onOpenChange={setPopoverOpen}
+        anchorRef={triggerRef}
+        side="bottom"
+        align="start"
+        data-testid="backlinks-popover-panel"
+        ariaLabel="Backlinks"
+        className="w-80 max-w-[90vw] p-1.5"
+      >
         <div
-          data-testid="backlinks-popover-panel"
-          className="absolute left-0 top-8 z-40 w-80 max-w-[90vw] rounded-xl border p-1.5 shadow-xl"
-          style={{
-            backgroundColor: 'var(--yesson-bg-elevated)',
-            borderColor: 'var(--yesson-border)',
-            boxShadow: 'var(--yesson-shadow-popover)',
-          }}
+          className="mb-1 px-2 pt-1 text-[10px] font-semibold uppercase tracking-wider"
+          style={{ color: 'var(--yesson-text-muted)' }}
         >
-          <div className="mb-1 px-2 pt-1 text-[10px] font-semibold uppercase tracking-wider opacity-55">
-            Backlinks ({backlinks.length})
-          </div>
-          <div className="max-h-72 overflow-y-auto space-y-0.5">
-            {backlinks.map(renderBacklinkRow)}
-          </div>
+          Backlinks ({backlinks.length})
         </div>
-      )}
+        <div className="max-h-72 overflow-y-auto space-y-0.5">
+          {backlinks.map(renderBacklinkRow)}
+        </div>
+      </Popover>
     </div>
   );
 }

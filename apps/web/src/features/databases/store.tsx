@@ -3200,8 +3200,36 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           const targetColId = action.target_collection_id ?? context.collectionId;
           const col = targetColId ? collectionsRef.current[targetColId] : undefined;
           if (targetColId && col) {
+            const filterObj = (action.filter ?? null) as {
+              property?: string;
+              operator?: string;
+              value?: unknown;
+            } | null;
+            const filterPropDef =
+              filterObj?.property
+                ? (col.properties.find((p) => p.id === filterObj.property) ??
+                  col.properties.find(
+                    (p) => p.name.toLowerCase() === String(filterObj.property).toLowerCase(),
+                  ))
+                : undefined;
+
             let count = 0;
             for (const row of col.rows) {
+              if (filterObj?.property && filterObj.operator) {
+                const rawVal = filterPropDef?.isPrimary
+                  ? row.title
+                  : row.properties[filterPropDef?.id ?? filterObj.property];
+                const strVal = rawVal === null || rawVal === undefined ? '' : String(rawVal);
+                const cmpVal = filterObj.value === null || filterObj.value === undefined ? '' : String(filterObj.value);
+                let matched = true;
+                if (filterObj.operator === 'equals') matched = strVal.toLowerCase() === cmpVal.toLowerCase();
+                else if (filterObj.operator === 'not_equals') matched = strVal.toLowerCase() !== cmpVal.toLowerCase();
+                else if (filterObj.operator === 'contains') matched = strVal.toLowerCase().includes(cmpVal.toLowerCase());
+                else if (filterObj.operator === 'is_empty') matched = strVal.trim().length === 0;
+                else if (filterObj.operator === 'is_not_empty') matched = strVal.trim().length > 0;
+                if (!matched) continue;
+              }
+
               const propsPatch: Record<string, unknown> = {};
               for (const a of action.assignments) {
                 const def =

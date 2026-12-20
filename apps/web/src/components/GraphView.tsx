@@ -1,4 +1,5 @@
 import type { GraphDirection, GraphNodeType, LinkKind } from '@yesson/contracts';
+import { Select } from '@yesson/ui';
 import Graph from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
 import FA2Layout from 'graphology-layout-forceatlas2/worker';
@@ -143,7 +144,7 @@ export function GraphView({
   const [controlsOpen, setControlsOpen] = useState(mode === 'global');
   const [layoutRunning, setLayoutRunning] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
-  const [stressMode, setStressMode] = useState<'10k' | null>(initialStressPreset);
+  const stressMode = initialStressPreset;
 
   const [hoveredNode, setHoveredNode] = useState<ClientGraphNode | null>(null);
   const hoveredNodeIdRef = useRef<string | null>(null);
@@ -158,6 +159,10 @@ export function GraphView({
   onOpenPageRef.current = onOpenPage;
   const onOpenPagePeekRef = useRef(onOpenPagePeek);
   onOpenPagePeekRef.current = onOpenPagePeek;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const colorByRef = useRef(colorBy);
+  colorByRef.current = colorBy;
 
   const syntheticData = useMemo<ClientGraphData | null>(() => {
     if (stressMode === '10k') {
@@ -203,6 +208,8 @@ export function GraphView({
     }
     return m;
   }, [graphData.nodes]);
+  const nodeByIdRef = useRef(nodeById);
+  nodeByIdRef.current = nodeById;
 
   const teamspaceIndexMap = useMemo(() => {
     const m = new Map<string, number>();
@@ -212,8 +219,11 @@ export function GraphView({
     m.set('ts-product', 2);
     return m;
   }, [teamspaces]);
+  const teamspaceIndexMapRef = useRef(teamspaceIndexMap);
+  teamspaceIndexMapRef.current = teamspaceIndexMap;
 
-  // Build graphology instance + mount Sigma.js WebGL renderer + ForceAtlas2 web worker
+  // Effect 1: Build graphology instance + mount Sigma.js WebGL renderer (topology lifecycle ONLY;
+  // theme & colorBy changes update in-place in Effect 2 with zero WebGL teardown)
   useEffect(() => {
     const container = canvasRef.current;
     if (!container) return;
@@ -232,27 +242,40 @@ export function GraphView({
     const count = graphData.nodes.length;
     const activeCenter = mode === 'local' ? centerPageId : null;
     const isLarge = count >= 1000;
+    const isSmall = count > 0 && count <= 4;
+    const activeTheme = themeRef.current;
+    const activeColorBy = colorByRef.current;
+    const activeTsMap = teamspaceIndexMapRef.current;
 
-    // Deterministic golden-angle spiral initial placement (fast & evenly distributed at 10k nodes)
+    // Deterministic golden-angle spiral initial placement (spread well for 1-4 nodes & fast at 10k)
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < count; i += 1) {
       const n = graphData.nodes[i]!;
       const isCenter = activeCenter !== null && n.id === activeCenter;
-      const radius = isCenter ? 0 : Math.sqrt(i + 1) * (isLarge ? 12 : 18);
-      const angle = i * goldenAngle;
+      const radius = isCenter
+        ? 0
+        : isSmall
+          ? 24 + i * 10
+          : Math.sqrt(i + 1) * (isLarge ? 12 : 18);
+      const angle = isSmall ? (i * 2 * Math.PI) / Math.max(1, count) : i * goldenAngle;
       const degree = n.inDegree + n.outDegree;
       const size = isCenter
-        ? 14
+        ? isSmall
+          ? 12
+          : 13
         : isLarge
-          ? Math.min(7, 2.2 + Math.sqrt(degree) * 0.7)
-          : Math.min(16, 5.5 + Math.sqrt(degree) * 2.4);
+          ? Math.min(6, 2.2 + Math.sqrt(degree) * 0.6)
+          : isSmall
+            ? Math.min(10, 8 + Math.sqrt(degree) * 1.2)
+            : Math.min(12, 5.5 + Math.sqrt(degree) * 1.8);
 
       graph.addNode(n.id, {
         label: n.title || 'Untitled',
+        labelColor: activeTheme === 'dark' ? '#e6e6e4' : '#37352f',
         x: isCenter ? 0 : Math.cos(angle) * radius,
         y: isCenter ? 0 : Math.sin(angle) * radius,
         size,
-        color: colorForNode(n, colorBy, activeCenter, teamspaceIndexMap),
+        color: colorForNode(n, activeColorBy, activeCenter, activeTsMap),
       });
     }
 
@@ -260,9 +283,9 @@ export function GraphView({
       if (graph.hasNode(e.source) && graph.hasNode(e.target) && !graph.hasEdge(e.source, e.target)) {
         graph.addEdgeWithKey(e.id, e.source, e.target, {
           color:
-            theme === 'dark'
-              ? `${EDGE_KIND_COLORS[e.kind] ?? '#64748b'}88`
-              : `${EDGE_KIND_COLORS[e.kind] ?? '#94a3b8'}99`,
+            activeTheme === 'dark'
+              ? `${EDGE_KIND_COLORS[e.kind] ?? '#64748b'}99`
+              : `${EDGE_KIND_COLORS[e.kind] ?? '#94a3b8'}aa`,
           size: isLarge ? 0.6 : 1.4,
           kind: e.kind,
         });
@@ -272,14 +295,28 @@ export function GraphView({
     graphRef.current = graph;
     setWebglError(null);
 
+    const applyBoundedSmallGraphCamera = (s: Sigma) => {
+      if (graph.order > 0 && graph.order <= 4) {
+        s.getCamera().setState({
+          x: 0.5,
+          y: 0.5,
+          ratio: graph.order === 1 ? 1.8 : 1.35,
+        });
+      }
+    };
+
     let sigma: Sigma | null = null;
     try {
       sigma = new Sigma(graph, container, {
         settings: {
           allowInvalidContainer: true,
+          itemSizesReference: 'screen',
+          stagePadding: 80,
+          minCameraRatio: 0.25,
+          maxCameraRatio: 4,
           renderEdgeLabels: false,
           labelRenderedSizeThreshold: isLarge ? 6.5 : 4,
-          labelDensity: isLarge ? 0.04 : 0.12,
+          labelDensity: isLarge ? 0.04 : 0.25,
           labelGridCellSize: isLarge ? 90 : 60,
           hideEdgesOnMove: isLarge,
           hideLabelsOnMove: isLarge,
@@ -291,10 +328,12 @@ export function GraphView({
         },
         nodeReducer: (node, data) => {
           const hoveredId = hoveredNodeIdRef.current;
-          if (!hoveredId) return data;
+          const labelColor = themeRef.current === 'dark' ? '#e6e6e4' : '#37352f';
+          if (!hoveredId) return { ...data, labelColor };
           if (node === hoveredId) {
             return {
               ...data,
+              labelColor,
               highlighted: true,
               zIndex: 2,
               size: Number(data['size'] ?? 6) * 1.35,
@@ -303,13 +342,15 @@ export function GraphView({
           if (hoveredNeighborsRef.current.has(node)) {
             return {
               ...data,
+              labelColor,
               zIndex: 1,
             };
           }
           return {
             ...data,
             label: '',
-            color: theme === 'dark' ? '#27272a' : '#e2e8f0',
+            labelColor,
+            color: themeRef.current === 'dark' ? '#3a3a3d' : '#d4d4d8',
             zIndex: 0,
           };
         },
@@ -331,11 +372,12 @@ export function GraphView({
       });
 
       sigmaRef.current = sigma;
+      applyBoundedSmallGraphCamera(sigma);
 
       sigma.on('enterNode', ({ node }) => {
         hoveredNodeIdRef.current = node;
         hoveredNeighborsRef.current = new Set(graph.neighbors(node));
-        setHoveredNode(nodeById.get(node) ?? null);
+        setHoveredNode(nodeByIdRef.current.get(node) ?? null);
         sigma?.refresh({ skipIndexation: true });
       });
 
@@ -382,6 +424,9 @@ export function GraphView({
           if (fa2Ref.current && fa2Ref.current.isRunning()) {
             fa2Ref.current.stop();
             setLayoutRunning(false);
+          }
+          if (sigmaRef.current) {
+            applyBoundedSmallGraphCamera(sigmaRef.current);
           }
         }, 1200);
       } catch {
@@ -462,7 +507,40 @@ export function GraphView({
         sigmaRef.current = null;
       }
     };
-  }, [graphData, colorBy, mode, centerPageId, theme, teamspaceIndexMap, nodeById]);
+  }, [graphData, mode, centerPageId]);
+
+  // Effect 2: In-place theme & color-group updates without tearing down the Sigma WebGL context
+  useEffect(() => {
+    const sigma = sigmaRef.current;
+    const graph = graphRef.current;
+    if (!sigma || !graph) return;
+
+    const activeCenter = mode === 'local' ? centerPageId : null;
+    const nextLabelColor = theme === 'dark' ? '#e6e6e4' : '#37352f';
+
+    for (const n of graphData.nodes) {
+      if (graph.hasNode(n.id)) {
+        graph.setNodeAttribute(
+          n.id,
+          'color',
+          colorForNode(n, colorBy, activeCenter, teamspaceIndexMap),
+        );
+        graph.setNodeAttribute(n.id, 'labelColor', nextLabelColor);
+      }
+    }
+    for (const e of graphData.edges) {
+      if (graph.hasEdge(e.id)) {
+        graph.setEdgeAttribute(
+          e.id,
+          'color',
+          theme === 'dark'
+            ? `${EDGE_KIND_COLORS[e.kind] ?? '#64748b'}99`
+            : `${EDGE_KIND_COLORS[e.kind] ?? '#94a3b8'}aa`,
+        );
+      }
+    }
+    sigma.refresh({ skipIndexation: true });
+  }, [theme, colorBy, teamspaceIndexMap, graphData, mode, centerPageId]);
 
   const toggleLayoutWorker = useCallback(() => {
     const graph = graphRef.current;
@@ -505,7 +583,16 @@ export function GraphView({
   };
 
   const handleResetCamera = () => {
-    void sigmaRef.current?.getCamera().reset({ duration: 220 });
+    const s = sigmaRef.current;
+    const g = graphRef.current;
+    if (!s) return;
+    if (g && g.order > 0 && g.order <= 4) {
+      void s
+        .getCamera()
+        .animate({ x: 0.5, y: 0.5, ratio: g.order === 1 ? 2.6 : 1.75 }, { duration: 220 });
+      return;
+    }
+    void s.getCamera().reset({ duration: 220 });
   };
 
   const toggleNodeType = (t: GraphNodeType) => {
@@ -546,41 +633,20 @@ export function GraphView({
             {isLocal ? 'Local Graph' : 'Knowledge Graph'}
           </span>
           <span
-            className="rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider opacity-65"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            Extra
-          </span>
-          <span
             data-testid={isLocal ? 'local-graph-stats' : 'graph-stats'}
-            className="hidden sm:inline font-mono text-[11px] opacity-60"
+            className="hidden sm:inline font-mono text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
           >
             {graphData.nodes.length.toLocaleString()} nodes · {graphData.edges.length.toLocaleString()} edges
           </span>
         </div>
 
         <div className="flex items-center gap-1">
-          {!isLocal && (
-            <button
-              type="button"
-              data-testid="graph-toggle-stress-10k"
-              className={`rounded border px-2 py-1 text-[11px] cursor-pointer ${
-                stressMode === '10k'
-                  ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                  : 'hover:bg-neutral-500/10'
-              }`}
-              style={stressMode === '10k' ? undefined : { borderColor: 'var(--yesson-border)' }}
-              onClick={() => setStressMode((m) => (m === '10k' ? null : '10k'))}
-              title="Toggle 10,000-node / 50,000-edge WebGL benchmark dataset"
-            >
-              {stressMode === '10k' ? 'Exit 10k Stress' : '10k Benchmark'}
-            </button>
-          )}
           <button
             type="button"
             data-testid={isLocal ? 'local-graph-toggle-controls' : 'graph-toggle-controls'}
             className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
-              controlsOpen ? 'bg-neutral-500/15' : 'hover:bg-neutral-500/10'
+              controlsOpen ? 'yesson-active' : 'yesson-hover'
             }`}
             style={{ borderColor: 'var(--yesson-border)' }}
             onClick={() => setControlsOpen((v) => !v)}
@@ -653,13 +719,13 @@ export function GraphView({
           </div>
         )}
 
-        {/* Controls Panel */}
+        {/* Controls Panel (Notion Glass HUD) */}
         {controlsOpen && (
           <aside
             data-testid={isLocal ? 'local-graph-controls' : 'graph-controls-panel'}
-            className="absolute left-3 top-3 z-20 w-64 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border p-3 text-xs space-y-3"
+            className="absolute left-3 top-3 z-20 w-64 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border p-3 text-xs space-y-3 backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--yesson-bg-elevated)',
+              backgroundColor: 'color-mix(in srgb, var(--yesson-bg-elevated) 88%, transparent)',
               borderColor: 'var(--yesson-border)',
               boxShadow: 'var(--yesson-shadow-popover)',
             }}
@@ -721,20 +787,20 @@ export function GraphView({
             {/* Teamspace Filter */}
             <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
               <label className="block text-[11px] font-medium opacity-75">Teamspace</label>
-              <select
+              <Select
+                ariaLabel="Filter graph by teamspace"
                 data-testid="graph-teamspace-filter"
                 value={selectedTeamspaceId}
-                onChange={(e) => setSelectedTeamspaceId(e.target.value)}
-                className="w-full rounded-md border bg-transparent px-2 py-1 text-xs outline-none"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <option value="">All teamspaces</option>
-                {teamspaces.map((ts) => (
-                  <option key={ts.id} value={ts.id}>
-                    {ts.icon} {ts.name}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setSelectedTeamspaceId}
+                className="h-7 w-full text-xs"
+                options={[
+                  { value: '', label: 'All teamspaces' },
+                  ...teamspaces.map((ts) => ({
+                    value: ts.id,
+                    label: `${ts.icon} ${ts.name}`,
+                  })),
+                ]}
+              />
             </div>
 
             {/* Color Groups */}
@@ -885,9 +951,9 @@ export function GraphView({
         {hoveredNode && (
           <div
             data-testid="graph-hover-card"
-            className="pointer-events-none absolute right-3 top-3 z-20 w-64 rounded-xl border p-3 text-xs space-y-1.5"
+            className="pointer-events-none absolute right-3 top-3 z-20 w-64 rounded-xl border p-3 text-xs space-y-1.5 backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--yesson-bg-elevated)',
+              backgroundColor: 'color-mix(in srgb, var(--yesson-bg-elevated) 90%, transparent)',
               borderColor: 'var(--yesson-border)',
               boxShadow: 'var(--yesson-shadow-popover)',
             }}
@@ -914,11 +980,11 @@ export function GraphView({
           </div>
         )}
 
-        {/* Bottom-Right Camera & ForceAtlas2 Worker Controls */}
+        {/* Bottom-Right Camera & ForceAtlas2 Worker Controls (Notion Glass HUD) */}
         <div
-          className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border p-1"
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-lg border p-1 backdrop-blur-md"
           style={{
-            backgroundColor: 'var(--yesson-bg-elevated)',
+            backgroundColor: 'color-mix(in srgb, var(--yesson-bg-elevated) 88%, transparent)',
             borderColor: 'var(--yesson-border)',
             boxShadow: 'var(--yesson-shadow-popover)',
           }}

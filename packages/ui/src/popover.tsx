@@ -42,7 +42,12 @@ export interface PopoverProps {
   children: ReactNode;
 }
 
-export function Popover({
+export function Popover(props: PopoverProps) {
+  if (!props.open || typeof document === 'undefined') return null;
+  return <PopoverContent {...props} />;
+}
+
+function PopoverContent({
   open,
   onOpenChange,
   anchorRef,

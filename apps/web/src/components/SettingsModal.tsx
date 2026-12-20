@@ -1,28 +1,64 @@
 import type { HealthResponse, MetaResponse } from '@yesson/contracts';
-import { Button, Kbd, type ThemePreference } from '@yesson/ui';
 import {
-  Activity,
+  Button,
+  Kbd,
+  pushEscapeHandler,
+  Select,
+  Switch,
+  type ThemePreference,
+} from '@yesson/ui';
+import {
+  Bell,
   Building2,
   Check,
+  ChevronDown,
+  ChevronRight,
   Code2,
+  Cpu,
   Download,
   Globe,
+  Layers,
+  Link2,
   Monitor,
   Moon,
   Palette,
+  PanelLeft,
+  Search,
+  Smile,
   Sun,
+  User,
+  Users,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   type ClientPermissionLevel,
   PERMISSION_LEVEL_LABELS,
 } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
-import type { StartOfWeek, UserPreferences, WorkspaceRecord } from '../types/workspace';
+import type {
+  StartOfWeek,
+  TeamspaceRecord,
+  UserPreferences,
+  WorkspaceRecord,
+} from '../types/workspace';
 import { NotionImportPanel } from './NotionImportPanel';
 
-export type SettingsTab = 'preferences' | 'workspace' | 'import' | 'developer' | 'status';
+export type SettingsTab =
+  | 'profile'
+  | 'preferences'
+  | 'notifications'
+  | 'workspace'
+  | 'people'
+  | 'sidebar'
+  | 'import'
+  | 'connections'
+  | 'mcp'
+  | 'public_pages'
+  | 'emoji'
+  | 'developer'
+  | 'teamspaces'
+  | 'status'; // legacy alias -> opens workspace with diagnostics expanded
 
 export interface SettingsModalProps {
   open: boolean;
@@ -31,6 +67,7 @@ export interface SettingsModalProps {
   prefs: UserPreferences;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   activeWorkspace: WorkspaceRecord;
+  teamspaces?: readonly TeamspaceRecord[];
   onRenameWorkspace: (workspaceId: string, name: string) => void;
   health: HealthResponse | null;
   meta: MetaResponse | null;
@@ -65,6 +102,15 @@ const TIMEZONES = [
   'Australia/Sydney',
 ] as const;
 
+interface NavEntry {
+  id: Exclude<SettingsTab, 'status'>;
+  label: string;
+  group: 'Account' | 'Workspace' | 'Features' | 'Admin';
+  icon: ReactNode;
+  keywords: string;
+  testId: string;
+}
+
 export function SettingsModal({
   open,
   onClose,
@@ -72,6 +118,7 @@ export function SettingsModal({
   prefs,
   onUpdatePrefs,
   activeWorkspace,
+  teamspaces = [],
   onRenameWorkspace,
   health,
   meta,
@@ -83,14 +130,166 @@ export function SettingsModal({
   permissionLevel = 'full_access',
   onChangeActorAndPermission,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const escapeId = useId();
+  const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
+    initialTab === 'status' ? 'workspace' : initialTab,
+  );
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(initialTab === 'status');
+  const [searchQuery, setSearchQuery] = useState('');
   const [wsNameDraft, setWsNameDraft] = useState(activeWorkspace.name);
+  const [notifyMentions, setNotifyMentions] = useState(true);
+  const [notifyReplies, setNotifyReplies] = useState(true);
+  const [notifyReminders, setNotifyReminders] = useState(true);
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onRefreshStatusRef = useRef(onRefreshStatus);
+  onRefreshStatusRef.current = onRefreshStatus;
+  const workspaceNameRef = useRef(activeWorkspace.name);
+  workspaceNameRef.current = activeWorkspace.name;
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    if (initialTab === 'status') {
+      setTab('workspace');
+      setDiagnosticsOpen(true);
+      onRefreshStatusRef.current();
+    } else {
       setTab(initialTab);
     }
-  }, [open, initialTab]);
+    setWsNameDraft(workspaceNameRef.current);
+    return pushEscapeHandler(`settings-modal-${escapeId}`, () => onCloseRef.current());
+  }, [open, initialTab, escapeId]);
+
+  const navEntries = useMemo<NavEntry[]>(() => {
+    const entries: NavEntry[] = [
+      // Account
+      {
+        id: 'profile',
+        label: 'Profile',
+        group: 'Account',
+        icon: <User size={14} />,
+        keywords: 'account profile name email avatar',
+        testId: 'settings-tab-profile',
+      },
+      {
+        id: 'preferences',
+        label: 'Preferences',
+        group: 'Account',
+        icon: <Palette size={14} />,
+        keywords: 'appearance theme dark light system high contrast enter newline language timezone week',
+        testId: 'settings-tab-preferences',
+      },
+      {
+        id: 'notifications',
+        label: 'Notifications',
+        group: 'Account',
+        icon: <Bell size={14} />,
+        keywords: 'notifications mentions comments reminders alerts inbox',
+        testId: 'settings-tab-notifications',
+      },
+      // Workspace
+      {
+        id: 'workspace',
+        label: 'General',
+        group: 'Workspace',
+        icon: <Building2 size={14} />,
+        keywords: 'workspace general name diagnostics health version storage postgres valkey',
+        testId: 'settings-tab-workspace',
+      },
+      {
+        id: 'people',
+        label: 'People',
+        group: 'Workspace',
+        icon: <Users size={14} />,
+        keywords: 'people members guests roles invite',
+        testId: 'settings-tab-people',
+      },
+      {
+        id: 'sidebar',
+        label: 'Sidebar',
+        group: 'Workspace',
+        icon: <PanelLeft size={14} />,
+        keywords: 'sidebar favorites private shared teamspaces collapse width',
+        testId: 'settings-tab-sidebar',
+      },
+      {
+        id: 'import',
+        label: 'Import',
+        group: 'Workspace',
+        icon: <Download size={14} />,
+        keywords: 'import notion zip obsidian markdown html export migration',
+        testId: 'settings-tab-import',
+      },
+      // Features
+      {
+        id: 'connections',
+        label: 'Connections',
+        group: 'Features',
+        icon: <Link2 size={14} />,
+        keywords: 'connections webhooks integrations automations api',
+        testId: 'settings-tab-connections',
+      },
+      {
+        id: 'mcp',
+        label: 'MCP',
+        group: 'Features',
+        icon: <Cpu size={14} />,
+        keywords: 'mcp model context protocol endpoint tools server',
+        testId: 'settings-tab-mcp',
+      },
+      {
+        id: 'public_pages',
+        label: 'Public pages',
+        group: 'Features',
+        icon: <Globe size={14} />,
+        keywords: 'public pages publish share link web',
+        testId: 'settings-tab-public-pages',
+      },
+      {
+        id: 'emoji',
+        label: 'Emoji',
+        group: 'Features',
+        icon: <Smile size={14} />,
+        keywords: 'emoji icons custom reactions',
+        testId: 'settings-tab-emoji',
+      },
+    ];
+
+    if (currentUser && onChangeActorAndPermission) {
+      entries.push({
+        id: 'developer',
+        label: 'Developer',
+        group: 'Features',
+        icon: <Code2 size={14} />,
+        keywords: 'developer actor permission simulator acl role collaborator',
+        testId: 'settings-tab-developer',
+      });
+    }
+
+    // Admin (zero Billing / Upgrade / Plans / AI tabs per R1)
+    entries.push({
+      id: 'teamspaces',
+      label: 'Teamspaces',
+      group: 'Admin',
+      icon: <Layers size={14} />,
+      keywords: 'admin teamspaces visibility open closed private',
+      testId: 'settings-tab-teamspaces',
+    });
+
+    return entries;
+  }, [currentUser, onChangeActorAndPermission]);
+
+  const filteredNavEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return navEntries;
+    return navEntries.filter(
+      (entry) =>
+        entry.label.toLowerCase().includes(q) ||
+        entry.group.toLowerCase().includes(q) ||
+        entry.keywords.includes(q),
+    );
+  }, [navEntries, searchQuery]);
 
   if (!open) return null;
 
@@ -101,21 +300,28 @@ export function SettingsModal({
   const themeOptions: ReadonlyArray<{
     id: ThemePreference;
     label: string;
-    icon: React.ReactNode;
+    icon: ReactNode;
   }> = [
-    { id: 'light', label: 'Light', icon: <Sun size={15} /> },
-    { id: 'dark', label: 'Dark', icon: <Moon size={15} /> },
-    { id: 'system', label: 'System', icon: <Monitor size={15} /> },
+    { id: 'light', label: 'Light', icon: <Sun size={14} /> },
+    { id: 'dark', label: 'Dark', icon: <Moon size={14} /> },
+    { id: 'system', label: 'System', icon: <Monitor size={14} /> },
   ];
+
+  const groups: ReadonlyArray<NavEntry['group']> = ['Account', 'Workspace', 'Features', 'Admin'];
+
+  const activeNavLabel = navEntries.find((e) => e.id === tab)?.label ?? 'Preferences';
 
   return (
     <div
       data-testid="settings-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
       onClick={onClose}
     >
       <div
-        className="flex h-[540px] w-full max-w-3xl overflow-hidden rounded-xl border"
+        className="flex h-[622px] max-h-[88vh] w-[776px] max-w-[94vw] overflow-hidden rounded-xl border"
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
@@ -123,138 +329,167 @@ export function SettingsModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Left Settings Nav */}
+        {/* Left Navigation Sidebar with Search Settings + 4 Groups */}
         <aside
-          className="w-48 shrink-0 border-r p-3 space-y-1 text-xs"
+          className="flex w-[220px] shrink-0 flex-col border-r text-xs"
           style={{
             borderColor: 'var(--yesson-border)',
             backgroundColor: 'var(--yesson-bg-subtle)',
           }}
         >
-          <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider opacity-55">
-            Settings
-          </div>
-          <button
-            type="button"
-            data-testid="settings-tab-preferences"
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
-              tab === 'preferences' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
-            }`}
-            style={{
-              backgroundColor: tab === 'preferences' ? 'var(--yesson-bg-active)' : undefined,
-            }}
-            onClick={() => setTab('preferences')}
-          >
-            <Palette size={14} />
-            Preferences
-          </button>
-          <button
-            type="button"
-            data-testid="settings-tab-workspace"
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
-              tab === 'workspace' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
-            }`}
-            style={{
-              backgroundColor: tab === 'workspace' ? 'var(--yesson-bg-active)' : undefined,
-            }}
-            onClick={() => {
-              setWsNameDraft(activeWorkspace.name);
-              setTab('workspace');
-            }}
-          >
-            <Building2 size={14} />
-            Workspace
-          </button>
-          <button
-            type="button"
-            data-testid="settings-tab-import"
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
-              tab === 'import' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
-            }`}
-            style={{
-              backgroundColor: tab === 'import' ? 'var(--yesson-bg-active)' : undefined,
-            }}
-            onClick={() => setTab('import')}
-          >
-            <Download size={14} />
-            Import
-          </button>
-          {currentUser && onChangeActorAndPermission && (
-            <button
-              type="button"
-              data-testid="settings-tab-developer"
-              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
-                tab === 'developer' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
-              }`}
+          <div className="shrink-0 p-2.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="flex items-center gap-1.5 rounded-md border px-2 py-1"
               style={{
-                backgroundColor: tab === 'developer' ? 'var(--yesson-bg-active)' : undefined,
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg)',
               }}
-              onClick={() => setTab('developer')}
             >
-              <Code2 size={14} />
-              Developer
-            </button>
-          )}
-          <button
-            type="button"
-            data-testid="settings-tab-status"
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
-              tab === 'status' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
-            }`}
-            style={{
-              backgroundColor: tab === 'status' ? 'var(--yesson-bg-active)' : undefined,
-            }}
-            onClick={() => {
-              setTab('status');
-              onRefreshStatus();
-            }}
-          >
-            <Activity size={14} />
-            Server Status
-          </button>
+              <Search size={12} className="shrink-0 opacity-55" />
+              <input
+                type="text"
+                data-testid="settings-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search settings"
+                className="w-full bg-transparent text-xs outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear settings search"
+                  onClick={() => setSearchQuery('')}
+                  className="opacity-55 hover:opacity-100 cursor-pointer"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto p-2 space-y-3" aria-label="Settings navigation">
+            {filteredNavEntries.length === 0 ? (
+              <p
+                data-testid="settings-search-empty"
+                className="px-2 py-6 text-center text-[11px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                No matching settings
+              </p>
+            ) : (
+              groups.map((group) => {
+                const items = filteredNavEntries.filter((e) => e.group === group);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group} className="space-y-0.5">
+                    <div
+                      className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {group}
+                    </div>
+                    {items.map((item) => {
+                      const active = tab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={item.testId}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                            active ? 'font-medium' : 'opacity-80 yesson-hover'
+                          }`}
+                          style={
+                            active
+                              ? { backgroundColor: 'var(--yesson-bg-active)' }
+                              : undefined
+                          }
+                          onClick={() => {
+                            if (item.id === 'workspace') {
+                              setWsNameDraft(activeWorkspace.name);
+                            }
+                            setTab(item.id);
+                          }}
+                        >
+                          <span className="opacity-75">{item.icon}</span>
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })
+            )}
+          </nav>
         </aside>
 
-        {/* Right Settings Content */}
-        <div className="flex flex-1 flex-col min-w-0">
+        {/* Right Settings Content Pane */}
+        <div
+          className="flex flex-1 flex-col min-w-0"
+          style={{ backgroundColor: 'var(--yesson-bg)' }}
+        >
           <div
-            className="flex items-center justify-between border-b px-5 py-3"
+            className="flex shrink-0 items-center justify-between border-b px-6 py-3.5"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            <h2 className="text-sm font-semibold">
-              {tab === 'preferences'
-                ? 'My Preferences'
-                : tab === 'workspace'
-                  ? 'Workspace Settings'
-                  : tab === 'import'
-                    ? 'Import'
-                    : tab === 'developer'
-                      ? 'Developer · Collaborator Simulator'
-                      : 'Server Status'}
-            </h2>
+            <h2 className="text-sm font-semibold">{activeNavLabel}</h2>
             <button
               type="button"
               data-testid="close-settings-modal"
               aria-label="Close settings"
-              className="rounded p-1 hover:bg-neutral-500/15 cursor-pointer"
+              className="rounded p-1 yesson-hover cursor-pointer"
               onClick={onClose}
             >
               <X size={15} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-6 text-xs">
+          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 text-xs">
+            {/* ACCOUNT -> PROFILE */}
+            {tab === 'profile' && (
+              <section className="space-y-4">
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className="flex h-12 w-12 items-center justify-center rounded-full border text-xl"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                    }}
+                  >
+                    {currentUser?.avatar ?? '👤'}
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-semibold">
+                      {currentUser?.name ?? 'Workspace Member'}
+                    </div>
+                    <div style={{ color: 'var(--yesson-text-muted)' }}>
+                      @{currentUser?.handle ?? 'member'} · {PERMISSION_LEVEL_LABELS[permissionLevel]}
+                    </div>
+                  </div>
+                </div>
+                <div
+                  className="rounded-lg border p-3.5 space-y-1.5"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="font-medium">Account identity</div>
+                  <p style={{ color: 'var(--yesson-text-muted)' }}>
+                    Your display name and avatar appear in comments, @mentions, page activity, and
+                    collaborator presence across {activeWorkspace.name}.
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {/* ACCOUNT -> PREFERENCES */}
             {tab === 'preferences' && (
               <>
-                {/* Appearance */}
                 <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-sm font-medium">Appearance</h3>
-                      <p className="opacity-65">
-                        Choose how Yesson looks on this device. Quick toggle with{' '}
-                        <Kbd>Ctrl+Shift+L</Kbd>.
-                      </p>
-                    </div>
+                  <div>
+                    <h3 className="text-sm font-medium">Appearance</h3>
+                    <p className="mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
+                      Customize how Yesson looks on this device. Quick toggle with{' '}
+                      <Kbd>Ctrl+Shift+L</Kbd>.
+                    </p>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {themeOptions.map((opt) => {
@@ -265,12 +500,18 @@ export function SettingsModal({
                           type="button"
                           data-testid={`theme-option-${opt.id}`}
                           aria-pressed={active}
-                          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 font-medium transition-colors cursor-pointer ${
-                            active
-                              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                              : 'hover:bg-neutral-500/10'
+                          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium transition-colors cursor-pointer ${
+                            active ? '' : 'yesson-hover'
                           }`}
-                          style={active ? undefined : { borderColor: 'var(--yesson-border)' }}
+                          style={
+                            active
+                              ? {
+                                  borderColor: 'var(--yesson-accent)',
+                                  backgroundColor: 'var(--yesson-accent-subtle)',
+                                  color: 'var(--yesson-accent)',
+                                }
+                              : { borderColor: 'var(--yesson-border)' }
+                          }
                           onClick={() => onUpdatePrefs({ theme: opt.id })}
                         >
                           {opt.icon}
@@ -279,89 +520,170 @@ export function SettingsModal({
                       );
                     })}
                   </div>
+
+                  {/* High Contrast Toggle */}
+                  <div
+                    className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    <div>
+                      <div className="font-medium">High contrast</div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                        Increase border and muted text contrast in Light and Dark themes.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={prefs.highContrast}
+                      onCheckedChange={(checked) => onUpdatePrefs({ highContrast: checked })}
+                      data-testid="pref-high-contrast"
+                      ariaLabel="Toggle high contrast"
+                    />
+                  </div>
+
+                  {/* Enter adds newline Toggle */}
+                  <div
+                    className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    <div>
+                      <div className="font-medium">Enter adds newline in comments</div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                        When enabled, press Enter for a new line and Ctrl/Cmd+Enter to post.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={prefs.enterAddsNewline}
+                      onCheckedChange={(checked) => onUpdatePrefs({ enterAddsNewline: checked })}
+                      data-testid="pref-enter-adds-newline"
+                      ariaLabel="Toggle Enter adds newline"
+                    />
+                  </div>
                 </section>
 
-                {/* Language & Region */}
+                {/* Language & Timezone */}
                 <section
                   className="space-y-4 border-t pt-5"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   <div className="flex items-center gap-2">
-                    <Globe size={15} className="opacity-70" />
-                    <h3 className="text-sm font-medium">Language &amp; Region</h3>
+                    <Globe size={14} className="opacity-70" />
+                    <h3 className="text-sm font-medium">Language &amp; Time</h3>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="space-y-1.5 block">
+                    <div className="space-y-1.5">
                       <span className="font-medium block">Language</span>
-                      <select
+                      <Select
+                        ariaLabel="Language"
                         data-testid="pref-language"
                         value={prefs.language}
-                        onChange={(e) => onUpdatePrefs({ language: e.target.value })}
-                        className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
-                        style={{
-                          borderColor: 'var(--yesson-border)',
-                          backgroundColor: 'var(--yesson-bg)',
-                        }}
-                      >
-                        {LANGUAGES.map((lang) => (
-                          <option key={lang.code} value={lang.code}>
-                            {lang.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        onValueChange={(val) => onUpdatePrefs({ language: val })}
+                        className="h-8 w-full text-xs"
+                        options={LANGUAGES.map((lang) => ({
+                          value: lang.code,
+                          label: lang.label,
+                        }))}
+                      />
+                    </div>
 
-                    <label className="space-y-1.5 block">
+                    <div className="space-y-1.5">
                       <span className="font-medium block">Time zone</span>
-                      <select
+                      <Select
+                        ariaLabel="Time zone"
                         data-testid="pref-timezone"
                         value={prefs.timezone}
-                        onChange={(e) => onUpdatePrefs({ timezone: e.target.value })}
-                        className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
-                        style={{
-                          borderColor: 'var(--yesson-border)',
-                          backgroundColor: 'var(--yesson-bg)',
-                        }}
-                      >
-                        {timezoneOptions.map((tz) => (
-                          <option key={tz} value={tz}>
-                            {tz}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        onValueChange={(val) => onUpdatePrefs({ timezone: val })}
+                        className="h-8 w-full text-xs"
+                        options={timezoneOptions.map((tz) => ({
+                          value: tz,
+                          label: tz,
+                        }))}
+                      />
+                    </div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg border px-3 py-2.5" style={{ borderColor: 'var(--yesson-border)' }}>
+                  <div
+                    className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
                     <div>
                       <div className="font-medium">Start week on Monday</div>
-                      <div className="opacity-65">
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
                         Applies to calendars, date pickers, and reminders.
                       </div>
                     </div>
-                    <select
+                    <Select
+                      ariaLabel="Start of week"
                       data-testid="pref-start-of-week"
                       value={prefs.startOfWeek}
-                      onChange={(e) =>
-                        onUpdatePrefs({ startOfWeek: e.target.value as StartOfWeek })
-                      }
-                      className="rounded-md border px-2 py-1 text-xs outline-none focus:border-blue-500"
-                      style={{
-                        borderColor: 'var(--yesson-border)',
-                        backgroundColor: 'var(--yesson-bg)',
-                      }}
-                    >
-                      <option value="monday">Monday</option>
-                      <option value="sunday">Sunday</option>
-                    </select>
+                      onValueChange={(val) => onUpdatePrefs({ startOfWeek: val as StartOfWeek })}
+                      className="h-7 text-xs"
+                      options={[
+                        { value: 'monday', label: 'Monday' },
+                        { value: 'sunday', label: 'Sunday' },
+                      ]}
+                    />
                   </div>
                 </section>
               </>
             )}
 
+            {/* ACCOUNT -> NOTIFICATIONS */}
+            {tab === 'notifications' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Choose which workspace events appear in your Inbox.
+                </p>
+                <div
+                  className="divide-y rounded-lg border"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                    <div>
+                      <div className="font-medium">@Mentions</div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                        Notify when someone mentions you in a page or comment.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={notifyMentions}
+                      onCheckedChange={setNotifyMentions}
+                      ariaLabel="Toggle mention notifications"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                    <div>
+                      <div className="font-medium">Comment replies</div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                        Notify when someone replies to a thread you participate in.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={notifyReplies}
+                      onCheckedChange={setNotifyReplies}
+                      ariaLabel="Toggle comment reply notifications"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                    <div>
+                      <div className="font-medium">Due reminders</div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                        Surface scheduled @remind notifications when they become due.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={notifyReminders}
+                      onCheckedChange={setNotifyReminders}
+                      ariaLabel="Toggle reminder notifications"
+                    />
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* WORKSPACE -> GENERAL (+ Collapsible System Diagnostics) */}
             {tab === 'workspace' && (
-              <section className="space-y-4">
+              <section className="space-y-5">
                 <div className="space-y-1.5">
                   <label htmlFor="ws-name-input" className="font-medium block">
                     Workspace name
@@ -373,7 +695,7 @@ export function SettingsModal({
                       type="text"
                       value={wsNameDraft}
                       onChange={(e) => setWsNameDraft(e.target.value)}
-                      className="flex-1 rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                      className="flex-1 rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     />
                     <Button
@@ -387,20 +709,273 @@ export function SettingsModal({
                     </Button>
                   </div>
                 </div>
-                <p className="opacity-65 leading-relaxed">
-                  Yesson is self-hosted with zero artificial limits on pages, blocks, history, or workspaces.
-                </p>
+
+                {/* Collapsible System Diagnostics (replaces raw Server Status top-level tab) */}
+                <div
+                  data-testid="settings-system-diagnostics"
+                  className="rounded-lg border overflow-hidden"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <button
+                    type="button"
+                    data-testid="settings-diagnostics-toggle"
+                    aria-expanded={diagnosticsOpen}
+                    onClick={() => {
+                      const next = !diagnosticsOpen;
+                      setDiagnosticsOpen(next);
+                      if (next && !health) onRefreshStatus();
+                    }}
+                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-left font-medium yesson-hover cursor-pointer"
+                    style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {diagnosticsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      System Diagnostics
+                    </span>
+                    <span
+                      className="text-[11px] font-normal"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {health ? `Status: ${health.status}` : 'Instance health'}
+                    </span>
+                  </button>
+
+                  {diagnosticsOpen && (
+                    <div
+                      className="border-t p-3.5 space-y-3"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span style={{ color: 'var(--yesson-text-muted)' }}>
+                          Instance health and storage connectivity
+                        </span>
+                        <Button
+                          variant="secondary"
+                          onClick={onRefreshStatus}
+                          disabled={statusLoading}
+                        >
+                          {statusLoading ? 'Checking…' : 'Refresh'}
+                        </Button>
+                      </div>
+
+                      {statusError && (
+                        <p
+                          className="rounded-md bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400"
+                          role="alert"
+                        >
+                          {statusError}
+                        </p>
+                      )}
+
+                      {health && (
+                        <dl
+                          className="grid grid-cols-2 gap-3 rounded-lg border p-3"
+                          style={{ borderColor: 'var(--yesson-border)' }}
+                        >
+                          <div>
+                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Status</dt>
+                            <dd className="font-mono font-medium">{health.status}</dd>
+                          </div>
+                          <div>
+                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Version</dt>
+                            <dd className="font-mono">{health.version}</dd>
+                          </div>
+                          <div>
+                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Database</dt>
+                            <dd className="font-mono">{health.checks.postgres}</dd>
+                          </div>
+                          <div>
+                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Cache</dt>
+                            <dd className="font-mono">{health.checks.valkey}</dd>
+                          </div>
+                          <div>
+                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Storage</dt>
+                            <dd className="font-mono">
+                              {health.checks.storage} ({meta?.storage_driver ?? 'local-fs'})
+                            </dd>
+                          </div>
+                          <div>
+                            <dt style={{ color: 'var(--yesson-text-muted)' }}>API Version</dt>
+                            <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
+                          </div>
+                        </dl>
+                      )}
+                    </div>
+                  )}
+                </div>
               </section>
             )}
 
+            {/* WORKSPACE -> PEOPLE */}
+            {tab === 'people' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Members and guests in {activeWorkspace.name}.
+                </p>
+                <div
+                  className="divide-y rounded-lg border"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  {people.map((person) => (
+                    <div
+                      key={person.id}
+                      className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-base">{person.avatar}</span>
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{person.name}</div>
+                          <div
+                            className="text-[11px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            @{person.handle}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className="rounded px-2 py-0.5 text-[11px]"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg-subtle)',
+                          color: 'var(--yesson-text-muted)',
+                        }}
+                      >
+                        Member
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* WORKSPACE -> SIDEBAR */}
+            {tab === 'sidebar' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Configure sidebar visibility and default navigation state.
+                </p>
+                <div
+                  className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div>
+                    <div className="font-medium">Collapsed sidebar</div>
+                    <div style={{ color: 'var(--yesson-text-muted)' }}>
+                      Toggle with <Kbd>Ctrl+\</Kbd> at any time.
+                    </div>
+                  </div>
+                  <Switch
+                    checked={prefs.sidebarCollapsed}
+                    onCheckedChange={(checked) => onUpdatePrefs({ sidebarCollapsed: checked })}
+                    ariaLabel="Toggle collapsed sidebar"
+                  />
+                </div>
+              </section>
+            )}
+
+            {/* WORKSPACE -> IMPORT */}
             {tab === 'import' && <NotionImportPanel workspaceId={activeWorkspace.id} />}
 
+            {/* FEATURES -> CONNECTIONS */}
+            {tab === 'connections' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Manage REST API tokens and signed outbound webhooks configured across your
+                  databases.
+                </p>
+                <div
+                  className="rounded-lg border p-3.5 space-y-1.5"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                  }}
+                >
+                  <div className="font-medium">API &amp; Webhooks</div>
+                  <p style={{ color: 'var(--yesson-text-muted)' }}>
+                    Database automation webhooks are available inside any database&apos;s{' '}
+                    <strong>Automations</strong> menu. Workspace-level API integrations expand in{' '}
+                    <strong>MS-08</strong>.
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {/* FEATURES -> MCP */}
+            {tab === 'mcp' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Connect external editors and tools to your workspace through the Model Context
+                  Protocol (MCP).
+                </p>
+                <div
+                  className="rounded-lg border p-3.5 space-y-1.5"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                  }}
+                >
+                  <div className="font-medium">First-party MCP Server</div>
+                  <p style={{ color: 'var(--yesson-text-muted)' }}>
+                    Scoped read/write MCP tokens and local stdio/HTTP server endpoints ship in{' '}
+                    <strong>MS-08</strong>.
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {/* FEATURES -> PUBLIC PAGES */}
+            {tab === 'public_pages' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Pages shared via public link or published to the web appear here for quick review.
+                </p>
+                <div
+                  className="rounded-lg border border-dashed p-6 text-center"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                >
+                  Use the <strong>Share</strong> menu on any page to manage link sharing and web
+                  publishing.
+                </div>
+              </section>
+            )}
+
+            {/* FEATURES -> EMOJI */}
+            {tab === 'emoji' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Workspace emoji are available in page icons, callouts, reactions, and inline{' '}
+                  <code>:emoji:</code> pickers.
+                </p>
+                <div
+                  className="flex flex-wrap gap-2 rounded-lg border p-3.5 text-lg"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  {['📄', '🚀', '✅', '🔥', '📌', '💡', '📊', '🎯', '🗂️', '🧩'].map((e) => (
+                    <span
+                      key={e}
+                      className="flex h-8 w-8 items-center justify-center rounded-md border"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                      }}
+                    >
+                      {e}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* FEATURES -> DEVELOPER (Actor / Permission Simulator moved cleanly out of TopBar) */}
             {tab === 'developer' && currentUser && onChangeActorAndPermission && (
               <section className="space-y-4" data-testid="settings-developer-panel">
                 <div>
                   <h3 className="text-sm font-medium">Active Collaborator &amp; Permission Level</h3>
                   <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Simulate different collaborator roles and ACL permission levels locally. Current:{' '}
+                    Simulate collaborator roles and ACL permission levels locally. Current:{' '}
                     <strong>
                       {currentUser.name} ({PERMISSION_LEVEL_LABELS[permissionLevel]})
                     </strong>
@@ -453,7 +1028,7 @@ export function SettingsModal({
                         style={{
                           borderColor: selected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
                           backgroundColor: selected
-                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                            ? 'var(--yesson-accent-subtle)'
                             : undefined,
                           color: selected ? 'var(--yesson-accent)' : 'var(--yesson-text)',
                         }}
@@ -469,50 +1044,58 @@ export function SettingsModal({
               </section>
             )}
 
-            {tab === 'status' && (
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="opacity-70">Contracts, Storage &amp; Server Health Round-Trip</p>
-                  <Button variant="secondary" onClick={onRefreshStatus} disabled={statusLoading}>
-                    {statusLoading ? 'Checking…' : 'Refresh'}
-                  </Button>
-                </div>
-
-                {statusError && (
-                  <p className="rounded-md bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400" role="alert">
-                    {statusError}
-                  </p>
-                )}
-
-                {health && (
-                  <dl className="grid grid-cols-2 gap-3 rounded-lg border p-4" style={{ borderColor: 'var(--yesson-border)' }}>
-                    <div>
-                      <dt className="opacity-60">Status</dt>
-                      <dd className="font-mono font-medium">{health.status}</dd>
-                    </div>
-                    <div>
-                      <dt className="opacity-60">Version</dt>
-                      <dd className="font-mono">{health.version}</dd>
-                    </div>
-                    <div>
-                      <dt className="opacity-60">PostgreSQL</dt>
-                      <dd className="font-mono">{health.checks.postgres}</dd>
-                    </div>
-                    <div>
-                      <dt className="opacity-60">Valkey</dt>
-                      <dd className="font-mono">{health.checks.valkey}</dd>
-                    </div>
-                    <div>
-                      <dt className="opacity-60">Storage</dt>
-                      <dd className="font-mono">
-                        {health.checks.storage} ({meta?.storage_driver ?? 'local-fs'})
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="opacity-60">API Version</dt>
-                      <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
-                    </div>
-                  </dl>
+            {/* ADMIN -> TEAMSPACES */}
+            {tab === 'teamspaces' && (
+              <section className="space-y-3">
+                <p style={{ color: 'var(--yesson-text-muted)' }}>
+                  Manage open, closed, and private teamspaces across {activeWorkspace.name}.
+                </p>
+                {teamspaces.length === 0 ? (
+                  <div
+                    className="rounded-lg border border-dashed p-6 text-center"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                  >
+                    No teamspaces created yet. Use the sidebar Teamspaces section to create one.
+                  </div>
+                ) : (
+                  <div
+                    className="divide-y rounded-lg border"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    {teamspaces.map((ts) => (
+                      <div
+                        key={ts.id}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span>{ts.icon}</span>
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{ts.name}</div>
+                            {ts.description && (
+                              <div
+                                className="truncate text-[11px]"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                {ts.description}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className="rounded px-2 py-0.5 text-[10px] capitalize"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg-subtle)',
+                            color: 'var(--yesson-text-muted)',
+                          }}
+                        >
+                          {ts.visibility}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </section>
             )}

@@ -200,9 +200,12 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await expect(html).toHaveAttribute('data-theme-preference', 'system');
 
     await page.getByTestId('theme-option-dark').click();
-    await page.getByTestId('pref-language').selectOption('vi-VN');
-    await page.getByTestId('pref-timezone').selectOption('Asia/Tokyo');
-    await page.getByTestId('pref-start-of-week').selectOption('sunday');
+    await page.getByTestId('pref-language').click();
+    await page.getByTestId('pref-language-option-vi-VN').click();
+    await page.getByTestId('pref-timezone').click();
+    await page.getByTestId('pref-timezone-option-Asia/Tokyo').click();
+    await page.getByTestId('pref-start-of-week').click();
+    await page.getByTestId('pref-start-of-week-option-sunday').click();
     await page.getByTestId('close-settings-modal').click();
 
     // Reload and verify all preferences persisted
@@ -211,8 +214,8 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await expect(html).toHaveClass(/\bdark\b/);
     await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
-    await expect(page.getByTestId('pref-language')).toHaveValue('vi-VN');
-    await expect(page.getByTestId('pref-timezone')).toHaveValue('Asia/Tokyo');
-    await expect(page.getByTestId('pref-start-of-week')).toHaveValue('sunday');
+    await expect(page.getByTestId('pref-language')).toHaveAttribute('data-value', 'vi-VN');
+    await expect(page.getByTestId('pref-timezone')).toHaveAttribute('data-value', 'Asia/Tokyo');
+    await expect(page.getByTestId('pref-start-of-week')).toHaveAttribute('data-value', 'sunday');
   });
 });

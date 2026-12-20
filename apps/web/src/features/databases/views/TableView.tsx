@@ -1,9 +1,3 @@
-import {
-  type ColumnDef,
-  getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import type {
   PropertyOptionColor,
   PropertyType,
@@ -21,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { AddPropertyPopover } from '../AddPropertyPopover';
 import { buildSubItemTree, type FlattenedHierarchyRow } from '../hierarchy';
@@ -124,6 +118,419 @@ function slugify(s: string): string {
 }
 
 const GUTTER_WIDTH = 44;
+const GRIP_ICON = <GripVertical className="h-3.5 w-3.5" />;
+const MORE_ICON = <MoreHorizontal className="h-3.5 w-3.5" />;
+const CHEVRON_DOWN_SM = <ChevronDown className="h-3 w-3" />;
+const CHEVRON_RIGHT_SM = <ChevronRight className="h-3 w-3" />;
+const PLUS_SM = <Plus className="h-3 w-3" />;
+
+interface TableDataRowProps {
+  evalRow: EvaluatedRow;
+  rowIndex: number;
+  depth: number;
+  hasChildren: boolean;
+  isExpanded: boolean;
+  isSelected: boolean;
+  tintBg: string | undefined;
+  rowHeight: number;
+  translateY: number | null;
+  collection: ClientCollection;
+  allCollections: Readonly<Record<string, ClientCollection>>;
+  visibleProperties: readonly ClientPropertyDef[];
+  colWidths: Readonly<Record<string, number>>;
+  stickyLefts: Readonly<Record<string, number>>;
+  frozenCount: number;
+  showVerticalLines: boolean;
+  subItemsEnabled: boolean;
+  columnWrap: Readonly<Record<string, boolean>> | undefined;
+  wrapCells: boolean;
+  people: readonly WorkspacePerson[];
+  startOfWeek: 'monday' | 'sunday';
+  workspaceId: string;
+  apiBaseUrl: string;
+  isPeekOpen: boolean;
+  focusedCol: number | null;
+  editRequestCol: number | null;
+  editRequestNonce: number;
+  editRequestInitialChar: string | undefined;
+  onClosePeek?: (() => void) | undefined;
+  onUpdateRow: (
+    rowId: string,
+    patch: { title?: string; properties?: Record<string, unknown> },
+  ) => void;
+  onAddSelectOption: (
+    propertyId: string,
+    name: string,
+    color?: PropertyOptionColor,
+  ) => { id: string } | null;
+  onOpenRow: (rowId: string) => void;
+  onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
+  onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
+  onToggleSelectRow: (rowId: string) => void;
+  onToggleSubItemExpand: (rowId: string) => void;
+  onAddSubItemClick: (rowId: string) => void;
+  hasOnAddSubItem: boolean;
+  onFocusCell: (row: number, col: number) => void;
+  onCellKeyDown: (e: React.KeyboardEvent<HTMLDivElement>, rIdx: number, cIdx: number) => void;
+  onStartDragRow: (rowId: string) => void;
+  onEndDragRow: () => void;
+  onDropOnRow: (targetRowId: string) => void;
+  onRegisterRowMenuRef: (rowId: string, el: HTMLButtonElement | null) => void;
+  onToggleRowMenu: (rowId: string) => void;
+  draggingRowId: string | null;
+}
+
+const TableDataRow = memo(function TableDataRow({
+  evalRow,
+  rowIndex,
+  depth,
+  hasChildren,
+  isExpanded,
+  isSelected,
+  tintBg,
+  rowHeight,
+  translateY,
+  collection,
+  allCollections,
+  visibleProperties,
+  colWidths,
+  stickyLefts,
+  frozenCount,
+  showVerticalLines,
+  subItemsEnabled,
+  columnWrap,
+  wrapCells,
+  people,
+  startOfWeek,
+  workspaceId,
+  apiBaseUrl,
+  isPeekOpen,
+  focusedCol,
+  editRequestCol,
+  editRequestNonce,
+  editRequestInitialChar,
+  onClosePeek,
+  onUpdateRow,
+  onAddSelectOption,
+  onOpenRow,
+  onOpenRelatedRow,
+  onEditFormula,
+  onToggleSelectRow,
+  onToggleSubItemExpand,
+  onAddSubItemClick,
+  hasOnAddSubItem,
+  onFocusCell,
+  onCellKeyDown,
+  onStartDragRow,
+  onEndDragRow,
+  onDropOnRow,
+  onRegisterRowMenuRef,
+  onToggleRowMenu,
+  draggingRowId,
+}: TableDataRowProps) {
+  const rowId = evalRow.row.id;
+  const rowBg = isSelected ? 'var(--yesson-accent-subtle)' : tintBg ?? 'var(--yesson-bg)';
+
+  const handleUpdateThisRow = useCallback(
+    (patch: { title?: string; properties?: Record<string, unknown> }) => onUpdateRow(rowId, patch),
+    [onUpdateRow, rowId],
+  );
+  const handleOpenThisRow = useCallback(() => onOpenRow(rowId), [onOpenRow, rowId]);
+
+  return (
+    <div
+      data-testid={`table-row-${rowId}`}
+      data-row-index={rowIndex}
+      data-depth={depth}
+      onDragOver={(e) => {
+        if (draggingRowId && draggingRowId !== rowId) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (draggingRowId && draggingRowId !== rowId) {
+          e.preventDefault();
+          onDropOnRow(rowId);
+        }
+      }}
+      style={{
+        ...(wrapCells ? { minHeight: rowHeight } : { height: rowHeight }),
+        backgroundColor: rowBg,
+        borderColor: 'var(--yesson-border-subtle)',
+        ...(translateY !== null
+          ? {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              transform: `translateY(${translateY}px)`,
+            }
+          : undefined),
+      }}
+      className="group/row flex border-b yesson-hover"
+    >
+      {/* Left Gutter: Hover Checkbox + Drag Handle */}
+      <div
+        style={{
+          width: GUTTER_WIDTH,
+          minWidth: GUTTER_WIDTH,
+          backgroundColor: rowBg,
+          borderColor: 'var(--yesson-border-subtle)',
+        }}
+        className="sticky left-0 z-10 flex shrink-0 items-center justify-center gap-0.5 px-1"
+      >
+        <span
+          draggable={!collection.isLocked}
+          onDragStart={() => onStartDragRow(rowId)}
+          onDragEnd={onEndDragRow}
+          title="Drag to reorder"
+          className="cursor-grab opacity-0 transition-opacity group-hover/row:opacity-60 hover:opacity-100 active:cursor-grabbing"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          {GRIP_ICON}
+        </span>
+        <input
+          type="checkbox"
+          data-testid={`table-select-row-${rowId}`}
+          aria-label={`Select ${evalRow.row.title || 'row'}`}
+          checked={isSelected}
+          onChange={() => onToggleSelectRow(rowId)}
+          className={`h-3.5 w-3.5 cursor-pointer rounded accent-[#2383e2] transition-opacity ${
+            isSelected ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 focus:opacity-100'
+          }`}
+        />
+      </div>
+
+      {visibleProperties.map((prop, colIdx) => {
+        const width = colWidths[prop.id] ?? 160;
+        const isSticky = colIdx < frozenCount;
+        const isFocused = focusedCol === colIdx;
+        const cellWrapped = columnWrap?.[prop.id] ?? wrapCells;
+        const cellActivation =
+          editRequestCol === colIdx
+            ? {
+                nonce: editRequestNonce,
+                ...(editRequestInitialChar !== undefined
+                  ? { initialChar: editRequestInitialChar }
+                  : {}),
+              }
+            : null;
+
+        return (
+          <div
+            key={prop.id}
+            tabIndex={0}
+            data-testid={`table-cell-${rowIndex}-${colIdx}`}
+            data-focused={isFocused ? 'true' : 'false'}
+            onFocus={() => onFocusCell(rowIndex, colIdx)}
+            onClick={() => onFocusCell(rowIndex, colIdx)}
+            onKeyDown={(e) => onCellKeyDown(e, rowIndex, colIdx)}
+            style={{
+              width,
+              minWidth: width,
+              maxWidth: width,
+              borderColor: showVerticalLines ? 'var(--yesson-border-subtle)' : 'transparent',
+              ...(isSticky
+                ? {
+                    position: 'sticky',
+                    left: stickyLefts[prop.id] ?? GUTTER_WIDTH,
+                    zIndex: 10,
+                    backgroundColor: rowBg,
+                  }
+                : {}),
+            }}
+            className={`flex shrink-0 items-center border-r px-2.5 py-1.5 outline-none ${
+              isFocused ? 'ring-2 ring-inset ring-[#2383e2]/70' : ''
+            }`}
+          >
+            {(prop.isPrimary || colIdx === 0) && subItemsEnabled && (
+              <div
+                style={{ paddingLeft: depth * 20 }}
+                className="mr-1 flex shrink-0 items-center gap-0.5"
+              >
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    data-testid={`subitem-toggle-${rowId}`}
+                    aria-label={isExpanded ? 'Collapse sub-items' : 'Expand sub-items'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSubItemExpand(rowId);
+                    }}
+                    className="rounded p-0.5 yesson-hover cursor-pointer"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {isExpanded ? CHEVRON_DOWN_SM : CHEVRON_RIGHT_SM}
+                  </button>
+                ) : (
+                  <span className="inline-block w-4" />
+                )}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <PropertyEditor
+                collection={collection}
+                allCollections={allCollections}
+                evalRow={evalRow}
+                property={prop}
+                people={people}
+                wrap={cellWrapped}
+                startOfWeek={startOfWeek}
+                workspaceId={workspaceId}
+                apiBaseUrl={apiBaseUrl}
+                isPeekOpen={isPeekOpen}
+                onClosePeek={onClosePeek}
+                activateEditRequest={cellActivation}
+                onUpdateRow={handleUpdateThisRow}
+                onAddSelectOption={onAddSelectOption}
+                onOpenRow={prop.isPrimary ? handleOpenThisRow : undefined}
+                onOpenRelatedRow={onOpenRelatedRow}
+                onEditFormula={onEditFormula}
+              />
+            </div>
+            {(prop.isPrimary || colIdx === 0) && subItemsEnabled && hasOnAddSubItem && (
+              <button
+                type="button"
+                data-testid={`add-subitem-btn-${rowId}`}
+                title="Add sub-item"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddSubItemClick(rowId);
+                }}
+                className="ml-1 shrink-0 rounded p-0.5 opacity-0 transition yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                {PLUS_SM}
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      {/* Trailing row hover actions */}
+      <div className="flex w-11 shrink-0 items-center justify-center">
+        <button
+          type="button"
+          aria-label="Row actions"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRegisterRowMenuRef(rowId, e.currentTarget);
+            onToggleRowMenu(rowId);
+          }}
+          className="rounded p-1 opacity-0 yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          {MORE_ICON}
+        </button>
+      </div>
+    </div>
+  );
+});
+
+interface TableVirtualRowsProps {
+  hierarchyRows: readonly FlattenedHierarchyRow[];
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  rowHeight: number;
+  scrollToIndexRef: React.MutableRefObject<((index: number) => void) | null>;
+  renderDataRow: (
+    evalRow: EvaluatedRow,
+    rowIndex: number,
+    depth: number,
+    hasChildren: boolean,
+    isExpanded: boolean,
+    translateY: number | null,
+    reactKey?: string,
+  ) => React.ReactNode;
+}
+
+const VIRTUAL_OVERSCAN = 4;
+
+function TableVirtualRows({
+  hierarchyRows,
+  scrollContainerRef,
+  rowHeight,
+  scrollToIndexRef,
+  renderDataRow,
+}: TableVirtualRowsProps) {
+  const [viewport, setViewport] = useState<{ scrollTop: number; height: number }>({
+    scrollTop: 0,
+    height: 560,
+  });
+  const rangeRef = useRef<{ start: number; poolSize: number }>({ start: 0, poolSize: 26 });
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const syncViewport = () => {
+      const nextHeight = el.clientHeight || 560;
+      const nextScrollTop = el.scrollTop;
+      const nextStart = Math.max(0, Math.floor(nextScrollTop / rowHeight) - VIRTUAL_OVERSCAN);
+      const nextPoolSize = Math.max(8, Math.ceil(nextHeight / rowHeight) + VIRTUAL_OVERSCAN * 2 + 2);
+      if (
+        nextStart !== rangeRef.current.start ||
+        nextPoolSize !== rangeRef.current.poolSize
+      ) {
+        rangeRef.current = { start: nextStart, poolSize: nextPoolSize };
+        setViewport({ scrollTop: nextScrollTop, height: nextHeight });
+      }
+    };
+
+    syncViewport();
+    el.addEventListener('scroll', syncViewport, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncViewport) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', syncViewport);
+      ro?.disconnect();
+    };
+  }, [scrollContainerRef, rowHeight]);
+
+  scrollToIndexRef.current = (index: number) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const targetTop = index * rowHeight;
+    const targetBottom = targetTop + rowHeight;
+    if (targetTop < el.scrollTop) {
+      el.scrollTop = targetTop;
+    } else if (targetBottom > el.scrollTop + el.clientHeight) {
+      el.scrollTop = Math.max(0, targetBottom - el.clientHeight);
+    }
+  };
+
+  const totalCount = hierarchyRows.length;
+  const totalHeight = totalCount * rowHeight;
+  const poolSize = Math.max(8, Math.ceil(viewport.height / rowHeight) + VIRTUAL_OVERSCAN * 2 + 2);
+  const maxStart = Math.max(0, totalCount - poolSize);
+  const startIndex = Math.max(
+    0,
+    Math.min(maxStart, Math.floor(viewport.scrollTop / rowHeight) - VIRTUAL_OVERSCAN),
+  );
+  const endIndex = Math.min(totalCount - 1, startIndex + poolSize - 1);
+  const rem = startIndex % poolSize;
+
+  // Fixed-order DOM slot pool: scrolling by 1 row updates only 1 slot in-place (0 DOM mounts/unmounts/moves)
+  const slots: React.ReactNode[] = [];
+  const activeSlotCount = Math.min(poolSize, totalCount);
+  for (let slot = 0; slot < activeSlotCount; slot += 1) {
+    const offset = (slot - rem + poolSize) % poolSize;
+    const rowIndex = startIndex + offset;
+    if (rowIndex > endIndex || rowIndex >= totalCount) continue;
+    const hRow = hierarchyRows[rowIndex];
+    if (!hRow) continue;
+    slots.push(
+      renderDataRow(
+        hRow.evalRow,
+        rowIndex,
+        hRow.depth,
+        hRow.hasChildren,
+        hRow.isExpanded,
+        rowIndex * rowHeight,
+        `slot-${slot}`,
+      ),
+    );
+  }
+
+  return <div style={{ height: totalHeight, position: 'relative' }}>{slots}</div>;
+}
 
 export function TableView({
   collection,
@@ -189,14 +596,20 @@ export function TableView({
   const showVerticalLines = view.settings.showVerticalLines !== false;
   const frozenCount = Math.max(1, view.settings.frozenColumnCount ?? 1);
 
+  const colWidths = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const prop of visibleProperties) {
+      map[prop.id] =
+        resizingCol && resizingCol.propId === prop.id
+          ? resizingCol.width
+          : (view.settings.columnWidths[prop.id] ??
+            (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160));
+    }
+    return map;
+  }, [visibleProperties, resizingCol, view.settings.columnWidths]);
+
   // Unified width SSoT across header, body, and footer (fixes 240px vs 260px mismatch!)
-  const getColWidth = (prop: ClientPropertyDef): number => {
-    if (resizingCol && resizingCol.propId === prop.id) return resizingCol.width;
-    return (
-      view.settings.columnWidths[prop.id] ??
-      (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160)
-    );
-  };
+  const getColWidth = (prop: ClientPropertyDef): number => colWidths[prop.id] ?? 160;
 
   // Precompute sticky left positions for frozen columns
   const stickyLefts = useMemo(() => {
@@ -229,46 +642,17 @@ export function TableView({
     return groupEvaluatedRows(rows, view.groupBy, null, collection.properties);
   }, [rows, view.groupBy, collection.properties]);
 
-  const toggleSubItemExpand = (rowId: string) => {
+  const toggleSubItemExpand = useCallback((rowId: string) => {
     setCollapsedParentIds((prev) => {
       const next = new Set(prev);
       if (next.has(rowId)) next.delete(rowId);
       else next.add(rowId);
       return next;
     });
-  };
+  }, []);
 
-  const columns = useMemo<ColumnDef<FlattenedHierarchyRow>[]>(() => {
-    return visibleProperties.map((prop) => ({
-      id: prop.id,
-      header: prop.name,
-      size:
-        view.settings.columnWidths[prop.id] ??
-        (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160),
-      minSize: 80,
-      maxSize: 600,
-    }));
-  }, [view.settings.columnWidths, visibleProperties]);
-
-  const table = useReactTable({
-    data: hierarchyRows,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    columnResizeMode: 'onChange',
-  });
-
-  const tableRows = table.getRowModel().rows;
+  const scrollToIndexRef = useRef<((index: number) => void) | null>(null);
   const rowHeight = view.settings.wrapCells ? 52 : 36;
-
-  const rowVirtualizer = useVirtualizer({
-    count: tableRows.length,
-    getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => rowHeight,
-    overscan: 12,
-  });
-
-  const virtualItems = rowVirtualizer.getVirtualItems();
-  const totalHeight = rowVirtualizer.getTotalSize();
 
   // Memoized footer calculations
   const footerCalcs = useMemo(() => {
@@ -350,6 +734,9 @@ export function TableView({
     setDraggingColId(null);
   };
 
+  const handleCellKeyDownRef = useRef(
+    (_e: React.KeyboardEvent<HTMLDivElement>, _rIdx: number, _cIdx: number) => {},
+  );
   const handleCellKeyDown = (e: React.KeyboardEvent<HTMLDivElement>, rIdx: number, cIdx: number) => {
     if (
       e.target instanceof HTMLInputElement ||
@@ -358,7 +745,7 @@ export function TableView({
     ) {
       return;
     }
-    const maxRow = tableRows.length - 1;
+    const maxRow = hierarchyRows.length - 1;
     const maxCol = visibleProperties.length - 1;
     const curRow = focusedCell?.row ?? rIdx;
     const curCol = focusedCell?.col ?? cIdx;
@@ -391,7 +778,7 @@ export function TableView({
     }
     if (next) {
       setFocusedCell(next);
-      rowVirtualizer.scrollToIndex(next.row, { align: 'auto' });
+      scrollToIndexRef.current?.(next.row);
       window.requestAnimationFrame(() => {
         const targetEl = scrollContainerRef.current?.querySelector<HTMLElement>(
           `[data-testid="table-cell-${next.row}-${next.col}"]`,
@@ -400,6 +787,12 @@ export function TableView({
       });
     }
   };
+  handleCellKeyDownRef.current = handleCellKeyDown;
+  const stableCellKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>, rIdx: number, cIdx: number) =>
+      handleCellKeyDownRef.current(e, rIdx, cIdx),
+    [],
+  );
 
   const totalTableWidth =
     GUTTER_WIDTH +
@@ -412,14 +805,51 @@ export function TableView({
     collection.properties.find((p) => p.type === 'select') ??
     null;
 
-  const toggleSelectRow = (rowId: string) => {
+  const toggleSelectRow = useCallback((rowId: string) => {
     setSelectedRowIds((prev) => {
       const next = new Set(prev);
       if (next.has(rowId)) next.delete(rowId);
       else next.add(rowId);
       return next;
     });
-  };
+  }, []);
+
+  const handleFocusCell = useCallback((row: number, col: number) => {
+    setFocusedCell({ row, col });
+  }, []);
+
+  const handleAddSubItemClick = useCallback(
+    (rowId: string) => {
+      setCollapsedParentIds((prev) => {
+        if (!prev.has(rowId)) return prev;
+        const next = new Set(prev);
+        next.delete(rowId);
+        return next;
+      });
+      onAddSubItem?.(rowId);
+    },
+    [onAddSubItem],
+  );
+
+  const handleStartDragRow = useCallback((rowId: string) => setDraggingRowId(rowId), []);
+  const handleEndDragRow = useCallback(() => setDraggingRowId(null), []);
+  const draggingRowIdRef = useRef(draggingRowId);
+  draggingRowIdRef.current = draggingRowId;
+  const handleDropOnRow = useCallback(
+    (targetRowId: string) => {
+      if (draggingRowIdRef.current && draggingRowIdRef.current !== targetRowId) {
+        onReorderRows?.(draggingRowIdRef.current, targetRowId);
+        setDraggingRowId(null);
+      }
+    },
+    [onReorderRows],
+  );
+  const handleRegisterRowMenuRef = useCallback((rowId: string, el: HTMLButtonElement | null) => {
+    rowMenuRefs.current[rowId] = el;
+  }, []);
+  const handleToggleRowMenu = useCallback((rowId: string) => {
+    setRowMenuId((prev) => (prev === rowId ? null : rowId));
+  }, []);
 
   const toggleSelectAll = () => {
     if (allSelected) {
@@ -442,209 +872,61 @@ export function TableView({
     depth: number,
     hasChildren: boolean,
     isExpanded: boolean,
-    styleOverride?: React.CSSProperties,
+    translateY: number | null = null,
+    reactKey?: string,
   ) => {
-    const isSelected = selectedRowIds.has(evalRow.row.id);
-    const tintBg = getRowTintBg(evalRow);
-    const rowBg = isSelected
-      ? 'var(--yesson-accent-subtle)'
-      : tintBg ?? 'var(--yesson-bg)';
-
+    const isRowFocused = focusedCell?.row === rowIndex;
+    const isRowEditReq = cellEditRequest?.row === rowIndex;
     return (
-      <div
-        key={evalRow.row.id}
-        data-testid={`table-row-${evalRow.row.id}`}
-        data-row-index={rowIndex}
-        data-depth={depth}
-        onDragOver={(e) => {
-          if (draggingRowId && draggingRowId !== evalRow.row.id) e.preventDefault();
-        }}
-        onDrop={(e) => {
-          if (draggingRowId && draggingRowId !== evalRow.row.id) {
-            e.preventDefault();
-            onReorderRows?.(draggingRowId, evalRow.row.id);
-            setDraggingRowId(null);
-          }
-        }}
-        style={{
-          minHeight: rowHeight,
-          backgroundColor: rowBg,
-          borderColor: 'var(--yesson-border-subtle)',
-          ...styleOverride,
-        }}
-        className="group/row flex border-b transition-colors yesson-hover"
-      >
-        {/* Left Gutter: Hover Checkbox + ⋮⋮ Drag Handle */}
-        <div
-          style={{
-            width: GUTTER_WIDTH,
-            minWidth: GUTTER_WIDTH,
-            backgroundColor: rowBg,
-            borderColor: 'var(--yesson-border-subtle)',
-          }}
-          className="sticky left-0 z-10 flex shrink-0 items-center justify-center gap-0.5 px-1"
-        >
-          <span
-            draggable={!collection.isLocked}
-            onDragStart={() => setDraggingRowId(evalRow.row.id)}
-            onDragEnd={() => setDraggingRowId(null)}
-            title="Drag to reorder"
-            className="cursor-grab opacity-0 transition-opacity group-hover/row:opacity-60 hover:opacity-100 active:cursor-grabbing"
-            style={{ color: 'var(--yesson-text-muted)' }}
-          >
-            <GripVertical className="h-3.5 w-3.5" />
-          </span>
-          <input
-            type="checkbox"
-            data-testid={`table-select-row-${evalRow.row.id}`}
-            aria-label={`Select ${evalRow.row.title || 'row'}`}
-            checked={isSelected}
-            onChange={() => toggleSelectRow(evalRow.row.id)}
-            className={`h-3.5 w-3.5 cursor-pointer rounded accent-[#2383e2] transition-opacity ${
-              isSelected ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 focus:opacity-100'
-            }`}
-          />
-        </div>
-
-        {visibleProperties.map((prop, colIdx) => {
-          const width = getColWidth(prop);
-          const isSticky = colIdx < frozenCount;
-          const isFocused = focusedCell?.row === rowIndex && focusedCell?.col === colIdx;
-          const cellWrapped = view.settings.columnWrap?.[prop.id] ?? view.settings.wrapCells;
-          const cellActivation =
-            cellEditRequest && cellEditRequest.row === rowIndex && cellEditRequest.col === colIdx
-              ? {
-                  nonce: cellEditRequest.nonce,
-                  ...(cellEditRequest.initialChar !== undefined
-                    ? { initialChar: cellEditRequest.initialChar }
-                    : {}),
-                }
-              : null;
-
-          return (
-            <div
-              key={prop.id}
-              tabIndex={0}
-              data-testid={`table-cell-${rowIndex}-${colIdx}`}
-              data-focused={isFocused ? 'true' : 'false'}
-              onFocus={() => setFocusedCell({ row: rowIndex, col: colIdx })}
-              onClick={() => setFocusedCell({ row: rowIndex, col: colIdx })}
-              onKeyDown={(e) => handleCellKeyDown(e, rowIndex, colIdx)}
-              style={{
-                width,
-                minWidth: width,
-                maxWidth: width,
-                borderColor: showVerticalLines ? 'var(--yesson-border-subtle)' : 'transparent',
-                ...(isSticky
-                  ? {
-                      position: 'sticky',
-                      left: stickyLefts[prop.id] ?? GUTTER_WIDTH,
-                      zIndex: 10,
-                      backgroundColor: rowBg,
-                      boxShadow:
-                        colIdx === frozenCount - 1
-                          ? '2px 0 4px -2px rgba(0,0,0,0.08)'
-                          : undefined,
-                    }
-                  : {}),
-              }}
-              className={`flex shrink-0 items-center border-r px-2.5 py-1.5 outline-none ${
-                isFocused ? 'ring-2 ring-inset ring-[#2383e2]/70' : ''
-              }`}
-            >
-              {(prop.isPrimary || colIdx === 0) && subItemsEnabled && (
-                <div
-                  style={{ paddingLeft: depth * 20 }}
-                  className="mr-1 flex shrink-0 items-center gap-0.5"
-                >
-                  {hasChildren ? (
-                    <button
-                      type="button"
-                      data-testid={`subitem-toggle-${evalRow.row.id}`}
-                      aria-label={isExpanded ? 'Collapse sub-items' : 'Expand sub-items'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSubItemExpand(evalRow.row.id);
-                      }}
-                      className="rounded p-0.5 yesson-hover cursor-pointer"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="h-3 w-3" />
-                      ) : (
-                        <ChevronRight className="h-3 w-3" />
-                      )}
-                    </button>
-                  ) : (
-                    <span className="inline-block w-4" />
-                  )}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <PropertyEditor
-                  collection={collection}
-                  allCollections={allCollections}
-                  evalRow={evalRow}
-                  property={prop}
-                  people={people}
-                  wrap={cellWrapped}
-                  startOfWeek={startOfWeek}
-                  workspaceId={workspaceId}
-                  apiBaseUrl={apiBaseUrl}
-                  isPeekOpen={activePeekRowId === evalRow.row.id}
-                  onClosePeek={onClosePeek}
-                  activateEditRequest={cellActivation}
-                  onUpdateRow={(patch) => onUpdateRow(evalRow.row.id, patch)}
-                  onAddSelectOption={onAddSelectOption}
-                  onOpenRow={prop.isPrimary ? () => onOpenRow(evalRow.row.id) : undefined}
-                  onOpenRelatedRow={onOpenRelatedRow}
-                  onEditFormula={onEditFormula}
-                />
-              </div>
-              {(prop.isPrimary || colIdx === 0) && subItemsEnabled && onAddSubItem && (
-                <button
-                  type="button"
-                  data-testid={`add-subitem-btn-${evalRow.row.id}`}
-                  title="Add sub-item"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCollapsedParentIds((prev) => {
-                      if (!prev.has(evalRow.row.id)) return prev;
-                      const next = new Set(prev);
-                      next.delete(evalRow.row.id);
-                      return next;
-                    });
-                    onAddSubItem(evalRow.row.id);
-                  }}
-                  className="ml-1 shrink-0 rounded p-0.5 opacity-0 transition yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  <Plus className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-          );
-        })}
-
-        {/* Trailing row hover ··· actions */}
-        <div className="flex w-11 shrink-0 items-center justify-center">
-          <button
-            ref={(el) => {
-              rowMenuRefs.current[evalRow.row.id] = el;
-            }}
-            type="button"
-            aria-label="Row actions"
-            onClick={(e) => {
-              e.stopPropagation();
-              setRowMenuId((prev) => (prev === evalRow.row.id ? null : evalRow.row.id));
-            }}
-            className="rounded p-1 opacity-0 transition-opacity yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
-            style={{ color: 'var(--yesson-text-muted)' }}
-          >
-            <MoreHorizontal className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      <TableDataRow
+        key={reactKey ?? evalRow.row.id}
+        evalRow={evalRow}
+        rowIndex={rowIndex}
+        depth={depth}
+        hasChildren={hasChildren}
+        isExpanded={isExpanded}
+        isSelected={selectedRowIds.has(evalRow.row.id)}
+        tintBg={getRowTintBg(evalRow)}
+        rowHeight={rowHeight}
+        translateY={translateY}
+        collection={collection}
+        allCollections={allCollections}
+        visibleProperties={visibleProperties}
+        colWidths={colWidths}
+        stickyLefts={stickyLefts}
+        frozenCount={frozenCount}
+        showVerticalLines={showVerticalLines}
+        subItemsEnabled={subItemsEnabled}
+        columnWrap={view.settings.columnWrap}
+        wrapCells={view.settings.wrapCells}
+        people={people}
+        startOfWeek={startOfWeek}
+        workspaceId={workspaceId}
+        apiBaseUrl={apiBaseUrl}
+        isPeekOpen={activePeekRowId === evalRow.row.id}
+        focusedCol={isRowFocused ? focusedCell!.col : null}
+        editRequestCol={isRowEditReq ? cellEditRequest!.col : null}
+        editRequestNonce={isRowEditReq ? cellEditRequest!.nonce : 0}
+        editRequestInitialChar={isRowEditReq ? cellEditRequest!.initialChar : undefined}
+        onClosePeek={onClosePeek}
+        onUpdateRow={onUpdateRow}
+        onAddSelectOption={onAddSelectOption}
+        onOpenRow={onOpenRow}
+        onOpenRelatedRow={onOpenRelatedRow}
+        onEditFormula={onEditFormula}
+        onToggleSelectRow={toggleSelectRow}
+        onToggleSubItemExpand={toggleSubItemExpand}
+        onAddSubItemClick={handleAddSubItemClick}
+        hasOnAddSubItem={Boolean(onAddSubItem)}
+        onFocusCell={handleFocusCell}
+        onCellKeyDown={stableCellKeyDown}
+        onStartDragRow={handleStartDragRow}
+        onEndDragRow={handleEndDragRow}
+        onDropOnRow={handleDropOnRow}
+        onRegisterRowMenuRef={handleRegisterRowMenuRef}
+        onToggleRowMenu={handleToggleRowMenu}
+        draggingRowId={draggingRowId}
+      />
     );
   };
 
@@ -656,6 +938,7 @@ export function TableView({
       <div
         ref={scrollContainerRef}
         data-testid="db-table-scroll-container"
+        style={{ contain: 'layout paint', willChange: 'scroll-position' }}
         className={mode === 'full-page' ? 'min-h-0 flex-1 overflow-auto' : 'max-h-[520px] overflow-auto'}
       >
         <div style={{ minWidth: totalTableWidth }}>
@@ -880,9 +1163,9 @@ export function TableView({
           )}
 
           {/* Add Property Popover */}
-          {onAddProperty && (
+          {onAddProperty && addPropOpen && (
             <AddPropertyPopover
-              open={addPropOpen}
+              open
               onOpenChange={setAddPropOpen}
               anchorRef={addPropBtnRef}
               onSelectType={(type, name) => onAddProperty(name, type, insertAtIdx)}
@@ -947,31 +1230,18 @@ export function TableView({
                 );
               })}
             </div>
-          ) : tableRows.length === 0 ? (
+          ) : hierarchyRows.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               No matching rows. Click &ldquo;+ New&rdquo; to add a row or adjust your filters.
             </div>
           ) : (
-            <div style={{ height: totalHeight, position: 'relative' }}>
-              {virtualItems.map((virtualRow) => {
-                const row = tableRows[virtualRow.index]!;
-                const hRow = row.original;
-                return renderDataRow(
-                  hRow.evalRow,
-                  virtualRow.index,
-                  hRow.depth,
-                  hRow.hasChildren,
-                  hRow.isExpanded,
-                  {
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    transform: `translateY(${virtualRow.start}px)`,
-                  },
-                );
-              })}
-            </div>
+            <TableVirtualRows
+              hierarchyRows={hierarchyRows}
+              scrollContainerRef={scrollContainerRef}
+              rowHeight={rowHeight}
+              scrollToIndexRef={scrollToIndexRef}
+              renderDataRow={renderDataRow}
+            />
           )}
 
           {/* Row Action Dropdown Menu */}
@@ -1182,35 +1452,37 @@ export function TableView({
                 <span>{statusProp.name}</span>
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
-              <Popover
-                open={bulkStatusOpen}
-                onOpenChange={setBulkStatusOpen}
-                anchorRef={bulkStatusRef}
-                side="top"
-                align="start"
-                className="w-[180px] p-1"
-              >
-                {getSelectOptions(statusProp).map((opt) => {
-                  const cls = OPTION_COLOR_CLASSES[opt.color];
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        for (const id of selectedRowIds) {
-                          onUpdateRow(id, { properties: { [statusProp.id]: opt.id } });
-                        }
-                        setBulkStatusOpen(false);
-                      }}
-                      className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
-                    >
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}>
-                        {opt.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </Popover>
+              {bulkStatusOpen && (
+                <Popover
+                  open
+                  onOpenChange={setBulkStatusOpen}
+                  anchorRef={bulkStatusRef}
+                  side="top"
+                  align="start"
+                  className="w-[180px] p-1"
+                >
+                  {getSelectOptions(statusProp).map((opt) => {
+                    const cls = OPTION_COLOR_CLASSES[opt.color];
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          for (const id of selectedRowIds) {
+                            onUpdateRow(id, { properties: { [statusProp.id]: opt.id } });
+                          }
+                          setBulkStatusOpen(false);
+                        }}
+                        className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                      >
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}>
+                          {opt.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </Popover>
+              )}
             </>
           )}
 

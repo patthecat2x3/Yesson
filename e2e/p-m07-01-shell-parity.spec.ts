@@ -44,8 +44,9 @@ test.describe('P-M07-01 — 2026 Notion Tokens, Dark Mode Fix, Portal Primitives
     await titleInput.click();
     await page.keyboard.type('Design Spec');
     await page.keyboard.press('Enter');
-    await page.keyboard.type('First block');
     const pm = page.locator('[data-testid="yesson-editor"] .ProseMirror');
+    await expect(pm).toBeFocused();
+    await page.keyboard.type('First block');
     await expect(pm).toContainText('First block');
 
     // Select all & clear Block 1, then press Backspace at start of empty Block 1 -> focuses Title

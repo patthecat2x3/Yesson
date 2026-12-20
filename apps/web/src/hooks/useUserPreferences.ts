@@ -23,6 +23,13 @@ function detectDefaultTimezone(): string {
 export function getDefaultPreferences(): UserPreferences {
   return {
     theme: 'light',
+    highContrast: false,
+    enterAddsNewline: false,
+    homeWidgets: {
+      recent: true,
+      reminders: true,
+      myTasks: true,
+    },
     sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
     sidebarCollapsed: false,
     peekWidth: PEEK_WIDTH_DEFAULT,
@@ -44,6 +51,26 @@ function loadStoredPreferences(): UserPreferences {
         : defaults.theme;
     return {
       theme,
+      highContrast:
+        typeof parsed.highContrast === 'boolean' ? parsed.highContrast : defaults.highContrast,
+      enterAddsNewline:
+        typeof parsed.enterAddsNewline === 'boolean'
+          ? parsed.enterAddsNewline
+          : defaults.enterAddsNewline,
+      homeWidgets: {
+        recent:
+          typeof parsed.homeWidgets?.recent === 'boolean'
+            ? parsed.homeWidgets.recent
+            : defaults.homeWidgets.recent,
+        reminders:
+          typeof parsed.homeWidgets?.reminders === 'boolean'
+            ? parsed.homeWidgets.reminders
+            : defaults.homeWidgets.reminders,
+        myTasks:
+          typeof parsed.homeWidgets?.myTasks === 'boolean'
+            ? parsed.homeWidgets.myTasks
+            : defaults.homeWidgets.myTasks,
+      },
       sidebarWidth:
         typeof parsed.sidebarWidth === 'number'
           ? clampSidebarWidth(parsed.sidebarWidth)
@@ -96,8 +123,9 @@ export function useUserPreferences() {
     const root = document.documentElement;
     root.setAttribute('data-theme', resolvedTheme);
     root.setAttribute('data-theme-preference', prefs.theme);
+    root.setAttribute('data-high-contrast', prefs.highContrast ? 'true' : 'false');
     root.classList.toggle('dark', resolvedTheme === 'dark');
-  }, [resolvedTheme, prefs.theme]);
+  }, [resolvedTheme, prefs.theme, prefs.highContrast]);
 
   useEffect(() => {
     try {

@@ -1,6 +1,7 @@
 import type { DatabaseFilter, FilterCondition, FilterOperator } from '@yesson/contracts';
+import { pushEscapeHandler } from '@yesson/ui';
 import { FolderPlus, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   type ClientPropertyDef,
   FILTER_OPERATOR_LABELS,
@@ -358,6 +359,10 @@ export interface FilterModalProps {
 }
 
 export function FilterModal({ filter, properties, onApply, onClose }: FilterModalProps) {
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => pushEscapeHandler(`filter-modal-${escapeId}`, () => onCloseRef.current()), [escapeId]);
   const defaultPropId = properties[0]?.id ?? '';
   const [root, setRoot] = useState<FilterGroupNode>(() => normalizeToGroup(filter, defaultPropId));
 

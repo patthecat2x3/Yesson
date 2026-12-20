@@ -1,6 +1,7 @@
 import { computeLineDiff } from '@yesson/editor';
-import { Clock, History, PlusCircle, RotateCcw, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { pushEscapeHandler } from '@yesson/ui';
+import { Clock, PlusCircle, RotateCcw, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PageSnapshotEntry } from '../types/page';
 
 export interface PageHistoryDrawerProps {
@@ -13,6 +14,69 @@ export interface PageHistoryDrawerProps {
   onClose: () => void;
 }
 
+function RenderedSnapshotPreview({ markdown }: { markdown: string }) {
+  const lines = markdown.split('\n');
+  if (!markdown.trim()) {
+    return (
+      <p className="text-xs italic" style={{ color: 'var(--yesson-text-muted)' }}>
+        Empty page snapshot.
+      </p>
+    );
+  }
+  return (
+    <div data-testid="history-rendered-preview" className="space-y-2 text-xs leading-relaxed">
+      {lines.map((raw, idx) => {
+        const line = raw.trimEnd();
+        if (!line.trim()) return <div key={idx} className="h-1.5" />;
+        if (line.startsWith('### ')) {
+          return (
+            <h4 key={idx} className="text-sm font-semibold pt-1">
+              {line.slice(4)}
+            </h4>
+          );
+        }
+        if (line.startsWith('## ')) {
+          return (
+            <h3 key={idx} className="text-[15px] font-semibold pt-1.5">
+              {line.slice(3)}
+            </h3>
+          );
+        }
+        if (line.startsWith('# ')) {
+          return (
+            <h2 key={idx} className="text-base font-bold pt-1.5">
+              {line.slice(2)}
+            </h2>
+          );
+        }
+        if (line.startsWith('> ')) {
+          return (
+            <blockquote
+              key={idx}
+              className="border-l-2 pl-2.5 italic opacity-85"
+              style={{ borderColor: 'var(--yesson-border-strong)' }}
+            >
+              {line.slice(2)}
+            </blockquote>
+          );
+        }
+        if (/^[-*+]\s+/.test(line)) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="opacity-55">•</span>
+              <span>{line.replace(/^[-*+]\s+/, '')}</span>
+            </div>
+          );
+        }
+        if (/^```/.test(line)) {
+          return null;
+        }
+        return <p key={idx}>{line}</p>;
+      })}
+    </div>
+  );
+}
+
 export function PageHistoryDrawer({
   snapshots,
   currentMarkdown,
@@ -23,6 +87,14 @@ export function PageHistoryDrawer({
   onClose,
 }: PageHistoryDrawerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(snapshots[0]?.id ?? null);
+  const [viewMode, setViewMode] = useState<'diff' | 'preview'>('diff');
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    return pushEscapeHandler(`history-drawer-${escapeId}`, () => onCloseRef.current());
+  }, [escapeId]);
 
   const selectedSnapshot =
     snapshots.find((s) => s.id === selectedId) ?? snapshots[0] ?? null;
@@ -35,69 +107,83 @@ export function PageHistoryDrawer({
   return (
     <div
       data-testid="page-history-drawer"
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l shadow-2xl"
+      className="fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-30 flex w-full max-w-xl flex-col border-l shadow-lg"
       style={{
         backgroundColor: 'var(--yesson-bg-elevated)',
         borderColor: 'var(--yesson-border)',
         color: 'var(--yesson-text)',
       }}
     >
-      {/* Header */}
+      {/* Unified Tabbed Header: Updates | Version history */}
       <div
-        className="flex items-center justify-between border-b px-4 py-3"
+        className="flex items-center justify-between border-b px-4 pt-2.5"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
-        <div className="flex items-center gap-2">
-          <History size={15} className="opacity-75" />
-          <h2 className="text-sm font-semibold">Version history</h2>
-          <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-mono"
-            style={{ backgroundColor: 'var(--yesson-bg-active)', color: 'var(--yesson-text-muted)' }}
-          >
-            {snapshots.length}
-          </span>
+        <div role="tablist" aria-label="Page updates and history" className="flex items-center gap-4">
           {onSwitchToUpdates && (
             <button
               type="button"
+              role="tab"
+              aria-selected="false"
               data-testid="history-switch-to-updates"
               onClick={onSwitchToUpdates}
-              className="ml-1 rounded-[5px] px-2 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
+              className="border-b-2 border-transparent pb-2 text-xs font-medium opacity-60 hover:opacity-100 cursor-pointer"
             >
               Updates
             </button>
           )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-testid="drawer-tab-history"
+            className="flex items-center gap-1.5 border-b-2 pb-2 text-xs font-semibold cursor-pointer"
+            style={{ borderColor: 'var(--yesson-text)', color: 'var(--yesson-text)' }}
+          >
+            <span>Version history</span>
+            <span
+              className="rounded-full px-1.5 py-0.2 text-[10px] font-mono"
+              style={{
+                backgroundColor: 'var(--yesson-bg-active)',
+                color: 'var(--yesson-text-muted)',
+              }}
+            >
+              {snapshots.length}
+            </span>
+          </button>
         </div>
-        <div className="flex items-center gap-1.5">
+
+        <div className="mb-1.5 flex items-center gap-1.5">
           <button
             type="button"
             data-testid="history-save-snapshot-btn"
-            className="flex items-center gap-1 rounded border px-2.5 py-1 text-xs hover:bg-neutral-500/10 cursor-pointer"
+            className="flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
             onClick={onSaveSnapshot}
           >
-            <PlusCircle size={13} />
+            <PlusCircle size={12} />
             Save snapshot
           </button>
           <button
             type="button"
             data-testid="history-close-btn"
-            className="rounded p-1 hover:bg-neutral-500/15 cursor-pointer"
+            aria-label="Close Version history"
+            className="rounded p-1 yesson-hover cursor-pointer"
             onClick={onClose}
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
       </div>
 
-      {/* Body: Left Snapshot Timeline + Right Diff Preview */}
+      {/* Body: Left Snapshot Timeline + Right Preview / Diff */}
       <div className="flex flex-1 min-h-0">
         <div
-          className="w-52 shrink-0 overflow-y-auto border-r p-2 space-y-1"
+          className="w-48 shrink-0 overflow-y-auto border-r p-2 space-y-1"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           {snapshots.length === 0 ? (
-            <p className="p-3 text-xs opacity-60">
+            <p className="p-3 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               No snapshots yet. Click &ldquo;Save snapshot&rdquo; to capture a checkpoint.
             </p>
           ) : (
@@ -109,10 +195,16 @@ export function PageHistoryDrawer({
                   type="button"
                   data-testid={`history-snapshot-${snap.version}`}
                   className={`w-full rounded-md px-2.5 py-2 text-left text-xs cursor-pointer ${
-                    active
-                      ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-medium'
-                      : 'hover:bg-neutral-500/10'
+                    active ? 'font-medium' : 'yesson-hover'
                   }`}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--yesson-accent-subtle)',
+                          color: 'var(--yesson-accent)',
+                        }
+                      : undefined
+                  }
                   onClick={() => setSelectedId(snap.id)}
                 >
                   <div className="flex items-center justify-between">
@@ -120,7 +212,7 @@ export function PageHistoryDrawer({
                     <Clock size={11} className="opacity-55" />
                   </div>
                   <div className="truncate font-medium mt-0.5">{snap.title || 'Untitled'}</div>
-                  <div className="text-[10px] opacity-60 mt-0.5">
+                  <div className="text-[10px] opacity-65 mt-0.5">
                     {new Date(snap.createdAt).toLocaleTimeString()}
                   </div>
                 </button>
@@ -132,21 +224,39 @@ export function PageHistoryDrawer({
         <div className="flex flex-1 flex-col min-w-0 p-3">
           {selectedSnapshot ? (
             <>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">
-                    Diff: Snapshot v{selectedSnapshot.version} → Current
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Green = added since snapshot · Red = in snapshot (will be restored)
-                  </div>
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1 rounded-md border p-0.5 text-[11px]" style={{ borderColor: 'var(--yesson-border)' }}>
+                  <button
+                    type="button"
+                    data-testid="history-mode-preview"
+                    aria-pressed={viewMode === 'preview'}
+                    onClick={() => setViewMode('preview')}
+                    className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                      viewMode === 'preview' ? 'yesson-active font-semibold' : 'opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="history-mode-diff"
+                    aria-pressed={viewMode === 'diff'}
+                    onClick={() => setViewMode('diff')}
+                    className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                      viewMode === 'diff' ? 'yesson-active font-semibold' : 'opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    Diff
+                  </button>
                 </div>
+
                 <button
                   type="button"
                   data-testid="history-restore-btn"
                   disabled={isLocked}
                   title={isLocked ? 'Unlock page to restore a snapshot' : 'Restore this version'}
-                  className="flex shrink-0 items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+                  className="flex shrink-0 items-center gap-1 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
+                  style={{ backgroundColor: 'var(--yesson-accent)' }}
                   onClick={() => onRestoreSnapshot(selectedSnapshot)}
                 >
                   <RotateCcw size={13} />
@@ -154,35 +264,53 @@ export function PageHistoryDrawer({
                 </button>
               </div>
 
-              <div
-                data-testid="history-diff-view"
-                className="flex-1 overflow-y-auto rounded-lg border p-2 font-mono text-[11px] leading-relaxed"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  backgroundColor: 'var(--yesson-bg-subtle)',
-                }}
-              >
-                {diffLines.map((line, idx) => (
-                  <div
-                    key={idx}
-                    data-diff-kind={line.kind}
-                    className={`px-1.5 whitespace-pre-wrap break-words ${
-                      line.kind === 'added'
-                        ? 'bg-green-500/15 text-green-700 dark:text-green-300'
-                        : line.kind === 'removed'
-                          ? 'bg-red-500/15 text-red-700 dark:text-red-300'
-                          : 'opacity-75'
-                    }`}
-                  >
-                    {line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '- ' : '  '}
-                    {line.text || ' '}
-                  </div>
-                ))}
-              </div>
+              {viewMode === 'preview' ? (
+                <div
+                  className="flex-1 overflow-y-auto rounded-lg border p-4"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                  }}
+                >
+                  <h3 className="mb-3 text-base font-bold">
+                    {selectedSnapshot.title || 'Untitled'}
+                  </h3>
+                  <RenderedSnapshotPreview markdown={selectedSnapshot.markdown} />
+                </div>
+              ) : (
+                <div
+                  data-testid="history-diff-view"
+                  className="flex-1 overflow-y-auto rounded-lg border p-2 font-mono text-[11px] leading-relaxed"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                  }}
+                >
+                  {diffLines.map((line, idx) => (
+                    <div
+                      key={idx}
+                      data-diff-kind={line.kind}
+                      className={`px-1.5 whitespace-pre-wrap break-words ${
+                        line.kind === 'added'
+                          ? 'bg-green-500/15 text-green-700 dark:text-green-300'
+                          : line.kind === 'removed'
+                            ? 'bg-red-500/15 text-red-700 dark:text-red-300'
+                            : 'opacity-75'
+                      }`}
+                    >
+                      {line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '- ' : '  '}
+                      {line.text || ' '}
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-xs opacity-60">
-              Select a snapshot to inspect its diff and restore.
+            <div
+              className="flex flex-1 items-center justify-center text-xs"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              Select a snapshot to preview or restore.
             </div>
           )}
         </div>

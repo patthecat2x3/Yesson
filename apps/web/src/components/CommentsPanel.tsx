@@ -1,14 +1,18 @@
 import { createUuidV7 } from '@yesson/contracts';
+import { Popover, pushEscapeHandler } from '@yesson/ui';
 import {
+  Check,
   CheckCircle2,
   MessageSquare,
   Paperclip,
+  Pencil,
   RotateCcw,
   Send,
   SmilePlus,
+  Trash2,
   X,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   type ClientCommentAttachment,
   type ClientCommentThread,
@@ -37,11 +41,294 @@ function extractMentionedPersonIds(
   return ids;
 }
 
+function revokeBlobUrls(attachments: readonly ClientCommentAttachment[]) {
+  for (const att of attachments) {
+    if (att.url.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(att.url);
+      } catch {
+        // Ignore already-revoked URLs
+      }
+    }
+  }
+}
+
+interface MentionTokenMatch {
+  start: number;
+  end: number;
+  query: string;
+}
+
+function findActiveMentionToken(text: string, cursorPos: number): MentionTokenMatch | null {
+  const before = text.slice(0, cursorPos);
+  const match = before.match(/(?:^|\s)@([\w.-]*)$/);
+  if (!match) return null;
+  const query = match[1] ?? '';
+  const start = cursorPos - query.length - 1;
+  return { start, end: cursorPos, query };
+}
+
+interface MentionComposerInputProps {
+  multiline?: boolean;
+  value: string;
+  onChange: (next: string) => void;
+  onSubmit: () => void;
+  people: readonly WorkspacePerson[];
+  placeholder: string;
+  testId: string;
+  autoFocus?: boolean;
+  enterAddsNewline?: boolean;
+  className?: string;
+}
+
+function MentionComposerInput({
+  multiline = false,
+  value,
+  onChange,
+  onSubmit,
+  people,
+  placeholder,
+  testId,
+  autoFocus = false,
+  enterAddsNewline = false,
+  className = '',
+}: MentionComposerInputProps) {
+  const [cursorPos, setCursorPos] = useState(0);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const fieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+
+  const mentionMatch = useMemo(() => {
+    const m = findActiveMentionToken(value, cursorPos);
+    if (!m || dismissedAt === m.start) return null;
+    return m;
+  }, [value, cursorPos, dismissedAt]);
+
+  const candidates = useMemo(() => {
+    if (!mentionMatch) return [];
+    const q = mentionMatch.query.toLowerCase();
+    return people.filter(
+      (p) =>
+        !q ||
+        p.handle.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q),
+    );
+  }, [mentionMatch, people]);
+
+  const popoverOpen = Boolean(mentionMatch && candidates.length > 0);
+
+  useEffect(() => {
+    setHighlightedIdx((prev) =>
+      candidates.length === 0 ? 0 : Math.min(prev, candidates.length - 1),
+    );
+  }, [candidates.length]);
+
+  const insertMention = (person: WorkspacePerson) => {
+    if (!mentionMatch) return;
+    const inserted = `@${person.handle} `;
+    const next = value.slice(0, mentionMatch.start) + inserted + value.slice(mentionMatch.end);
+    const nextCursor = mentionMatch.start + inserted.length;
+    onChange(next);
+    setCursorPos(nextCursor);
+    setDismissedAt(null);
+    requestAnimationFrame(() => {
+      fieldRef.current?.focus();
+      fieldRef.current?.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (popoverOpen) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHighlightedIdx((i) => (i + 1) % candidates.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHighlightedIdx((i) => (i - 1 + candidates.length) % candidates.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        const picked = candidates[highlightedIdx];
+        if (picked) {
+          e.preventDefault();
+          insertMention(picked);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (mentionMatch) setDismissedAt(mentionMatch.start);
+        return;
+      }
+    }
+
+    if (multiline) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (!enterAddsNewline && !e.shiftKey))) {
+        e.preventDefault();
+        onSubmit();
+      }
+    } else if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      onSubmit();
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    onChange(e.target.value);
+    setCursorPos(e.target.selectionStart ?? e.target.value.length);
+    setDismissedAt(null);
+  };
+
+  const handleSelect = (e: React.SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setCursorPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+  };
+
+  const sharedStyle = {
+    borderColor: 'var(--yesson-border)',
+    backgroundColor: 'var(--yesson-bg)',
+  };
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      {multiline ? (
+        <textarea
+          ref={fieldRef as React.RefObject<HTMLTextAreaElement | null>}
+          data-testid={testId}
+          rows={2}
+          autoFocus={autoFocus}
+          value={value}
+          onChange={handleChange}
+          onSelect={handleSelect}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          className={`w-full resize-none rounded border p-2 text-xs outline-none focus:border-[#2383e2] ${className}`}
+          style={sharedStyle}
+        />
+      ) : (
+        <input
+          ref={fieldRef as React.RefObject<HTMLInputElement | null>}
+          type="text"
+          data-testid={testId}
+          autoFocus={autoFocus}
+          value={value}
+          onChange={handleChange}
+          onSelect={handleSelect}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          className={`w-full rounded border px-2 py-1 text-xs outline-none focus:border-[#2383e2] ${className}`}
+          style={sharedStyle}
+        />
+      )}
+
+      <Popover
+        open={popoverOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && mentionMatch) setDismissedAt(mentionMatch.start);
+        }}
+        anchorRef={fieldRef}
+        side="top"
+        align="start"
+        sideOffset={4}
+        role="listbox"
+        ariaLabel="Mention a person"
+        data-testid={`${testId}-mention-popover`}
+        className="w-56 max-h-44 overflow-y-auto p-1"
+      >
+        {candidates.map((person, idx) => (
+          <button
+            key={person.id}
+            type="button"
+            role="option"
+            aria-selected={idx === highlightedIdx}
+            data-testid={`mention-option-${person.handle}`}
+            onMouseEnter={() => setHighlightedIdx(idx)}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              insertMention(person);
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+            style={
+              idx === highlightedIdx ? { backgroundColor: 'var(--yesson-bg-active)' } : undefined
+            }
+          >
+            <span className="text-sm shrink-0">{person.avatar}</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{person.name}</div>
+              <div className="truncate text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                @{person.handle}
+              </div>
+            </div>
+          </button>
+        ))}
+      </Popover>
+    </div>
+  );
+}
+
+function ReactionPickerButton({
+  msgId,
+  onPick,
+}: {
+  msgId: string;
+  onPick: (emoji: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid={`comment-react-trigger-${msgId}`}
+        title="Add reaction"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className="rounded p-1 opacity-60 yesson-hover hover:opacity-100 cursor-pointer"
+      >
+        <SmilePlus size={12} />
+      </button>
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        anchorRef={triggerRef}
+        side="bottom"
+        align="end"
+        sideOffset={4}
+        data-testid={`comment-react-picker-${msgId}`}
+        ariaLabel="Quick reactions"
+        className="flex items-center gap-0.5 p-1"
+      >
+        {QUICK_REACTION_EMOJIS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            data-testid={`comment-react-emoji-${emoji}`}
+            className="rounded px-1.5 py-0.5 text-sm yesson-hover cursor-pointer"
+            onClick={() => {
+              onPick(emoji);
+              setOpen(false);
+            }}
+          >
+            {emoji}
+          </button>
+        ))}
+      </Popover>
+    </>
+  );
+}
+
 interface ThreadCardProps {
   thread: ClientCommentThread;
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  enterAddsNewline?: boolean;
   isActive: boolean;
   onSelect?: () => void;
   onReply: (
@@ -50,6 +337,8 @@ interface ThreadCardProps {
     mentions: string[],
     attachments: ClientCommentAttachment[],
   ) => void;
+  onEditMessage?: ((threadId: string, messageId: string, newBody: string) => void) | undefined;
+  onDeleteMessage?: ((threadId: string, messageId: string) => void) | undefined;
   onToggleReaction: (threadId: string, messageId: string, emoji: string) => void;
   onSetStatus: (threadId: string, status: 'open' | 'resolved') => void;
 }
@@ -59,16 +348,28 @@ function ThreadCard({
   currentUserId,
   canComment,
   people,
+  enterAddsNewline = false,
   isActive,
   onSelect,
   onReply,
+  onEditMessage,
+  onDeleteMessage,
   onToggleReaction,
   onSetStatus,
 }: ThreadCardProps) {
   const [replyText, setReplyText] = useState('');
   const [replyAttachments, setReplyAttachments] = useState<ClientCommentAttachment[]>([]);
-  const [reactionMenuMsgId, setReactionMenuMsgId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingBody, setEditingBody] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingAttachmentsRef = useRef<ClientCommentAttachment[]>([]);
+  pendingAttachmentsRef.current = replyAttachments;
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrls(pendingAttachmentsRef.current);
+    };
+  }, []);
 
   const handleAttachFile = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -85,11 +386,18 @@ function ThreadCard({
     setReplyAttachments((prev) => [...prev, ...next]);
   };
 
+  const removeReplyAttachment = (att: ClientCommentAttachment) => {
+    revokeBlobUrls([att]);
+    setReplyAttachments((prev) => prev.filter((a) => a.id !== att.id));
+  };
+
   const submitReply = () => {
     const trimmed = replyText.trim();
     if (!trimmed) return;
     const mentions = extractMentionedPersonIds(trimmed, people);
-    onReply(thread.id, trimmed, mentions, replyAttachments);
+    const submitted = replyAttachments;
+    pendingAttachmentsRef.current = [];
+    onReply(thread.id, trimmed, mentions, submitted);
     setReplyText('');
     setReplyAttachments([]);
   };
@@ -145,7 +453,7 @@ function ThreadCard({
               e.stopPropagation();
               onSetStatus(thread.id, thread.status === 'open' ? 'resolved' : 'open');
             }}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-neutral-500/15 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
           >
             {thread.status === 'open' ? (
               <>
@@ -174,117 +482,173 @@ function ThreadCard({
 
       {/* Messages */}
       <div className="space-y-2.5">
-        {thread.messages.map((msg) => (
-          <div
-            key={msg.id}
-            data-testid={`comment-message-${msg.id}`}
-            className="space-y-1"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-sm leading-none">{msg.authorAvatar}</span>
-                <span className="font-semibold truncate">{msg.authorName}</span>
-                <span className="text-[10px] opacity-55">{formatShortTime(msg.createdAt)}</span>
+        {thread.messages.map((msg) => {
+          const isOwn = msg.authorId === currentUserId;
+          const isEditing = editingMsgId === msg.id;
+
+          return (
+            <div
+              key={msg.id}
+              data-testid={`comment-message-${msg.id}`}
+              className="group/msg space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-sm leading-none">{msg.authorAvatar}</span>
+                  <span className="font-semibold truncate">{msg.authorName}</span>
+                  <span
+                    className="text-[10px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {formatShortTime(msg.createdAt)}
+                    {msg.editedAt ? ' (edited)' : ''}
+                  </span>
+                </div>
+
+                {canComment && (
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <ReactionPickerButton
+                      msgId={msg.id}
+                      onPick={(emoji) => onToggleReaction(thread.id, msg.id, emoji)}
+                    />
+                    {isOwn && onEditMessage && (
+                      <button
+                        type="button"
+                        data-testid={`comment-edit-btn-${msg.id}`}
+                        title="Edit comment"
+                        aria-label="Edit comment"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingMsgId(msg.id);
+                          setEditingBody(msg.body);
+                        }}
+                        className="rounded p-1 opacity-0 group-hover/msg:opacity-70 hover:!opacity-100 yesson-hover cursor-pointer transition-opacity"
+                      >
+                        <Pencil size={11} />
+                      </button>
+                    )}
+                    {isOwn && onDeleteMessage && (
+                      <button
+                        type="button"
+                        data-testid={`comment-delete-btn-${msg.id}`}
+                        title="Delete comment"
+                        aria-label="Delete comment"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          revokeBlobUrls(msg.attachments);
+                          onDeleteMessage(thread.id, msg.id);
+                        }}
+                        className="rounded p-1 opacity-0 group-hover/msg:opacity-70 hover:!opacity-100 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer transition-opacity"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {canComment && (
-                <div className="relative">
-                  <button
-                    type="button"
-                    data-testid={`comment-react-trigger-${msg.id}`}
-                    title="Add reaction"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setReactionMenuMsgId((cur) => (cur === msg.id ? null : msg.id));
+              {isEditing ? (
+                <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                  <textarea
+                    data-testid={`comment-edit-input-${msg.id}`}
+                    rows={2}
+                    value={editingBody}
+                    onChange={(e) => setEditingBody(e.target.value)}
+                    className="w-full resize-none rounded border p-1.5 text-xs outline-none focus:border-[#2383e2]"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-elevated)',
                     }}
-                    className="rounded p-1 opacity-60 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
-                  >
-                    <SmilePlus size={12} />
-                  </button>
-
-                  {reactionMenuMsgId === msg.id && (
-                    <div
-                      data-testid={`comment-react-picker-${msg.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute right-0 top-full z-30 mt-1 flex items-center gap-0.5 rounded-lg border p-1 shadow-lg"
-                      style={{
-                        backgroundColor: 'var(--yesson-bg)',
-                        borderColor: 'var(--yesson-border)',
+                  />
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      className="rounded px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                      onClick={() => setEditingMsgId(null)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`comment-edit-save-${msg.id}`}
+                      disabled={!editingBody.trim()}
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-white disabled:opacity-40 cursor-pointer"
+                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                      onClick={() => {
+                        const trimmed = editingBody.trim();
+                        if (trimmed && onEditMessage) {
+                          onEditMessage(thread.id, msg.id, trimmed);
+                        }
+                        setEditingMsgId(null);
                       }}
                     >
-                      {QUICK_REACTION_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          data-testid={`comment-react-emoji-${emoji}`}
-                          className="rounded px-1.5 py-0.5 text-sm hover:bg-neutral-500/15 cursor-pointer"
-                          onClick={() => {
-                            onToggleReaction(thread.id, msg.id, emoji);
-                            setReactionMenuMsgId(null);
-                          }}
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                      <Check size={11} />
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="whitespace-pre-wrap text-xs leading-relaxed">{msg.body}</p>
+              )}
+
+              {/* Attachments */}
+              {msg.attachments.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {msg.attachments.map((att) => (
+                    <a
+                      key={att.id}
+                      href={att.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`comment-attachment-${att.name}`}
+                      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] hover:underline"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      <Paperclip size={10} />
+                      <span className="max-w-[140px] truncate">{att.name}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              {/* Reactions */}
+              {msg.reactions.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {msg.reactions.map((r) => {
+                    const reacted = r.userIds.includes(currentUserId);
+                    return (
+                      <button
+                        key={r.emoji}
+                        type="button"
+                        data-testid={`comment-reaction-chip-${msg.id}-${r.emoji}`}
+                        disabled={!canComment}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (canComment) onToggleReaction(thread.id, msg.id, r.emoji);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] cursor-pointer ${
+                          reacted ? '' : 'yesson-hover'
+                        }`}
+                        style={
+                          reacted
+                            ? {
+                                borderColor: 'var(--yesson-accent)',
+                                backgroundColor: 'var(--yesson-accent-subtle)',
+                                color: 'var(--yesson-accent)',
+                              }
+                            : { borderColor: 'var(--yesson-border)' }
+                        }
+                      >
+                        <span>{r.emoji}</span>
+                        <span className="font-medium">{r.count}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
-
-            <p className="whitespace-pre-wrap text-xs leading-relaxed">{msg.body}</p>
-
-            {/* Attachments */}
-            {msg.attachments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {msg.attachments.map((att) => (
-                  <a
-                    key={att.id}
-                    href={att.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid={`comment-attachment-${att.name}`}
-                    className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] hover:underline"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                  >
-                    <Paperclip size={10} />
-                    <span className="max-w-[140px] truncate">{att.name}</span>
-                  </a>
-                ))}
-              </div>
-            )}
-
-            {/* Reactions */}
-            {msg.reactions.length > 0 && (
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {msg.reactions.map((r) => {
-                  const reacted = r.userIds.includes(currentUserId);
-                  return (
-                    <button
-                      key={r.emoji}
-                      type="button"
-                      data-testid={`comment-reaction-chip-${msg.id}-${r.emoji}`}
-                      disabled={!canComment}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (canComment) onToggleReaction(thread.id, msg.id, r.emoji);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] cursor-pointer ${
-                        reacted
-                          ? 'border-blue-500/60 bg-blue-500/15 text-blue-600 dark:text-blue-300'
-                          : 'hover:bg-neutral-500/10'
-                      }`}
-                      style={reacted ? undefined : { borderColor: 'var(--yesson-border)' }}
-                    >
-                      <span>{r.emoji}</span>
-                      <span className="font-medium">{r.count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Reply composer */}
@@ -305,9 +669,8 @@ function ThreadCard({
                   {att.name}
                   <button
                     type="button"
-                    onClick={() =>
-                      setReplyAttachments((prev) => prev.filter((a) => a.id !== att.id))
-                    }
+                    aria-label={`Remove ${att.name}`}
+                    onClick={() => removeReplyAttachment(att)}
                     className="opacity-60 hover:opacity-100 cursor-pointer"
                   >
                     <X size={9} />
@@ -329,34 +692,26 @@ function ThreadCard({
               type="button"
               title="Attach file"
               onClick={() => fileInputRef.current?.click()}
-              className="rounded p-1 opacity-65 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+              className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
             >
               <Paperclip size={12} />
             </button>
-            <input
-              type="text"
-              data-testid={`comment-reply-input-${thread.id}`}
+            <MentionComposerInput
               value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  submitReply();
-                }
-              }}
-              placeholder="Reply... (use @handle to mention)"
-              className="min-w-0 flex-1 rounded border px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-blue-500"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-elevated)',
-              }}
+              onChange={setReplyText}
+              onSubmit={submitReply}
+              people={people}
+              enterAddsNewline={enterAddsNewline}
+              placeholder="Reply… (type @ to mention)"
+              testId={`comment-reply-input-${thread.id}`}
             />
             <button
               type="button"
               data-testid={`comment-reply-submit-${thread.id}`}
               disabled={replyText.trim().length === 0}
               onClick={submitReply}
-              className="rounded bg-blue-600 p-1.5 text-white hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+              className="rounded p-1.5 text-white disabled:opacity-40 cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
               title="Send reply"
             >
               <Send size={11} />
@@ -373,6 +728,7 @@ export interface PageDiscussionsSectionProps {
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  enterAddsNewline?: boolean;
   /** Revealed only when page has comments OR user explicitly clicked "Add comment" / enabled Page discussions. */
   forceVisible?: boolean;
   autoFocusComposer?: boolean;
@@ -387,6 +743,8 @@ export interface PageDiscussionsSectionProps {
     mentions: string[],
     attachments: ClientCommentAttachment[],
   ) => void;
+  onEditMessage?: ((threadId: string, messageId: string, newBody: string) => void) | undefined;
+  onDeleteMessage?: ((threadId: string, messageId: string) => void) | undefined;
   onToggleReaction: (threadId: string, messageId: string, emoji: string) => void;
   onSetStatus: (threadId: string, status: 'open' | 'resolved') => void;
 }
@@ -396,10 +754,13 @@ export function PageDiscussionsSection({
   currentUserId,
   canComment,
   people,
+  enterAddsNewline = false,
   forceVisible = false,
   autoFocusComposer = false,
   onCreatePageComment,
   onReply,
+  onEditMessage,
+  onDeleteMessage,
   onToggleReaction,
   onSetStatus,
 }: PageDiscussionsSectionProps) {
@@ -407,6 +768,14 @@ export function PageDiscussionsSection({
   const [attachments, setAttachments] = useState<ClientCommentAttachment[]>([]);
   const [expanded, setExpanded] = useState(forceVisible);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingAttachmentsRef = useRef<ClientCommentAttachment[]>([]);
+  pendingAttachmentsRef.current = attachments;
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrls(pendingAttachmentsRef.current);
+    };
+  }, []);
 
   const pageThreads = threads.filter((t) => t.anchorType === 'page' && t.status === 'open');
 
@@ -428,11 +797,18 @@ export function PageDiscussionsSection({
     setAttachments((prev) => [...prev, ...next]);
   };
 
+  const removeAttachment = (att: ClientCommentAttachment) => {
+    revokeBlobUrls([att]);
+    setAttachments((prev) => prev.filter((a) => a.id !== att.id));
+  };
+
   const handleSubmit = () => {
     const trimmed = body.trim();
     if (!trimmed) return;
     const mentions = extractMentionedPersonIds(trimmed, people);
-    onCreatePageComment(trimmed, mentions, attachments);
+    const submitted = attachments;
+    pendingAttachmentsRef.current = [];
+    onCreatePageComment(trimmed, mentions, submitted);
     setBody('');
     setAttachments([]);
     setExpanded(true);
@@ -467,7 +843,8 @@ export function PageDiscussionsSection({
             type="button"
             data-testid="page-discussions-open-composer"
             onClick={() => setExpanded(true)}
-            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            className="text-[11px] font-medium hover:underline cursor-pointer"
+            style={{ color: 'var(--yesson-accent)' }}
           >
             Comment
           </button>
@@ -483,8 +860,11 @@ export function PageDiscussionsSection({
               currentUserId={currentUserId}
               canComment={canComment}
               people={people}
+              enterAddsNewline={enterAddsNewline}
               isActive={false}
               onReply={onReply}
+              onEditMessage={onEditMessage}
+              onDeleteMessage={onDeleteMessage}
               onToggleReaction={onToggleReaction}
               onSetStatus={onSetStatus}
             />
@@ -501,6 +881,15 @@ export function PageDiscussionsSection({
                     >
                       <Paperclip size={9} />
                       {att.name}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${att.name}`}
+                        data-testid={`page-comment-remove-attachment-${att.id}`}
+                        onClick={() => removeAttachment(att)}
+                        className="opacity-60 hover:opacity-100 cursor-pointer"
+                      >
+                        <X size={9} />
+                      </button>
                     </span>
                   ))}
                 </div>
@@ -518,35 +907,28 @@ export function PageDiscussionsSection({
                   type="button"
                   title="Attach file"
                   onClick={() => fileInputRef.current?.click()}
-                  className="rounded p-1 opacity-65 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+                  className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
                 >
                   <Paperclip size={13} />
                 </button>
-                <input
-                  type="text"
-                  data-testid="page-comment-input"
-                  autoFocus={autoFocusComposer}
+                <MentionComposerInput
                   value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSubmit();
-                    }
-                  }}
-                  placeholder="Add a comment to this page... (use @handle to mention)"
-                  className="min-w-0 flex-1 rounded border px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-blue-500"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    backgroundColor: 'var(--yesson-bg)',
-                  }}
+                  onChange={setBody}
+                  onSubmit={handleSubmit}
+                  people={people}
+                  enterAddsNewline={enterAddsNewline}
+                  autoFocus={autoFocusComposer}
+                  placeholder="Add a comment… (type @ to mention)"
+                  testId="page-comment-input"
+                  className="px-2.5 py-1.5"
                 />
                 <button
                   type="button"
                   data-testid="page-comment-submit"
                   disabled={body.trim().length === 0}
                   onClick={handleSubmit}
-                  className="rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+                  className="rounded px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
+                  style={{ backgroundColor: 'var(--yesson-accent)' }}
                 >
                   Post
                 </button>
@@ -566,6 +948,7 @@ export interface CommentsSidebarPanelProps {
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  enterAddsNewline?: boolean;
   onClose: () => void;
   onCancelDraft: () => void;
   onSubmitDraft: (
@@ -581,6 +964,8 @@ export interface CommentsSidebarPanelProps {
     mentions: string[],
     attachments: ClientCommentAttachment[],
   ) => void;
+  onEditMessage?: ((threadId: string, messageId: string, newBody: string) => void) | undefined;
+  onDeleteMessage?: ((threadId: string, messageId: string) => void) | undefined;
   onToggleReaction: (threadId: string, messageId: string, emoji: string) => void;
   onSetStatus: (threadId: string, status: 'open' | 'resolved') => void;
 }
@@ -592,11 +977,14 @@ export function CommentsSidebarPanel({
   currentUserId,
   canComment,
   people,
+  enterAddsNewline = false,
   onClose,
   onCancelDraft,
   onSubmitDraft,
   onSelectThread,
   onReply,
+  onEditMessage,
+  onDeleteMessage,
   onToggleReaction,
   onSetStatus,
 }: CommentsSidebarPanelProps) {
@@ -604,6 +992,21 @@ export function CommentsSidebarPanel({
   const [draftBody, setDraftBody] = useState('');
   const [draftAttachments, setDraftAttachments] = useState<ClientCommentAttachment[]>([]);
   const draftFileRef = useRef<HTMLInputElement | null>(null);
+  const pendingDraftAttachmentsRef = useRef<ClientCommentAttachment[]>([]);
+  pendingDraftAttachmentsRef.current = draftAttachments;
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    return pushEscapeHandler(`comments-drawer-${escapeId}`, () => onCloseRef.current());
+  }, [escapeId]);
+
+  useEffect(() => {
+    return () => {
+      revokeBlobUrls(pendingDraftAttachmentsRef.current);
+    };
+  }, []);
 
   const openThreads = threads.filter((t) => t.status === 'open');
   const resolvedThreads = threads.filter((t) => t.status === 'resolved');
@@ -621,21 +1024,41 @@ export function CommentsSidebarPanel({
     setDraftAttachments((prev) => [...prev, ...next]);
   };
 
+  const removeDraftAttachment = (att: ClientCommentAttachment) => {
+    revokeBlobUrls([att]);
+    setDraftAttachments((prev) => prev.filter((a) => a.id !== att.id));
+  };
+
+  const handleCancelDraft = () => {
+    revokeBlobUrls(draftAttachments);
+    setDraftAttachments([]);
+    setDraftBody('');
+    onCancelDraft();
+  };
+
   const submitDraft = () => {
     if (!pendingDraft) return;
     const trimmed = draftBody.trim();
     if (!trimmed) return;
     const mentions = extractMentionedPersonIds(trimmed, people);
-    onSubmitDraft(pendingDraft, trimmed, mentions, draftAttachments);
+    const submitted = draftAttachments;
+    pendingDraftAttachmentsRef.current = [];
+    onSubmitDraft(pendingDraft, trimmed, mentions, submitted);
     setDraftBody('');
     setDraftAttachments([]);
     setTab('open');
   };
 
+  // Compute subtle anchor margin for inline comment drafts when anchorTop is available
+  const anchoredTopOffset =
+    pendingDraft?.anchorType === 'inline' && typeof pendingDraft.anchorTop === 'number'
+      ? Math.max(0, Math.min(pendingDraft.anchorTop - 130, 260))
+      : 0;
+
   return (
     <aside
       data-testid="comments-sidebar-panel"
-      className="flex h-full w-80 shrink-0 flex-col border-l"
+      className="fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-30 flex w-[360px] max-w-full flex-col border-l shadow-lg"
       style={{
         borderColor: 'var(--yesson-border)',
         backgroundColor: 'var(--yesson-bg-elevated)',
@@ -643,7 +1066,7 @@ export function CommentsSidebarPanel({
     >
       {/* Header */}
       <div
-        className="flex items-center justify-between border-b px-3 py-2.5"
+        className="flex items-center justify-between border-b px-3.5 py-2.5"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -653,8 +1076,9 @@ export function CommentsSidebarPanel({
         <button
           type="button"
           data-testid="comments-sidebar-close"
+          aria-label="Close Comments"
           onClick={onClose}
-          className="rounded p-1 opacity-65 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+          className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
         >
           <X size={14} />
         </button>
@@ -671,10 +1095,16 @@ export function CommentsSidebarPanel({
           aria-pressed={tab === 'open'}
           onClick={() => setTab('open')}
           className={`flex-1 rounded-md px-2 py-1 font-medium cursor-pointer ${
-            tab === 'open'
-              ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-              : 'opacity-70 hover:opacity-100'
+            tab === 'open' ? '' : 'opacity-70 hover:opacity-100'
           }`}
+          style={
+            tab === 'open'
+              ? {
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }
+              : undefined
+          }
         >
           Open ({openThreads.length})
         </button>
@@ -684,10 +1114,16 @@ export function CommentsSidebarPanel({
           aria-pressed={tab === 'resolved'}
           onClick={() => setTab('resolved')}
           className={`flex-1 rounded-md px-2 py-1 font-medium cursor-pointer ${
-            tab === 'resolved'
-              ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-              : 'opacity-70 hover:opacity-100'
+            tab === 'resolved' ? '' : 'opacity-70 hover:opacity-100'
           }`}
+          style={
+            tab === 'resolved'
+              ? {
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }
+              : undefined
+          }
         >
           Resolved ({resolvedThreads.length})
         </button>
@@ -695,12 +1131,15 @@ export function CommentsSidebarPanel({
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {/* Pending Inline / Property Comment Composer */}
+        {/* Pending Inline / Property Comment Composer (anchored near inline selection when applicable) */}
         {pendingDraft && canComment && (
           <div
             data-testid="comment-draft-composer"
-            className="rounded-lg border-2 border-amber-400/70 p-3 text-xs space-y-2"
-            style={{ backgroundColor: 'var(--yesson-bg)' }}
+            className="rounded-lg border-2 border-amber-400/70 p-3 text-xs space-y-2 shadow-sm transition-all"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              marginTop: anchoredTopOffset > 0 ? `${anchoredTopOffset}px` : undefined,
+            }}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">
@@ -712,7 +1151,8 @@ export function CommentsSidebarPanel({
               </span>
               <button
                 type="button"
-                onClick={onCancelDraft}
+                aria-label="Cancel comment draft"
+                onClick={handleCancelDraft}
                 className="rounded p-0.5 opacity-60 hover:opacity-100 cursor-pointer"
               >
                 <X size={12} />
@@ -725,23 +1165,16 @@ export function CommentsSidebarPanel({
               </div>
             )}
 
-            <textarea
-              data-testid="comment-draft-input"
-              rows={2}
+            <MentionComposerInput
+              multiline
+              autoFocus
               value={draftBody}
-              onChange={(e) => setDraftBody(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  submitDraft();
-                }
-              }}
-              placeholder="Write a comment... (mention with @alex, @linh, @sam)"
-              className="w-full resize-none rounded border p-2 text-xs outline-none focus:ring-1 focus:ring-blue-500"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-elevated)',
-              }}
+              onChange={setDraftBody}
+              onSubmit={submitDraft}
+              people={people}
+              enterAddsNewline={enterAddsNewline}
+              placeholder="Add a comment…"
+              testId="comment-draft-input"
             />
 
             {draftAttachments.length > 0 && (
@@ -753,6 +1186,15 @@ export function CommentsSidebarPanel({
                   >
                     <Paperclip size={9} />
                     {att.name}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${att.name}`}
+                      data-testid={`comment-draft-remove-attachment-${att.id}`}
+                      onClick={() => removeDraftAttachment(att)}
+                      className="opacity-60 hover:opacity-100 cursor-pointer"
+                    >
+                      <X size={9} />
+                    </button>
                   </span>
                 ))}
               </div>
@@ -771,7 +1213,7 @@ export function CommentsSidebarPanel({
                   type="button"
                   data-testid="comment-draft-attach-btn"
                   onClick={() => draftFileRef.current?.click()}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-70 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-70 yesson-hover hover:opacity-100 cursor-pointer"
                 >
                   <Paperclip size={11} />
                   Attach
@@ -782,7 +1224,8 @@ export function CommentsSidebarPanel({
                 data-testid="comment-draft-submit"
                 disabled={draftBody.trim().length === 0}
                 onClick={submitDraft}
-                className="rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+                className="rounded px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
+                style={{ backgroundColor: 'var(--yesson-accent)' }}
               >
                 Comment
               </button>
@@ -793,12 +1236,15 @@ export function CommentsSidebarPanel({
         {displayed.length === 0 ? (
           <div
             data-testid="comments-sidebar-empty"
-            className="rounded-lg border border-dashed p-6 text-center text-xs opacity-60"
-            style={{ borderColor: 'var(--yesson-border)' }}
+            className="rounded-lg border border-dashed p-6 text-center text-xs"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
             {tab === 'open'
               ? 'No open comments yet. Highlight text or comment on a property to start a thread.'
-              : 'No resolved comments.'}
+              : 'No resolved threads yet.'}
           </div>
         ) : (
           displayed.map((t) => (
@@ -808,9 +1254,12 @@ export function CommentsSidebarPanel({
               currentUserId={currentUserId}
               canComment={canComment}
               people={people}
+              enterAddsNewline={enterAddsNewline}
               isActive={activeThreadId === t.id}
               onSelect={() => onSelectThread(t.id)}
               onReply={onReply}
+              onEditMessage={onEditMessage}
+              onDeleteMessage={onDeleteMessage}
               onToggleReaction={onToggleReaction}
               onSetStatus={onSetStatus}
             />

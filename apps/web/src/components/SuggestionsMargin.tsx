@@ -1,5 +1,6 @@
 import type { SuggestionCardData } from '@yesson/editor';
 import { Check, FileDiff, X } from 'lucide-react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 function formatShortTime(iso: string): string {
   if (!iso) return 'Just now';
@@ -11,96 +12,192 @@ function formatShortTime(iso: string): string {
 export interface SuggestionsMarginProps {
   suggestions: readonly SuggestionCardData[];
   canAcceptReject: boolean;
+  editorContainerRef?: RefObject<HTMLElement | null>;
   onAccept: (suggestion: SuggestionCardData) => void;
   onReject: (suggestion: SuggestionCardData) => void;
 }
 
 /**
  * Right-margin suggestion cards for Track Changes / Suggested Edits.
- * 1-click Accept / Reject controls are strictly available to `can_edit`+ users.
+ * Aligns cards vertically to their `[data-suggestion-id]` marks with collision resolution
+ * and click-to-scroll highlighting. 1-click Accept / Reject is strictly for `can_edit`+ users.
  */
 export function SuggestionsMargin({
   suggestions,
   canAcceptReject,
+  editorContainerRef,
   onAccept,
   onReject,
 }: SuggestionsMarginProps) {
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [positions, setPositions] = useState<Record<string, number>>({});
+  const [minHeight, setMinHeight] = useState<number>(0);
+
+  const recomputePositions = useCallback(() => {
+    const container = editorContainerRef?.current;
+    if (!container || suggestions.length === 0) {
+      setPositions({});
+      setMinHeight(0);
+      return;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const measured: Array<{ id: string; desiredTop: number; height: number }> = [];
+
+    for (const s of suggestions) {
+      const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s.id) : s.id;
+      const markEl = container.querySelector<HTMLElement>(`[data-suggestion-id="${safeId}"]`);
+      const desiredTop = markEl
+        ? Math.max(0, Math.round(markEl.getBoundingClientRect().top - containerRect.top))
+        : 0;
+      const cardEl = cardRefs.current[s.id];
+      const height = cardEl ? cardEl.offsetHeight : 112;
+      measured.push({ id: s.id, desiredTop, height });
+    }
+
+    measured.sort((a, b) => a.desiredTop - b.desiredTop);
+
+    const nextPositions: Record<string, number> = {};
+    let prevBottom = 28; // space for header
+    for (const item of measured) {
+      const top = Math.max(item.desiredTop, prevBottom);
+      nextPositions[item.id] = top;
+      prevBottom = top + item.height + 10;
+    }
+
+    setPositions(nextPositions);
+    setMinHeight(prevBottom);
+  }, [editorContainerRef, suggestions]);
+
+  useLayoutEffect(() => {
+    const raf = window.requestAnimationFrame(recomputePositions);
+    return () => window.cancelAnimationFrame(raf);
+  }, [recomputePositions]);
+
+  useEffect(() => {
+    const container = editorContainerRef?.current;
+    if (!container || suggestions.length === 0) return;
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => window.requestAnimationFrame(recomputePositions))
+        : null;
+    ro?.observe(container);
+
+    const onResize = () => window.requestAnimationFrame(recomputePositions);
+    window.addEventListener('resize', onResize);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [editorContainerRef, suggestions.length, recomputePositions]);
+
+  const handleFocusMark = (suggestionId: string) => {
+    const container = editorContainerRef?.current;
+    if (!container) return;
+    const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(suggestionId) : suggestionId;
+    const markEl = container.querySelector<HTMLElement>(`[data-suggestion-id="${safeId}"]`);
+    if (!markEl) return;
+    markEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    markEl.classList.add('ring-2', 'ring-[#2383e2]', 'rounded-xs');
+    window.setTimeout(() => {
+      markEl.classList.remove('ring-2', 'ring-[#2383e2]', 'rounded-xs');
+    }, 1200);
+  };
+
   if (suggestions.length === 0) return null;
+
+  const hasAlignedCoords = Boolean(editorContainerRef?.current) && Object.keys(positions).length > 0;
 
   return (
     <aside
       data-testid="suggestions-margin"
       aria-label="Suggested edits"
-      className="w-64 shrink-0 space-y-2.5 pl-4"
+      className="relative w-64 shrink-0 pl-4"
+      style={hasAlignedCoords ? { minHeight } : undefined}
     >
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide opacity-65">
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide opacity-65">
         <FileDiff size={13} />
         <span>Suggestions ({suggestions.length})</span>
       </div>
 
-      {suggestions.map((s) => (
-        <div
-          key={s.id}
-          data-testid={`suggestion-card-${s.id}`}
-          data-suggestion-card="true"
-          className="rounded-lg border p-2.5 text-xs shadow-sm space-y-2"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg-elevated)',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold truncate">{s.authorName}</span>
-            <span className="shrink-0 text-[10px] opacity-55">{formatShortTime(s.createdAt)}</span>
-          </div>
-
-          <div className="space-y-1 text-[11px] leading-snug">
-            {s.deletedText && (
-              <div className="rounded bg-rose-500/10 px-1.5 py-0.5 text-rose-700 dark:text-rose-300 line-through">
-                − {s.deletedText}
-              </div>
-            )}
-            {s.insertedText && (
-              <div className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
-                + {s.insertedText}
-              </div>
-            )}
-          </div>
-
-          {canAcceptReject ? (
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <button
-                type="button"
-                data-testid={`suggestion-accept-${s.id}`}
-                data-action="accept-suggestion"
-                onClick={() => onAccept(s)}
-                className="flex flex-1 items-center justify-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 cursor-pointer"
-              >
-                <Check size={12} />
-                Accept
-              </button>
-              <button
-                type="button"
-                data-testid={`suggestion-reject-${s.id}`}
-                data-action="reject-suggestion"
-                onClick={() => onReject(s)}
-                className="flex flex-1 items-center justify-center gap-1 rounded border px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <X size={12} />
-                Reject
-              </button>
-            </div>
-          ) : (
-            <p
-              data-testid={`suggestion-readonly-note-${s.id}`}
-              className="text-[10px] opacity-60 italic"
+      <div className={hasAlignedCoords ? 'relative' : 'space-y-2.5'}>
+        {suggestions.map((s) => {
+          const top = positions[s.id];
+          return (
+            <div
+              key={s.id}
+              ref={(el) => {
+                cardRefs.current[s.id] = el;
+              }}
+              data-testid={`suggestion-card-${s.id}`}
+              data-suggestion-card="true"
+              onClick={() => handleFocusMark(s.id)}
+              className="rounded-lg border p-2.5 text-xs shadow-sm space-y-2 cursor-pointer transition-all hover:shadow-md"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-elevated)',
+                ...(hasAlignedCoords && typeof top === 'number'
+                  ? { position: 'absolute', top, left: 0, right: 0 }
+                  : undefined),
+              }}
             >
-              Requires edit access to accept or reject
-            </p>
-          )}
-        </div>
-      ))}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold truncate">{s.authorName}</span>
+                <span className="shrink-0 text-[10px] opacity-55">
+                  {formatShortTime(s.createdAt)}
+                </span>
+              </div>
+
+              <div className="space-y-1 text-[11px] leading-snug">
+                {s.deletedText && (
+                  <div className="rounded bg-rose-500/10 px-1.5 py-0.5 text-rose-700 dark:text-rose-300 line-through">
+                    − {s.deletedText}
+                  </div>
+                )}
+                {s.insertedText && (
+                  <div className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
+                    + {s.insertedText}
+                  </div>
+                )}
+              </div>
+
+              {canAcceptReject ? (
+                <div className="flex items-center gap-1.5 pt-0.5" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    data-testid={`suggestion-accept-${s.id}`}
+                    data-action="accept-suggestion"
+                    onClick={() => onAccept(s)}
+                    className="flex flex-1 items-center justify-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    <Check size={12} />
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`suggestion-reject-${s.id}`}
+                    data-action="reject-suggestion"
+                    onClick={() => onReject(s)}
+                    className="flex flex-1 items-center justify-center gap-1 rounded border px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    <X size={12} />
+                    Reject
+                  </button>
+                </div>
+              ) : (
+                <p
+                  data-testid={`suggestion-readonly-note-${s.id}`}
+                  className="text-[10px] opacity-60 italic"
+                >
+                  Requires edit access to accept or reject
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </aside>
   );
 }

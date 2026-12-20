@@ -96,6 +96,31 @@
   --yesson-bg-red: #522e2a;
 }
 
+[data-high-contrast="true"] {
+  --yesson-border: rgba(15, 15, 15, 0.24);
+  --yesson-border-strong: rgba(15, 15, 15, 0.36);
+  --yesson-border-subtle: rgba(15, 15, 15, 0.16);
+  --yesson-text: #191815;
+  --yesson-text-muted: #525049;
+  --yesson-text-faint: rgba(25, 24, 21, 0.55);
+  --yesson-accent: #1463b8;
+  --yesson-accent-hover: #0e4e94;
+}
+
+[data-theme="dark"][data-high-contrast="true"] {
+  --yesson-bg: #121212;
+  --yesson-bg-subtle: #1a1a1a;
+  --yesson-bg-elevated: #222222;
+  --yesson-border: rgba(255, 255, 255, 0.26);
+  --yesson-border-strong: rgba(255, 255, 255, 0.4);
+  --yesson-border-subtle: rgba(255, 255, 255, 0.16);
+  --yesson-text: #f7f7f5;
+  --yesson-text-muted: #c8c8c5;
+  --yesson-text-faint: rgba(255, 255, 255, 0.45);
+  --yesson-accent: #4ca3ff;
+  --yesson-accent-hover: #73b8ff;
+}
+
 html,
 body,
 #root {
@@ -128,6 +153,15 @@ body,
 
 *::-webkit-scrollbar-thumb:hover {
   background-color: var(--yesson-scrollbar-thumb-hover);
+}
+
+.yesson-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.yesson-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
 }
 
 /* Shared interactive surface helpers */

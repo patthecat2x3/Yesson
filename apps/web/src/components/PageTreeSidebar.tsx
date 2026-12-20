@@ -5,9 +5,14 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   IconButton,
+  isTargetInsidePortalTree,
   Kbd,
   type PeekMode,
   Popover,
+  PortalParentContext,
+  pushEscapeHandler,
+  registerPortalLineage,
+  Select,
   useToast,
 } from '@yesson/ui';
 import {
@@ -42,7 +47,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { PageSection, WorkspacePageRecord } from '../types/page';
 import type {
   ShellPrimaryView,
@@ -210,6 +216,11 @@ export function PageTreeSidebar({
   const activeMoreAnchorRef = useRef<HTMLElement | null>(null);
 
   const [trashQuery, setTrashQuery] = useState('');
+  const [trashEditedBy, setTrashEditedBy] = useState('');
+  const [trashInFilter, setTrashInFilter] = useState('');
+  const [trashTeamspaceFilter, setTrashTeamspaceFilter] = useState('');
+  const trashPopoverId = useId();
+  const trashPopoverRef = useRef<HTMLDivElement | null>(null);
   const [moveQuery, setMoveQuery] = useState('');
   const [resizing, setResizing] = useState(false);
 
@@ -627,10 +638,47 @@ export function PageTreeSidebar({
     );
   }, [activePages, moveSourcePage, moveQuery]);
 
+  const trashAuthors = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of trashedPages) {
+      if (p.createdBy) set.add(p.createdBy);
+    }
+    return Array.from(set);
+  }, [trashedPages]);
+
   const filteredTrash = useMemo(() => {
     const q = trashQuery.trim().toLowerCase();
-    return trashedPages.filter((p) => !q || p.title.toLowerCase().includes(q));
-  }, [trashedPages, trashQuery]);
+    return trashedPages.filter((p) => {
+      if (q && !(p.title || 'New page').toLowerCase().includes(q)) return false;
+      if (trashEditedBy && (p.createdBy ?? '') !== trashEditedBy) return false;
+      if (trashInFilter === 'private' && (p.section ?? 'private') !== 'private') return false;
+      if (trashInFilter === 'shared' && p.section !== 'shared') return false;
+      if (trashInFilter === 'teamspace' && p.section !== 'teamspace') return false;
+      if (trashTeamspaceFilter && (p.teamspaceId ?? '') !== trashTeamspaceFilter) return false;
+      return true;
+    });
+  }, [trashedPages, trashQuery, trashEditedBy, trashInFilter, trashTeamspaceFilter]);
+
+  useEffect(() => {
+    if (!trashOpen) return;
+    const unregisterLineage = registerPortalLineage(trashPopoverId, null);
+    const unregisterEscape = pushEscapeHandler(`trash-popover-${trashPopoverId}`, () =>
+      onTrashOpenChange(false),
+    );
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (trashPopoverRef.current?.contains(target)) return;
+      if (isTargetInsidePortalTree(target, trashPopoverId)) return;
+      onTrashOpenChange(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      unregisterLineage();
+      unregisterEscape();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [trashOpen, trashPopoverId, onTrashOpenChange]);
 
   const handleSubmitNewWorkspace = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1555,85 +1603,178 @@ export function PageTreeSidebar({
         )}
       </Dialog>
 
-      {/* Trash Dialog */}
-      <Dialog
-        open={trashOpen}
-        onOpenChange={onTrashOpenChange}
-        title="Trash"
-        data-testid="trash-modal"
-        className="max-w-lg p-4 space-y-3"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold flex items-center gap-2">
-            <Trash2 size={15} className="opacity-75" />
-            Trash ({trashedPages.length})
-          </h3>
-          <IconButton
-            size="sm"
-            data-testid="close-trash-modal"
-            onClick={() => onTrashOpenChange(false)}
-            aria-label="Close Trash"
-          >
-            <X size={15} />
-          </IconButton>
-        </div>
-
-        <div className="relative">
-          <Search size={14} className="absolute left-2.5 top-2 opacity-50" />
-          <input
-            type="text"
-            data-testid="trash-search-input"
-            value={trashQuery}
-            onChange={(e) => setTrashQuery(e.target.value)}
-            placeholder="Search pages in Trash…"
-            autoFocus
-            className="w-full rounded-[6px] border bg-transparent py-1.5 pl-8 pr-3 text-xs outline-none focus:border-[#2383e2]"
-            style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-          />
-        </div>
-
-        <div className="max-h-72 overflow-y-auto space-y-1">
-          {filteredTrash.length === 0 ? (
-            <p className="py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              {trashedPages.length === 0 ? 'Trash is empty.' : 'No matching pages in Trash.'}
-            </p>
-          ) : (
-            filteredTrash.map((item) => (
+      {/* Floating Bottom-Left Trash Popover (414×361px Notion 2026 spec) */}
+      {trashOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <PortalParentContext.Provider value={trashPopoverId}>
+            <div
+              ref={trashPopoverRef}
+              role="dialog"
+              aria-label="Trash"
+              data-yesson-portal-id={trashPopoverId}
+              data-testid="trash-modal"
+              className="fixed bottom-3 left-3 z-50 flex h-[361px] w-[414px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-64px)] flex-col overflow-hidden rounded-[var(--yesson-radius-popover)] border"
+              style={{
+                backgroundColor: 'var(--yesson-bg-elevated)',
+                borderColor: 'var(--yesson-border)',
+                boxShadow: 'var(--yesson-shadow-popover)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Search Header */}
               <div
-                key={item.id}
-                data-testid={`trash-item-${item.id}`}
-                className="flex items-center justify-between gap-2 rounded-[7px] border px-3 py-2 text-xs"
+                className="flex shrink-0 items-center gap-1.5 border-b px-2.5 py-2"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <PageIconDisplay icon={item.icon} size="sm" />
-                  <span className="truncate font-medium">{item.title || 'New page'}</span>
+                <div className="relative flex-1">
+                  <Search size={13} className="pointer-events-none absolute left-2 top-1.5 opacity-50" />
+                  <input
+                    type="text"
+                    data-testid="trash-search-input"
+                    value={trashQuery}
+                    onChange={(e) => setTrashQuery(e.target.value)}
+                    placeholder="Search pages in Trash"
+                    autoFocus
+                    className="w-full rounded-[6px] border bg-transparent py-1 pl-7 pr-2.5 text-xs outline-none focus:border-[#2383e2]"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  />
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    data-testid={`trash-restore-${item.id}`}
-                    onClick={() => onRestorePage(item.id)}
-                  >
-                    <RotateCcw size={12} />
-                    Restore
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="xs"
-                    data-testid={`trash-delete-permanent-${item.id}`}
-                    onClick={() => onPermanentDeletePage(item.id)}
-                  >
-                    <Trash2 size={12} />
-                    Delete permanently
-                  </Button>
-                </div>
+                <IconButton
+                  size="sm"
+                  data-testid="close-trash-modal"
+                  onClick={() => onTrashOpenChange(false)}
+                  aria-label="Close Trash"
+                >
+                  <X size={14} />
+                </IconButton>
               </div>
-            ))
-          )}
-        </div>
-      </Dialog>
+
+              {/* Filter Chips Row: Last edited by / In / Teamspaces */}
+              <div
+                data-testid="trash-filter-chips"
+                className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2.5 py-1.5"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                }}
+              >
+                <Select
+                  ariaLabel="Last edited by"
+                  data-testid="trash-filter-edited-by"
+                  value={trashEditedBy}
+                  onValueChange={setTrashEditedBy}
+                  className="h-6 rounded-full px-2 text-[11px]"
+                  options={[
+                    { value: '', label: 'Last edited by' },
+                    ...trashAuthors.map((author) => ({
+                      value: author,
+                      label: author,
+                    })),
+                  ]}
+                />
+                <Select
+                  ariaLabel="In location"
+                  data-testid="trash-filter-in"
+                  value={trashInFilter}
+                  onValueChange={setTrashInFilter}
+                  className="h-6 rounded-full px-2 text-[11px]"
+                  options={[
+                    { value: '', label: 'In' },
+                    { value: 'private', label: 'Private' },
+                    { value: 'teamspace', label: 'Teamspaces' },
+                    { value: 'shared', label: 'Shared' },
+                  ]}
+                />
+                <Select
+                  ariaLabel="Teamspaces"
+                  data-testid="trash-filter-teamspace"
+                  value={trashTeamspaceFilter}
+                  onValueChange={setTrashTeamspaceFilter}
+                  className="h-6 rounded-full px-2 text-[11px]"
+                  options={[
+                    { value: '', label: 'Teamspaces' },
+                    ...workspaceTeamspaces.map((ts) => ({
+                      value: ts.id,
+                      label: `${ts.icon} ${ts.name}`,
+                    })),
+                  ]}
+                />
+              </div>
+
+              {/* Trashed Pages List */}
+              <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+                {filteredTrash.length === 0 ? (
+                  <p
+                    className="py-10 text-center text-xs"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {trashedPages.length === 0 ? 'Trash is empty.' : 'No matching pages in Trash.'}
+                  </p>
+                ) : (
+                  filteredTrash.map((item) => (
+                    <div
+                      key={item.id}
+                      data-testid={`trash-item-${item.id}`}
+                      className="group flex items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-xs yesson-hover transition-colors"
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <PageIconDisplay icon={item.icon} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">{item.title || 'New page'}</div>
+                          {item.teamspaceId && (
+                            <div
+                              className="truncate text-[10px]"
+                              style={{ color: 'var(--yesson-text-muted)' }}
+                            >
+                              {workspaceTeamspaces.find((t) => t.id === item.teamspaceId)?.name ??
+                                'Teamspace'}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                        <IconButton
+                          size="sm"
+                          title="Restore"
+                          aria-label="Restore"
+                          data-testid={`trash-restore-${item.id}`}
+                          onClick={() => onRestorePage(item.id)}
+                        >
+                          <RotateCcw size={13} />
+                        </IconButton>
+                        <IconButton
+                          size="sm"
+                          title="Delete permanently"
+                          aria-label="Delete permanently"
+                          data-testid={`trash-delete-permanent-${item.id}`}
+                          className="text-red-600 dark:text-red-400"
+                          onClick={() => onPermanentDeletePage(item.id)}
+                        >
+                          <Trash2 size={13} />
+                        </IconButton>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* 30-Day Retention Footer */}
+              <div
+                data-testid="trash-retention-footer"
+                className="shrink-0 border-t px-3 py-2 text-[11px]"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                  color: 'var(--yesson-text-muted)',
+                }}
+              >
+                Pages in Trash for over 30 days will be automatically deleted.
+              </div>
+            </div>
+          </PortalParentContext.Provider>,
+          document.body,
+        )}
 
       {/* Create / Edit Teamspace Dialog */}
       <Dialog

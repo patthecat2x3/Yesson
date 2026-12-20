@@ -16,59 +16,77 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     const popover = page.getByTestId('share-popover');
     await expect(popover).toBeVisible();
 
-    // Verify all 5 Notion permission levels are present in the dropdown (R1: zero AI/pricing text)
+    // Verify all 5 Notion permission levels are present in the portal dropdown (R1: zero AI/pricing text)
     const levelSelect = page.getByTestId('share-invite-level');
-    const optionTexts = await levelSelect.locator('option').allTextContents();
-    expect(optionTexts).toEqual([
+    await levelSelect.click();
+    const listbox = page.getByTestId('share-invite-level-listbox');
+    await expect(listbox).toBeVisible();
+    for (const label of [
       'Full access',
       'Can edit',
       'Can edit content',
       'Can comment',
       'Can view',
-    ]);
+    ]) {
+      await expect(listbox).toContainText(label);
+    }
+    await page.keyboard.press('Escape');
     await expect(popover).not.toContainText(/Notion AI|Upgrade|Seat limit/i);
 
     // 1. Invite workspace member by email with Can comment
     await page.getByTestId('share-invite-input').fill('linh@yesson.local');
-    await levelSelect.selectOption('can_comment');
+    await levelSelect.click();
+    await page.getByTestId('share-invite-level-option-can_comment').click();
     await page.getByTestId('share-invite-submit').click();
     await expect(page.getByTestId('share-entry-person-linh')).toBeVisible();
-    await expect(page.getByTestId('share-entry-level-person-linh')).toHaveValue('can_comment');
+    await expect(page.getByTestId('share-entry-level-person-linh')).toHaveAttribute(
+      'data-value',
+      'can_comment',
+    );
 
     // 2. Invite workspace group (Engineering) with Can edit content
     await page.getByTestId('share-invite-input').click();
     await page.getByTestId('share-invite-input').fill('Engineering');
     await page.getByTestId('share-suggest-group-group-engineering').click();
-    await levelSelect.selectOption('can_edit_content');
+    await levelSelect.click();
+    await page.getByTestId('share-invite-level-option-can_edit_content').click();
     await page.getByTestId('share-invite-submit').click();
     await expect(page.getByTestId('share-entry-group-engineering')).toBeVisible();
     await expect(page.getByTestId('share-entry-group-engineering')).toContainText('Group');
-    await expect(page.getByTestId('share-entry-level-group-engineering')).toHaveValue(
+    await expect(page.getByTestId('share-entry-level-group-engineering')).toHaveAttribute(
+      'data-value',
       'can_edit_content',
     );
 
-    // 3. Invite external guest by email with Can view (unlimited guests per R1)
+    // 3. Invite external guest by email with Can view
     await page.getByTestId('share-invite-input').fill('contractor@partner.org');
-    await levelSelect.selectOption('can_view');
+    await levelSelect.click();
+    await page.getByTestId('share-invite-level-option-can_view').click();
     await page.getByTestId('share-invite-submit').click();
     await expect(page.getByTestId('share-entry-guest:contractor@partner.org')).toBeVisible();
     await expect(page.getByTestId('share-entry-guest:contractor@partner.org')).toContainText('Guest');
-    await expect(page.getByTestId('share-entry-level-guest:contractor@partner.org')).toHaveValue(
+    await expect(page.getByTestId('share-entry-level-guest:contractor@partner.org')).toHaveAttribute(
+      'data-value',
       'can_view',
     );
 
     // 4. Configure General Access: Private -> Anyone in workspace (Can edit) -> Anyone with link (Can view)
     const generalMode = page.getByTestId('share-general-mode');
-    await generalMode.selectOption('private');
+    await generalMode.click();
+    await page.getByTestId('share-general-mode-option-private').click();
     await expect(page.getByTestId('share-general-level')).toHaveCount(0);
 
-    await generalMode.selectOption('workspace');
-    await page.getByTestId('share-general-level').selectOption('can_edit');
-    await expect(page.getByTestId('share-general-level')).toHaveValue('can_edit');
+    await generalMode.click();
+    await page.getByTestId('share-general-mode-option-workspace').click();
+    await page.getByTestId('share-general-level').click();
+    await page.getByTestId('share-general-level-option-can_edit').click();
+    await expect(page.getByTestId('share-general-level')).toHaveAttribute('data-value', 'can_edit');
 
-    await generalMode.selectOption('public_link');
-    await page.getByTestId('share-general-level').selectOption('can_view');
-    await expect(page.getByTestId('share-general-level')).toHaveValue('can_view');
+    await generalMode.click();
+    await page.getByTestId('share-general-mode-option-public_link').click();
+    await page.getByTestId('share-general-level').click();
+    await page.getByTestId('share-general-level-option-can_view').click();
+    await expect(page.getByTestId('share-general-level')).toHaveAttribute('data-value', 'can_view');
 
     // 5. Copy link button works
     await page.getByTestId('share-copy-link-btn').click();
@@ -95,7 +113,7 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await expect(page.getByTestId('share-general-inherited-badge')).toContainText(
       'Inherited from Company Engineering Hub',
     );
-    await expect(page.getByTestId('share-general-mode')).toHaveValue('public_link');
+    await expect(page.getByTestId('share-general-mode')).toHaveAttribute('data-value', 'public_link');
 
     // 7. Enable Restrict access toggle -> breaks inheritance cleanly
     const restrictToggle = page.getByTestId('share-restrict-toggle');
@@ -105,7 +123,7 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await expect(page.getByTestId('share-restricted-pill')).toBeVisible();
     await expect(page.getByTestId('share-entry-group-engineering')).toHaveCount(0);
     await expect(page.getByTestId('share-entry-person-linh')).toHaveCount(0);
-    await expect(page.getByTestId('share-general-mode')).toHaveValue('private');
+    await expect(page.getByTestId('share-general-mode')).toHaveAttribute('data-value', 'private');
     // Current owner retains explicit Full access
     await expect(page.getByTestId('share-entry-person-alex')).toBeVisible();
 
@@ -113,7 +131,7 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await restrictToggle.uncheck();
     await expect(page.getByTestId('share-restricted-pill')).toHaveCount(0);
     await expect(page.getByTestId('share-inherited-badge-group-engineering')).toBeVisible();
-    await expect(page.getByTestId('share-general-mode')).toHaveValue('public_link');
+    await expect(page.getByTestId('share-general-mode')).toHaveAttribute('data-value', 'public_link');
 
     // 8. Non-full-access user (can_edit) cannot mutate Share settings
     await page.getByTestId('topbar-share-btn').click();

@@ -123,7 +123,316 @@ function normalizeUrlHref(raw: string): string {
   return `https://${trimmed}`;
 }
 
-export function PropertyEditor({
+const PANEL_RIGHT_ICON = <PanelRight className="h-3 w-3" />;
+const SIGMA_ICON = <Sigma className="h-3 w-3 shrink-0 opacity-70" />;
+const MAP_PIN_ICON = <MapPin className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-danger)' }} />;
+const ZAP_ICON = <Zap className="h-3 w-3 text-amber-500" />;
+
+export function PropertyEditor(props: PropertyEditorProps) {
+  const [engaged, setEngaged] = useState<{ rowId: string; mode: 'edit' | 'popover' } | null>(null);
+  const {
+    evalRow,
+    property,
+    people,
+    wrap = false,
+    compact = false,
+    readOnly = false,
+    isPeekOpen = false,
+    onClosePeek,
+    activateEditRequest,
+    onUpdateRow,
+    onOpenRow,
+  } = props;
+
+  const engagedMode = engaged && engaged.rowId === evalRow.row.id ? engaged.mode : null;
+  const engage = (mode: 'edit' | 'popover') => setEngaged({ rowId: evalRow.row.id, mode });
+
+  if (engagedMode !== null || activateEditRequest) {
+    return (
+      <PropertyEditorInteractive
+        key={evalRow.row.id}
+        {...props}
+        initialMode={engagedMode}
+      />
+    );
+  }
+
+  const value = getEffectivePropertyValue(evalRow, property);
+  const wrapClass = wrap ? 'whitespace-normal break-words' : 'truncate whitespace-nowrap';
+
+  // Fast-path resting display for high-frequency table cells (0 store subscriptions, 0 effects, 1 hook)
+  if (property.type === 'title' || property.isPrimary) {
+    return (
+      <div className="group/title relative flex w-full items-center gap-1.5">
+        {evalRow.row.icon && <span className="shrink-0 text-sm">{evalRow.row.icon}</span>}
+        <div
+          onClick={() => {
+            if (!readOnly) engage('edit');
+          }}
+          className={`min-h-[20px] flex-1 cursor-text text-sm font-medium ${wrapClass}`}
+          style={{
+            color: evalRow.row.title ? 'var(--yesson-text)' : 'var(--yesson-text-faint)',
+          }}
+        >
+          {evalRow.row.title || 'Untitled'}
+        </div>
+        {onOpenRow && (
+          <button
+            type="button"
+            data-testid={`open-row-btn-${evalRow.row.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isPeekOpen && onClosePeek) {
+                onClosePeek();
+              } else {
+                onOpenRow();
+              }
+            }}
+            className={`${
+              isPeekOpen ? 'inline-flex' : 'hidden group-hover/title:inline-flex'
+            } shrink-0 items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shadow-2xs yesson-hover cursor-pointer`}
+            style={{
+              borderColor: 'var(--yesson-border-strong)',
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
+            {PANEL_RIGHT_ICON}
+            {isPeekOpen ? 'CLOSE' : 'OPEN'}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (property.type === 'checkbox') {
+    return (
+      <label className="inline-flex cursor-pointer items-center">
+        <input
+          type="checkbox"
+          data-testid={`cell-checkbox-${evalRow.row.id}-${property.id}`}
+          checked={Boolean(value)}
+          disabled={readOnly}
+          onChange={(e) => onUpdateRow({ properties: { [property.id]: e.target.checked } })}
+          className="h-4 w-4 cursor-pointer rounded accent-[#2383e2]"
+        />
+      </label>
+    );
+  }
+
+  if (property.type === 'number') {
+    const cfg = getNumberConfig(property);
+    const numVal = value === null || value === undefined || value === '' ? null : Number(value);
+    const pct =
+      numVal !== null && Number.isFinite(numVal)
+        ? Math.max(0, Math.min(100, (numVal / (cfg.divide_by ?? 100)) * 100))
+        : 0;
+    const radius = 7.5;
+    const circumference = 2 * Math.PI * radius;
+    const strokeDashoffset = circumference * (1 - pct / 100);
+    const ringColorVar =
+      cfg.bar_color && cfg.bar_color !== 'default'
+        ? `var(--yesson-color-${cfg.bar_color}, var(--yesson-accent))`
+        : 'var(--yesson-accent)';
+
+    return (
+      <div
+        onClick={() => {
+          if (!readOnly) engage('edit');
+        }}
+        className="flex min-h-[20px] w-full cursor-text items-center justify-end gap-2 text-xs tabular-nums"
+        style={{ color: 'var(--yesson-text)' }}
+      >
+        {cfg.display === 'bar' && numVal !== null && (
+          <div
+            className="h-1.5 w-16 overflow-hidden rounded-full"
+            style={{ backgroundColor: 'var(--yesson-border-strong)' }}
+            title={`${Math.round(pct)}%`}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{ width: `${pct}%`, backgroundColor: ringColorVar }}
+            />
+          </div>
+        )}
+        {cfg.display === 'ring' && numVal !== null && (
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            aria-label={`${Math.round(pct)}%`}
+            data-testid={`number-ring-${evalRow.row.id}-${property.id}`}
+            className="shrink-0"
+          >
+            <circle cx="10" cy="10" r={radius} fill="none" stroke="var(--yesson-border-strong)" strokeWidth="2.4" />
+            <circle
+              cx="10"
+              cy="10"
+              r={radius}
+              fill="none"
+              stroke={ringColorVar}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              transform="rotate(-90 10 10)"
+            />
+          </svg>
+        )}
+        {cfg.show_number !== false && <span>{formatNumberDisplay(numVal, property)}</span>}
+      </div>
+    );
+  }
+
+  if (property.type === 'select' || property.type === 'status') {
+    const options = getSelectOptions(property);
+    const current = options.find((o) => o.id === value || o.name === value) ?? null;
+    const colorCls = current ? OPTION_COLOR_CLASSES[current.color] : OPTION_COLOR_CLASSES.default;
+    return (
+      <div className="relative w-full">
+        <button
+          type="button"
+          data-testid={`cell-select-${evalRow.row.id}-${property.id}`}
+          disabled={readOnly}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!readOnly) engage('popover');
+          }}
+          className="flex min-h-[22px] w-full items-center gap-1 text-left cursor-pointer disabled:cursor-default"
+        >
+          {current ? (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${colorCls.bg} ${colorCls.text}`}
+            >
+              {property.type === 'status' && (
+                <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
+              )}
+              {current.name}
+            </span>
+          ) : (
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              {compact ? '' : '—'}
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  if (property.type === 'date') {
+    const dateObj: DatePropertyValue | null =
+      typeof value === 'object' && value !== null && 'start' in value
+        ? (value as DatePropertyValue)
+        : typeof value === 'string' && value
+          ? { start: value }
+          : null;
+    const displayLabel = formatDateValueForDisplay(dateObj);
+    return (
+      <div className="relative w-full">
+        <button
+          type="button"
+          data-testid={`cell-date-${evalRow.row.id}-${property.id}`}
+          disabled={readOnly}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!readOnly) engage('popover');
+          }}
+          className={`flex min-h-[20px] w-full items-center text-left text-xs cursor-pointer disabled:cursor-default ${wrapClass}`}
+          style={{
+            color: displayLabel ? 'var(--yesson-text)' : 'var(--yesson-text-faint)',
+          }}
+        >
+          {displayLabel || (compact ? '' : '—')}
+        </button>
+      </div>
+    );
+  }
+
+  if (property.type === 'person') {
+    const slug = slugifyProp(property.name);
+    const ids = Array.isArray(value)
+      ? (value as string[])
+      : typeof value === 'string' && value
+        ? [value]
+        : [];
+    const matched = ids
+      .map((id) => people.find((p) => p.id === id || p.name === id))
+      .filter((p): p is WorkspacePerson => Boolean(p));
+    return (
+      <div className="relative w-full">
+        <div
+          data-testid={`person-trigger-${slug}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!readOnly) engage('popover');
+          }}
+          className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
+        >
+          {matched.map((p) => (
+            <span
+              key={p.id}
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px]"
+              style={{
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text)',
+              }}
+            >
+              <span>{p.avatar}</span>
+              <span>{p.name}</span>
+            </span>
+          ))}
+          {matched.length === 0 && !compact && (
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              —
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (property.type === 'multi_select') {
+    const slug = slugifyProp(property.name);
+    const options = getSelectOptions(property);
+    const selectedIds = Array.isArray(value) ? (value as string[]) : [];
+    const selectedOpts = selectedIds
+      .map((id) => options.find((o) => o.id === id || o.name === id))
+      .filter((o): o is NonNullable<typeof o> => Boolean(o));
+    return (
+      <div className="relative w-full">
+        <div
+          data-testid={`multi-select-trigger-${slug}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!readOnly) engage('popover');
+          }}
+          className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
+        >
+          {selectedOpts.map((opt) => {
+            const cls = OPTION_COLOR_CLASSES[opt.color];
+            return (
+              <span
+                key={opt.id}
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}
+              >
+                {opt.name}
+              </span>
+            );
+          })}
+          {selectedOpts.length === 0 && !compact && (
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              —
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return <PropertyEditorInteractive {...props} initialMode={null} />;
+}
+
+function PropertyEditorInteractive({
   collection,
   allCollections,
   evalRow,
@@ -143,10 +452,16 @@ export function PropertyEditor({
   onOpenRow,
   onOpenRelatedRow,
   onEditFormula,
-}: PropertyEditorProps) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [popoverOpen, setPopoverOpen] = useState(false);
+  initialMode,
+}: PropertyEditorProps & { initialMode: null | 'edit' | 'popover' }) {
+  const initialValue = getEffectivePropertyValue(evalRow, property);
+  const [editing, setEditing] = useState(initialMode === 'edit' && !readOnly);
+  const [draft, setDraft] = useState(() => {
+    if (initialMode !== 'edit') return '';
+    if (property.type === 'title' || property.isPrimary) return evalRow.row.title;
+    return initialValue !== null && initialValue !== undefined ? String(initialValue) : '';
+  });
+  const [popoverOpen, setPopoverOpen] = useState(initialMode === 'popover' && !readOnly);
   const [searchQuery, setSearchQuery] = useState('');
   const [editingOptId, setEditingOptId] = useState<string | null>(null);
   const [editingOptName, setEditingOptName] = useState('');
@@ -280,7 +595,7 @@ export function PropertyEditor({
               color: 'var(--yesson-text-muted)',
             }}
           >
-            <PanelRight className="h-3 w-3" />
+            {PANEL_RIGHT_ICON}
             {isPeekOpen ? 'CLOSE' : 'OPEN'}
           </button>
         )}
@@ -460,19 +775,20 @@ export function PropertyEditor({
           )}
         </button>
 
-        <Popover
-          open={popoverOpen && !readOnly}
-          onOpenChange={(next) => {
-            setPopoverOpen(next);
-            if (!next) {
-              setSearchQuery('');
-              setEditingOptId(null);
-            }
-          }}
-          anchorRef={anchorRef}
-          side="bottom"
-          align="start"
-          data-testid={`select-popover-${slug}`}
+        {popoverOpen && !readOnly && (
+          <Popover
+            open
+            onOpenChange={(next) => {
+              setPopoverOpen(next);
+              if (!next) {
+                setSearchQuery('');
+                setEditingOptId(null);
+              }
+            }}
+            anchorRef={anchorRef}
+            side="bottom"
+            align="start"
+            data-testid={`select-popover-${slug}`}
           ariaLabel={`Select ${property.name}`}
           className="w-[232px] p-1.5 overflow-y-auto"
         >
@@ -685,7 +1001,8 @@ export function PropertyEditor({
               )}
             </div>
           )}
-        </Popover>
+          </Popover>
+        )}
       </div>
     );
   }
@@ -732,16 +1049,17 @@ export function PropertyEditor({
           )}
         </div>
 
-        <Popover
-          open={popoverOpen && !readOnly}
-          onOpenChange={(next) => {
-            setPopoverOpen(next);
-            if (!next) setSearchQuery('');
-          }}
-          anchorRef={anchorRef}
-          side="bottom"
-          align="start"
-          data-testid={`multi-select-popover-${slug}`}
+        {popoverOpen && !readOnly && (
+          <Popover
+            open
+            onOpenChange={(next) => {
+              setPopoverOpen(next);
+              if (!next) setSearchQuery('');
+            }}
+            anchorRef={anchorRef}
+            side="bottom"
+            align="start"
+            data-testid={`multi-select-popover-${slug}`}
           ariaLabel={`Multi-select ${property.name}`}
           className="w-[232px] p-1.5 overflow-y-auto"
         >
@@ -817,7 +1135,8 @@ export function PropertyEditor({
                 </button>
               )}
           </div>
-        </Popover>
+          </Popover>
+        )}
       </div>
     );
   }
@@ -850,14 +1169,16 @@ export function PropertyEditor({
           {displayLabel || (compact ? '' : '—')}
         </button>
 
-        <DatePickerPopover
-          open={popoverOpen && !readOnly}
-          onOpenChange={setPopoverOpen}
-          anchorRef={anchorRef}
-          value={dateObj}
-          startOfWeek={startOfWeek}
-          onChange={(next) => onUpdateRow({ properties: { [property.id]: next } })}
-        />
+        {popoverOpen && !readOnly && (
+          <DatePickerPopover
+            open
+            onOpenChange={setPopoverOpen}
+            anchorRef={anchorRef}
+            value={dateObj}
+            startOfWeek={startOfWeek}
+            onChange={(next) => onUpdateRow({ properties: { [property.id]: next } })}
+          />
+        )}
       </div>
     );
   }
@@ -905,13 +1226,14 @@ export function PropertyEditor({
           )}
         </div>
 
-        <Popover
-          open={popoverOpen && !readOnly}
-          onOpenChange={setPopoverOpen}
-          anchorRef={anchorRef}
-          side="bottom"
-          align="start"
-          data-testid={`person-popover-${slug}`}
+        {popoverOpen && !readOnly && (
+          <Popover
+            open
+            onOpenChange={setPopoverOpen}
+            anchorRef={anchorRef}
+            side="bottom"
+            align="start"
+            data-testid={`person-popover-${slug}`}
           ariaLabel={`Assign ${property.name}`}
           className="w-[216px] p-1.5 overflow-y-auto"
         >
@@ -951,7 +1273,8 @@ export function PropertyEditor({
               );
             })}
           </div>
-        </Popover>
+          </Popover>
+        )}
       </div>
     );
   }
@@ -972,7 +1295,7 @@ export function PropertyEditor({
           className={`flex min-h-[20px] w-full items-center gap-1 text-left font-mono text-xs hover:underline cursor-pointer ${wrapClass}`}
           style={{ color: 'var(--yesson-color-purple)' }}
         >
-          <Sigma className="h-3 w-3 shrink-0 opacity-70" />
+          {SIGMA_ICON}
           <span>{display || '—'}</span>
         </button>
       </div>
@@ -994,15 +1317,19 @@ export function PropertyEditor({
     const targetColId = String(property.config['target_collection_id'] ?? collection.id);
     const targetCol = allCollections[targetColId];
     const linkedIds = Array.isArray(value) ? (value as string[]) : [];
-    const linkedRows = targetCol ? targetCol.rows.filter((r) => linkedIds.includes(r.id)) : [];
-    const unlinkedRows = targetCol
-      ? targetCol.rows.filter(
-          (r) =>
-            !linkedIds.includes(r.id) &&
-            (!searchQuery.trim() ||
-              (r.title || 'Untitled').toLowerCase().includes(searchQuery.trim().toLowerCase())),
-        )
-      : [];
+    const linkedRows =
+      targetCol && linkedIds.length > 0
+        ? targetCol.rows.filter((r) => linkedIds.includes(r.id))
+        : [];
+    const unlinkedRows =
+      popoverOpen && !readOnly && targetCol
+        ? targetCol.rows.filter(
+            (r) =>
+              !linkedIds.includes(r.id) &&
+              (!searchQuery.trim() ||
+                (r.title || 'Untitled').toLowerCase().includes(searchQuery.trim().toLowerCase())),
+          )
+        : [];
 
     return (
       <div ref={anchorRef} className="relative w-full">
@@ -1043,16 +1370,17 @@ export function PropertyEditor({
           )}
         </div>
 
-        <Popover
-          open={popoverOpen && Boolean(targetCol) && !readOnly}
-          onOpenChange={(next) => {
-            setPopoverOpen(next);
-            if (!next) setSearchQuery('');
-          }}
-          anchorRef={anchorRef}
-          side="bottom"
-          align="start"
-          data-testid="relation-popover-menu"
+        {popoverOpen && Boolean(targetCol) && !readOnly && (
+          <Popover
+            open
+            onOpenChange={(next) => {
+              setPopoverOpen(next);
+              if (!next) setSearchQuery('');
+            }}
+            anchorRef={anchorRef}
+            side="bottom"
+            align="start"
+            data-testid="relation-popover-menu"
           ariaLabel={`Relate ${property.name}`}
           className="w-[260px] p-1.5 overflow-y-auto"
         >
@@ -1146,7 +1474,8 @@ export function PropertyEditor({
               New page in {targetCol.title || 'Database'}
             </button>
           )}
-        </Popover>
+          </Popover>
+        )}
       </div>
     );
   }
@@ -1220,13 +1549,14 @@ export function PropertyEditor({
           )}
         </div>
 
-        <Popover
-          open={popoverOpen && !readOnly}
-          onOpenChange={setPopoverOpen}
-          anchorRef={anchorRef}
-          side="bottom"
-          align="start"
-          data-testid={`files-popover-${slug}`}
+        {popoverOpen && !readOnly && (
+          <Popover
+            open
+            onOpenChange={setPopoverOpen}
+            anchorRef={anchorRef}
+            side="bottom"
+            align="start"
+            data-testid={`files-popover-${slug}`}
           ariaLabel="Files and media"
           className="w-[300px] p-2.5 overflow-y-auto"
         >
@@ -1364,7 +1694,8 @@ export function PropertyEditor({
               </button>
             </div>
           )}
-        </Popover>
+          </Popover>
+        )}
       </div>
     );
   }
@@ -1460,7 +1791,7 @@ export function PropertyEditor({
           className="flex min-h-[20px] w-full items-center gap-1 text-left text-xs cursor-pointer disabled:cursor-default"
           style={{ color: placeName ? 'var(--yesson-text)' : 'var(--yesson-text-faint)' }}
         >
-          {placeName && <MapPin className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-danger)' }} />}
+          {placeName && MAP_PIN_ICON}
           <span className="truncate">{placeName || (compact ? '' : '—')}</span>
           {hasCoords && !compact && (
             <span className="ml-auto shrink-0 text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -1469,13 +1800,14 @@ export function PropertyEditor({
           )}
         </button>
 
-        <Popover
-          open={popoverOpen && !readOnly}
-          onOpenChange={setPopoverOpen}
-          anchorRef={anchorRef}
-          side="bottom"
-          align="start"
-          data-testid={`place-popover-${evalRow.row.id}-${property.id}`}
+        {popoverOpen && !readOnly && (
+          <Popover
+            open
+            onOpenChange={setPopoverOpen}
+            anchorRef={anchorRef}
+            side="bottom"
+            align="start"
+            data-testid={`place-popover-${evalRow.row.id}-${property.id}`}
           ariaLabel="Location and place"
           className="w-[264px] space-y-2 p-2.5"
         >
@@ -1563,7 +1895,8 @@ export function PropertyEditor({
               Save
             </button>
           </div>
-        </Popover>
+          </Popover>
+        )}
       </div>
     );
   }
@@ -1607,51 +1940,53 @@ export function PropertyEditor({
             color: 'var(--yesson-text)',
           }}
         >
-          {btnIcon ? <span>{btnIcon}</span> : <Zap className="h-3 w-3 text-amber-500" />}
+          {btnIcon ? <span>{btnIcon}</span> : ZAP_ICON}
           <span>{buttonFlash ?? btnLabel}</span>
         </button>
 
-        <Dialog
-          open={buttonConfirm !== null}
-          onOpenChange={(next) => {
-            if (!next) setButtonConfirm(null);
-          }}
-          title={buttonConfirm?.title ?? 'Confirm action'}
-          data-testid="button-prop-confirm-dialog"
-          className="max-w-sm p-4"
-        >
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--yesson-text)' }}>
-            {buttonConfirm?.title}
-          </h3>
-          {buttonConfirm?.message && (
-            <p className="mt-1.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              {buttonConfirm.message}
-            </p>
-          )}
-          <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              data-testid="button-prop-confirm-cancel"
-              onClick={() => setButtonConfirm(null)}
-              className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
-              style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              data-testid="button-prop-confirm-ok"
-              onClick={() => {
-                setButtonConfirm(null);
-                executeRun();
-              }}
-              className="rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
-            >
-              Confirm
-            </button>
-          </div>
-        </Dialog>
+        {buttonConfirm !== null && (
+          <Dialog
+            open
+            onOpenChange={(next) => {
+              if (!next) setButtonConfirm(null);
+            }}
+            title={buttonConfirm.title}
+            data-testid="button-prop-confirm-dialog"
+            className="max-w-sm p-4"
+          >
+            <h3 className="text-sm font-semibold" style={{ color: 'var(--yesson-text)' }}>
+              {buttonConfirm.title}
+            </h3>
+            {buttonConfirm.message && (
+              <p className="mt-1.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                {buttonConfirm.message}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                data-testid="button-prop-confirm-cancel"
+                onClick={() => setButtonConfirm(null)}
+                className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="button-prop-confirm-ok"
+                onClick={() => {
+                  setButtonConfirm(null);
+                  executeRun();
+                }}
+                className="rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--yesson-accent)' }}
+              >
+                Confirm
+              </button>
+            </div>
+          </Dialog>
+        )}
       </>
     );
   }

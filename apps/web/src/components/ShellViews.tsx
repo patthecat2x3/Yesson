@@ -1,6 +1,7 @@
 import type { SystemTemplateCategory, SystemTemplateId } from '@yesson/contracts';
-import { CheckCircle2, LayoutTemplate, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { pushEscapeHandler } from '@yesson/ui';
+import { CheckCircle2, Database, FileText, LayoutTemplate, Search, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CLIENT_SYSTEM_TEMPLATES } from '../features/databases/system-templates';
 
 const CATEGORY_TABS: ReadonlyArray<{ id: 'all' | SystemTemplateCategory; label: string }> = [
@@ -20,8 +21,19 @@ export function TemplatesModal({
   onClose: () => void;
   onInstallTemplate: (templateId: SystemTemplateId) => void;
 }) {
+  const escapeId = useId();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'all' | SystemTemplateCategory>('all');
+  const [selectedId, setSelectedId] = useState<SystemTemplateId>(
+    CLIENT_SYSTEM_TEMPLATES[0]?.id ?? 'projects_and_tasks',
+  );
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    return pushEscapeHandler(`templates-modal-${escapeId}`, () => onCloseRef.current());
+  }, [open, escapeId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -36,16 +48,24 @@ export function TemplatesModal({
     });
   }, [category, query]);
 
+  const activeTemplate = useMemo(
+    () => filtered.find((t) => t.id === selectedId) ?? filtered[0] ?? null,
+    [filtered, selectedId],
+  );
+
   if (!open) return null;
 
   return (
     <div
       data-testid="templates-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Template Gallery"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border p-5 space-y-4"
+        className="flex h-[620px] max-h-[86vh] w-full max-w-4xl overflow-hidden rounded-xl border"
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
@@ -53,123 +73,297 @@ export function TemplatesModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="flex items-center gap-2 text-base font-semibold">
-              <LayoutTemplate size={17} />
-              Starter Templates
-            </h3>
-            <p className="mt-0.5 text-xs opacity-65">
-              Built-in free templates ready for instant workspace install — zero paid marketplace.
-            </p>
-          </div>
-          <button
-            type="button"
-            data-testid="templates-modal-close"
-            className="rounded p-1 hover:bg-neutral-500/15 cursor-pointer"
-            onClick={onClose}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Search + Category Filter */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Left Pane: Search, Categories & Template List */}
+        <aside
+          className="flex w-[310px] shrink-0 flex-col border-r"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
+        >
           <div
-            className="flex flex-1 min-w-[200px] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+            className="shrink-0 space-y-2.5 border-b p-3.5"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            <Search size={13} className="opacity-55" />
-            <input
-              type="text"
-              data-testid="templates-search-input"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter starter templates..."
-              className="w-full bg-transparent focus:outline-none"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            {CATEGORY_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                data-testid={`templates-category-${tab.id}`}
-                onClick={() => setCategory(tab.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                  category === tab.id
-                    ? 'bg-blue-600 text-white'
-                    : 'hover:bg-neutral-500/10 opacity-75'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <LayoutTemplate size={16} className="opacity-75" />
+                <h3 className="text-sm font-semibold">Templates</h3>
+              </div>
+              <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                {filtered.length} ready
+              </span>
+            </div>
 
-        {/* Template Cards */}
-        <div className="grid gap-2.5 overflow-y-auto pr-1">
-          {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs opacity-60">
-              No starter templates match &ldquo;{query}&rdquo;.
+            <div
+              className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg)',
+              }}
+            >
+              <Search size={13} className="opacity-55 shrink-0" />
+              <input
+                type="text"
+                data-testid="templates-search-input"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search templates…"
+                className="w-full bg-transparent focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1">
+              {CATEGORY_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-testid={`templates-category-${tab.id}`}
+                  onClick={() => setCategory(tab.id)}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                    category === tab.id ? 'text-white' : 'yesson-hover opacity-75'
+                  }`}
+                  style={
+                    category === tab.id
+                      ? { backgroundColor: 'var(--yesson-accent)' }
+                      : undefined
+                  }
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {filtered.length === 0 ? (
+              <div
+                className="py-10 text-center text-xs"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                No templates match &ldquo;{query}&rdquo;.
+              </div>
+            ) : (
+              filtered.map((tpl) => {
+                const isSelected = activeTemplate?.id === tpl.id;
+                return (
+                  <div
+                    key={tpl.id}
+                    data-testid={`template-card-${tpl.id}`}
+                    data-selected={String(isSelected)}
+                    onClick={() => setSelectedId(tpl.id)}
+                    className={`group flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
+                      isSelected ? '' : 'border-transparent yesson-hover'
+                    }`}
+                    style={
+                      isSelected
+                        ? {
+                            borderColor: 'var(--yesson-border-strong)',
+                            backgroundColor: 'var(--yesson-bg-elevated)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <span className="mt-0.5 text-lg leading-none shrink-0">{tpl.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-semibold">{tpl.name}</div>
+                        <div
+                          className="line-clamp-1 text-[11px]"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          {tpl.description}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`template-item-${tpl.id}`}
+                      title={`Get ${tpl.name}`}
+                      className="shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-pointer"
+                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onInstallTemplate(tpl.id);
+                        onClose();
+                      }}
+                    >
+                      Get
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* Right Pane: Live Template Preview + Get Template CTA */}
+        <section
+          data-testid="templates-preview-pane"
+          className="flex flex-1 min-w-0 flex-col"
+          style={{ backgroundColor: 'var(--yesson-bg)' }}
+        >
+          <div
+            className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+              Ready-to-use workspace templates.
+            </p>
+            <button
+              type="button"
+              data-testid="templates-modal-close"
+              aria-label="Close templates"
+              className="rounded p-1 yesson-hover cursor-pointer"
+              onClick={onClose}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {!activeTemplate ? (
+            <div
+              className="flex flex-1 items-center justify-center p-8 text-xs"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              Select a template to preview its structure.
             </div>
           ) : (
-            filtered.map((tpl) => (
-              <div
-                key={tpl.id}
-                data-testid={`template-card-${tpl.id}`}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors hover:bg-neutral-500/5"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <div className="flex items-start gap-3 min-w-0">
-                  <span className="mt-0.5 text-2xl leading-none">{tpl.icon}</span>
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Preview Header */}
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-2xl"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                    }}
+                  >
+                    {activeTemplate.icon}
+                  </div>
                   <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold">{tpl.name}</span>
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      >
-                        Free
-                      </span>
-                      {tpl.creates_tasks_database && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-lg font-semibold tracking-tight">
+                        {activeTemplate.name}
+                      </h4>
+                      {activeTemplate.creates_tasks_database && (
                         <span
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--yesson-accent-subtle)',
+                            color: 'var(--yesson-accent)',
+                          }}
                         >
                           <CheckCircle2 size={10} />
                           My Tasks ready
                         </span>
                       )}
                     </div>
-                    <p className="text-xs opacity-70 leading-relaxed">{tpl.description}</p>
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {tpl.highlights.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded border px-1.5 py-0.5 text-[10px] opacity-75"
-                          style={{ borderColor: 'var(--yesson-border)' }}
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
+                    <p
+                      className="text-xs leading-relaxed max-w-lg"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {activeTemplate.description}
+                    </p>
                   </div>
                 </div>
+
                 <button
                   type="button"
-                  data-testid={`template-item-${tpl.id}`}
-                  className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
+                  data-testid="template-preview-install-btn"
+                  className="shrink-0 rounded-lg px-4 py-2 text-xs font-medium text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--yesson-accent)' }}
                   onClick={() => {
-                    onInstallTemplate(tpl.id);
+                    onInstallTemplate(activeTemplate.id);
                     onClose();
                   }}
                 >
-                  Use template
+                  Get template
                 </button>
               </div>
-            ))
+
+              {/* Included Highlights */}
+              <div className="flex flex-wrap gap-1.5">
+                {activeTemplate.highlights.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md border px-2 py-0.5 text-[11px]"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                    }}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+
+              {/* Live Structure Preview Mockup */}
+              <div
+                className="overflow-hidden rounded-xl border"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                }}
+              >
+                <div
+                  className="flex items-center gap-2 border-b px-4 py-2.5 text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-elevated)',
+                  }}
+                >
+                  {activeTemplate.creates_tasks_database ? (
+                    <Database size={13} className="opacity-70" />
+                  ) : (
+                    <FileText size={13} className="opacity-70" />
+                  )}
+                  <span>{activeTemplate.name}</span>
+                  <span
+                    className="ml-auto text-[10px] uppercase tracking-wider"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Live Preview
+                  </span>
+                </div>
+
+                <div className="p-4 space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {activeTemplate.highlights.map((item, idx) => (
+                      <div
+                        key={item}
+                        className="rounded-lg border p-3 space-y-1"
+                        style={{
+                          borderColor: 'var(--yesson-border)',
+                          backgroundColor: 'var(--yesson-bg)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-medium">
+                          <span>{item}</span>
+                          <span
+                            className="text-[10px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            0{idx + 1}
+                          </span>
+                        </div>
+                        <div
+                          className="h-1.5 w-3/4 rounded-full"
+                          style={{ backgroundColor: 'var(--yesson-bg-active)' }}
+                        />
+                        <div
+                          className="h-1.5 w-1/2 rounded-full"
+                          style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

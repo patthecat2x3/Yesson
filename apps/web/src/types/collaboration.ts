@@ -87,6 +87,7 @@ export interface PendingCommentDraft {
   propertyName?: string | null;
   quotedText?: string;
   selectionRange?: { from: number; to: number } | null;
+  anchorTop?: number | null;
 }
 
 export const PERMISSION_LEVEL_LABELS: Record<ClientPermissionLevel, string> = {

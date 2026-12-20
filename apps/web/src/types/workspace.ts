@@ -21,8 +21,17 @@ export interface TeamspaceRecord {
   archivedAt: string | null;
 }
 
+export interface HomeWidgetsPreferences {
+  recent: boolean;
+  reminders: boolean;
+  myTasks: boolean;
+}
+
 export interface UserPreferences {
   theme: ThemePreference;
+  highContrast: boolean;
+  enterAddsNewline: boolean;
+  homeWidgets: HomeWidgetsPreferences;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
   peekWidth: number;

@@ -34,13 +34,16 @@ test.describe('P-M02-02: Home, Quick Search Ctrl+K, Inbox, @ Mentions & Reminder
     await searchInput.fill('creme brulee');
     await expect(page.getByTestId('quick-search-item-page-1')).toBeVisible();
 
+    // Open collapsible filters panel first (chips stay hidden until Filters toggle is clicked)
+    await expect(page.getByTestId('search-filter-title-only')).toHaveCount(0);
+    await page.getByTestId('quick-search-toggle-filters').click();
+
     // Toggle "Title only" filter -> body-only match disappears
     await page.getByTestId('search-filter-title-only').click();
     await expect(page.getByTestId('quick-search-empty')).toBeVisible();
 
-    // Turn off "Title only" and open full filters panel (Created by, Scope, Date)
+    // Turn off "Title only" and verify full filters panel (Created by, Scope, Date)
     await page.getByTestId('search-filter-title-only').click();
-    await page.getByTestId('quick-search-toggle-filters').click();
     await expect(page.getByTestId('search-filter-created-by')).toBeVisible();
     await expect(page.getByTestId('search-filter-scope')).toBeVisible();
     await expect(page.getByTestId('search-filter-date')).toBeVisible();

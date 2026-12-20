@@ -56,11 +56,8 @@ test.describe('P-M06-04 — Built-In Starter Templates, Home My Tasks, Automatio
 
     // Mark the first task as Done inline -> disappears from Active filter and appears in Done filter
     const firstSelect = list.locator('[data-testid^="my-task-status-select-"]').first();
-    const doneOptionValue = await firstSelect
-      .locator('option', { hasText: 'Done' })
-      .getAttribute('value');
-    expect(doneOptionValue).toBeTruthy();
-    await firstSelect.selectOption(doneOptionValue!);
+    await firstSelect.click();
+    await page.getByRole('option', { name: 'Done' }).click();
 
     await page.getByTestId('my-tasks-status-complete').click();
     await expect(page.getByTestId('home-my-tasks-list')).toContainText('Review project milestones');

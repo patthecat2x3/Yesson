@@ -25,7 +25,7 @@ export type LocalNotificationKind =
   | 'comment_reply'
   | 'suggestion'
   | 'page_update';
-export type LocalInboxFilter = 'unread' | 'all' | 'archived';
+export type LocalInboxFilter = 'unread' | 'all' | 'mentions' | 'comments' | 'archived';
 
 export interface LocalInboxNotification {
   id: string;

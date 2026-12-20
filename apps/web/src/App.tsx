@@ -18,7 +18,7 @@ import {
   SyncedBlockRegistry,
   Y,
 } from '@yesson/editor';
-import { type PeekMode, useToast } from '@yesson/ui';
+import { hasActiveOverlay, type PeekMode, useToast } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GraphView } from './components/GraphView';
 import { CommentsSidebarPanel } from './components/CommentsPanel';
@@ -43,6 +43,8 @@ import {
   loadSharedFormFromStorage,
 } from './features/databases/views/FormView';
 import { useNavigationHistory } from './hooks/useNavigationHistory';
+
+const CACHED_YESSON_SCHEMA = createYessonSchema();
 import { useUserPreferences } from './hooks/useUserPreferences';
 import {
   buildWorkspaceLinkIndex,
@@ -228,7 +230,48 @@ export function App() {
   const [secondaryPageId, setSecondaryPageId] = useState<string>('page-2');
   const [copiedSyncGroupId, setCopiedSyncGroupId] = useState<string | null>(null);
   const [copiedSyncSourcePageId, setCopiedSyncSourcePageId] = useState<string | null>(null);
-  const [localGraphOpen, setLocalGraphOpen] = useState(false);
+  type RightDrawerKind = 'none' | 'comments' | 'updates' | 'history' | 'local-graph';
+  const [activeRightDrawer, setActiveRightDrawer] = useState<RightDrawerKind>('none');
+  const localGraphOpen = activeRightDrawer === 'local-graph';
+  const commentsOpen = activeRightDrawer === 'comments';
+  const updatesOpen = activeRightDrawer === 'updates';
+  const historyOpen = activeRightDrawer === 'history';
+  const setLocalGraphOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setActiveRightDrawer((cur) => {
+        const resolved = typeof next === 'function' ? next(cur === 'local-graph') : next;
+        return resolved ? 'local-graph' : cur === 'local-graph' ? 'none' : cur;
+      });
+    },
+    [],
+  );
+  const setCommentsOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setActiveRightDrawer((cur) => {
+        const resolved = typeof next === 'function' ? next(cur === 'comments') : next;
+        return resolved ? 'comments' : cur === 'comments' ? 'none' : cur;
+      });
+    },
+    [],
+  );
+  const setUpdatesOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setActiveRightDrawer((cur) => {
+        const resolved = typeof next === 'function' ? next(cur === 'updates') : next;
+        return resolved ? 'updates' : cur === 'updates' ? 'none' : cur;
+      });
+    },
+    [],
+  );
+  const setHistoryOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setActiveRightDrawer((cur) => {
+        const resolved = typeof next === 'function' ? next(cur === 'history') : next;
+        return resolved ? 'history' : cur === 'history' ? 'none' : cur;
+      });
+    },
+    [],
+  );
   const [linkIndexVersion, setLinkIndexVersion] = useState(0);
   const [moveModalPageId, setMoveModalPageId] = useState<string | null>(null);
   const [snapshotsByPage, setSnapshotsByPage] = useState<Record<string, PageSnapshotEntry[]>>({});
@@ -248,8 +291,6 @@ export function App() {
   const [currentUser, setCurrentUser] = useState<WorkspacePerson>(DEFAULT_WORKSPACE_PEOPLE[0]!);
   const [permissionLevel, setPermissionLevel] = useState<ClientPermissionLevel>('full_access');
   const [suggestingMode, setSuggestingMode] = useState(false);
-  const [commentsOpen, setCommentsOpen] = useState(false);
-  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [commentsByPage, setCommentsByPage] = useState<Record<string, ClientCommentThread[]>>({});
   const [activeCommentThreadId, setActiveCommentThreadId] = useState<string | null>(null);
   const [pendingCommentTarget, setPendingCommentTarget] = useState<{
@@ -281,6 +322,7 @@ export function App() {
   const [statusLoading, setStatusLoading] = useState(false);
 
   const ydocsRef = useRef<Map<string, Y.Doc>>(new Map());
+  const pagePlainTextCacheRef = useRef<Map<string, string>>(new Map());
   const syncedRegistry = useMemo(() => new SyncedBlockRegistry(), []);
 
   // Scroll & focus state preservation across Peek <-> Full Page transitions
@@ -308,6 +350,9 @@ export function App() {
     let doc = ydocsRef.current.get(pageId);
     if (!doc) {
       doc = new Y.Doc();
+      doc.on('update', () => {
+        pagePlainTextCacheRef.current.delete(pageId);
+      });
       ydocsRef.current.set(pageId, doc);
     }
     return doc;
@@ -345,7 +390,7 @@ export function App() {
     ]);
   }, [activeView, activePageId]);
 
-  // Background reminder scheduler ticker — delivers due reminders into Inbox
+  // Next-due reminder timer — delivers due reminders into Inbox with ZERO idle polling
   useEffect(() => {
     const deliverDue = () => {
       const nowMs = Date.now();
@@ -390,19 +435,36 @@ export function App() {
       });
     };
 
-    deliverDue();
-    const timer = window.setInterval(deliverDue, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+    const scheduledTimes = reminders
+      .filter((r) => r.status === 'scheduled')
+      .map((r) => new Date(r.remindAt).getTime())
+      .filter((t) => Number.isFinite(t));
+
+    if (scheduledTimes.length === 0) return;
+
+    const nextDueMs = Math.min(...scheduledTimes);
+    const delayMs = nextDueMs - Date.now();
+    if (delayMs <= 0) {
+      deliverDue();
+      return;
+    }
+
+    const clampedDelay = Math.min(delayMs, 2_147_483_647);
+    const timer = window.setTimeout(deliverDue, clampedDelay);
+    return () => window.clearTimeout(timer);
+  }, [reminders]);
 
   const getPagePlainText = useCallback(
     (pageId: string): string => {
+      const cached = pagePlainTextCacheRef.current.get(pageId);
+      if (cached !== undefined) return cached;
       const doc = ydocsRef.current.get(pageId);
       if (!doc) return '';
       try {
-        const schema = createYessonSchema();
-        const pmDoc = readProseMirrorDocFromYDoc(doc, schema);
-        return pmDoc.textBetween(0, pmDoc.content.size, ' ', ' ').trim();
+        const pmDoc = readProseMirrorDocFromYDoc(doc, CACHED_YESSON_SCHEMA);
+        const text = pmDoc.textBetween(0, pmDoc.content.size, ' ', ' ').trim();
+        pagePlainTextCacheRef.current.set(pageId, text);
+        return text;
       } catch {
         return '';
       }
@@ -566,9 +628,15 @@ export function App() {
   );
 
   const updatePageRecord = useCallback(
-    (pageId: string, updater: (prev: WorkspacePageRecord) => WorkspacePageRecord) => {
+    (
+      pageId: string,
+      updater: (prev: WorkspacePageRecord) => WorkspacePageRecord,
+      options?: { reindexLinks?: boolean },
+    ) => {
       setPages((prev) => prev.map((p) => (p.id === pageId ? updater(p) : p)));
-      setLinkIndexVersion((v) => v + 1);
+      if (options?.reindexLinks) {
+        setLinkIndexVersion((v) => v + 1);
+      }
     },
     [],
   );
@@ -617,10 +685,25 @@ export function App() {
     [dbStore, pages],
   );
 
+  const activePagesRef = useRef(activePages);
+  activePagesRef.current = activePages;
+
+  const structuralPagesKey = useMemo(
+    () =>
+      activePages
+        .map(
+          (p) =>
+            `${p.id}:${p.title}:${p.parentId ?? ''}:${p.teamspaceId ?? ''}:${p.deletedAt ? 1 : 0}`,
+        )
+        .join('|'),
+    [activePages],
+  );
+
   const workspaceLinkIndex = useMemo(() => {
     void linkIndexVersion;
-    return buildWorkspaceLinkIndex(activePages, ydocsRef.current);
-  }, [activePages, linkIndexVersion]);
+    void structuralPagesKey;
+    return buildWorkspaceLinkIndex(activePagesRef.current, ydocsRef.current);
+  }, [structuralPagesKey, linkIndexVersion]);
 
   const bumpLinkIndex = useCallback(() => {
     setLinkIndexVersion((v) => v + 1);
@@ -1112,6 +1195,7 @@ export function App() {
           doc.destroy();
           ydocsRef.current.delete(id);
         }
+        pagePlainTextCacheRef.current.delete(id);
       }
       return prev.filter((p) => !subtree.has(p.id));
     });
@@ -1168,11 +1252,15 @@ export function App() {
       });
 
       const restoredDoc = new Y.Doc();
+      restoredDoc.on('update', () => {
+        pagePlainTextCacheRef.current.delete(pageId);
+      });
       Y.applyUpdate(restoredDoc, snapshot.yjsUpdate);
       currentDoc.destroy();
       ydocsRef.current.set(pageId, restoredDoc);
+      pagePlainTextCacheRef.current.delete(pageId);
 
-      updatePageRecord(pageId, (p) => ({ ...p, title: snapshot.title }));
+      updatePageRecord(pageId, (p) => ({ ...p, title: snapshot.title }), { reindexLinks: true });
       setDocRevisionByPage((prev) => ({ ...prev, [pageId]: (prev[pageId] ?? 0) + 1 }));
     },
     [getYDocForPage, pages, updatePageRecord],
@@ -1302,7 +1390,11 @@ export function App() {
           templatesOpen ||
           moveModalPageId !== null ||
           trashOpen ||
-          searchOpen,
+          searchOpen ||
+          commentsOpen ||
+          updatesOpen ||
+          historyOpen ||
+          hasActiveOverlay(),
       );
 
       const activeEditorHandle = peekPageId
@@ -1333,7 +1425,8 @@ export function App() {
 
       switch (matched.id) {
         case 'escape_stack': {
-          // Strict priority stack: pop ONLY the topmost active layer
+          // Portal popovers/dialogs/DB modals registered in @yesson/ui escapeStack handle Escape in capture phase.
+          // Strict LIFO fallback for App-managed layers:
           if (shortcutsOpen) {
             e.preventDefault();
             setShortcutsOpen(false);
@@ -1357,6 +1450,17 @@ export function App() {
             setSearchOpen(false);
           } else if (activeEditorHandle?.dismissTopOverlay()) {
             e.preventDefault();
+          } else if (commentsOpen) {
+            e.preventDefault();
+            setCommentsOpen(false);
+            setPendingCommentTarget(null);
+            pendingInlineMarkApplierRef.current = null;
+          } else if (updatesOpen) {
+            e.preventDefault();
+            setUpdatesOpen(false);
+          } else if (historyOpen) {
+            e.preventDefault();
+            setHistoryOpen(false);
           } else if (localGraphOpen) {
             e.preventDefault();
             setLocalGraphOpen(false);
@@ -1468,13 +1572,19 @@ export function App() {
     activePage.parentId,
     activePage.section,
     activePage.teamspaceId,
+    commentsOpen,
     handleCreatePage,
     handleDuplicatePage,
+    historyOpen,
     localGraphOpen,
     moveModalPageId,
     nav,
     peekPageId,
     searchOpen,
+    setCommentsOpen,
+    setHistoryOpen,
+    setLocalGraphOpen,
+    setUpdatesOpen,
     settingsOpen,
     shortcutsOpen,
     teamspaceModalOpen,
@@ -1482,6 +1592,7 @@ export function App() {
     toggleSidebarCollapsed,
     toggleThemeQuick,
     trashOpen,
+    updatesOpen,
   ]);
 
   const handleOpenImportedDatabase = useCallback(
@@ -1926,6 +2037,43 @@ export function App() {
     [currentUser.id, recordPageActivity],
   );
 
+  const handleEditCommentMessage = useCallback(
+    (pageId: string, threadId: string, messageId: string, newBody: string) => {
+      const now = new Date().toISOString();
+      setCommentsByPage((prev) => ({
+        ...prev,
+        [pageId]: (prev[pageId] ?? []).map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                updatedAt: now,
+                messages: t.messages.map((m) =>
+                  m.id === messageId ? { ...m, body: newBody, editedAt: now } : m,
+                ),
+              }
+            : t,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleDeleteCommentMessage = useCallback(
+    (pageId: string, threadId: string, messageId: string) => {
+      setCommentsByPage((prev) => {
+        const updatedThreads = (prev[pageId] ?? [])
+          .map((t) =>
+            t.id === threadId
+              ? { ...t, messages: t.messages.filter((m) => m.id !== messageId) }
+              : t,
+          )
+          .filter((t) => t.messages.length > 0);
+        return { ...prev, [pageId]: updatedThreads };
+      });
+    },
+    [],
+  );
+
   const handleChangeActorAndPermission = useCallback(
     (user: WorkspacePerson, level: ClientPermissionLevel) => {
       setCurrentUser(user);
@@ -2257,6 +2405,12 @@ export function App() {
         onReplyComment={(threadId, body, mentions, attachments) =>
           handleAddCommentReply(page.id, threadId, body, mentions, attachments)
         }
+        onEditCommentMessage={(threadId, messageId, newBody) =>
+          handleEditCommentMessage(page.id, threadId, messageId, newBody)
+        }
+        onDeleteCommentMessage={(threadId, messageId) =>
+          handleDeleteCommentMessage(page.id, threadId, messageId)
+        }
         onToggleCommentReaction={(threadId, messageId, emoji) =>
           handleToggleCommentReaction(page.id, threadId, messageId, emoji)
         }
@@ -2328,6 +2482,9 @@ export function App() {
         }}
         onUserTyping={() => setIsTyping(true)}
         onOpenUpdates={() => setUpdatesOpen(true)}
+        enterAddsNewline={prefs.enterAddsNewline}
+        historyOpenControlled={isPrimary ? historyOpen : undefined}
+        onHistoryOpenChange={isPrimary ? setHistoryOpen : undefined}
       />
     );
   };
@@ -2518,8 +2675,7 @@ export function App() {
           onDuplicatePage={() => handleDuplicatePage(activePage.id)}
           onOpenMoveModal={() => setMoveModalPageId(activePage.id)}
           onOpenHistory={() => {
-            setUpdatesOpen(false);
-            primaryEditorHandleRef.current?.openHistory();
+            setHistoryOpen(true);
           }}
           onExportMarkdown={() => primaryEditorHandleRef.current?.exportMarkdown()}
           onExportHtml={() => primaryEditorHandleRef.current?.exportHtml()}
@@ -2553,8 +2709,7 @@ export function App() {
           updatesOpen={updatesOpen}
           onToggleUpdates={() => setUpdatesOpen((v) => !v)}
           onOpenUnifiedHistoryUpdates={() => {
-            setUpdatesOpen(false);
-            primaryEditorHandleRef.current?.openHistory();
+            setHistoryOpen((v) => !v);
           }}
           isTyping={isTyping}
           onPointerActivity={() => setIsTyping(false)}
@@ -2579,6 +2734,11 @@ export function App() {
               reminders={workspaceReminders}
               currentUserId={currentUser.id}
               currentUserName={currentUser.name}
+              timezone={prefs.timezone}
+              homeWidgets={prefs.homeWidgets}
+              onUpdateHomeWidgets={(patch) =>
+                updatePreferences({ homeWidgets: { ...prefs.homeWidgets, ...patch } })
+              }
               onSelectPage={handleJumpToPageAndBlock}
               onOpenPeek={handleOpenPageInPeek}
               onCreatePage={() => handleCreatePage(null)}
@@ -2594,6 +2754,8 @@ export function App() {
           ) : activeView === 'inbox' ? (
             <InboxView
               notifications={workspaceNotifications}
+              pages={activePages}
+              getPagePlainText={getPagePlainText}
               onToggleRead={(notifId, isRead) =>
                 setNotifications((prev) =>
                   prev.map((n) => (n.id === notifId ? { ...n, isRead } : n)),
@@ -2613,7 +2775,17 @@ export function App() {
                   ),
                 )
               }
+              onArchiveAll={() =>
+                setNotifications((prev) =>
+                  prev.map((n) =>
+                    n.workspaceId === activeWorkspaceId && !n.isArchived
+                      ? { ...n, isArchived: true }
+                      : n,
+                  ),
+                )
+              }
               onJumpToBlock={handleJumpToPageAndBlock}
+              onOpenPeek={handleOpenPageInPeek}
             />
           ) : activeView === 'graph' ? (
             <div className="h-full w-full">
@@ -2725,43 +2897,48 @@ export function App() {
         </PeekOverlay>
       )}
 
-      {/* Open / Resolved Comments Sidebar Panel (P-M04-03) */}
+      {/* Open / Resolved Comments Sidebar Panel (docked strictly below TopBar) */}
       {commentsOpen && (
-        <div className="fixed inset-y-0 right-0 z-50 flex shadow-2xl">
-          <CommentsSidebarPanel
-            threads={activePageComments}
-            activeThreadId={activeCommentThreadId}
-            pendingDraft={pendingCommentTarget?.draft ?? null}
-            currentUserId={currentUser.id}
-            canComment={canCommentWithLevel(permissionLevel)}
-            people={DEFAULT_WORKSPACE_PEOPLE}
-            onClose={() => {
-              setCommentsOpen(false);
-              setPendingCommentTarget(null);
-              pendingInlineMarkApplierRef.current = null;
-            }}
-            onCancelDraft={() => {
-              setPendingCommentTarget(null);
-              pendingInlineMarkApplierRef.current = null;
-            }}
-            onSubmitDraft={(draft, body, mentions, attachments) =>
-              handleCreateCommentThread(activeCommentsPageId, draft, body, mentions, attachments)
-            }
-            onSelectThread={(tid) => setActiveCommentThreadId(tid)}
-            onReply={(tid, body, mentions, attachments) =>
-              handleAddCommentReply(activeCommentsPageId, tid, body, mentions, attachments)
-            }
-            onToggleReaction={(tid, mid, emoji) =>
-              handleToggleCommentReaction(activeCommentsPageId, tid, mid, emoji)
-            }
-            onSetStatus={(tid, status) =>
-              handleSetCommentThreadStatus(activeCommentsPageId, tid, status)
-            }
-          />
-        </div>
+        <CommentsSidebarPanel
+          threads={activePageComments}
+          activeThreadId={activeCommentThreadId}
+          pendingDraft={pendingCommentTarget?.draft ?? null}
+          currentUserId={currentUser.id}
+          canComment={canCommentWithLevel(permissionLevel)}
+          people={DEFAULT_WORKSPACE_PEOPLE}
+          enterAddsNewline={prefs.enterAddsNewline}
+          onClose={() => {
+            setCommentsOpen(false);
+            setPendingCommentTarget(null);
+            pendingInlineMarkApplierRef.current = null;
+          }}
+          onCancelDraft={() => {
+            setPendingCommentTarget(null);
+            pendingInlineMarkApplierRef.current = null;
+          }}
+          onSubmitDraft={(draft, body, mentions, attachments) =>
+            handleCreateCommentThread(activeCommentsPageId, draft, body, mentions, attachments)
+          }
+          onSelectThread={(tid) => setActiveCommentThreadId(tid)}
+          onReply={(tid, body, mentions, attachments) =>
+            handleAddCommentReply(activeCommentsPageId, tid, body, mentions, attachments)
+          }
+          onEditMessage={(tid, mid, newBody) =>
+            handleEditCommentMessage(activeCommentsPageId, tid, mid, newBody)
+          }
+          onDeleteMessage={(tid, mid) =>
+            handleDeleteCommentMessage(activeCommentsPageId, tid, mid)
+          }
+          onToggleReaction={(tid, mid, emoji) =>
+            handleToggleCommentReaction(activeCommentsPageId, tid, mid, emoji)
+          }
+          onSetStatus={(tid, status) =>
+            handleSetCommentThreadStatus(activeCommentsPageId, tid, status)
+          }
+        />
       )}
 
-      {/* Per-Page Updates Feed & Follow Drawer (P-M04-03) */}
+      {/* Per-Page Updates Feed & Follow Drawer (docked strictly below TopBar) */}
       {updatesOpen && (
         <UpdatesDrawer
           pageTitle={activePage.title}
@@ -2774,14 +2951,13 @@ export function App() {
           }
           activities={activePageActivities}
           onSwitchToHistory={() => {
-            setUpdatesOpen(false);
-            primaryEditorHandleRef.current?.openHistory();
+            setHistoryOpen(true);
           }}
           onClose={() => setUpdatesOpen(false)}
         />
       )}
 
-      {/* User & Workspace Settings Modal */}
+      {/* User & Workspace Settings Modal (2026 776x622 4-Group Layout) */}
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -2789,6 +2965,7 @@ export function App() {
         prefs={prefs}
         onUpdatePrefs={updatePreferences}
         activeWorkspace={activeWorkspace}
+        teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
         onRenameWorkspace={handleRenameWorkspace}
         health={health}
         meta={meta}
@@ -2812,6 +2989,14 @@ export function App() {
         getPagePlainText={getPagePlainText}
         onSelectPage={handleJumpToPageAndBlock}
         onOpenPeek={handleOpenPageInPeek}
+        onOpenDatabaseRow={handleOpenDatabaseRowPage}
+        onCreatePage={() => handleCreatePage(null)}
+        onToggleTheme={toggleThemeQuick}
+        onOpenSettings={() => {
+          setSettingsInitialTab('preferences');
+          setSettingsOpen(true);
+        }}
+        onOpenTrash={() => setTrashOpen(true)}
       />
 
       {/* Starter Templates Modal */}

@@ -1,7 +1,15 @@
-import { Kbd } from '@yesson/ui';
+import { Kbd, pushEscapeHandler } from '@yesson/ui';
 import { Keyboard, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SHORTCUT_REGISTRY, type ShortcutCategory } from '../lib/shortcuts';
+
+function detectIsMac(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const uaPlatform = (navigator as Navigator & { userAgentData?: { platform?: string } })
+    .userAgentData?.platform;
+  const platform = uaPlatform ?? navigator.platform ?? navigator.userAgent;
+  return /Mac|iPhone|iPad|iPod/i.test(platform);
+}
 
 export interface ShortcutsModalProps {
   open: boolean;
@@ -12,6 +20,15 @@ const CATEGORIES: readonly ShortcutCategory[] = ['Navigation', 'Inline Marks', '
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   const [query, setQuery] = useState('');
+  const isMac = useMemo(() => detectIsMac(), []);
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    return pushEscapeHandler(`shortcuts-modal-${escapeId}`, () => onCloseRef.current());
+  }, [open, escapeId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -103,7 +120,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                         <div className="text-[11px] opacity-60 truncate">{item.description}</div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <Kbd>{item.winKeys}</Kbd>
+                        <Kbd>{isMac ? item.macKeys : item.winKeys}</Kbd>
                       </div>
                     </div>
                   ))}

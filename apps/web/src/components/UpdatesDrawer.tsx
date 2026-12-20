@@ -1,14 +1,14 @@
+import { pushEscapeHandler } from '@yesson/ui';
 import {
   Bell,
   BellOff,
-  Clock,
   Edit3,
   FileDiff,
   MessageSquare,
   Shield,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type {
   ClientPageActivityCategory,
   ClientPageActivityItem,
@@ -43,6 +43,13 @@ export function UpdatesDrawer({
   onClose,
 }: UpdatesDrawerProps) {
   const [filter, setFilter] = useState<'all' | ClientPageActivityCategory>('all');
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    return pushEscapeHandler(`updates-drawer-${escapeId}`, () => onCloseRef.current());
+  }, [escapeId]);
 
   const visible =
     filter === 'all' ? activities : activities.filter((a) => a.category === filter);
@@ -51,62 +58,73 @@ export function UpdatesDrawer({
     <aside
       data-testid="updates-drawer"
       aria-label={`Updates for ${pageTitle || 'Untitled'}`}
-      className="fixed inset-y-0 right-0 z-40 flex w-96 max-w-full flex-col border-l shadow-2xl"
+      className="fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-30 flex w-[380px] max-w-full flex-col border-l shadow-lg"
       style={{
         borderColor: 'var(--yesson-border)',
         backgroundColor: 'var(--yesson-bg)',
       }}
     >
-      {/* Header */}
+      {/* Unified Tabbed Header: Updates | Version history */}
       <div
-        className="flex items-center justify-between gap-2 border-b px-4 py-3"
+        className="flex items-center justify-between gap-2 border-b px-4 pt-2.5"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <Clock size={15} className="shrink-0 opacity-75" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-semibold truncate">Updates</h2>
-              {onSwitchToHistory && (
-                <button
-                  type="button"
-                  data-testid="updates-switch-to-history"
-                  onClick={onSwitchToHistory}
-                  className="rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  History
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] opacity-60 truncate">{pageTitle || 'New page'}</p>
-          </div>
+        <div role="tablist" aria-label="Page updates and history" className="flex items-center gap-4">
+          <button
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-testid="drawer-tab-updates"
+            className="border-b-2 pb-2 text-xs font-semibold cursor-pointer"
+            style={{ borderColor: 'var(--yesson-text)', color: 'var(--yesson-text)' }}
+          >
+            Updates
+          </button>
+          {onSwitchToHistory && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-testid="updates-switch-to-history"
+              onClick={onSwitchToHistory}
+              className="border-b-2 border-transparent pb-2 text-xs font-medium opacity-60 hover:opacity-100 cursor-pointer"
+            >
+              Version history
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="mb-1.5 flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="page-follow-toggle"
             aria-pressed={isFollowing}
             onClick={onToggleFollow}
-            className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              isFollowing
-                ? 'border-blue-500/50 bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                : 'hover:bg-neutral-500/10'
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer ${
+              isFollowing ? '' : 'yesson-hover'
             }`}
-            style={isFollowing ? undefined : { borderColor: 'var(--yesson-border)' }}
+            style={
+              isFollowing
+                ? {
+                    borderColor: 'var(--yesson-accent)',
+                    backgroundColor: 'var(--yesson-accent-subtle)',
+                    color: 'var(--yesson-accent)',
+                  }
+                : { borderColor: 'var(--yesson-border)' }
+            }
           >
-            {isFollowing ? <Bell size={12} /> : <BellOff size={12} />}
+            {isFollowing ? <Bell size={11} /> : <BellOff size={11} />}
             <span>{isFollowing ? 'Following' : 'Follow'}</span>
           </button>
 
           <button
             type="button"
             data-testid="updates-drawer-close"
+            aria-label="Close Updates"
             onClick={onClose}
-            className="rounded p-1 opacity-65 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+            className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
           >
-            <X size={15} />
+            <X size={14} />
           </button>
         </div>
       </div>
@@ -114,7 +132,10 @@ export function UpdatesDrawer({
       {/* Category Filter Pills */}
       <div
         className="flex flex-wrap items-center gap-1 border-b px-4 py-2 text-[11px]"
-        style={{ borderColor: 'var(--yesson-border)' }}
+        style={{
+          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg-subtle)',
+        }}
       >
         {(
           [
@@ -132,10 +153,16 @@ export function UpdatesDrawer({
             aria-pressed={filter === cat}
             onClick={() => setFilter(cat)}
             className={`rounded-md px-2 py-0.5 font-medium cursor-pointer ${
-              filter === cat
-                ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                : 'opacity-70 hover:opacity-100'
+              filter === cat ? '' : 'opacity-70 hover:opacity-100'
             }`}
+            style={
+              filter === cat
+                ? {
+                    backgroundColor: 'var(--yesson-accent-subtle)',
+                    color: 'var(--yesson-accent)',
+                  }
+                : undefined
+            }
           >
             {label}
           </button>
@@ -147,13 +174,16 @@ export function UpdatesDrawer({
         {visible.length === 0 ? (
           <div
             data-testid="updates-drawer-empty"
-            className="rounded-lg border border-dashed p-6 text-center text-xs opacity-60"
-            style={{ borderColor: 'var(--yesson-border)' }}
+            className="rounded-lg border border-dashed p-6 text-center text-xs"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
             No activity recorded for this page yet.
           </div>
         ) : (
-          <ul data-testid="updates-activity-list" className="space-y-3">
+          <ul data-testid="updates-activity-list" className="space-y-2.5">
             {visible.map((item) => (
               <li
                 key={item.id}
@@ -180,7 +210,10 @@ export function UpdatesDrawer({
                     <span className="font-semibold truncate">
                       {item.actorAvatar} {item.actorName}
                     </span>
-                    <span className="shrink-0 text-[10px] opacity-55">
+                    <span
+                      className="shrink-0 text-[10px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
                       {formatActivityTime(item.createdAt)}
                     </span>
                   </div>

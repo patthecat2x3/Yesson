@@ -3,8 +3,9 @@ import type {
   PageLayoutSection,
   PageLayoutSidePanelModule,
 } from '@yesson/contracts';
+import { pushEscapeHandler } from '@yesson/ui';
 import { LayoutPanelTop, Pin, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ClientCollection } from './types';
 
 export interface PageLayoutBuilderModalProps {
@@ -65,6 +66,10 @@ export function PageLayoutBuilderModal({
   onSave,
   onClose,
 }: PageLayoutBuilderModalProps) {
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => pushEscapeHandler(`page-layout-modal-${escapeId}`, () => onCloseRef.current()), [escapeId]);
   const [layout, setLayout] = useState<PageLayoutConfig>(() => buildInitialLayout(collection));
   const [newSectionTitle, setNewSectionTitle] = useState('');
 

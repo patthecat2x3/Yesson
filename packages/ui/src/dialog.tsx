@@ -26,7 +26,12 @@ export interface DialogProps {
   children: ReactNode;
 }
 
-export function Dialog({
+export function Dialog(props: DialogProps) {
+  if (!props.open || typeof document === 'undefined') return null;
+  return <DialogContent {...props} />;
+}
+
+function DialogContent({
   open,
   onOpenChange,
   title,

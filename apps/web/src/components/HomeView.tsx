@@ -1,23 +1,26 @@
 import { type StatusGroupKey, StatusPropertyConfigSchema } from '@yesson/contracts';
-import type { PeekMode } from '@yesson/ui';
+import { type PeekMode, Popover, Select, Switch } from '@yesson/ui';
 import {
   Bell,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
-  Home,
   LayoutTemplate,
   ListTodo,
   PanelRight,
   Plus,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDatabaseStore } from '../features/databases/store';
 import { type DatabasePeekPreference, OPTION_COLOR_CLASSES } from '../features/databases/types';
 import type { LocalReminder, RecentVisitEntry } from '../types/inbox';
-import type { WorkspacePageRecord } from '../types/page';
+import type { PageCover, WorkspacePageRecord } from '../types/page';
+import type { HomeWidgetsPreferences } from '../types/workspace';
 import { PageIconDisplay } from './PageIconDisplay';
 
 export interface HomeViewProps {
@@ -26,6 +29,9 @@ export interface HomeViewProps {
   reminders: readonly LocalReminder[];
   currentUserId: string;
   currentUserName: string;
+  timezone?: string;
+  homeWidgets?: HomeWidgetsPreferences;
+  onUpdateHomeWidgets?: (patch: Partial<HomeWidgetsPreferences>) => void;
   onSelectPage: (pageId: string, blockUuid?: string | null) => void;
   onOpenPeek: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
   onCreatePage: () => void;
@@ -38,6 +44,42 @@ export interface HomeViewProps {
     peekPreference: DatabasePeekPreference,
   ) => void;
   onDismissReminder: (reminderId: string) => void;
+}
+
+const DEFAULT_HOME_WIDGETS: HomeWidgetsPreferences = {
+  recent: true,
+  reminders: true,
+  myTasks: true,
+};
+
+function getTimeOfDayGreeting(userName: string): string {
+  const hour = new Date().getHours();
+  const base = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const trimmed = userName.trim();
+  return trimmed ? `${base}, ${trimmed}` : base;
+}
+
+function formatLocalIsoDate(date: Date, timeZone?: string): string {
+  if (timeZone && timeZone !== 'local') {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(date);
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      const d = parts.find((p) => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {
+      // Fallback to local clock
+    }
+  }
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -67,6 +109,23 @@ function formatShortDate(isoDate: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
+function getCoverStripStyle(cover: PageCover | null): CSSProperties {
+  if (!cover) {
+    return { backgroundColor: 'var(--yesson-bg-subtle)' };
+  }
+  if (cover.type === 'color' || cover.type === 'gradient') {
+    return { background: cover.value };
+  }
+  if (/^(https?:|data:|\/)/i.test(cover.value)) {
+    return {
+      backgroundImage: `url(${cover.value})`,
+      backgroundSize: 'cover',
+      backgroundPosition: `center ${cover.position ?? 50}%`,
+    };
+  }
+  return { background: cover.value };
+}
+
 type MyTasksScope = 'assigned' | 'all';
 type MyTasksStatusFilter = 'active' | 'all' | StatusGroupKey;
 
@@ -76,6 +135,9 @@ export function HomeView({
   reminders,
   currentUserId,
   currentUserName,
+  timezone,
+  homeWidgets,
+  onUpdateHomeWidgets,
   onSelectPage,
   onOpenPeek,
   onCreatePage,
@@ -87,6 +149,31 @@ export function HomeView({
   const dbStore = useDatabaseStore();
   const [taskScope, setTaskScope] = useState<MyTasksScope>('assigned');
   const [statusFilter, setStatusFilter] = useState<MyTasksStatusFilter>('active');
+  const [localWidgets, setLocalWidgets] = useState<HomeWidgetsPreferences>(
+    homeWidgets ?? DEFAULT_HOME_WIDGETS,
+  );
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const customizeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const [quickTaskTitle, setQuickTaskTitle] = useState('');
+  const [selectedTaskDbId, setSelectedTaskDbId] = useState<string>('');
+
+  const recentRailRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const effectiveWidgets = homeWidgets ?? localWidgets;
+
+  const toggleWidget = useCallback(
+    (key: keyof HomeWidgetsPreferences, next: boolean) => {
+      if (onUpdateHomeWidgets) {
+        onUpdateHomeWidgets({ [key]: next });
+      } else {
+        setLocalWidgets((prev) => ({ ...prev, [key]: next }));
+      }
+    },
+    [onUpdateHomeWidgets],
+  );
 
   const recentPages = useMemo(() => {
     const byId = new Map(pages.map((p) => [p.id, p]));
@@ -109,6 +196,31 @@ export function HomeView({
     return ordered.slice(0, 12);
   }, [pages, recentVisits]);
 
+  const updateRailArrows = useCallback(() => {
+    const el = recentRailRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = recentRailRef.current;
+    if (!el) return;
+    updateRailArrows();
+    const onScroll = () => updateRailArrows();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateRailArrows) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      ro?.disconnect();
+    };
+  }, [recentPages.length, effectiveWidgets.recent, updateRailArrows]);
+
+  const scrollRail = (delta: number) => {
+    recentRailRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
   const upcomingReminders = useMemo(
     () =>
       reminders
@@ -120,7 +232,7 @@ export function HomeView({
   // Wire Home's My Tasks widget to every database marked with tasksConfig.enabled === true
   const { connectedTaskDbs, rolledUpTasks } = useMemo(() => {
     const connected = dbStore.collectionList.filter((col) => col.tasksConfig?.enabled === true);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = formatLocalIsoDate(new Date(), timezone);
     const matchesCurrentUser = (assignee: string): boolean => {
       const lower = assignee.trim().toLowerCase();
       return (
@@ -258,21 +370,63 @@ export function HomeView({
     });
 
     return { connectedTaskDbs: connected, rolledUpTasks: tasks };
-  }, [currentUserId, currentUserName, dbStore.collectionList, statusFilter, taskScope]);
+  }, [currentUserId, currentUserName, dbStore.collectionList, statusFilter, taskScope, timezone]);
+
+  const effectiveTaskDbId = useMemo(() => {
+    if (connectedTaskDbs.some((d) => d.id === selectedTaskDbId)) {
+      return selectedTaskDbId;
+    }
+    return connectedTaskDbs[0]?.id ?? '';
+  }, [connectedTaskDbs, selectedTaskDbId]);
+
+  const handleQuickAddTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = quickTaskTitle.trim();
+    const targetDb = connectedTaskDbs.find((d) => d.id === effectiveTaskDbId);
+    if (!title || !targetDb || !targetDb.tasksConfig) return;
+
+    const cfg = targetDb.tasksConfig;
+    const statusProp = targetDb.properties.find((p) => p.id === cfg.status_property_id);
+    const parsedStatus = statusProp
+      ? StatusPropertyConfigSchema.safeParse(statusProp.config)
+      : null;
+    const defaultStatusId = parsedStatus?.success ? parsedStatus.data.options[0]?.id : undefined;
+
+    const props: Record<string, unknown> = {
+      [cfg.assignee_property_id]: [currentUserName || currentUserId],
+    };
+    if (defaultStatusId) {
+      props[cfg.status_property_id] = defaultStatusId;
+    }
+
+    dbStore.addRow(targetDb.id, {
+      title,
+      properties: props,
+    });
+    setQuickTaskTitle('');
+  };
+
+  const greeting = getTimeOfDayGreeting(currentUserName);
+  const showBottomGrid = effectiveWidgets.reminders || effectiveWidgets.myTasks;
 
   return (
     <main data-testid="view-home" className="mx-auto max-w-4xl px-8 py-10 space-y-8">
-      {/* Header + Quick Page Create */}
+      {/* Greeting Header + Actions + Customize Home */}
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Home size={20} className="opacity-70" />
-          <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
+        <div className="min-w-0">
+          <h1
+            data-testid="home-greeting-heading"
+            className="text-[28px] font-semibold tracking-tight leading-tight"
+          >
+            {greeting}
+          </h1>
         </div>
+
         <div className="flex items-center gap-2">
           <button
             type="button"
             data-testid="home-quick-search-btn"
-            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-neutral-500/10 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
             onClick={onOpenSearch}
           >
@@ -282,307 +436,522 @@ export function HomeView({
           <button
             type="button"
             data-testid="home-create-page-btn"
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+            style={{ backgroundColor: 'var(--yesson-accent)' }}
             onClick={onCreatePage}
           >
             <Plus size={14} />
             New page
           </button>
+          <button
+            ref={customizeBtnRef}
+            type="button"
+            data-testid="home-customize-trigger"
+            aria-label="Customize Home"
+            aria-expanded={customizeOpen}
+            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+            onClick={() => setCustomizeOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={13} />
+            Customize
+          </button>
+          <Popover
+            open={customizeOpen}
+            onOpenChange={setCustomizeOpen}
+            anchorRef={customizeBtnRef}
+            side="bottom"
+            align="end"
+            data-testid="home-customize-popover"
+            ariaLabel="Customize Home widgets"
+            className="w-60 p-3 space-y-2.5"
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-wider opacity-60">
+              Show on Home
+            </div>
+            <div className="space-y-2 text-xs">
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span>Recently visited</span>
+                <Switch
+                  checked={effectiveWidgets.recent}
+                  onCheckedChange={(v) => toggleWidget('recent', v)}
+                  data-testid="home-widget-toggle-recent"
+                  ariaLabel="Toggle Recently visited"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span>Upcoming reminders</span>
+                <Switch
+                  checked={effectiveWidgets.reminders}
+                  onCheckedChange={(v) => toggleWidget('reminders', v)}
+                  data-testid="home-widget-toggle-reminders"
+                  ariaLabel="Toggle Upcoming reminders"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <span>My Tasks</span>
+                <Switch
+                  checked={effectiveWidgets.myTasks}
+                  onCheckedChange={(v) => toggleWidget('myTasks', v)}
+                  data-testid="home-widget-toggle-my-tasks"
+                  ariaLabel="Toggle My Tasks"
+                />
+              </label>
+            </div>
+          </Popover>
         </div>
       </header>
 
-      {/* Recently Visited Carousel */}
-      <section data-testid="home-recent-carousel" className="space-y-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider opacity-60">
-          <Clock size={12} />
-          <h2>Recently visited</h2>
-        </div>
-        <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-          {recentPages.map(({ page, visitedAt }) => (
+      {/* Recently Visited Horizontal Rail with Cover Strips, Overlapping Icons & Smooth Arrow Nav */}
+      {effectiveWidgets.recent && (
+        <section data-testid="home-recent-carousel" className="space-y-3">
+          <div className="flex items-center gap-1.5 text-xs font-medium opacity-65">
+            <Clock size={13} />
+            <h2>Recently visited</h2>
+          </div>
+          <div className="relative group/rail">
+            {canScrollLeft && (
+              <button
+                type="button"
+                aria-label="Scroll recently visited left"
+                data-testid="home-recent-scroll-left"
+                onClick={() => scrollRail(-280)}
+                className="absolute left-1.5 top-1/2 z-10 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border shadow-md transition-opacity cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-bg-elevated)',
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text)',
+                }}
+              >
+                <ChevronLeft size={15} />
+              </button>
+            )}
+
             <div
-              key={page.id}
-              data-testid={`home-recent-card-${page.id}`}
-              className="group relative flex w-44 shrink-0 snap-start flex-col justify-between rounded-xl border p-3.5 transition-colors hover:bg-neutral-500/5"
+              ref={recentRailRef}
+              className="flex gap-3 overflow-x-auto scroll-smooth yesson-scrollbar-hidden py-0.5 snap-x"
+            >
+              {recentPages.map(({ page, visitedAt }) => (
+                <div
+                  key={page.id}
+                  data-testid={`home-recent-card-${page.id}`}
+                  className="group relative flex w-[154px] shrink-0 snap-start flex-col overflow-hidden rounded-xl border transition-shadow hover:shadow-sm"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-elevated)',
+                  }}
+                >
+                  {/* Cover Strip */}
+                  <div
+                    className="h-11 w-full shrink-0 border-b"
+                    style={{
+                      ...getCoverStripStyle(page.cover),
+                      borderColor: 'var(--yesson-border-subtle)',
+                    }}
+                  />
+
+                  {/* Card Body + Overlapping Icon */}
+                  <div className="flex flex-1 flex-col justify-between px-3 pb-3">
+                    <button
+                      type="button"
+                      className="flex flex-col items-start text-left cursor-pointer"
+                      onClick={() => onSelectPage(page.id)}
+                    >
+                      <span
+                        className="-mt-3.5 mb-2 flex h-7 w-7 items-center justify-center rounded-md border shadow-xs"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg-elevated)',
+                          borderColor: 'var(--yesson-border-subtle)',
+                        }}
+                      >
+                        <PageIconDisplay icon={page.icon} size="sm" />
+                      </span>
+                      <span className="line-clamp-2 text-[13px] font-medium leading-snug">
+                        {page.title || 'Untitled'}
+                      </span>
+                    </button>
+
+                    <div
+                      className="mt-3 flex items-center justify-between text-[11px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <span className="truncate">
+                        {visitedAt ? formatRelativeTime(visitedAt) : 'Workspace'}
+                      </span>
+                      <button
+                        type="button"
+                        title="Open in Side Peek"
+                        className="flex items-center gap-0.5 rounded p-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 yesson-hover transition-opacity cursor-pointer"
+                        onClick={() => onOpenPeek(page.id, 'side')}
+                      >
+                        <PanelRight size={11} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {canScrollRight && (
+              <button
+                type="button"
+                aria-label="Scroll recently visited right"
+                data-testid="home-recent-scroll-right"
+                onClick={() => scrollRail(280)}
+                className="absolute right-1.5 top-1/2 z-10 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border shadow-md transition-opacity cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-bg-elevated)',
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text)',
+                }}
+              >
+                <ChevronRight size={15} />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Two-Column Widgets: Upcoming Reminders + Clean My Tasks */}
+      {showBottomGrid && (
+        <div
+          className={`grid grid-cols-1 gap-5 ${
+            effectiveWidgets.reminders && effectiveWidgets.myTasks ? 'md:grid-cols-2' : ''
+          }`}
+        >
+          {/* Upcoming Reminders Widget */}
+          {effectiveWidgets.reminders && (
+            <section
+              data-testid="home-upcoming-reminders"
+              className="rounded-xl border p-4 space-y-3"
               style={{
                 borderColor: 'var(--yesson-border)',
                 backgroundColor: 'var(--yesson-bg-elevated)',
               }}
             >
-              <button
-                type="button"
-                className="flex flex-col items-start gap-2 text-left cursor-pointer"
-                onClick={() => onSelectPage(page.id)}
-              >
-                <PageIconDisplay icon={page.icon} size="md" />
-                <span className="line-clamp-2 text-sm font-medium leading-snug">
-                  {page.title || 'Untitled'}
-                </span>
-              </button>
-              <div className="mt-4 flex items-center justify-between text-[11px] opacity-55">
-                <span>{visitedAt ? formatRelativeTime(visitedAt) : 'Workspace'}</span>
-                <button
-                  type="button"
-                  title="Open in Side Peek"
-                  className="flex items-center gap-0.5 rounded px-1.5 py-0.5 opacity-0 group-hover:opacity-100 hover:bg-neutral-500/15 cursor-pointer"
-                  onClick={() => onOpenPeek(page.id, 'side')}
-                >
-                  <PanelRight size={11} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Two-Column Widgets: Upcoming Reminders + Live My Tasks Rollup */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        {/* Upcoming Reminders Widget */}
-        <section
-          data-testid="home-upcoming-reminders"
-          className="rounded-xl border p-4 space-y-3"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg-elevated)',
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider opacity-65">
-              <Bell size={13} />
-              Upcoming reminders
-            </h2>
-            <span className="text-[11px] opacity-55">{upcomingReminders.length}</span>
-          </div>
-
-          {upcomingReminders.length === 0 ? (
-            <div className="py-6 text-center text-xs opacity-60">
-              No upcoming reminders. Type <code className="rounded bg-neutral-500/15 px-1 py-0.5">@remind</code> in any page to schedule one.
-            </div>
-          ) : (
-            <ul className="space-y-1.5">
-              {upcomingReminders.map((rem) => {
-                const isDue = rem.status === 'delivered' || new Date(rem.remindAt).getTime() <= Date.now();
-                return (
-                  <li
-                    key={rem.id}
-                    data-testid={`home-reminder-item-${rem.id}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-                    style={{ borderColor: 'var(--yesson-border-subtle)' }}
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-1.5 text-xs font-medium opacity-70">
+                  <Bell size={13} />
+                  Upcoming reminders
+                </h2>
+                {upcomingReminders.length > 0 && (
+                  <span
+                    className="text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    <button
-                      type="button"
-                      className="flex-1 min-w-0 text-left cursor-pointer hover:underline"
-                      onClick={() => onSelectPage(rem.pageId, rem.blockUuid)}
-                    >
-                      <div className="truncate font-medium">{rem.title}</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] opacity-60">
-                        <span className={isDue ? 'text-amber-600 dark:text-amber-400 font-medium' : ''}>
-                          {formatDueDateTime(rem.remindAt)}
-                        </span>
-                        <span>·</span>
-                        <span className="truncate">{rem.pageTitle}</span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      title="Dismiss reminder"
-                      className="rounded p-1 opacity-50 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
-                      onClick={() => onDismissReminder(rem.id)}
-                    >
-                      <X size={13} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* My Tasks Widget (Wired to all databases marked as Tasks databases) */}
-        <section
-          data-testid="home-my-tasks-slot"
-          className="rounded-xl border p-4 space-y-3"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg-elevated)',
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider opacity-65">
-              <ListTodo size={13} />
-              My Tasks
-            </h2>
-            <span
-              data-testid="home-my-tasks-connected-count"
-              className="rounded border px-1.5 py-0.5 text-[10px] font-medium opacity-70"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
-              {connectedTaskDbs.length === 0
-                ? '0 Task DBs'
-                : `${connectedTaskDbs.length} Task DB${connectedTaskDbs.length === 1 ? '' : 's'} · ${rolledUpTasks.length}`}
-            </span>
-          </div>
-
-          {connectedTaskDbs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-6 text-center space-y-2">
-              <CheckCircle2 size={20} className="opacity-35" />
-              <p className="text-xs font-medium opacity-75">No Task Databases connected yet</p>
-              <p className="max-w-xs text-[11px] opacity-55">
-                Install Projects &amp; Tasks, Sprints, or Issue Tracker — or mark any database via{' '}
-                <strong>··· → Turn into Tasks database</strong>.
-              </p>
-              <button
-                type="button"
-                data-testid="home-my-tasks-browse-templates-btn"
-                onClick={onOpenTemplates}
-                className="mt-1 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-neutral-500/10 cursor-pointer"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <LayoutTemplate size={12} />
-                Browse Starter Templates
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {/* Filter Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    data-testid="my-tasks-scope-assigned"
-                    onClick={() => setTaskScope('assigned')}
-                    className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                      taskScope === 'assigned'
-                        ? 'bg-blue-600 text-white'
-                        : 'hover:bg-neutral-500/10 opacity-70'
-                    }`}
-                  >
-                    Assigned to me
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="my-tasks-scope-all"
-                    onClick={() => setTaskScope('all')}
-                    className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                      taskScope === 'all'
-                        ? 'bg-blue-600 text-white'
-                        : 'hover:bg-neutral-500/10 opacity-70'
-                    }`}
-                  >
-                    All tasks
-                  </button>
-                </div>
-                <div className="flex items-center gap-1">
-                  {(
-                    [
-                      ['active', 'Active'],
-                      ['to_do', 'To-do'],
-                      ['in_progress', 'In progress'],
-                      ['complete', 'Done'],
-                      ['all', 'All'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      data-testid={`my-tasks-status-${key}`}
-                      onClick={() => setStatusFilter(key)}
-                      className={`rounded px-1.5 py-0.5 cursor-pointer ${
-                        statusFilter === key
-                          ? 'bg-neutral-500/20 font-semibold'
-                          : 'opacity-65 hover:bg-neutral-500/10'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                    {upcomingReminders.length}
+                  </span>
+                )}
               </div>
 
-              {/* Rolled-up Tasks List */}
-              {rolledUpTasks.length === 0 ? (
+              {upcomingReminders.length === 0 ? (
                 <div
-                  data-testid="home-my-tasks-empty"
-                  className="py-5 text-center text-xs opacity-60"
+                  className="py-6 text-center text-xs"
+                  style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  No matching tasks in {connectedTaskDbs.map((d) => d.title).join(', ')}.
+                  No upcoming reminders. Type{' '}
+                  <code className="rounded bg-neutral-500/15 px-1 py-0.5">@remind</code> in any
+                  page to schedule one.
                 </div>
               ) : (
-                <ul data-testid="home-my-tasks-list" className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
-                  {rolledUpTasks.map((task) => {
-                    const colorClasses =
-                      OPTION_COLOR_CLASSES[task.statusColor] ?? OPTION_COLOR_CLASSES.default;
+                <ul className="space-y-1.5">
+                  {upcomingReminders.map((rem) => {
+                    const isDue =
+                      rem.status === 'delivered' || new Date(rem.remindAt).getTime() <= Date.now();
                     return (
                       <li
-                        key={task.rowId}
-                        data-testid={`my-task-item-${task.rowId}`}
-                        className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
+                        key={rem.id}
+                        data-testid={`home-reminder-item-${rem.id}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
                         style={{ borderColor: 'var(--yesson-border-subtle)' }}
                       >
                         <button
                           type="button"
                           className="flex-1 min-w-0 text-left cursor-pointer hover:underline"
-                          onClick={() =>
-                            onOpenDatabaseRow(task.collectionId, task.rowId, task.title, 'side')
-                          }
+                          onClick={() => onSelectPage(rem.pageId, rem.blockUuid)}
                         >
+                          <div className="truncate font-medium">{rem.title}</div>
                           <div
-                            className={`truncate font-medium ${
-                              task.statusGroup === 'complete' ? 'line-through opacity-55' : ''
-                            }`}
+                            className="mt-0.5 flex items-center gap-1.5 text-[11px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
                           >
-                            {task.title}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] opacity-65">
-                            <span className="inline-flex items-center gap-0.5">
-                              <span>{task.collectionIcon}</span>
-                              <span className="truncate max-w-[110px]">{task.collectionTitle}</span>
+                            <span
+                              className={
+                                isDue ? 'text-amber-600 dark:text-amber-400 font-medium' : ''
+                              }
+                            >
+                              {formatDueDateTime(rem.remindAt)}
                             </span>
-                            {task.dueDate && (
-                              <>
-                                <span>·</span>
-                                <span
-                                  className={`inline-flex items-center gap-0.5 ${
-                                    task.isOverdue
-                                      ? 'font-semibold text-red-600 dark:text-red-400'
-                                      : ''
-                                  }`}
-                                >
-                                  <Calendar size={10} />
-                                  {formatShortDate(task.dueDate)}
-                                  {task.isOverdue ? ' (Overdue)' : ''}
-                                </span>
-                              </>
-                            )}
+                            <span>·</span>
+                            <span className="truncate">{rem.pageTitle}</span>
                           </div>
                         </button>
-                        {task.statusOptions.length > 0 && (
-                          <select
-                            aria-label={`Status for ${task.title}`}
-                            data-testid={`my-task-status-select-${task.rowId}`}
-                            value={task.statusOptionId ?? ''}
-                            onChange={(e) => {
-                              dbStore.updateRow(task.collectionId, task.rowId, {
-                                properties: { [task.statusPropertyId]: e.target.value },
-                              });
-                            }}
-                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer focus:outline-none ${colorClasses.bg} ${colorClasses.text}`}
-                          >
-                            {task.statusOptions.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.name}
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                        <button
+                          type="button"
+                          title="Dismiss reminder"
+                          className="rounded p-1 opacity-50 yesson-hover hover:opacity-100 cursor-pointer"
+                          onClick={() => onDismissReminder(rem.id)}
+                        >
+                          <X size={13} />
+                        </button>
                       </li>
                     );
                   })}
                 </ul>
               )}
-            </div>
+            </section>
           )}
-        </section>
-      </div>
+
+          {/* My Tasks Widget */}
+          {effectiveWidgets.myTasks && (
+            <section
+              data-testid="home-my-tasks-slot"
+              className="rounded-xl border p-4 space-y-3"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-elevated)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-xs font-medium opacity-70">
+                  <ListTodo size={13} />
+                  My Tasks
+                </h2>
+                {connectedTaskDbs.length > 0 && (
+                  <span
+                    data-testid="home-my-tasks-connected-count"
+                    className="rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                  >
+                    {`${connectedTaskDbs.length} Task DB${connectedTaskDbs.length === 1 ? '' : 's'} · ${rolledUpTasks.length}`}
+                  </span>
+                )}
+              </div>
+
+              {connectedTaskDbs.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-6 text-center space-y-2">
+                  <CheckCircle2 size={20} className="opacity-35" />
+                  <p className="text-xs font-medium opacity-80">No Task databases connected yet</p>
+                  <p
+                    className="max-w-xs text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Install Projects &amp; Tasks or Issue Tracker — or mark any database via{' '}
+                    <strong>··· → Turn into Tasks database</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="home-my-tasks-browse-templates-btn"
+                    onClick={onOpenTemplates}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    <LayoutTemplate size={12} />
+                    Browse templates
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {/* Inline Quick Add Task */}
+                  <form
+                    onSubmit={handleQuickAddTask}
+                    data-testid="home-my-tasks-quick-add"
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      data-testid="home-my-tasks-quick-add-input"
+                      value={quickTaskTitle}
+                      onChange={(e) => setQuickTaskTitle(e.target.value)}
+                      placeholder="Add a task…"
+                      className="flex-1 min-w-0 rounded-md border bg-transparent px-2.5 py-1 text-xs outline-none focus:border-[#2383e2]"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    />
+                    {connectedTaskDbs.length > 1 && (
+                      <Select
+                        value={effectiveTaskDbId}
+                        onValueChange={setSelectedTaskDbId}
+                        ariaLabel="Target task database"
+                        data-testid="home-my-tasks-quick-add-db"
+                        className="h-7 max-w-[130px] text-[11px]"
+                        options={connectedTaskDbs.map((db) => ({
+                          value: db.id,
+                          label: db.title,
+                        }))}
+                      />
+                    )}
+                    <button
+                      type="submit"
+                      data-testid="home-my-tasks-quick-add-submit"
+                      disabled={!quickTaskTitle.trim()}
+                      className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
+                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                    >
+                      <Plus size={12} />
+                      Add
+                    </button>
+                  </form>
+
+                  {/* Filter Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        data-testid="my-tasks-scope-assigned"
+                        onClick={() => setTaskScope('assigned')}
+                        className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                          taskScope === 'assigned'
+                            ? 'text-white'
+                            : 'yesson-hover opacity-70'
+                        }`}
+                        style={
+                          taskScope === 'assigned'
+                            ? { backgroundColor: 'var(--yesson-accent)' }
+                            : undefined
+                        }
+                      >
+                        Assigned to me
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="my-tasks-scope-all"
+                        onClick={() => setTaskScope('all')}
+                        className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                          taskScope === 'all' ? 'text-white' : 'yesson-hover opacity-70'
+                        }`}
+                        style={
+                          taskScope === 'all'
+                            ? { backgroundColor: 'var(--yesson-accent)' }
+                            : undefined
+                        }
+                      >
+                        All tasks
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          ['active', 'Active'],
+                          ['to_do', 'To-do'],
+                          ['in_progress', 'In progress'],
+                          ['complete', 'Done'],
+                          ['all', 'All'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          data-testid={`my-tasks-status-${key}`}
+                          onClick={() => setStatusFilter(key)}
+                          className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                            statusFilter === key
+                              ? 'yesson-active font-semibold'
+                              : 'opacity-65 yesson-hover'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Rolled-up Tasks List */}
+                  {rolledUpTasks.length === 0 ? (
+                    <div
+                      data-testid="home-my-tasks-empty"
+                      className="py-5 text-center text-xs"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      No matching tasks in {connectedTaskDbs.map((d) => d.title).join(', ')}.
+                    </div>
+                  ) : (
+                    <ul
+                      data-testid="home-my-tasks-list"
+                      className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5"
+                    >
+                      {rolledUpTasks.map((task) => {
+                        const colorClasses =
+                          OPTION_COLOR_CLASSES[task.statusColor] ?? OPTION_COLOR_CLASSES.default;
+                        return (
+                          <li
+                            key={task.rowId}
+                            data-testid={`my-task-item-${task.rowId}`}
+                            className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
+                            style={{ borderColor: 'var(--yesson-border-subtle)' }}
+                          >
+                            <button
+                              type="button"
+                              className="flex-1 min-w-0 text-left cursor-pointer hover:underline"
+                              onClick={() =>
+                                onOpenDatabaseRow(task.collectionId, task.rowId, task.title, 'side')
+                              }
+                            >
+                              <div
+                                className={`truncate font-medium ${
+                                  task.statusGroup === 'complete' ? 'line-through opacity-55' : ''
+                                }`}
+                              >
+                                {task.title}
+                              </div>
+                              <div
+                                className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                <span className="inline-flex items-center gap-0.5">
+                                  <span>{task.collectionIcon}</span>
+                                  <span className="truncate max-w-[110px]">
+                                    {task.collectionTitle}
+                                  </span>
+                                </span>
+                                {task.dueDate && (
+                                  <>
+                                    <span>·</span>
+                                    <span
+                                      className={`inline-flex items-center gap-0.5 ${
+                                        task.isOverdue
+                                          ? 'font-semibold text-red-600 dark:text-red-400'
+                                          : ''
+                                      }`}
+                                    >
+                                      <Calendar size={10} />
+                                      {formatShortDate(task.dueDate)}
+                                      {task.isOverdue ? ' (Overdue)' : ''}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </button>
+                            {task.statusOptions.length > 0 && (
+                              <Select
+                                ariaLabel={`Status for ${task.title}`}
+                                data-testid={`my-task-status-select-${task.rowId}`}
+                                value={task.statusOptionId ?? ''}
+                                onValueChange={(nextVal) => {
+                                  dbStore.updateRow(task.collectionId, task.rowId, {
+                                    properties: { [task.statusPropertyId]: nextVal },
+                                  });
+                                }}
+                                className={`h-6 shrink-0 border-transparent px-2 text-[10px] font-medium ${colorClasses.bg} ${colorClasses.text}`}
+                                options={task.statusOptions.map((opt) => ({
+                                  value: opt.id,
+                                  label: opt.name,
+                                }))}
+                              />
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
     </main>
   );
 }

@@ -119,7 +119,8 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     // Change Start-of-Week preference to Sunday via Settings modal -> Calendar respects it immediately
     await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('pref-start-of-week').selectOption('sunday');
+    await page.getByTestId('pref-start-of-week').click();
+    await page.getByTestId('pref-start-of-week-option-sunday').click();
     await page.keyboard.press('Escape');
     await expect(calendar).toHaveAttribute('data-start-of-week', 'sunday');
     await expect(calendar.getByTestId('calendar-weekday-headers').locator('> div').first()).toHaveText(

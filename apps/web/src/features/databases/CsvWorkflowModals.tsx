@@ -7,8 +7,9 @@ import {
   parseCsv,
   planCsvMerge,
 } from '@yesson/contracts';
+import { pushEscapeHandler } from '@yesson/ui';
 import { FileSpreadsheet, ShieldCheck, Upload, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ClientCollection, PROPERTY_TYPE_LABELS } from './types';
 
 const IMPORTABLE_TYPES: readonly PropertyType[] = [
@@ -39,6 +40,10 @@ export interface CsvImportModalProps {
 }
 
 export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => pushEscapeHandler(`csv-import-${escapeId}`, () => onCloseRef.current()), [escapeId]);
   const [title, setTitle] = useState('Imported CSV');
   const [csvText, setCsvText] = useState('');
   const [overrides, setOverrides] = useState<
@@ -300,6 +305,10 @@ export interface CsvMergeModalProps {
 }
 
 export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalProps) {
+  const escapeId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => pushEscapeHandler(`csv-merge-${escapeId}`, () => onCloseRef.current()), [escapeId]);
   const [csvText, setCsvText] = useState('');
   const [overrides, setOverrides] = useState<
     Record<
