@@ -4,43 +4,96 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { PropertyOptionColor, SummaryCalculation } from '@yesson/contracts';
-import { ChevronDown, ChevronRight, Plus, Sigma } from 'lucide-react';
+import type {
+  PropertyOptionColor,
+  PropertyType,
+  SummaryCalculation,
+} from '@yesson/contracts';
+import { DropdownMenu, DropdownMenuItem, Popover } from '@yesson/ui';
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  GripVertical,
+  MoreHorizontal,
+  Plus,
+  Sigma,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
+import { AddPropertyPopover } from '../AddPropertyPopover';
 import { buildSubItemTree, type FlattenedHierarchyRow } from '../hierarchy';
 import { PropertyEditor } from '../PropertyEditor';
-import { computeColumnCalculation } from '../query-client';
+import { PropertyMenuPopover } from '../PropertyMenuPopover';
+import {
+  computeColumnCalculation,
+  evaluateFilterTree,
+  groupEvaluatedRows,
+} from '../query-client';
 import {
   CALCULATION_LABELS,
   type ClientCollection,
   type ClientCollectionView,
   type ClientPropertyDef,
   type EvaluatedRow,
+  getSelectOptions,
+  OPTION_COLOR_CLASSES,
 } from '../types';
 
 export interface TableViewProps {
   collection: ClientCollection;
   allCollections: Readonly<Record<string, ClientCollection>>;
   view: ClientCollectionView;
+  mode?: 'full-page' | 'inline' | 'linked';
   rows: readonly EvaluatedRow[];
   visibleProperties: readonly ClientPropertyDef[];
   people: readonly WorkspacePerson[];
+  startOfWeek?: 'monday' | 'sunday';
+  workspaceId?: string;
+  apiBaseUrl?: string;
+  activePeekRowId?: string | null;
+  onClosePeek?: (() => void) | undefined;
   onUpdateRow: (
     rowId: string,
     patch: { title?: string; properties?: Record<string, unknown> },
   ) => void;
-  onAddRow: () => void;
+  onAddRow: (initialProps?: Record<string, unknown>) => void;
+  onDuplicateRow?: ((rowId: string) => void) | undefined;
+  onDeleteRow?: ((rowId: string) => void) | undefined;
+  onDeleteRows?: ((rowIds: readonly string[]) => void) | undefined;
+  onReorderRows?: ((fromRowId: string, toRowId: string) => void) | undefined;
   onAddSubItem?: ((parentRowId: string) => void) | undefined;
   onAddPropertyQuick: () => void;
+  onAddProperty?:
+    | ((name: string, type: PropertyType, insertAtIndex?: number) => void)
+    | undefined;
+  onUpdateProperty?:
+    | ((
+        propertyId: string,
+        patch: Partial<Pick<ClientPropertyDef, 'name' | 'type' | 'config' | 'isVisible'>>,
+      ) => void)
+    | undefined;
+  onDuplicateProperty?: ((propertyId: string) => void) | undefined;
+  onDeleteProperty?: ((propertyId: string) => void) | undefined;
   onAddSelectOption: (
     propertyId: string,
     name: string,
     color?: PropertyOptionColor,
   ) => { id: string } | null;
+  onUpdateSelectOption?:
+    | ((
+        propertyId: string,
+        optionId: string,
+        patch: { name?: string; color?: PropertyOptionColor },
+      ) => void)
+    | undefined;
+  onDeleteSelectOption?: ((propertyId: string, optionId: string) => void) | undefined;
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onOpenRow: (rowId: string) => void;
-  onEditFormula: (property: ClientPropertyDef) => void;
+  onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
+  onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
 }
 
 function getCalculationsForProperty(prop: ClientPropertyDef): Array<SummaryCalculation | 'none'> {
@@ -66,28 +119,102 @@ function getCalculationsForProperty(prop: ClientPropertyDef): Array<SummaryCalcu
   return base;
 }
 
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
+
+const GUTTER_WIDTH = 44;
+
 export function TableView({
   collection,
   allCollections,
   view,
+  mode = 'inline',
   rows,
   visibleProperties,
   people,
+  startOfWeek = 'monday',
+  workspaceId = '',
+  apiBaseUrl = '',
+  activePeekRowId = null,
+  onClosePeek,
   onUpdateRow,
   onAddRow,
+  onDuplicateRow,
+  onDeleteRow,
+  onDeleteRows,
+  onReorderRows,
   onAddSubItem,
   onAddPropertyQuick,
+  onAddProperty,
+  onUpdateProperty,
+  onDuplicateProperty,
+  onDeleteProperty,
   onAddSelectOption,
+  onUpdateSelectOption,
+  onDeleteSelectOption,
   onUpdateView,
   onOpenRow,
+  onOpenRelatedRow,
   onEditFormula,
 }: TableViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
+  const [cellEditRequest, setCellEditRequest] = useState<{
+    row: number;
+    col: number;
+    nonce: number;
+    initialChar?: string;
+  } | null>(null);
   const [draggingColId, setDraggingColId] = useState<string | null>(null);
+  const [draggingRowId, setDraggingRowId] = useState<string | null>(null);
+  const [resizingCol, setResizingCol] = useState<{ propId: string; width: number } | null>(null);
   const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
+  const [openColMenuPropId, setOpenColMenuPropId] = useState<string | null>(null);
+  const [addPropOpen, setAddPropOpen] = useState(false);
+  const [insertAtIdx, setInsertAtIdx] = useState<number | undefined>(undefined);
+  const [openCalcPropId, setOpenCalcPropId] = useState<string | null>(null);
+  const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
+  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
+
+  const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const addPropBtnRef = useRef<HTMLButtonElement | null>(null);
+  const calcBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const bulkStatusRef = useRef<HTMLButtonElement | null>(null);
+  const rowMenuRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const subItemsEnabled = Boolean(collection.subItemsConfig?.enabled);
+  const showVerticalLines = view.settings.showVerticalLines !== false;
+  const frozenCount = Math.max(1, view.settings.frozenColumnCount ?? 1);
+
+  // Unified width SSoT across header, body, and footer (fixes 240px vs 260px mismatch!)
+  const getColWidth = (prop: ClientPropertyDef): number => {
+    if (resizingCol && resizingCol.propId === prop.id) return resizingCol.width;
+    return (
+      view.settings.columnWidths[prop.id] ??
+      (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160)
+    );
+  };
+
+  // Precompute sticky left positions for frozen columns
+  const stickyLefts = useMemo(() => {
+    const map: Record<string, number> = {};
+    let acc = GUTTER_WIDTH;
+    for (let i = 0; i < visibleProperties.length; i++) {
+      const p = visibleProperties[i]!;
+      if (i < frozenCount) {
+        map[p.id] = acc;
+        acc +=
+          resizingCol && resizingCol.propId === p.id
+            ? resizingCol.width
+            : (view.settings.columnWidths[p.id] ??
+              (p.isPrimary ? 260 : p.type === 'checkbox' ? 90 : 160));
+      }
+    }
+    return map;
+  }, [visibleProperties, frozenCount, resizingCol, view.settings.columnWidths]);
 
   const hierarchyRows = useMemo<FlattenedHierarchyRow[]>(() => {
     const expanded = new Set<string>();
@@ -96,6 +223,11 @@ export function TableView({
     }
     return buildSubItemTree(rows, collection.subItemsConfig, expanded);
   }, [collapsedParentIds, collection.subItemsConfig, rows]);
+
+  const groupedBuckets = useMemo(() => {
+    if (!view.groupBy) return null;
+    return groupEvaluatedRows(rows, view.groupBy, null, collection.properties);
+  }, [rows, view.groupBy, collection.properties]);
 
   const toggleSubItemExpand = (rowId: string) => {
     setCollapsedParentIds((prev) => {
@@ -107,17 +239,15 @@ export function TableView({
   };
 
   const columns = useMemo<ColumnDef<FlattenedHierarchyRow>[]>(() => {
-    return visibleProperties.map((prop) => {
-      const savedWidth = view.settings.columnWidths[prop.id];
-      const defaultWidth = prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160;
-      return {
-        id: prop.id,
-        header: prop.name,
-        size: savedWidth ?? defaultWidth,
-        minSize: 80,
-        maxSize: 600,
-      };
-    });
+    return visibleProperties.map((prop) => ({
+      id: prop.id,
+      header: prop.name,
+      size:
+        view.settings.columnWidths[prop.id] ??
+        (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160),
+      minSize: 80,
+      maxSize: 600,
+    }));
   }, [view.settings.columnWidths, visibleProperties]);
 
   const table = useReactTable({
@@ -140,23 +270,65 @@ export function TableView({
   const virtualItems = rowVirtualizer.getVirtualItems();
   const totalHeight = rowVirtualizer.getTotalSize();
 
+  // Memoized footer calculations
+  const footerCalcs = useMemo(() => {
+    const result: Record<string, { calc: SummaryCalculation | 'none'; value: string | number | null }> = {};
+    for (const prop of visibleProperties) {
+      const calc = view.settings.columnCalculations[prop.id] ?? 'none';
+      result[prop.id] = {
+        calc,
+        value: calc === 'none' ? null : computeColumnCalculation(rows, prop, calc),
+      };
+    }
+    return result;
+  }, [rows, visibleProperties, view.settings.columnCalculations]);
+
+  // Conditional row tint lookup
+  const getRowTintBg = (evalRow: EvaluatedRow): string | undefined => {
+    const rules = view.settings.conditionalColors;
+    if (!rules || rules.length === 0) return undefined;
+    for (const rule of rules) {
+      const matches = evaluateFilterTree(
+        evalRow,
+        { property_id: rule.propertyId, operator: rule.operator, value: rule.value },
+        collection.properties,
+      );
+      if (matches) {
+        return rule.color !== 'default' ? `var(--yesson-bg-${rule.color})` : undefined;
+      }
+    }
+    return undefined;
+  };
+
+  // rAF-throttled column resize
   const handleResizeStart = (propId: string, initialWidth: number, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
+    let latestWidth = initialWidth;
+    let rafId: number | null = null;
+
     const onMove = (ev: MouseEvent) => {
-      const nextWidth = Math.max(80, Math.min(600, initialWidth + (ev.clientX - startX)));
+      latestWidth = Math.round(Math.max(80, Math.min(600, initialWidth + (ev.clientX - startX))));
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          setResizingCol({ propId, width: latestWidth });
+        });
+      }
+    };
+    const onUp = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      setResizingCol(null);
       onUpdateView((prev) => ({
         ...prev,
         settings: {
           ...prev.settings,
-          columnWidths: { ...prev.settings.columnWidths, [propId]: Math.round(nextWidth) },
+          columnWidths: { ...prev.settings.columnWidths, [propId]: latestWidth },
         },
       }));
-    };
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -179,7 +351,6 @@ export function TableView({
   };
 
   const handleCellKeyDown = (e: React.KeyboardEvent<HTMLDivElement>, rIdx: number, cIdx: number) => {
-    // Only navigate when not typing inside an input
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement ||
@@ -204,87 +375,580 @@ export function TableView({
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       next = { row: curRow, col: Math.max(0, curCol - 1) };
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      setCellEditRequest({ row: curRow, col: curCol, nonce: Date.now() });
+      return;
+    } else if (
+      e.key.length === 1 &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      e.preventDefault();
+      setCellEditRequest({ row: curRow, col: curCol, nonce: Date.now(), initialChar: e.key });
+      return;
     }
     if (next) {
       setFocusedCell(next);
-      const targetEl = scrollContainerRef.current?.querySelector<HTMLElement>(
-        `[data-testid="table-cell-${next.row}-${next.col}"]`,
-      );
-      targetEl?.focus();
+      rowVirtualizer.scrollToIndex(next.row, { align: 'auto' });
+      window.requestAnimationFrame(() => {
+        const targetEl = scrollContainerRef.current?.querySelector<HTMLElement>(
+          `[data-testid="table-cell-${next.row}-${next.col}"]`,
+        );
+        targetEl?.focus();
+      });
     }
   };
 
   const totalTableWidth =
-    visibleProperties.reduce((acc, p) => {
-      const w = view.settings.columnWidths[p.id] ?? (p.isPrimary ? 240 : p.type === 'checkbox' ? 90 : 160);
-      return acc + w;
-    }, 0) + 44;
+    GUTTER_WIDTH +
+    visibleProperties.reduce((acc, p) => acc + getColWidth(p), 0) +
+    44;
+
+  const allSelected = rows.length > 0 && selectedRowIds.size === rows.length;
+  const statusProp =
+    collection.properties.find((p) => p.type === 'status') ??
+    collection.properties.find((p) => p.type === 'select') ??
+    null;
+
+  const toggleSelectRow = (rowId: string) => {
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowId)) next.delete(rowId);
+      else next.add(rowId);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedRowIds(new Set());
+    } else {
+      setSelectedRowIds(new Set(rows.map((r) => r.row.id)));
+    }
+  };
+
+  const openMenuProp = openColMenuPropId
+    ? visibleProperties.find((p) => p.id === openColMenuPropId) ?? null
+    : null;
+  const openCalcProp = openCalcPropId
+    ? visibleProperties.find((p) => p.id === openCalcPropId) ?? null
+    : null;
+
+  const renderDataRow = (
+    evalRow: EvaluatedRow,
+    rowIndex: number,
+    depth: number,
+    hasChildren: boolean,
+    isExpanded: boolean,
+    styleOverride?: React.CSSProperties,
+  ) => {
+    const isSelected = selectedRowIds.has(evalRow.row.id);
+    const tintBg = getRowTintBg(evalRow);
+    const rowBg = isSelected
+      ? 'var(--yesson-accent-subtle)'
+      : tintBg ?? 'var(--yesson-bg)';
+
+    return (
+      <div
+        key={evalRow.row.id}
+        data-testid={`table-row-${evalRow.row.id}`}
+        data-row-index={rowIndex}
+        data-depth={depth}
+        onDragOver={(e) => {
+          if (draggingRowId && draggingRowId !== evalRow.row.id) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (draggingRowId && draggingRowId !== evalRow.row.id) {
+            e.preventDefault();
+            onReorderRows?.(draggingRowId, evalRow.row.id);
+            setDraggingRowId(null);
+          }
+        }}
+        style={{
+          minHeight: rowHeight,
+          backgroundColor: rowBg,
+          borderColor: 'var(--yesson-border-subtle)',
+          ...styleOverride,
+        }}
+        className="group/row flex border-b transition-colors yesson-hover"
+      >
+        {/* Left Gutter: Hover Checkbox + ⋮⋮ Drag Handle */}
+        <div
+          style={{
+            width: GUTTER_WIDTH,
+            minWidth: GUTTER_WIDTH,
+            backgroundColor: rowBg,
+            borderColor: 'var(--yesson-border-subtle)',
+          }}
+          className="sticky left-0 z-10 flex shrink-0 items-center justify-center gap-0.5 px-1"
+        >
+          <span
+            draggable={!collection.isLocked}
+            onDragStart={() => setDraggingRowId(evalRow.row.id)}
+            onDragEnd={() => setDraggingRowId(null)}
+            title="Drag to reorder"
+            className="cursor-grab opacity-0 transition-opacity group-hover/row:opacity-60 hover:opacity-100 active:cursor-grabbing"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
+          <input
+            type="checkbox"
+            data-testid={`table-select-row-${evalRow.row.id}`}
+            aria-label={`Select ${evalRow.row.title || 'row'}`}
+            checked={isSelected}
+            onChange={() => toggleSelectRow(evalRow.row.id)}
+            className={`h-3.5 w-3.5 cursor-pointer rounded accent-[#2383e2] transition-opacity ${
+              isSelected ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 focus:opacity-100'
+            }`}
+          />
+        </div>
+
+        {visibleProperties.map((prop, colIdx) => {
+          const width = getColWidth(prop);
+          const isSticky = colIdx < frozenCount;
+          const isFocused = focusedCell?.row === rowIndex && focusedCell?.col === colIdx;
+          const cellWrapped = view.settings.columnWrap?.[prop.id] ?? view.settings.wrapCells;
+          const cellActivation =
+            cellEditRequest && cellEditRequest.row === rowIndex && cellEditRequest.col === colIdx
+              ? {
+                  nonce: cellEditRequest.nonce,
+                  ...(cellEditRequest.initialChar !== undefined
+                    ? { initialChar: cellEditRequest.initialChar }
+                    : {}),
+                }
+              : null;
+
+          return (
+            <div
+              key={prop.id}
+              tabIndex={0}
+              data-testid={`table-cell-${rowIndex}-${colIdx}`}
+              data-focused={isFocused ? 'true' : 'false'}
+              onFocus={() => setFocusedCell({ row: rowIndex, col: colIdx })}
+              onClick={() => setFocusedCell({ row: rowIndex, col: colIdx })}
+              onKeyDown={(e) => handleCellKeyDown(e, rowIndex, colIdx)}
+              style={{
+                width,
+                minWidth: width,
+                maxWidth: width,
+                borderColor: showVerticalLines ? 'var(--yesson-border-subtle)' : 'transparent',
+                ...(isSticky
+                  ? {
+                      position: 'sticky',
+                      left: stickyLefts[prop.id] ?? GUTTER_WIDTH,
+                      zIndex: 10,
+                      backgroundColor: rowBg,
+                      boxShadow:
+                        colIdx === frozenCount - 1
+                          ? '2px 0 4px -2px rgba(0,0,0,0.08)'
+                          : undefined,
+                    }
+                  : {}),
+              }}
+              className={`flex shrink-0 items-center border-r px-2.5 py-1.5 outline-none ${
+                isFocused ? 'ring-2 ring-inset ring-[#2383e2]/70' : ''
+              }`}
+            >
+              {(prop.isPrimary || colIdx === 0) && subItemsEnabled && (
+                <div
+                  style={{ paddingLeft: depth * 20 }}
+                  className="mr-1 flex shrink-0 items-center gap-0.5"
+                >
+                  {hasChildren ? (
+                    <button
+                      type="button"
+                      data-testid={`subitem-toggle-${evalRow.row.id}`}
+                      aria-label={isExpanded ? 'Collapse sub-items' : 'Expand sub-items'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSubItemExpand(evalRow.row.id);
+                      }}
+                      className="rounded p-0.5 yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-3 w-3" />
+                      ) : (
+                        <ChevronRight className="h-3 w-3" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="inline-block w-4" />
+                  )}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <PropertyEditor
+                  collection={collection}
+                  allCollections={allCollections}
+                  evalRow={evalRow}
+                  property={prop}
+                  people={people}
+                  wrap={cellWrapped}
+                  startOfWeek={startOfWeek}
+                  workspaceId={workspaceId}
+                  apiBaseUrl={apiBaseUrl}
+                  isPeekOpen={activePeekRowId === evalRow.row.id}
+                  onClosePeek={onClosePeek}
+                  activateEditRequest={cellActivation}
+                  onUpdateRow={(patch) => onUpdateRow(evalRow.row.id, patch)}
+                  onAddSelectOption={onAddSelectOption}
+                  onOpenRow={prop.isPrimary ? () => onOpenRow(evalRow.row.id) : undefined}
+                  onOpenRelatedRow={onOpenRelatedRow}
+                  onEditFormula={onEditFormula}
+                />
+              </div>
+              {(prop.isPrimary || colIdx === 0) && subItemsEnabled && onAddSubItem && (
+                <button
+                  type="button"
+                  data-testid={`add-subitem-btn-${evalRow.row.id}`}
+                  title="Add sub-item"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCollapsedParentIds((prev) => {
+                      if (!prev.has(evalRow.row.id)) return prev;
+                      const next = new Set(prev);
+                      next.delete(evalRow.row.id);
+                      return next;
+                    });
+                    onAddSubItem(evalRow.row.id);
+                  }}
+                  className="ml-1 shrink-0 rounded p-0.5 opacity-0 transition yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Trailing row hover ··· actions */}
+        <div className="flex w-11 shrink-0 items-center justify-center">
+          <button
+            ref={(el) => {
+              rowMenuRefs.current[evalRow.row.id] = el;
+            }}
+            type="button"
+            aria-label="Row actions"
+            onClick={(e) => {
+              e.stopPropagation();
+              setRowMenuId((prev) => (prev === evalRow.row.id ? null : evalRow.row.id));
+            }}
+            className="rounded p-1 opacity-0 transition-opacity yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div data-testid="db-table-view" className="flex flex-col">
+    <div
+      data-testid="db-table-view"
+      className={mode === 'full-page' ? 'relative flex min-h-0 flex-1 flex-col' : 'relative flex flex-col'}
+    >
       <div
         ref={scrollContainerRef}
         data-testid="db-table-scroll-container"
-        className="max-h-[520px] overflow-auto"
+        className={mode === 'full-page' ? 'min-h-0 flex-1 overflow-auto' : 'max-h-[520px] overflow-auto'}
       >
         <div style={{ minWidth: totalTableWidth }}>
           {/* Sticky Header Row */}
-          <div className="sticky top-0 z-20 flex border-b border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">
+          <div
+            className="sticky top-0 z-20 flex border-b text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
+            {/* Header Left Gutter (Select All) */}
+            <div
+              style={{
+                width: GUTTER_WIDTH,
+                minWidth: GUTTER_WIDTH,
+                backgroundColor: 'var(--yesson-bg)',
+              }}
+              className="sticky left-0 z-30 flex shrink-0 items-center justify-center"
+            >
+              <input
+                type="checkbox"
+                data-testid="table-select-all"
+                aria-label="Select all rows"
+                checked={allSelected}
+                onChange={toggleSelectAll}
+                className="h-3.5 w-3.5 cursor-pointer rounded accent-[#2383e2] opacity-60 hover:opacity-100"
+              />
+            </div>
+
             {visibleProperties.map((prop, colIdx) => {
-              const width =
-                view.settings.columnWidths[prop.id] ??
-                (prop.isPrimary ? 240 : prop.type === 'checkbox' ? 90 : 160);
-              const isStickyTitle = prop.isPrimary || colIdx === 0;
+              const width = getColWidth(prop);
+              const isSticky = colIdx < frozenCount;
               return (
                 <div
                   key={prop.id}
+                  ref={(el) => {
+                    headerRefs.current[prop.id] = el;
+                  }}
                   draggable={!prop.isPrimary}
                   onDragStart={() => setDraggingColId(prop.id)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => handleDropColumn(prop.id)}
                   data-testid={`table-header-${prop.id}`}
-                  style={{ width, minWidth: width, maxWidth: width }}
-                  className={`relative flex shrink-0 items-center justify-between border-r border-neutral-200 px-2.5 py-2 select-none dark:border-neutral-800 ${
-                    isStickyTitle
-                      ? 'sticky left-0 z-30 bg-neutral-50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] dark:bg-neutral-900'
-                      : ''
-                  }`}
+                  style={{
+                    width,
+                    minWidth: width,
+                    maxWidth: width,
+                    borderColor: showVerticalLines ? 'var(--yesson-border)' : 'transparent',
+                    ...(isSticky
+                      ? {
+                          position: 'sticky',
+                          left: stickyLefts[prop.id] ?? GUTTER_WIDTH,
+                          zIndex: 30,
+                          backgroundColor: 'var(--yesson-bg)',
+                          boxShadow:
+                            colIdx === frozenCount - 1
+                              ? '2px 0 4px -2px rgba(0,0,0,0.08)'
+                              : undefined,
+                        }
+                      : {}),
+                  }}
+                  className="relative flex shrink-0 items-center justify-between border-r px-2.5 py-2 select-none"
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      if (prop.type === 'formula') onEditFormula(prop);
-                    }}
-                    className="flex min-w-0 items-center gap-1 truncate text-left hover:text-neutral-900 dark:hover:text-neutral-100"
+                    data-testid={`table-header-btn-${slugify(prop.name)}`}
+                    onClick={() =>
+                      setOpenColMenuPropId((prev) => (prev === prop.id ? null : prop.id))
+                    }
+                    className="flex min-w-0 flex-1 items-center gap-1 truncate rounded px-0.5 text-left transition-colors yesson-hover cursor-pointer"
+                    style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    {prop.type === 'formula' && <Sigma className="h-3 w-3 shrink-0 text-purple-500" />}
+                    {prop.type === 'formula' && (
+                      <Sigma className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-color-purple)' }} />
+                    )}
                     <span className="truncate">{prop.name}</span>
                   </button>
                   <div
                     data-testid={`col-resize-${prop.id}`}
                     onMouseDown={(e) => handleResizeStart(prop.id, width, e)}
                     title="Drag to resize column"
-                    className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-500/60"
+                    className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-[#2383e2]/60"
                   />
                 </div>
               );
             })}
+
             {!collection.isLocked && (
               <button
+                ref={addPropBtnRef}
                 type="button"
                 data-testid="table-add-property-btn"
-                onClick={onAddPropertyQuick}
+                onClick={() => {
+                  setInsertAtIdx(undefined);
+                  if (onAddProperty) setAddPropOpen((v) => !v);
+                  else onAddPropertyQuick();
+                }}
                 title="Add property"
-                className="flex w-11 shrink-0 items-center justify-center text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                className="flex w-11 shrink-0 items-center justify-center yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {/* Virtualized Rows Container */}
-          {tableRows.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-neutral-400">
+          {/* Column Header Menu Popover */}
+          {openMenuProp && (
+            <PropertyMenuPopover
+              open={true}
+              onOpenChange={(next) => {
+                if (!next) setOpenColMenuPropId(null);
+              }}
+              anchorRef={{ current: headerRefs.current[openMenuProp.id] ?? null }}
+              collection={collection}
+              allCollections={allCollections}
+              property={openMenuProp}
+              isLocked={collection.isLocked}
+              columnContext={{
+                isWrapped: view.settings.columnWrap?.[openMenuProp.id] ?? view.settings.wrapCells,
+                isFrozen:
+                  visibleProperties.findIndex((p) => p.id === openMenuProp.id) < frozenCount &&
+                  frozenCount > 1,
+                calculation: view.settings.columnCalculations[openMenuProp.id] ?? 'none',
+                onSort: (direction) =>
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    sorts: [
+                      { property_id: openMenuProp.id, direction },
+                      ...prev.sorts.filter((s) => s.property_id !== openMenuProp.id),
+                    ],
+                  })),
+                onFilter: () =>
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    filter: prev.filter
+                      ? {
+                          and: [
+                            prev.filter,
+                            { property_id: openMenuProp.id, operator: 'is_not_empty' },
+                          ],
+                        }
+                      : { property_id: openMenuProp.id, operator: 'is_not_empty' },
+                  })),
+                onGroup: () =>
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    groupBy: {
+                      property_id: openMenuProp.id,
+                      direction: 'ascending',
+                      hide_empty: false,
+                      date_granularity: 'month',
+                      status_by: 'option',
+                    },
+                  })),
+                onSetCalculation: (calc) =>
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      columnCalculations: {
+                        ...prev.settings.columnCalculations,
+                        [openMenuProp.id]: calc,
+                      },
+                    },
+                  })),
+                onToggleFreeze: () => {
+                  const idx = visibleProperties.findIndex((p) => p.id === openMenuProp.id);
+                  const targetCount = idx + 1;
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      frozenColumnCount: prev.settings.frozenColumnCount === targetCount ? 1 : targetCount,
+                    },
+                  }));
+                },
+                onToggleWrap: () =>
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      columnWrap: {
+                        ...(prev.settings.columnWrap ?? {}),
+                        [openMenuProp.id]: !(
+                          prev.settings.columnWrap?.[openMenuProp.id] ?? prev.settings.wrapCells
+                        ),
+                      },
+                    },
+                  })),
+                onHideInView: () =>
+                  onUpdateView((prev) => ({
+                    ...prev,
+                    settings: {
+                      ...prev.settings,
+                      hiddenProperties: [...prev.settings.hiddenProperties, openMenuProp.id],
+                    },
+                  })),
+                onInsertLeft: () => {
+                  const idx = collection.properties.findIndex((p) => p.id === openMenuProp.id);
+                  setInsertAtIdx(Math.max(1, idx));
+                  setAddPropOpen(true);
+                },
+                onInsertRight: () => {
+                  const idx = collection.properties.findIndex((p) => p.id === openMenuProp.id);
+                  setInsertAtIdx(idx + 1);
+                  setAddPropOpen(true);
+                },
+              }}
+              onUpdateProperty={(patch) => onUpdateProperty?.(openMenuProp.id, patch)}
+              onDuplicateProperty={() => onDuplicateProperty?.(openMenuProp.id)}
+              onDeleteProperty={() => onDeleteProperty?.(openMenuProp.id)}
+              onAddSelectOption={(name, color) => onAddSelectOption(openMenuProp.id, name, color)}
+              onUpdateSelectOption={(optId, patch) =>
+                onUpdateSelectOption?.(openMenuProp.id, optId, patch)
+              }
+              onDeleteSelectOption={(optId) => onDeleteSelectOption?.(openMenuProp.id, optId)}
+              onEditFormula={() => onEditFormula(openMenuProp, headerRefs.current[openMenuProp.id])}
+            />
+          )}
+
+          {/* Add Property Popover */}
+          {onAddProperty && (
+            <AddPropertyPopover
+              open={addPropOpen}
+              onOpenChange={setAddPropOpen}
+              anchorRef={addPropBtnRef}
+              onSelectType={(type, name) => onAddProperty(name, type, insertAtIdx)}
+            />
+          )}
+
+          {/* Rows: Grouped Sections OR Virtualized Flat/Hierarchy List */}
+          {groupedBuckets ? (
+            <div>
+              {groupedBuckets.map((bucket) => {
+                const isCollapsed = Boolean(collapsedGroups[bucket.key]);
+                const colorCls = OPTION_COLOR_CLASSES[bucket.color];
+                return (
+                  <div
+                    key={bucket.key}
+                    data-testid={`table-group-${slugify(bucket.label)}`}
+                  >
+                    <div
+                      className="flex items-center gap-2 border-b px-3 py-1.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                        borderColor: 'var(--yesson-border)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => ({ ...prev, [bucket.key]: !isCollapsed }))
+                        }
+                        className="rounded p-0.5 yesson-hover cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        {isCollapsed ? (
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
+                        {bucket.label}
+                      </span>
+                      <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        {bucket.rows.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddRow(
+                            view.groupBy ? { [view.groupBy.property_id]: bucket.value } : undefined,
+                          )
+                        }
+                        className="ml-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        + New
+                      </button>
+                    </div>
+                    {!isCollapsed &&
+                      bucket.rows.map((er, idx) => renderDataRow(er, idx, 0, false, false))}
+                  </div>
+                );
+              })}
+            </div>
+          ) : tableRows.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               No matching rows. Click &ldquo;+ New&rdquo; to add a row or adjust your filters.
             </div>
           ) : (
@@ -292,194 +956,308 @@ export function TableView({
               {virtualItems.map((virtualRow) => {
                 const row = tableRows[virtualRow.index]!;
                 const hRow = row.original;
-                const evalRow = hRow.evalRow;
-                return (
-                  <div
-                    key={evalRow.row.id}
-                    data-testid={`table-row-${evalRow.row.id}`}
-                    data-row-index={virtualRow.index}
-                    data-depth={hRow.depth}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      transform: `translateY(${virtualRow.start}px)`,
-                      minHeight: rowHeight,
-                    }}
-                    className="group/row flex border-b border-neutral-100 bg-white hover:bg-neutral-50/80 dark:border-neutral-800/80 dark:bg-neutral-950 dark:hover:bg-neutral-900/60"
-                  >
-                    {row.getVisibleCells().map((cell, colIdx) => {
-                      const prop = visibleProperties[colIdx]!;
-                      const width =
-                        view.settings.columnWidths[prop.id] ??
-                        (prop.isPrimary ? 260 : prop.type === 'checkbox' ? 90 : 160);
-                      const isStickyTitle = prop.isPrimary || colIdx === 0;
-                      const isFocused =
-                        focusedCell?.row === virtualRow.index && focusedCell?.col === colIdx;
-                      return (
-                        <div
-                          key={cell.id}
-                          tabIndex={0}
-                          data-testid={`table-cell-${virtualRow.index}-${colIdx}`}
-                          data-focused={isFocused ? 'true' : 'false'}
-                          onFocus={() => setFocusedCell({ row: virtualRow.index, col: colIdx })}
-                          onClick={() => setFocusedCell({ row: virtualRow.index, col: colIdx })}
-                          onKeyDown={(e) => handleCellKeyDown(e, virtualRow.index, colIdx)}
-                          style={{ width, minWidth: width, maxWidth: width }}
-                          className={`flex shrink-0 items-center border-r border-neutral-100 px-2.5 py-1.5 outline-none dark:border-neutral-800/80 ${
-                            isStickyTitle
-                              ? 'sticky left-0 z-10 bg-white shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] dark:bg-neutral-950'
-                              : ''
-                          } ${isFocused ? 'ring-2 ring-inset ring-blue-500/70' : ''}`}
-                        >
-                          {isStickyTitle && subItemsEnabled && (
-                            <div
-                              style={{ paddingLeft: hRow.depth * 20 }}
-                              className="mr-1 flex shrink-0 items-center gap-0.5"
-                            >
-                              {hRow.hasChildren ? (
-                                <button
-                                  type="button"
-                                  data-testid={`subitem-toggle-${evalRow.row.id}`}
-                                  aria-label={hRow.isExpanded ? 'Collapse sub-items' : 'Expand sub-items'}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toggleSubItemExpand(evalRow.row.id);
-                                  }}
-                                  className="rounded p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                                >
-                                  {hRow.isExpanded ? (
-                                    <ChevronDown className="h-3 w-3" />
-                                  ) : (
-                                    <ChevronRight className="h-3 w-3" />
-                                  )}
-                                </button>
-                              ) : (
-                                <span className="inline-block w-4" />
-                              )}
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            {prop && (
-                              <PropertyEditor
-                                collection={collection}
-                                allCollections={allCollections}
-                                evalRow={evalRow}
-                                property={prop}
-                                people={people}
-                                wrap={view.settings.wrapCells}
-                                onUpdateRow={(patch) => onUpdateRow(evalRow.row.id, patch)}
-                                onAddSelectOption={onAddSelectOption}
-                                onOpenRow={
-                                  prop.isPrimary ? () => onOpenRow(evalRow.row.id) : undefined
-                                }
-                                onEditFormula={onEditFormula}
-                              />
-                            )}
-                          </div>
-                          {isStickyTitle && subItemsEnabled && onAddSubItem && (
-                            <button
-                              type="button"
-                              data-testid={`add-subitem-btn-${evalRow.row.id}`}
-                              title="Add sub-item"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCollapsedParentIds((prev) => {
-                                  if (!prev.has(evalRow.row.id)) return prev;
-                                  const next = new Set(prev);
-                                  next.delete(evalRow.row.id);
-                                  return next;
-                                });
-                                onAddSubItem(evalRow.row.id);
-                              }}
-                              className="ml-1 shrink-0 rounded p-0.5 text-neutral-400 opacity-0 transition hover:bg-neutral-200 hover:text-neutral-800 group-hover/row:opacity-100 focus:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-                            >
-                              <Plus className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                    <div className="w-11 shrink-0" />
-                  </div>
+                return renderDataRow(
+                  hRow.evalRow,
+                  virtualRow.index,
+                  hRow.depth,
+                  hRow.hasChildren,
+                  hRow.isExpanded,
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualRow.start}px)`,
+                  },
                 );
               })}
             </div>
+          )}
+
+          {/* Row Action Dropdown Menu */}
+          {rowMenuId && (
+            <DropdownMenu
+              open={true}
+              onOpenChange={(next) => {
+                if (!next) setRowMenuId(null);
+              }}
+              anchorRef={{ current: rowMenuRefs.current[rowMenuId] ?? null }}
+              align="end"
+              data-testid="table-row-action-menu"
+            >
+              <DropdownMenuItem
+                onClick={() => {
+                  onOpenRow(rowMenuId);
+                  setRowMenuId(null);
+                }}
+              >
+                Open in peek
+              </DropdownMenuItem>
+              {onDuplicateRow && (
+                <DropdownMenuItem
+                  icon={<Copy className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    onDuplicateRow(rowMenuId);
+                    setRowMenuId(null);
+                  }}
+                >
+                  Duplicate
+                </DropdownMenuItem>
+              )}
+              {onDeleteRow && (
+                <DropdownMenuItem
+                  destructive
+                  icon={<Trash2 className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    onDeleteRow(rowMenuId);
+                    setRowMenuId(null);
+                  }}
+                >
+                  Delete
+                </DropdownMenuItem>
+              )}
+            </DropdownMenu>
           )}
 
           {/* Inline + New Row Button */}
           <button
             type="button"
             data-testid="table-new-row-btn"
-            onClick={onAddRow}
-            className="flex w-full items-center gap-1.5 border-b border-neutral-100 px-3 py-2 text-left text-xs text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800 dark:border-neutral-800/80 dark:hover:bg-neutral-900 dark:hover:text-neutral-200"
+            onClick={() => onAddRow()}
+            className="flex w-full items-center gap-1.5 border-b px-3 py-2 text-left text-xs transition-colors yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border-subtle)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New</span>
           </button>
 
-          {/* Footer Calculation Row */}
+          {/* Memoized Hover Calculate ⌄ Footer Row */}
           <div
             data-testid="table-footer-calculations"
-            className="flex border-t border-neutral-200 bg-neutral-50/70 text-[11px] text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/70"
+            className="group/footer flex text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
           >
+            <div style={{ width: GUTTER_WIDTH, minWidth: GUTTER_WIDTH }} className="shrink-0" />
             {visibleProperties.map((prop, colIdx) => {
-              const width =
-                view.settings.columnWidths[prop.id] ??
-                (prop.isPrimary ? 240 : prop.type === 'checkbox' ? 90 : 160);
-              const isStickyTitle = prop.isPrimary || colIdx === 0;
-              const activeCalc = view.settings.columnCalculations[prop.id] ?? 'none';
-              const calcResult = computeColumnCalculation(rows, prop, activeCalc);
-              const options = getCalculationsForProperty(prop);
+              const width = getColWidth(prop);
+              const isSticky = colIdx < frozenCount;
+              const entry = footerCalcs[prop.id] ?? { calc: 'none' as const, value: null };
+              const propSlug = slugify(prop.name);
 
               return (
                 <div
                   key={prop.id}
-                  style={{ width, minWidth: width, maxWidth: width }}
-                  className={`flex shrink-0 items-center justify-between gap-1 border-r border-neutral-200/70 px-2 py-1.5 dark:border-neutral-800 ${
-                    isStickyTitle ? 'sticky left-0 z-10 bg-neutral-50 dark:bg-neutral-900' : ''
-                  }`}
+                  style={{
+                    width,
+                    minWidth: width,
+                    maxWidth: width,
+                    ...(isSticky
+                      ? {
+                          position: 'sticky',
+                          left: stickyLefts[prop.id] ?? GUTTER_WIDTH,
+                          zIndex: 10,
+                          backgroundColor: 'var(--yesson-bg)',
+                        }
+                      : {}),
+                  }}
+                  className="flex shrink-0 items-center justify-end gap-1.5 px-2.5 py-1.5"
                 >
-                  <select
-                    data-testid={`footer-calc-select-${prop.id}`}
+                  <button
+                    ref={(el) => {
+                      calcBtnRefs.current[prop.id] = el;
+                    }}
+                    type="button"
+                    data-testid={`footer-calc-trigger-${propSlug}`}
                     aria-label={`Calculation for ${prop.name}`}
-                    value={activeCalc}
-                    onChange={(e) =>
+                    onClick={() =>
+                      setOpenCalcPropId((prev) => (prev === prop.id ? null : prop.id))
+                    }
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-opacity yesson-hover cursor-pointer ${
+                      entry.calc !== 'none'
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover/footer:opacity-100 focus:opacity-100'
+                    }`}
+                  >
+                    <span className="uppercase tracking-wide text-[10px]">
+                      {entry.calc === 'none' ? 'Calculate' : CALCULATION_LABELS[entry.calc]}
+                    </span>
+                    {entry.calc !== 'none' && (
+                      <span
+                        data-testid={`footer-calc-value-${prop.id}`}
+                        className="font-mono text-xs font-semibold"
+                        style={{ color: 'var(--yesson-text)' }}
+                      >
+                        {String(entry.value ?? '')}
+                      </span>
+                    )}
+                    <ChevronDown className="h-3 w-3 opacity-60" />
+                  </button>
+                </div>
+              );
+            })}
+            <div className="w-11 shrink-0" />
+          </div>
+
+          {/* Footer Calculate Portal Popover */}
+          {openCalcProp && (
+            <Popover
+              open={true}
+              onOpenChange={(next) => {
+                if (!next) setOpenCalcPropId(null);
+              }}
+              anchorRef={{ current: calcBtnRefs.current[openCalcProp.id] ?? null }}
+              side="top"
+              align="end"
+              data-testid="footer-calc-popover"
+              className="w-[196px] p-1 max-h-64 overflow-y-auto"
+            >
+              {getCalculationsForProperty(openCalcProp).map((opt) => {
+                const active = (view.settings.columnCalculations[openCalcProp.id] ?? 'none') === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    data-testid={`footer-calc-opt-${opt}`}
+                    onClick={() => {
                       onUpdateView((prev) => ({
                         ...prev,
                         settings: {
                           ...prev.settings,
                           columnCalculations: {
                             ...prev.settings.columnCalculations,
-                            [prop.id]: e.target.value as SummaryCalculation | 'none',
+                            [openCalcProp.id]: opt,
                           },
                         },
-                      }))
-                    }
-                    className="max-w-[92px] cursor-pointer truncate bg-transparent text-[11px] text-neutral-500 hover:text-neutral-900 focus:outline-none dark:hover:text-neutral-100"
+                      }));
+                      setOpenCalcPropId(null);
+                    }}
+                    className="flex w-full items-center justify-between rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                    style={{
+                      backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
+                      color: 'var(--yesson-text)',
+                    }}
                   >
-                    {options.map((opt) => (
-                      <option key={opt} value={opt} className="bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
-                        {opt === 'none' ? 'Calculate' : CALCULATION_LABELS[opt]}
-                      </option>
-                    ))}
-                  </select>
-                  {activeCalc !== 'none' && (
-                    <span
-                      data-testid={`footer-calc-value-${prop.id}`}
-                      className="font-mono text-xs font-semibold text-neutral-800 dark:text-neutral-100"
-                    >
-                      {String(calcResult ?? '')}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-            <div className="w-11 shrink-0" />
-          </div>
+                    <span>{CALCULATION_LABELS[opt]}</span>
+                    {active && <span style={{ color: 'var(--yesson-accent)' }}>✓</span>}
+                  </button>
+                );
+              })}
+            </Popover>
+          )}
         </div>
       </div>
+
+      {/* Floating Multi-Select Bulk Action Bar */}
+      {selectedRowIds.size > 0 && (
+        <div
+          data-testid="table-bulk-bar"
+          className="sticky bottom-3 z-30 mx-auto mt-2 inline-flex items-center gap-1 rounded-[10px] border px-2 py-1.5 text-xs"
+          style={{
+            backgroundColor: 'var(--yesson-bg-elevated)',
+            borderColor: 'var(--yesson-border-strong)',
+            boxShadow: 'var(--yesson-shadow-popover)',
+            color: 'var(--yesson-text)',
+          }}
+        >
+          <span
+            className="px-2 font-medium"
+            style={{ color: 'var(--yesson-accent)' }}
+          >
+            {selectedRowIds.size} selected
+          </span>
+          <div className="h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+
+          {statusProp && (
+            <>
+              <button
+                ref={bulkStatusRef}
+                type="button"
+                data-testid="table-bulk-status-btn"
+                onClick={() => setBulkStatusOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 yesson-hover cursor-pointer"
+              >
+                <span>{statusProp.name}</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </button>
+              <Popover
+                open={bulkStatusOpen}
+                onOpenChange={setBulkStatusOpen}
+                anchorRef={bulkStatusRef}
+                side="top"
+                align="start"
+                className="w-[180px] p-1"
+              >
+                {getSelectOptions(statusProp).map((opt) => {
+                  const cls = OPTION_COLOR_CLASSES[opt.color];
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        for (const id of selectedRowIds) {
+                          onUpdateRow(id, { properties: { [statusProp.id]: opt.id } });
+                        }
+                        setBulkStatusOpen(false);
+                      }}
+                      className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                    >
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}>
+                        {opt.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </Popover>
+            </>
+          )}
+
+          {onDuplicateRow && (
+            <button
+              type="button"
+              data-testid="table-bulk-duplicate-btn"
+              onClick={() => {
+                for (const id of selectedRowIds) onDuplicateRow(id);
+                setSelectedRowIds(new Set());
+              }}
+              className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 yesson-hover cursor-pointer"
+            >
+              <Copy className="h-3.5 w-3.5 opacity-70" />
+              Duplicate
+            </button>
+          )}
+
+          {(onDeleteRows || onDeleteRow) && (
+            <button
+              type="button"
+              data-testid="table-bulk-delete-btn"
+              onClick={() => {
+                const ids = Array.from(selectedRowIds);
+                if (onDeleteRows) onDeleteRows(ids);
+                else if (onDeleteRow) ids.forEach((id) => onDeleteRow(id));
+                setSelectedRowIds(new Set());
+              }}
+              className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-danger)' }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-label="Clear selection"
+            onClick={() => setSelectedRowIds(new Set())}
+            className="ml-1 rounded p-1 yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

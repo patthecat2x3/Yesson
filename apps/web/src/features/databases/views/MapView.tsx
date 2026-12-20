@@ -1,6 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
-import { Layers, MapPin, Plus, ZoomIn, ZoomOut } from 'lucide-react';
+import { Select, Switch } from '@yesson/ui';
+import { Compass, Layers, MapPin, Plus, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ClientCollection,
@@ -213,7 +214,16 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePlaceProp?.id, webglFallback]);
 
-  // Sync clustered markers onto MapLibre GL map
+  const pinsSignature = useMemo(
+    () =>
+      pins
+        .map((p) => `${p.rowId}:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`)
+        .sort()
+        .join('|'),
+    [pins],
+  );
+
+  // Sync clustered markers onto MapLibre GL map (NEVER calls fitBounds on zoom change!)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || webglFallback) return;
@@ -246,7 +256,7 @@ export function MapView({
         el.addEventListener('click', (e) => {
           e.stopPropagation();
           setSelectedPin(pin);
-          onOpenRow(pin.rowId);
+          map.easeTo({ center: [pin.longitude, pin.latitude], duration: 250 });
         });
       }
 
@@ -255,10 +265,14 @@ export function MapView({
         .addTo(map);
       markersRef.current.push(marker);
     }
+  }, [cfg.showLabels, clusters, webglFallback]);
 
-    // Auto-center the viewport on plotted pins so markers are always visible inside the map frame
+  const fitAllPins = () => {
+    const map = mapRef.current;
+    if (!map || webglFallback) return;
     if (pins.length === 1) {
-      map.jumpTo({ center: [pins[0]!.longitude, pins[0]!.latitude], zoom: Math.max(zoom, 4) });
+      map.jumpTo({ center: [pins[0]!.longitude, pins[0]!.latitude], zoom: 5 });
+      setZoom(5);
     } else if (pins.length > 1) {
       const bounds = new maplibregl.LngLatBounds();
       for (const p of pins) {
@@ -266,7 +280,14 @@ export function MapView({
       }
       map.fitBounds(bounds, { padding: 48, maxZoom: 10, duration: 0 });
     }
-  }, [cfg.showLabels, clusters, onOpenRow, pins, webglFallback, zoom]);
+  };
+
+  // Auto-fit bounds ONLY when the set of plotted pins actually changes (fixes zoom snap-back bug!)
+  useEffect(() => {
+    if (!pinsSignature) return;
+    fitAllPins();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinsSignature, webglFallback]);
 
   const handleZoomIn = () => {
     const next = Math.min(16, zoom + 2);
@@ -310,51 +331,61 @@ export function MapView({
       {/* Map Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-1.5">
-            <span className="text-neutral-500">Location property:</span>
-            <select
+          <div className="inline-flex items-center gap-1.5">
+            <span style={{ color: 'var(--yesson-text-muted)' }}>Location:</span>
+            <Select
               data-testid="map-place-property-select"
+              ariaLabel="Location property"
               value={activePlaceProp.id}
-              onChange={(e) => updateMap({ placePropertyId: e.target.value })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-            >
-              {placeProperties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
-            <input
-              type="checkbox"
+              onValueChange={(val) => updateMap({ placePropertyId: val })}
+              options={placeProperties.map((p) => ({ value: p.id, label: p.name }))}
+              className="h-7"
+            />
+          </div>
+          <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--yesson-text-muted)' }}>
+            <Switch
               data-testid="map-cluster-toggle"
+              ariaLabel="Cluster markers"
               checked={cfg.clusterMarkers}
-              onChange={(e) => updateMap({ clusterMarkers: e.target.checked })}
+              onCheckedChange={(checked) => updateMap({ clusterMarkers: checked })}
             />
             <Layers className="h-3.5 w-3.5" />
-            <span>Cluster markers</span>
+            <span>Cluster</span>
           </label>
-          <label className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
-            <input
-              type="checkbox"
+          <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--yesson-text-muted)' }}>
+            <Switch
+              ariaLabel="Pin labels"
               checked={cfg.showLabels}
-              onChange={(e) => updateMap({ showLabels: e.target.checked })}
+              onCheckedChange={(checked) => updateMap({ showLabels: checked })}
             />
-            <span>Pin labels</span>
+            <span>Labels</span>
           </label>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span data-testid="map-pin-count" className="text-[11px] text-neutral-500">
+          <span data-testid="map-pin-count" className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {pins.length} plotted / {rows.length} rows
           </span>
+          <span data-testid="map-zoom-level" className="text-[11px] font-mono" style={{ color: 'var(--yesson-text-muted)' }}>
+            z{zoom}
+          </span>
+          <button
+            type="button"
+            data-testid="map-fit-bounds-btn"
+            onClick={fitAllPins}
+            title="Fit all pins"
+            className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <Compass className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             data-testid="map-zoom-in"
             onClick={handleZoomIn}
             title="Zoom in"
-            className="rounded border border-neutral-200 p-1 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -363,7 +394,8 @@ export function MapView({
             data-testid="map-zoom-out"
             onClick={handleZoomOut}
             title="Zoom out"
-            className="rounded border border-neutral-200 p-1 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -405,7 +437,6 @@ export function MapView({
                   style={{ left: `${leftPct}%`, top: `${topPct}%` }}
                   onClick={() => {
                     setSelectedPin(pin);
-                    onOpenRow(pin.rowId);
                   }}
                   className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 rounded-full border-2 border-white bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white shadow-md hover:scale-105"
                 >
@@ -420,28 +451,46 @@ export function MapView({
           </div>
         )}
 
-        {/* Selected Pin Preview Banner */}
+        {/* Selected Pin Preview Card (decoupled from immediate Side Peek + close ×) */}
         {selectedPin && (
           <div
             data-testid="map-pin-preview"
-            className="absolute bottom-3 left-3 z-20 flex items-center gap-3 rounded-lg border border-neutral-200 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/95"
+            className="absolute bottom-3 left-3 z-20 flex items-center gap-3 rounded-[10px] border px-3 py-2 text-xs backdrop-blur"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              color: 'var(--yesson-text)',
+              boxShadow: 'var(--yesson-shadow-popover)',
+            }}
           >
-            <MapPin className="h-4 w-4 shrink-0 text-rose-500" />
+            <MapPin className="h-4 w-4 shrink-0" style={{ color: 'var(--yesson-danger)' }} />
             <div>
-              <div className="font-semibold text-neutral-900 dark:text-neutral-100">
+              <div className="font-semibold">
+                {selectedPin.icon && <span className="mr-1">{selectedPin.icon}</span>}
                 {selectedPin.title}
               </div>
-              <div className="text-[11px] text-neutral-500">
+              <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                 {selectedPin.placeName} ({selectedPin.latitude.toFixed(3)}, {selectedPin.longitude.toFixed(3)})
               </div>
             </div>
             <button
               type="button"
-              data-testid="map-preview-open-peek"
+              data-testid="map-pin-preview-open"
               onClick={() => onOpenRow(selectedPin.rowId)}
-              className="rounded bg-blue-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+              className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
             >
-              Open peek
+              Open page
+            </button>
+            <button
+              type="button"
+              data-testid="map-pin-preview-close"
+              aria-label="Close pin preview"
+              onClick={() => setSelectedPin(null)}
+              className="rounded p-1 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         )}

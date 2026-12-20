@@ -45,23 +45,28 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await firstCard.locator('[data-testid^="gallery-reposition-save-"]').click();
     await expect(firstPreview).toHaveAttribute('data-cover-position', '80');
 
-    // Open Settings: toggle Fit image, switch Card Size -> Large, switch Card Preview -> Page content -> None
+    // Open Settings -> Layout: toggle Fit image, switch Card Size -> Large, switch Card Preview -> Page content -> Files -> None
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-fit-image-toggle').check();
-    await inlineDb.getByTestId('db-card-size-select').selectOption('large');
+    await page.getByTestId('db-settings-nav-layout').click();
+    await page.getByTestId('db-fit-image-toggle').click();
+    await page.getByTestId('db-card-size-select').click();
+    await page.getByTestId('db-card-size-select-option-large').click();
     await expect(gallery).toHaveAttribute('data-fit-image', 'true');
     await expect(gallery).toHaveAttribute('data-card-size', 'large');
 
-    await inlineDb.getByTestId('db-card-preview-select').selectOption('page_content');
+    await page.getByTestId('db-card-preview-select').click();
+    await page.getByTestId('db-card-preview-select-option-page_content').click();
     await expect(gallery).toHaveAttribute('data-card-preview', 'page_content');
     await expect(gallery.locator('[data-testid^="gallery-content-preview-"]').first()).toContainText(
       'Audit light and dark mode palette variables',
     );
 
-    await inlineDb.getByTestId('db-card-preview-select').selectOption('files');
+    await page.getByTestId('db-card-preview-select').click();
+    await page.getByTestId('db-card-preview-select-option-files').click();
     await expect(gallery).toHaveAttribute('data-card-preview', 'files');
 
-    await inlineDb.getByTestId('db-card-preview-select').selectOption('none');
+    await page.getByTestId('db-card-preview-select').click();
+    await page.getByTestId('db-card-preview-select-option-none').click();
     await expect(gallery).toHaveAttribute('data-card-preview', 'none');
     await expect(gallery.locator('[data-testid^="gallery-card-preview-"]')).toHaveCount(0);
   });
@@ -142,15 +147,17 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await timeline.getByTestId('timeline-toggle-table-btn').click();
     await expect(timeline.getByTestId('timeline-table-pane')).toBeVisible();
 
-    // Verify all 7 zoom scales are selectable
+    // Verify all 7 zoom scales are selectable via @yesson/ui Select
     const scaleSelect = timeline.getByTestId('timeline-scale-select');
     for (const scale of ['hours', 'day', 'week', 'biweek', 'month', 'quarter', 'year']) {
-      await scaleSelect.selectOption(scale);
+      await scaleSelect.click();
+      await page.getByTestId(`timeline-scale-select-option-${scale}`).click();
       await expect(timeline).toHaveAttribute('data-timeline-scale', scale);
     }
 
     // Set scale to Day (48px/day) and resize first bar's end handle right by +144px (+3 days)
-    await scaleSelect.selectOption('day');
+    await scaleSelect.click();
+    await page.getByTestId('timeline-scale-select-option-day').click();
     const firstBar = timeline.locator('[data-testid^="timeline-bar-"]').first();
     const initialEnd = await firstBar.getAttribute('data-end-date');
     expect(initialEnd).toBe('2026-12-23');
@@ -176,17 +183,21 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
 
     // 1. Open New ▾ templates dropdown and create a new default template "Sprint Spec"
     await inlineDb.getByTestId('db-new-template-dropdown-btn').click();
-    await expect(inlineDb.getByTestId('db-templates-dropdown')).toBeVisible();
-    await inlineDb.getByTestId('db-new-template-btn').click();
+    await expect(page.getByTestId('db-templates-dropdown')).toBeVisible();
+    await page.getByTestId('db-new-template-btn').click();
 
     const tmplModal = page.getByTestId('template-editor-modal');
     await expect(tmplModal).toBeVisible();
+    await expect(tmplModal.getByTestId('template-editing-banner')).toContainText("You're editing a template in");
     await tmplModal.getByTestId('template-name-input').fill('Sprint Spec');
 
-    // Fill body blocks
-    await tmplModal.getByTestId('template-block-input-0').fill('Overview');
-    await tmplModal.getByTestId('template-add-block-paragraph').click();
-    await tmplModal.getByTestId('template-block-input-1').fill('Acceptance criteria go here.');
+    // Fill body blocks inside the embedded full PageEditor
+    const tmplPm = tmplModal.locator('[data-testid="yesson-template-editor"] .ProseMirror');
+    await expect(tmplPm).toBeVisible();
+    await tmplPm.click();
+    await page.keyboard.type('Overview');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Acceptance criteria go here.');
 
     // Set as default template for all views and save
     await tmplModal.getByTestId('template-set-default-checkbox').check();
@@ -220,7 +231,7 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await expect(pointsPropRow).toBeVisible();
     await pointsPropRow.hover();
     await propStack.getByTestId('row-prop-vis-btn-points').click();
-    await propStack.getByTestId('row-prop-vis-opt-always_hide').click();
+    await page.getByTestId('row-prop-vis-opt-always_hide').click();
 
     await expect(propStack.getByTestId('row-hidden-props-toggle')).toBeVisible();
     await expect(propStack.getByTestId('row-prop-item-points')).toHaveCount(0);

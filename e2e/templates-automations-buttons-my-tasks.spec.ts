@@ -83,9 +83,11 @@ test.describe('P-M06-04 — Built-In Starter Templates, Home My Tasks, Automatio
     const inlineDb = page.locator('[data-db-mode="inline"]').first();
     await expect(inlineDb).toBeVisible();
 
-    // Mark it as a Tasks database via ··· -> Turn into Tasks database
+    // Mark it as a Tasks database via View settings -> Data source settings -> Turn into Tasks database
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-toggle-tasks-db-btn').click();
+    await page.getByTestId('db-settings-nav-source').click();
+    await page.getByTestId('db-toggle-tasks-db-btn').click();
+    await page.keyboard.press('Escape');
 
     // Navigate to Home -> My Tasks now shows 1 Task DB connected
     await page.getByTestId('sidebar-nav-home').click();

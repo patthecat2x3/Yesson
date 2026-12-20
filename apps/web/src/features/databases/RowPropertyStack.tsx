@@ -1,5 +1,6 @@
-import { PROPERTY_TYPES, type PropertyType } from '@yesson/contracts';
+import { Popover } from '@yesson/ui';
 import {
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -11,16 +12,20 @@ import {
   Pin,
   Plus,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import type { ClientBacklinkItem } from '../../lib/link-graph';
 import type { WorkspacePerson } from '../../types/inbox';
+import { AddPropertyPopover } from './AddPropertyPopover';
+import { FormulaEditorPopover } from './FormulaEditorPopover';
 import { PageLayoutBuilderModal } from './PageLayoutBuilderModal';
 import { PropertyEditor } from './PropertyEditor';
+import { PropertyMenuPopover } from './PropertyMenuPopover';
 import { evaluateCollectionRows } from './query-client';
 import { useDatabaseStore } from './store';
-import {
-  type ClientDatabaseTemplate,
-  PROPERTY_TYPE_LABELS,
-  type RowPropertyVisibility,
+import type {
+  ClientDatabaseTemplate,
+  ClientPropertyDef,
+  RowPropertyVisibility,
 } from './types';
 
 function isPropertyValueEmpty(val: unknown): boolean {
@@ -40,31 +45,50 @@ export interface RowPropertyStackProps {
   collectionId: string;
   rowId: string;
   people: readonly WorkspacePerson[];
+  startOfWeek?: 'monday' | 'sunday';
+  workspaceId?: string;
+  apiBaseUrl?: string;
   isLocked?: boolean;
   canComment?: boolean | undefined;
   propertyCommentCounts?: Record<string, number> | undefined;
   onCommentProperty?: ((propertyId: string, propertyName: string) => void) | undefined;
+  backlinks?: readonly ClientBacklinkItem[] | undefined;
+  onOpenBacklink?: ((pageId: string, blockUuid?: string | null) => void) | undefined;
+  onOpenRelatedRow?: ((collectionId: string, rowId: string, rowTitle: string) => void) | undefined;
 }
 
 export function RowPropertyStack({
   collectionId,
   rowId,
   people,
+  startOfWeek = 'monday',
+  workspaceId = '',
+  apiBaseUrl = '',
   isLocked = false,
   canComment = true,
   propertyCommentCounts,
   onCommentProperty,
+  backlinks = [],
+  onOpenBacklink,
+  onOpenRelatedRow,
 }: RowPropertyStackProps) {
   const store = useDatabaseStore();
   const collection = store.getCollection(collectionId);
   const [showHidden, setShowHidden] = useState(false);
   const [openVisMenuPropId, setOpenVisMenuPropId] = useState<string | null>(null);
-  const [addingProp, setAddingProp] = useState(false);
-  const [newPropName, setNewPropName] = useState('');
-  const [newPropType, setNewPropType] = useState<PropertyType>('text');
+  const [openPropMenuId, setOpenPropMenuId] = useState<string | null>(null);
+  const [addPropOpen, setAddPropOpen] = useState(false);
   const [layoutModalOpen, setLayoutModalOpen] = useState(false);
   const [activeTabId, setActiveTabId] = useState<string>('');
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [formulaEditTarget, setFormulaEditTarget] = useState<{
+    property: ClientPropertyDef;
+    anchorEl: HTMLElement | null;
+  } | null>(null);
+
+  const visBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const propLabelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const addPropBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const evaluatedRows = useMemo(
     () => (collection ? evaluateCollectionRows(collection, store.collections) : []),
@@ -94,61 +118,53 @@ export function RowPropertyStack({
 
   const hiddenProps = nonPrimaryProps.filter((p) => !visibleProps.includes(p));
 
+  const openMenuProp = openPropMenuId
+    ? nonPrimaryProps.find((p) => p.id === openPropMenuId) ?? null
+    : null;
+  const openVisProp = openVisMenuPropId
+    ? nonPrimaryProps.find((p) => p.id === openVisMenuPropId) ?? null
+    : null;
+
   const renderPropertyRow = (prop: (typeof nonPrimaryProps)[number]) => {
     const mode: RowPropertyVisibility = collection.rowPropertyVisibility[prop.id] ?? 'always_show';
+    const slug = prop.name.toLowerCase().replace(/\s+/g, '-');
     return (
       <div
         key={prop.id}
-        data-testid={`row-prop-item-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
+        data-testid={`row-prop-item-${slug}`}
         data-visibility={mode}
-        className="group relative flex items-center gap-3 rounded-md px-2 py-1 text-xs hover:bg-neutral-50 dark:hover:bg-neutral-900/60"
+        className="group relative flex items-center gap-3 rounded-[6px] px-2 py-1 text-xs transition-colors yesson-hover"
       >
-        {/* Property Name + Visibility Menu */}
+        {/* Clickable Property Label (opens PropertyMenuPopover) + Visibility Button */}
         <div className="relative flex w-40 shrink-0 items-center justify-between gap-1">
-          <span className="truncate font-medium text-neutral-500 dark:text-neutral-400">
+          <button
+            ref={(el) => {
+              propLabelRefs.current[prop.id] = el;
+            }}
+            type="button"
+            data-testid={`row-prop-label-${slug}`}
+            disabled={isLocked || collection.isLocked}
+            onClick={() => setOpenPropMenuId((cur) => (cur === prop.id ? null : prop.id))}
+            className="min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left font-medium transition-colors yesson-hover cursor-pointer disabled:cursor-default"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             {prop.name}
-          </span>
+          </button>
+
           {!isLocked && (
             <button
+              ref={(el) => {
+                visBtnRefs.current[prop.id] = el;
+              }}
               type="button"
-              data-testid={`row-prop-vis-btn-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
-              onClick={() =>
-                setOpenVisMenuPropId((cur) => (cur === prop.id ? null : prop.id))
-              }
+              data-testid={`row-prop-vis-btn-${slug}`}
+              onClick={() => setOpenVisMenuPropId((cur) => (cur === prop.id ? null : prop.id))}
               title={`Visibility: ${VISIBILITY_LABELS[mode]}`}
-              className="rounded p-0.5 text-neutral-400 opacity-0 transition hover:bg-neutral-200 hover:text-neutral-700 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              className="rounded p-0.5 opacity-0 transition yesson-hover group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {mode === 'always_show' ? (
-                <Eye className="h-3 w-3" />
-              ) : (
-                <EyeOff className="h-3 w-3" />
-              )}
+              {mode === 'always_show' ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
             </button>
-          )}
-
-          {openVisMenuPropId === prop.id && (
-            <div
-              data-testid={`row-prop-vis-menu-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
-              className="absolute left-0 top-full z-40 mt-1 w-40 rounded-lg border border-neutral-200 bg-white p-1 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-            >
-              {(['always_show', 'hide_when_empty', 'always_hide'] as const).map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  data-testid={`row-prop-vis-opt-${opt}`}
-                  onClick={() => {
-                    store.setRowPropertyVisibility(collection.id, prop.id, opt);
-                    setOpenVisMenuPropId(null);
-                  }}
-                  className={`flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
-                    mode === opt ? 'font-semibold text-blue-600 dark:text-blue-400' : ''
-                  }`}
-                >
-                  <span>{VISIBILITY_LABELS[opt]}</span>
-                  {mode === opt && <span>✓</span>}
-                </button>
-              ))}
-            </div>
           )}
         </div>
 
@@ -160,11 +176,19 @@ export function RowPropertyStack({
             evalRow={evalRow}
             property={prop}
             people={people}
+            startOfWeek={startOfWeek}
+            workspaceId={workspaceId}
+            apiBaseUrl={apiBaseUrl}
+            readOnly={isLocked}
             onUpdateRow={(patch) => {
               if (!isLocked) store.updateRow(collection.id, rowId, patch);
             }}
             onAddSelectOption={(propId, name, color) =>
               store.addSelectOption(collection.id, propId, name, color)
+            }
+            onOpenRelatedRow={onOpenRelatedRow}
+            onEditFormula={(p, anchorEl) =>
+              setFormulaEditTarget({ property: p, anchorEl: anchorEl ?? null })
             }
           />
         </div>
@@ -173,14 +197,24 @@ export function RowPropertyStack({
         {canComment && onCommentProperty && (
           <button
             type="button"
-            data-testid={`row-prop-comment-btn-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
+            data-testid={`row-prop-comment-btn-${slug}`}
             title={`Comment on ${prop.name}`}
             onClick={() => onCommentProperty(prop.id, prop.name)}
             className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition cursor-pointer ${
               (propertyCommentCounts?.[prop.id] ?? 0) > 0
-                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 opacity-100'
-                : 'text-neutral-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200'
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 yesson-hover'
             }`}
+            style={{
+              backgroundColor:
+                (propertyCommentCounts?.[prop.id] ?? 0) > 0
+                  ? 'var(--yesson-bg-yellow)'
+                  : undefined,
+              color:
+                (propertyCommentCounts?.[prop.id] ?? 0) > 0
+                  ? 'var(--yesson-color-yellow)'
+                  : 'var(--yesson-text-muted)',
+            }}
           >
             <MessageSquare className="h-3 w-3" />
             {(propertyCommentCounts?.[prop.id] ?? 0) > 0 && (
@@ -200,10 +234,7 @@ export function RowPropertyStack({
     .filter((p): p is (typeof nonPrimaryProps)[number] => Boolean(p));
 
   const remainingVisibleProps = visibleProps.filter((p) => !pinnedSet.has(p.id));
-  const enabledSideModules = layout
-    ? layout.side_panel_modules.filter((m) => m.enabled)
-    : [];
-
+  const enabledSideModules = layout ? layout.side_panel_modules.filter((m) => m.enabled) : [];
   const totalOpenComments = Object.values(propertyCommentCounts ?? {}).reduce((a, b) => a + b, 0);
 
   return (
@@ -211,9 +242,13 @@ export function RowPropertyStack({
       data-testid="row-property-stack"
       data-collection-id={collection.id}
       data-row-id={rowId}
-      className="mb-4 border-b border-neutral-200 pb-3 dark:border-neutral-800"
+      className="mb-4 border-b pb-3"
+      style={{ borderColor: 'var(--yesson-border)' }}
     >
-      <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] text-neutral-400">
+      <div
+        className="mb-1.5 flex items-center justify-between px-2 text-[11px]"
+        style={{ color: 'var(--yesson-text-muted)' }}
+      >
         <span>
           {collection.icon} {collection.title}
         </span>
@@ -222,7 +257,7 @@ export function RowPropertyStack({
             type="button"
             data-testid="row-customize-layout-btn"
             onClick={() => setLayoutModalOpen(true)}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
           >
             <LayoutPanelTop className="h-3 w-3" />
             <span>Customize layout</span>
@@ -234,16 +269,26 @@ export function RowPropertyStack({
       {pinnedProps.length > 0 && (
         <div
           data-testid="row-pinned-properties-bar"
-          className="mb-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/70 px-2.5 py-1.5 dark:border-neutral-800 dark:bg-neutral-900/50"
+          className="mb-2.5 flex flex-wrap items-center gap-2 rounded-[8px] border px-2.5 py-1.5"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
         >
           {pinnedProps.map((prop) => (
             <div
               key={prop.id}
               data-testid={`row-pinned-prop-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
-              className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
+              className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1 text-xs"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg)',
+              }}
             >
-              <Pin className="h-2.5 w-2.5 text-blue-500" />
-              <span className="text-[11px] font-medium text-neutral-500">{prop.name}:</span>
+              <Pin className="h-2.5 w-2.5" style={{ color: 'var(--yesson-accent)' }} />
+              <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                {prop.name}:
+              </span>
               <div className="max-w-[140px]">
                 <PropertyEditor
                   collection={collection}
@@ -252,12 +297,16 @@ export function RowPropertyStack({
                   property={prop}
                   people={people}
                   compact
+                  startOfWeek={startOfWeek}
+                  workspaceId={workspaceId}
+                  apiBaseUrl={apiBaseUrl}
                   onUpdateRow={(patch) => {
                     if (!isLocked) store.updateRow(collection.id, rowId, patch);
                   }}
                   onAddSelectOption={(propId, name, color) =>
                     store.addSelectOption(collection.id, propId, name, color)
                   }
+                  onOpenRelatedRow={onOpenRelatedRow}
                 />
               </div>
             </div>
@@ -265,13 +314,16 @@ export function RowPropertyStack({
         </div>
       )}
 
-      {/* Main Properties + Optional Side-Panel Modules */}
-      <div className={enabledSideModules.length > 0 ? 'grid gap-3 md:grid-cols-[1fr_220px]' : ''}>
+      {/* Main 2-Column Properties + Optional Side-Panel Modules */}
+      <div className={enabledSideModules.length > 0 ? 'grid gap-3 md:grid-cols-[1fr_230px]' : ''}>
         <div className="min-w-0">
           {layout && layout.sections.length > 0 ? (
             layout.use_tabs ? (
               <div data-testid="row-layout-tabs">
-                <div className="mb-2 flex flex-wrap gap-1 border-b border-neutral-200 pb-1 dark:border-neutral-800">
+                <div
+                  className="mb-2 flex flex-wrap gap-1 border-b pb-1"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
                   {layout.sections.map((sec, idx) => {
                     const isActive = activeTabId ? activeTabId === sec.id : idx === 0;
                     return (
@@ -280,11 +332,11 @@ export function RowPropertyStack({
                         type="button"
                         data-testid={`row-layout-tab-${sec.id}`}
                         onClick={() => setActiveTabId(sec.id)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                          isActive
-                            ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                            : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                        }`}
+                        className="rounded-[6px] px-2.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+                        style={{
+                          backgroundColor: isActive ? 'var(--yesson-accent-subtle)' : undefined,
+                          color: isActive ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+                        }}
                       >
                         {sec.title}
                       </button>
@@ -302,7 +354,7 @@ export function RowPropertyStack({
                       {secProps.length > 0 ? (
                         secProps.map(renderPropertyRow)
                       ) : (
-                        <div className="px-2 py-1 text-[11px] text-neutral-400">
+                        <div className="px-2 py-1 text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
                           No properties in this tab.
                         </div>
                       )}
@@ -322,14 +374,16 @@ export function RowPropertyStack({
                     <div
                       key={sec.id}
                       data-testid={`row-layout-section-${sec.id}`}
-                      className="rounded-lg border border-neutral-200/80 dark:border-neutral-800"
+                      className="rounded-[8px] border"
+                      style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <button
                         type="button"
                         onClick={() =>
                           setCollapsedSections((prev) => ({ ...prev, [sec.id]: !isCollapsed }))
                         }
-                        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide yesson-hover cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
                       >
                         {isCollapsed ? (
                           <ChevronRight className="h-3 w-3" />
@@ -353,13 +407,20 @@ export function RowPropertyStack({
           )}
         </div>
 
-        {/* Configurable Side-Panel Modules */}
+        {/* Configurable Side-Panel Modules (REAL live Backlinks & clickable Related DB rows!) */}
         {enabledSideModules.length > 0 && (
           <aside
             data-testid="row-side-panel-modules"
-            className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50/60 p-2.5 text-xs dark:border-neutral-800 dark:bg-neutral-900/40"
+            className="space-y-2 rounded-[8px] border p-2.5 text-xs"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
           >
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+            <div
+              className="text-[10px] font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Page Panel
             </div>
             {enabledSideModules.map((mod) => {
@@ -368,15 +429,53 @@ export function RowPropertyStack({
                   <div
                     key={mod.id}
                     data-testid="side-panel-module-backlinks"
-                    className="rounded border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                    className="rounded-[6px] border p-2"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg)',
+                    }}
                   >
-                    <div className="mb-0.5 flex items-center gap-1 font-medium">
-                      <Link2 className="h-3 w-3 text-blue-500" />
-                      <span>{mod.title}</span>
+                    <div className="mb-1 flex items-center justify-between gap-1 font-medium">
+                      <span className="flex items-center gap-1">
+                        <Link2 className="h-3 w-3" style={{ color: 'var(--yesson-accent)' }} />
+                        <span>{mod.title}</span>
+                      </span>
+                      <span className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        {backlinks.length}
+                      </span>
                     </div>
-                    <div className="text-[11px] text-neutral-400">
-                      Linked references appear here.
-                    </div>
+                    {backlinks.length === 0 ? (
+                      <div className="text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
+                        No backlinks yet
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {backlinks.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            data-testid={`side-panel-backlink-${item.sourcePageId}`}
+                            onClick={() =>
+                              onOpenBacklink?.(item.sourcePageId, item.sourceInnerBlockId)
+                            }
+                            className="flex w-full flex-col rounded-[5px] px-1.5 py-1 text-left transition-colors yesson-hover cursor-pointer"
+                          >
+                            <span className="flex items-center gap-1 truncate text-[11px] font-medium">
+                              <span>{item.sourceIcon || '📄'}</span>
+                              <span className="truncate">{item.sourceTitle || 'Untitled'}</span>
+                            </span>
+                            {item.snippet && (
+                              <span
+                                className="truncate text-[10px]"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                {item.snippet}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               }
@@ -385,21 +484,26 @@ export function RowPropertyStack({
                   <div
                     key={mod.id}
                     data-testid="side-panel-module-comments"
-                    className="rounded border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                    className="rounded-[6px] border p-2"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg)',
+                    }}
                   >
                     <div className="mb-0.5 flex items-center gap-1 font-medium">
-                      <MessageSquare className="h-3 w-3 text-amber-500" />
+                      <MessageSquare className="h-3 w-3" style={{ color: 'var(--yesson-color-yellow)' }} />
                       <span>{mod.title}</span>
                     </div>
-                    <div className="text-[11px] text-neutral-400">
-                      {totalOpenComments} open property {totalOpenComments === 1 ? 'thread' : 'threads'}
+                    <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      {totalOpenComments} open property{' '}
+                      {totalOpenComments === 1 ? 'thread' : 'threads'}
                     </div>
                   </div>
                 );
               }
-              // related_db_view
               const relIds =
-                mod.relation_property_id && Array.isArray(evalRow.row.properties[mod.relation_property_id])
+                mod.relation_property_id &&
+                Array.isArray(evalRow.row.properties[mod.relation_property_id])
                   ? (evalRow.row.properties[mod.relation_property_id] as string[])
                   : [];
               const targetCol = mod.target_collection_id
@@ -409,22 +513,37 @@ export function RowPropertyStack({
                 <div
                   key={mod.id}
                   data-testid={`side-panel-module-related-${mod.id}`}
-                  className="rounded border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950"
+                  className="rounded-[6px] border p-2"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                  }}
                 >
                   <div className="mb-1 font-medium">{mod.title}</div>
                   {relIds.length === 0 ? (
-                    <div className="text-[11px] text-neutral-400">No linked items</div>
+                    <div className="text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
+                      No linked items
+                    </div>
                   ) : (
                     <div className="space-y-0.5">
                       {relIds.map((rid) => {
                         const relatedRow = targetCol?.rows.find((r) => r.id === rid);
                         return (
-                          <div
+                          <button
                             key={rid}
-                            className="truncate rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800"
+                            type="button"
+                            data-testid={`side-panel-related-row-${rid}`}
+                            onClick={() => {
+                              if (targetCol && relatedRow) {
+                                onOpenRelatedRow?.(targetCol.id, relatedRow.id, relatedRow.title);
+                              }
+                            }}
+                            className="flex w-full items-center gap-1 truncate rounded-[5px] px-1.5 py-1 text-left text-[11px] yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text)' }}
                           >
-                            {relatedRow?.title || 'Untitled'}
-                          </div>
+                            <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" />
+                            <span className="truncate">{relatedRow?.title || 'Untitled'}</span>
+                          </button>
                         );
                       })}
                     </div>
@@ -435,6 +554,92 @@ export function RowPropertyStack({
           </aside>
         )}
       </div>
+
+      {/* Portal Property Visibility Popover */}
+      {openVisProp && (
+        <Popover
+          open={true}
+          onOpenChange={(next) => {
+            if (!next) setOpenVisMenuPropId(null);
+          }}
+          anchorRef={{ current: visBtnRefs.current[openVisProp.id] ?? null }}
+          side="bottom"
+          align="start"
+          data-testid={`row-prop-vis-menu-${openVisProp.name.toLowerCase().replace(/\s+/g, '-')}`}
+          className="w-44 p-1"
+        >
+          {(['always_show', 'hide_when_empty', 'always_hide'] as const).map((opt) => {
+            const currentMode = collection.rowPropertyVisibility[openVisProp.id] ?? 'always_show';
+            return (
+              <button
+                key={opt}
+                type="button"
+                data-testid={`row-prop-vis-opt-${opt}`}
+                onClick={() => {
+                  store.setRowPropertyVisibility(collection.id, openVisProp.id, opt);
+                  setOpenVisMenuPropId(null);
+                }}
+                className="flex w-full items-center justify-between rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
+                style={{
+                  color: currentMode === opt ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                  fontWeight: currentMode === opt ? 600 : 400,
+                }}
+              >
+                <span>{VISIBILITY_LABELS[opt]}</span>
+                {currentMode === opt && <span>✓</span>}
+              </button>
+            );
+          })}
+        </Popover>
+      )}
+
+      {/* Portal Property Management Menu (Rename, Change Type, Edit Options, Duplicate, Delete) */}
+      {openMenuProp && (
+        <PropertyMenuPopover
+          open={true}
+          onOpenChange={(next) => {
+            if (!next) setOpenPropMenuId(null);
+          }}
+          anchorRef={{ current: propLabelRefs.current[openMenuProp.id] ?? null }}
+          collection={collection}
+          allCollections={store.collections}
+          property={openMenuProp}
+          isLocked={isLocked || collection.isLocked}
+          onUpdateProperty={(patch) => store.updateProperty(collection.id, openMenuProp.id, patch)}
+          onDuplicateProperty={() => store.duplicateProperty(collection.id, openMenuProp.id)}
+          onDeleteProperty={() => store.deleteProperty(collection.id, openMenuProp.id)}
+          onAddSelectOption={(name, color) =>
+            store.addSelectOption(collection.id, openMenuProp.id, name, color)
+          }
+          onUpdateSelectOption={(optId, patch) =>
+            store.updateSelectOption(collection.id, openMenuProp.id, optId, patch)
+          }
+          onDeleteSelectOption={(optId) =>
+            store.deleteSelectOption(collection.id, openMenuProp.id, optId)
+          }
+          onEditFormula={() =>
+            setFormulaEditTarget({
+              property: openMenuProp,
+              anchorEl: propLabelRefs.current[openMenuProp.id] ?? null,
+            })
+          }
+        />
+      )}
+
+      {formulaEditTarget && (
+        <FormulaEditorPopover
+          property={formulaEditTarget.property}
+          properties={collection.properties}
+          sampleRow={evalRow.row}
+          anchorEl={formulaEditTarget.anchorEl}
+          onSave={(expression) =>
+            store.updateProperty(collection.id, formulaEditTarget.property.id, {
+              config: { expression },
+            })
+          }
+          onClose={() => setFormulaEditTarget(null)}
+        />
+      )}
 
       {layoutModalOpen && (
         <PageLayoutBuilderModal
@@ -450,13 +655,10 @@ export function RowPropertyStack({
             type="button"
             data-testid="row-hidden-props-toggle"
             onClick={() => setShowHidden((v) => !v)}
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {showHidden ? (
-              <ChevronDown className="h-3 w-3" />
-            ) : (
-              <ChevronRight className="h-3 w-3" />
-            )}
+            {showHidden ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
             <span>
               {showHidden
                 ? `Hide ${hiddenProps.length} hidden ${hiddenProps.length === 1 ? 'property' : 'properties'}`
@@ -464,71 +666,35 @@ export function RowPropertyStack({
             </span>
           </button>
           {showHidden && (
-            <div className="mt-0.5 space-y-0.5 border-l-2 border-neutral-200 pl-2 dark:border-neutral-800">
+            <div
+              className="mt-0.5 space-y-0.5 border-l-2 pl-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               {hiddenProps.map(renderPropertyRow)}
             </div>
           )}
         </div>
       )}
 
+      {/* Portal Add Property Popover (zero raw <select>) */}
       {!isLocked && !collection.isLocked && (
         <div className="mt-1.5 px-2">
-          {addingProp ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <input
-                autoFocus
-                data-testid="row-add-prop-name"
-                value={newPropName}
-                onChange={(e) => setNewPropName(e.target.value)}
-                placeholder="Property name..."
-                className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-              />
-              <select
-                value={newPropType}
-                onChange={(e) => setNewPropType(e.target.value as PropertyType)}
-                className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-              >
-                {PROPERTY_TYPES.filter((t) => t !== 'title').map((t) => (
-                  <option key={t} value={t}>
-                    {PROPERTY_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                data-testid="row-add-prop-submit"
-                onClick={() => {
-                  if (newPropName.trim()) {
-                    store.addProperty(collection.id, {
-                      name: newPropName.trim(),
-                      type: newPropType,
-                    });
-                    setNewPropName('');
-                    setAddingProp(false);
-                  }
-                }}
-                className="rounded bg-blue-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-blue-700"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => setAddingProp(false)}
-                className="rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              data-testid="row-add-property-btn"
-              onClick={() => setAddingProp(true)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-            >
-              <Plus className="h-3 w-3" /> Add a property
-            </button>
-          )}
+          <button
+            ref={addPropBtnRef}
+            type="button"
+            data-testid="row-add-property-btn"
+            onClick={() => setAddPropOpen((v) => !v)}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <Plus className="h-3 w-3" /> Add a property
+          </button>
+          <AddPropertyPopover
+            open={addPropOpen}
+            onOpenChange={setAddPropOpen}
+            anchorRef={addPropBtnRef}
+            onSelectType={(type, name) => store.addProperty(collection.id, { name, type })}
+          />
         </div>
       )}
     </div>
@@ -548,9 +714,13 @@ export function EmptyRowTemplatePicker({
   return (
     <div
       data-testid="empty-row-template-picker"
-      className="mb-4 rounded-lg border border-dashed border-neutral-200 bg-neutral-50/70 p-3 text-xs dark:border-neutral-800 dark:bg-neutral-900/40"
+      className="mb-4 rounded-[8px] border border-dashed p-3 text-xs"
+      style={{
+        borderColor: 'var(--yesson-border)',
+        backgroundColor: 'var(--yesson-bg-subtle)',
+      }}
     >
-      <div className="mb-2 text-[11px] text-neutral-500">
+      <div className="mb-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
         Press Enter to continue with an empty page, or apply a database template:
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -560,7 +730,12 @@ export function EmptyRowTemplatePicker({
             type="button"
             data-testid={`apply-template-btn-${tmpl.id}`}
             onClick={() => onApplyTemplate(tmpl)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-blue-500"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs font-medium shadow-2xs transition yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg)',
+              color: 'var(--yesson-text)',
+            }}
           >
             <span>{tmpl.icon ?? <FileText className="h-3.5 w-3.5" />}</span>
             <span>{tmpl.name}</span>

@@ -5,6 +5,7 @@ import {
   READ_ONLY_PROPERTY_TYPES,
   createUuidV7,
 } from '@yesson/contracts';
+import { Popover, Select, Switch } from '@yesson/ui';
 import {
   ArrowDown,
   ArrowUp,
@@ -15,18 +16,23 @@ import {
   Eye,
   Globe,
   GripVertical,
+  Image as ImageIcon,
   Lock,
   Plus,
   Send,
+  Share2,
+  Smile,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { uploadDatabaseBlobFile } from '../blob-upload';
 import {
   type ClientCollection,
   type ClientCollectionView,
   type ClientPropertyDef,
   DEFAULT_FORM_VIEW_SETTINGS,
+  type FormQuestionDisplay,
   type FormViewSettings,
   getSelectOptions,
   PROPERTY_TYPE_LABELS,
@@ -35,6 +41,8 @@ import {
 export interface FormViewProps {
   collection: ClientCollection;
   view: ClientCollectionView;
+  workspaceId?: string;
+  apiBaseUrl?: string;
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onAddProperty: (name: string, type: PropertyType) => ClientPropertyDef | null;
   onSubmitFormRow: (payload: {
@@ -96,6 +104,8 @@ function isEmptyAnswer(propType: PropertyType, value: unknown): boolean {
 export interface FormSubmissionRunnerProps {
   form: FormViewSettings;
   properties: readonly ClientPropertyDef[];
+  workspaceId?: string;
+  apiBaseUrl?: string;
   onSubmit: (payload: { title: string; properties: Record<string, unknown> }) => void;
   standalone?: boolean;
 }
@@ -103,6 +113,8 @@ export interface FormSubmissionRunnerProps {
 export function FormSubmissionRunner({
   form,
   properties,
+  workspaceId = '',
+  apiBaseUrl = '',
   onSubmit,
   standalone = false,
 }: FormSubmissionRunnerProps) {
@@ -227,11 +239,25 @@ export function FormSubmissionRunner({
       onSubmit={handleSubmit}
       noValidate
       data-testid={standalone ? 'standalone-form-runner' : 'form-preview-runner'}
-      className="mx-auto flex w-full max-w-xl flex-col gap-5 rounded-xl border border-neutral-200 bg-white p-6 shadow-xs dark:border-neutral-800 dark:bg-neutral-950"
+      style={{
+        backgroundColor: 'var(--yesson-bg-elevated)',
+        borderColor: 'var(--yesson-border)',
+        color: 'var(--yesson-text)',
+      }}
+      className="mx-auto flex w-full max-w-xl flex-col gap-5 rounded-xl border p-6 shadow-xs"
     >
-      <div className="border-b border-neutral-100 pb-4 dark:border-neutral-800">
+      {form.cover && (
+        <div
+          className="-mx-6 -mt-6 mb-1 h-28 rounded-t-xl"
+          style={{ background: form.cover }}
+        />
+      )}
+      <div className="border-b pb-4" style={{ borderColor: 'var(--yesson-border)' }}>
         <div className="mb-1 flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+            style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text-muted)' }}
+          >
             {form.isPublic ? (
               <>
                 <Globe className="h-3 w-3 text-emerald-500" />
@@ -245,11 +271,18 @@ export function FormSubmissionRunner({
             )}
           </span>
         </div>
-        <h1 data-testid="form-runner-title" className="text-xl font-bold text-neutral-900 dark:text-neutral-100">
-          {form.title || 'Untitled Form'}
+        <h1
+          data-testid="form-runner-title"
+          className="flex items-center gap-2 text-xl font-bold"
+          style={{ color: 'var(--yesson-text)' }}
+        >
+          {form.icon && <span>{form.icon}</span>}
+          <span>{form.title || 'Untitled Form'}</span>
         </h1>
         {form.description && (
-          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{form.description}</p>
+          <p className="mt-1 text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
+            {form.description}
+          </p>
         )}
       </div>
 
@@ -273,19 +306,45 @@ export function FormSubmissionRunner({
             )}
 
             {prop.type === 'select' || prop.type === 'status' ? (
-              <select
-                data-testid={`form-input-${prop.id}`}
-                value={typeof val === 'string' ? val : ''}
-                onChange={(e) => setAnswer(prop.id, e.target.value || null)}
-                className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
-              >
-                <option value="">Select an option...</option>
-                {options.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.name}
-                  </option>
-                ))}
-              </select>
+              form.questionDisplay?.[q.id] === 'radio' ? (
+                <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={q.label}>
+                  {options.map((opt) => (
+                    <label
+                      key={opt.id}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border px-3 py-1.5 text-sm yesson-hover"
+                      style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
+                    >
+                      <input
+                        type="radio"
+                        name={`form-radio-${prop.id}`}
+                        checked={val === opt.id}
+                        onChange={() => setAnswer(prop.id, opt.id)}
+                        className="accent-[#2383e2]"
+                      />
+                      <span>{opt.name}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <select
+                  data-testid={`form-input-${prop.id}`}
+                  value={typeof val === 'string' ? val : ''}
+                  onChange={(e) => setAnswer(prop.id, e.target.value || null)}
+                  className="rounded-lg border px-3 py-2 text-sm focus:border-[#2383e2] focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg)',
+                    borderColor: 'var(--yesson-border-strong)',
+                    color: 'var(--yesson-text)',
+                  }}
+                >
+                  <option value="">Select an option...</option>
+                  {options.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.name}
+                    </option>
+                  ))}
+                </select>
+              )
             ) : prop.type === 'multi_select' ? (
               <div className="flex flex-wrap gap-2">
                 {options.map((opt) => {
@@ -344,36 +403,46 @@ export function FormSubmissionRunner({
               />
             ) : prop.type === 'files' ? (
               <div className="flex flex-col gap-2">
-                <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-xs text-neutral-600 hover:border-blue-500 dark:border-neutral-700 dark:text-neutral-300">
+                <label
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-dashed px-3 py-2 text-xs yesson-hover"
+                  style={{ borderColor: 'var(--yesson-border-strong)', color: 'var(--yesson-text-muted)' }}
+                >
                   <Upload className="h-3.5 w-3.5" />
                   <span>Attach file</span>
                   <input
                     type="file"
                     data-testid={`form-file-input-${prop.id}`}
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      const uploaded = await uploadDatabaseBlobFile(file, workspaceId, apiBaseUrl);
                       const prevFiles = Array.isArray(val) ? val : [];
                       setAnswer(prop.id, [
                         ...prevFiles,
                         {
-                          name: file.name,
-                          type: 'external',
-                          url: `https://files.yesson.local/${encodeURIComponent(file.name)}`,
-                          mime_type: file.type || 'application/octet-stream',
-                          size: file.size,
+                          id: uploaded.id,
+                          name: uploaded.name,
+                          type: 'file',
+                          url: uploaded.url,
+                          mime_type: uploaded.mimeType,
+                          size: uploaded.byteSize,
                         },
                       ]);
+                      e.target.value = '';
                     }}
                   />
                 </label>
                 {Array.isArray(val) && val.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 text-xs">
-                    {(val as Array<{ name: string }>).map((f, idx) => (
+                    {(val as Array<{ name: string; url?: string }>).map((f, idx) => (
                       <span
                         key={`${f.name}-${idx}`}
-                        className="rounded bg-neutral-100 px-2 py-0.5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                        className="rounded px-2 py-0.5"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg-subtle)',
+                          color: 'var(--yesson-text)',
+                        }}
                       >
                         📎 {f.name}
                       </span>
@@ -398,6 +467,21 @@ export function FormSubmissionRunner({
                 placeholder="Location name..."
                 className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
               />
+            ) : form.questionDisplay?.[q.id] === 'long_text' &&
+              (prop.type === 'text' || prop.type === 'title') ? (
+              <textarea
+                rows={4}
+                data-testid={`form-input-${prop.id}`}
+                value={typeof val === 'string' ? val : ''}
+                onChange={(e) => setAnswer(prop.id, e.target.value)}
+                placeholder={`Enter ${q.label.toLowerCase()}…`}
+                className="rounded-lg border px-3 py-2 text-sm focus:border-[#2383e2] focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border-strong)',
+                  color: 'var(--yesson-text)',
+                }}
+              />
             ) : (
               <input
                 type={prop.type === 'email' ? 'email' : prop.type === 'url' ? 'url' : 'text'}
@@ -405,7 +489,12 @@ export function FormSubmissionRunner({
                 value={typeof val === 'string' ? val : ''}
                 onChange={(e) => setAnswer(prop.id, e.target.value)}
                 placeholder={`Enter ${q.label.toLowerCase()}...`}
-                className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
+                className="rounded-lg border px-3 py-2 text-sm focus:border-[#2383e2] focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border-strong)',
+                  color: 'var(--yesson-text)',
+                }}
               />
             )}
 
@@ -435,6 +524,8 @@ export function FormSubmissionRunner({
 export function FormView({
   collection,
   view,
+  workspaceId = '',
+  apiBaseUrl = '',
   onUpdateView,
   onAddProperty,
   onSubmitFormRow,
@@ -445,6 +536,8 @@ export function FormView({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [addPropName, setAddPropName] = useState('');
   const [addPropType, setAddPropType] = useState<PropertyType>('text');
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const cfg: FormViewSettings = useMemo(() => {
     const raw = view.settings.form ?? DEFAULT_FORM_VIEW_SETTINGS;
@@ -556,8 +649,20 @@ export function FormView({
   return (
     <div data-testid="db-form-view" className="flex flex-col gap-4 p-4">
       {/* Form Builder / Share Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3 py-2 text-xs dark:border-neutral-800 dark:bg-neutral-900/50">
-        <div className="flex items-center gap-1 rounded-lg border border-neutral-200 bg-white p-0.5 dark:border-neutral-700 dark:bg-neutral-950">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+        style={{
+          backgroundColor: 'var(--yesson-bg-subtle)',
+          borderColor: 'var(--yesson-border)',
+        }}
+      >
+        <div
+          className="flex items-center gap-1 rounded-lg border p-0.5"
+          style={{
+            backgroundColor: 'var(--yesson-bg)',
+            borderColor: 'var(--yesson-border)',
+          }}
+        >
           <button
             type="button"
             data-testid="form-mode-build"
@@ -587,45 +692,79 @@ export function FormView({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            ref={shareBtnRef}
             type="button"
-            data-testid="form-toggle-public"
-            onClick={() => updateForm({ isPublic: !cfg.isPublic })}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${
-              cfg.isPublic
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-            }`}
+            data-testid="form-share-btn"
+            onClick={() => setShareOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border-strong)',
+              backgroundColor: 'var(--yesson-bg)',
+              color: 'var(--yesson-text)',
+            }}
           >
-            {cfg.isPublic ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-            <span>{cfg.isPublic ? 'Public link' : 'Internal only'}</span>
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Share form</span>
           </button>
 
-          <label className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300">
-            <input
-              type="checkbox"
-              data-testid="form-accept-responses-toggle"
-              checked={cfg.acceptResponses}
-              onChange={(e) => updateForm({ acceptResponses: e.target.checked })}
-            />
-            <span>Accept responses</span>
-          </label>
-
-          <button
-            type="button"
-            data-testid="form-copy-url-btn"
-            onClick={handleCopyUrl}
-            className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800"
+          <Popover
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            anchorRef={shareBtnRef}
+            side="bottom"
+            align="end"
+            data-testid="form-share-popover"
+            className="w-[310px] p-3 space-y-2.5"
           >
-            {copiedUrl ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copiedUrl ? 'Copied' : 'Copy form link'}</span>
-          </button>
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 font-medium">
+                {cfg.isPublic ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {cfg.isPublic ? 'Anyone with the link' : 'Workspace only'}
+              </span>
+              <Switch
+                data-testid="form-toggle-public"
+                ariaLabel="Public link"
+                checked={cfg.isPublic}
+                onCheckedChange={(checked) => updateForm({ isPublic: checked })}
+              />
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span>Accepting responses</span>
+              <Switch
+                data-testid="form-accept-responses-toggle"
+                ariaLabel="Accepting responses"
+                checked={cfg.acceptResponses}
+                onCheckedChange={(checked) => updateForm({ acceptResponses: checked })}
+              />
+            </div>
+            <div className="flex items-center gap-1.5 pt-1 border-t" style={{ borderColor: 'var(--yesson-border)' }}>
+              <code
+                data-testid="form-share-url-display"
+                className="flex-1 truncate rounded px-2 py-1 text-[11px]"
+                style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text-muted)' }}
+              >
+                {shareUrl}
+              </code>
+              <button
+                type="button"
+                data-testid="form-copy-url-btn"
+                onClick={handleCopyUrl}
+                className="inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                {copiedUrl ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedUrl ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          </Popover>
 
           {onOpenFormUrl && (
             <button
               type="button"
               data-testid="form-open-share-url-btn"
               onClick={() => onOpenFormUrl(cfg.shareSlug)}
-              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
+              className="inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>Open form URL</span>
@@ -638,36 +777,91 @@ export function FormView({
         <FormSubmissionRunner
           form={cfg}
           properties={collection.properties}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
           onSubmit={onSubmitFormRow}
         />
       ) : (
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-          {/* Form Header Editor */}
-          <div className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
-            <input
-              type="text"
-              data-testid="form-builder-title"
-              value={cfg.title}
-              onChange={(e) => updateForm({ title: e.target.value })}
-              placeholder="Form title..."
-              className="w-full text-lg font-bold focus:outline-none dark:bg-transparent"
-            />
-            <input
-              type="text"
-              data-testid="form-builder-description"
-              value={cfg.description}
-              onChange={(e) => updateForm({ description: e.target.value })}
-              placeholder="Add form description..."
-              className="w-full text-xs text-neutral-500 focus:outline-none dark:bg-transparent"
-            />
-            <div className="mt-1 flex items-center gap-2 text-[11px] text-neutral-400">
-              <span>Shareable URL:</span>
-              <code
-                data-testid="form-share-url-display"
-                className="truncate rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+          {/* Notion Form Canvas Header: Cover + Icon + Title */}
+          <div
+            className="overflow-hidden rounded-[12px] border"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg)',
+            }}
+          >
+            {cfg.cover && (
+              <div
+                data-testid="form-cover-banner"
+                className="relative h-28 w-full"
+                style={{ background: cfg.cover }}
               >
-                {shareUrl}
-              </code>
+                <button
+                  type="button"
+                  onClick={() => updateForm({ cover: null })}
+                  className="absolute right-2 top-2 rounded bg-black/55 px-2 py-0.5 text-[11px] text-white cursor-pointer"
+                >
+                  Remove cover
+                </button>
+              </div>
+            )}
+            <div className="flex flex-col gap-2 p-5">
+              <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                {!cfg.icon && (
+                  <button
+                    type="button"
+                    onClick={() => updateForm({ icon: '📝' })}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 yesson-hover cursor-pointer"
+                  >
+                    <Smile className="h-3.5 w-3.5" />
+                    Add icon
+                  </button>
+                )}
+                {!cfg.cover && (
+                  <button
+                    type="button"
+                    data-testid="form-add-cover-btn"
+                    onClick={() =>
+                      updateForm({ cover: 'linear-gradient(135deg, #2383e2 0%, #6366f1 100%)' })
+                    }
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 yesson-hover cursor-pointer"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    Add cover
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {cfg.icon && (
+                  <button
+                    type="button"
+                    title="Remove icon"
+                    onClick={() => updateForm({ icon: null })}
+                    className="text-2xl leading-none cursor-pointer"
+                  >
+                    {cfg.icon}
+                  </button>
+                )}
+                <input
+                  type="text"
+                  data-testid="form-builder-title"
+                  value={cfg.title}
+                  onChange={(e) => updateForm({ title: e.target.value })}
+                  placeholder="Form title…"
+                  className="w-full bg-transparent text-xl font-bold focus:outline-none"
+                  style={{ color: 'var(--yesson-text)' }}
+                />
+              </div>
+              <input
+                type="text"
+                data-testid="form-builder-description"
+                value={cfg.description}
+                onChange={(e) => updateForm({ description: e.target.value })}
+                placeholder="Add form description…"
+                className="w-full bg-transparent text-xs focus:outline-none"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              />
             </div>
           </div>
 
@@ -689,7 +883,12 @@ export function FormView({
                     }
                     setDragIndex(null);
                   }}
-                  className="rounded-xl border border-neutral-200 bg-white p-3 shadow-xs dark:border-neutral-800 dark:bg-neutral-950"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-elevated)',
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text)',
+                  }}
+                  className="rounded-xl border p-3 shadow-xs"
                 >
                   <div className="flex items-start gap-2">
                     <div
@@ -719,16 +918,58 @@ export function FormView({
                         placeholder="Add optional help text..."
                         className="w-full rounded border border-neutral-200/70 bg-neutral-50/50 px-2 py-1 text-xs text-neutral-600 focus:border-blue-500 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
                       />
-                      <div className="flex items-center justify-between pt-1 text-xs">
-                        <label className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
-                          <input
-                            type="checkbox"
-                            data-testid={`form-question-required-${prop.id}`}
-                            checked={q.required}
-                            onChange={(e) => updateQuestion(q.id, { required: e.target.checked })}
-                          />
-                          <span>Required</span>
-                        </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <div className="flex items-center gap-3">
+                          <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--yesson-text-muted)' }}>
+                            <Switch
+                              data-testid={`form-question-required-${prop.id}`}
+                              ariaLabel={`Require ${q.label}`}
+                              checked={q.required}
+                              onCheckedChange={(checked) =>
+                                updateQuestion(q.id, { required: checked })
+                              }
+                            />
+                            <span>Required</span>
+                          </label>
+                          {(prop.type === 'text' || prop.type === 'title') && (
+                            <Select
+                              ariaLabel="Text field style"
+                              value={cfg.questionDisplay?.[q.id] ?? 'short_text'}
+                              onValueChange={(val) =>
+                                updateForm({
+                                  questionDisplay: {
+                                    ...(cfg.questionDisplay ?? {}),
+                                    [q.id]: val as FormQuestionDisplay,
+                                  },
+                                })
+                              }
+                              options={[
+                                { value: 'short_text', label: 'Short text' },
+                                { value: 'long_text', label: 'Long text' },
+                              ]}
+                              className="h-6 text-[11px]"
+                            />
+                          )}
+                          {(prop.type === 'select' || prop.type === 'status') && (
+                            <Select
+                              ariaLabel="Select field style"
+                              value={cfg.questionDisplay?.[q.id] ?? 'dropdown'}
+                              onValueChange={(val) =>
+                                updateForm({
+                                  questionDisplay: {
+                                    ...(cfg.questionDisplay ?? {}),
+                                    [q.id]: val as FormQuestionDisplay,
+                                  },
+                                })
+                              }
+                              options={[
+                                { value: 'dropdown', label: 'Dropdown' },
+                                { value: 'radio', label: 'Radio buttons' },
+                              ]}
+                              className="h-6 text-[11px]"
+                            />
+                          )}
+                        </div>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -795,20 +1036,16 @@ export function FormView({
                 placeholder="New question / property name..."
                 className="flex-1 rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
               />
-              <select
+              <Select
                 data-testid="form-new-prop-type"
+                ariaLabel="New question property type"
                 value={addPropType}
-                onChange={(e) => setAddPropType(e.target.value as PropertyType)}
-                className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-              >
-                {PROPERTY_TYPES.filter(
+                onValueChange={(val) => setAddPropType(val as PropertyType)}
+                options={PROPERTY_TYPES.filter(
                   (t) => t !== 'title' && !READ_ONLY_PROPERTY_TYPES.has(t),
-                ).map((t) => (
-                  <option key={t} value={t}>
-                    {PROPERTY_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </select>
+                ).map((t) => ({ value: t, label: PROPERTY_TYPE_LABELS[t] }))}
+                className="h-7"
+              />
               <button
                 type="button"
                 data-testid="form-add-new-question-btn"

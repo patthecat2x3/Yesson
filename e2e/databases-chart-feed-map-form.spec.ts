@@ -25,18 +25,23 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
 
     // Add a Chart view
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-chart').click();
+    await page.getByTestId('db-create-view-chart').click();
     await expect(inlineDb.getByTestId('db-chart-view')).toBeVisible();
     await expect(inlineDb.getByTestId('chart-canvas')).toHaveAttribute(
       'data-chart-type',
       'vertical_bar',
     );
-    await expect(inlineDb.getByTestId('chart-summary-strip')).toContainText('3 rows');
+    // Config drawer is hidden by default -> click Edit chart to open it
+    await expect(inlineDb.getByTestId('chart-config-panel')).toHaveCount(0);
+    await inlineDb.getByTestId('chart-customize-btn').click();
+    await expect(inlineDb.getByTestId('chart-config-panel')).toBeVisible();
 
     // Switch aggregation to Sum, palette to Ocean, enable data labels, set custom X label
-    await inlineDb.getByTestId('chart-aggregation-select').selectOption('sum');
-    await inlineDb.getByTestId('chart-palette-select').selectOption('ocean');
-    await inlineDb.getByTestId('chart-show-data-labels').check();
+    await inlineDb.getByTestId('chart-aggregation-select').click();
+    await page.getByTestId('chart-aggregation-select-option-sum').click();
+    await inlineDb.getByTestId('chart-palette-select').click();
+    await page.getByTestId('chart-palette-select-option-ocean').click();
+    await inlineDb.getByTestId('chart-show-data-labels').click();
     await inlineDb.getByTestId('chart-x-label-input').fill('Workflow Stage');
     await expect(inlineDb.getByTestId('chart-canvas')).toHaveAttribute('data-chart-palette', 'ocean');
 
@@ -50,6 +55,7 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     await expect(inlineDb.getByTestId('chart-canvas')).toHaveAttribute('data-chart-type', 'line');
     await inlineDb.getByTestId('chart-type-donut').click();
     await expect(inlineDb.getByTestId('chart-canvas')).toHaveAttribute('data-chart-type', 'donut');
+    await expect(inlineDb.getByTestId('chart-donut-total')).toBeVisible();
 
     // Embed as a Linked View and switch it to Chart independently
     await insertSlashBlock(page, 'linked', 'linked_database');
@@ -57,7 +63,7 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     const linkedDb = page.locator(`[data-db-mode="linked"][data-collection-id="${collectionId}"]`);
     await expect(linkedDb).toBeVisible();
     await linkedDb.getByTestId('db-add-view-btn').click();
-    await linkedDb.getByTestId('db-create-view-chart').click();
+    await page.getByTestId('db-create-view-chart').click();
     await expect(linkedDb.getByTestId('db-chart-view')).toBeVisible();
   });
 
@@ -70,7 +76,7 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     await expect(inlineDb).toBeVisible();
 
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-feed').click();
+    await page.getByTestId('db-create-view-feed').click();
     await expect(inlineDb.getByTestId('db-feed-view')).toBeVisible();
 
     // Existing rows render with author & timestamp
@@ -103,7 +109,7 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
 
     // Add Map View -> click 1-click "Add Place property"
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-map').click();
+    await page.getByTestId('db-create-view-map').click();
     await expect(inlineDb.getByTestId('db-map-view')).toBeVisible();
     await inlineDb.getByTestId('map-add-place-prop-btn').click();
     await expect(inlineDb.getByTestId('map-pin-count')).toContainText('0 plotted');
@@ -120,10 +126,10 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     ];
     for (let i = 0; i < coords.length; i++) {
       await placeCells.nth(i).click();
-      await inlineDb.getByTestId('place-name-input').fill(coords[i]!.name);
-      await inlineDb.getByTestId('place-lat-input').fill(coords[i]!.lat);
-      await inlineDb.getByTestId('place-lng-input').fill(coords[i]!.lng);
-      await inlineDb.getByTestId('place-save-btn').click();
+      await page.getByTestId('place-name-input').fill(coords[i]!.name);
+      await page.getByTestId('place-lat-input').fill(coords[i]!.lat);
+      await page.getByTestId('place-lng-input').fill(coords[i]!.lng);
+      await page.getByTestId('place-save-btn').click();
     }
 
     // Switch back to Map View -> verify 3 plotted pins & cluster of 2
@@ -132,12 +138,14 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     const clusterBadge = inlineDb.getByTestId('map-cluster-2');
     await expect(clusterBadge).toBeVisible();
 
-    // Disable clustering and click the Tokyo pin -> opens Side Peek!
-    await inlineDb.getByTestId('map-cluster-toggle').uncheck();
+    // Disable clustering and click the Tokyo pin -> opens preview card, then Open page -> Side Peek!
+    await inlineDb.getByTestId('map-cluster-toggle').click();
     const tokyoPin = inlineDb.locator('[data-testid^="map-marker-"]').last();
     await expect(tokyoPin).toBeVisible();
     await tokyoPin.click();
 
+    await expect(inlineDb.getByTestId('map-pin-preview')).toBeVisible();
+    await inlineDb.getByTestId('map-pin-preview-open').click();
     await expect(page.getByTestId('peek-container')).toBeVisible();
   });
 
@@ -151,7 +159,7 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
 
     // Add Form View
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-form').click();
+    await page.getByTestId('db-create-view-form').click();
     await expect(inlineDb.getByTestId('db-form-view')).toBeVisible();
 
     // Customize form title & confirmation message

@@ -124,6 +124,10 @@ export interface PageEditorProps {
     rowTitle: string,
     peekPreference: DatabasePeekPreference,
   ) => void;
+  activePeekRowId?: string | null;
+  onClosePeek?: (() => void) | undefined;
+  onExpandFullPageDatabase?: ((collectionId: string) => void) | undefined;
+  hideChrome?: boolean;
   databaseRowMeta?: { collectionId: string; rowId: string } | null | undefined;
   startOfWeek?: 'monday' | 'sunday' | undefined;
   onMoveBlocksToPage?: (targetPageId: string, blocks: JSONContent[]) => void;
@@ -150,8 +154,8 @@ export interface PageEditorProps {
   localGraphOpen?: boolean;
   onToggleLocalGraph?: () => void;
   onDocumentMutated?: () => void;
-  theme: 'light' | 'dark';
-  onToggleTheme: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   compact?: boolean;
   editorTestId?: string;
   hideTopChromeControls?: boolean;
@@ -368,6 +372,10 @@ export function PageEditor({
   onCreateChildPage,
   onCreateFullPageDatabase,
   onOpenDatabaseRowPage,
+  activePeekRowId = null,
+  onClosePeek,
+  onExpandFullPageDatabase,
+  hideChrome = false,
   databaseRowMeta = null,
   startOfWeek = 'monday',
   onMoveBlocksToPage,
@@ -387,7 +395,7 @@ export function PageEditor({
   onOpenBacklink,
   onOpenBacklinkPeek,
   onDocumentMutated,
-  theme,
+  theme = 'light',
   compact = false,
   editorTestId = 'yesson-editor',
   editorHandleRef,
@@ -2184,47 +2192,49 @@ export function PageEditor({
       onClick={handleCanvasClick}
     >
       {/* Full-Bleed Page Header: Cover Banner, Overlapping 78x78 Icon, Hover Action Strip & Multi-Line 40px Title */}
-      <PageChrome
-        icon={pageIcon}
-        cover={pageCover}
-        isLocked={isLocked}
-        compact={compact}
-        fullWidth={pageSettings.fullWidth}
-        canComment={canComment && Boolean(onCreatePageComment)}
-        onChangeIcon={setPageIcon}
-        onChangeCover={setPageCover}
-        onRequestAddComment={() => setDiscussionsRevealed(true)}
-        onUploadFile={uploadMediaFile}
-      >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          data-testid="page-title-input"
-          value={pageTitle}
-          disabled={effectiveReadOnly}
-          onChange={(e) => {
-            setPageTitle(e.target.value.replace(/\r?\n/g, ''));
-            onUserTyping?.();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              editor?.commands.focus('start');
-              return;
-            }
-            if (e.key === 'ArrowDown') {
-              const el = e.currentTarget;
-              const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
-              if (atEnd || el.value.length === 0) {
+      {!hideChrome && (
+        <PageChrome
+          icon={pageIcon}
+          cover={pageCover}
+          isLocked={isLocked}
+          compact={compact}
+          fullWidth={pageSettings.fullWidth}
+          canComment={canComment && Boolean(onCreatePageComment)}
+          onChangeIcon={setPageIcon}
+          onChangeCover={setPageCover}
+          onRequestAddComment={() => setDiscussionsRevealed(true)}
+          onUploadFile={uploadMediaFile}
+        >
+          <textarea
+            ref={titleRef}
+            rows={1}
+            data-testid="page-title-input"
+            value={pageTitle}
+            disabled={effectiveReadOnly}
+            onChange={(e) => {
+              setPageTitle(e.target.value.replace(/\r?\n/g, ''));
+              onUserTyping?.();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
                 e.preventDefault();
                 editor?.commands.focus('start');
+                return;
               }
-            }
-          }}
-          placeholder="New page"
-          className="yesson-title-input mb-2 block w-full resize-none overflow-hidden bg-transparent text-[40px] font-bold leading-[1.2] tracking-[-0.02em] outline-none disabled:opacity-80"
-        />
-      </PageChrome>
+              if (e.key === 'ArrowDown') {
+                const el = e.currentTarget;
+                const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+                if (atEnd || el.value.length === 0) {
+                  e.preventDefault();
+                  editor?.commands.focus('start');
+                }
+              }
+            }}
+            placeholder="New page"
+            className="yesson-title-input mb-2 block w-full resize-none overflow-hidden bg-transparent text-[40px] font-bold leading-[1.2] tracking-[-0.02em] outline-none disabled:opacity-80"
+          />
+        </PageChrome>
+      )}
 
       {/* Aligned Page Content Column */}
       <div data-marquee-zone="true" className={contentColumnClass}>
@@ -2292,6 +2302,9 @@ export function PageEditor({
             collectionId={databaseRowMeta.collectionId}
             rowId={databaseRowMeta.rowId}
             people={people}
+            startOfWeek={startOfWeek}
+            workspaceId={workspaceId ?? ''}
+            apiBaseUrl={apiBaseUrl}
             isLocked={effectiveReadOnly}
             canComment={canComment}
             propertyCommentCounts={commentThreads.reduce<Record<string, number>>((acc, t) => {
@@ -2301,6 +2314,14 @@ export function PageEditor({
               return acc;
             }, {})}
             onCommentProperty={onCommentProperty}
+            backlinks={backlinks}
+            onOpenBacklink={(targetId, blockUuid) => {
+              if (onOpenBacklink) onOpenBacklink(targetId, blockUuid);
+              else onNavigatePage?.(targetId);
+            }}
+            onOpenRelatedRow={(cid, rid, title) =>
+              onOpenDatabaseRowPage?.(cid, rid, title, 'side')
+            }
           />
           {editor &&
             !isLocked &&
@@ -2557,6 +2578,11 @@ export function PageEditor({
           editor={editor}
           people={people}
           startOfWeek={startOfWeek}
+          workspaceId={workspaceId ?? ''}
+          apiBaseUrl={apiBaseUrl}
+          activePeekRowId={activePeekRowId}
+          onClosePeek={onClosePeek}
+          onExpandFullPage={onExpandFullPageDatabase}
           onOpenRowPage={onOpenDatabaseRowPage}
         />
       )}

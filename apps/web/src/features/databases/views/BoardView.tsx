@@ -1,6 +1,15 @@
 import type { PropertyOptionColor } from '@yesson/contracts';
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { PropertyEditor } from '../PropertyEditor';
 import { computeColumnCalculation, groupEvaluatedRows } from '../query-client';
@@ -10,6 +19,7 @@ import {
   type ClientGroupBucket,
   type ClientPropertyDef,
   type EvaluatedRow,
+  getSelectOptions,
   OPTION_COLOR_CLASSES,
 } from '../types';
 
@@ -20,18 +30,28 @@ export interface BoardViewProps {
   rows: readonly EvaluatedRow[];
   visibleProperties: readonly ClientPropertyDef[];
   people: readonly WorkspacePerson[];
+  startOfWeek?: 'monday' | 'sunday';
+  workspaceId?: string;
+  apiBaseUrl?: string;
   onUpdateRow: (
     rowId: string,
     patch: { title?: string; properties?: Record<string, unknown> },
   ) => void;
   onAddRow: (initialProperties?: Record<string, unknown>) => void;
+  onDuplicateRow?: ((rowId: string) => void) | undefined;
+  onDeleteRow?: ((rowId: string) => void) | undefined;
+  onReorderRows?: ((fromRowId: string, toRowId: string) => void) | undefined;
   onAddSelectOption: (
     propertyId: string,
     name: string,
     color?: PropertyOptionColor,
   ) => { id: string } | null;
+  onReorderSelectOptions?:
+    | ((propertyId: string, fromIndex: number, toIndex: number) => void)
+    | undefined;
   onOpenRow: (rowId: string) => void;
-  onEditFormula: (property: ClientPropertyDef) => void;
+  onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
+  onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
 }
 
 export function BoardView({
@@ -41,35 +61,85 @@ export function BoardView({
   rows,
   visibleProperties,
   people,
+  startOfWeek = 'monday',
+  workspaceId = '',
+  apiBaseUrl = '',
   onUpdateRow,
   onAddRow,
+  onDuplicateRow,
+  onDeleteRow,
+  onReorderRows,
   onAddSelectOption,
+  onReorderSelectOptions,
   onOpenRow,
+  onOpenRelatedRow,
   onEditFormula,
 }: BoardViewProps) {
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
+  const [draggedColKey, setDraggedColKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [collapsedSwimlanes, setCollapsedSwimlanes] = useState<Record<string, boolean>>({});
+  const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [editingTitleRowId, setEditingTitleRowId] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
+  const cardMenuRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const fallbackGroupProp =
     collection.properties.find((p) => p.type === 'status') ??
     collection.properties.find((p) => p.type === 'select') ??
     collection.properties[0];
 
-  const effectiveGroupBy = view.groupBy ?? (fallbackGroupProp
-    ? {
-        property_id: fallbackGroupProp.id,
-        direction: 'ascending' as const,
-        hide_empty: false,
-        date_granularity: 'month' as const,
-        status_by: 'option' as const,
-      }
-    : null);
+  const effectiveGroupBy = useMemo(
+    () =>
+      view.groupBy ??
+      (fallbackGroupProp
+        ? {
+            property_id: fallbackGroupProp.id,
+            direction: 'ascending' as const,
+            hide_empty: false,
+            date_granularity: 'month' as const,
+            status_by: 'option' as const,
+          }
+        : null),
+    [view.groupBy, fallbackGroupProp],
+  );
 
-  const columns = groupEvaluatedRows(rows, effectiveGroupBy, null, collection.properties);
-  const swimlanes = view.subGroupBy
-    ? groupEvaluatedRows(rows, view.subGroupBy, null, collection.properties)
+  const groupProp = effectiveGroupBy
+    ? collection.properties.find((p) => p.id === effectiveGroupBy.property_id) ?? null
     : null;
+
+  const columns = useMemo(
+    () => groupEvaluatedRows(rows, effectiveGroupBy, null, collection.properties),
+    [rows, effectiveGroupBy, collection.properties],
+  );
+  const swimlanes = useMemo(
+    () => (view.subGroupBy ? groupEvaluatedRows(rows, view.subGroupBy, null, collection.properties) : null),
+    [rows, view.subGroupBy, collection.properties],
+  );
+
+  // O(N) memoized swimlane matrix instead of O(N^2) filter inside render
+  const swimlaneMatrix = useMemo(() => {
+    const matrix = new Map<string, EvaluatedRow[]>();
+    if (!swimlanes) return matrix;
+    const rowToSwimlane = new Map<string, string>();
+    for (const lane of swimlanes) {
+      for (const er of lane.rows) rowToSwimlane.set(er.row.id, lane.key);
+    }
+    for (const col of columns) {
+      for (const er of col.rows) {
+        const laneKey = rowToSwimlane.get(er.row.id);
+        if (!laneKey) continue;
+        const k = `${laneKey}::${col.key}`;
+        const list = matrix.get(k);
+        if (list) list.push(er);
+        else matrix.set(k, [er]);
+      }
+    }
+    return matrix;
+  }, [columns, swimlanes]);
 
   const cardWidthClass =
     view.settings.cardSize === 'small'
@@ -92,6 +162,18 @@ export function BoardView({
     targetSubGroup?: ClientGroupBucket,
     transferRowId?: string,
   ) => {
+    if (draggedColKey && groupProp && onReorderSelectOptions) {
+      const opts = getSelectOptions(groupProp);
+      const fromIdx = opts.findIndex((o) => o.id === draggedColKey);
+      const toIdx = opts.findIndex((o) => o.id === targetCol.key);
+      if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+        onReorderSelectOptions(groupProp.id, fromIdx, toIdx);
+      }
+      setDraggedColKey(null);
+      setDragOverKey(null);
+      return;
+    }
+
     const resolvedRowId = draggedRowId || transferRowId || null;
     if (!resolvedRowId || !effectiveGroupBy) return;
     const patchProps: Record<string, unknown> = {
@@ -112,11 +194,12 @@ export function BoardView({
       filesProp && Array.isArray(row.properties[filesProp.id])
         ? (row.properties[filesProp.id] as Array<{ name?: string; url?: string }>)[0]
         : null;
+    const isEditingTitle = editingTitleRowId === row.id;
 
     return (
       <div
         key={row.id}
-        draggable
+        draggable={!isEditingTitle}
         data-testid={`board-card-${row.id}`}
         onDragStart={(e) => {
           e.stopPropagation();
@@ -124,47 +207,139 @@ export function BoardView({
           e.dataTransfer.setData('text/plain', row.id);
           e.dataTransfer.effectAllowed = 'move';
         }}
+        onDragOver={(e) => {
+          if (draggedRowId && draggedRowId !== row.id) {
+            e.preventDefault();
+          }
+        }}
+        onDrop={(e) => {
+          if (draggedRowId && draggedRowId !== row.id) {
+            e.preventDefault();
+            onReorderRows?.(draggedRowId, row.id);
+          }
+        }}
         onDragEnd={() => {
           setDraggedRowId(null);
           setDragOverKey(null);
         }}
-        onClick={() => onOpenRow(row.id)}
-        className="group cursor-grab rounded-lg border border-neutral-200 bg-white p-2.5 shadow-xs transition hover:border-neutral-300 hover:shadow-sm active:cursor-grabbing dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
+        onClick={() => {
+          if (!isEditingTitle) onOpenRow(row.id);
+        }}
+        className="group/card relative cursor-grab rounded-[8px] border p-2.5 shadow-2xs transition hover:shadow-xs active:cursor-grabbing"
+        style={{
+          backgroundColor: 'var(--yesson-bg)',
+          borderColor: 'var(--yesson-border)',
+          color: 'var(--yesson-text)',
+        }}
       >
+        {/* Hover Edit / ··· Card Controls */}
+        <div
+          className="absolute right-1.5 top-1.5 z-10 hidden items-center gap-0.5 rounded-[5px] border p-0.5 group-hover/card:flex"
+          style={{
+            backgroundColor: 'var(--yesson-bg-elevated)',
+            borderColor: 'var(--yesson-border)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            aria-label="Rename card"
+            onClick={() => {
+              setTitleDraft(row.title);
+              setEditingTitleRowId(row.id);
+            }}
+            className="rounded p-1 yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+          <button
+            ref={(el) => {
+              cardMenuRefs.current[row.id] = el;
+            }}
+            type="button"
+            aria-label="Card actions"
+            onClick={() => setCardMenuRowId((prev) => (prev === row.id ? null : row.id))}
+            className="rounded p-1 yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <MoreHorizontal className="h-3 w-3" />
+          </button>
+        </div>
+
         {/* Card Preview */}
         {view.settings.cardPreview === 'page_cover' && row.cover && (
           <div
             data-testid={`board-card-cover-${row.id}`}
-            className="mb-2 h-20 w-full rounded-md"
+            className="mb-2 h-20 w-full rounded-[6px]"
             style={{ background: row.cover }}
           />
         )}
         {view.settings.cardPreview === 'page_content' && row.contentSnippet && (
           <div
             data-testid={`board-card-content-${row.id}`}
-            className="mb-2 line-clamp-3 rounded bg-neutral-50 p-2 text-[11px] text-neutral-500 dark:bg-neutral-950 dark:text-neutral-400"
+            className="mb-2 line-clamp-3 rounded p-2 text-[11px]"
+            style={{
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
             {row.contentSnippet}
           </div>
         )}
         {view.settings.cardPreview === 'files' && firstFile && (
-          <div className="mb-2 truncate rounded bg-neutral-100 px-2 py-1 text-[11px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+          <div
+            className="mb-2 truncate rounded px-2 py-1 text-[11px]"
+            style={{
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
             📎 {firstFile.name ?? firstFile.url}
           </div>
         )}
 
         {/* Title */}
-        <div className="mb-1.5 flex items-center gap-1.5 text-sm font-medium">
+        <div className="mb-1.5 flex items-center gap-1.5 pr-10 text-sm font-medium">
           {row.icon && <span>{row.icon}</span>}
-          <span className="truncate">{row.title || 'Untitled'}</span>
+          {isEditingTitle ? (
+            <input
+              autoFocus
+              value={titleDraft}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={() => {
+                onUpdateRow(row.id, { title: titleDraft });
+                setEditingTitleRowId(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  onUpdateRow(row.id, { title: titleDraft });
+                  setEditingTitleRowId(null);
+                } else if (e.key === 'Escape') {
+                  setEditingTitleRowId(null);
+                }
+              }}
+              className="w-full rounded border px-1 py-0.5 text-sm focus:outline-none"
+              style={{
+                backgroundColor: 'var(--yesson-bg)',
+                borderColor: 'var(--yesson-accent)',
+                color: 'var(--yesson-text)',
+              }}
+            />
+          ) : (
+            <span className="truncate">{row.title || 'Untitled'}</span>
+          )}
         </div>
 
-        {/* Card Visible Properties */}
+        {/* All Visible Card Properties (removed .slice(0, 4) cap!) */}
         {cardProperties.length > 0 && (
           <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
-            {cardProperties.slice(0, 4).map((prop) => (
+            {cardProperties.map((prop) => (
               <div key={prop.id} className="flex items-center justify-between gap-2 text-xs">
-                <span className="shrink-0 text-[10px] text-neutral-400">{prop.name}</span>
+                <span className="shrink-0 text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  {prop.name}
+                </span>
                 <div className="min-w-0 flex-1">
                   <PropertyEditor
                     collection={collection}
@@ -173,8 +348,12 @@ export function BoardView({
                     property={prop}
                     people={people}
                     compact
+                    startOfWeek={startOfWeek}
+                    workspaceId={workspaceId}
+                    apiBaseUrl={apiBaseUrl}
                     onUpdateRow={(patch) => onUpdateRow(row.id, patch)}
                     onAddSelectOption={onAddSelectOption}
+                    onOpenRelatedRow={onOpenRelatedRow}
                     onEditFormula={onEditFormula}
                   />
                 </div>
@@ -186,6 +365,10 @@ export function BoardView({
     );
   };
 
+  const canAddGroup =
+    !collection.isLocked &&
+    Boolean(groupProp && (groupProp.type === 'select' || groupProp.type === 'status'));
+
   const renderColumnList = (
     colBuckets: readonly ClientGroupBucket[],
     swimlane?: ClientGroupBucket,
@@ -194,18 +377,54 @@ export function BoardView({
       {colBuckets.map((col) => {
         const dropKey = swimlane ? `${swimlane.key}::${col.key}` : col.key;
         const colorCls = OPTION_COLOR_CLASSES[col.color];
-        const colRows = swimlane
-          ? col.rows.filter((r) => swimlane.rows.some((sr) => sr.row.id === r.row.id))
-          : col.rows;
+        const colRows = swimlane ? (swimlaneMatrix.get(dropKey) ?? []) : col.rows;
         const summaryVal =
           calcProp && view.settings.boardColumnCalculation !== 'none'
             ? computeColumnCalculation(colRows, calcProp, view.settings.boardColumnCalculation)
             : null;
+        const isCollapsed = Boolean(collapsedCols[col.key]);
+        const slug = col.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+        if (isCollapsed) {
+          return (
+            <button
+              key={dropKey}
+              type="button"
+              data-testid={`board-column-${slug}`}
+              onClick={() => setCollapsedCols((prev) => ({ ...prev, [col.key]: false }))}
+              className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] border py-3 transition-colors yesson-hover cursor-pointer"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor:
+                  view.settings.colorColumns && col.color !== 'default'
+                    ? `var(--yesson-bg-${col.color})`
+                    : 'var(--yesson-bg-subtle)',
+              }}
+              title={`Expand ${col.label}`}
+            >
+              <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--yesson-text-muted)' }} />
+              <span
+                className="text-xs font-medium [writing-mode:vertical-rl] rotate-180"
+                style={{ color: 'var(--yesson-text)' }}
+              >
+                {col.label}
+              </span>
+              <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                {colRows.length}
+              </span>
+            </button>
+          );
+        }
+
+        const colTint =
+          view.settings.colorColumns && col.color !== 'default'
+            ? `var(--yesson-bg-${col.color})`
+            : 'var(--yesson-bg-subtle)';
 
         return (
           <div
             key={dropKey}
-            data-testid={`board-column-${col.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+            data-testid={`board-column-${slug}`}
             data-group-key={col.key}
             onDragOver={(e) => {
               e.preventDefault();
@@ -219,24 +438,41 @@ export function BoardView({
               e.stopPropagation();
               handleDropOnColumn(col, swimlane, e.dataTransfer.getData('text/plain'));
             }}
-            className={`${cardWidthClass} shrink-0 rounded-xl border p-2 transition-colors ${
-              dragOverKey === dropKey
-                ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/30'
-                : 'border-neutral-200/80 bg-neutral-50/60 dark:border-neutral-800 dark:bg-neutral-900/40'
-            }`}
+            className={`${cardWidthClass} shrink-0 rounded-[10px] border p-2 transition-colors`}
+            style={{
+              borderColor: dragOverKey === dropKey ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+              backgroundColor: dragOverKey === dropKey ? 'var(--yesson-accent-subtle)' : colTint,
+            }}
           >
-            {/* Column Header */}
-            <div className="mb-2 flex items-center justify-between gap-2 px-1">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${colorCls.bg} ${colorCls.text}`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
-                {col.label}
-              </span>
+            {/* Column Header (draggable to reorder columns) */}
+            <div
+              draggable={!collection.isLocked && Boolean(onReorderSelectOptions)}
+              onDragStart={() => setDraggedColKey(col.key)}
+              onDragEnd={() => setDraggedColKey(null)}
+              className="mb-2 flex cursor-grab items-center justify-between gap-2 px-1 active:cursor-grabbing"
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`Collapse ${col.label}`}
+                  onClick={() => setCollapsedCols((prev) => ({ ...prev, [col.key]: true }))}
+                  className="rounded p-0.5 yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  <ChevronDown className="h-3 w-3" />
+                </button>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${colorCls.bg} ${colorCls.text}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
+                  {col.label}
+                </span>
+              </div>
               {summaryVal !== null && (
                 <span
-                  data-testid={`board-col-summary-${col.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
-                  className="font-mono text-xs text-neutral-500"
+                  data-testid={`board-col-summary-${slug}`}
+                  className="font-mono text-xs"
+                  style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   {String(summaryVal)}
                 </span>
@@ -244,21 +480,20 @@ export function BoardView({
             </div>
 
             {/* Cards */}
-            <div className="space-y-2">
-              {colRows.map(renderCard)}
-            </div>
+            <div className="space-y-2">{colRows.map(renderCard)}</div>
 
             {/* Inline + New inside Column */}
             <button
               type="button"
-              data-testid={`board-add-card-${col.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+              data-testid={`board-add-card-${slug}`}
               onClick={() => {
                 const props: Record<string, unknown> = {};
                 if (effectiveGroupBy) props[effectiveGroupBy.property_id] = col.value;
                 if (view.subGroupBy && swimlane) props[view.subGroupBy.property_id] = swimlane.value;
                 onAddRow(props);
               }}
-              className="mt-2 flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-xs text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+              className="mt-2 flex w-full items-center gap-1 rounded-[6px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New</span>
@@ -266,13 +501,89 @@ export function BoardView({
           </div>
         );
       })}
+
+      {/* + Add a group button */}
+      {canAddGroup && !swimlane && (
+        <div className="w-56 shrink-0">
+          {addingGroup ? (
+            <div
+              className="rounded-[10px] border p-2 space-y-1.5"
+              style={{
+                backgroundColor: 'var(--yesson-bg-elevated)',
+                borderColor: 'var(--yesson-border)',
+              }}
+            >
+              <input
+                autoFocus
+                data-testid="board-add-group-input"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="Group name…"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newGroupName.trim() && groupProp) {
+                    onAddSelectOption(groupProp.id, newGroupName.trim(), 'blue');
+                    setNewGroupName('');
+                    setAddingGroup(false);
+                  } else if (e.key === 'Escape') {
+                    setAddingGroup(false);
+                  }
+                }}
+                className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-accent)',
+                  color: 'var(--yesson-text)',
+                }}
+              />
+              <div className="flex justify-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAddingGroup(false)}
+                  className="rounded px-2 py-1 text-xs yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (newGroupName.trim() && groupProp) {
+                      onAddSelectOption(groupProp.id, newGroupName.trim(), 'blue');
+                    }
+                    setNewGroupName('');
+                    setAddingGroup(false);
+                  }}
+                  className="rounded px-2 py-1 text-xs font-medium text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="board-add-group-btn"
+              onClick={() => setAddingGroup(true)}
+              className="flex w-full items-center gap-1.5 rounded-[10px] border border-dashed px-3 py-2 text-xs font-medium yesson-hover cursor-pointer"
+              style={{
+                borderColor: 'var(--yesson-border-strong)',
+                color: 'var(--yesson-text-muted)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add a group
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 
   return (
     <div data-testid="db-board-view" className="min-h-[260px]">
       {swimlanes ? (
-        <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
+        <div className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
           {swimlanes.map((lane) => {
             const collapsed = Boolean(collapsedSwimlanes[lane.key]);
             const laneColor = OPTION_COLOR_CLASSES[lane.color];
@@ -286,7 +597,8 @@ export function BoardView({
                   onClick={() =>
                     setCollapsedSwimlanes((prev) => ({ ...prev, [lane.key]: !collapsed }))
                   }
-                  className="flex w-full items-center gap-2 bg-neutral-100/60 px-3 py-2 text-left text-xs font-semibold hover:bg-neutral-100 dark:bg-neutral-900/60 dark:hover:bg-neutral-900"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold yesson-hover cursor-pointer"
+                  style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
                 >
                   {collapsed ? (
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -296,7 +608,9 @@ export function BoardView({
                   <span className={`rounded px-2 py-0.5 ${laneColor.bg} ${laneColor.text}`}>
                     {lane.label}
                   </span>
-                  <span className="font-mono text-neutral-400">{lane.rows.length}</span>
+                  <span className="font-mono" style={{ color: 'var(--yesson-text-muted)' }}>
+                    {lane.rows.length}
+                  </span>
                 </button>
                 {!collapsed && renderColumnList(columns, lane)}
               </div>
@@ -305,6 +619,51 @@ export function BoardView({
         </div>
       ) : (
         renderColumnList(columns)
+      )}
+
+      {/* Card ··· Action Menu */}
+      {cardMenuRowId && (
+        <DropdownMenu
+          open={true}
+          onOpenChange={(next) => {
+            if (!next) setCardMenuRowId(null);
+          }}
+          anchorRef={{ current: cardMenuRefs.current[cardMenuRowId] ?? null }}
+          align="end"
+          data-testid="board-card-action-menu"
+        >
+          <DropdownMenuItem
+            onClick={() => {
+              onOpenRow(cardMenuRowId);
+              setCardMenuRowId(null);
+            }}
+          >
+            Open in peek
+          </DropdownMenuItem>
+          {onDuplicateRow && (
+            <DropdownMenuItem
+              icon={<Copy className="h-3.5 w-3.5" />}
+              onClick={() => {
+                onDuplicateRow(cardMenuRowId);
+                setCardMenuRowId(null);
+              }}
+            >
+              Duplicate
+            </DropdownMenuItem>
+          )}
+          {onDeleteRow && (
+            <DropdownMenuItem
+              destructive
+              icon={<Trash2 className="h-3.5 w-3.5" />}
+              onClick={() => {
+                onDeleteRow(cardMenuRowId);
+                setCardMenuRowId(null);
+              }}
+            >
+              Delete
+            </DropdownMenuItem>
+          )}
+        </DropdownMenu>
       )}
     </div>
   );

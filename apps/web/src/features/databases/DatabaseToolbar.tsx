@@ -1,39 +1,35 @@
 import {
   type CollectionViewType,
   type DatabaseFilter,
-  type DatabaseGroupBy,
   type DatabaseSort,
   type DependencyShiftMode,
-  PROPERTY_TYPES,
+  type FilterCondition,
+  type FilterOperator,
+  type PropertyOptionColor,
   type PropertyType,
 } from '@yesson/contracts';
+import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Popover, Select } from '@yesson/ui';
 import {
   ArrowDown,
-  ArrowLeft,
-  ArrowRight,
   ArrowUp,
   ArrowUpDown,
   BarChart3,
   Calendar,
   ChevronDown,
   ClipboardList,
+  Code2,
   Copy,
-  Download,
-  Eye,
-  EyeOff,
-  FileSpreadsheet,
+  Database,
   Filter,
   GanttChart,
-  GitBranch,
   Kanban,
-  Layers,
+  LayoutDashboard,
   LayoutGrid,
-  LayoutPanelTop,
+  Link2,
   List,
-  ListTodo,
-  ListTree,
   Lock,
   MapPin,
+  Maximize2,
   MoreHorizontal,
   Newspaper,
   Pencil,
@@ -44,34 +40,64 @@ import {
   Star,
   Table2,
   Trash2,
-  Unlock,
-  Upload,
-  WrapText,
   X,
   Zap,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  type BoardCardPreview,
-  type BoardCardSize,
-  CALCULATION_LABELS,
   type ClientCollection,
   type ClientCollectionView,
   type ClientPropertyDef,
-  type DatabaseLoadLimit,
-  type DatabasePeekPreference,
+  FILTER_OPERATOR_LABELS,
+  getOperatorsForPropertyType,
   getSelectOptions,
   isAndFilter,
   isFilterCondition,
   isOrFilter,
-  PROPERTY_TYPE_LABELS,
 } from './types';
+import { ViewSettingsPopover, type ViewSettingsPane } from './ViewSettingsPopover';
 
 function countFilterRules(filter: DatabaseFilter | null): number {
   if (!filter) return 0;
   if (isAndFilter(filter)) return filter.and.reduce((s, c) => s + countFilterRules(c), 0);
   if (isOrFilter(filter)) return filter.or.reduce((s, c) => s + countFilterRules(c), 0);
   return 1;
+}
+
+function flattenTopLevelConditions(filter: DatabaseFilter | null): {
+  conditions: FilterCondition[];
+  isComplex: boolean;
+} {
+  if (!filter) return { conditions: [], isComplex: false };
+  if (isFilterCondition(filter)) return { conditions: [filter], isComplex: false };
+  if (isAndFilter(filter)) {
+    const simple = filter.and.every((c) => isFilterCondition(c));
+    if (simple) {
+      return { conditions: filter.and as FilterCondition[], isComplex: false };
+    }
+    const flat: FilterCondition[] = [];
+    const walk = (node: DatabaseFilter) => {
+      if (isFilterCondition(node)) flat.push(node);
+      else if (isAndFilter(node)) node.and.forEach(walk);
+      else if (isOrFilter(node)) node.or.forEach(walk);
+    };
+    walk(filter);
+    return { conditions: flat, isComplex: true };
+  }
+  const flat: FilterCondition[] = [];
+  const walk = (node: DatabaseFilter) => {
+    if (isFilterCondition(node)) flat.push(node);
+    else if (isAndFilter(node)) node.and.forEach(walk);
+    else if (isOrFilter(node)) node.or.forEach(walk);
+  };
+  walk(filter);
+  return { conditions: flat, isComplex: true };
+}
+
+function buildFilterFromConditions(conditions: FilterCondition[]): DatabaseFilter | null {
+  if (conditions.length === 0) return null;
+  if (conditions.length === 1) return conditions[0]!;
+  return { and: conditions };
 }
 
 function getViewIcon(type: CollectionViewType) {
@@ -99,10 +125,30 @@ function getViewIcon(type: CollectionViewType) {
   }
 }
 
+const ADD_VIEW_GRID: Array<
+  | { type: CollectionViewType; label: string; soon?: false }
+  | { type: 'dashboard' | 'custom'; label: string; soon: true }
+> = [
+  { type: 'table', label: 'Table' },
+  { type: 'board', label: 'Board' },
+  { type: 'gallery', label: 'Gallery' },
+  { type: 'list', label: 'List' },
+  { type: 'chart', label: 'Chart' },
+  { type: 'dashboard', label: 'Dashboard', soon: true },
+  { type: 'timeline', label: 'Timeline' },
+  { type: 'feed', label: 'Feed' },
+  { type: 'map', label: 'Map' },
+  { type: 'calendar', label: 'Calendar' },
+  { type: 'form', label: 'Form' },
+  { type: 'custom', label: 'Custom', soon: true },
+];
+
 export interface DatabaseToolbarProps {
   collection: ClientCollection;
+  allCollections: Readonly<Record<string, ClientCollection>>;
   views: readonly ClientCollectionView[];
   activeView: ClientCollectionView;
+  mode: 'full-page' | 'inline' | 'linked';
   isLinked: boolean;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -122,6 +168,20 @@ export interface DatabaseToolbarProps {
   onDeleteTemplate: (templateId: string) => void;
   onSetDefaultTemplate: (templateId: string | null, scope: 'all' | 'view') => void;
   onAddProperty: (name: string, type: PropertyType) => void;
+  onUpdateProperty: (
+    propertyId: string,
+    patch: Partial<Pick<ClientPropertyDef, 'name' | 'type' | 'config' | 'isVisible'>>,
+  ) => void;
+  onDuplicateProperty: (propertyId: string) => void;
+  onDeleteProperty: (propertyId: string) => void;
+  onAddSelectOption: (propertyId: string, name: string, color?: PropertyOptionColor) => void;
+  onUpdateSelectOption: (
+    propertyId: string,
+    optionId: string,
+    patch: { name?: string; color?: PropertyOptionColor },
+  ) => void;
+  onDeleteSelectOption: (propertyId: string, optionId: string) => void;
+  onEditFormula?: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
   onToggleLock: () => void;
   onToggleSubItems?: (() => void) | undefined;
   onToggleDependencies?: (() => void) | undefined;
@@ -130,6 +190,8 @@ export interface DatabaseToolbarProps {
   onOpenAutomations?: (() => void) | undefined;
   onToggleTasksDatabase?: (() => void) | undefined;
   onRenameCollection?: ((title: string) => void) | undefined;
+  onExpandFullPage?: (() => void) | undefined;
+  onCreateNewDataSource?: (() => void) | undefined;
   onOpenCsvImport?: (() => void) | undefined;
   onOpenCsvMerge?: (() => void) | undefined;
   onExportCsv?: ((scope: 'view' | 'full') => void) | undefined;
@@ -137,8 +199,10 @@ export interface DatabaseToolbarProps {
 
 export function DatabaseToolbar({
   collection,
+  allCollections,
   views,
   activeView,
+  mode,
   isLinked,
   searchQuery,
   onSearchChange,
@@ -158,6 +222,13 @@ export function DatabaseToolbar({
   onDeleteTemplate,
   onSetDefaultTemplate,
   onAddProperty,
+  onUpdateProperty,
+  onDuplicateProperty,
+  onDeleteProperty,
+  onAddSelectOption,
+  onUpdateSelectOption,
+  onDeleteSelectOption,
+  onEditFormula,
   onToggleLock,
   onToggleSubItems,
   onToggleDependencies,
@@ -166,1136 +237,713 @@ export function DatabaseToolbar({
   onOpenAutomations,
   onToggleTasksDatabase,
   onRenameCollection,
+  onExpandFullPage,
+  onCreateNewDataSource,
   onOpenCsvImport,
   onOpenCsvMerge,
   onExportCsv,
 }: DatabaseToolbarProps) {
-  const [openMenu, setOpenMenu] = useState<
-    | null
-    | 'add_view'
-    | 'view_actions'
-    | 'sort'
-    | 'group'
-    | 'properties'
-    | 'settings'
-    | 'quick_filter'
-    | 'templates'
-  >(null);
-  const [templateActionsId, setTemplateActionsId] = useState<string | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [compactTabs, setCompactTabs] = useState(false);
+
+  const [compactSwitcherOpen, setCompactSwitcherOpen] = useState(false);
+  const [addViewOpen, setAddViewOpen] = useState(false);
   const [viewMenuTargetId, setViewMenuTargetId] = useState<string | null>(null);
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [dragTabIdx, setDragTabIdx] = useState<number | null>(null);
+
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [addFilterOpen, setAddFilterOpen] = useState(false);
+  const [editingFilterIdx, setEditingFilterIdx] = useState<number | null>(null);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [editingSortIdx, setEditingSortIdx] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialPane, setSettingsInitialPane] = useState<ViewSettingsPane>('root');
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templateActionsId, setTemplateActionsId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [newPropName, setNewPropName] = useState('');
-  const [newPropType, setNewPropType] = useState<PropertyType>('text');
+  const [soonNotice, setSoonNotice] = useState<string | null>(null);
+
+  const compactSwitcherRef = useRef<HTMLButtonElement | null>(null);
+  const addViewBtnRef = useRef<HTMLButtonElement | null>(null);
+  const viewTabRefs = useRef<Record<string, HTMLElement | null>>({});
+  const sortBtnRef = useRef<HTMLButtonElement | null>(null);
+  const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const templateBtnRef = useRef<HTMLButtonElement | null>(null);
+  const addFilterBtnRef = useRef<HTMLButtonElement | null>(null);
+  const filterPillRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const sortPillRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Responsive View Tab Bar via ResizeObserver
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 1000;
+      setCompactTabs(mode !== 'full-page' && width < 640);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mode]);
 
   const filterCount = countFilterRules(activeView.filter);
   const sortCount = activeView.sorts.length;
-
-  const groupableProps = collection.properties.filter((p) =>
-    ['status', 'select', 'person', 'checkbox', 'relation', 'date'].includes(p.type),
+  const { conditions: topConditions, isComplex: isComplexFilter } = flattenTopLevelConditions(
+    activeView.filter,
   );
-  const numericProps = collection.properties.filter(
-    (p) => p.type === 'number' || p.type === 'formula',
-  );
+  const showFilterSortBar = filterBarOpen || filterCount > 0 || sortCount > 0;
+  const automationCount = (collection.automations ?? []).length;
 
-  // Quick filter pill helpers
-  const topQuickConditions = (() => {
-    if (!activeView.filter) return [];
-    if (isFilterCondition(activeView.filter)) return [activeView.filter];
-    if (isAndFilter(activeView.filter)) {
-      return activeView.filter.and.filter(isFilterCondition);
-    }
-    return [];
-  })();
-
-  const handleAddQuickFilter = (prop: ClientPropertyDef) => {
-    const firstOpt = getSelectOptions(prop)[0];
-    const cond =
-      prop.type === 'checkbox'
-        ? { property_id: prop.id, operator: 'equals' as const, value: true }
-        : firstOpt
-          ? { property_id: prop.id, operator: 'equals' as const, value: firstOpt.id }
-          : { property_id: prop.id, operator: 'is_not_empty' as const };
-    onUpdateView((prev) => {
-      if (!prev.filter) return { ...prev, filter: cond };
-      if (isAndFilter(prev.filter)) {
-        return { ...prev, filter: { and: [...prev.filter.and, cond] } };
-      }
-      return { ...prev, filter: { and: [prev.filter, cond] } };
-    });
-    setOpenMenu(null);
+  const handleCopyViewLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', activeView.id);
+    void navigator.clipboard?.writeText(url.toString());
   };
 
-  const toggleMenu = (next: typeof openMenu) => {
-    setOpenMenu((prev) => (prev === next ? null : next));
-  };
-
-  const hiddenSet = new Set(activeView.settings.hiddenProperties);
-  const orderedProps = (() => {
-    const order = activeView.settings.columnOrder;
-    if (order.length === 0) return collection.properties;
-    const byId = new Map(collection.properties.map((p) => [p.id, p]));
-    const result: ClientPropertyDef[] = [];
-    for (const id of order) {
-      const p = byId.get(id);
-      if (p) {
-        result.push(p);
-        byId.delete(id);
-      }
-    }
-    for (const p of byId.values()) result.push(p);
-    return result;
-  })();
-
-  const movePropertyOrder = (propId: string, delta: -1 | 1) => {
-    const ids = orderedProps.map((p) => p.id);
-    const idx = ids.indexOf(propId);
-    const target = idx + delta;
-    if (idx === -1 || target < 0 || target >= ids.length) return;
-    const next = [...ids];
-    const [item] = next.splice(idx, 1);
-    if (item) next.splice(target, 0, item);
+  const handleAddFilterForProperty = (prop: ClientPropertyDef) => {
+    const ops = getOperatorsForPropertyType(prop.type);
+    const defaultOp: FilterOperator = ops.includes('contains') ? 'contains' : (ops[0] ?? 'equals');
+    const nextCond: FilterCondition = {
+      property_id: prop.id,
+      operator: defaultOp,
+      value: prop.type === 'checkbox' ? true : '',
+    };
+    const nextConditions = [...topConditions, nextCond];
     onUpdateView((prev) => ({
       ...prev,
-      settings: { ...prev.settings, columnOrder: next },
+      filter: buildFilterFromConditions(nextConditions),
+    }));
+    setFilterBarOpen(true);
+    setAddFilterOpen(false);
+    const newIdx = nextConditions.length - 1;
+    window.requestAnimationFrame(() => setEditingFilterIdx(newIdx));
+  };
+
+  const handleUpdateCondition = (idx: number, patch: Partial<FilterCondition>) => {
+    const next = topConditions.map((c, i) => (i === idx ? { ...c, ...patch } : c));
+    onUpdateView((prev) => ({
+      ...prev,
+      filter: buildFilterFromConditions(next),
     }));
   };
 
+  const handleRemoveCondition = (idx: number) => {
+    const next = topConditions.filter((_, i) => i !== idx);
+    onUpdateView((prev) => ({
+      ...prev,
+      filter: buildFilterFromConditions(next),
+    }));
+    if (editingFilterIdx === idx) setEditingFilterIdx(null);
+  };
+
+  const formatConditionSummary = (cond: FilterCondition): string => {
+    const prop = collection.properties.find((p) => p.id === cond.property_id);
+    const opLabel = FILTER_OPERATOR_LABELS[cond.operator] ?? cond.operator;
+    if (
+      cond.operator === 'is_empty' ||
+      cond.operator === 'is_not_empty' ||
+      cond.operator === 'today' ||
+      cond.operator === 'tomorrow' ||
+      cond.operator === 'yesterday' ||
+      cond.operator === 'past_week' ||
+      cond.operator === 'next_week' ||
+      cond.operator === 'this_month'
+    ) {
+      return `${prop?.name ?? 'Property'}: ${opLabel}`;
+    }
+    let valLabel = '';
+    if (prop && (prop.type === 'select' || prop.type === 'status' || prop.type === 'multi_select')) {
+      const opt = getSelectOptions(prop).find((o) => o.id === cond.value || o.name === cond.value);
+      valLabel = opt?.name ?? String(cond.value ?? '');
+    } else if (typeof cond.value === 'boolean') {
+      valLabel = cond.value ? 'Checked' : 'Unchecked';
+    } else {
+      valLabel = String(cond.value ?? '');
+    }
+    return valLabel
+      ? `${prop?.name ?? 'Property'}: ${valLabel}`
+      : `${prop?.name ?? 'Property'} ${opLabel}`;
+  };
+
+  const menuTargetView = viewMenuTargetId
+    ? views.find((v) => v.id === viewMenuTargetId) ?? null
+    : null;
+
   return (
-    <div className="border-b border-neutral-200 dark:border-neutral-800">
-      {/* Database Title Bar (for inline & linked blocks) */}
-      <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          {isLinked && (
-            <span
-              data-testid="linked-db-badge"
-              title="Linked view of database"
-              className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400"
-            >
-              ↗ Linked
-            </span>
-          )}
-          <span className="text-sm">{collection.icon}</span>
-          {onRenameCollection && !collection.isLocked && !isLinked ? (
-            <input
-              data-testid="database-title-input"
-              value={collection.title}
-              onChange={(e) => onRenameCollection(e.target.value)}
-              className="min-w-[120px] bg-transparent text-sm font-semibold focus:outline-none"
-            />
-          ) : (
-            <span data-testid="database-title-text" className="truncate text-sm font-semibold">
-              {collection.title}
-            </span>
-          )}
-          {collection.isLocked && (
-            <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-              <Lock className="h-2.5 w-2.5" /> Locked
-            </span>
-          )}
-        </div>
+    <div ref={toolbarRef} className="select-none" style={{ color: 'var(--yesson-text)' }}>
+      {/* Database Title Row */}
+      <div className="mb-1 flex items-center gap-2 px-1">
+        {collection.icon && <span className="text-base">{collection.icon}</span>}
+        {onRenameCollection ? (
+          <input
+            data-testid="database-title-input"
+            value={collection.title}
+            disabled={collection.isLocked}
+            onChange={(e) => onRenameCollection(e.target.value)}
+            placeholder="Untitled Database"
+            className={`min-w-0 flex-1 bg-transparent font-semibold focus:outline-none ${
+              mode === 'full-page' ? 'text-2xl tracking-tight' : 'text-[16px]'
+            }`}
+            style={{ color: 'var(--yesson-text)' }}
+          />
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="truncate text-[16px] font-semibold">{collection.title}</span>
+            {isLinked && (
+              <span
+                data-testid="linked-db-badge"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }}
+              >
+                <Link2 className="h-2.5 w-2.5" />
+                Linked
+              </span>
+            )}
+          </div>
+        )}
+        {collection.isLocked && (
+          <span
+            data-testid="db-locked-badge"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--yesson-bg-yellow)',
+              color: 'var(--yesson-color-yellow)',
+            }}
+          >
+            <Lock className="h-3 w-3" />
+            Locked
+          </span>
+        )}
       </div>
 
-      {/* Multi-View Tab Bar + Primary Toolbar Controls */}
-      <div className="relative flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
-        {/* View Tabs */}
-        <div className="flex flex-wrap items-center gap-1" data-testid="db-view-tabs">
-          {views.map((view, idx) => {
-            const active = view.id === activeView.id;
-            const isRenaming = renamingViewId === view.id;
-            return (
-              <div key={view.id} className="relative flex items-center">
-                {isRenaming ? (
-                  <input
-                    autoFocus
-                    data-testid={`view-rename-input-${view.id}`}
-                    value={renameDraft}
-                    onChange={(e) => setRenameDraft(e.target.value)}
-                    onBlur={() => {
-                      if (renameDraft.trim()) onRenameView(view.id, renameDraft.trim());
-                      setRenamingViewId(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        if (renameDraft.trim()) onRenameView(view.id, renameDraft.trim());
-                        setRenamingViewId(null);
-                      } else if (e.key === 'Escape') {
-                        setRenamingViewId(null);
-                      }
-                    }}
-                    className="w-28 rounded border border-blue-500 bg-white px-2 py-0.5 text-xs dark:bg-neutral-900"
-                  />
-                ) : (
+      {/* Main Responsive View Tab Bar + Right Action Cluster */}
+      <div
+        className="group/toolbar flex items-center justify-between gap-2 border-b pb-0"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
+        {/* Left: View Tabs (Wide) or Dropdown Pill (Narrow Inline) */}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+          {compactTabs ? (
+            <>
+              <button
+                ref={compactSwitcherRef}
+                type="button"
+                data-testid="db-view-switcher-compact"
+                onClick={() => setCompactSwitcherOpen((v) => !v)}
+                className="mb-1 inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text)' }}
+              >
+                {getViewIcon(activeView.type)}
+                <span className="max-w-[140px] truncate">{activeView.name}</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </button>
+              <Popover
+                open={compactSwitcherOpen}
+                onOpenChange={setCompactSwitcherOpen}
+                anchorRef={compactSwitcherRef}
+                side="bottom"
+                align="start"
+                data-testid="db-view-switcher-popover"
+                className="w-[220px] p-1"
+              >
+                <div className="space-y-0.5">
+                  {views.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      data-testid={`db-view-tab-${v.type}`}
+                      onClick={() => {
+                        onSelectView(v.id);
+                        setCompactSwitcherOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          v.id === activeView.id ? 'var(--yesson-bg-active)' : undefined,
+                        fontWeight: v.id === activeView.id ? 600 : 400,
+                      }}
+                    >
+                      {getViewIcon(v.type)}
+                      <span className="truncate flex-1 text-left">{v.name}</span>
+                    </button>
+                  ))}
+                  <div className="my-1 h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
                   <button
                     type="button"
-                    data-testid={`db-view-tab-${view.type}`}
-                    data-view-id={view.id}
-                    data-active={active ? 'true' : 'false'}
-                    onClick={() => onSelectView(view.id)}
-                    onDoubleClick={() => {
-                      setRenamingViewId(view.id);
-                      setRenameDraft(view.name);
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                        : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-                    }`}
-                  >
-                    {getViewIcon(view.type)}
-                    <span>{view.name}</span>
-                  </button>
-                )}
-
-                {active && !isRenaming && (
-                  <button
-                    type="button"
-                    data-testid="db-view-tab-menu-btn"
+                    data-testid="db-add-view-btn"
                     onClick={() => {
-                      setViewMenuTargetId(view.id);
-                      toggleMenu('view_actions');
+                      setCompactSwitcherOpen(false);
+                      setAddViewOpen(true);
                     }}
-                    className="ml-0.5 rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    title="View options"
+                    className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer"
+                    style={{ color: 'var(--yesson-accent)' }}
                   >
-                    <MoreHorizontal className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" />
+                    Add view
                   </button>
-                )}
-
-                {openMenu === 'view_actions' && viewMenuTargetId === view.id && (
+                </div>
+              </Popover>
+            </>
+          ) : (
+            <div
+              data-testid="db-view-tabs"
+              className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+            >
+              {views.map((v, idx) => {
+                const isActive = v.id === activeView.id;
+                const isRenaming = renamingViewId === v.id;
+                return (
                   <div
-                    data-testid="db-view-actions-popover"
-                    className="absolute left-0 top-full z-40 mt-1 w-44 rounded-lg border border-neutral-200 bg-white p-1 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+                    key={v.id}
+                    ref={(el) => {
+                      viewTabRefs.current[v.id] = el;
+                    }}
+                    draggable={!collection.isLocked}
+                    onDragStart={() => setDragTabIdx(idx)}
+                    onDragOver={(e) => {
+                      if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
+                    }}
+                    onDrop={() => {
+                      if (dragTabIdx !== null && dragTabIdx !== idx) {
+                        onReorderViews(dragTabIdx, idx);
+                      }
+                      setDragTabIdx(null);
+                    }}
+                    onDragEnd={() => setDragTabIdx(null)}
+                    className="relative flex shrink-0 items-center"
+                    style={{
+                      borderBottom: isActive
+                        ? '2px solid var(--yesson-text)'
+                        : '2px solid transparent',
+                    }}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRenamingViewId(view.id);
-                        setRenameDraft(view.name);
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      Rename view
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="db-view-duplicate-btn"
-                      onClick={() => {
-                        onDuplicateView(view.id);
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      <Copy className="h-3 w-3" /> Duplicate view
-                    </button>
-                    {idx > 0 && (
+                    {isRenaming ? (
+                      <input
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={() => {
+                          if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
+                          setRenamingViewId(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
+                            setRenamingViewId(null);
+                          } else if (e.key === 'Escape') {
+                            setRenamingViewId(null);
+                          }
+                        }}
+                        className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg)',
+                          borderColor: 'var(--yesson-accent)',
+                          color: 'var(--yesson-text)',
+                        }}
+                      />
+                    ) : (
                       <button
                         type="button"
+                        data-testid={`db-view-tab-${v.type}`}
                         onClick={() => {
-                          onReorderViews(idx, idx - 1);
-                          setOpenMenu(null);
+                          if (isActive) {
+                            setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
+                          } else {
+                            onSelectView(v.id);
+                          }
                         }}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        className="flex items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+                        style={{
+                          color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                          fontWeight: isActive ? 500 : 400,
+                        }}
                       >
-                        <ArrowLeft className="h-3 w-3" /> Move left
+                        {getViewIcon(v.type)}
+                        <span className="max-w-[140px] truncate">{v.name}</span>
                       </button>
                     )}
-                    {idx < views.length - 1 && (
+                    {isActive && !isRenaming && (
                       <button
                         type="button"
-                        onClick={() => {
-                          onReorderViews(idx, idx + 1);
-                          setOpenMenu(null);
+                        data-testid="db-view-tab-menu-btn"
+                        aria-label="View options"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
                         }}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        className="rounded p-0.5 yesson-hover cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        <ArrowRight className="h-3 w-3" /> Move right
-                      </button>
-                    )}
-                    {views.length > 1 && (
-                      <button
-                        type="button"
-                        data-testid="db-view-delete-btn"
-                        onClick={() => {
-                          onDeleteView(view.id);
-                          setOpenMenu(null);
-                        }}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-red-600 hover:bg-red-500/10"
-                      >
-                        <Trash2 className="h-3 w-3" /> Delete view
+                        <ChevronDown className="h-3 w-3" />
                       </button>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
 
-          {/* + Add View */}
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="db-add-view-btn"
-              disabled={!isLinked && collection.isLocked}
-              onClick={() => toggleMenu('add_view')}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-              title={!isLinked && collection.isLocked ? 'Database is locked' : 'Add view'}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-            {openMenu === 'add_view' && (
-              <div
-                data-testid="db-add-view-popover"
-                className="absolute left-0 top-full z-40 mt-1 w-44 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+              {/* Hover-revealed + Add View button */}
+              <button
+                ref={addViewBtnRef}
+                type="button"
+                data-testid="db-add-view-btn"
+                disabled={collection.isLocked}
+                aria-label="Add view"
+                title="Add a view"
+                onClick={() => setAddViewOpen((v) => !v)}
+                className={`mb-0.5 ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-opacity yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${
+                  addViewOpen
+                    ? 'opacity-100'
+                    : 'opacity-40 group-hover/toolbar:opacity-100 focus:opacity-100'
+                }`}
+                style={{ color: 'var(--yesson-text-muted)' }}
               >
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                  Add view
-                </div>
-                {(
-                  [
-                    { type: 'table', label: 'Table' },
-                    { type: 'board', label: 'Board' },
-                    { type: 'list', label: 'List' },
-                    { type: 'gallery', label: 'Gallery' },
-                    { type: 'calendar', label: 'Calendar' },
-                    { type: 'timeline', label: 'Timeline' },
-                    { type: 'chart', label: 'Chart' },
-                    { type: 'feed', label: 'Feed' },
-                    { type: 'map', label: 'Map' },
-                    { type: 'form', label: 'Form' },
-                  ] as const
-                ).map((item) => (
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Active View Tab Dropdown Menu */}
+          {menuTargetView && (
+            <DropdownMenu
+              open={true}
+              onOpenChange={(next) => {
+                if (!next) setViewMenuTargetId(null);
+              }}
+              anchorRef={{ current: viewTabRefs.current[menuTargetView.id] ?? null }}
+              data-testid="db-view-tab-menu"
+            >
+              <DropdownMenuItem
+                icon={<Pencil className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setRenameDraft(menuTargetView.name);
+                  setRenamingViewId(menuTargetView.id);
+                  setViewMenuTargetId(null);
+                }}
+              >
+                Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                icon={<Settings2 className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setViewMenuTargetId(null);
+                  setSettingsInitialPane('root');
+                  setSettingsOpen(true);
+                }}
+              >
+                Edit view
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid="db-view-duplicate-btn"
+                icon={<Copy className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  onDuplicateView(menuTargetView.id);
+                  setViewMenuTargetId(null);
+                }}
+              >
+                Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                icon={<Link2 className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  handleCopyViewLink();
+                  setViewMenuTargetId(null);
+                }}
+              >
+                Copy link to view
+              </DropdownMenuItem>
+              {views.length > 1 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    destructive
+                    data-testid="db-view-delete-btn"
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      onDeleteView(menuTargetView.id);
+                      setViewMenuTargetId(null);
+                    }}
+                  >
+                    Delete
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenu>
+          )}
+
+          {/* 4x3 12-View Add View Grid Popover */}
+          <Popover
+            open={addViewOpen}
+            onOpenChange={(next) => {
+              setAddViewOpen(next);
+              if (!next) setSoonNotice(null);
+            }}
+            anchorRef={compactTabs ? compactSwitcherRef : addViewBtnRef}
+            side="bottom"
+            align="start"
+            data-testid="db-add-view-popover"
+            ariaLabel="Add view"
+            className="w-[348px] p-2.5"
+          >
+            <div className="mb-2 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+              Add view
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {ADD_VIEW_GRID.map((item) => {
+                const icon =
+                  item.type === 'dashboard' ? (
+                    <LayoutDashboard className="h-4 w-4" />
+                  ) : item.type === 'custom' ? (
+                    <Code2 className="h-4 w-4" />
+                  ) : (
+                    getViewIcon(item.type)
+                  );
+                return (
                   <button
                     key={item.type}
                     type="button"
                     data-testid={`db-create-view-${item.type}`}
                     onClick={() => {
+                      if (item.soon) {
+                        setSoonNotice(`${item.label} view arrives in P-M07-05.`);
+                        return;
+                      }
                       onCreateView(item.type, item.label);
-                      setOpenMenu(null);
+                      setAddViewOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    {getViewIcon(item.type)}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Toolbar Controls */}
-        <div className="flex flex-wrap items-center gap-1">
-          {/* Quick Filter */}
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="db-filter-btn"
-              onClick={() => toggleMenu('quick_filter')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                filterCount > 0
-                  ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                  : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-              }`}
-            >
-              <Filter className="h-3.5 w-3.5" />
-              <span>Filter{filterCount > 0 ? ` (${filterCount})` : ''}</span>
-            </button>
-            {openMenu === 'quick_filter' && (
-              <div className="absolute left-0 top-full z-40 mt-1 w-56 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                  Quick filter by property
-                </div>
-                <div className="max-h-48 overflow-auto">
-                  {collection.properties.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleAddQuickFilter(p)}
-                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      <span>{p.name}</span>
-                      <span className="text-[10px] text-neutral-400">
-                        {PROPERTY_TYPE_LABELS[p.type]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-neutral-700">
-                  <button
-                    type="button"
-                    data-testid="db-open-advanced-filter-btn"
-                    onClick={() => {
-                      setOpenMenu(null);
-                      onOpenAdvancedFilter();
+                    className="flex flex-col items-center justify-center gap-1 rounded-[8px] border px-2 py-2.5 text-[11px] font-medium transition-colors yesson-hover cursor-pointer"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: item.soon ? 'var(--yesson-text-muted)' : 'var(--yesson-text)',
+                      opacity: item.soon ? 0.72 : 1,
                     }}
-                    className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add advanced filter (AND / OR)
+                    {icon}
+                    <span className="truncate">{item.label}</span>
                   </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Sort Popover */}
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="db-sort-btn"
-              onClick={() => toggleMenu('sort')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                sortCount > 0
-                  ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                  : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-              }`}
-            >
-              <ArrowUpDown className="h-3.5 w-3.5" />
-              <span>Sort{sortCount > 0 ? ` (${sortCount})` : ''}</span>
-            </button>
-            {openMenu === 'sort' && (
+                );
+              })}
+            </div>
+            {soonNotice && (
               <div
-                data-testid="db-sort-popover"
-                className="absolute right-0 top-full z-40 mt-1 w-72 rounded-lg border border-neutral-200 bg-white p-2.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+                className="mt-2 rounded-[6px] px-2 py-1 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                  color: 'var(--yesson-text-muted)',
+                }}
               >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold">Sorts</span>
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenu(null)}
-                    className="rounded p-0.5 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="space-y-1.5">
-                  {activeView.sorts.map((sort, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5">
-                      <select
-                        value={sort.property_id}
-                        onChange={(e) =>
-                          onUpdateView((prev) => {
-                            const next: DatabaseSort[] = [...prev.sorts];
-                            next[idx] = { ...sort, property_id: e.target.value };
-                            return { ...prev, sorts: next };
-                          })
-                        }
-                        className="flex-1 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      >
-                        {collection.properties.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={sort.direction}
-                        onChange={(e) =>
-                          onUpdateView((prev) => {
-                            const next: DatabaseSort[] = [...prev.sorts];
-                            next[idx] = {
-                              ...sort,
-                              direction:
-                                e.target.value === 'descending' ? 'descending' : 'ascending',
-                            };
-                            return { ...prev, sorts: next };
-                          })
-                        }
-                        className="rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      >
-                        <option value="ascending">Ascending</option>
-                        <option value="descending">Descending</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateView((prev) => ({
-                            ...prev,
-                            sorts: prev.sorts.filter((_, i) => i !== idx),
-                          }))
-                        }
-                        className="rounded p-1 text-neutral-400 hover:text-red-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                {soonNotice}
+              </div>
+            )}
+            {onCreateNewDataSource && (
+              <div className="mt-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
                 <button
                   type="button"
-                  data-testid="db-add-sort-btn"
+                  data-testid="db-new-data-source-btn"
                   onClick={() => {
-                    const first = collection.properties[0];
-                    if (!first) return;
-                    onUpdateView((prev) => ({
-                      ...prev,
-                      sorts: [...prev.sorts, { property_id: first.id, direction: 'ascending' }],
-                    }));
+                    onCreateNewDataSource();
+                    setAddViewOpen(false);
                   }}
-                  className="mt-2 inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-500/10"
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  <Plus className="h-3.5 w-3.5" /> Add sort
+                  <Database className="h-3.5 w-3.5" />
+                  New data source
                 </button>
               </div>
             )}
-          </div>
+          </Popover>
+        </div>
 
-          {/* Lightning-Bolt Automations Menu (P-M06-03) */}
+        {/* Right Action Cluster: Filter, Sort, ⚡ Automations, 🔍 Search, ⤢ Expand, ⚙ View settings, Blue New | ⌄ */}
+        <div className="mb-1 flex shrink-0 items-center gap-0.5">
+          {/* Filter */}
+          <button
+            type="button"
+            data-testid="db-filter-btn"
+            title="Filter"
+            onClick={() => setFilterBarOpen((v) => !v)}
+            className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
+            style={{
+              color: filterCount > 0 || filterBarOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+            }}
+          >
+            <Filter className="h-3.5 w-3.5" />
+            {filterCount > 0 && <span className="font-medium">{filterCount}</span>}
+          </button>
+
+          {/* Sort */}
+          <button
+            ref={sortBtnRef}
+            type="button"
+            data-testid="db-sort-btn"
+            title="Sort"
+            onClick={() => setSortOpen((v) => !v)}
+            className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
+            style={{
+              color: sortCount > 0 || sortOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+            }}
+          >
+            <ArrowUpDown className="h-3.5 w-3.5" />
+            {sortCount > 0 && <span className="font-medium">{sortCount}</span>}
+          </button>
+
+          <Popover
+            open={sortOpen}
+            onOpenChange={setSortOpen}
+            anchorRef={sortBtnRef}
+            side="bottom"
+            align="end"
+            data-testid="db-sort-popover"
+            ariaLabel="Sort"
+            className="w-[300px] p-2.5 space-y-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold">Sorts</span>
+              {sortCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateView((prev) => ({ ...prev, sorts: [] }))}
+                  className="text-[11px] hover:underline cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+            {activeView.sorts.length === 0 ? (
+              <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                No sorts applied.
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {activeView.sorts.map((s, idx) => (
+                  <div key={`${s.property_id}-${idx}`} className="flex items-center gap-1.5">
+                    <Select
+                      ariaLabel="Sort property"
+                      value={s.property_id}
+                      onValueChange={(pid) =>
+                        onUpdateView((prev) => ({
+                          ...prev,
+                          sorts: prev.sorts.map((item, i) =>
+                            i === idx ? { ...item, property_id: pid } : item,
+                          ),
+                        }))
+                      }
+                      options={collection.properties.map((p) => ({ value: p.id, label: p.name }))}
+                      className="flex-1"
+                    />
+                    <Select
+                      ariaLabel="Sort direction"
+                      value={s.direction}
+                      onValueChange={(dir) =>
+                        onUpdateView((prev) => ({
+                          ...prev,
+                          sorts: prev.sorts.map((item, i) =>
+                            i === idx ? { ...item, direction: dir as DatabaseSort['direction'] } : item,
+                          ),
+                        }))
+                      }
+                      options={[
+                        { value: 'ascending', label: 'Ascending' },
+                        { value: 'descending', label: 'Descending' },
+                      ]}
+                      className="w-[108px]"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Remove sort"
+                      onClick={() =>
+                        onUpdateView((prev) => ({
+                          ...prev,
+                          sorts: prev.sorts.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="rounded p-1 yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              data-testid="db-add-sort-btn"
+              onClick={() => {
+                const first = collection.properties[0];
+                if (!first) return;
+                onUpdateView((prev) => ({
+                  ...prev,
+                  sorts: [...prev.sorts, { property_id: first.id, direction: 'ascending' }],
+                }));
+              }}
+              className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-accent)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add sort
+            </button>
+          </Popover>
+
+          {/* ⚡ Automations */}
           {onOpenAutomations && (
             <button
               type="button"
               data-testid="db-automations-btn"
+              title="Automations"
               onClick={onOpenAutomations}
-              title="Database automations & run logs"
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                (collection.automations ?? []).some((r) => r.enabled)
-                  ? 'bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300'
-                  : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-              }`}
+              className="inline-flex h-7 items-center gap-0.5 rounded-[5px] px-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+              style={{
+                color: automationCount > 0 ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+              }}
             >
               <Zap className="h-3.5 w-3.5" />
-              {(collection.automations ?? []).filter((r) => r.enabled).length > 0 && (
-                <span>{(collection.automations ?? []).filter((r) => r.enabled).length}</span>
-              )}
+              {automationCount > 0 && <span className="text-[11px] font-medium">{automationCount}</span>}
             </button>
           )}
 
-          {/* Group & Sub-group Config */}
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="db-group-btn"
-              onClick={() => toggleMenu('group')}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                activeView.groupBy
-                  ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                  : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-              }`}
+          {/* 🔍 Expandable Search (all visible properties, Escape closes) */}
+          {searchOpen || searchQuery ? (
+            <div
+              className="flex h-7 items-center gap-1 rounded-[6px] border px-2"
+              style={{
+                borderColor: 'var(--yesson-border-strong)',
+                backgroundColor: 'var(--yesson-bg)',
+              }}
             >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Group</span>
-            </button>
-            {openMenu === 'group' && (
-              <div
-                data-testid="db-group-popover"
-                className="absolute right-0 top-full z-40 mt-1 w-64 space-y-2.5 rounded-lg border border-neutral-200 bg-white p-3 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-              >
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                    Group by
-                  </label>
-                  <select
-                    data-testid="db-group-by-select"
-                    value={activeView.groupBy?.property_id ?? ''}
-                    onChange={(e) => {
-                      const propId = e.target.value;
-                      onUpdateView((prev) => ({
-                        ...prev,
-                        groupBy: propId
-                          ? ({
-                              property_id: propId,
-                              direction: prev.groupBy?.direction ?? 'ascending',
-                              hide_empty: prev.groupBy?.hide_empty ?? false,
-                              date_granularity: 'month',
-                              status_by: prev.groupBy?.status_by ?? 'option',
-                            } satisfies DatabaseGroupBy)
-                          : null,
-                      }));
-                    }}
-                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                  >
-                    <option value="">None</option>
-                    {groupableProps.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                    Sub-group by (Swimlanes)
-                  </label>
-                  <select
-                    data-testid="db-sub-group-by-select"
-                    value={activeView.subGroupBy?.property_id ?? ''}
-                    onChange={(e) => {
-                      const propId = e.target.value;
-                      onUpdateView((prev) => ({
-                        ...prev,
-                        subGroupBy: propId
-                          ? ({
-                              property_id: propId,
-                              direction: 'ascending',
-                              hide_empty: false,
-                              date_granularity: 'month',
-                              status_by: 'option',
-                            } satisfies DatabaseGroupBy)
-                          : null,
-                      }));
-                    }}
-                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                  >
-                    <option value="">None</option>
-                    {groupableProps
-                      .filter((p) => p.id !== activeView.groupBy?.property_id)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-
-                {activeView.groupBy && (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      data-testid="db-hide-empty-groups-toggle"
-                      checked={activeView.groupBy.hide_empty}
-                      onChange={(e) =>
-                        onUpdateView((prev) =>
-                          prev.groupBy
-                            ? {
-                                ...prev,
-                                groupBy: { ...prev.groupBy, hide_empty: e.target.checked },
-                              }
-                            : prev,
-                        )
-                      }
-                    />
-                    <span>Hide empty groups</span>
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Properties Visibility & Order + Add Property */}
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="db-properties-btn"
-              onClick={() => toggleMenu('properties')}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              <span>Properties</span>
-            </button>
-            {openMenu === 'properties' && (
-              <div
-                data-testid="db-properties-popover"
-                className="absolute right-0 top-full z-40 mt-1 w-72 rounded-lg border border-neutral-200 bg-white p-2.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-              >
-                <div className="mb-2 text-xs font-semibold">Properties visibility & order</div>
-                <div className="max-h-52 space-y-1 overflow-auto">
-                  {orderedProps.map((prop, idx) => {
-                    const isHidden = hiddenSet.has(prop.id);
-                    return (
-                      <div
-                        key={prop.id}
-                        className="flex items-center justify-between gap-1 rounded px-1.5 py-1 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                      >
-                        <span className="truncate font-medium">{prop.name}</span>
-                        <div className="flex items-center gap-0.5">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => movePropertyOrder(prop.id, -1)}
-                            className="rounded p-0.5 text-neutral-400 hover:text-neutral-700 disabled:opacity-30"
-                            title="Move up"
-                          >
-                            <ArrowUp className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === orderedProps.length - 1}
-                            onClick={() => movePropertyOrder(prop.id, 1)}
-                            className="rounded p-0.5 text-neutral-400 hover:text-neutral-700 disabled:opacity-30"
-                            title="Move down"
-                          >
-                            <ArrowDown className="h-3 w-3" />
-                          </button>
-                          {!prop.isPrimary && (
-                            <button
-                              type="button"
-                              data-testid={`prop-visibility-${prop.id}`}
-                              onClick={() =>
-                                onUpdateView((prev) => {
-                                  const nextHidden = isHidden
-                                    ? prev.settings.hiddenProperties.filter((id) => id !== prop.id)
-                                    : [...prev.settings.hiddenProperties, prop.id];
-                                  return {
-                                    ...prev,
-                                    settings: { ...prev.settings, hiddenProperties: nextHidden },
-                                  };
-                                })
-                              }
-                              className="rounded p-0.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
-                              title={isHidden ? 'Show property' : 'Hide property'}
-                            >
-                              {isHidden ? (
-                                <EyeOff className="h-3.5 w-3.5 opacity-50" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {!collection.isLocked && (
-                  <div className="mt-2.5 border-t border-neutral-200 pt-2 dark:border-neutral-700">
-                    <div className="mb-1 text-[11px] font-semibold text-neutral-500">
-                      New property
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <input
-                        data-testid="new-property-name-input"
-                        value={newPropName}
-                        onChange={(e) => setNewPropName(e.target.value)}
-                        placeholder="Property name..."
-                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      />
-                      <select
-                        data-testid="new-property-type-select"
-                        value={newPropType}
-                        onChange={(e) => setNewPropType(e.target.value as PropertyType)}
-                        className="rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      >
-                        {PROPERTY_TYPES.filter((t) => t !== 'title').map((t) => (
-                          <option key={t} value={t}>
-                            {PROPERTY_TYPE_LABELS[t]}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        data-testid="new-property-add-btn"
-                        onClick={() => {
-                          if (!newPropName.trim()) return;
-                          onAddProperty(newPropName.trim(), newPropType);
-                          setNewPropName('');
-                        }}
-                        className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700"
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* View Settings (Load limit, Open pages in, Wrap cells, Board card options, Lock) */}
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="db-settings-btn"
-              onClick={() => toggleMenu('settings')}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-              title="View settings"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-            </button>
-            {openMenu === 'settings' && (
-              <div
-                data-testid="db-settings-popover"
-                className="absolute right-0 top-full z-40 mt-1 w-64 space-y-2.5 rounded-lg border border-neutral-200 bg-white p-3 text-xs shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-              >
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                    Open pages in
-                  </label>
-                  <select
-                    data-testid="db-open-pages-in-select"
-                    value={activeView.settings.openPagesIn}
-                    onChange={(e) =>
-                      onUpdateView((prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          openPagesIn: e.target.value as DatabasePeekPreference,
-                        },
-                      }))
-                    }
-                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                  >
-                    <option value="side">Side peek</option>
-                    <option value="center">Center peek</option>
-                    <option value="full">Full page</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                    Load limit
-                  </label>
-                  <select
-                    data-testid="db-load-limit-select"
-                    value={String(activeView.settings.loadLimit)}
-                    onChange={(e) => {
-                      const val = e.target.value === 'all' ? 'all' : (Number(e.target.value) as DatabaseLoadLimit);
-                      onUpdateView((prev) => ({
-                        ...prev,
-                        settings: { ...prev.settings, loadLimit: val },
-                      }));
-                    }}
-                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                  >
-                    <option value="10">10 pages</option>
-                    <option value="25">25 pages</option>
-                    <option value="50">50 pages</option>
-                    <option value="100">100 pages</option>
-                    <option value="all">All</option>
-                  </select>
-                </div>
-
-                {activeView.type === 'table' && (
-                  <label className="flex cursor-pointer items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5">
-                      <WrapText className="h-3.5 w-3.5" /> Wrap all cells
-                    </span>
-                    <input
-                      type="checkbox"
-                      data-testid="db-wrap-cells-toggle"
-                      checked={activeView.settings.wrapCells}
-                      onChange={(e) =>
-                        onUpdateView((prev) => ({
-                          ...prev,
-                          settings: { ...prev.settings, wrapCells: e.target.checked },
-                        }))
-                      }
-                    />
-                  </label>
-                )}
-
-                {(activeView.type === 'board' || activeView.type === 'gallery') && (
-                  <>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                        Card preview
-                      </label>
-                      <select
-                        data-testid="db-card-preview-select"
-                        value={activeView.settings.cardPreview}
-                        onChange={(e) =>
-                          onUpdateView((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              cardPreview: e.target.value as BoardCardPreview,
-                            },
-                          }))
-                        }
-                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      >
-                        <option value="none">None</option>
-                        <option value="page_cover">Page cover</option>
-                        <option value="page_content">Page content</option>
-                        <option value="files">Files & media</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                        Card size
-                      </label>
-                      <select
-                        data-testid="db-card-size-select"
-                        value={activeView.settings.cardSize}
-                        onChange={(e) =>
-                          onUpdateView((prev) => ({
-                            ...prev,
-                            settings: {
-                              ...prev.settings,
-                              cardSize: e.target.value as BoardCardSize,
-                            },
-                          }))
-                        }
-                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                      >
-                        <option value="small">Small</option>
-                        <option value="medium">Medium</option>
-                        <option value="large">Large</option>
-                      </select>
-                    </div>
-                    {activeView.type === 'gallery' && (
-                      <label className="flex cursor-pointer items-center justify-between">
-                        <span>Fit image</span>
-                        <input
-                          type="checkbox"
-                          data-testid="db-fit-image-toggle"
-                          checked={activeView.settings.fitImage}
-                          onChange={(e) =>
-                            onUpdateView((prev) => ({
-                              ...prev,
-                              settings: { ...prev.settings, fitImage: e.target.checked },
-                            }))
-                          }
-                        />
-                      </label>
-                    )}
-                    {activeView.type === 'board' && (
-                      <div>
-                        <label className="mb-1 block text-[11px] font-semibold text-neutral-500">
-                          Column calculation
-                        </label>
-                        <select
-                          data-testid="db-board-calc-select"
-                          value={activeView.settings.boardColumnCalculation}
-                          onChange={(e) =>
-                            onUpdateView((prev) => ({
-                              ...prev,
-                              settings: {
-                                ...prev.settings,
-                                boardColumnCalculation: e.target.value as ClientCollectionView['settings']['boardColumnCalculation'],
-                                boardCalculationPropertyId:
-                                  prev.settings.boardCalculationPropertyId ?? numericProps[0]?.id ?? null,
-                              },
-                            }))
-                          }
-                          className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                        >
-                          <option value="count_all">{CALCULATION_LABELS.count_all}</option>
-                          <option value="sum">{CALCULATION_LABELS.sum}</option>
-                          <option value="average">{CALCULATION_LABELS.average}</option>
-                          <option value="none">{CALCULATION_LABELS.none}</option>
-                        </select>
-                      </div>
-                    )}
-                  </>
-                )}
-
-                <div className="space-y-0.5 border-t border-neutral-200 pt-2 dark:border-neutral-700">
-                  <div className="px-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                    CSV Workflows
-                  </div>
-                  {onOpenCsvImport && (
-                    <button
-                      type="button"
-                      data-testid="db-csv-import-btn"
-                      onClick={() => {
-                        onOpenCsvImport();
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      <FileSpreadsheet className="h-3.5 w-3.5" /> Import CSV as new DB
-                    </button>
-                  )}
-                  {onOpenCsvMerge && (
-                    <button
-                      type="button"
-                      data-testid="db-csv-merge-btn"
-                      disabled={collection.isLocked}
-                      onClick={() => {
-                        onOpenCsvMerge();
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
-                    >
-                      <Upload className="h-3.5 w-3.5" /> Merge with CSV
-                    </button>
-                  )}
-                  {onExportCsv && (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="db-csv-export-view-btn"
-                        onClick={() => {
-                          onExportCsv('view');
-                          setOpenMenu(null);
-                        }}
-                        className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                      >
-                        <Download className="h-3.5 w-3.5" /> Export view (CSV)
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="db-csv-export-full-btn"
-                        onClick={() => {
-                          onExportCsv('full');
-                          setOpenMenu(null);
-                        }}
-                        className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                      >
-                        <Download className="h-3.5 w-3.5" /> Export full database (CSV)
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                {/* Sub-Items, Dependencies & Page Layout (P-M06-02) */}
-                <div className="space-y-1 border-t border-neutral-200 pt-2 dark:border-neutral-700">
-                  <div className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                    Structure & Layout
-                  </div>
-                  {onToggleSubItems && (
-                    <button
-                      type="button"
-                      data-testid="db-toggle-subitems-btn"
-                      disabled={collection.isLocked}
-                      onClick={() => {
-                        onToggleSubItems();
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <ListTree className="h-3.5 w-3.5" /> Sub-items
-                      </span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          collection.subItemsConfig?.enabled
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
-                        }`}
-                      >
-                        {collection.subItemsConfig?.enabled ? 'On' : 'Off'}
-                      </span>
-                    </button>
-                  )}
-                  {onToggleDependencies && (
-                    <button
-                      type="button"
-                      data-testid="db-toggle-dependencies-btn"
-                      disabled={collection.isLocked}
-                      onClick={() => {
-                        onToggleDependencies();
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <GitBranch className="h-3.5 w-3.5" /> Dependencies
-                      </span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          collection.dependenciesConfig?.enabled
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
-                        }`}
-                      >
-                        {collection.dependenciesConfig?.enabled ? 'On' : 'Off'}
-                      </span>
-                    </button>
-                  )}
-                  {collection.dependenciesConfig?.enabled && onChangeDependencyShiftMode && (
-                    <div className="px-1.5 py-1">
-                      <select
-                        data-testid="db-dependencies-shift-mode"
-                        disabled={collection.isLocked}
-                        value={collection.dependenciesConfig.shift_mode}
-                        onChange={(e) =>
-                          onChangeDependencyShiftMode(e.target.value as DependencyShiftMode)
-                        }
-                        className="w-full rounded border border-neutral-300 bg-white px-1.5 py-1 text-[11px] disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-950"
-                      >
-                        <option value="shift_only_when_overlapping">
-                          Shift only when overlapping
-                        </option>
-                        <option value="shift_and_maintain_time">
-                          Shift and maintain time between items
-                        </option>
-                        <option value="do_not_shift">Do not automatically shift</option>
-                      </select>
-                    </div>
-                  )}
-                  {onOpenPageLayoutBuilder && (
-                    <button
-                      type="button"
-                      data-testid="db-customize-layout-btn"
-                      disabled={collection.isLocked}
-                      onClick={() => {
-                        onOpenPageLayoutBuilder();
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
-                    >
-                      <LayoutPanelTop className="h-3.5 w-3.5" /> Customize layout
-                    </button>
-                  )}
-                  {onToggleTasksDatabase && (
-                    <button
-                      type="button"
-                      data-testid="db-toggle-tasks-db-btn"
-                      disabled={
-                        collection.isLocked ||
-                        (!collection.tasksConfig?.enabled &&
-                          (!collection.properties.some((p) => p.type === 'person') ||
-                            !collection.properties.some((p) => p.type === 'status')))
-                      }
-                      onClick={() => {
-                        onToggleTasksDatabase();
-                        setOpenMenu(null);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
-                    >
-                      <span className="flex items-center gap-2">
-                        <ListTodo className="h-3.5 w-3.5" />
-                        {collection.tasksConfig?.enabled
-                          ? 'Tasks database (My Tasks)'
-                          : 'Turn into Tasks database'}
-                      </span>
-                      <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400">
-                        {collection.tasksConfig?.enabled ? 'On' : 'Off'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="border-t border-neutral-200 pt-2 dark:border-neutral-700">
-                  <button
-                    type="button"
-                    data-testid="db-toggle-lock-btn"
-                    onClick={() => {
-                      onToggleLock();
-                      setOpenMenu(null);
-                    }}
-                    className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    {collection.isLocked ? (
-                      <>
-                        <Unlock className="h-3.5 w-3.5" /> Unlock database
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="h-3.5 w-3.5" /> Lock database
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Search */}
-          {searchOpen ? (
-            <div className="flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-1.5 py-0.5 dark:border-neutral-700 dark:bg-neutral-900">
-              <Search className="h-3 w-3 text-neutral-400" />
+              <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
               <input
+                ref={searchInputRef}
                 autoFocus
                 data-testid="db-search-input"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Type to search..."
-                className="w-28 bg-transparent text-xs focus:outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    onSearchChange('');
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder="Type to search…"
+                className="w-36 bg-transparent text-xs focus:outline-none"
+                style={{ color: 'var(--yesson-text)' }}
               />
               <button
                 type="button"
+                aria-label="Close search"
                 onClick={() => {
                   onSearchChange('');
                   setSearchOpen(false);
                 }}
-                className="text-neutral-400 hover:text-neutral-700"
+                className="rounded p-0.5 yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -1304,240 +952,593 @@ export function DatabaseToolbar({
             <button
               type="button"
               data-testid="db-search-btn"
+              title="Search"
               onClick={() => setSearchOpen(true)}
-              className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              title="Search rows"
+              className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
               <Search className="h-3.5 w-3.5" />
             </button>
           )}
 
-          {/* Split New ▾ CTA with Database Templates Dropdown */}
-          <div className="relative inline-flex items-stretch">
+          {/* ⤢ Expand Full-Page (inline/linked only) */}
+          {mode !== 'full-page' && onExpandFullPage && (
+            <button
+              type="button"
+              data-testid="db-expand-fullpage-btn"
+              title="Open as full page"
+              onClick={onExpandFullPage}
+              className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {/* ⚙ View settings (290px drill-down popover) */}
+          <button
+            ref={settingsBtnRef}
+            type="button"
+            data-testid="db-settings-btn"
+            title="View settings"
+            onClick={() => {
+              setSettingsInitialPane('root');
+              setSettingsOpen((v) => !v);
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
+            style={{
+              color: settingsOpen ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+              backgroundColor: settingsOpen ? 'var(--yesson-bg-active)' : undefined,
+            }}
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+          </button>
+
+          <ViewSettingsPopover
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            anchorRef={settingsBtnRef}
+            initialPane={settingsInitialPane}
+            collection={collection}
+            allCollections={allCollections}
+            activeView={activeView}
+            filterCount={filterCount}
+            sortCount={sortCount}
+            isLinked={isLinked}
+            onRenameView={onRenameView}
+            onUpdateView={onUpdateView}
+            onOpenFilterBar={() => setFilterBarOpen(true)}
+            onOpenSortPopover={() => setSortOpen(true)}
+            onAddProperty={onAddProperty}
+            onUpdateProperty={onUpdateProperty}
+            onDuplicateProperty={onDuplicateProperty}
+            onDeleteProperty={onDeleteProperty}
+            onAddSelectOption={onAddSelectOption}
+            onUpdateSelectOption={onUpdateSelectOption}
+            onDeleteSelectOption={onDeleteSelectOption}
+            onEditFormula={onEditFormula}
+            onToggleLock={onToggleLock}
+            onToggleSubItems={onToggleSubItems}
+            onToggleDependencies={onToggleDependencies}
+            onChangeDependencyShiftMode={onChangeDependencyShiftMode}
+            onOpenPageLayoutBuilder={onOpenPageLayoutBuilder}
+            onOpenAutomations={onOpenAutomations}
+            onToggleTasksDatabase={onToggleTasksDatabase}
+            onOpenCsvImport={onOpenCsvImport}
+            onOpenCsvMerge={onOpenCsvMerge}
+            onExportCsv={onExportCsv}
+            onCopyViewLink={handleCopyViewLink}
+          />
+
+          {/* Blue Split New | ⌄ Button (#2383E2) */}
+          <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-[6px] text-white">
             <button
               type="button"
               data-testid="db-new-row-btn"
               onClick={onAddRow}
-              className="inline-flex items-center gap-1 rounded-l-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
+              className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>New</span>
+              New
             </button>
             <button
+              ref={templateBtnRef}
               type="button"
               data-testid="db-new-template-dropdown-btn"
-              onClick={() => {
-                setTemplateActionsId(null);
-                toggleMenu('templates');
-              }}
-              title="Database templates"
-              className="inline-flex items-center rounded-r-md border-l border-blue-500 bg-blue-600 px-1.5 py-1 text-white hover:bg-blue-700"
+              aria-label="New from template"
+              onClick={() => setTemplatesOpen((v) => !v)}
+              className="flex items-center border-l border-white/25 px-1.5 transition-colors cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
-
-            {openMenu === 'templates' && (
-              <div
-                data-testid="db-templates-dropdown"
-                className="absolute right-0 top-full z-50 mt-1 w-72 rounded-lg border border-neutral-200 bg-white p-1.5 text-xs shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-              >
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                  Templates for {collection.title}
-                </div>
-
-                {collection.templates.length === 0 ? (
-                  <div className="px-2 py-2 text-[11px] text-neutral-400">No templates yet</div>
-                ) : (
-                  <div className="max-h-60 space-y-0.5 overflow-y-auto">
-                    {collection.templates.map((tmpl) => {
-                      const isViewDefault = activeView.defaultTemplateId === tmpl.id;
-                      const isColDefault = collection.defaultTemplateId === tmpl.id;
-                      const actionsOpen = templateActionsId === tmpl.id;
-                      return (
-                        <div key={tmpl.id} className="rounded-md hover:bg-neutral-50 dark:hover:bg-neutral-800/60">
-                          <div className="flex items-center gap-1 px-1.5 py-1">
-                            <button
-                              type="button"
-                              data-testid={`db-template-use-${tmpl.id}`}
-                              onClick={() => {
-                                onAddRowFromTemplate(tmpl.id);
-                                setOpenMenu(null);
-                              }}
-                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                            >
-                              <span>{tmpl.icon ?? '📋'}</span>
-                              <span className="truncate font-medium">{tmpl.name}</span>
-                              {tmpl.recurrence?.enabled && (
-                                <span
-                                  data-testid={`db-template-repeat-badge-${tmpl.id}`}
-                                  title={`Repeats ${tmpl.recurrence.frequency} at ${tmpl.recurrence.time_of_day} (${tmpl.recurrence.timezone})`}
-                                  className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-300"
-                                >
-                                  <Repeat className="h-2.5 w-2.5" />
-                                  {tmpl.recurrence.frequency}
-                                </span>
-                              )}
-                              {(isViewDefault || isColDefault) && (
-                                <span
-                                  data-testid={`db-template-default-badge-${tmpl.id}`}
-                                  className="ml-auto shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-blue-600 dark:text-blue-400"
-                                >
-                                  {isViewDefault ? 'View default' : 'Default'}
-                                </span>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              data-testid={`db-template-menu-${tmpl.id}`}
-                              onClick={() =>
-                                setTemplateActionsId((cur) => (cur === tmpl.id ? null : tmpl.id))
-                              }
-                              className="rounded p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700"
-                              title="Template options"
-                            >
-                              <MoreHorizontal className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-
-                          {actionsOpen && (
-                            <div
-                              data-testid={`db-template-actions-${tmpl.id}`}
-                              className="mx-1.5 mb-1.5 space-y-0.5 rounded border border-neutral-200 bg-white p-1 dark:border-neutral-700 dark:bg-neutral-950"
-                            >
-                              <button
-                                type="button"
-                                data-testid={`db-template-edit-${tmpl.id}`}
-                                onClick={() => {
-                                  onEditTemplate(tmpl.id);
-                                  setOpenMenu(null);
-                                }}
-                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                              >
-                                <Pencil className="h-3 w-3" /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                data-testid={`db-template-set-default-all-${tmpl.id}`}
-                                onClick={() => {
-                                  onSetDefaultTemplate(isColDefault ? null : tmpl.id, 'all');
-                                  setTemplateActionsId(null);
-                                }}
-                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                              >
-                                <Star className="h-3 w-3" />
-                                {isColDefault
-                                  ? 'Remove default (all views)'
-                                  : 'Set as default (all views)'}
-                              </button>
-                              <button
-                                type="button"
-                                data-testid={`db-template-set-default-view-${tmpl.id}`}
-                                onClick={() => {
-                                  onSetDefaultTemplate(isViewDefault ? null : tmpl.id, 'view');
-                                  setTemplateActionsId(null);
-                                }}
-                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                              >
-                                <Star className="h-3 w-3" />
-                                {isViewDefault
-                                  ? `Remove default (${activeView.name})`
-                                  : `Set as default (${activeView.name})`}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onDuplicateTemplate(tmpl.id);
-                                  setTemplateActionsId(null);
-                                }}
-                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                              >
-                                <Copy className="h-3 w-3" /> Duplicate
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onDeleteTemplate(tmpl.id);
-                                  setTemplateActionsId(null);
-                                }}
-                                className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] text-red-600 hover:bg-red-500/10"
-                              >
-                                <Trash2 className="h-3 w-3" /> Delete
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="mt-1 border-t border-neutral-200 pt-1 dark:border-neutral-800">
-                  <button
-                    type="button"
-                    data-testid="db-new-template-btn"
-                    disabled={collection.isLocked}
-                    onClick={() => {
-                      onOpenNewTemplate();
-                      setOpenMenu(null);
-                    }}
-                    className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left font-medium text-blue-600 hover:bg-blue-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-blue-400"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> New template
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
+
+          <Popover
+            open={templatesOpen}
+            onOpenChange={(next) => {
+              setTemplatesOpen(next);
+              if (!next) setTemplateActionsId(null);
+            }}
+            anchorRef={templateBtnRef}
+            side="bottom"
+            align="end"
+            data-testid="db-templates-dropdown"
+            ariaLabel="Database templates"
+            className="w-[264px] p-1.5"
+          >
+            <div className="mb-1 px-2 py-0.5 text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              Templates for {collection.title}
+            </div>
+            <div className="max-h-56 space-y-0.5 overflow-y-auto">
+              {collection.templates.map((tpl) => {
+                const isDefaultAll = collection.defaultTemplateId === tpl.id;
+                const isDefaultView = activeView.defaultTemplateId === tpl.id;
+                return (
+                  <div
+                    key={tpl.id}
+                    className="group/tpl relative flex items-center justify-between gap-1 rounded-[6px] px-1.5 py-1 yesson-hover"
+                  >
+                    <button
+                      type="button"
+                      data-testid={`db-template-use-${tpl.id}`}
+                      onClick={() => {
+                        onAddRowFromTemplate(tpl.id);
+                        setTemplatesOpen(false);
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs cursor-pointer"
+                    >
+                      <span>{tpl.icon || '📄'}</span>
+                      <span className="truncate font-medium">{tpl.name}</span>
+                      {(isDefaultAll || isDefaultView) && (
+                        <span
+                          className="rounded px-1 py-0.5 text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--yesson-accent-subtle)',
+                            color: 'var(--yesson-accent)',
+                          }}
+                        >
+                          Default
+                        </span>
+                      )}
+                      {tpl.recurrence?.enabled && (
+                        <span
+                          data-testid={`db-template-repeat-badge-${tpl.id}`}
+                          className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg-purple)',
+                            color: 'var(--yesson-color-purple)',
+                          }}
+                        >
+                          <Repeat className="h-2.5 w-2.5" />
+                          {tpl.recurrence.frequency}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Template actions for ${tpl.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTemplateActionsId((prev) => (prev === tpl.id ? null : tpl.id));
+                      }}
+                      className="rounded p-1 yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <MoreHorizontal className="h-3.5 w-3.5" />
+                    </button>
+                    {templateActionsId === tpl.id && (
+                      <div
+                        className="absolute right-1 top-full z-50 mt-1 w-44 rounded-[8px] border p-1 shadow-lg"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg-elevated)',
+                          borderColor: 'var(--yesson-border)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onEditTemplate(tpl.id);
+                            setTemplatesOpen(false);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSetDefaultTemplate(isDefaultAll ? null : tpl.id, 'all');
+                            setTemplateActionsId(null);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                        >
+                          <Star className="h-3 w-3" />
+                          {isDefaultAll ? 'Unset default' : 'Set as default'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDuplicateTemplate(tpl.id);
+                            setTemplateActionsId(null);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                        >
+                          <Copy className="h-3 w-3" />
+                          Duplicate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteTemplate(tpl.id);
+                            setTemplateActionsId(null);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-danger)' }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1 border-t pt-1" style={{ borderColor: 'var(--yesson-border)' }}>
+              <button
+                type="button"
+                data-testid="db-new-template-btn"
+                onClick={() => {
+                  onOpenNewTemplate();
+                  setTemplatesOpen(false);
+                }}
+                className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-accent)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New template
+              </button>
+            </div>
+          </Popover>
         </div>
       </div>
 
-      {/* Active Filter Pills Bar */}
-      {filterCount > 0 && (
+      {/* Clickable Inline Filter & Sort Pills Bar */}
+      {showFilterSortBar && (
         <div
           data-testid="db-active-filter-bar"
-          className="flex flex-wrap items-center gap-1.5 border-t border-neutral-100 px-3 py-1.5 text-xs dark:border-neutral-800/80"
+          className="flex flex-wrap items-center gap-1.5 border-b py-1.5 px-1 text-xs"
+          style={{ borderColor: 'var(--yesson-border)' }}
         >
-          {topQuickConditions.length > 0 && topQuickConditions.length === filterCount ? (
-            topQuickConditions.map((cond, idx) => {
-              const prop = collection.properties.find((p) => p.id === cond.property_id);
-              const opt = prop
-                ? getSelectOptions(prop).find((o) => o.id === cond.value)
-                : undefined;
-              const valLabel = opt ? opt.name : cond.value !== undefined ? String(cond.value) : '';
-              return (
-                <span
-                  key={idx}
-                  className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:text-blue-300"
+          {/* Sort Pills */}
+          {activeView.sorts.map((sort, idx) => {
+            const prop = collection.properties.find((p) => p.id === sort.property_id);
+            return (
+              <div key={`sort-${sort.property_id}-${idx}`} className="inline-flex items-center">
+                <button
+                  ref={(el) => {
+                    sortPillRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  data-testid={`db-sort-pill-${idx}`}
+                  onClick={() => setEditingSortIdx((prev) => (prev === idx ? null : idx))}
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-subtle)',
+                    borderColor: 'rgba(35, 131, 226, 0.3)',
+                    color: 'var(--yesson-accent)',
+                  }}
                 >
+                  {sort.direction === 'ascending' ? (
+                    <ArrowUp className="h-3 w-3" />
+                  ) : (
+                    <ArrowDown className="h-3 w-3" />
+                  )}
                   <span>{prop?.name ?? 'Property'}</span>
-                  <span className="opacity-70">{cond.operator.replace(/_/g, ' ')}</span>
-                  {valLabel && <span>&ldquo;{valLabel}&rdquo;</span>}
-                </span>
-              );
-            })
-          ) : (
+                  <ChevronDown className="h-3 w-3 opacity-70" />
+                  <span
+                    role="button"
+                    aria-label="Remove sort"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateView((prev) => ({
+                        ...prev,
+                        sorts: prev.sorts.filter((_, i) => i !== idx),
+                      }));
+                    }}
+                    className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </span>
+                </button>
+                <Popover
+                  open={editingSortIdx === idx}
+                  onOpenChange={(next) => {
+                    if (!next) setEditingSortIdx(null);
+                  }}
+                  anchorRef={{ current: sortPillRefs.current[idx] ?? null }}
+                  side="bottom"
+                  align="start"
+                  className="w-[240px] p-2 space-y-2"
+                >
+                  <Select
+                    ariaLabel="Sort property"
+                    value={sort.property_id}
+                    onValueChange={(pid) =>
+                      onUpdateView((prev) => ({
+                        ...prev,
+                        sorts: prev.sorts.map((s, i) => (i === idx ? { ...s, property_id: pid } : s)),
+                      }))
+                    }
+                    options={collection.properties.map((p) => ({ value: p.id, label: p.name }))}
+                    className="w-full"
+                  />
+                  <Select
+                    ariaLabel="Sort direction"
+                    value={sort.direction}
+                    onValueChange={(dir) =>
+                      onUpdateView((prev) => ({
+                        ...prev,
+                        sorts: prev.sorts.map((s, i) =>
+                          i === idx ? { ...s, direction: dir as DatabaseSort['direction'] } : s,
+                        ),
+                      }))
+                    }
+                    options={[
+                      { value: 'ascending', label: 'Ascending' },
+                      { value: 'descending', label: 'Descending' },
+                    ]}
+                    className="w-full"
+                  />
+                </Popover>
+              </div>
+            );
+          })}
+
+          {/* Filter Pills */}
+          {topConditions.map((cond, idx) => {
+            const prop = collection.properties.find((p) => p.id === cond.property_id);
+            const ops = prop ? getOperatorsForPropertyType(prop.type) : ['equals' as const];
+            const selectOpts = prop ? getSelectOptions(prop) : [];
+            const needsValue = ![
+              'is_empty',
+              'is_not_empty',
+              'today',
+              'tomorrow',
+              'yesterday',
+              'past_week',
+              'next_week',
+              'this_month',
+            ].includes(cond.operator);
+
+            return (
+              <div key={`filter-${cond.property_id}-${idx}`} className="inline-flex items-center">
+                <button
+                  ref={(el) => {
+                    filterPillRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  data-testid={`db-filter-pill-${idx}`}
+                  onClick={() => {
+                    if (isComplexFilter) {
+                      onOpenAdvancedFilter();
+                    } else {
+                      setEditingFilterIdx((prev) => (prev === idx ? null : idx));
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-subtle)',
+                    borderColor: 'rgba(35, 131, 226, 0.3)',
+                    color: 'var(--yesson-accent)',
+                  }}
+                >
+                  <span>{formatConditionSummary(cond)}</span>
+                  <ChevronDown className="h-3 w-3 opacity-70" />
+                  <span
+                    role="button"
+                    data-testid={`db-filter-pill-remove-${idx}`}
+                    aria-label="Remove filter"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isComplexFilter) {
+                        onUpdateView((prev) => ({ ...prev, filter: null }));
+                      } else {
+                        handleRemoveCondition(idx);
+                      }
+                    }}
+                    className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </span>
+                </button>
+
+                {!isComplexFilter && (
+                  <Popover
+                    open={editingFilterIdx === idx}
+                    onOpenChange={(next) => {
+                      if (!next) setEditingFilterIdx(null);
+                    }}
+                    anchorRef={{ current: filterPillRefs.current[idx] ?? null }}
+                    side="bottom"
+                    align="start"
+                    data-testid={`db-filter-pill-popover-${idx}`}
+                    className="w-[260px] p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium">{prop?.name ?? 'Filter'}</span>
+                      <Select
+                        ariaLabel="Filter operator"
+                        value={cond.operator}
+                        onValueChange={(op) =>
+                          handleUpdateCondition(idx, { operator: op as FilterOperator })
+                        }
+                        options={ops.map((o) => ({ value: o, label: FILTER_OPERATOR_LABELS[o] }))}
+                        className="h-6 text-[11px]"
+                      />
+                    </div>
+                    {needsValue && (
+                      <>
+                        {prop &&
+                        (prop.type === 'select' ||
+                          prop.type === 'status' ||
+                          prop.type === 'multi_select') ? (
+                          <div className="max-h-44 space-y-0.5 overflow-y-auto">
+                            {selectOpts.map((o) => {
+                              const active = cond.value === o.id || cond.value === o.name;
+                              return (
+                                <button
+                                  key={o.id}
+                                  type="button"
+                                  onClick={() => handleUpdateCondition(idx, { value: o.id })}
+                                  className="flex w-full items-center justify-between rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                                  style={{
+                                    backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
+                                  }}
+                                >
+                                  <span>{o.name}</span>
+                                  {active && <span style={{ color: 'var(--yesson-accent)' }}>✓</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : prop?.type === 'checkbox' ? (
+                          <Select
+                            ariaLabel="Checkbox filter value"
+                            value={cond.value ? 'true' : 'false'}
+                            onValueChange={(v) => handleUpdateCondition(idx, { value: v === 'true' })}
+                            options={[
+                              { value: 'true', label: 'Checked' },
+                              { value: 'false', label: 'Unchecked' },
+                            ]}
+                            className="w-full"
+                          />
+                        ) : (
+                          <input
+                            autoFocus
+                            data-testid={`db-filter-pill-input-${idx}`}
+                            type={prop?.type === 'number' ? 'number' : prop?.type === 'date' ? 'date' : 'text'}
+                            value={String(cond.value ?? '')}
+                            onChange={(e) =>
+                              handleUpdateCondition(idx, {
+                                value:
+                                  prop?.type === 'number' && e.target.value !== ''
+                                    ? Number(e.target.value)
+                                    : e.target.value,
+                              })
+                            }
+                            placeholder="Type a value…"
+                            className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+                            style={{
+                              backgroundColor: 'var(--yesson-bg)',
+                              borderColor: 'var(--yesson-border-strong)',
+                              color: 'var(--yesson-text)',
+                            }}
+                          />
+                        )}
+                      </>
+                    )}
+                    <div className="flex items-center justify-between border-t pt-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCondition(idx)}
+                        className="text-[11px] hover:underline cursor-pointer"
+                        style={{ color: 'var(--yesson-danger)' }}
+                      >
+                        Delete filter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingFilterIdx(null);
+                          onOpenAdvancedFilter();
+                        }}
+                        className="text-[11px] hover:underline cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        Advanced filter…
+                      </button>
+                    </div>
+                  </Popover>
+                )}
+              </div>
+            );
+          })}
+
+          {/* + Filter Pill */}
+          <button
+            ref={addFilterBtnRef}
+            type="button"
+            data-testid="db-inline-add-filter-btn"
+            onClick={() => setAddFilterOpen((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <Plus className="h-3 w-3" />
+            Filter
+          </button>
+
+          <Popover
+            open={addFilterOpen}
+            onOpenChange={setAddFilterOpen}
+            anchorRef={addFilterBtnRef}
+            side="bottom"
+            align="start"
+            data-testid="db-inline-add-filter-popover"
+            className="w-[220px] p-1"
+          >
+            <div className="max-h-56 space-y-0.5 overflow-y-auto">
+              {collection.properties.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`db-quick-filter-prop-${p.id}`}
+                  onClick={() => handleAddFilterForProperty(p)}
+                  className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+                >
+                  <span className="truncate">{p.name}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-1 border-t pt-1" style={{ borderColor: 'var(--yesson-border)' }}>
+              <button
+                type="button"
+                data-testid="db-open-advanced-filter-menu-btn"
+                onClick={() => {
+                  setAddFilterOpen(false);
+                  onOpenAdvancedFilter();
+                }}
+                className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-accent)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add advanced filter (AND/OR)
+              </button>
+            </div>
+          </Popover>
+
+          <button
+            type="button"
+            data-testid="db-open-advanced-filter-btn"
+            onClick={onOpenAdvancedFilter}
+            className="ml-auto rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            Advanced filter
+          </button>
+
+          {(filterCount > 0 || sortCount > 0) && (
             <button
               type="button"
-              onClick={onOpenAdvancedFilter}
-              className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:text-blue-300"
+              onClick={() => onUpdateView((prev) => ({ ...prev, filter: null, sorts: [] }))}
+              className="rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Advanced filter ({filterCount} rules)
+              Reset
             </button>
           )}
-          <button
-            type="button"
-            onClick={onOpenAdvancedFilter}
-            className="text-[11px] text-blue-600 hover:underline dark:text-blue-400"
-          >
-            Edit filters
-          </button>
-          <button
-            type="button"
-            onClick={() => onUpdateView((prev) => ({ ...prev, filter: null }))}
-            className="text-[11px] text-neutral-500 hover:text-red-600"
-          >
-            Clear
-          </button>
         </div>
       )}
     </div>

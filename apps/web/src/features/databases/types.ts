@@ -79,6 +79,25 @@ export interface MapViewSettings {
   showLabels: boolean;
 }
 
+export type FormQuestionDisplay = 'short_text' | 'long_text' | 'dropdown' | 'radio';
+
+export interface ConditionalColorRule {
+  id: string;
+  propertyId: string;
+  operator: FilterOperator;
+  value?: unknown;
+  color: PropertyOptionColor;
+}
+
+export interface DatePropertyValue {
+  start: string;
+  end?: string | null;
+  includeTime?: boolean;
+  format?: 'full' | 'mdy' | 'dmy' | 'ymd' | 'relative';
+  timezone?: string;
+  remind?: 'none' | 'at_time' | '1d' | '2d' | '1w';
+}
+
 export interface FormViewSettings {
   title: string;
   description: string;
@@ -87,6 +106,9 @@ export interface FormViewSettings {
   acceptResponses: boolean;
   shareSlug: string;
   questions: FormQuestion[];
+  cover?: string | null;
+  icon?: string | null;
+  questionDisplay?: Record<string, FormQuestionDisplay>;
 }
 
 export const DEFAULT_CHART_VIEW_SETTINGS: ChartViewSettings = {
@@ -133,6 +155,13 @@ export interface DatabaseViewSettings {
   openPagesIn: DatabasePeekPreference;
   loadLimit: DatabaseLoadLimit;
   wrapCells: boolean;
+  columnWrap?: Record<string, boolean>;
+  frozenColumnCount?: number;
+  showVerticalLines?: boolean;
+  showPageIcon?: boolean;
+  colorColumns?: boolean;
+  conditionalColors?: ConditionalColorRule[];
+  calendarShowWeekends?: boolean;
   columnWidths: Record<string, number>;
   columnOrder: string[];
   hiddenProperties: string[];

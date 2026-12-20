@@ -22,9 +22,11 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
   }) => {
     const inlineDb = await insertInlineDatabase(page);
 
-    // 1-click enable Sub-Items from Settings menu
+    // 1-click enable Sub-Items from Settings -> More settings
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-toggle-subitems-btn').click();
+    await page.getByTestId('db-settings-nav-more').click();
+    await page.getByTestId('db-toggle-subitems-btn').click();
+    await page.keyboard.press('Escape');
 
     // Verify Parent item & Sub-item columns were added
     const initialRows = inlineDb.locator('[data-testid^="table-row-"]');
@@ -53,7 +55,7 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
 
     // Switch to List view and verify collapsible nested sub-item renders at depth 1
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-list').click();
+    await page.getByTestId('db-create-view-list').click();
     await expect(inlineDb.getByTestId('db-list-view')).toBeVisible();
     await expect(inlineDb.locator('[data-testid^="list-row-"][data-depth="1"]')).toHaveCount(1);
     await inlineDb.getByTestId(`list-subitem-toggle-${parentRowId}`).click();
@@ -61,7 +63,7 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
 
     // Switch to Timeline view and verify nested sub-item in left table pane
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-timeline').click();
+    await page.getByTestId('db-create-view-timeline').click();
     await expect(inlineDb.getByTestId('db-timeline-view')).toBeVisible();
     await expect(inlineDb.locator('[data-testid^="timeline-table-row-"][data-depth="1"]')).toHaveCount(1);
   });
@@ -71,9 +73,11 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
   }) => {
     const inlineDb = await insertInlineDatabase(page);
 
-    // 1-click enable Dependencies
+    // 1-click enable Dependencies via Settings -> More settings
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-toggle-dependencies-btn').click();
+    await page.getByTestId('db-settings-nav-more').click();
+    await page.getByTestId('db-toggle-dependencies-btn').click();
+    await page.keyboard.press('Escape');
 
     // Link Row 0 ("Design system tokens") Blocking -> Row 1 ("Virtualized table engine")
     const rows = inlineDb.locator('[data-testid^="table-row-"]');
@@ -89,25 +93,28 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
     const blockingRow = peekDrawer.getByTestId('row-prop-item-blocking');
     await expect(blockingRow).toBeVisible();
     await blockingRow.getByTestId('relation-trigger-blocking').click();
-    await blockingRow.getByRole('button', { name: /Virtualized table engine/i }).click();
+    await page.getByTestId('relation-popover-menu').getByRole('button', { name: /Virtualized table engine/i }).click();
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
 
     // Add a Timeline view
     await inlineDb.getByTestId('db-add-view-btn').click();
-    await inlineDb.getByTestId('db-create-view-timeline').click();
+    await page.getByTestId('db-create-view-timeline').click();
     await expect(inlineDb.getByTestId('db-timeline-view')).toBeVisible();
 
     // Verify SVG connector arrow renders between Row 0 and Row 1
     const depArrow = inlineDb.getByTestId(`timeline-dep-arrow-${row0Id}-${row1Id}`);
     await expect(depArrow).toBeVisible();
 
-    // Verify all 3 Notion shift modes are selectable in Timeline header
+    // Verify all 3 Notion shift modes are selectable in Timeline header (@yesson/ui Select)
     const shiftSelect = inlineDb.getByTestId('timeline-shift-mode-select');
-    await expect(shiftSelect).toHaveValue('shift_only_when_overlapping');
-    await shiftSelect.selectOption('shift_and_maintain_time');
-    await expect(shiftSelect).toHaveValue('shift_and_maintain_time');
-    await shiftSelect.selectOption('do_not_shift');
-    await expect(shiftSelect).toHaveValue('do_not_shift');
+    await expect(shiftSelect).toHaveAttribute('data-value', 'shift_only_when_overlapping');
+    await shiftSelect.click();
+    await page.getByTestId('timeline-shift-mode-select-option-shift_and_maintain_time').click();
+    await expect(shiftSelect).toHaveAttribute('data-value', 'shift_and_maintain_time');
+    await shiftSelect.click();
+    await page.getByTestId('timeline-shift-mode-select-option-do_not_shift').click();
+    await expect(shiftSelect).toHaveAttribute('data-value', 'do_not_shift');
   });
 
   test('Recurring Database Templates: schedule repeat + @Today/@Now mention stamping', async ({
@@ -117,7 +124,7 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
 
     // Open New ▾ -> New template
     await inlineDb.getByTestId('db-new-template-dropdown-btn').click();
-    await inlineDb.getByTestId('db-new-template-btn').click();
+    await page.getByTestId('db-new-template-btn').click();
 
     const modal = page.getByTestId('template-editor-modal');
     await expect(modal).toBeVisible();
@@ -126,23 +133,27 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
     await modal.getByTestId('template-insert-today').click();
     await expect(modal.getByTestId('template-name-input')).toHaveValue('Weekly Sync @Today');
 
-    // Enable recurring schedule (Weekly at 09:00 Asia/Ho_Chi_Minh)
-    await modal.getByTestId('template-repeat-toggle').check();
-    await modal.getByTestId('template-repeat-frequency').selectOption('weekly');
-    await modal.getByTestId('template-repeat-time').fill('09:00');
-    await modal.getByTestId('template-repeat-timezone').selectOption('Asia/Ho_Chi_Minh');
+    // Enable recurring schedule (Weekly at 09:00 Asia/Ho_Chi_Minh) inside Repeat popover
+    await modal.getByTestId('template-repeat-open-btn').click();
+    await page.getByTestId('template-repeat-toggle').click();
+    await page.getByTestId('template-repeat-frequency').click();
+    await page.getByTestId('template-repeat-frequency-option-weekly').click();
+    await page.getByTestId('template-repeat-time').fill('09:00');
+    await page.getByTestId('template-repeat-timezone').click();
+    await page.getByTestId('template-repeat-timezone-option-Asia/Ho_Chi_Minh').click();
+    await page.keyboard.press('Escape');
 
     await modal.getByTestId('template-save-btn').click();
     await expect(modal).toBeHidden();
 
     // Open templates dropdown -> verify Repeat badge appears and instantiate template
     await inlineDb.getByTestId('db-new-template-dropdown-btn').click();
-    const repeatBadge = inlineDb.locator('[data-testid^="db-template-repeat-badge-"]').first();
+    const repeatBadge = page.locator('[data-testid^="db-template-repeat-badge-"]').first();
     await expect(repeatBadge).toBeVisible();
     await expect(repeatBadge).toContainText('weekly');
 
     // Instantiate template -> verify @Today is stamped as YYYY-MM-DD
-    const useBtn = inlineDb.locator('[data-testid^="db-template-use-"]').last();
+    const useBtn = page.locator('[data-testid^="db-template-use-"]').last();
     await useBtn.click();
     const peekDrawer = page.getByTestId('peek-container');
     await expect(peekDrawer).toBeVisible();
@@ -154,9 +165,10 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
   }) => {
     const inlineDb = await insertInlineDatabase(page);
 
-    // Open Customize layout modal from Settings menu
+    // Open Customize layout modal from Settings -> More settings
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-customize-layout-btn').click();
+    await page.getByTestId('db-settings-nav-more').click();
+    await page.getByTestId('db-customize-layout-btn').click();
 
     const layoutModal = page.getByTestId('page-layout-builder-modal');
     await expect(layoutModal).toBeVisible();
@@ -191,15 +203,17 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
 
     // Toggle Database Lock ON
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-toggle-lock-btn').click();
+    await page.getByTestId('db-toggle-lock-btn').click();
+    await page.keyboard.press('Escape');
     await expect(inlineDb).toContainText('Locked');
 
     // Schema/view buttons are disabled while locked
     await expect(inlineDb.getByTestId('db-add-view-btn')).toBeDisabled();
     await inlineDb.getByTestId('db-settings-btn').click();
-    await expect(inlineDb.getByTestId('db-toggle-subitems-btn')).toBeDisabled();
-    await expect(inlineDb.getByTestId('db-customize-layout-btn')).toBeDisabled();
-    await inlineDb.getByTestId('db-settings-btn').click();
+    await page.getByTestId('db-settings-nav-more').click();
+    await expect(page.getByTestId('db-toggle-subitems-btn')).toBeDisabled();
+    await expect(page.getByTestId('db-customize-layout-btn')).toBeDisabled();
+    await page.keyboard.press('Escape');
 
     // Row creation MUST still succeed while database is locked
     const beforeCount = await inlineDb.locator('[data-testid^="table-row-"]').count();

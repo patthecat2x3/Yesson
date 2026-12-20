@@ -2,30 +2,61 @@ import {
   ButtonPropertyConfigSchema,
   type PropertyOptionColor,
 } from '@yesson/contracts';
+import { Dialog, Popover } from '@yesson/ui';
 import {
+  ArrowUpRight,
+  Check,
+  Copy,
   ExternalLink,
   FileText,
+  Link2,
   Mail,
   MapPin,
+  MoreHorizontal,
+  PanelRight,
+  Pencil,
   Phone,
   Plus,
+  Search,
   Sigma,
+  Trash2,
+  Upload,
   X,
   Zap,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
+import {
+  formatDateValueForDisplay,
+  isImageFile,
+  uploadDatabaseBlobFile,
+} from './blob-upload';
+import { DatePickerPopover } from './DatePickerPopover';
 import { formatFormulaDisplayValue, getEffectivePropertyValue } from './query-client';
 import { useDatabaseStore } from './store';
 import {
   type ClientCollection,
   type ClientPropertyDef,
+  type DatePropertyValue,
   type EvaluatedRow,
   getNumberConfig,
   getSelectOptions,
   getStatusConfig,
   OPTION_COLOR_CLASSES,
 } from './types';
+
+const ALL_HUES: PropertyOptionColor[] = [
+  'default',
+  'gray',
+  'brown',
+  'orange',
+  'yellow',
+  'green',
+  'blue',
+  'purple',
+  'pink',
+  'red',
+];
 
 export interface PropertyEditorProps {
   collection: ClientCollection;
@@ -36,10 +67,22 @@ export interface PropertyEditorProps {
   wrap?: boolean;
   compact?: boolean;
   readOnly?: boolean;
+  isPeekOpen?: boolean;
+  onClosePeek?: (() => void) | undefined;
+  startOfWeek?: 'monday' | 'sunday';
+  workspaceId?: string;
+  apiBaseUrl?: string;
+  /** External keyboard trigger from TableView (Enter or printable character) */
+  activateEditRequest?: { nonce: number; initialChar?: string } | null;
   onUpdateRow: (patch: { title?: string; properties?: Record<string, unknown> }) => void;
-  onAddSelectOption: (propertyId: string, name: string, color?: PropertyOptionColor) => { id: string } | null;
+  onAddSelectOption: (
+    propertyId: string,
+    name: string,
+    color?: PropertyOptionColor,
+  ) => { id: string } | null;
   onOpenRow?: (() => void) | undefined;
-  onEditFormula?: ((property: ClientPropertyDef) => void) | undefined;
+  onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
+  onEditFormula?: ((property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void) | undefined;
 }
 
 function formatNumberDisplay(val: unknown, prop: ClientPropertyDef): string {
@@ -69,6 +112,17 @@ function formatNumberDisplay(val: unknown, prop: ClientPropertyDef): string {
   }
 }
 
+function slugifyProp(name: string): string {
+  return name.toLowerCase().replace(/\s+/g, '-');
+}
+
+function normalizeUrlHref(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '#';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
 export function PropertyEditor({
   collection,
   allCollections,
@@ -78,20 +132,87 @@ export function PropertyEditor({
   wrap = false,
   compact = false,
   readOnly = false,
+  isPeekOpen = false,
+  onClosePeek,
+  startOfWeek = 'monday',
+  workspaceId,
+  apiBaseUrl = '',
+  activateEditRequest,
   onUpdateRow,
   onAddSelectOption,
   onOpenRow,
+  onOpenRelatedRow,
   onEditFormula,
 }: PropertyEditorProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [newOptionName, setNewOptionName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [editingOptId, setEditingOptId] = useState<string | null>(null);
+  const [editingOptName, setEditingOptName] = useState('');
   const [buttonFlash, setButtonFlash] = useState<string | null>(null);
-  const store = useDatabaseStore();
+  const [buttonConfirm, setButtonConfirm] = useState<{ title: string; message: string } | null>(
+    null,
+  );
+  const [filesTab, setFilesTab] = useState<'upload' | 'embed'>('upload');
+  const [embedUrlDraft, setEmbedUrlDraft] = useState('');
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
+  // Controlled state for Place popover (zero document.getElementById)
+  const [placeNameDraft, setPlaceNameDraft] = useState('');
+  const [placeAddrDraft, setPlaceAddrDraft] = useState('');
+  const [placeLatDraft, setPlaceLatDraft] = useState('');
+  const [placeLngDraft, setPlaceLngDraft] = useState('');
+
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastEditNonceRef = useRef<number>(0);
+
+  const store = useDatabaseStore();
   const value = getEffectivePropertyValue(evalRow, property);
   const wrapClass = wrap ? 'whitespace-normal break-words' : 'truncate whitespace-nowrap';
+  const slug = slugifyProp(property.name);
+
+  // React to TableView keyboard activation (Enter or printable key)
+  useEffect(() => {
+    if (!activateEditRequest || readOnly) return;
+    if (activateEditRequest.nonce === lastEditNonceRef.current) return;
+    lastEditNonceRef.current = activateEditRequest.nonce;
+
+    if (property.type === 'title' || property.isPrimary) {
+      setDraft(activateEditRequest.initialChar ?? evalRow.row.title);
+      setEditing(true);
+    } else if (property.type === 'number') {
+      const numStr = value !== null && value !== undefined ? String(value) : '';
+      setDraft(activateEditRequest.initialChar ?? numStr);
+      setEditing(true);
+    } else if (
+      property.type === 'text' ||
+      property.type === 'url' ||
+      property.type === 'email' ||
+      property.type === 'phone'
+    ) {
+      const strVal = value !== null && value !== undefined ? String(value) : '';
+      setDraft(activateEditRequest.initialChar ?? strVal);
+      setEditing(true);
+    } else if (property.type === 'checkbox') {
+      onUpdateRow({ properties: { [property.id]: !value } });
+    } else if (
+      property.type === 'select' ||
+      property.type === 'status' ||
+      property.type === 'multi_select' ||
+      property.type === 'date' ||
+      property.type === 'person' ||
+      property.type === 'relation' ||
+      property.type === 'files' ||
+      property.type === 'place'
+    ) {
+      setPopoverOpen(true);
+    } else if (property.type === 'formula') {
+      onEditFormula?.(property, anchorRef.current);
+    }
+  }, [activateEditRequest, readOnly, property, evalRow.row.title, value, onUpdateRow, onEditFormula]);
 
   // 1. Title
   if (property.type === 'title' || property.isPrimary) {
@@ -116,7 +237,11 @@ export function PropertyEditor({
                 setEditing(false);
               }
             }}
-            className="w-full rounded bg-white px-1 py-0.5 text-sm font-medium text-neutral-900 ring-1 ring-blue-500 focus:outline-none dark:bg-neutral-900 dark:text-neutral-100"
+            className="w-full rounded px-1 py-0.5 text-sm font-medium ring-1 ring-[#2383e2] focus:outline-none"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              color: 'var(--yesson-text)',
+            }}
           />
         ) : (
           <div
@@ -126,9 +251,10 @@ export function PropertyEditor({
                 setEditing(true);
               }
             }}
-            className={`min-h-[20px] flex-1 cursor-text text-sm font-medium ${wrapClass} ${
-              evalRow.row.title ? '' : 'text-neutral-400'
-            }`}
+            className={`min-h-[20px] flex-1 cursor-text text-sm font-medium ${wrapClass}`}
+            style={{
+              color: evalRow.row.title ? 'var(--yesson-text)' : 'var(--yesson-text-faint)',
+            }}
           >
             {evalRow.row.title || 'Untitled'}
           </div>
@@ -139,11 +265,23 @@ export function PropertyEditor({
             data-testid={`open-row-btn-${evalRow.row.id}`}
             onClick={(e) => {
               e.stopPropagation();
-              onOpenRow();
+              if (isPeekOpen && onClosePeek) {
+                onClosePeek();
+              } else {
+                onOpenRow();
+              }
             }}
-            className="hidden shrink-0 items-center gap-0.5 rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-600 shadow-xs hover:bg-neutral-100 group-hover/title:inline-flex dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+            className={`${
+              isPeekOpen ? 'inline-flex' : 'hidden group-hover/title:inline-flex'
+            } shrink-0 items-center gap-1 rounded-[5px] border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide shadow-2xs transition-colors yesson-hover cursor-pointer`}
+            style={{
+              borderColor: 'var(--yesson-border-strong)',
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
-            Open
+            <PanelRight className="h-3 w-3" />
+            {isPeekOpen ? 'CLOSE' : 'OPEN'}
           </button>
         )}
       </div>
@@ -161,13 +299,13 @@ export function PropertyEditor({
           checked={checked}
           disabled={readOnly}
           onChange={(e) => onUpdateRow({ properties: { [property.id]: e.target.checked } })}
-          className="h-4 w-4 cursor-pointer rounded border-neutral-300 text-blue-600 accent-blue-600"
+          className="h-4 w-4 cursor-pointer rounded accent-[#2383e2]"
         />
       </label>
     );
   }
 
-  // 3. Number (plain / bar / ring)
+  // 3. Number (plain / bar / SVG arc ring)
   if (property.type === 'number') {
     const cfg = getNumberConfig(property);
     const numVal = value === null || value === undefined || value === '' ? null : Number(value);
@@ -187,7 +325,9 @@ export function PropertyEditor({
           onBlur={() => {
             const parsed = draft.trim() === '' ? null : Number(draft);
             onUpdateRow({
-              properties: { [property.id]: parsed !== null && Number.isFinite(parsed) ? parsed : null },
+              properties: {
+                [property.id]: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+              },
             });
             setEditing(false);
           }}
@@ -195,17 +335,31 @@ export function PropertyEditor({
             if (e.key === 'Enter') {
               const parsed = draft.trim() === '' ? null : Number(draft);
               onUpdateRow({
-                properties: { [property.id]: parsed !== null && Number.isFinite(parsed) ? parsed : null },
+                properties: {
+                  [property.id]: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+                },
               });
               setEditing(false);
             } else if (e.key === 'Escape') {
               setEditing(false);
             }
           }}
-          className="w-full rounded bg-white px-1 py-0.5 text-right font-mono text-xs ring-1 ring-blue-500 focus:outline-none dark:bg-neutral-900"
+          className="w-full rounded px-1 py-0.5 text-right font-mono text-xs ring-1 ring-[#2383e2] focus:outline-none"
+          style={{
+            backgroundColor: 'var(--yesson-bg)',
+            color: 'var(--yesson-text)',
+          }}
         />
       );
     }
+
+    const radius = 7.5;
+    const circumference = 2 * Math.PI * radius;
+    const strokeDashoffset = circumference * (1 - pct / 100);
+    const ringColorVar =
+      cfg.bar_color && cfg.bar_color !== 'default'
+        ? `var(--yesson-color-${cfg.bar_color}, var(--yesson-accent))`
+        : 'var(--yesson-accent)';
 
     return (
       <div
@@ -216,41 +370,79 @@ export function PropertyEditor({
           }
         }}
         className="flex min-h-[20px] w-full cursor-text items-center justify-end gap-2 text-xs tabular-nums"
+        style={{ color: 'var(--yesson-text)' }}
       >
         {cfg.display === 'bar' && numVal !== null && (
-          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
-            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+          <div
+            className="h-1.5 w-16 overflow-hidden rounded-full"
+            style={{ backgroundColor: 'var(--yesson-border-strong)' }}
+            title={`${Math.round(pct)}%`}
+          >
+            <div
+              className="h-full rounded-full transition-all"
+              style={{ width: `${pct}%`, backgroundColor: ringColorVar }}
+            />
           </div>
         )}
         {cfg.display === 'ring' && numVal !== null && (
-          <span
-            className="inline-block h-4 w-4 rounded-full border-2 border-emerald-500"
-            title={`${Math.round(pct)}%`}
-          />
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            aria-label={`${Math.round(pct)}%`}
+            data-testid={`number-ring-${evalRow.row.id}-${property.id}`}
+            className="shrink-0"
+          >
+            <circle
+              cx="10"
+              cy="10"
+              r={radius}
+              fill="none"
+              stroke="var(--yesson-border-strong)"
+              strokeWidth="2.4"
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r={radius}
+              fill="none"
+              stroke={ringColorVar}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              transform="rotate(-90 10 10)"
+            />
+          </svg>
         )}
-        <span>{formatNumberDisplay(numVal, property)}</span>
+        {cfg.show_number !== false && <span>{formatNumberDisplay(numVal, property)}</span>}
       </div>
     );
   }
 
-  // 4. Select & Status
+  // 4. Select & Status (Portal Popover with search + option rename/recolor/delete)
   if (property.type === 'select' || property.type === 'status') {
     const options = getSelectOptions(property);
     const statusCfg = getStatusConfig(property);
     const current = options.find((o) => o.id === value || o.name === value) ?? null;
     const colorCls = current ? OPTION_COLOR_CLASSES[current.color] : OPTION_COLOR_CLASSES.default;
+    const filteredOptions = searchQuery.trim()
+      ? options.filter((o) => o.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+      : options;
 
     return (
-      <div className="relative w-full">
+      <div ref={anchorRef} className="relative w-full">
         <button
           type="button"
           data-testid={`cell-select-${evalRow.row.id}-${property.id}`}
           disabled={readOnly}
           onClick={(e) => {
             e.stopPropagation();
+            setSearchQuery('');
+            setEditingOptId(null);
             setPopoverOpen((v) => !v);
           }}
-          className="flex min-h-[22px] w-full items-center gap-1 text-left"
+          className="flex min-h-[22px] w-full items-center gap-1 text-left cursor-pointer disabled:cursor-default"
         >
           {current ? (
             <span
@@ -262,136 +454,263 @@ export function PropertyEditor({
               {current.name}
             </span>
           ) : (
-            <span className="text-xs text-neutral-400">{compact ? '' : '—'}</span>
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              {compact ? '' : '—'}
+            </span>
           )}
         </button>
 
-        {popoverOpen && !readOnly && (
-          <div
-            className="absolute left-0 top-full z-40 mt-1 w-48 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {statusCfg ? (
-              <div className="space-y-2">
-                {statusCfg.groups.map((grp) => (
-                  <div key={grp.key}>
-                    <div className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                      {grp.name}
-                    </div>
-                    {grp.option_ids.map((optId) => {
-                      const opt = statusCfg.options.find((o) => o.id === optId);
-                      if (!opt) return null;
-                      const cls = OPTION_COLOR_CLASSES[opt.color];
-                      return (
+        <Popover
+          open={popoverOpen && !readOnly}
+          onOpenChange={(next) => {
+            setPopoverOpen(next);
+            if (!next) {
+              setSearchQuery('');
+              setEditingOptId(null);
+            }
+          }}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="start"
+          data-testid={`select-popover-${slug}`}
+          ariaLabel={`Select ${property.name}`}
+          className="w-[232px] p-1.5 overflow-y-auto"
+        >
+          <div className="mb-1.5 flex items-center gap-1.5 rounded-[6px] border px-2 py-1" style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}>
+            <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+            <input
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={property.type === 'status' ? 'Search status…' : 'Search or create…'}
+              className="w-full bg-transparent text-xs focus:outline-none"
+              style={{ color: 'var(--yesson-text)' }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim()) {
+                  const exact = options.find(
+                    (o) => o.name.toLowerCase() === searchQuery.trim().toLowerCase(),
+                  );
+                  if (exact) {
+                    onUpdateRow({ properties: { [property.id]: exact.id } });
+                  } else {
+                    const created = onAddSelectOption(property.id, searchQuery.trim(), 'blue');
+                    if (created) onUpdateRow({ properties: { [property.id]: created.id } });
+                  }
+                  setSearchQuery('');
+                  setPopoverOpen(false);
+                }
+              }}
+            />
+          </div>
+
+          {statusCfg && !searchQuery.trim() ? (
+            <div className="space-y-2">
+              {statusCfg.groups.map((grp) => (
+                <div key={grp.key}>
+                  <div
+                    className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {grp.name}
+                  </div>
+                  {grp.option_ids.map((optId) => {
+                    const opt = statusCfg.options.find((o) => o.id === optId);
+                    if (!opt) return null;
+                    const cls = OPTION_COLOR_CLASSES[opt.color];
+                    return (
+                      <div key={opt.id} className="group/opt flex items-center justify-between gap-1 rounded-[5px] px-1 py-0.5 yesson-hover">
                         <button
-                          key={opt.id}
                           type="button"
                           onClick={() => {
                             onUpdateRow({ properties: { [property.id]: opt.id } });
                             setPopoverOpen(false);
                           }}
-                          className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          className="flex flex-1 items-center gap-1.5 py-0.5 text-left text-xs cursor-pointer"
                         >
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ${cls.bg} ${cls.text}`}
-                          >
+                          <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ${cls.bg} ${cls.text}`}>
                             <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
                             {opt.name}
                           </span>
                         </button>
-                      );
-                    })}
+                        {!collection.isLocked && (
+                          <button
+                            type="button"
+                            aria-label={`Edit ${opt.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingOptId(editingOptId === opt.id ? null : opt.id);
+                              setEditingOptName(opt.name);
+                            }}
+                            className="rounded p-1 opacity-0 group-hover/opt:opacity-100 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            <MoreHorizontal className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="max-h-52 space-y-0.5 overflow-y-auto">
+              {filteredOptions.map((opt) => {
+                const cls = OPTION_COLOR_CLASSES[opt.color];
+                const isEditing = editingOptId === opt.id;
+                return (
+                  <div key={opt.id} className="space-y-1">
+                    <div className="group/opt flex items-center justify-between gap-1 rounded-[5px] px-1 py-0.5 yesson-hover">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateRow({ properties: { [property.id]: opt.id } });
+                          setPopoverOpen(false);
+                        }}
+                        className="flex flex-1 items-center gap-1.5 py-0.5 text-left text-xs cursor-pointer"
+                      >
+                        <span className={`rounded px-2 py-0.5 font-medium ${cls.bg} ${cls.text}`}>
+                          {opt.name}
+                        </span>
+                        {current?.id === opt.id && (
+                          <Check className="ml-auto h-3 w-3" style={{ color: 'var(--yesson-accent)' }} />
+                        )}
+                      </button>
+                      {!collection.isLocked && (
+                        <button
+                          type="button"
+                          aria-label={`Edit ${opt.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingOptId(isEditing ? null : opt.id);
+                            setEditingOptName(opt.name);
+                          }}
+                          className="rounded p-1 opacity-0 group-hover/opt:opacity-100 yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <MoreHorizontal className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    {isEditing && !collection.isLocked && (
+                      <div
+                        className="mx-1 rounded-[6px] border p-1.5 space-y-1.5"
+                        style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+                      >
+                        <div className="flex items-center gap-1">
+                          <input
+                            value={editingOptName}
+                            onChange={(e) => setEditingOptName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && editingOptName.trim()) {
+                                store.updateSelectOption(collection.id, property.id, opt.id, {
+                                  name: editingOptName.trim(),
+                                });
+                                setEditingOptId(null);
+                              }
+                            }}
+                            className="h-6 flex-1 rounded border px-1.5 text-xs focus:outline-none"
+                            style={{
+                              backgroundColor: 'var(--yesson-bg)',
+                              borderColor: 'var(--yesson-border-strong)',
+                              color: 'var(--yesson-text)',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            aria-label="Delete option"
+                            onClick={() => {
+                              store.deleteSelectOption(collection.id, property.id, opt.id);
+                              setEditingOptId(null);
+                            }}
+                            className="rounded p-1 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-danger)' }}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {ALL_HUES.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              aria-label={`Set color ${c}`}
+                              onClick={() =>
+                                store.updateSelectOption(collection.id, property.id, opt.id, {
+                                  color: c,
+                                })
+                              }
+                              className={`h-3.5 w-3.5 rounded-full cursor-pointer ${OPTION_COLOR_CLASSES[c].dot} ${
+                                opt.color === c ? 'ring-2 ring-[#2383e2]' : 'opacity-70 hover:opacity-100'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {options.map((opt) => {
-                  const cls = OPTION_COLOR_CLASSES[opt.color];
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        onUpdateRow({ properties: { [property.id]: opt.id } });
-                        setPopoverOpen(false);
-                      }}
-                      className="flex w-full items-center rounded px-1.5 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      <span className={`rounded px-2 py-0.5 font-medium ${cls.bg} ${cls.text}`}>
-                        {opt.name}
-                      </span>
-                    </button>
-                  );
-                })}
-                {current && (
+                );
+              })}
+
+              {searchQuery.trim() &&
+                !options.some((o) => o.name.toLowerCase() === searchQuery.trim().toLowerCase()) && (
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdateRow({ properties: { [property.id]: null } });
+                      const created = onAddSelectOption(property.id, searchQuery.trim(), 'blue');
+                      if (created) onUpdateRow({ properties: { [property.id]: created.id } });
+                      setSearchQuery('');
                       setPopoverOpen(false);
                     }}
-                    className="w-full rounded px-1.5 py-1 text-left text-[11px] text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    Clear selection
-                  </button>
-                )}
-                <div className="mt-1 flex items-center gap-1 border-t border-neutral-200 pt-1 dark:border-neutral-700">
-                  <input
-                    value={newOptionName}
-                    onChange={(e) => setNewOptionName(e.target.value)}
-                    placeholder="New option..."
-                    className="w-full rounded bg-neutral-100 px-1.5 py-1 text-xs focus:outline-none dark:bg-neutral-800"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && newOptionName.trim()) {
-                        const created = onAddSelectOption(property.id, newOptionName.trim());
-                        if (created) {
-                          onUpdateRow({ properties: { [property.id]: created.id } });
-                        }
-                        setNewOptionName('');
-                        setPopoverOpen(false);
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!newOptionName.trim()) return;
-                      const created = onAddSelectOption(property.id, newOptionName.trim());
-                      if (created) {
-                        onUpdateRow({ properties: { [property.id]: created.id } });
-                      }
-                      setNewOptionName('');
-                      setPopoverOpen(false);
-                    }}
-                    className="rounded bg-blue-600 p-1 text-white"
+                    className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                    style={{ color: 'var(--yesson-accent)' }}
                   >
                     <Plus className="h-3 w-3" />
+                    Create "{searchQuery.trim()}"
                   </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+                )}
+
+              {current && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateRow({ properties: { [property.id]: null } });
+                    setPopoverOpen(false);
+                  }}
+                  className="mt-1 w-full rounded-[5px] border-t px-2 py-1 text-left text-[11px] yesson-hover cursor-pointer"
+                  style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
+                >
+                  Clear selection
+                </button>
+              )}
+            </div>
+          )}
+        </Popover>
       </div>
     );
   }
 
-  // 5. Multi-select
+  // 5. Multi-select (Portal Popover — fixed testid!)
   if (property.type === 'multi_select') {
     const options = getSelectOptions(property);
     const selectedIds = Array.isArray(value) ? (value as string[]) : [];
     const selectedOpts = selectedIds
       .map((id) => options.find((o) => o.id === id || o.name === id))
       .filter((o): o is NonNullable<typeof o> => Boolean(o));
+    const filteredOptions = searchQuery.trim()
+      ? options.filter((o) => o.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+      : options;
 
     return (
-      <div className="relative w-full">
+      <div ref={anchorRef} className="relative w-full">
         <div
-          data-testid={`relation-trigger-${property.name.toLowerCase().replace(/\s+/g, '-')}`}
+          data-testid={`multi-select-trigger-${slug}`}
           onClick={(e) => {
             e.stopPropagation();
-            if (!readOnly) setPopoverOpen((v) => !v);
+            if (!readOnly) {
+              setSearchQuery('');
+              setPopoverOpen((v) => !v);
+            }
           }}
           className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
         >
@@ -407,147 +726,209 @@ export function PropertyEditor({
             );
           })}
           {selectedOpts.length === 0 && !compact && (
-            <span className="text-xs text-neutral-400">—</span>
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              —
+            </span>
           )}
         </div>
 
-        {popoverOpen && !readOnly && (
-          <div
-            className="absolute left-0 top-full z-40 mt-1 w-52 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="space-y-1">
-              {options.map((opt) => {
-                const isSelected = selectedIds.includes(opt.id);
-                const cls = OPTION_COLOR_CLASSES[opt.color];
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      const next = isSelected
-                        ? selectedIds.filter((x) => x !== opt.id)
-                        : [...selectedIds, opt.id];
-                      onUpdateRow({ properties: { [property.id]: next } });
-                    }}
-                    className="flex w-full items-center justify-between rounded px-1.5 py-1 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    <span className={`rounded px-2 py-0.5 font-medium ${cls.bg} ${cls.text}`}>
-                      {opt.name}
-                    </span>
-                    {isSelected && <span className="text-blue-600">✓</span>}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-1.5 flex items-center gap-1 border-t border-neutral-200 pt-1.5 dark:border-neutral-700">
-              <input
-                value={newOptionName}
-                onChange={(e) => setNewOptionName(e.target.value)}
-                placeholder="Add tag..."
-                className="w-full rounded bg-neutral-100 px-1.5 py-1 text-xs focus:outline-none dark:bg-neutral-800"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newOptionName.trim()) {
-                    const created = onAddSelectOption(property.id, newOptionName.trim(), 'purple');
+        <Popover
+          open={popoverOpen && !readOnly}
+          onOpenChange={(next) => {
+            setPopoverOpen(next);
+            if (!next) setSearchQuery('');
+          }}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="start"
+          data-testid={`multi-select-popover-${slug}`}
+          ariaLabel={`Multi-select ${property.name}`}
+          className="w-[232px] p-1.5 overflow-y-auto"
+        >
+          <div className="mb-1.5 flex items-center gap-1.5 rounded-[6px] border px-2 py-1" style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}>
+            <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+            <input
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search or create tag…"
+              className="w-full bg-transparent text-xs focus:outline-none"
+              style={{ color: 'var(--yesson-text)' }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim()) {
+                  const exact = options.find(
+                    (o) => o.name.toLowerCase() === searchQuery.trim().toLowerCase(),
+                  );
+                  if (exact) {
+                    if (!selectedIds.includes(exact.id)) {
+                      onUpdateRow({ properties: { [property.id]: [...selectedIds, exact.id] } });
+                    }
+                  } else {
+                    const created = onAddSelectOption(property.id, searchQuery.trim(), 'purple');
                     if (created) {
                       onUpdateRow({ properties: { [property.id]: [...selectedIds, created.id] } });
                     }
-                    setNewOptionName('');
                   }
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setPopoverOpen(false)}
-                className="rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
+                  setSearchQuery('');
+                }
+              }}
+            />
           </div>
-        )}
+
+          <div className="max-h-52 space-y-0.5 overflow-y-auto">
+            {filteredOptions.map((opt) => {
+              const isSelected = selectedIds.includes(opt.id);
+              const cls = OPTION_COLOR_CLASSES[opt.color];
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    const next = isSelected
+                      ? selectedIds.filter((x) => x !== opt.id)
+                      : [...selectedIds, opt.id];
+                    onUpdateRow({ properties: { [property.id]: next } });
+                  }}
+                  className="flex w-full items-center justify-between rounded-[5px] px-1.5 py-1 text-xs yesson-hover cursor-pointer"
+                >
+                  <span className={`rounded px-2 py-0.5 font-medium ${cls.bg} ${cls.text}`}>
+                    {opt.name}
+                  </span>
+                  {isSelected && <Check className="h-3.5 w-3.5" style={{ color: 'var(--yesson-accent)' }} />}
+                </button>
+              );
+            })}
+            {searchQuery.trim() &&
+              !options.some((o) => o.name.toLowerCase() === searchQuery.trim().toLowerCase()) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const created = onAddSelectOption(property.id, searchQuery.trim(), 'purple');
+                    if (created) {
+                      onUpdateRow({ properties: { [property.id]: [...selectedIds, created.id] } });
+                    }
+                    setSearchQuery('');
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-accent)' }}
+                >
+                  <Plus className="h-3 w-3" />
+                  Create "{searchQuery.trim()}"
+                </button>
+              )}
+          </div>
+        </Popover>
       </div>
     );
   }
 
-  // 6. Date
+  // 6. Date (Full Notion DatePickerPopover)
   if (property.type === 'date') {
-    const dateObj =
+    const dateObj: DatePropertyValue | null =
       typeof value === 'object' && value !== null && 'start' in value
-        ? (value as { start: string; end?: string | null })
+        ? (value as DatePropertyValue)
         : typeof value === 'string' && value
           ? { start: value }
           : null;
-
-    if (editing && !readOnly) {
-      return (
-        <input
-          autoFocus
-          type="date"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            onUpdateRow({
-              properties: { [property.id]: e.target.value ? { start: e.target.value } : null },
-            });
-          }}
-          onBlur={() => setEditing(false)}
-          className="w-full rounded bg-white px-1 py-0.5 text-xs ring-1 ring-blue-500 focus:outline-none dark:bg-neutral-900"
-        />
-      );
-    }
+    const displayLabel = formatDateValueForDisplay(dateObj);
 
     return (
-      <div
-        onClick={() => {
-          if (!readOnly) {
-            setDraft(dateObj?.start?.slice(0, 10) ?? '');
-            setEditing(true);
-          }
-        }}
-        className={`min-h-[20px] w-full cursor-pointer text-xs ${wrapClass} ${
-          dateObj?.start ? '' : 'text-neutral-400'
-        }`}
-      >
-        {dateObj?.start ? (dateObj.end ? `${dateObj.start} → ${dateObj.end}` : dateObj.start) : compact ? '' : '—'}
+      <div ref={anchorRef} className="relative w-full">
+        <button
+          type="button"
+          data-testid={`cell-date-${evalRow.row.id}-${property.id}`}
+          disabled={readOnly}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!readOnly) setPopoverOpen((v) => !v);
+          }}
+          className={`flex min-h-[20px] w-full items-center text-left text-xs cursor-pointer disabled:cursor-default ${wrapClass}`}
+          style={{
+            color: displayLabel ? 'var(--yesson-text)' : 'var(--yesson-text-faint)',
+          }}
+        >
+          {displayLabel || (compact ? '' : '—')}
+        </button>
+
+        <DatePickerPopover
+          open={popoverOpen && !readOnly}
+          onOpenChange={setPopoverOpen}
+          anchorRef={anchorRef}
+          value={dateObj}
+          startOfWeek={startOfWeek}
+          onChange={(next) => onUpdateRow({ properties: { [property.id]: next } })}
+        />
       </div>
     );
   }
 
-  // 7. Person
+  // 7. Person (Portal Popover — fixed testid!)
   if (property.type === 'person') {
     const ids = Array.isArray(value) ? (value as string[]) : value ? [String(value)] : [];
     const matched = ids
       .map((id) => people.find((p) => p.id === id))
       .filter((p): p is WorkspacePerson => Boolean(p));
+    const filteredPeople = searchQuery.trim()
+      ? people.filter((p) => p.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+      : people;
 
     return (
-      <div className="relative w-full">
+      <div ref={anchorRef} className="relative w-full">
         <div
-          data-testid={`relation-trigger-${property.name.toLowerCase().replace(/\s+/g, '-')}`}
+          data-testid={`person-trigger-${slug}`}
           onClick={(e) => {
             e.stopPropagation();
-            if (!readOnly) setPopoverOpen((v) => !v);
+            if (!readOnly) {
+              setSearchQuery('');
+              setPopoverOpen((v) => !v);
+            }
           }}
           className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
         >
           {matched.map((p) => (
             <span
               key={p.id}
-              className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800"
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px]"
+              style={{
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text)',
+              }}
             >
               <span>{p.avatar}</span>
               <span>{p.name}</span>
             </span>
           ))}
-          {matched.length === 0 && !compact && <span className="text-xs text-neutral-400">—</span>}
+          {matched.length === 0 && !compact && (
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              —
+            </span>
+          )}
         </div>
-        {popoverOpen && !readOnly && (
-          <div
-            className="absolute left-0 top-full z-40 mt-1 w-48 rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {people.map((person) => {
+
+        <Popover
+          open={popoverOpen && !readOnly}
+          onOpenChange={setPopoverOpen}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="start"
+          data-testid={`person-popover-${slug}`}
+          ariaLabel={`Assign ${property.name}`}
+          className="w-[216px] p-1.5 overflow-y-auto"
+        >
+          <input
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search people…"
+            className="mb-1.5 h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text)',
+            }}
+          />
+          <div className="space-y-0.5">
+            {filteredPeople.map((person) => {
               const active = ids.includes(person.id);
               return (
                 <button
@@ -558,20 +939,19 @@ export function PropertyEditor({
                       ? ids.filter((x) => x !== person.id)
                       : [...ids, person.id];
                     onUpdateRow({ properties: { [property.id]: next } });
-                    setPopoverOpen(false);
                   }}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  className="flex w-full items-center justify-between rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5">
                     <span>{person.avatar}</span>
                     <span>{person.name}</span>
                   </span>
-                  {active && <span className="text-blue-600">✓</span>}
+                  {active && <Check className="h-3.5 w-3.5" style={{ color: 'var(--yesson-accent)' }} />}
                 </button>
               );
             })}
           </div>
-        )}
+        </Popover>
       </div>
     );
   }
@@ -580,19 +960,22 @@ export function PropertyEditor({
   if (property.type === 'formula') {
     const display = formatFormulaDisplayValue(value);
     return (
-      <button
-        type="button"
-        data-testid={`cell-formula-${evalRow.row.id}-${property.id}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onEditFormula?.(property);
-        }}
-        title="Click to edit Formula 2.0"
-        className={`flex min-h-[20px] w-full items-center gap-1 text-left font-mono text-xs text-purple-700 hover:underline dark:text-purple-300 ${wrapClass}`}
-      >
-        <Sigma className="h-3 w-3 shrink-0 opacity-60" />
-        <span>{display || '—'}</span>
-      </button>
+      <div ref={anchorRef} className="w-full">
+        <button
+          type="button"
+          data-testid={`cell-formula-${evalRow.row.id}-${property.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEditFormula?.(property, anchorRef.current);
+          }}
+          title="Click to edit Formula 2.0"
+          className={`flex min-h-[20px] w-full items-center gap-1 text-left font-mono text-xs hover:underline cursor-pointer ${wrapClass}`}
+          style={{ color: 'var(--yesson-color-purple)' }}
+        >
+          <Sigma className="h-3 w-3 shrink-0 opacity-70" />
+          <span>{display || '—'}</span>
+        </button>
+      </div>
     );
   }
 
@@ -600,101 +983,388 @@ export function PropertyEditor({
   if (property.type === 'rollup') {
     const display = formatFormulaDisplayValue(value);
     return (
-      <span className={`text-xs text-neutral-600 dark:text-neutral-300 ${wrapClass}`}>
+      <span className={`text-xs ${wrapClass}`} style={{ color: 'var(--yesson-text-muted)' }}>
         {display || '—'}
       </span>
     );
   }
 
-  // 10. Relation
+  // 10. Relation (Portal Popover, searchable, click-to-open linked page + create-new)
   if (property.type === 'relation') {
     const targetColId = String(property.config['target_collection_id'] ?? collection.id);
     const targetCol = allCollections[targetColId];
     const linkedIds = Array.isArray(value) ? (value as string[]) : [];
     const linkedRows = targetCol ? targetCol.rows.filter((r) => linkedIds.includes(r.id)) : [];
+    const unlinkedRows = targetCol
+      ? targetCol.rows.filter(
+          (r) =>
+            !linkedIds.includes(r.id) &&
+            (!searchQuery.trim() ||
+              (r.title || 'Untitled').toLowerCase().includes(searchQuery.trim().toLowerCase())),
+        )
+      : [];
 
     return (
-      <div className="relative w-full">
+      <div ref={anchorRef} className="relative w-full">
         <div
-          data-testid={`relation-trigger-${property.name.toLowerCase().replace(/\s+/g, '-')}`}
+          data-testid={`relation-trigger-${slug}`}
           onClick={(e) => {
             e.stopPropagation();
-            if (!readOnly) setPopoverOpen((v) => !v);
+            if (!readOnly) {
+              setSearchQuery('');
+              setPopoverOpen((v) => !v);
+            }
           }}
           className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
         >
           {linkedRows.map((r) => (
             <span
               key={r.id}
-              className="inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] underline decoration-neutral-400 dark:bg-neutral-800"
+              onClick={(e) => {
+                if (onOpenRelatedRow && targetCol) {
+                  e.stopPropagation();
+                  onOpenRelatedRow(targetCol.id, r.id, r.title);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] underline yesson-hover"
+              style={{
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text)',
+                textDecorationColor: 'var(--yesson-border-strong)',
+              }}
             >
               ↗ {r.title || 'Untitled'}
             </span>
           ))}
-          {linkedRows.length === 0 && !compact && <span className="text-xs text-neutral-400">—</span>}
+          {linkedRows.length === 0 && !compact && (
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              —
+            </span>
+          )}
         </div>
-        {popoverOpen && targetCol && !readOnly && (
-          <div
-            className="absolute left-0 top-full z-40 mt-1 max-h-48 w-52 overflow-auto rounded-lg border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {targetCol.rows.map((r) => {
-              const active = linkedIds.includes(r.id);
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    const next = active
-                      ? linkedIds.filter((x) => x !== r.id)
-                      : [...linkedIds, r.id];
-                    onUpdateRow({ properties: { [property.id]: next } });
-                  }}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                >
-                  <span className="truncate">{r.title || 'Untitled'}</span>
-                  {active && <span className="text-blue-600">✓</span>}
-                </button>
-              );
-            })}
+
+        <Popover
+          open={popoverOpen && Boolean(targetCol) && !readOnly}
+          onOpenChange={(next) => {
+            setPopoverOpen(next);
+            if (!next) setSearchQuery('');
+          }}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="start"
+          data-testid="relation-popover-menu"
+          ariaLabel={`Relate ${property.name}`}
+          className="w-[260px] p-1.5 overflow-y-auto"
+        >
+          <div className="mb-1.5 flex items-center gap-1.5 rounded-[6px] border px-2 py-1" style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}>
+            <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+            <input
+              autoFocus
+              data-testid="relation-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${targetCol?.title || 'pages'}…`}
+              className="w-full bg-transparent text-xs focus:outline-none"
+              style={{ color: 'var(--yesson-text)' }}
+            />
           </div>
-        )}
+
+          {linkedRows.length > 0 && targetCol && (
+            <div className="mb-1.5 pb-1.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div className="px-1.5 py-0.5 text-[10px] font-semibold uppercase" style={{ color: 'var(--yesson-text-muted)' }}>
+                Linked ({linkedRows.length})
+              </div>
+              {linkedRows.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-1 rounded-[5px] px-1.5 py-1 text-xs yesson-hover"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenRelatedRow) {
+                        setPopoverOpen(false);
+                        onOpenRelatedRow(targetCol.id, r.id, r.title);
+                      }
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-1 text-left cursor-pointer"
+                  >
+                    <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" />
+                    <span className="truncate">{r.title || 'Untitled'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Unlink ${r.title || 'Untitled'}`}
+                    onClick={() => {
+                      onUpdateRow({
+                        properties: { [property.id]: linkedIds.filter((x) => x !== r.id) },
+                      });
+                    }}
+                    className="rounded p-0.5 yesson-hover cursor-pointer"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="max-h-44 space-y-0.5 overflow-y-auto">
+            {unlinkedRows.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  onUpdateRow({ properties: { [property.id]: [...linkedIds, r.id] } });
+                }}
+                className="flex w-full items-center justify-between rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
+              >
+                <span className="truncate">{r.title || 'Untitled'}</span>
+                <Plus className="h-3 w-3 shrink-0 opacity-60" />
+              </button>
+            ))}
+          </div>
+
+          {targetCol && (
+            <button
+              type="button"
+              data-testid="relation-create-new-btn"
+              onClick={() => {
+                const created = store.addRow(targetCol.id, {
+                  title: searchQuery.trim() || 'Untitled',
+                });
+                if (created) {
+                  onUpdateRow({ properties: { [property.id]: [...linkedIds, created.id] } });
+                  setSearchQuery('');
+                }
+              }}
+              className="mt-1.5 flex w-full items-center gap-1.5 border-t px-2 pt-1.5 pb-0.5 text-xs yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-accent)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New page in {targetCol.title || 'Database'}
+            </button>
+          )}
+        </Popover>
       </div>
     );
   }
 
-  // 11. Files & media
+  // 11. Files & Media (Portal Popover w/ real BlobStore upload + thumbnail preview + remove; ZERO window.prompt)
   if (property.type === 'files') {
     const files = Array.isArray(value)
-      ? (value as Array<{ name?: string; url?: string }>)
+      ? (value as Array<{ id?: string; name?: string; url?: string; mimeType?: string }>)
       : [];
+
+    const handleFileUpload = async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      setUploadingFile(true);
+      try {
+        const uploaded = await Promise.all(
+          Array.from(fileList).map((f) => uploadDatabaseBlobFile(f, workspaceId, apiBaseUrl)),
+        );
+        onUpdateRow({
+          properties: {
+            [property.id]: [
+              ...files,
+              ...uploaded.map((u) => ({
+                id: u.id,
+                name: u.name,
+                url: u.url,
+                mimeType: u.mimeType,
+              })),
+            ],
+          },
+        });
+      } finally {
+        setUploadingFile(false);
+      }
+    };
+
     return (
-      <div className="flex flex-wrap items-center gap-1">
-        {files.map((f, i) => (
-          <span
-            key={i}
-            className="inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800"
-          >
-            <FileText className="h-3 w-3" />
-            {f.name ?? f.url ?? 'File'}
-          </span>
-        ))}
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              const url = window.prompt('Attach file URL:');
-              if (url?.trim()) {
-                const name = url.split('/').pop() || 'Attachment';
-                onUpdateRow({ properties: { [property.id]: [...files, { name, url: url.trim() }] } });
-              }
-            }}
-            className="rounded px-1 text-[11px] text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
-          >
-            +
-          </button>
-        )}
+      <div ref={anchorRef} className="relative w-full">
+        <div
+          data-testid={`files-trigger-${slug}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!readOnly) setPopoverOpen((v) => !v);
+          }}
+          className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
+        >
+          {files.map((f, i) => {
+            const isImg = isImageFile(f.name, f.url, f.mimeType);
+            return (
+              <span
+                key={f.id ?? i}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
+                style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text)' }}
+              >
+                {isImg && f.url ? (
+                  <img
+                    src={f.url}
+                    alt={f.name ?? 'Attachment'}
+                    className="h-4 w-4 rounded object-cover"
+                  />
+                ) : (
+                  <FileText className="h-3 w-3 shrink-0 opacity-70" />
+                )}
+                <span className="max-w-[110px] truncate">{f.name ?? f.url ?? 'File'}</span>
+              </span>
+            );
+          })}
+          {files.length === 0 && !compact && (
+            <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              —
+            </span>
+          )}
+        </div>
+
+        <Popover
+          open={popoverOpen && !readOnly}
+          onOpenChange={setPopoverOpen}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="start"
+          data-testid={`files-popover-${slug}`}
+          ariaLabel="Files and media"
+          className="w-[300px] p-2.5 overflow-y-auto"
+        >
+          {files.length > 0 && (
+            <div className="mb-2 space-y-1 border-b pb-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              {files.map((f, idx) => {
+                const isImg = isImageFile(f.name, f.url, f.mimeType);
+                return (
+                  <div
+                    key={f.id ?? idx}
+                    className="flex items-center justify-between gap-2 rounded-[6px] px-1.5 py-1 yesson-hover"
+                  >
+                    <a
+                      href={f.url || '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-xs hover:underline"
+                      style={{ color: 'var(--yesson-text)' }}
+                    >
+                      {isImg && f.url ? (
+                        <img
+                          src={f.url}
+                          alt={f.name ?? 'Preview'}
+                          className="h-7 w-7 shrink-0 rounded object-cover border"
+                          style={{ borderColor: 'var(--yesson-border)' }}
+                        />
+                      ) : (
+                        <FileText className="h-4 w-4 shrink-0 opacity-70" />
+                      )}
+                      <span className="truncate">{f.name ?? f.url ?? 'Attachment'}</span>
+                    </a>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${f.name ?? 'file'}`}
+                      onClick={() => {
+                        const next = files.filter((_, i) => i !== idx);
+                        onUpdateRow({ properties: { [property.id]: next } });
+                      }}
+                      className="rounded p-1 yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="mb-2 flex items-center gap-1 border-b pb-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
+            <button
+              type="button"
+              onClick={() => setFilesTab('upload')}
+              className="flex items-center gap-1 rounded-[5px] px-2 py-1 text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: filesTab === 'upload' ? 'var(--yesson-bg-active)' : undefined,
+                color: filesTab === 'upload' ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+              }}
+            >
+              <Upload className="h-3 w-3" />
+              Upload
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilesTab('embed')}
+              className="flex items-center gap-1 rounded-[5px] px-2 py-1 text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: filesTab === 'embed' ? 'var(--yesson-bg-active)' : undefined,
+                color: filesTab === 'embed' ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+              }}
+            >
+              <Link2 className="h-3 w-3" />
+              Embed link
+            </button>
+          </div>
+
+          {filesTab === 'upload' ? (
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                data-testid="files-upload-input"
+                className="hidden"
+                onChange={(e) => {
+                  void handleFileUpload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                data-testid="files-choose-btn"
+                disabled={uploadingFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-[6px] border border-dashed px-3 py-2.5 text-xs font-medium yesson-hover cursor-pointer disabled:opacity-50"
+                style={{ borderColor: 'var(--yesson-border-strong)', color: 'var(--yesson-text)' }}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingFile ? 'Uploading…' : 'Choose file(s)'}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <input
+                data-testid="files-embed-url-input"
+                value={embedUrlDraft}
+                onChange={(e) => setEmbedUrlDraft(e.target.value)}
+                placeholder="https://example.com/file.pdf"
+                className="h-7 flex-1 rounded-[6px] border px-2 text-xs focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border-strong)',
+                  color: 'var(--yesson-text)',
+                }}
+              />
+              <button
+                type="button"
+                data-testid="files-embed-submit-btn"
+                onClick={() => {
+                  const trimmed = embedUrlDraft.trim();
+                  if (!trimmed) return;
+                  const name = trimmed.split('/').pop() || 'Link';
+                  onUpdateRow({
+                    properties: {
+                      [property.id]: [...files, { name, url: normalizeUrlHref(trimmed) }],
+                    },
+                  });
+                  setEmbedUrlDraft('');
+                }}
+                className="h-7 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--yesson-accent)' }}
+              >
+                Embed
+              </button>
+            </div>
+          )}
+        </Popover>
       </div>
     );
   }
@@ -703,7 +1373,10 @@ export function PropertyEditor({
   if (property.type === 'unique_id') {
     const prefix = String(property.config['prefix'] ?? collection.uniqueIdPrefix ?? 'ID');
     return (
-      <span className="inline-flex rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+      <span
+        className="inline-flex rounded px-1.5 py-0.5 font-mono text-[11px]"
+        style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text-muted)' }}
+      >
         {prefix}-{String(value ?? evalRow.row.uniqueIdNumber)}
       </span>
     );
@@ -712,7 +1385,7 @@ export function PropertyEditor({
   if (property.type === 'created_time' || property.type === 'last_edited_time') {
     const iso = String(value ?? '');
     return (
-      <span className="text-xs text-neutral-500">
+      <span className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
         {iso ? iso.slice(0, 16).replace('T', ' ') : '—'}
       </span>
     );
@@ -721,13 +1394,13 @@ export function PropertyEditor({
   if (property.type === 'created_by' || property.type === 'last_edited_by') {
     const person = people.find((p) => p.id === value);
     return (
-      <span className="text-xs text-neutral-600 dark:text-neutral-300">
+      <span className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
         {person ? `${person.avatar} ${person.name}` : String(value ?? '—')}
       </span>
     );
   }
 
-  // 12b. Place (name, address, latitude, longitude — powers Map View)
+  // 12b. Place (Portal Popover with controlled React state — ZERO document.getElementById!)
   if (property.type === 'place') {
     const placeObj =
       value && typeof value === 'object'
@@ -745,24 +1418,28 @@ export function PropertyEditor({
     const hasCoords =
       typeof placeObj?.latitude === 'number' && typeof placeObj?.longitude === 'number';
 
-    const savePlace = (next: {
-      name: string;
-      address?: string;
-      latitude?: string;
-      longitude?: string;
-    }) => {
-      const trimmedName = next.name.trim();
+    const openPlacePopover = () => {
+      if (readOnly) return;
+      setPlaceNameDraft(placeObj?.name ?? '');
+      setPlaceAddrDraft(placeObj?.address ?? '');
+      setPlaceLatDraft(placeObj?.latitude !== undefined && placeObj?.latitude !== null ? String(placeObj.latitude) : '');
+      setPlaceLngDraft(placeObj?.longitude !== undefined && placeObj?.longitude !== null ? String(placeObj.longitude) : '');
+      setPopoverOpen((v) => !v);
+    };
+
+    const savePlace = () => {
+      const trimmedName = placeNameDraft.trim();
       if (!trimmedName) {
         onUpdateRow({ properties: { [property.id]: null } });
         return;
       }
-      const lat = next.latitude !== undefined && next.latitude.trim() !== '' ? Number(next.latitude) : null;
-      const lng = next.longitude !== undefined && next.longitude.trim() !== '' ? Number(next.longitude) : null;
+      const lat = placeLatDraft.trim() !== '' ? Number(placeLatDraft) : null;
+      const lng = placeLngDraft.trim() !== '' ? Number(placeLngDraft) : null;
       onUpdateRow({
         properties: {
           [property.id]: {
             name: trimmedName,
-            ...(next.address?.trim() ? { address: next.address.trim() } : {}),
+            ...(placeAddrDraft.trim() ? { address: placeAddrDraft.trim() } : {}),
             ...(lat !== null && Number.isFinite(lat) && lat >= -90 && lat <= 90 ? { latitude: lat } : {}),
             ...(lng !== null && Number.isFinite(lng) && lng >= -180 && lng <= 180 ? { longitude: lng } : {}),
           },
@@ -771,147 +1448,215 @@ export function PropertyEditor({
     };
 
     return (
-      <div className="relative w-full">
+      <div ref={anchorRef} className="relative w-full">
         <button
           type="button"
           disabled={readOnly}
           data-testid={`cell-place-${evalRow.row.id}-${property.id}`}
-          onClick={() => {
-            if (!readOnly) setPopoverOpen((v) => !v);
+          onClick={(e) => {
+            e.stopPropagation();
+            openPlacePopover();
           }}
-          className={`flex min-h-[20px] w-full items-center gap-1 text-left text-xs ${
-            placeName ? '' : 'text-neutral-400'
-          }`}
+          className="flex min-h-[20px] w-full items-center gap-1 text-left text-xs cursor-pointer disabled:cursor-default"
+          style={{ color: placeName ? 'var(--yesson-text)' : 'var(--yesson-text-faint)' }}
         >
-          {placeName && <MapPin className="h-3 w-3 shrink-0 text-rose-500" />}
+          {placeName && <MapPin className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-danger)' }} />}
           <span className="truncate">{placeName || (compact ? '' : '—')}</span>
           {hasCoords && !compact && (
-            <span className="ml-auto shrink-0 text-[10px] text-neutral-400">
+            <span className="ml-auto shrink-0 text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
               {placeObj!.latitude!.toFixed(2)}, {placeObj!.longitude!.toFixed(2)}
             </span>
           )}
         </button>
-        {popoverOpen && !readOnly && (
-          <div
-            data-testid={`place-popover-${evalRow.row.id}-${property.id}`}
-            className="absolute left-0 top-full z-40 mt-1 w-64 space-y-2 rounded-lg border border-neutral-200 bg-white p-2.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-          >
-            <div className="text-[11px] font-semibold text-neutral-500">Location / Place</div>
-            <input
-              type="text"
-              placeholder="Place name (e.g. San Francisco)"
-              defaultValue={placeName}
-              data-testid="place-name-input"
-              id={`place-name-${evalRow.row.id}-${property.id}`}
-              className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
-            />
-            <input
-              type="text"
-              placeholder="Address (optional)"
-              defaultValue={placeObj?.address ?? ''}
-              data-testid="place-address-input"
-              id={`place-addr-${evalRow.row.id}-${property.id}`}
-              className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
-            />
-            <div className="grid grid-cols-2 gap-1.5">
-              <input
-                type="number"
-                step="any"
-                placeholder="Latitude"
-                defaultValue={placeObj?.latitude ?? ''}
-                data-testid="place-lat-input"
-                id={`place-lat-${evalRow.row.id}-${property.id}`}
-                className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
-              />
-              <input
-                type="number"
-                step="any"
-                placeholder="Longitude"
-                defaultValue={placeObj?.longitude ?? ''}
-                data-testid="place-lng-input"
-                id={`place-lng-${evalRow.row.id}-${property.id}`}
-                className="w-full rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
-              />
-            </div>
-            <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateRow({ properties: { [property.id]: null } });
-                  setPopoverOpen(false);
-                }}
-                className="text-[11px] text-neutral-500 hover:text-red-500"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                data-testid="place-save-btn"
-                onClick={() => {
-                  const nameEl = document.getElementById(
-                    `place-name-${evalRow.row.id}-${property.id}`,
-                  ) as HTMLInputElement | null;
-                  const addrEl = document.getElementById(
-                    `place-addr-${evalRow.row.id}-${property.id}`,
-                  ) as HTMLInputElement | null;
-                  const latEl = document.getElementById(
-                    `place-lat-${evalRow.row.id}-${property.id}`,
-                  ) as HTMLInputElement | null;
-                  const lngEl = document.getElementById(
-                    `place-lng-${evalRow.row.id}-${property.id}`,
-                  ) as HTMLInputElement | null;
-                  savePlace({
-                    name: nameEl?.value ?? '',
-                    address: addrEl?.value ?? '',
-                    latitude: latEl?.value ?? '',
-                    longitude: lngEl?.value ?? '',
-                  });
-                  setPopoverOpen(false);
-                }}
-                className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
-              >
-                Save
-              </button>
-            </div>
+
+        <Popover
+          open={popoverOpen && !readOnly}
+          onOpenChange={setPopoverOpen}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="start"
+          data-testid={`place-popover-${evalRow.row.id}-${property.id}`}
+          ariaLabel="Location and place"
+          className="w-[264px] space-y-2 p-2.5"
+        >
+          <div className="text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+            Location / Place
           </div>
-        )}
+          <input
+            type="text"
+            placeholder="Place name (e.g. San Francisco)"
+            value={placeNameDraft}
+            onChange={(e) => setPlaceNameDraft(e.target.value)}
+            data-testid="place-name-input"
+            className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              borderColor: 'var(--yesson-border-strong)',
+              color: 'var(--yesson-text)',
+            }}
+          />
+          <input
+            type="text"
+            placeholder="Address (optional)"
+            value={placeAddrDraft}
+            onChange={(e) => setPlaceAddrDraft(e.target.value)}
+            data-testid="place-address-input"
+            className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              borderColor: 'var(--yesson-border-strong)',
+              color: 'var(--yesson-text)',
+            }}
+          />
+          <div className="grid grid-cols-2 gap-1.5">
+            <input
+              type="number"
+              step="any"
+              placeholder="Latitude"
+              value={placeLatDraft}
+              onChange={(e) => setPlaceLatDraft(e.target.value)}
+              data-testid="place-lat-input"
+              className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+              style={{
+                backgroundColor: 'var(--yesson-bg)',
+                borderColor: 'var(--yesson-border-strong)',
+                color: 'var(--yesson-text)',
+              }}
+            />
+            <input
+              type="number"
+              step="any"
+              placeholder="Longitude"
+              value={placeLngDraft}
+              onChange={(e) => setPlaceLngDraft(e.target.value)}
+              data-testid="place-lng-input"
+              className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+              style={{
+                backgroundColor: 'var(--yesson-bg)',
+                borderColor: 'var(--yesson-border-strong)',
+                color: 'var(--yesson-text)',
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateRow({ properties: { [property.id]: null } });
+                setPopoverOpen(false);
+              }}
+              className="text-[11px] yesson-hover rounded px-1.5 py-0.5 cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              data-testid="place-save-btn"
+              onClick={() => {
+                savePlace();
+                setPopoverOpen(false);
+              }}
+              className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
+            >
+              Save
+            </button>
+          </div>
+        </Popover>
       </div>
     );
   }
 
-  // 12b. Button property (1-click row-scoped actions)
+  // 12c. Button property (Styled Confirmation Dialog — ZERO window.confirm!)
   if (property.type === 'button') {
     const parsedCfg = ButtonPropertyConfigSchema.safeParse(property.config ?? {});
     const btnLabel = parsedCfg.success ? parsedCfg.data.label : property.name || 'Run';
     const btnIcon = parsedCfg.success ? (parsedCfg.data.icon ?? '⚡') : '⚡';
     const actions = parsedCfg.success ? parsedCfg.data.actions : [];
 
-    const handleClick = (e: React.MouseEvent) => {
-      e.stopPropagation();
-      const confirmStep = actions.find((a) => a.type === 'show_confirmation');
-      if (confirmStep && confirmStep.type === 'show_confirmation') {
-        const confirmed = window.confirm(`${confirmStep.title}\n\n${confirmStep.message ?? ''}`);
-        if (!confirmed) return;
-      }
+    const executeRun = () => {
       const res = store.runButtonProperty(collection.id, evalRow.row.id, property.id);
       setButtonFlash(res.status === 'succeeded' ? 'Done' : 'Error');
       setTimeout(() => setButtonFlash(null), 1200);
     };
 
+    const handleClick = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const confirmStep = actions.find((a) => a.type === 'show_confirmation');
+      if (confirmStep && confirmStep.type === 'show_confirmation') {
+        setButtonConfirm({
+          title: confirmStep.title || 'Confirm action',
+          message: confirmStep.message ?? '',
+        });
+        return;
+      }
+      executeRun();
+    };
+
     return (
-      <button
-        type="button"
-        data-testid={`button-prop-${evalRow.row.id}-${property.id}`}
-        onClick={handleClick}
-        className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2 py-0.5 text-xs font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
-      >
-        {btnIcon ? <span>{btnIcon}</span> : <Zap className="h-3 w-3 text-amber-500" />}
-        <span>{buttonFlash ?? btnLabel}</span>
-      </button>
+      <>
+        <button
+          type="button"
+          data-testid={`button-prop-${evalRow.row.id}-${property.id}`}
+          onClick={handleClick}
+          className="inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-xs font-medium shadow-2xs transition yesson-hover cursor-pointer active:scale-[0.98]"
+          style={{
+            borderColor: 'var(--yesson-border-strong)',
+            backgroundColor: 'var(--yesson-bg)',
+            color: 'var(--yesson-text)',
+          }}
+        >
+          {btnIcon ? <span>{btnIcon}</span> : <Zap className="h-3 w-3 text-amber-500" />}
+          <span>{buttonFlash ?? btnLabel}</span>
+        </button>
+
+        <Dialog
+          open={buttonConfirm !== null}
+          onOpenChange={(next) => {
+            if (!next) setButtonConfirm(null);
+          }}
+          title={buttonConfirm?.title ?? 'Confirm action'}
+          data-testid="button-prop-confirm-dialog"
+          className="max-w-sm p-4"
+        >
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--yesson-text)' }}>
+            {buttonConfirm?.title}
+          </h3>
+          {buttonConfirm?.message && (
+            <p className="mt-1.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+              {buttonConfirm.message}
+            </p>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              data-testid="button-prop-confirm-cancel"
+              onClick={() => setButtonConfirm(null)}
+              className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-testid="button-prop-confirm-ok"
+              onClick={() => {
+                setButtonConfirm(null);
+                executeRun();
+              }}
+              className="rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
+            >
+              Confirm
+            </button>
+          </div>
+        </Dialog>
+      </>
     );
   }
 
-  // 13. Text / URL / Email / Phone
+  // 13. Text / URL / Email / Phone (with clickable links on URL/Email/Phone + hover Edit & Copy)
   const strVal = value === null || value === undefined ? '' : String(value);
 
   if (editing && !readOnly) {
@@ -933,8 +1678,82 @@ export function PropertyEditor({
             setEditing(false);
           }
         }}
-        className="w-full rounded bg-white px-1 py-0.5 text-xs ring-1 ring-blue-500 focus:outline-none dark:bg-neutral-900"
+        className="w-full rounded px-1 py-0.5 text-xs ring-1 ring-[#2383e2] focus:outline-none"
+        style={{ backgroundColor: 'var(--yesson-bg)', color: 'var(--yesson-text)' }}
       />
+    );
+  }
+
+  const isLinkProp = property.type === 'url' || property.type === 'email' || property.type === 'phone';
+  const href =
+    property.type === 'url'
+      ? normalizeUrlHref(strVal)
+      : property.type === 'email'
+        ? `mailto:${strVal}`
+        : property.type === 'phone'
+          ? `tel:${strVal}`
+          : '';
+
+  if (isLinkProp && strVal) {
+    return (
+      <div className="group/link flex min-h-[20px] w-full items-center gap-1 text-xs">
+        {property.type === 'url' && (
+          <ExternalLink className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-accent)' }} />
+        )}
+        {property.type === 'email' && (
+          <Mail className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+        )}
+        {property.type === 'phone' && (
+          <Phone className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+        )}
+        <a
+          href={href}
+          target={property.type === 'url' ? '_blank' : undefined}
+          rel={property.type === 'url' ? 'noopener noreferrer' : undefined}
+          onClick={(e) => e.stopPropagation()}
+          data-testid={`cell-link-${evalRow.row.id}-${property.id}`}
+          className={`flex-1 underline hover:opacity-80 ${wrapClass}`}
+          style={{
+            color: 'var(--yesson-text)',
+            textDecorationColor: 'var(--yesson-border-strong)',
+          }}
+        >
+          {strVal}
+        </a>
+        {!compact && (
+          <div className="hidden shrink-0 items-center gap-0.5 group-hover/link:flex">
+            <button
+              type="button"
+              aria-label="Copy"
+              onClick={(e) => {
+                e.stopPropagation();
+                void navigator.clipboard?.writeText(strVal);
+                setCopiedLink(true);
+                setTimeout(() => setCopiedLink(false), 1200);
+              }}
+              className="rounded p-0.5 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              {copiedLink ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                aria-label="Edit"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDraft(strVal);
+                  setEditing(true);
+                }}
+                className="rounded p-0.5 yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Pencil className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -946,13 +1765,9 @@ export function PropertyEditor({
           setEditing(true);
         }
       }}
-      className={`flex min-h-[20px] w-full cursor-text items-center gap-1 text-xs ${wrapClass} ${
-        strVal ? '' : 'text-neutral-400'
-      }`}
+      className={`flex min-h-[20px] w-full cursor-text items-center gap-1 text-xs ${wrapClass}`}
+      style={{ color: strVal ? 'var(--yesson-text)' : 'var(--yesson-text-faint)' }}
     >
-      {property.type === 'url' && strVal && <ExternalLink className="h-3 w-3 shrink-0 text-blue-500" />}
-      {property.type === 'email' && strVal && <Mail className="h-3 w-3 shrink-0 text-neutral-400" />}
-      {property.type === 'phone' && strVal && <Phone className="h-3 w-3 shrink-0 text-neutral-400" />}
       <span>{strVal || (compact ? '' : '—')}</span>
     </div>
   );

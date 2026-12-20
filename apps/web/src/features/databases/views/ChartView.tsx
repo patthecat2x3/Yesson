@@ -5,7 +5,8 @@ import type {
   ChartSortBy,
   ChartType,
 } from '@yesson/contracts';
-import { BarChart3, LineChart as LineChartIcon, PieChart as PieChartIcon, SlidersHorizontal } from 'lucide-react';
+import { Select, Switch } from '@yesson/ui';
+import { BarChart3, LineChart as LineChartIcon, PieChart as PieChartIcon, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   Bar,
@@ -37,15 +38,28 @@ export interface ChartViewProps {
   view: ClientCollectionView;
   rows: readonly EvaluatedRow[];
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
+  onOpenRow?: ((rowId: string) => void) | undefined;
 }
 
 const CHART_PALETTES: Record<ChartColorPalette, readonly string[]> = {
-  default: ['#2563eb', '#0ea5e9', '#6366f1', '#14b8a6', '#8b5cf6', '#3b82f6'],
-  colorful: ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'],
+  // Notion 10-hue palette mapped onto 'colorful' (default)
+  colorful: [
+    '#337EA9',
+    '#448361',
+    '#D9730D',
+    '#9065B0',
+    '#C14C8A',
+    '#D44C47',
+    '#CB912F',
+    '#9F6B53',
+    '#787774',
+    '#2383E2',
+  ],
+  default: ['#2383E2', '#337EA9', '#5E87C9', '#9065B0', '#448361', '#787774'],
   ocean: ['#0284c7', '#0369a1', '#0ea5e9', '#06b6d4', '#14b8a6', '#38bdf8'],
   sunset: ['#f97316', '#ef4444', '#ec4899', '#f59e0b', '#eab308', '#fb7185'],
   forest: ['#15803d', '#16a34a', '#22c55e', '#10b981', '#059669', '#84cc16'],
-  monochrome: ['#171717', '#404040', '#525252', '#737373', '#a3a3a3', '#d4d4d4'],
+  monochrome: ['#37352F', '#5A5854', '#787774', '#9B9A97', '#BDBCB8', '#D9D8D4'],
 };
 
 function bucketDateClient(rawDate: string, granularity: ChartDateBucket): { key: string; label: string } {
@@ -203,8 +217,9 @@ function finishAcc(a: Acc, fn: ChartAggregationFn): number {
   }
 }
 
-export function ChartView({ collection, view, rows, onUpdateView }: ChartViewProps) {
-  const [showConfig, setShowConfig] = useState(true);
+export function ChartView({ collection, view, rows, onUpdateView, onOpenRow }: ChartViewProps) {
+  const [showConfig, setShowConfig] = useState(false);
+  const [drillBucketKey, setDrillBucketKey] = useState<string | null>(null);
   const cfg: ChartViewSettings = {
     ...DEFAULT_CHART_VIEW_SETTINGS,
     ...(view.settings.chart ?? {}),
@@ -254,8 +269,15 @@ export function ChartView({ collection, view, rows, onUpdateView }: ChartViewPro
   const isDateX =
     xProp?.type === 'date' || xProp?.type === 'created_time' || xProp?.type === 'last_edited_time';
 
-  const { chartData, seriesList } = useMemo(() => {
-    if (!xProp) return { chartData: [], seriesList: [] };
+  const { chartData, seriesList, rowsByBucketKey, grandTotal } = useMemo(() => {
+    if (!xProp) {
+      return {
+        chartData: [],
+        seriesList: [],
+        rowsByBucketKey: new Map<string, EvaluatedRow[]>(),
+        grandTotal: 0,
+      };
+    }
 
     const seriesMap = new Map<string, { key: string; label: string }>();
     const defaultSeriesKey = 'value';
@@ -268,7 +290,7 @@ export function ChartView({ collection, view, rows, onUpdateView }: ChartViewPro
 
     const bucketMap = new Map<
       string,
-      { key: string; label: string; totalAcc: Acc; seriesAcc: Map<string, Acc> }
+      { key: string; label: string; totalAcc: Acc; seriesAcc: Map<string, Acc>; items: EvaluatedRow[] }
     >();
 
     for (const er of rows) {
@@ -281,9 +303,16 @@ export function ChartView({ collection, view, rows, onUpdateView }: ChartViewPro
       for (const xd of xDims) {
         let bucket = bucketMap.get(xd.key);
         if (!bucket) {
-          bucket = { key: xd.key, label: xd.label, totalAcc: newAcc(), seriesAcc: new Map() };
+          bucket = {
+            key: xd.key,
+            label: xd.label,
+            totalAcc: newAcc(),
+            seriesAcc: new Map(),
+            items: [],
+          };
           bucketMap.set(xd.key, bucket);
         }
+        bucket.items.push(er);
         addAcc(bucket.totalAcc, num);
         for (const sd of sDims) {
           if (!seriesMap.has(sd.key)) {
@@ -300,7 +329,9 @@ export function ChartView({ collection, view, rows, onUpdateView }: ChartViewPro
     }
 
     const sList = Array.from(seriesMap.values());
+    const rowsByBucket = new Map<string, EvaluatedRow[]>();
     let data = Array.from(bucketMap.values()).map((b) => {
+      rowsByBucket.set(b.key, b.items);
       const rowObj: Record<string, string | number> = {
         key: b.key,
         name: b.label,
@@ -334,8 +365,13 @@ export function ChartView({ collection, view, rows, onUpdateView }: ChartViewPro
       }
     });
 
-    return { chartData: data, seriesList: sList };
+    const total = Number(data.reduce((s, d) => s + Number(d['total'] ?? 0), 0).toFixed(2));
+    return { chartData: data, seriesList: sList, rowsByBucketKey: rowsByBucket, grandTotal: total };
   }, [cfg.aggregation, cfg.dateBucket, cfg.omitZeroValues, cfg.sortBy, groupProp, rows, xProp, yProp]);
+
+  const drillRows = drillBucketKey ? (rowsByBucketKey.get(drillBucketKey) ?? []) : [];
+  const drillLabel =
+    drillBucketKey ? String(chartData.find((d) => d['key'] === drillBucketKey)?.['name'] ?? drillBucketKey) : '';
 
   const colors = CHART_PALETTES[cfg.palette] ?? CHART_PALETTES.colorful;
   const resolvedXAxisLabel = cfg.xAxisLabel.trim() || xProp?.name || 'Category';
@@ -379,402 +415,562 @@ export function ChartView({ collection, view, rows, onUpdateView }: ChartViewPro
 
         <button
           type="button"
-          data-testid="chart-toggle-config"
+          data-testid="chart-customize-btn"
           onClick={() => setShowConfig((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          className="inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+          style={{
+            borderColor: showConfig ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+            backgroundColor: showConfig ? 'var(--yesson-accent-subtle)' : undefined,
+            color: showConfig ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+          }}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>{showConfig ? 'Hide options' : 'Chart options'}</span>
+          <span>{showConfig ? 'Done' : 'Edit chart'}</span>
         </button>
       </div>
 
-      {/* Chart Configuration Panel */}
-      {showConfig && (
+      {/* Main Chart Canvas + Collapsible Right Edit Chart Drawer */}
+      <div className="flex flex-col gap-3 lg:flex-row">
         <div
-          data-testid="chart-config-panel"
-          className="grid gap-2.5 rounded-lg border border-neutral-200 bg-neutral-50/70 p-3 text-xs sm:grid-cols-2 lg:grid-cols-4 dark:border-neutral-800 dark:bg-neutral-900/50"
+          data-testid="chart-canvas"
+          data-chart-type={cfg.chartType}
+          data-chart-palette={cfg.palette}
+          className="relative h-[360px] min-w-0 flex-1 rounded-[10px] border p-4"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg)',
+          }}
         >
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-500">X-Axis / Group</span>
-            <select
-              data-testid="chart-x-property-select"
-              value={xProp?.id ?? ''}
-              onChange={(e) => updateChart({ xPropertyId: e.target.value || null })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
+          {chartData.length === 0 ? (
+            <div
+              className="flex h-full items-center justify-center text-sm"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {collection.properties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-500">Aggregation</span>
-            <select
-              data-testid="chart-aggregation-select"
-              value={cfg.aggregation}
-              onChange={(e) => updateChart({ aggregation: e.target.value as ChartAggregationFn })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-            >
-              <option value="count">Count</option>
-              <option value="sum">Sum</option>
-              <option value="avg">Average</option>
-              <option value="min">Min</option>
-              <option value="max">Max</option>
-            </select>
-          </label>
-
-          {cfg.aggregation !== 'count' && (
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-500">Y-Axis Property</span>
-              <select
-                data-testid="chart-y-property-select"
-                value={yProp?.id ?? ''}
-                onChange={(e) => updateChart({ yPropertyId: e.target.value || null })}
-                className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-              >
-                {numericProps.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {cfg.chartType !== 'donut' && (
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-500">Stacked / Series By</span>
-              <select
-                data-testid="chart-stack-select"
-                value={cfg.groupByPropertyId ?? ''}
-                onChange={(e) => updateChart({ groupByPropertyId: e.target.value || null })}
-                className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-              >
-                <option value="">None (single series)</option>
-                {collection.properties
-                  .filter((p) => p.id !== xProp?.id)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
+              No matching rows to plot.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              {cfg.chartType === 'vertical_bar' ? (
+                <BarChart data={chartData} margin={{ top: 18, right: 20, left: 12, bottom: 24 }}>
+                  <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.22} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: 'var(--yesson-text-muted)' }}
+                    {...(cfg.showAxisLabels
+                      ? {
+                          label: {
+                            value: resolvedXAxisLabel,
+                            position: 'insideBottom' as const,
+                            offset: -12,
+                            fontSize: 11,
+                          },
+                        }
+                      : {})}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: 'var(--yesson-text-muted)' }}
+                    {...(cfg.showAxisLabels
+                      ? {
+                          label: {
+                            value: resolvedYAxisLabel,
+                            angle: -90,
+                            position: 'insideLeft' as const,
+                            fontSize: 11,
+                          },
+                        }
+                      : {})}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'var(--yesson-bg-hover)' }}
+                    contentStyle={{
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      border: '1px solid var(--yesson-border)',
+                      borderRadius: 8,
+                      color: 'var(--yesson-text)',
+                      fontSize: 12,
+                      boxShadow: 'var(--yesson-shadow-popover)',
+                    }}
+                    labelStyle={{ color: 'var(--yesson-text)', fontWeight: 600 }}
+                    itemStyle={{ color: 'var(--yesson-text)' }}
+                  />
+                  {cfg.showLegend && <Legend verticalAlign="top" height={26} />}
+                  {seriesList.map((s, idx) => (
+                    <Bar
+                      key={s.key}
+                      dataKey={s.key}
+                      name={s.label}
+                      {...(groupProp ? { stackId: 'stack' } : {})}
+                      fill={colors[idx % colors.length] ?? '#337EA9'}
+                      radius={groupProp ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                      isAnimationActive={false}
+                      className="cursor-pointer"
+                      onClick={(entry) => {
+                        const k = (entry as { key?: string })?.key;
+                        if (k) setDrillBucketKey((prev) => (prev === k ? null : k));
+                      }}
+                    >
+                      {cfg.showDataLabels && <LabelList dataKey={s.key} position="top" fontSize={11} />}
+                    </Bar>
                   ))}
-              </select>
-            </label>
-          )}
-
-          {isDateX && (
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-neutral-500">Date Bucket</span>
-              <select
-                data-testid="chart-date-bucket-select"
-                value={cfg.dateBucket}
-                onChange={(e) => updateChart({ dateBucket: e.target.value as ChartDateBucket })}
-                className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-              >
-                <option value="day">Day</option>
-                <option value="week">Week</option>
-                <option value="month">Month</option>
-                <option value="quarter">Quarter</option>
-                <option value="year">Year</option>
-              </select>
-            </label>
-          )}
-
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-500">Sort</span>
-            <select
-              data-testid="chart-sort-select"
-              value={cfg.sortBy}
-              onChange={(e) => updateChart({ sortBy: e.target.value as ChartSortBy })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-            >
-              <option value="x_asc">X Ascending</option>
-              <option value="x_desc">X Descending</option>
-              <option value="y_desc">Y High → Low</option>
-              <option value="y_asc">Y Low → High</option>
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-500">Color Palette</span>
-            <select
-              data-testid="chart-palette-select"
-              value={cfg.palette}
-              onChange={(e) => updateChart({ palette: e.target.value as ChartColorPalette })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-            >
-              <option value="colorful">Colorful</option>
-              <option value="default">Default Blue</option>
-              <option value="ocean">Ocean</option>
-              <option value="sunset">Sunset</option>
-              <option value="forest">Forest</option>
-              <option value="monochrome">Monochrome</option>
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-500">X-Axis Label</span>
-            <input
-              type="text"
-              data-testid="chart-x-label-input"
-              value={cfg.xAxisLabel}
-              placeholder={xProp?.name ?? 'Category'}
-              onChange={(e) => updateChart({ xAxisLabel: e.target.value })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-neutral-500">Y-Axis Label</span>
-            <input
-              type="text"
-              data-testid="chart-y-label-input"
-              value={cfg.yAxisLabel}
-              placeholder={resolvedYAxisLabel}
-              onChange={(e) => updateChart({ yAxisLabel: e.target.value })}
-              className="rounded border border-neutral-200 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-            />
-          </label>
-
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
-            <label className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
-              <input
-                type="checkbox"
-                data-testid="chart-show-data-labels"
-                checked={cfg.showDataLabels}
-                onChange={(e) => updateChart({ showDataLabels: e.target.checked })}
-              />
-              <span>Data labels</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
-              <input
-                type="checkbox"
-                data-testid="chart-show-axis-labels"
-                checked={cfg.showAxisLabels}
-                onChange={(e) => updateChart({ showAxisLabels: e.target.checked })}
-              />
-              <span>Axis labels</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
-              <input
-                type="checkbox"
-                data-testid="chart-show-legend"
-                checked={cfg.showLegend}
-                onChange={(e) => updateChart({ showLegend: e.target.checked })}
-              />
-              <span>Legend</span>
-            </label>
-          </div>
-        </div>
-      )}
-
-      {/* Interactive Chart Canvas */}
-      <div
-        data-testid="chart-canvas"
-        data-chart-type={cfg.chartType}
-        data-chart-palette={cfg.palette}
-        className="h-[340px] w-full rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950"
-      >
-        {chartData.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-sm text-neutral-400">
-            No matching rows to plot.
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            {cfg.chartType === 'vertical_bar' ? (
-              <BarChart data={chartData} margin={{ top: 18, right: 20, left: 12, bottom: 24 }}>
-                <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11 }}
-                  {...(cfg.showAxisLabels
-                    ? {
-                        label: {
-                          value: resolvedXAxisLabel,
-                          position: 'insideBottom' as const,
-                          offset: -12,
-                          fontSize: 11,
-                        },
-                      }
-                    : {})}
-                />
-                <YAxis
-                  tick={{ fontSize: 11 }}
-                  {...(cfg.showAxisLabels
-                    ? {
-                        label: {
-                          value: resolvedYAxisLabel,
-                          angle: -90,
-                          position: 'insideLeft' as const,
-                          fontSize: 11,
-                        },
-                      }
-                    : {})}
-                />
-                <Tooltip />
-                {cfg.showLegend && <Legend verticalAlign="top" height={26} />}
-                {seriesList.map((s, idx) => (
-                  <Bar
-                    key={s.key}
-                    dataKey={s.key}
-                    name={s.label}
-                    {...(groupProp ? { stackId: 'stack' } : {})}
-                    fill={colors[idx % colors.length] ?? '#2563eb'}
-                    radius={groupProp ? [0, 0, 0, 0] : [4, 4, 0, 0]}
-                    isAnimationActive={false}
-                  >
-                    {cfg.showDataLabels && <LabelList dataKey={s.key} position="top" fontSize={11} />}
-                  </Bar>
-                ))}
-              </BarChart>
-            ) : cfg.chartType === 'horizontal_bar' ? (
-              <BarChart
-                data={chartData}
-                layout="vertical"
-                margin={{ top: 16, right: 28, left: 24, bottom: 20 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />
-                <XAxis
-                  type="number"
-                  tick={{ fontSize: 11 }}
-                  {...(cfg.showAxisLabels
-                    ? {
-                        label: {
-                          value: resolvedYAxisLabel,
-                          position: 'insideBottom' as const,
-                          offset: -10,
-                          fontSize: 11,
-                        },
-                      }
-                    : {})}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={90}
-                  tick={{ fontSize: 11 }}
-                  {...(cfg.showAxisLabels
-                    ? {
-                        label: {
-                          value: resolvedXAxisLabel,
-                          angle: -90,
-                          position: 'insideLeft' as const,
-                          fontSize: 11,
-                        },
-                      }
-                    : {})}
-                />
-                <Tooltip />
-                {cfg.showLegend && <Legend verticalAlign="top" height={26} />}
-                {seriesList.map((s, idx) => (
-                  <Bar
-                    key={s.key}
-                    dataKey={s.key}
-                    name={s.label}
-                    {...(groupProp ? { stackId: 'stack' } : {})}
-                    fill={colors[idx % colors.length] ?? '#2563eb'}
-                    radius={groupProp ? [0, 0, 0, 0] : [0, 4, 4, 0]}
-                    isAnimationActive={false}
-                  >
-                    {cfg.showDataLabels && <LabelList dataKey={s.key} position="right" fontSize={11} />}
-                  </Bar>
-                ))}
-              </BarChart>
-            ) : cfg.chartType === 'line' ? (
-              <LineChart data={chartData} margin={{ top: 18, right: 20, left: 12, bottom: 24 }}>
-                <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11 }}
-                  {...(cfg.showAxisLabels
-                    ? {
-                        label: {
-                          value: resolvedXAxisLabel,
-                          position: 'insideBottom' as const,
-                          offset: -12,
-                          fontSize: 11,
-                        },
-                      }
-                    : {})}
-                />
-                <YAxis
-                  tick={{ fontSize: 11 }}
-                  {...(cfg.showAxisLabels
-                    ? {
-                        label: {
-                          value: resolvedYAxisLabel,
-                          angle: -90,
-                          position: 'insideLeft' as const,
-                          fontSize: 11,
-                        },
-                      }
-                    : {})}
-                />
-                <Tooltip />
-                {cfg.showLegend && <Legend verticalAlign="top" height={26} />}
-                {seriesList.map((s, idx) => (
-                  <Line
-                    key={s.key}
-                    type="monotone"
-                    dataKey={s.key}
-                    name={s.label}
-                    stroke={colors[idx % colors.length] ?? '#2563eb'}
-                    strokeWidth={2.25}
-                    dot={{ r: 4 }}
-                    activeDot={{ r: 6 }}
-                    isAnimationActive={false}
-                  >
-                    {cfg.showDataLabels && <LabelList dataKey={s.key} position="top" fontSize={11} />}
-                  </Line>
-                ))}
-              </LineChart>
-            ) : (
-              <PieChart>
-                <Tooltip />
-                {cfg.showLegend && <Legend />}
-                <Pie
+                </BarChart>
+              ) : cfg.chartType === 'horizontal_bar' ? (
+                <BarChart
                   data={chartData}
-                  dataKey="total"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={64}
-                  outerRadius={112}
-                  paddingAngle={2}
-                  label={cfg.showDataLabels ? ({ name, value }) => `${name}: ${value}` : false}
-                  isAnimationActive={false}
+                  layout="vertical"
+                  margin={{ top: 16, right: 28, left: 24, bottom: 20 }}
                 >
-                  {chartData.map((entry, idx) => (
-                    <Cell key={String(entry['key'])} fill={colors[idx % colors.length] ?? '#2563eb'} />
+                  <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.22} />
+                  <XAxis
+                    type="number"
+                    tick={{ fontSize: 11, fill: 'var(--yesson-text-muted)' }}
+                    {...(cfg.showAxisLabels
+                      ? {
+                          label: {
+                            value: resolvedYAxisLabel,
+                            position: 'insideBottom' as const,
+                            offset: -10,
+                            fontSize: 11,
+                          },
+                        }
+                      : {})}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={90}
+                    tick={{ fontSize: 11, fill: 'var(--yesson-text-muted)' }}
+                    {...(cfg.showAxisLabels
+                      ? {
+                          label: {
+                            value: resolvedXAxisLabel,
+                            angle: -90,
+                            position: 'insideLeft' as const,
+                            fontSize: 11,
+                          },
+                        }
+                      : {})}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'var(--yesson-bg-hover)' }}
+                    contentStyle={{
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      border: '1px solid var(--yesson-border)',
+                      borderRadius: 8,
+                      color: 'var(--yesson-text)',
+                      fontSize: 12,
+                      boxShadow: 'var(--yesson-shadow-popover)',
+                    }}
+                    labelStyle={{ color: 'var(--yesson-text)', fontWeight: 600 }}
+                    itemStyle={{ color: 'var(--yesson-text)' }}
+                  />
+                  {cfg.showLegend && <Legend verticalAlign="top" height={26} />}
+                  {seriesList.map((s, idx) => (
+                    <Bar
+                      key={s.key}
+                      dataKey={s.key}
+                      name={s.label}
+                      {...(groupProp ? { stackId: 'stack' } : {})}
+                      fill={colors[idx % colors.length] ?? '#337EA9'}
+                      radius={groupProp ? [0, 0, 0, 0] : [0, 4, 4, 0]}
+                      isAnimationActive={false}
+                      className="cursor-pointer"
+                      onClick={(entry) => {
+                        const k = (entry as { key?: string })?.key;
+                        if (k) setDrillBucketKey((prev) => (prev === k ? null : k));
+                      }}
+                    >
+                      {cfg.showDataLabels && <LabelList dataKey={s.key} position="right" fontSize={11} />}
+                    </Bar>
                   ))}
-                </Pie>
-              </PieChart>
+                </BarChart>
+              ) : cfg.chartType === 'line' ? (
+                <LineChart data={chartData} margin={{ top: 18, right: 20, left: 12, bottom: 24 }}>
+                  <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.22} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: 'var(--yesson-text-muted)' }}
+                    {...(cfg.showAxisLabels
+                      ? {
+                          label: {
+                            value: resolvedXAxisLabel,
+                            position: 'insideBottom' as const,
+                            offset: -12,
+                            fontSize: 11,
+                          },
+                        }
+                      : {})}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: 'var(--yesson-text-muted)' }}
+                    {...(cfg.showAxisLabels
+                      ? {
+                          label: {
+                            value: resolvedYAxisLabel,
+                            angle: -90,
+                            position: 'insideLeft' as const,
+                            fontSize: 11,
+                          },
+                        }
+                      : {})}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      border: '1px solid var(--yesson-border)',
+                      borderRadius: 8,
+                      color: 'var(--yesson-text)',
+                      fontSize: 12,
+                      boxShadow: 'var(--yesson-shadow-popover)',
+                    }}
+                    labelStyle={{ color: 'var(--yesson-text)', fontWeight: 600 }}
+                    itemStyle={{ color: 'var(--yesson-text)' }}
+                  />
+                  {cfg.showLegend && <Legend verticalAlign="top" height={26} />}
+                  {seriesList.map((s, idx) => (
+                    <Line
+                      key={s.key}
+                      type="monotone"
+                      dataKey={s.key}
+                      name={s.label}
+                      stroke={colors[idx % colors.length] ?? '#337EA9'}
+                      strokeWidth={2.25}
+                      dot={{ r: 4 }}
+                      activeDot={{ r: 6 }}
+                      isAnimationActive={false}
+                    >
+                      {cfg.showDataLabels && <LabelList dataKey={s.key} position="top" fontSize={11} />}
+                    </Line>
+                  ))}
+                </LineChart>
+              ) : (
+                <PieChart>
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      border: '1px solid var(--yesson-border)',
+                      borderRadius: 8,
+                      color: 'var(--yesson-text)',
+                      fontSize: 12,
+                      boxShadow: 'var(--yesson-shadow-popover)',
+                    }}
+                    labelStyle={{ color: 'var(--yesson-text)', fontWeight: 600 }}
+                    itemStyle={{ color: 'var(--yesson-text)' }}
+                  />
+                  {cfg.showLegend && <Legend />}
+                  <Pie
+                    data={chartData}
+                    dataKey="total"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={64}
+                    outerRadius={112}
+                    paddingAngle={2}
+                    label={cfg.showDataLabels ? ({ name, value }) => `${name}: ${value}` : false}
+                    isAnimationActive={false}
+                    className="cursor-pointer"
+                    onClick={(entry) => {
+                      const k = (entry as { key?: string })?.key;
+                      if (k) setDrillBucketKey((prev) => (prev === k ? null : k));
+                    }}
+                  >
+                    {chartData.map((entry, idx) => (
+                      <Cell key={String(entry['key'])} fill={colors[idx % colors.length] ?? '#337EA9'} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              )}
+            </ResponsiveContainer>
+          )}
+
+          {/* Donut Center Total KPI */}
+          {cfg.chartType === 'donut' && chartData.length > 0 && (
+            <div
+              data-testid="chart-donut-total"
+              className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
+            >
+              <span className="text-2xl font-bold tabular-nums" style={{ color: 'var(--yesson-text)' }}>
+                {grandTotal}
+              </span>
+              <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                Total
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Collapsible Right Edit Chart Drawer */}
+        {showConfig && (
+          <div
+            data-testid="chart-config-panel"
+            className="flex w-full shrink-0 flex-col gap-2.5 rounded-[10px] border p-3 text-xs lg:w-[270px]"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
+              <span className="font-semibold">Edit chart</span>
+              <button
+                type="button"
+                aria-label="Close chart options"
+                onClick={() => setShowConfig(false)}
+                className="rounded p-0.5 yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                X-Axis / Group
+              </div>
+              <Select
+                data-testid="chart-x-property-select"
+                ariaLabel="X-Axis property"
+                value={xProp?.id ?? ''}
+                onValueChange={(val) => updateChart({ xPropertyId: val || null })}
+                options={collection.properties.map((p) => ({ value: p.id, label: p.name }))}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Aggregation
+              </div>
+              <Select
+                data-testid="chart-aggregation-select"
+                ariaLabel="Aggregation"
+                value={cfg.aggregation}
+                onValueChange={(val) => updateChart({ aggregation: val as ChartAggregationFn })}
+                options={[
+                  { value: 'count', label: 'Count' },
+                  { value: 'sum', label: 'Sum' },
+                  { value: 'avg', label: 'Average' },
+                  { value: 'min', label: 'Min' },
+                  { value: 'max', label: 'Max' },
+                ]}
+                className="w-full"
+              />
+            </div>
+
+            {cfg.aggregation !== 'count' && (
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Y-Axis Property
+                </div>
+                <Select
+                  data-testid="chart-y-property-select"
+                  ariaLabel="Y-Axis property"
+                  value={yProp?.id ?? ''}
+                  onValueChange={(val) => updateChart({ yPropertyId: val || null })}
+                  options={numericProps.map((p) => ({ value: p.id, label: p.name }))}
+                  className="w-full"
+                />
+              </div>
             )}
-          </ResponsiveContainer>
+
+            {cfg.chartType !== 'donut' && (
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Stacked / Series By
+                </div>
+                <Select
+                  data-testid="chart-stack-select"
+                  ariaLabel="Stacked series"
+                  value={cfg.groupByPropertyId ?? '__none__'}
+                  onValueChange={(val) =>
+                    updateChart({ groupByPropertyId: val === '__none__' ? null : val })
+                  }
+                  options={[
+                    { value: '__none__', label: 'None (single series)' },
+                    ...collection.properties
+                      .filter((p) => p.id !== xProp?.id)
+                      .map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                  className="w-full"
+                />
+              </div>
+            )}
+
+            {isDateX && (
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Date Bucket
+                </div>
+                <Select
+                  data-testid="chart-date-bucket-select"
+                  ariaLabel="Date bucket"
+                  value={cfg.dateBucket}
+                  onValueChange={(val) => updateChart({ dateBucket: val as ChartDateBucket })}
+                  options={[
+                    { value: 'day', label: 'Day' },
+                    { value: 'week', label: 'Week' },
+                    { value: 'month', label: 'Month' },
+                    { value: 'quarter', label: 'Quarter' },
+                    { value: 'year', label: 'Year' },
+                  ]}
+                  className="w-full"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Sort
+              </div>
+              <Select
+                data-testid="chart-sort-select"
+                ariaLabel="Sort"
+                value={cfg.sortBy}
+                onValueChange={(val) => updateChart({ sortBy: val as ChartSortBy })}
+                options={[
+                  { value: 'x_asc', label: 'X Ascending' },
+                  { value: 'x_desc', label: 'X Descending' },
+                  { value: 'y_desc', label: 'Y High → Low' },
+                  { value: 'y_asc', label: 'Y Low → High' },
+                ]}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Color Palette
+              </div>
+              <Select
+                data-testid="chart-palette-select"
+                ariaLabel="Color palette"
+                value={cfg.palette}
+                onValueChange={(val) => updateChart({ palette: val as ChartColorPalette })}
+                options={[
+                  { value: 'colorful', label: 'Notion 10-Hue' },
+                  { value: 'default', label: 'Default Blue' },
+                  { value: 'ocean', label: 'Ocean' },
+                  { value: 'sunset', label: 'Sunset' },
+                  { value: 'forest', label: 'Forest' },
+                  { value: 'monochrome', label: 'Monochrome' },
+                ]}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                X-Axis Label
+              </div>
+              <input
+                type="text"
+                data-testid="chart-x-label-input"
+                value={cfg.xAxisLabel}
+                placeholder={xProp?.name ?? 'Category'}
+                onChange={(e) => updateChart({ xAxisLabel: e.target.value })}
+                className="h-7 w-full rounded-[6px] border px-2 text-xs"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border-strong)',
+                  color: 'var(--yesson-text)',
+                }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Y-Axis Label
+              </div>
+              <input
+                type="text"
+                data-testid="chart-y-label-input"
+                value={cfg.yAxisLabel}
+                placeholder={resolvedYAxisLabel}
+                onChange={(e) => updateChart({ yAxisLabel: e.target.value })}
+                className="h-7 w-full rounded-[6px] border px-2 text-xs"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border-strong)',
+                  color: 'var(--yesson-text)',
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div className="flex items-center justify-between">
+                <span>Data labels</span>
+                <Switch
+                  data-testid="chart-show-data-labels"
+                  ariaLabel="Data labels"
+                  checked={cfg.showDataLabels}
+                  onCheckedChange={(checked) => updateChart({ showDataLabels: checked })}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Axis labels</span>
+                <Switch
+                  data-testid="chart-show-axis-labels"
+                  ariaLabel="Axis labels"
+                  checked={cfg.showAxisLabels}
+                  onCheckedChange={(checked) => updateChart({ showAxisLabels: checked })}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Legend</span>
+                <Switch
+                  data-testid="chart-show-legend"
+                  ariaLabel="Legend"
+                  checked={cfg.showLegend}
+                  onCheckedChange={(checked) => updateChart({ showLegend: checked })}
+                />
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
-      {/* Accessible Bucket Summary Strip */}
-      <div
-        data-testid="chart-summary-strip"
-        className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-500"
-      >
-        <span>
-          {rows.length} rows · {chartData.length} buckets
-        </span>
-        {chartData.slice(0, 6).map((b) => (
-          <span
-            key={String(b['key'])}
-            data-testid={`chart-bucket-${String(b['name'])}`}
-            className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-          >
-            {String(b['name'])}: <strong>{String(b['total'])}</strong>
-          </span>
-        ))}
-      </div>
+      {/* Interactive Click-to-Filter Drill-Down Drawer */}
+      {drillBucketKey && (
+        <div
+          data-testid="chart-drilldown-panel"
+          className="rounded-[10px] border p-3 text-xs"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <span className="font-semibold">
+              {xProp?.name}: {drillLabel} ({drillRows.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setDrillBucketKey(null)}
+              className="rounded p-1 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {drillRows.map((er) => (
+              <button
+                key={er.row.id}
+                type="button"
+                onClick={() => onOpenRow?.(er.row.id)}
+                className="rounded-[6px] border px-2.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg)',
+                  color: 'var(--yesson-text)',
+                }}
+              >
+                {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
+                {er.row.title || 'Untitled'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

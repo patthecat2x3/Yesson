@@ -17,6 +17,11 @@ export interface DatabaseBlockPortalsProps {
   editor: Editor;
   people: readonly WorkspacePerson[];
   startOfWeek?: 'monday' | 'sunday';
+  workspaceId?: string;
+  apiBaseUrl?: string;
+  activePeekRowId?: string | null;
+  onClosePeek?: (() => void) | undefined;
+  onExpandFullPage?: ((collectionId: string) => void) | undefined;
   onOpenRowPage?:
     | ((
         collectionId: string,
@@ -35,6 +40,11 @@ export function DatabaseBlockPortals({
   editor,
   people,
   startOfWeek = 'monday',
+  workspaceId = '',
+  apiBaseUrl = '',
+  activePeekRowId = null,
+  onClosePeek,
+  onExpandFullPage,
   onOpenRowPage,
 }: DatabaseBlockPortalsProps) {
   const [portals, setPortals] = useState<MountedDatabasePortal[]>([]);
@@ -121,11 +131,16 @@ export function DatabaseBlockPortals({
         createPortal(
           <DatabaseViewContainer
             key={p.portalId}
+            workspaceId={workspaceId}
+            apiBaseUrl={apiBaseUrl}
             collectionId={p.collectionId}
             mode={p.mode}
             linkedBlockId={p.linkedBlockId}
             people={people}
             startOfWeek={startOfWeek}
+            activePeekRowId={activePeekRowId}
+            onClosePeek={onClosePeek}
+            onExpandFullPage={onExpandFullPage}
             onSelectLinkedSource={(colId, title) =>
               handleBindLinkedSource(p.linkedBlockId, colId, title)
             }

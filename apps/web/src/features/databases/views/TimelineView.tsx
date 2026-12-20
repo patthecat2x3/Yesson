@@ -1,29 +1,37 @@
-import type { DependencyShiftMode } from '@yesson/contracts';
+import type { DependencyShiftMode, PropertyOptionColor } from '@yesson/contracts';
+import { Popover, Select } from '@yesson/ui';
 import {
   Calendar as CalendarIcon,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   GitBranch,
   PanelLeft,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { WorkspacePerson } from '../../../types/inbox';
 import { buildSubItemTree } from '../hierarchy';
-import type {
-  ClientCollection,
-  ClientCollectionView,
-  ClientPropertyDef,
-  EvaluatedRow,
-  TimelineDependencyEdge,
-  TimelineScale,
+import { PropertyEditor } from '../PropertyEditor';
+import { groupEvaluatedRows } from '../query-client';
+import {
+  type ClientCollection,
+  type ClientCollectionView,
+  type ClientPropertyDef,
+  type EvaluatedRow,
+  OPTION_COLOR_CLASSES,
+  type TimelineDependencyEdge,
+  type TimelineScale,
 } from '../types';
 
 export interface TimelineViewProps {
   collection: ClientCollection;
+  allCollections?: Readonly<Record<string, ClientCollection>>;
   view: ClientCollectionView;
   rows: readonly EvaluatedRow[];
   visibleProperties: readonly ClientPropertyDef[];
-  /** Clean MS-06 hook for Gantt dependency arrows */
+  people?: readonly WorkspacePerson[];
   dependencies?: readonly TimelineDependencyEdge[];
   onUpdateRow: (
     rowId: string,
@@ -31,22 +39,28 @@ export interface TimelineViewProps {
   ) => void;
   onAddRow: (initialProperties?: Record<string, unknown>) => void;
   onAddSubItem?: ((parentRowId: string) => void) | undefined;
+  onAddSelectOption?: (
+    propertyId: string,
+    name: string,
+    color?: PropertyOptionColor,
+  ) => { id: string } | null;
   onUpdateShiftMode?: ((mode: DependencyShiftMode) => void) | undefined;
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onOpenRow: (rowId: string) => void;
+  onEditFormula?: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
 }
 
 const SCALE_CONFIG: Record<
   TimelineScale,
-  { label: string; pxPerDay: number; windowDays: number; stepDays: number }
+  { label: string; pxPerDay: number; windowDays: number; stepDays: number; panDays: number }
 > = {
-  hours: { label: 'Hours', pxPerDay: 192, windowDays: 7, stepDays: 1 },
-  day: { label: 'Day', pxPerDay: 48, windowDays: 28, stepDays: 1 },
-  week: { label: 'Week', pxPerDay: 24, windowDays: 56, stepDays: 7 },
-  biweek: { label: 'Bi-week', pxPerDay: 16, windowDays: 84, stepDays: 14 },
-  month: { label: 'Month', pxPerDay: 10, windowDays: 150, stepDays: 30 },
-  quarter: { label: 'Quarter', pxPerDay: 5, windowDays: 270, stepDays: 90 },
-  year: { label: 'Year', pxPerDay: 2.5, windowDays: 420, stepDays: 180 },
+  hours: { label: 'Hours', pxPerDay: 192, windowDays: 10, stepDays: 1, panDays: 3 },
+  day: { label: 'Day', pxPerDay: 48, windowDays: 35, stepDays: 1, panDays: 14 },
+  week: { label: 'Week', pxPerDay: 24, windowDays: 70, stepDays: 7, panDays: 28 },
+  biweek: { label: 'Bi-week', pxPerDay: 16, windowDays: 98, stepDays: 14, panDays: 42 },
+  month: { label: 'Month', pxPerDay: 10, windowDays: 180, stepDays: 30, panDays: 60 },
+  quarter: { label: 'Quarter', pxPerDay: 5, windowDays: 300, stepDays: 90, panDays: 90 },
+  year: { label: 'Year', pxPerDay: 2.5, windowDays: 450, stepDays: 180, panDays: 180 },
 };
 
 const SCALE_ORDER: readonly TimelineScale[] = [
@@ -83,25 +97,24 @@ function addDays(d: Date, delta: number): Date {
 function getRowDateSpan(
   row: EvaluatedRow['row'],
   datePropId: string | null,
-  fallbackIso: string,
-): { start: Date; end: Date; startIso: string; endIso: string } {
-  const fallback = parseIsoDate(fallbackIso) ?? new Date();
-  if (!datePropId) {
-    return { start: fallback, end: fallback, startIso: toIsoDate(fallback), endIso: toIsoDate(fallback) };
-  }
+): { start: Date; end: Date; startIso: string; endIso: string } | null {
+  if (!datePropId) return null;
   const raw = row.properties[datePropId];
+  if (!raw) return null;
   if (typeof raw === 'string') {
-    const s = parseIsoDate(raw) ?? fallback;
+    const s = parseIsoDate(raw);
+    if (!s) return null;
     return { start: s, end: s, startIso: toIsoDate(s), endIso: toIsoDate(s) };
   }
   if (raw && typeof raw === 'object' && 'start' in raw) {
     const obj = raw as { start?: unknown; end?: unknown };
-    const s = typeof obj.start === 'string' ? (parseIsoDate(obj.start) ?? fallback) : fallback;
+    const s = typeof obj.start === 'string' ? parseIsoDate(obj.start) : null;
+    if (!s) return null;
     const e = typeof obj.end === 'string' ? (parseIsoDate(obj.end) ?? s) : s;
     const finalEnd = e.getTime() < s.getTime() ? s : e;
     return { start: s, end: finalEnd, startIso: toIsoDate(s), endIso: toIsoDate(finalEnd) };
   }
-  return { start: fallback, end: fallback, startIso: toIsoDate(fallback), endIso: toIsoDate(fallback) };
+  return null;
 }
 
 interface DragState {
@@ -111,23 +124,48 @@ interface DragState {
   origStart: Date;
   origEnd: Date;
   deltaDays: number;
+  movedPx: number;
+}
+
+interface DepDragState {
+  fromRowId: string;
+  fromX: number;
+  fromY: number;
+  curX: number;
+  curY: number;
 }
 
 export function TimelineView({
   collection,
+  allCollections = {},
   view,
   rows,
   visibleProperties,
+  people = [],
   dependencies = [],
   onUpdateRow,
   onAddRow,
   onAddSubItem,
+  onAddSelectOption,
   onUpdateShiftMode,
   onUpdateView,
   onOpenRow,
+  onEditFormula,
 }: TimelineViewProps) {
   const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [windowOffsetDays, setWindowOffsetDays] = useState(0);
+  const [leftPaneWidth, setLeftPaneWidth] = useState(256);
+  const [depDrag, setDepDrag] = useState<DepDragState | null>(null);
+  const [selectedEdge, setSelectedEdge] = useState<{
+    edge: TimelineDependencyEdge;
+    x: number;
+    y: number;
+  } | null>(null);
+
   const subItemsEnabled = Boolean(collection.subItemsConfig?.enabled);
+  const ganttRef = useRef<HTMLDivElement | null>(null);
+  const edgeAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const hierarchyRows = useMemo(() => {
     const expanded = new Set<string>();
@@ -137,14 +175,70 @@ export function TimelineView({
     return buildSubItemTree(rows, collection.subItemsConfig, expanded);
   }, [collapsedParentIds, collection.subItemsConfig, rows]);
 
-  const displayRows = useMemo(() => hierarchyRows.map((h) => h.evalRow), [hierarchyRows]);
+  const groupedBands = useMemo(() => {
+    if (!view.groupBy) return null;
+    return groupEvaluatedRows(rows, view.groupBy, null, collection.properties);
+  }, [rows, view.groupBy, collection.properties]);
+
+  type TimelineLaneItem =
+    | { kind: 'group'; key: string; label: string; color: PropertyOptionColor; count: number }
+    | {
+        kind: 'row';
+        evalRow: EvaluatedRow;
+        depth: number;
+        hasChildren: boolean;
+        isExpanded: boolean;
+      };
+
+  const laneItems = useMemo<TimelineLaneItem[]>(() => {
+    if (!groupedBands) {
+      return hierarchyRows.map((h) => ({
+        kind: 'row' as const,
+        evalRow: h.evalRow,
+        depth: h.depth,
+        hasChildren: h.hasChildren,
+        isExpanded: h.isExpanded,
+      }));
+    }
+    const items: TimelineLaneItem[] = [];
+    for (const grp of groupedBands) {
+      items.push({
+        kind: 'group',
+        key: grp.key,
+        label: grp.label,
+        color: grp.color,
+        count: grp.rows.length,
+      });
+      if (!collapsedGroups[grp.key]) {
+        for (const er of grp.rows) {
+          items.push({
+            kind: 'row',
+            evalRow: er,
+            depth: 0,
+            hasChildren: false,
+            isExpanded: false,
+          });
+        }
+      }
+    }
+    return items;
+  }, [groupedBands, hierarchyRows, collapsedGroups]);
+
+  const displayRowItems = useMemo(
+    () =>
+      laneItems
+        .map((item, laneIndex) => (item.kind === 'row' ? { ...item, laneIndex } : null))
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    [laneItems],
+  );
 
   const resolvedDependencies = useMemo<TimelineDependencyEdge[]>(() => {
     const edges: TimelineDependencyEdge[] = [...dependencies];
     const seen = new Set(edges.map((e) => `${e.fromRowId}->${e.toRowId}`));
     const depCfg = collection.dependenciesConfig;
     if (depCfg?.enabled) {
-      for (const er of displayRows) {
+      for (const item of displayRowItems) {
+        const er = item.evalRow;
         const rawBlocking = er.row.properties[depCfg.blocking_property_id];
         if (!Array.isArray(rawBlocking)) continue;
         for (const targetId of rawBlocking) {
@@ -162,7 +256,7 @@ export function TimelineView({
       }
     }
     return edges;
-  }, [collection.dependenciesConfig, dependencies, displayRows]);
+  }, [collection.dependenciesConfig, dependencies, displayRowItems]);
 
   const toggleSubItemExpand = (rowId: string) => {
     setCollapsedParentIds((prev) => {
@@ -172,6 +266,7 @@ export function TimelineView({
       return next;
     });
   };
+
   const dateProps = useMemo(
     () => collection.properties.filter((p) => p.type === 'date'),
     [collection.properties],
@@ -192,15 +287,19 @@ export function TimelineView({
   }, []);
   const todayIso = toIsoDate(today);
 
-  // Origin date = earliest row start (or today) minus padding
-  const timelineOrigin = useMemo(() => {
+  const baseOrigin = useMemo(() => {
     let minMs = today.getTime();
     for (const er of rows) {
-      const span = getRowDateSpan(er.row, activeDatePropId, todayIso);
-      if (span.start.getTime() < minMs) minMs = span.start.getTime();
+      const span = getRowDateSpan(er.row, activeDatePropId);
+      if (span && span.start.getTime() < minMs) minMs = span.start.getTime();
     }
     return addDays(new Date(minMs), -5);
-  }, [activeDatePropId, rows, today, todayIso]);
+  }, [activeDatePropId, rows, today]);
+
+  const timelineOrigin = useMemo(
+    () => addDays(baseOrigin, windowOffsetDays),
+    [baseOrigin, windowOffsetDays],
+  );
 
   const totalWidth = Math.max(900, Math.round(cfg.windowDays * cfg.pxPerDay));
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -216,8 +315,9 @@ export function TimelineView({
       if (!cur) return;
       const dx = e.clientX - cur.originX;
       const deltaDays = Math.round(dx / cfg.pxPerDay);
-      if (deltaDays !== cur.deltaDays) {
-        const updated: DragState = { ...cur, deltaDays };
+      const movedPx = Math.max(cur.movedPx, Math.abs(dx));
+      if (deltaDays !== cur.deltaDays || movedPx !== cur.movedPx) {
+        const updated: DragState = { ...cur, deltaDays, movedPx };
         dragRef.current = updated;
         setDragState(updated);
       }
@@ -226,7 +326,13 @@ export function TimelineView({
       const current = dragRef.current;
       dragRef.current = null;
       setDragState(null);
-      if (current && current.deltaDays !== 0 && activeDatePropId) {
+      if (!current) return;
+      // Single-click (<= 4px drag) on bar body opens Side Peek!
+      if (current.mode === 'move' && current.movedPx <= 4) {
+        onOpenRow(current.rowId);
+        return;
+      }
+      if (current.deltaDays !== 0 && activeDatePropId) {
         let nextStart = current.origStart;
         let nextEnd = current.origEnd;
         if (current.mode === 'start') {
@@ -255,7 +361,77 @@ export function TimelineView({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [activeDatePropId, cfg.pxPerDay, isDragging, onUpdateRow]);
+  }, [activeDatePropId, cfg.pxPerDay, isDragging, onOpenRow, onUpdateRow]);
+
+  // Interactive drag-to-create dependency connector
+  useEffect(() => {
+    if (!depDrag) return;
+    const onMove = (e: PointerEvent) => {
+      const rect = ganttRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setDepDrag((prev) =>
+        prev ? { ...prev, curX: e.clientX - rect.left, curY: e.clientY - rect.top } : null,
+      );
+    };
+    const onUp = (e: PointerEvent) => {
+      const targetEl = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+        '[data-timeline-row-id]',
+      );
+      const targetRowId = targetEl?.dataset['timelineRowId'];
+      const depCfg = collection.dependenciesConfig;
+      if (targetRowId && targetRowId !== depDrag.fromRowId && depCfg?.enabled) {
+        const fromRow = collection.rows.find((r) => r.id === depDrag.fromRowId);
+        if (fromRow) {
+          const existing = Array.isArray(fromRow.properties[depCfg.blocking_property_id])
+            ? (fromRow.properties[depCfg.blocking_property_id] as string[])
+            : [];
+          if (!existing.includes(targetRowId)) {
+            onUpdateRow(depDrag.fromRowId, {
+              properties: { [depCfg.blocking_property_id]: [...existing, targetRowId] },
+            });
+          }
+        }
+      }
+      setDepDrag(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [depDrag, collection.dependenciesConfig, collection.rows, onUpdateRow]);
+
+  const handleRemoveDependency = (edge: TimelineDependencyEdge) => {
+    const depCfg = collection.dependenciesConfig;
+    if (!depCfg?.enabled) return;
+    const fromRow = collection.rows.find((r) => r.id === edge.fromRowId);
+    if (!fromRow) return;
+    const existing = Array.isArray(fromRow.properties[depCfg.blocking_property_id])
+      ? (fromRow.properties[depCfg.blocking_property_id] as string[])
+      : [];
+    onUpdateRow(edge.fromRowId, {
+      properties: {
+        [depCfg.blocking_property_id]: existing.filter((id) => id !== edge.toRowId),
+      },
+    });
+    setSelectedEdge(null);
+  };
+
+  const handleLeftPaneResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = leftPaneWidth;
+    const onMove = (ev: MouseEvent) => {
+      setLeftPaneWidth(Math.max(180, Math.min(420, Math.round(startW + (ev.clientX - startX)))));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const headerTicks = useMemo(() => {
     const ticks: Array<{ key: string; left: number; width: number; label: string }> = [];
@@ -284,18 +460,22 @@ export function TimelineView({
     cfg.pxPerDay * 0.5;
 
   const scrollToToday = () => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollLeft = Math.max(0, todayLeftPx - scrollRef.current.clientWidth / 2);
+    setWindowOffsetDays(0);
+    window.requestAnimationFrame(() => {
+      if (!scrollRef.current) return;
+      scrollRef.current.scrollLeft = Math.max(0, todayLeftPx - scrollRef.current.clientWidth / 2);
+    });
   };
 
-  // Compute bar coordinates for each visible row (and for MS-06 dependency SVG layer)
   const barGeometry = useMemo(() => {
     const map = new Map<
       string,
-      { left: number; width: number; rowIndex: number; startIso: string; endIso: string }
+      { left: number; width: number; laneIndex: number; startIso: string; endIso: string }
     >();
-    displayRows.forEach((er, idx) => {
-      const span = getRowDateSpan(er.row, activeDatePropId, todayIso);
+    for (const item of displayRowItems) {
+      const er = item.evalRow;
+      const span = getRowDateSpan(er.row, activeDatePropId);
+      if (!span) continue; // Undated rows do NOT render fake Today bars!
       let start = span.start;
       let end = span.end;
       if (dragState && dragState.rowId === er.row.id) {
@@ -315,15 +495,15 @@ export function TimelineView({
       map.set(er.row.id, {
         left: startDays * cfg.pxPerDay,
         width: Math.max(28, durationDays * cfg.pxPerDay),
-        rowIndex: idx,
+        laneIndex: item.laneIndex,
         startIso: toIsoDate(start),
         endIso: toIsoDate(end),
       });
-    });
+    }
     return map;
-  }, [activeDatePropId, cfg.pxPerDay, displayRows, dragState, timelineOrigin, todayIso]);
+  }, [activeDatePropId, cfg.pxPerDay, displayRowItems, dragState, timelineOrigin]);
 
-  const secondaryProps = visibleProperties.filter((p) => !p.isPrimary).slice(0, 1);
+  const secondaryProp = visibleProperties.find((p) => !p.isPrimary) ?? null;
 
   return (
     <div
@@ -333,7 +513,10 @@ export function TimelineView({
       className="flex flex-col"
     >
       {/* Timeline Sub-Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 text-xs dark:border-neutral-800">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -344,159 +527,258 @@ export function TimelineView({
                 settings: { ...prev.settings, timelineShowTable: !showTable },
               }))
             }
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium ${
-              showTable
-                ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                : 'border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800'
-            }`}
+            className="inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 font-medium yesson-hover cursor-pointer"
+            style={{
+              borderColor: showTable ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+              backgroundColor: showTable ? 'var(--yesson-accent-subtle)' : undefined,
+              color: showTable ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+            }}
           >
             <PanelLeft className="h-3.5 w-3.5" />
             <span>Table</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="timeline-today-btn"
-            onClick={scrollToToday}
-            className="rounded-md border border-neutral-200 px-2.5 py-1 font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          {/* < Today > Infinite Window Navigation */}
+          <div
+            className="inline-flex h-7 items-center rounded-[6px] border"
+            style={{ borderColor: 'var(--yesson-border)' }}
           >
-            Today
-          </button>
+            <button
+              type="button"
+              data-testid="timeline-prev-btn"
+              title="Previous period"
+              onClick={() => setWindowOffsetDays((d) => d - cfg.panDays)}
+              className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="timeline-today-btn"
+              onClick={scrollToToday}
+              className="h-full border-x px-2.5 font-medium yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              data-testid="timeline-next-btn"
+              title="Next period"
+              onClick={() => setWindowOffsetDays((d) => d + cfg.panDays)}
+              className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           {collection.dependenciesConfig?.enabled && onUpdateShiftMode && (
-            <label className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
-              <GitBranch className="h-3 w-3 text-blue-500" />
-              <span>Shift:</span>
-              <select
+            <div className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              <GitBranch className="h-3 w-3" style={{ color: 'var(--yesson-accent)' }} />
+              <Select
                 data-testid="timeline-shift-mode-select"
+                ariaLabel="Dependency shift mode"
                 disabled={collection.isLocked}
                 value={collection.dependenciesConfig.shift_mode}
-                onChange={(e) => onUpdateShiftMode(e.target.value as DependencyShiftMode)}
-                className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-xs text-neutral-800 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-              >
-                <option value="shift_only_when_overlapping">Shift only when overlapping</option>
-                <option value="shift_and_maintain_time">
-                  Shift and maintain time between items
-                </option>
-                <option value="do_not_shift">Do not automatically shift</option>
-              </select>
-            </label>
+                onValueChange={(val) => onUpdateShiftMode(val as DependencyShiftMode)}
+                options={[
+                  { value: 'shift_only_when_overlapping', label: 'Shift only when overlapping' },
+                  { value: 'shift_and_maintain_time', label: 'Shift and maintain time between items' },
+                  { value: 'do_not_shift', label: 'Do not automatically shift' },
+                ]}
+                className="h-7"
+              />
+            </div>
           )}
 
           {dateProps.length > 0 && (
-            <label className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
+            <div className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
               <CalendarIcon className="h-3 w-3" />
-              <span>By:</span>
-              <select
+              <Select
                 data-testid="timeline-date-prop-select"
+                ariaLabel="Timeline date property"
                 value={activeDatePropId ?? ''}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onUpdateView((prev) => ({
                     ...prev,
-                    settings: { ...prev.settings, timelineDatePropertyId: e.target.value || null },
+                    settings: { ...prev.settings, timelineDatePropertyId: val || null },
                   }))
                 }
-                className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-xs text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-              >
-                {dateProps.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={dateProps.map((p) => ({ value: p.id, label: p.name }))}
+                className="h-7"
+              />
+            </div>
           )}
 
-          {/* 7 Zoom Scales */}
-          <select
+          {/* 7 Zoom Scales (@yesson/ui Select) */}
+          <Select
             data-testid="timeline-scale-select"
-            aria-label="Timeline zoom scale"
+            ariaLabel="Timeline zoom scale"
             value={scale}
-            onChange={(e) =>
+            onValueChange={(val) =>
               onUpdateView((prev) => ({
                 ...prev,
-                settings: { ...prev.settings, timelineScale: e.target.value as TimelineScale },
+                settings: { ...prev.settings, timelineScale: val as TimelineScale },
               }))
             }
-            className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs font-medium text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-          >
-            {SCALE_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {SCALE_CONFIG[s].label}
-              </option>
-            ))}
-          </select>
+            options={SCALE_ORDER.map((s) => ({ value: s, label: SCALE_CONFIG[s].label }))}
+            className="h-7"
+          />
         </div>
       </div>
 
-      {/* Main Split Pane: Optional Left Table + Right Gantt Canvas */}
+      {/* Main Split Pane: Resizable Left Table + Right Gantt Canvas */}
       <div className="flex min-h-[260px] overflow-hidden">
         {showTable && (
           <div
             data-testid="timeline-table-pane"
-            className="w-56 shrink-0 border-r border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950"
+            style={{
+              width: leftPaneWidth,
+              minWidth: leftPaneWidth,
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg)',
+            }}
+            className="relative shrink-0 border-r"
           >
             {/* Header matching timeline tick header height */}
-            <div className="flex h-9 items-center justify-between border-b border-neutral-200 bg-neutral-50/70 px-3 text-[11px] font-semibold text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/50">
-              <span>Name</span>
-              {secondaryProps[0] && (
-                <span className="truncate text-[10px] font-normal">{secondaryProps[0].name}</span>
+            <div
+              className="flex h-9 items-center justify-between gap-2 border-b px-3 text-[11px] font-semibold"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text-muted)',
+              }}
+            >
+              <span className="truncate">Name</span>
+              {secondaryProp && (
+                <span className="max-w-[96px] shrink-0 truncate text-[10px] font-normal">
+                  {secondaryProp.name}
+                </span>
               )}
             </div>
 
-            {hierarchyRows.map(({ evalRow: er, depth, hasChildren, isExpanded }) => (
-              <div
-                key={er.row.id}
-                data-testid={`timeline-table-row-${er.row.id}`}
-                data-depth={depth}
-                onClick={() => onOpenRow(er.row.id)}
-                style={{ height: ROW_HEIGHT, paddingLeft: subItemsEnabled ? 12 + depth * 16 : 12 }}
-                className="group/trow flex cursor-pointer items-center justify-between gap-1 border-b border-neutral-100 pr-2 text-xs hover:bg-neutral-50 dark:border-neutral-800/70 dark:hover:bg-neutral-900"
-              >
-                <div className="flex min-w-0 items-center gap-1">
-                  {subItemsEnabled &&
-                    (hasChildren ? (
-                      <button
-                        type="button"
-                        data-testid={`timeline-subitem-toggle-${er.row.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSubItemExpand(er.row.id);
-                        }}
-                        className="rounded p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-800"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="h-3 w-3" />
-                        ) : (
-                          <ChevronRight className="h-3 w-3" />
-                        )}
-                      </button>
-                    ) : (
-                      <span className="inline-block w-4 shrink-0" />
-                    ))}
-                  <span className="truncate font-medium">
-                    {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                    {er.row.title || 'Untitled'}
-                  </span>
-                </div>
-                {subItemsEnabled && onAddSubItem && (
-                  <button
-                    type="button"
-                    data-testid={`timeline-add-subitem-btn-${er.row.id}`}
-                    title="Add sub-item"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddSubItem(er.row.id);
+            {laneItems.map((item) => {
+              if (item.kind === 'group') {
+                const cls = OPTION_COLOR_CLASSES[item.color];
+                const collapsed = Boolean(collapsedGroups[item.key]);
+                return (
+                  <div
+                    key={`tgrp-${item.key}`}
+                    style={{
+                      height: ROW_HEIGHT,
+                      borderColor: 'var(--yesson-border-subtle)',
+                      backgroundColor: 'var(--yesson-bg-subtle)',
                     }}
-                    className="rounded p-0.5 text-neutral-400 opacity-0 hover:bg-neutral-200 hover:text-neutral-800 group-hover/trow:opacity-100 dark:hover:bg-neutral-800"
+                    className="flex items-center gap-1.5 border-b px-2 text-xs font-medium"
                   >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedGroups((prev) => ({ ...prev, [item.key]: !collapsed }))
+                      }
+                      className="rounded p-0.5 yesson-hover cursor-pointer"
+                    >
+                      {collapsed ? (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] ${cls.bg} ${cls.text}`}>
+                      {item.label}
+                    </span>
+                    <span className="font-mono text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      {item.count}
+                    </span>
+                  </div>
+                );
+              }
+
+              const { evalRow: er, depth, hasChildren, isExpanded } = item;
+              return (
+                <div
+                  key={er.row.id}
+                  data-testid={`timeline-table-row-${er.row.id}`}
+                  data-depth={depth}
+                  onClick={() => onOpenRow(er.row.id)}
+                  style={{
+                    height: ROW_HEIGHT,
+                    paddingLeft: subItemsEnabled ? 12 + depth * 16 : 12,
+                    borderColor: 'var(--yesson-border-subtle)',
+                  }}
+                  className="group/trow flex cursor-pointer items-center justify-between gap-2 border-b pr-2 text-xs yesson-hover"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-1">
+                    {subItemsEnabled &&
+                      (hasChildren ? (
+                        <button
+                          type="button"
+                          data-testid={`timeline-subitem-toggle-${er.row.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSubItemExpand(er.row.id);
+                          }}
+                          className="rounded p-0.5 yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-3 w-3" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3" />
+                          )}
+                        </button>
+                      ) : (
+                        <span className="inline-block w-4 shrink-0" />
+                      ))}
+                    <span className="truncate font-medium">
+                      {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
+                      {er.row.title || 'Untitled'}
+                    </span>
+                  </div>
+
+                  {/* Render secondaryProp[0] in left table rows (fixing phantom column header!) */}
+                  {secondaryProp && (
+                    <div
+                      data-testid={`timeline-secondary-cell-${er.row.id}`}
+                      className="max-w-[96px] shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <PropertyEditor
+                        collection={collection}
+                        allCollections={allCollections}
+                        evalRow={er}
+                        property={secondaryProp}
+                        people={people}
+                        compact
+                        onUpdateRow={(patch) => onUpdateRow(er.row.id, patch)}
+                        onAddSelectOption={(pid, name, color) =>
+                          onAddSelectOption?.(pid, name, color) ?? null
+                        }
+                        onEditFormula={onEditFormula}
+                      />
+                    </div>
+                  )}
+
+                  {subItemsEnabled && onAddSubItem && (
+                    <button
+                      type="button"
+                      data-testid={`timeline-add-subitem-btn-${er.row.id}`}
+                      title="Add sub-item"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAddSubItem(er.row.id);
+                      }}
+                      className="rounded p-0.5 opacity-0 yesson-hover group-hover/trow:opacity-100 cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
 
             <button
               type="button"
@@ -508,11 +790,20 @@ export function TimelineView({
                     : undefined,
                 )
               }
-              className="flex h-9 w-full items-center gap-1 px-3 text-xs text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800 dark:hover:bg-neutral-900 dark:hover:text-neutral-200"
+              className="flex h-9 w-full items-center gap-1 px-3 text-xs yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New</span>
             </button>
+
+            {/* Resizable Left Pane Handle */}
+            <div
+              data-testid="timeline-pane-resize-handle"
+              onMouseDown={handleLeftPaneResize}
+              title="Resize table pane"
+              className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#2383e2]/60"
+            />
           </div>
         )}
 
@@ -520,12 +811,23 @@ export function TimelineView({
         <div ref={scrollRef} className="relative flex-1 overflow-x-auto">
           <div style={{ width: totalWidth }} className="relative select-none">
             {/* Time Header */}
-            <div className="relative h-9 border-b border-neutral-200 bg-neutral-50/70 dark:border-neutral-800 dark:bg-neutral-900/50">
+            <div
+              className="relative h-9 border-b"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+              }}
+            >
               {headerTicks.map((tick) => (
                 <div
                   key={tick.key}
-                  style={{ left: tick.left, width: tick.width }}
-                  className="absolute top-0 bottom-0 flex items-center border-r border-neutral-200/70 px-1.5 text-[10px] font-medium text-neutral-500 dark:border-neutral-800/80"
+                  style={{
+                    left: tick.left,
+                    width: tick.width,
+                    borderColor: 'var(--yesson-border-subtle)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                  className="absolute top-0 bottom-0 flex items-center border-r px-1.5 text-[10px] font-medium"
                 >
                   <span className="truncate">{tick.label}</span>
                 </div>
@@ -534,15 +836,19 @@ export function TimelineView({
 
             {/* Gantt Lanes */}
             <div
+              ref={ganttRef}
               className="relative"
-              style={{ height: Math.max(displayRows.length * ROW_HEIGHT + 36, 180) }}
+              style={{ height: Math.max(laneItems.length * ROW_HEIGHT + 36, 180) }}
             >
-              {/* Background vertical grid lines */}
               {headerTicks.map((tick) => (
                 <div
                   key={`grid-${tick.key}`}
-                  style={{ left: tick.left, width: tick.width }}
-                  className="pointer-events-none absolute top-0 bottom-0 border-r border-neutral-100 dark:border-neutral-800/50"
+                  style={{
+                    left: tick.left,
+                    width: tick.width,
+                    borderColor: 'var(--yesson-border-subtle)',
+                  }}
+                  className="pointer-events-none absolute top-0 bottom-0 border-r"
                 />
               ))}
 
@@ -550,12 +856,12 @@ export function TimelineView({
               <div
                 data-testid="timeline-today-line"
                 style={{ left: todayLeftPx }}
-                className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-red-500"
+                className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-[#EB5757]"
               >
-                <div className="absolute -top-1 -left-1 h-2.5 w-2.5 rounded-full bg-red-500" />
+                <div className="absolute -top-1 -left-1 h-2.5 w-2.5 rounded-full bg-[#EB5757]" />
               </div>
 
-              {/* Clean MS-06 Dependency Arrows SVG Layer */}
+              {/* Interactive Dependency Arrows SVG Layer */}
               <svg
                 data-testid="timeline-dependencies-layer"
                 className="pointer-events-none absolute inset-0 z-10 h-full w-full"
@@ -569,7 +875,7 @@ export function TimelineView({
                     refY="3"
                     orient="auto"
                   >
-                    <path d="M0,0 L6,3 L0,6 Z" className="fill-neutral-400 dark:fill-neutral-500" />
+                    <path d="M0,0 L6,3 L0,6 Z" fill="var(--yesson-accent)" />
                   </marker>
                 </defs>
                 {resolvedDependencies.map((edge) => {
@@ -577,9 +883,9 @@ export function TimelineView({
                   const to = barGeometry.get(edge.toRowId);
                   if (!from || !to) return null;
                   const x1 = from.left + from.width;
-                  const y1 = from.rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2;
+                  const y1 = from.laneIndex * ROW_HEIGHT + ROW_HEIGHT / 2;
                   const x2 = to.left;
-                  const y2 = to.rowIndex * ROW_HEIGHT + ROW_HEIGHT / 2;
+                  const y2 = to.laneIndex * ROW_HEIGHT + ROW_HEIGHT / 2;
                   const midX = (x1 + x2) / 2;
                   return (
                     <path
@@ -587,27 +893,140 @@ export function TimelineView({
                       data-testid={`timeline-dep-arrow-${edge.fromRowId}-${edge.toRowId}`}
                       d={`M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`}
                       fill="none"
-                      strokeWidth="1.75"
-                      className="stroke-blue-500/80 dark:stroke-blue-400/80"
+                      strokeWidth="2"
+                      stroke="var(--yesson-accent)"
+                      strokeOpacity="0.85"
                       markerEnd="url(#yesson-dep-arrow)"
+                      style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedEdge({ edge, x: midX, y: (y1 + y2) / 2 });
+                      }}
                     />
                   );
                 })}
+                {depDrag && (
+                  <path
+                    d={`M ${depDrag.fromX} ${depDrag.fromY} C ${(depDrag.fromX + depDrag.curX) / 2} ${depDrag.fromY}, ${(depDrag.fromX + depDrag.curX) / 2} ${depDrag.curY}, ${depDrag.curX} ${depDrag.curY}`}
+                    fill="none"
+                    stroke="var(--yesson-accent)"
+                    strokeWidth="2"
+                    strokeDasharray="4 3"
+                  />
+                )}
               </svg>
 
-              {/* Row Bars */}
-              {displayRows.map((er, idx) => {
+              {/* Click-to-delete dependency popover anchor */}
+              {selectedEdge && (
+                <>
+                  <div
+                    ref={edgeAnchorRef}
+                    style={{
+                      position: 'absolute',
+                      left: selectedEdge.x,
+                      top: selectedEdge.y,
+                      width: 1,
+                      height: 1,
+                    }}
+                  />
+                  <Popover
+                    open={true}
+                    onOpenChange={(next) => {
+                      if (!next) setSelectedEdge(null);
+                    }}
+                    anchorRef={edgeAnchorRef}
+                    side="top"
+                    align="center"
+                    data-testid="timeline-dep-delete-popover"
+                    className="p-1"
+                  >
+                    <button
+                      type="button"
+                      data-testid="timeline-dep-remove-btn"
+                      onClick={() => handleRemoveDependency(selectedEdge.edge)}
+                      className="flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-danger)' }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove dependency
+                    </button>
+                  </Popover>
+                </>
+              )}
+
+              {/* Lanes (Group headers, Dated bars, or Undated click-to-schedule tracks) */}
+              {laneItems.map((item, laneIdx) => {
+                if (item.kind === 'group') {
+                  return (
+                    <div
+                      key={`gband-${item.key}`}
+                      style={{
+                        top: laneIdx * ROW_HEIGHT,
+                        height: ROW_HEIGHT,
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                        borderColor: 'var(--yesson-border-subtle)',
+                      }}
+                      className="absolute inset-x-0 border-b"
+                    />
+                  );
+                }
+
+                const er = item.evalRow;
                 const geom = barGeometry.get(er.row.id);
-                if (!geom) return null;
-                const span = getRowDateSpan(er.row, activeDatePropId, todayIso);
+                const span = getRowDateSpan(er.row, activeDatePropId);
+
+                if (!geom || !span) {
+                  return (
+                    <div
+                      key={er.row.id}
+                      data-timeline-row-id={er.row.id}
+                      style={{
+                        top: laneIdx * ROW_HEIGHT,
+                        height: ROW_HEIGHT,
+                        borderColor: 'var(--yesson-border-subtle)',
+                      }}
+                      className="group/undated absolute inset-x-0 flex items-center border-b px-3"
+                    >
+                      <button
+                        type="button"
+                        data-testid={`timeline-schedule-undated-${er.row.id}`}
+                        onClick={() => {
+                          if (!activeDatePropId) return;
+                          onUpdateRow(er.row.id, {
+                            properties: {
+                              [activeDatePropId]: {
+                                start: todayIso,
+                                end: toIsoDate(addDays(today, 2)),
+                              },
+                            },
+                          });
+                        }}
+                        className="rounded-[5px] border border-dashed px-2 py-0.5 text-[11px] opacity-60 transition hover:opacity-100 cursor-pointer"
+                        style={{
+                          borderColor: 'var(--yesson-border-strong)',
+                          color: 'var(--yesson-text-muted)',
+                        }}
+                      >
+                        + Click to schedule on timeline
+                      </button>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     key={er.row.id}
-                    style={{ top: idx * ROW_HEIGHT, height: ROW_HEIGHT }}
-                    className="absolute inset-x-0 border-b border-neutral-100/80 dark:border-neutral-800/50"
+                    data-timeline-row-id={er.row.id}
+                    style={{
+                      top: laneIdx * ROW_HEIGHT,
+                      height: ROW_HEIGHT,
+                      borderColor: 'var(--yesson-border-subtle)',
+                    }}
+                    className="absolute inset-x-0 border-b"
                   >
                     <div
                       data-testid={`timeline-bar-${er.row.id}`}
+                      data-timeline-row-id={er.row.id}
                       data-start-date={geom.startIso}
                       data-end-date={geom.endIso}
                       style={{
@@ -615,6 +1034,9 @@ export function TimelineView({
                         width: geom.width,
                         top: 6,
                         height: ROW_HEIGHT - 12,
+                        backgroundColor: 'var(--yesson-accent-subtle)',
+                        borderColor: 'rgba(35, 131, 226, 0.45)',
+                        color: 'var(--yesson-text)',
                       }}
                       onPointerDown={(e) => {
                         if ((e.target as HTMLElement).dataset['handle']) return;
@@ -625,10 +1047,10 @@ export function TimelineView({
                           origStart: span.start,
                           origEnd: span.end,
                           deltaDays: 0,
+                          movedPx: 0,
                         });
                       }}
-                      onDoubleClick={() => onOpenRow(er.row.id)}
-                      className="group/bar absolute z-10 flex cursor-grab items-center rounded-md border border-blue-500/40 bg-blue-500/15 px-2 text-xs font-medium text-blue-900 shadow-2xs transition-colors hover:bg-blue-500/25 active:cursor-grabbing dark:border-blue-400/40 dark:bg-blue-500/25 dark:text-blue-100"
+                      className="group/bar absolute z-10 flex cursor-pointer items-center rounded-[6px] border px-2 text-xs font-medium shadow-2xs transition-colors"
                     >
                       {/* Start Date Resize Handle */}
                       <div
@@ -644,10 +1066,11 @@ export function TimelineView({
                             origStart: span.start,
                             origEnd: span.end,
                             deltaDays: 0,
+                            movedPx: 99,
                           });
                         }}
                         title={`Drag to adjust start (${geom.startIso})`}
-                        className="absolute top-0 bottom-0 left-0 w-2 cursor-ew-resize rounded-l-md bg-blue-500/0 transition hover:bg-blue-500/60 group-hover/bar:bg-blue-500/35"
+                        className="absolute top-0 bottom-0 left-0 w-2 cursor-ew-resize rounded-l-[6px] transition hover:bg-[#2383e2]/60 group-hover/bar:bg-[#2383e2]/30"
                       />
 
                       <span className="truncate px-1">
@@ -669,11 +1092,30 @@ export function TimelineView({
                             origStart: span.start,
                             origEnd: span.end,
                             deltaDays: 0,
+                            movedPx: 99,
                           });
                         }}
                         title={`Drag to adjust end (${geom.endIso})`}
-                        className="absolute top-0 right-0 bottom-0 w-2 cursor-ew-resize rounded-r-md bg-blue-500/0 transition hover:bg-blue-500/60 group-hover/bar:bg-blue-500/35"
+                        className="absolute top-0 right-0 bottom-0 w-2 cursor-ew-resize rounded-r-[6px] transition hover:bg-[#2383e2]/60 group-hover/bar:bg-[#2383e2]/30"
                       />
+
+                      {/* Drag-to-Create Dependency Connector Dot */}
+                      {collection.dependenciesConfig?.enabled && !collection.isLocked && (
+                        <div
+                          data-handle="dep"
+                          data-testid={`timeline-dep-handle-${er.row.id}`}
+                          title="Drag to connect dependency"
+                          onPointerDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const x = geom.left + geom.width;
+                            const y = laneIdx * ROW_HEIGHT + ROW_HEIGHT / 2;
+                            setDepDrag({ fromRowId: er.row.id, fromX: x, fromY: y, curX: x, curY: y });
+                          }}
+                          className="absolute -right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white opacity-0 transition group-hover/bar:opacity-100 cursor-crosshair"
+                          style={{ backgroundColor: 'var(--yesson-accent)' }}
+                        />
+                      )}
                     </div>
                   </div>
                 );

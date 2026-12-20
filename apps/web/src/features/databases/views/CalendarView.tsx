@@ -1,16 +1,26 @@
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import type {
-  CalendarMode,
-  ClientCollection,
-  ClientCollectionView,
-  EvaluatedRow,
+import { Popover, Select } from '@yesson/ui';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Inbox, Plus } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import type { WorkspacePerson } from '../../../types/inbox';
+import { formatPropertyValueForSearch } from '../blob-upload';
+import {
+  type CalendarMode,
+  type ClientCollection,
+  type ClientCollectionView,
+  type ClientPropertyDef,
+  type EvaluatedRow,
+  getSelectOptions,
+  OPTION_COLOR_CLASSES,
 } from '../types';
+import { allocateWeekLanes } from './calendar-lanes';
 
 export interface CalendarViewProps {
   collection: ClientCollection;
+  allCollections?: Readonly<Record<string, ClientCollection>>;
   view: ClientCollectionView;
   rows: readonly EvaluatedRow[];
+  visibleProperties?: readonly ClientPropertyDef[];
+  people?: readonly WorkspacePerson[];
   startOfWeek: 'monday' | 'sunday';
   onUpdateRow: (
     rowId: string,
@@ -36,8 +46,7 @@ function parseIsoDate(iso: string): Date | null {
 }
 
 function addDays(d: Date, delta: number): Date {
-  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
-  return next;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
 }
 
 function diffDays(startIso: string, endIso: string): number {
@@ -50,33 +59,39 @@ function diffDays(startIso: string, endIso: string): number {
 function getRowDateRange(
   row: EvaluatedRow['row'],
   datePropId: string | null,
-): { start: string; end?: string } | null {
+): { start: string; end: string } | null {
   if (!datePropId) return null;
   const raw = row.properties[datePropId];
   if (!raw) return null;
   if (typeof raw === 'string') {
     const parsed = parseIsoDate(raw);
-    return parsed ? { start: toIsoDate(parsed) } : null;
+    if (!parsed) return null;
+    const iso = toIsoDate(parsed);
+    return { start: iso, end: iso };
   }
   if (typeof raw === 'object' && raw !== null && 'start' in raw) {
     const obj = raw as { start?: unknown; end?: unknown };
     if (typeof obj.start === 'string') {
       const parsedStart = parseIsoDate(obj.start);
       if (!parsedStart) return null;
+      const startIso = toIsoDate(parsedStart);
       const parsedEnd = typeof obj.end === 'string' ? parseIsoDate(obj.end) : null;
-      return {
-        start: toIsoDate(parsedStart),
-        ...(parsedEnd ? { end: toIsoDate(parsedEnd) } : {}),
-      };
+      const endIso = parsedEnd && toIsoDate(parsedEnd) >= startIso ? toIsoDate(parsedEnd) : startIso;
+      return { start: startIso, end: endIso };
     }
   }
   return null;
 }
 
+const MAX_VISIBLE_PER_CELL = 3;
+
 export function CalendarView({
   collection,
+  allCollections = {},
   view,
   rows,
+  visibleProperties = [],
+  people = [],
   startOfWeek,
   onUpdateRow,
   onAddRow,
@@ -94,8 +109,8 @@ export function CalendarView({
       : (dateProps[0]?.id ?? null);
 
   const calendarMode: CalendarMode = view.settings.calendarMode ?? 'month';
+  const showWeekends = view.settings.calendarShowWeekends !== false;
 
-  // Anchor defaults to first dated row's month or today so sample items are immediately visible
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
     for (const er of rows) {
       const range = getRowDateRange(er.row, activeDatePropId);
@@ -109,11 +124,16 @@ export function CalendarView({
 
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const [noDateOpen, setNoDateOpen] = useState(false);
+  const [overflowDayIso, setOverflowDayIso] = useState<string | null>(null);
+
+  const noDateBtnRef = useRef<HTMLButtonElement | null>(null);
+  const overflowBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const todayIso = toIsoDate(new Date());
   const weekStartsOn = startOfWeek === 'sunday' ? 0 : 1;
 
-  const weekdayLabels =
+  const fullWeekdayLabels =
     startOfWeek === 'sunday'
       ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
       : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -132,21 +152,102 @@ export function CalendarView({
     return Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
   }, [anchorDate, calendarMode, weekStartsOn]);
 
-  const rowsByDate = useMemo(() => {
-    const map = new Map<string, EvaluatedRow[]>();
-    const unscheduled: EvaluatedRow[] = [];
+  const { datedEvents, rowById, unscheduled } = useMemo(() => {
+    const events: Array<{ id: string; start: string; end: string }> = [];
+    const byId = new Map<string, EvaluatedRow>();
+    const noDate: EvaluatedRow[] = [];
     for (const er of rows) {
+      byId.set(er.row.id, er);
       const range = getRowDateRange(er.row, activeDatePropId);
       if (!range) {
-        unscheduled.push(er);
-        continue;
+        noDate.push(er);
+      } else {
+        events.push({ id: er.row.id, start: range.start, end: range.end });
       }
-      const list = map.get(range.start) ?? [];
-      list.push(er);
-      map.set(range.start, list);
     }
-    return { map, unscheduled };
+    return { datedEvents: events, rowById: byId, unscheduled: noDate };
   }, [activeDatePropId, rows]);
+
+  const cardExtraProps = useMemo(
+    () =>
+      visibleProperties.filter(
+        (p) => !p.isPrimary && p.id !== activeDatePropId,
+      ),
+    [visibleProperties, activeDatePropId],
+  );
+
+  // Split gridDays into week chunks of 7 and compute multi-day lane segments per week
+  const weeks = useMemo(() => {
+    const out: Array<{
+      days: Date[];
+      dayIsos: string[];
+      segmentsByStartIso: Map<
+        string,
+        Array<{
+          id: string;
+          spanCols: number;
+          continuesBefore: boolean;
+          continuesAfter: boolean;
+          laneIndex: number;
+          isMultiDay: boolean;
+          rangeStart: string;
+          rangeEnd: string;
+        }>
+      >;
+      allCoveringByIso: Map<string, EvaluatedRow[]>;
+    }> = [];
+
+    for (let i = 0; i < gridDays.length; i += 7) {
+      const days = gridDays.slice(i, i + 7);
+      const dayIsos = days.map(toIsoDate);
+      const segments = allocateWeekLanes(dayIsos, datedEvents);
+      const segmentsByStartIso = new Map<
+        string,
+        Array<{
+          id: string;
+          spanCols: number;
+          continuesBefore: boolean;
+          continuesAfter: boolean;
+          laneIndex: number;
+          isMultiDay: boolean;
+          rangeStart: string;
+          rangeEnd: string;
+        }>
+      >();
+      const allCoveringByIso = new Map<string, EvaluatedRow[]>();
+
+      for (const seg of segments) {
+        const startIso = dayIsos[seg.startCol]!;
+        const ev = datedEvents.find((e) => e.id === seg.id);
+        const list = segmentsByStartIso.get(startIso) ?? [];
+        list.push({
+          id: seg.id,
+          spanCols: seg.spanCols,
+          continuesBefore: seg.continuesBefore,
+          continuesAfter: seg.continuesAfter,
+          laneIndex: seg.laneIndex,
+          isMultiDay: Boolean(ev && ev.end > ev.start),
+          rangeStart: ev?.start ?? startIso,
+          rangeEnd: ev?.end ?? startIso,
+        });
+        segmentsByStartIso.set(startIso, list);
+
+        const er = rowById.get(seg.id);
+        if (er) {
+          for (let c = seg.startCol; c < seg.startCol + seg.spanCols; c++) {
+            const iso = dayIsos[c];
+            if (!iso) continue;
+            const cov = allCoveringByIso.get(iso) ?? [];
+            cov.push(er);
+            allCoveringByIso.set(iso, cov);
+          }
+        }
+      }
+
+      out.push({ days, dayIsos, segmentsByStartIso, allCoveringByIso });
+    }
+    return out;
+  }, [gridDays, datedEvents, rowById]);
 
   const handleShiftPeriod = (delta: -1 | 1) => {
     setAnchorDate((prev) =>
@@ -167,7 +268,7 @@ export function CalendarView({
     if (!targetRow) return;
     const existing = getRowDateRange(targetRow, activeDatePropId);
     const nextVal: { start: string; end?: string } = { start: targetIso };
-    if (existing?.end) {
+    if (existing && existing.end > existing.start) {
       const span = diffDays(existing.start, existing.end);
       const targetDate = parseIsoDate(targetIso);
       if (targetDate && span >= 0) {
@@ -181,10 +282,58 @@ export function CalendarView({
     setDragOverDate(null);
   };
 
+  const renderCardBadges = (er: EvaluatedRow) => {
+    if (cardExtraProps.length === 0) return null;
+    return (
+      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+        {cardExtraProps.slice(0, 3).map((prop) => {
+          if (prop.type === 'select' || prop.type === 'status') {
+            const raw = er.row.properties[prop.id];
+            const opt = getSelectOptions(prop).find((o) => o.id === raw || o.name === raw);
+            if (!opt) return null;
+            const cls = OPTION_COLOR_CLASSES[opt.color];
+            return (
+              <span
+                key={prop.id}
+                className={`rounded-full px-1.5 py-0 text-[10px] font-medium ${cls.bg} ${cls.text}`}
+              >
+                {opt.name}
+              </span>
+            );
+          }
+          const txt = formatPropertyValueForSearch(prop, er, collection, allCollections, people);
+          if (!txt) return null;
+          return (
+            <span
+              key={prop.id}
+              className="truncate max-w-[90px] text-[10px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              {txt}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
   const headerTitle = anchorDate.toLocaleDateString('en-US', {
     month: 'long',
     year: 'numeric',
   });
+
+  const visibleWeekdayIndices = fullWeekdayLabels
+    .map((label, i) => ({ label, i }))
+    .filter(({ label }) => showWeekends || (label !== 'Sat' && label !== 'Sun'));
+
+  const overflowRows = useMemo(() => {
+    if (!overflowDayIso) return [];
+    for (const w of weeks) {
+      const found = w.allCoveringByIso.get(overflowDayIso);
+      if (found) return found;
+    }
+    return [];
+  }, [overflowDayIso, weeks]);
 
   return (
     <div
@@ -194,17 +343,23 @@ export function CalendarView({
       className="flex flex-col"
     >
       {/* Calendar Sub-Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 text-xs dark:border-neutral-800">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
         <div className="flex items-center gap-2">
           <span data-testid="calendar-period-label" className="text-sm font-semibold">
             {headerTitle}
           </span>
-          <div className="flex items-center rounded-md border border-neutral-200 dark:border-neutral-700">
+          <div
+            className="flex items-center rounded-[6px] border"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
             <button
               type="button"
               data-testid="calendar-prev-btn"
               onClick={() => handleShiftPeriod(-1)}
-              className="px-1.5 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="px-1.5 py-1 yesson-hover cursor-pointer"
               title={calendarMode === 'week' ? 'Previous week' : 'Previous month'}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
@@ -213,7 +368,8 @@ export function CalendarView({
               type="button"
               data-testid="calendar-today-btn"
               onClick={handleJumpToday}
-              className="border-x border-neutral-200 px-2.5 py-1 font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+              className="border-x px-2.5 py-1 font-medium yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)' }}
             >
               Today
             </button>
@@ -221,7 +377,7 @@ export function CalendarView({
               type="button"
               data-testid="calendar-next-btn"
               onClick={() => handleShiftPeriod(1)}
-              className="px-1.5 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="px-1.5 py-1 yesson-hover cursor-pointer"
               title={calendarMode === 'week' ? 'Next week' : 'Next month'}
             >
               <ChevronRight className="h-3.5 w-3.5" />
@@ -230,33 +386,92 @@ export function CalendarView({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Date Property Selector */}
+          {/* Collapsible No date (N) Header Tray */}
+          <button
+            ref={noDateBtnRef}
+            type="button"
+            data-testid="calendar-nodate-toggle"
+            onClick={() => setNoDateOpen((v) => !v)}
+            className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2 text-xs font-medium yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text-muted)',
+              backgroundColor: noDateOpen ? 'var(--yesson-bg-active)' : undefined,
+            }}
+          >
+            <Inbox className="h-3.5 w-3.5" />
+            <span>No date ({unscheduled.length})</span>
+          </button>
+
+          <Popover
+            open={noDateOpen}
+            onOpenChange={setNoDateOpen}
+            anchorRef={noDateBtnRef}
+            side="bottom"
+            align="end"
+            data-testid="calendar-nodate-popover"
+            ariaLabel="Unscheduled items"
+            className="w-[260px] p-2"
+          >
+            <div className="mb-1.5 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+              No date ({unscheduled.length}) — drag onto a day
+            </div>
+            {unscheduled.length === 0 ? (
+              <div className="py-3 text-center text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+                All items are scheduled.
+              </div>
+            ) : (
+              <div className="max-h-60 space-y-1 overflow-y-auto">
+                {unscheduled.map((er) => (
+                  <button
+                    key={er.row.id}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggedRowId(er.row.id);
+                      e.dataTransfer.setData('text/plain', er.row.id);
+                      setNoDateOpen(false);
+                    }}
+                    onClick={() => {
+                      setNoDateOpen(false);
+                      onOpenRow(er.row.id);
+                    }}
+                    className="flex w-full items-center gap-1.5 rounded-[6px] border px-2 py-1.5 text-left text-xs yesson-hover cursor-grab"
+                    style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
+                  >
+                    {er.row.icon && <span>{er.row.icon}</span>}
+                    <span className="truncate">{er.row.title || 'Untitled'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Popover>
+
+          {/* Date Property Selector (@yesson/ui Select) */}
           {dateProps.length > 0 && (
-            <label className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
+            <div className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
               <CalendarIcon className="h-3 w-3" />
-              <span>By:</span>
-              <select
+              <Select
                 data-testid="calendar-date-prop-select"
+                ariaLabel="Calendar date property"
                 value={activeDatePropId ?? ''}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onUpdateView((prev) => ({
                     ...prev,
-                    settings: { ...prev.settings, calendarDatePropertyId: e.target.value || null },
+                    settings: { ...prev.settings, calendarDatePropertyId: val || null },
                   }))
                 }
-                className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-xs text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-              >
-                {dateProps.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={dateProps.map((p) => ({ value: p.id, label: p.name }))}
+                className="h-7"
+              />
+            </div>
           )}
 
           {/* Month / Week Switch */}
-          <div className="inline-flex rounded-md border border-neutral-200 p-0.5 dark:border-neutral-700">
+          <div
+            className="inline-flex rounded-[6px] border p-0.5"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
             {(['month', 'week'] as const).map((m) => (
               <button
                 key={m}
@@ -268,11 +483,11 @@ export function CalendarView({
                     settings: { ...prev.settings, calendarMode: m },
                   }))
                 }
-                className={`rounded px-2 py-0.5 text-[11px] font-medium capitalize ${
-                  calendarMode === m
-                    ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                    : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'
-                }`}
+                className="rounded-[5px] px-2 py-0.5 text-[11px] font-medium capitalize cursor-pointer"
+                style={{
+                  backgroundColor: calendarMode === m ? 'var(--yesson-bg-active)' : undefined,
+                  color: calendarMode === m ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                }}
               >
                 {m}
               </button>
@@ -282,7 +497,7 @@ export function CalendarView({
       </div>
 
       {!activeDatePropId ? (
-        <div className="p-8 text-center text-xs text-neutral-500">
+        <div className="p-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
           Add a Date property to this database to plot items on the calendar.
         </div>
       ) : (
@@ -290,138 +505,230 @@ export function CalendarView({
           {/* Weekday Headers */}
           <div
             data-testid="calendar-weekday-headers"
-            className="grid grid-cols-7 border-b border-neutral-200 bg-neutral-50/70 text-center text-[11px] font-semibold text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/50"
+            className={`grid border-b text-center text-[11px] font-semibold ${
+              showWeekends ? 'grid-cols-7' : 'grid-cols-5'
+            }`}
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
-            {weekdayLabels.map((lbl) => (
-              <div key={lbl} className="py-1.5">
-                {lbl}
+            {visibleWeekdayIndices.map(({ label }) => (
+              <div key={label} className="py-1.5">
+                {label}
               </div>
             ))}
           </div>
 
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 divide-x divide-y divide-neutral-200 dark:divide-neutral-800">
-            {gridDays.map((day) => {
-              const iso = toIsoDate(day);
-              const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
-              const isToday = iso === todayIso;
-              const isOver = dragOverDate === iso;
-              const dayRows = rowsByDate.map.get(iso) ?? [];
+          {/* Calendar Week Rows */}
+          <div className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
+            {weeks.map((week, wIdx) => (
+              <div
+                key={`week-${wIdx}`}
+                className={`grid divide-x ${showWeekends ? 'grid-cols-7' : 'grid-cols-5'}`}
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                {visibleWeekdayIndices.map(({ i: colIdx }) => {
+                  const day = week.days[colIdx]!;
+                  const iso = toIsoDate(day);
+                  const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
+                  const isToday = iso === todayIso;
+                  const isOver = dragOverDate === iso;
+                  const cellSegments = week.segmentsByStartIso.get(iso) ?? [];
+                  const visibleSegments = cellSegments.slice(0, MAX_VISIBLE_PER_CELL);
+                  const hiddenCount = Math.max(0, cellSegments.length - MAX_VISIBLE_PER_CELL);
 
-              return (
-                <div
-                  key={iso}
-                  data-testid={`calendar-cell-${iso}`}
-                  data-date={iso}
-                  data-is-today={isToday ? 'true' : 'false'}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.dataTransfer.dropEffect = 'move';
-                    if (dragOverDate !== iso) setDragOverDate(iso);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverDate === iso) setDragOverDate(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleDropOnDay(iso, e.dataTransfer.getData('text/plain'));
-                  }}
-                  className={`group/cell flex flex-col p-1.5 transition-colors ${
-                    calendarMode === 'week' ? 'min-h-[220px]' : 'min-h-[104px]'
-                  } ${
-                    isOver
-                      ? 'bg-blue-500/15 ring-1 ring-inset ring-blue-500'
-                      : !isCurrentMonth && calendarMode === 'month'
-                        ? 'bg-neutral-50/60 text-neutral-400 dark:bg-neutral-950/60 dark:text-neutral-600'
-                        : 'bg-white dark:bg-neutral-950'
-                  }`}
-                >
-                  {/* Day Number + Quick Add `+` Button */}
-                  <div className="mb-1 flex items-center justify-between">
-                    <button
-                      type="button"
-                      data-testid={`calendar-add-${iso}`}
-                      onClick={() =>
-                        onAddRow({
-                          [activeDatePropId]: { start: iso },
-                        })
-                      }
-                      title={`Add item on ${iso}`}
-                      className="rounded p-0.5 text-neutral-400 opacity-0 transition hover:bg-neutral-200 hover:text-neutral-800 group-hover/cell:opacity-100 focus:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                    <span
-                      className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-medium ${
-                        isToday
-                          ? 'bg-red-500 text-white'
-                          : isCurrentMonth || calendarMode === 'week'
-                            ? 'text-neutral-700 dark:text-neutral-300'
-                            : 'text-neutral-400 dark:text-neutral-600'
+                  return (
+                    <div
+                      key={iso}
+                      data-testid={`calendar-cell-${iso}`}
+                      data-date={iso}
+                      data-is-today={isToday ? 'true' : 'false'}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverDate !== iso) setDragOverDate(iso);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverDate === iso) setDragOverDate(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleDropOnDay(iso, e.dataTransfer.getData('text/plain'));
+                      }}
+                      className={`group/cell relative flex flex-col p-1.5 transition-colors ${
+                        calendarMode === 'week' ? 'min-h-[220px]' : 'min-h-[164px]'
                       }`}
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: isOver
+                          ? 'var(--yesson-accent-subtle)'
+                          : !isCurrentMonth && calendarMode === 'month'
+                            ? 'var(--yesson-bg-subtle)'
+                            : 'var(--yesson-bg)',
+                      }}
                     >
-                      {day.getDate() === 1
-                        ? day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                        : day.getDate()}
-                    </span>
-                  </div>
-
-                  {/* Day Event Cards */}
-                  <div className="flex flex-col gap-1">
-                    {dayRows.map((er) => (
-                      <div
-                        key={er.row.id}
-                        draggable
-                        data-testid={`calendar-card-${er.row.id}`}
-                        data-date={iso}
-                        onDragStart={(e) => {
-                          e.stopPropagation();
-                          setDraggedRowId(er.row.id);
-                          e.dataTransfer.setData('text/plain', er.row.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onDragEnd={() => {
-                          setDraggedRowId(null);
-                          setDragOverDate(null);
-                        }}
-                        onClick={() => onOpenRow(er.row.id)}
-                        className="cursor-grab truncate rounded border border-neutral-200 bg-white px-1.5 py-1 text-[11px] font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/40 active:cursor-grabbing dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:border-blue-500"
-                      >
-                        {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                        <span>{er.row.title || 'Untitled'}</span>
+                      {/* Day Number (Red Circle on Today) + Quick Add + */}
+                      <div className="mb-1 flex items-center justify-between">
+                        <button
+                          type="button"
+                          data-testid={`calendar-add-${iso}`}
+                          onClick={() => onAddRow({ [activeDatePropId]: { start: iso } })}
+                          title={`Add item on ${iso}`}
+                          className="rounded p-0.5 opacity-0 transition yesson-hover group-hover/cell:opacity-100 focus:opacity-100 cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                        <span
+                          data-testid={isToday ? 'calendar-today-badge' : undefined}
+                          className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-medium ${
+                            isToday ? 'bg-[#EB5757] text-white' : ''
+                          }`}
+                          style={
+                            isToday
+                              ? undefined
+                              : {
+                                  color:
+                                    isCurrentMonth || calendarMode === 'week'
+                                      ? 'var(--yesson-text)'
+                                      : 'var(--yesson-text-faint)',
+                                }
+                          }
+                        >
+                          {day.getDate() === 1
+                            ? day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                            : day.getDate()}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+
+                      {/* Event Cards (Multi-day spanning bars + single-day cards) */}
+                      <div className="flex flex-col gap-1">
+                        {visibleSegments.map((seg, segIdx) => {
+                          const er = rowById.get(seg.id);
+                          if (!er) return null;
+                          const isSpanning = seg.spanCols > 1;
+                          const isOtherDuringDrag =
+                            draggedRowId !== null && draggedRowId !== er.row.id;
+                          const laneGapOffset = Math.max(0, seg.laneIndex - segIdx);
+                          return (
+                            <div
+                              key={`${seg.id}-${iso}`}
+                              draggable
+                              data-testid={
+                                !seg.continuesBefore
+                                  ? `calendar-card-${er.row.id}`
+                                  : `calendar-card-cont-${er.row.id}-${iso}`
+                              }
+                              data-date={iso}
+                              data-date-span={
+                                seg.isMultiDay ? `${seg.rangeStart}..${seg.rangeEnd}` : undefined
+                              }
+                              data-span-cols={seg.spanCols}
+                              onDragStart={(e) => {
+                                e.stopPropagation();
+                                setDraggedRowId(er.row.id);
+                                e.dataTransfer.setData('text/plain', er.row.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                              }}
+                              onDragEnd={() => {
+                                setDraggedRowId(null);
+                                setDragOverDate(null);
+                              }}
+                              onClick={() => onOpenRow(er.row.id)}
+                              className={`cursor-grab rounded-[5px] border px-1.5 text-[11px] font-medium shadow-2xs transition active:cursor-grabbing ${
+                                seg.isMultiDay ? 'h-[20px] py-0 leading-[18px]' : 'py-1'
+                              } ${isSpanning ? 'relative z-10' : ''} ${
+                                isOtherDuringDrag ? 'pointer-events-none' : ''
+                              }`}
+                              style={{
+                                marginTop: laneGapOffset > 0 ? laneGapOffset * 22 : undefined,
+                                width: isSpanning
+                                  ? `calc(${seg.spanCols * 100}% + ${(seg.spanCols - 1) * 13}px)`
+                                  : '100%',
+                                backgroundColor: seg.isMultiDay
+                                  ? 'var(--yesson-accent-subtle)'
+                                  : 'var(--yesson-bg-elevated)',
+                                borderColor: seg.isMultiDay
+                                  ? 'rgba(35, 131, 226, 0.35)'
+                                  : 'var(--yesson-border)',
+                                color: 'var(--yesson-text)',
+                              }}
+                            >
+                              <div className="flex items-center gap-1 truncate">
+                                {seg.continuesBefore && (
+                                  <span className="text-[10px] opacity-60">←</span>
+                                )}
+                                {er.row.icon && <span>{er.row.icon}</span>}
+                                <span className="truncate">{er.row.title || 'Untitled'}</span>
+                                {seg.continuesAfter && (
+                                  <span className="ml-auto text-[10px] opacity-60">→</span>
+                                )}
+                              </div>
+                              {!seg.isMultiDay && renderCardBadges(er)}
+                            </div>
+                          );
+                        })}
+
+                        {hiddenCount > 0 && (
+                          <button
+                            ref={(el) => {
+                              overflowBtnRefs.current[iso] = el;
+                            }}
+                            type="button"
+                            data-testid={`calendar-more-${iso}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOverflowDayIso((prev) => (prev === iso ? null : iso));
+                            }}
+                            className="rounded px-1.5 py-0.5 text-left text-[11px] font-medium yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            +{hiddenCount} more
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
           </div>
 
-          {/* Unscheduled Pill Bar */}
-          {rowsByDate.unscheduled.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-200 bg-neutral-50/50 px-3 py-2 text-[11px] dark:border-neutral-800 dark:bg-neutral-900/40">
-              <span className="font-medium text-neutral-500">
-                No date ({rowsByDate.unscheduled.length}):
-              </span>
-              {rowsByDate.unscheduled.map((er) => (
+          {/* +N more day overflow popover */}
+          {overflowDayIso && (
+            <Popover
+              open={true}
+              onOpenChange={(next) => {
+                if (!next) setOverflowDayIso(null);
+              }}
+              anchorRef={{ current: overflowBtnRefs.current[overflowDayIso] ?? null }}
+              side="bottom"
+              align="start"
+              data-testid="calendar-overflow-popover"
+              className="w-[240px] p-2 space-y-1"
+            >
+              <div className="mb-1 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+                {overflowDayIso}
+              </div>
+              {overflowRows.map((er) => (
                 <button
                   key={er.row.id}
                   type="button"
-                  draggable
-                  onDragStart={(e) => {
-                    setDraggedRowId(er.row.id);
-                    e.dataTransfer.setData('text/plain', er.row.id);
+                  onClick={() => {
+                    setOverflowDayIso(null);
+                    onOpenRow(er.row.id);
                   }}
-                  onClick={() => onOpenRow(er.row.id)}
-                  className="rounded border border-neutral-200 bg-white px-2 py-0.5 text-neutral-700 hover:border-blue-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+                  className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
                 >
-                  {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                  {er.row.title || 'Untitled'}
+                  {er.row.icon && <span>{er.row.icon}</span>}
+                  <span className="truncate">{er.row.title || 'Untitled'}</span>
                 </button>
               ))}
-            </div>
+            </Popover>
           )}
         </>
       )}

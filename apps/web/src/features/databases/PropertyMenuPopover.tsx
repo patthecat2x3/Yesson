@@ -1,0 +1,730 @@
+import type {
+  PropertyOptionColor,
+  PropertyType,
+  SummaryCalculation,
+} from '@yesson/contracts';
+import { Popover, Select, Switch } from '@yesson/ui';
+import {
+  ArrowDownAZ,
+  ArrowLeft,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  ArrowUpAZ,
+  Calculator,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  EyeOff,
+  Filter,
+  Layers,
+  Lock,
+  Plus,
+  Sigma,
+  SlidersHorizontal,
+  Trash2,
+  WrapText,
+} from 'lucide-react';
+import { type RefObject, useEffect, useState } from 'react';
+import {
+  CALCULATION_LABELS,
+  type ClientCollection,
+  type ClientPropertyDef,
+  getNumberConfig,
+  getSelectOptions,
+  OPTION_COLOR_CLASSES,
+  PROPERTY_TYPE_LABELS,
+} from './types';
+
+const ALL_OPTION_COLORS: PropertyOptionColor[] = [
+  'default',
+  'gray',
+  'brown',
+  'orange',
+  'yellow',
+  'green',
+  'blue',
+  'purple',
+  'pink',
+  'red',
+];
+
+const CHANGEABLE_TYPES: PropertyType[] = [
+  'text',
+  'number',
+  'select',
+  'multi_select',
+  'status',
+  'date',
+  'person',
+  'files',
+  'checkbox',
+  'url',
+  'email',
+  'phone',
+  'place',
+  'relation',
+  'rollup',
+  'formula',
+  'button',
+  'unique_id',
+];
+
+export interface PropertyMenuPopoverProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchorRef: RefObject<HTMLElement | null>;
+  collection: ClientCollection;
+  allCollections: Readonly<Record<string, ClientCollection>>;
+  property: ClientPropertyDef;
+  isLocked?: boolean;
+  /** Table column context actions (optional when opened from RowPropertyStack or View Settings) */
+  columnContext?: {
+    isWrapped: boolean;
+    isFrozen: boolean;
+    calculation: SummaryCalculation | 'none';
+    onSort: (direction: 'ascending' | 'descending') => void;
+    onFilter: () => void;
+    onGroup: () => void;
+    onSetCalculation: (calc: SummaryCalculation | 'none') => void;
+    onToggleFreeze: () => void;
+    onToggleWrap: () => void;
+    onHideInView: () => void;
+    onInsertLeft: () => void;
+    onInsertRight: () => void;
+  };
+  onUpdateProperty: (
+    patch: Partial<Pick<ClientPropertyDef, 'name' | 'type' | 'config' | 'isVisible'>>,
+  ) => void;
+  onDuplicateProperty: () => void;
+  onDeleteProperty: () => void;
+  onAddSelectOption: (name: string, color?: PropertyOptionColor) => void;
+  onUpdateSelectOption: (
+    optionId: string,
+    patch: { name?: string; color?: PropertyOptionColor },
+  ) => void;
+  onDeleteSelectOption: (optionId: string) => void;
+  onEditFormula?: (() => void) | undefined;
+  'data-testid'?: string;
+}
+
+type MenuPane = 'root' | 'edit' | 'calculate';
+
+export function PropertyMenuPopover({
+  open,
+  onOpenChange,
+  anchorRef,
+  collection,
+  allCollections,
+  property,
+  isLocked = false,
+  columnContext,
+  onUpdateProperty,
+  onDuplicateProperty,
+  onDeleteProperty,
+  onAddSelectOption,
+  onUpdateSelectOption,
+  onDeleteSelectOption,
+  onEditFormula,
+  'data-testid': testId = 'property-menu-popover',
+}: PropertyMenuPopoverProps) {
+  const [pane, setPane] = useState<MenuPane>('root');
+  const [nameDraft, setNameDraft] = useState(property.name);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [newOptionDraft, setNewOptionDraft] = useState('');
+  const [editingOptId, setEditingOptId] = useState<string | null>(null);
+  const [editingOptName, setEditingOptName] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setPane('root');
+      setNameDraft(property.name);
+      setConfirmDelete(false);
+      setEditingOptId(null);
+    }
+  }, [open, property.name]);
+
+  const commitName = () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed && trimmed !== property.name && !isLocked) {
+      onUpdateProperty({ name: trimmed });
+    }
+  };
+
+  const options = getSelectOptions(property);
+  const numCfg = getNumberConfig(property);
+
+  const availableCalcs: Array<SummaryCalculation | 'none'> =
+    property.type === 'number'
+      ? ['none', 'count_all', 'count_values', 'count_empty', 'sum', 'average', 'median', 'min', 'max', 'range']
+      : property.type === 'checkbox'
+        ? ['none', 'count_all', 'checked', 'unchecked', 'percent_checked']
+        : property.type === 'date' || property.type === 'created_time' || property.type === 'last_edited_time'
+          ? ['none', 'count_all', 'count_empty', 'earliest_date', 'latest_date', 'date_range']
+          : ['none', 'count_all', 'count_values', 'count_unique', 'count_empty', 'count_not_empty', 'percent_empty', 'percent_not_empty'];
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={onOpenChange}
+      anchorRef={anchorRef}
+      side="bottom"
+      align="start"
+      data-testid={testId}
+      ariaLabel={`Property menu for ${property.name}`}
+      className="w-[260px] p-1.5 overflow-y-auto"
+    >
+      {pane === 'root' && (
+        <div className="space-y-0.5">
+          {/* Rename input */}
+          <div className="px-1 pb-1.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+            <input
+              data-testid="property-menu-rename-input"
+              value={nameDraft}
+              disabled={isLocked}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={commitName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitName();
+                  onOpenChange(false);
+                }
+              }}
+              className="h-7 w-full rounded-[6px] border px-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[#2383e2] disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--yesson-bg)',
+                borderColor: 'var(--yesson-border-strong)',
+                color: 'var(--yesson-text)',
+              }}
+            />
+          </div>
+
+          <button
+            type="button"
+            data-testid="property-menu-edit-btn"
+            disabled={isLocked}
+            onClick={() => setPane('edit')}
+            className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer disabled:opacity-40"
+          >
+            <span className="flex items-center gap-2">
+              <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
+              Edit property
+            </span>
+            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              {PROPERTY_TYPE_LABELS[property.type]}
+              <ChevronRight className="h-3.5 w-3.5" />
+            </span>
+          </button>
+
+          {property.type === 'formula' && onEditFormula && (
+            <button
+              type="button"
+              data-testid="property-menu-formula-btn"
+              onClick={() => {
+                onOpenChange(false);
+                onEditFormula();
+              }}
+              className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+            >
+              <Sigma className="h-3.5 w-3.5 opacity-70" />
+              Edit formula
+            </button>
+          )}
+
+          {columnContext && (
+            <>
+              <div className="my-1 h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+              <button
+                type="button"
+                data-testid="property-menu-sort-asc"
+                onClick={() => {
+                  columnContext.onSort('ascending');
+                  onOpenChange(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <ArrowUpAZ className="h-3.5 w-3.5 opacity-70" />
+                Sort ascending
+              </button>
+              <button
+                type="button"
+                data-testid="property-menu-sort-desc"
+                onClick={() => {
+                  columnContext.onSort('descending');
+                  onOpenChange(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <ArrowDownAZ className="h-3.5 w-3.5 opacity-70" />
+                Sort descending
+              </button>
+              <button
+                type="button"
+                data-testid="property-menu-filter-btn"
+                onClick={() => {
+                  columnContext.onFilter();
+                  onOpenChange(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <Filter className="h-3.5 w-3.5 opacity-70" />
+                Filter
+              </button>
+              <button
+                type="button"
+                data-testid="property-menu-group-btn"
+                onClick={() => {
+                  columnContext.onGroup();
+                  onOpenChange(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5 opacity-70" />
+                Group
+              </button>
+              <button
+                type="button"
+                data-testid="property-menu-calc-btn"
+                onClick={() => setPane('calculate')}
+                className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Calculator className="h-3.5 w-3.5 opacity-70" />
+                  Calculate
+                </span>
+                <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  {CALCULATION_LABELS[columnContext.calculation]}
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+
+              <div className="my-1 h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+
+              <button
+                type="button"
+                data-testid="property-menu-freeze-btn"
+                onClick={() => {
+                  columnContext.onToggleFreeze();
+                  onOpenChange(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <Lock className="h-3.5 w-3.5 opacity-70" />
+                {columnContext.isFrozen ? 'Unfreeze columns' : 'Freeze up to column'}
+              </button>
+
+              <div className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px]">
+                <span className="flex items-center gap-2">
+                  <WrapText className="h-3.5 w-3.5 opacity-70" />
+                  Wrap in view
+                </span>
+                <Switch
+                  data-testid="property-menu-wrap-toggle"
+                  ariaLabel="Wrap column"
+                  checked={columnContext.isWrapped}
+                  onCheckedChange={() => columnContext.onToggleWrap()}
+                />
+              </div>
+
+              {!property.isPrimary && (
+                <button
+                  type="button"
+                  data-testid="property-menu-hide-btn"
+                  onClick={() => {
+                    columnContext.onHideInView();
+                    onOpenChange(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+                >
+                  <EyeOff className="h-3.5 w-3.5 opacity-70" />
+                  Hide in view
+                </button>
+              )}
+
+              {!isLocked && (
+                <>
+                  <div className="my-1 h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+                  {!property.isPrimary && (
+                    <button
+                      type="button"
+                      data-testid="property-menu-insert-left"
+                      onClick={() => {
+                        columnContext.onInsertLeft();
+                        onOpenChange(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+                    >
+                      <ArrowLeftToLine className="h-3.5 w-3.5 opacity-70" />
+                      Insert left
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="property-menu-insert-right"
+                    onClick={() => {
+                      columnContext.onInsertRight();
+                      onOpenChange(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+                  >
+                    <ArrowRightToLine className="h-3.5 w-3.5 opacity-70" />
+                    Insert right
+                  </button>
+                </>
+              )}
+            </>
+          )}
+
+          {!property.isPrimary && !isLocked && (
+            <>
+              <div className="my-1 h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+              <button
+                type="button"
+                data-testid="property-menu-duplicate-btn"
+                onClick={() => {
+                  onDuplicateProperty();
+                  onOpenChange(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              >
+                <Copy className="h-3.5 w-3.5 opacity-70" />
+                Duplicate property
+              </button>
+
+              {!confirmDelete ? (
+                <button
+                  type="button"
+                  data-testid="property-menu-delete-btn"
+                  onClick={() => setConfirmDelete(true)}
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-danger)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete property
+                </button>
+              ) : (
+                <div
+                  className="mt-1 rounded-[6px] border p-2 space-y-1.5"
+                  style={{
+                    borderColor: 'var(--yesson-danger)',
+                    backgroundColor: 'var(--yesson-danger-bg)',
+                  }}
+                >
+                  <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-danger)' }}>
+                    Delete "{property.name}"?
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="property-menu-confirm-delete-btn"
+                      onClick={() => {
+                        onDeleteProperty();
+                        onOpenChange(false);
+                      }}
+                      className="flex-1 rounded-[5px] px-2 py-1 text-[11px] font-medium text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--yesson-danger)' }}
+                    >
+                      Confirm delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="rounded-[5px] px-2 py-1 text-[11px] yesson-hover cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {pane === 'calculate' && columnContext && (
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            onClick={() => setPane('root')}
+            className="mb-1 flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1 text-xs font-medium yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            Calculate
+          </button>
+          {availableCalcs.map((calc) => (
+            <button
+              key={calc}
+              type="button"
+              onClick={() => {
+                columnContext.onSetCalculation(calc);
+                onOpenChange(false);
+              }}
+              className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
+              style={{
+                backgroundColor:
+                  columnContext.calculation === calc ? 'var(--yesson-bg-active)' : undefined,
+              }}
+            >
+              <span>{CALCULATION_LABELS[calc]}</span>
+              {columnContext.calculation === calc && (
+                <span style={{ color: 'var(--yesson-accent)' }}>✓</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {pane === 'edit' && (
+        <div className="space-y-2.5 p-1">
+          <button
+            type="button"
+            onClick={() => setPane('root')}
+            className="flex w-full items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-xs font-medium yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Edit property
+          </button>
+
+          {/* Type switcher */}
+          {!property.isPrimary && (
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Type
+              </div>
+              <Select
+                data-testid="property-menu-type-select"
+                ariaLabel="Property type"
+                value={property.type}
+                onValueChange={(nextType) => onUpdateProperty({ type: nextType as PropertyType })}
+                options={CHANGEABLE_TYPES.map((t) => ({
+                  value: t,
+                  label: PROPERTY_TYPE_LABELS[t],
+                }))}
+                className="w-full"
+              />
+            </div>
+          )}
+
+          {/* Number config */}
+          {property.type === 'number' && (
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Number format
+                </div>
+                <Select
+                  data-testid="property-number-format-select"
+                  ariaLabel="Number format"
+                  value={numCfg.format}
+                  onValueChange={(fmt) => onUpdateProperty({ config: { format: fmt } })}
+                  options={[
+                    { value: 'number', label: 'Number' },
+                    { value: 'number_with_commas', label: 'Number with commas' },
+                    { value: 'percent', label: 'Percent' },
+                    { value: 'dollar', label: 'US Dollar ($)' },
+                    { value: 'euro', label: 'Euro (€)' },
+                    { value: 'pound', label: 'Pound (£)' },
+                    { value: 'yen', label: 'Yen (¥)' },
+                    { value: 'vnd', label: 'VND (₫)' },
+                  ]}
+                  className="w-full"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Show as
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['plain', 'bar', 'ring'] as const).map((disp) => (
+                    <button
+                      key={disp}
+                      type="button"
+                      data-testid={`property-number-display-${disp}`}
+                      onClick={() => onUpdateProperty({ config: { display: disp } })}
+                      className="rounded-[6px] border py-1 text-xs capitalize cursor-pointer"
+                      style={{
+                        borderColor:
+                          numCfg.display === disp ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                        backgroundColor:
+                          numCfg.display === disp ? 'var(--yesson-accent-subtle)' : 'var(--yesson-bg)',
+                        color:
+                          numCfg.display === disp ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                      }}
+                    >
+                      {disp === 'plain' ? 'Number' : disp}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {numCfg.display !== 'plain' && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Divide by
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    value={numCfg.divide_by ?? 100}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (Number.isFinite(n) && n > 0) {
+                        onUpdateProperty({ config: { divide_by: n } });
+                      }
+                    }}
+                    className="h-7 w-full rounded-[6px] border px-2 text-xs"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg)',
+                      borderColor: 'var(--yesson-border-strong)',
+                      color: 'var(--yesson-text)',
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Relation target */}
+          {property.type === 'relation' && (
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Related to
+              </div>
+              <Select
+                data-testid="property-relation-target-select"
+                ariaLabel="Related collection"
+                value={String(property.config['target_collection_id'] ?? collection.id)}
+                onValueChange={(colId) =>
+                  onUpdateProperty({ config: { target_collection_id: colId } })
+                }
+                options={Object.values(allCollections).map((c) => ({
+                  value: c.id,
+                  label: c.title || 'Untitled Database',
+                }))}
+                className="w-full"
+              />
+            </div>
+          )}
+
+          {/* Select / Multi-select / Status Options Editor */}
+          {(property.type === 'select' ||
+            property.type === 'multi_select' ||
+            property.type === 'status') && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                Options ({options.length})
+              </div>
+              <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5">
+                {options.map((opt) => {
+                  const cls = OPTION_COLOR_CLASSES[opt.color];
+                  const isEditing = editingOptId === opt.id;
+                  return (
+                    <div
+                      key={opt.id}
+                      className="rounded-[6px] border p-1.5 space-y-1"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        {isEditing ? (
+                          <input
+                            autoFocus
+                            value={editingOptName}
+                            onChange={(e) => setEditingOptName(e.target.value)}
+                            onBlur={() => {
+                              if (editingOptName.trim()) {
+                                onUpdateSelectOption(opt.id, { name: editingOptName.trim() });
+                              }
+                              setEditingOptId(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                if (editingOptName.trim()) {
+                                  onUpdateSelectOption(opt.id, { name: editingOptName.trim() });
+                                }
+                                setEditingOptId(null);
+                              }
+                            }}
+                            className="h-6 flex-1 rounded border px-1.5 text-xs focus:outline-none"
+                            style={{
+                              backgroundColor: 'var(--yesson-bg)',
+                              borderColor: 'var(--yesson-accent)',
+                              color: 'var(--yesson-text)',
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingOptId(opt.id);
+                              setEditingOptName(opt.name);
+                            }}
+                            className={`rounded px-2 py-0.5 text-xs font-medium cursor-pointer ${cls.bg} ${cls.text}`}
+                          >
+                            {opt.name}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Delete option ${opt.name}`}
+                          onClick={() => onDeleteSelectOption(opt.id)}
+                          className="rounded p-1 yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {ALL_OPTION_COLORS.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            aria-label={`Color ${c}`}
+                            onClick={() => onUpdateSelectOption(opt.id, { color: c })}
+                            className={`h-3.5 w-3.5 rounded-full cursor-pointer ${OPTION_COLOR_CLASSES[c].dot} ${
+                              opt.color === c ? 'ring-2 ring-offset-1 ring-[#2383e2]' : 'opacity-70 hover:opacity-100'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1 pt-1">
+                <input
+                  value={newOptionDraft}
+                  onChange={(e) => setNewOptionDraft(e.target.value)}
+                  placeholder="Add option…"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newOptionDraft.trim()) {
+                      onAddSelectOption(newOptionDraft.trim(), 'blue');
+                      setNewOptionDraft('');
+                    }
+                  }}
+                  className="h-7 flex-1 rounded-[6px] border px-2 text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg)',
+                    borderColor: 'var(--yesson-border-strong)',
+                    color: 'var(--yesson-text)',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newOptionDraft.trim()) return;
+                    onAddSelectOption(newOptionDraft.trim(), 'blue');
+                    setNewOptionDraft('');
+                  }}
+                  className="flex h-7 w-7 items-center justify-center rounded-[6px] text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Popover>
+  );
+}

@@ -50,18 +50,19 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
 
     // Edit the newly added row's title in inline DB -> verify it appears live in linked DB
     const lastInlineRow = inlineDb.locator('[data-testid^="table-row-"]').last();
-    await lastInlineRow.locator('[data-testid^="table-cell-"]').first().click();
-    const titleCellInput = lastInlineRow.locator('input').first();
+    const firstTitleCell = lastInlineRow.locator('[data-testid^="table-cell-"]').first();
+    await firstTitleCell.click();
+    const titleCellInput = firstTitleCell.locator('input').first();
     await titleCellInput.fill('Live Synced Row');
     await titleCellInput.press('Enter');
     await expect(linkedDb).toContainText('Live Synced Row');
 
     // 4. Multi-view tabs: duplicate a view and delete it
     await inlineDb.getByTestId('db-view-tab-menu-btn').click();
-    await inlineDb.getByTestId('db-view-duplicate-btn').click();
+    await page.getByTestId('db-view-duplicate-btn').click();
     await expect(inlineDb.getByTestId('db-view-tabs')).toContainText('Table (Copy)');
     await inlineDb.getByTestId('db-view-tab-menu-btn').click();
-    await inlineDb.getByTestId('db-view-delete-btn').click();
+    await page.getByTestId('db-view-delete-btn').click();
     await expect(inlineDb.getByTestId('db-view-tabs')).not.toContainText('Table (Copy)');
   });
 
@@ -92,8 +93,8 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
     await expect(formulaCell).toContainText('150');
 
     // Change Points footer calculation from Sum -> Average (26 / 3 = 8.67)
-    const pointsCalcSelect = inlineDb.locator('select[aria-label="Calculation for Points"]');
-    await pointsCalcSelect.selectOption('average');
+    await inlineDb.getByTestId('footer-calc-trigger-points').click();
+    await page.getByTestId('footer-calc-opt-average').click();
     await expect(calcValues.first()).toHaveText('8.67');
 
     // Keyboard cell navigation: focus cell (0,0) -> ArrowRight -> (0,1) -> ArrowDown -> (1,1)
@@ -104,10 +105,11 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
     await page.keyboard.press('ArrowDown');
     await expect(inlineDb.getByTestId('table-cell-1-1')).toHaveAttribute('data-focused', 'true');
 
-    // Toggle Wrap cells in view settings
+    // Toggle Wrap cells in drill-down view settings -> Layout
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-wrap-cells-toggle').check();
-    await inlineDb.getByTestId('db-settings-btn').click();
+    await page.getByTestId('db-settings-nav-layout').click();
+    await page.getByTestId('db-wrap-cells-toggle').click();
+    await page.keyboard.press('Escape');
 
     // Formula 2.0 Editor Popover: live syntax error diagnostics + live preview + save
     await formulaCell.locator('button').click();
@@ -152,12 +154,12 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
     await expect(inlineDb.getByTestId('board-col-summary-not-started')).toHaveText('0');
     await expect(inlineDb.getByTestId('board-col-summary-done')).toHaveText('2');
 
-    // Enable Sub-group swimlanes by Priority
-    await inlineDb.getByTestId('db-group-btn').click();
-    const subGroupSelect = inlineDb.getByTestId('db-sub-group-by-select');
-    const priorityOption = await subGroupSelect.locator('option', { hasText: 'Priority' }).getAttribute('value');
-    await subGroupSelect.selectOption(priorityOption!);
-    await inlineDb.getByTestId('db-group-btn').click();
+    // Enable Sub-group swimlanes by Priority via drill-down View settings -> Group
+    await inlineDb.getByTestId('db-settings-btn').click();
+    await page.getByTestId('db-settings-nav-group').click();
+    await page.getByTestId('db-sub-group-by-select').click();
+    await page.getByRole('option', { name: 'Priority' }).click();
+    await page.keyboard.press('Escape');
     await expect(inlineDb.getByTestId('board-swimlane-high')).toBeVisible();
     await expect(inlineDb.getByTestId('board-swimlane-low')).toBeVisible();
 

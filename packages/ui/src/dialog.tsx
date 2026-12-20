@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useRef,
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -38,18 +39,20 @@ export function Dialog({
 }: DialogProps) {
   const portalId = useId();
   const parentPortalId = useContext(PortalParentContext);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   useEffect(() => {
     if (!open) return;
     const unregisterLineage = registerPortalLineage(portalId, parentPortalId);
     const unregisterEscape = dismissOnEscape
-      ? pushEscapeHandler(portalId, () => onOpenChange(false))
+      ? pushEscapeHandler(portalId, () => onOpenChangeRef.current(false))
       : undefined;
     return () => {
       unregisterLineage();
       unregisterEscape?.();
     };
-  }, [open, portalId, parentPortalId, dismissOnEscape, onOpenChange]);
+  }, [open, portalId, parentPortalId, dismissOnEscape]);
 
   if (!open || typeof document === 'undefined') return null;
 

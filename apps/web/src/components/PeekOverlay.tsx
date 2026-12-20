@@ -1,6 +1,27 @@
-import { IconButton, type PeekMode } from '@yesson/ui';
-import { ChevronsRight, Maximize2, PanelRight, Square, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  IconButton,
+  type PeekMode,
+} from '@yesson/ui';
+import {
+  Check,
+  ChevronsRight,
+  Copy,
+  Link2,
+  Lock,
+  Maximize2,
+  MoreHorizontal,
+  PanelRight,
+  Share2,
+  Square,
+  Star,
+  Trash2,
+  Unlock,
+  X,
+} from 'lucide-react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { WorkspacePageRecord } from '../types/page';
 import { PageIconDisplay } from './PageIconDisplay';
 
@@ -8,6 +29,14 @@ export interface PeekOverlayProps {
   page: WorkspacePageRecord;
   mode: Exclude<PeekMode, 'full'>;
   width: number;
+  isFavorite?: boolean;
+  onToggleFavorite?: (() => void) | undefined;
+  onCopyLink?: (() => void) | undefined;
+  onOpenShare?: (() => void) | undefined;
+  onToggleLock?: (() => void) | undefined;
+  onDuplicatePage?: (() => void) | undefined;
+  onDeletePage?: (() => void) | undefined;
+  rightActions?: ReactNode;
   onResizeWidth: (width: number) => void;
   onChangeMode: (mode: PeekMode) => void;
   onClose: () => void;
@@ -19,6 +48,14 @@ export function PeekOverlay({
   page,
   mode,
   width,
+  isFavorite = false,
+  onToggleFavorite,
+  onCopyLink,
+  onOpenShare,
+  onToggleLock,
+  onDuplicatePage,
+  onDeletePage,
+  rightActions,
   onResizeWidth,
   onChangeMode,
   onClose,
@@ -26,6 +63,9 @@ export function PeekOverlay({
   children,
 }: PeekOverlayProps) {
   const [resizing, setResizing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -53,7 +93,7 @@ export function PeekOverlay({
       data-testid="peek-backdrop"
       className={
         isCenter
-          ? 'fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6'
+          ? 'fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-6 dark:bg-black/55'
           : 'fixed inset-y-0 right-0 z-40 flex pointer-events-none'
       }
       onClick={isCenter ? onClose : undefined}
@@ -84,20 +124,21 @@ export function PeekOverlay({
             aria-label="Resize side peek"
             onPointerDown={startResize}
             className={`absolute left-0 top-0 bottom-0 z-20 w-1.5 cursor-col-resize transition-colors ${
-              resizing ? 'bg-blue-500/60' : 'hover:bg-blue-500/35'
+              resizing ? 'bg-[#2383e2]/60' : 'hover:bg-[#2383e2]/35'
             }`}
           />
         )}
 
-        {/* Peek Mode Header Controls */}
+        {/* Borderless Notion Peek Header (no top/bottom divider, no "SIDE PEEK" dev label) */}
         <div
-          className="flex shrink-0 items-center justify-between gap-2 border-b px-3 text-xs select-none"
+          data-testid="peek-header"
+          className="flex shrink-0 items-center justify-between gap-2 px-3 text-xs select-none"
           style={{
             height: 'var(--yesson-topbar-height)',
-            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg)',
           }}
         >
-          <div className="flex items-center gap-1 min-w-0">
+          <div className="flex items-center gap-0.5 min-w-0">
             <IconButton
               data-testid="peek-close-btn"
               title="Close peek (Esc)"
@@ -147,9 +188,123 @@ export function PeekOverlay({
             </div>
           </div>
 
-          <span className="text-[11px] uppercase tracking-wider opacity-45 shrink-0">
-            {isCenter ? 'Center Peek' : 'Side Peek'}
-          </span>
+          {/* Right Action Cluster: Share, Copy link, Star, ··· */}
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onOpenShare && (
+              <button
+                type="button"
+                data-testid="peek-share-btn"
+                onClick={onOpenShare}
+                className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text)' }}
+              >
+                <Share2 size={13} className="opacity-70" />
+                <span>Share</span>
+              </button>
+            )}
+
+            {onCopyLink && (
+              <IconButton
+                data-testid="peek-copy-link-btn"
+                title={copied ? 'Copied!' : 'Copy link'}
+                aria-label="Copy link"
+                onClick={() => {
+                  onCopyLink();
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1400);
+                }}
+              >
+                {copied ? <Check size={14} className="text-emerald-500" /> : <Link2 size={14} />}
+              </IconButton>
+            )}
+
+            {onToggleFavorite && (
+              <IconButton
+                data-testid="peek-favorite-btn"
+                title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                onClick={onToggleFavorite}
+              >
+                <Star
+                  size={14}
+                  className={isFavorite ? 'fill-amber-400 text-amber-400' : undefined}
+                />
+              </IconButton>
+            )}
+
+            {rightActions}
+
+            {(onToggleLock || onDuplicatePage || onDeletePage) && (
+              <>
+                <IconButton
+                  ref={moreBtnRef}
+                  data-testid="peek-more-btn"
+                  title="Page actions"
+                  aria-label="Page actions"
+                  onClick={() => setMoreOpen((v) => !v)}
+                >
+                  <MoreHorizontal size={15} />
+                </IconButton>
+                <DropdownMenu
+                  open={moreOpen}
+                  onOpenChange={setMoreOpen}
+                  anchorRef={moreBtnRef}
+                  align="end"
+                  data-testid="peek-more-menu"
+                >
+                  {onToggleLock && (
+                    <DropdownMenuItem
+                      icon={page.isLocked ? <Unlock size={14} /> : <Lock size={14} />}
+                      onClick={() => {
+                        onToggleLock();
+                        setMoreOpen(false);
+                      }}
+                    >
+                      {page.isLocked ? 'Unlock page' : 'Lock page'}
+                    </DropdownMenuItem>
+                  )}
+                  {onDuplicatePage && (
+                    <DropdownMenuItem
+                      icon={<Copy size={14} />}
+                      onClick={() => {
+                        onDuplicatePage();
+                        setMoreOpen(false);
+                      }}
+                    >
+                      Duplicate
+                    </DropdownMenuItem>
+                  )}
+                  {onCopyLink && (
+                    <DropdownMenuItem
+                      icon={<Link2 size={14} />}
+                      onClick={() => {
+                        onCopyLink();
+                        setMoreOpen(false);
+                      }}
+                    >
+                      Copy link
+                    </DropdownMenuItem>
+                  )}
+                  {onDeletePage && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        destructive
+                        icon={<Trash2 size={14} />}
+                        onClick={() => {
+                          onDeletePage();
+                          setMoreOpen(false);
+                          onClose();
+                        }}
+                      >
+                        Move to Trash
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenu>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Scrollable Editor Surface (preserved across Side <-> Center transitions) */}

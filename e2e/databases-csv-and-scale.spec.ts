@@ -23,7 +23,7 @@ test.describe('P-M03-06 — CSV Import/Merge/Export & 100k-Row Virtualized Table
     const inlineDb = await insertInlineDatabase(page);
 
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-csv-import-btn').click();
+    await page.getByTestId('db-csv-import-btn').click();
 
     const modal = page.getByTestId('csv-import-modal');
     await expect(modal).toBeVisible();
@@ -75,7 +75,7 @@ test.describe('P-M03-06 — CSV Import/Merge/Export & 100k-Row Virtualized Table
 
     // Open Merge with CSV modal
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-csv-merge-btn').click();
+    await page.getByTestId('db-csv-merge-btn').click();
 
     const mergeModal = page.getByTestId('csv-merge-modal');
     await expect(mergeModal).toBeVisible();
@@ -106,7 +106,7 @@ test.describe('P-M03-06 — CSV Import/Merge/Export & 100k-Row Virtualized Table
 
     // Export FULL database to RFC-4180 CSV
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-csv-export-full-btn').click();
+    await page.getByTestId('db-csv-export-full-btn').click();
 
     const fullExport = await page.evaluate(
       () =>
@@ -129,7 +129,7 @@ test.describe('P-M03-06 — CSV Import/Merge/Export & 100k-Row Virtualized Table
     await inlineDb.getByTestId('db-search-btn').click();
     await inlineDb.getByTestId('db-search-input').fill('Merged Beta');
     await inlineDb.getByTestId('db-settings-btn').click();
-    await inlineDb.getByTestId('db-csv-export-view-btn').click();
+    await page.getByTestId('db-csv-export-view-btn').click();
 
     const viewExport = await page.evaluate(
       () =>

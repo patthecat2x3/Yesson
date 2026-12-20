@@ -62,6 +62,8 @@ export function Popover({
   const portalId = useId();
   const parentPortalId = useContext(PortalParentContext);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
   const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number; ready: boolean }>({
     top: -9999,
     left: -9999,
@@ -109,7 +111,7 @@ export function Popover({
     if (!open) return;
     const unregisterLineage = registerPortalLineage(portalId, parentPortalId);
     const unregisterEscape = dismissOnEscape
-      ? pushEscapeHandler(portalId, () => onOpenChange(false))
+      ? pushEscapeHandler(portalId, () => onOpenChangeRef.current(false))
       : undefined;
 
     const onScrollOrResize = () => updatePosition();
@@ -123,7 +125,7 @@ export function Popover({
       if (anchorRef.current && anchorRef.current.contains(target)) return;
       if (contentRef.current && contentRef.current.contains(target)) return;
       if (isTargetInsidePortalTree(target, portalId)) return;
-      onOpenChange(false);
+      onOpenChangeRef.current(false);
     };
 
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -144,7 +146,7 @@ export function Popover({
       document.removeEventListener('pointerdown', onPointerDown, true);
       resizeObserver?.disconnect();
     };
-  }, [open, portalId, parentPortalId, dismissOnEscape, dismissOnOutsideClick, anchorRef, onOpenChange, updatePosition]);
+  }, [open, portalId, parentPortalId, dismissOnEscape, dismissOnOutsideClick, anchorRef, updatePosition]);
 
   if (!open || typeof document === 'undefined') return null;
 

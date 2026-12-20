@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useDatabaseRealtime } from '../../lib/realtime';
 import type { WorkspacePerson } from '../../types/inbox';
 import { AutomationsModal } from './AutomationsModal';
+import { rowMatchesSearchQuery } from './blob-upload';
 import { DatabaseToolbar } from './DatabaseToolbar';
 import { buildClientCsvExport, triggerCsvDownload } from './csv-client';
 import { CsvImportModal, CsvMergeModal } from './CsvWorkflowModals';
@@ -31,11 +32,15 @@ import { TimelineView } from './views/TimelineView';
 
 export interface DatabaseViewContainerProps {
   workspaceId?: string;
+  apiBaseUrl?: string;
   collectionId: string;
   mode: 'full-page' | 'inline' | 'linked';
   linkedBlockId?: string | null;
   people: readonly WorkspacePerson[];
   startOfWeek?: 'monday' | 'sunday';
+  activePeekRowId?: string | null;
+  onClosePeek?: (() => void) | undefined;
+  onExpandFullPage?: ((collectionId: string) => void) | undefined;
   onSelectLinkedSource?: (collectionId: string, title: string) => void;
   onOpenRowPage?:
     | ((
@@ -50,11 +55,15 @@ export interface DatabaseViewContainerProps {
 
 export function DatabaseViewContainer({
   workspaceId = '',
+  apiBaseUrl = '',
   collectionId,
   mode,
   linkedBlockId = null,
   people,
   startOfWeek = 'monday',
+  activePeekRowId = null,
+  onClosePeek,
+  onExpandFullPage,
   onSelectLinkedSource,
   onOpenRowPage,
   onOpenImportedDatabase,
@@ -85,7 +94,10 @@ export function DatabaseViewContainer({
   const [activeViewId, setActiveViewId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModalOpen, setFilterModalOpen] = useState(false);
-  const [formulaEditPropId, setFormulaEditPropId] = useState<string | null>(null);
+  const [formulaEditTarget, setFormulaEditTarget] = useState<{
+    propertyId: string;
+    anchorEl: HTMLElement | null;
+  } | null>(null);
   const [templateModalState, setTemplateModalState] = useState<
     null | { mode: 'create' } | { mode: 'edit'; templateId: string }
   >(null);
@@ -117,18 +129,6 @@ export function DatabaseViewContainer({
     return evaluateCollectionRows(collection, store.collections);
   }, [collection, store.collections]);
 
-  const filteredAndSortedRows = useMemo(() => {
-    if (!collection || !activeView) return [];
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = evaluatedRows.filter((er) => {
-      if (q && !er.row.title.toLowerCase().includes(q)) return false;
-      return evaluateFilterTree(er, activeView.filter, collection.properties);
-    });
-    const sorted = sortEvaluatedRows(filtered, activeView.sorts, collection.properties);
-    const limit = activeView.settings.loadLimit;
-    return limit === 'all' ? sorted : sorted.slice(0, limit);
-  }, [activeView, collection, evaluatedRows, searchQuery]);
-
   const visibleProperties = useMemo<ClientPropertyDef[]>(() => {
     if (!collection || !activeView) return [];
     const hidden = new Set(activeView.settings.hiddenProperties);
@@ -149,6 +149,22 @@ export function DatabaseViewContainer({
     })();
     return ordered.filter((p) => p.isPrimary || !hidden.has(p.id));
   }, [activeView, collection]);
+
+  const filteredAndSortedRows = useMemo(() => {
+    if (!collection || !activeView) return [];
+    const filtered = evaluatedRows.filter((er) => {
+      if (
+        searchQuery.trim() &&
+        !rowMatchesSearchQuery(er, searchQuery, visibleProperties, collection, store.collections, people)
+      ) {
+        return false;
+      }
+      return evaluateFilterTree(er, activeView.filter, collection.properties);
+    });
+    const sorted = sortEvaluatedRows(filtered, activeView.sorts, collection.properties);
+    const limit = activeView.settings.loadLimit;
+    return limit === 'all' ? sorted : sorted.slice(0, limit);
+  }, [activeView, collection, evaluatedRows, people, searchQuery, store.collections, visibleProperties]);
 
   // Linked database source picker when no collection is bound yet
   if (isLinked && !collection) {
@@ -190,14 +206,18 @@ export function DatabaseViewContainer({
   }
 
   const scopeLinkedId = isLinked ? linkedBlockId : null;
-  const formulaEditProp = formulaEditPropId
-    ? collection.properties.find((p) => p.id === formulaEditPropId) ?? null
+  const formulaEditProp = formulaEditTarget
+    ? collection.properties.find((p) => p.id === formulaEditTarget.propertyId) ?? null
     : null;
 
   const handleOpenRow = (rowId: string) => {
     const row = collection.rows.find((r) => r.id === rowId);
     if (!row) return;
     onOpenRowPage?.(collection.id, row.id, row.title || 'Untitled', activeView.settings.openPagesIn);
+  };
+
+  const handleOpenRelatedRow = (targetCollectionId: string, rowId: string, title: string) => {
+    onOpenRowPage?.(targetCollectionId, rowId, title || 'Untitled', activeView.settings.openPagesIn);
   };
 
   return (
@@ -213,14 +233,20 @@ export function DatabaseViewContainer({
       data-collection-id={collection.id}
       className={
         mode === 'full-page'
-          ? 'flex h-full flex-col bg-white dark:bg-neutral-950'
-          : 'my-3 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xs dark:border-neutral-800 dark:bg-neutral-950'
+          ? 'flex h-full min-h-0 flex-col'
+          : 'my-4 flex flex-col'
       }
+      style={{
+        backgroundColor: 'var(--yesson-bg)',
+        color: 'var(--yesson-text)',
+      }}
     >
       <DatabaseToolbar
         collection={collection}
+        allCollections={store.collections}
         views={views}
         activeView={activeView}
+        mode={mode}
         isLinked={isLinked}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -280,6 +306,23 @@ export function DatabaseViewContainer({
         onAddProperty={(name: string, type: PropertyType) =>
           store.addProperty(collection.id, { name, type })
         }
+        onUpdateProperty={(propertyId, patch) =>
+          store.updateProperty(collection.id, propertyId, patch)
+        }
+        onDuplicateProperty={(propertyId) => store.duplicateProperty(collection.id, propertyId)}
+        onDeleteProperty={(propertyId) => store.deleteProperty(collection.id, propertyId)}
+        onAddSelectOption={(propertyId, name, color) =>
+          store.addSelectOption(collection.id, propertyId, name, color)
+        }
+        onUpdateSelectOption={(propertyId, optionId, patch) =>
+          store.updateSelectOption(collection.id, propertyId, optionId, patch)
+        }
+        onDeleteSelectOption={(propertyId, optionId) =>
+          store.deleteSelectOption(collection.id, propertyId, optionId)
+        }
+        onEditFormula={(prop, anchorEl) =>
+          setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+        }
         onToggleLock={() =>
           store.updateCollection(collection.id, { isLocked: !collection.isLocked })
         }
@@ -297,8 +340,8 @@ export function DatabaseViewContainer({
             store.enableDependencies(collection.id);
           }
         }}
-        onChangeDependencyShiftMode={(mode) =>
-          store.updateDependenciesConfig(collection.id, { shift_mode: mode })
+        onChangeDependencyShiftMode={(shiftMode) =>
+          store.updateDependenciesConfig(collection.id, { shift_mode: shiftMode })
         }
         onOpenPageLayoutBuilder={() => setLayoutBuilderOpen(true)}
         onOpenAutomations={() => setAutomationsOpen(true)}
@@ -314,6 +357,15 @@ export function DatabaseViewContainer({
             ? (title) => store.updateCollection(collection.id, { title })
             : undefined
         }
+        onExpandFullPage={
+          mode !== 'full-page' && onExpandFullPage
+            ? () => onExpandFullPage(collection.id)
+            : undefined
+        }
+        onCreateNewDataSource={() => {
+          const created = store.createCollection({ title: 'New Database', isInline: false });
+          onOpenImportedDatabase?.(created.id, created.title);
+        }}
         onOpenCsvImport={() => setCsvImportOpen(true)}
         onOpenCsvMerge={!isLinked ? () => setCsvMergeOpen(true) : undefined}
         onExportCsv={(scope) => {
@@ -344,6 +396,9 @@ export function DatabaseViewContainer({
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
+          startOfWeek={startOfWeek}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
             store.addRow(collection.id, {
@@ -353,11 +408,20 @@ export function DatabaseViewContainer({
               linkedBlockId: scopeLinkedId,
             })
           }
+          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
+          onReorderRows={(fromId, toId) => store.reorderRows(collection.id, fromId, toId)}
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
+          onReorderSelectOptions={(propId, fromIdx, toIdx) =>
+            store.reorderSelectOptions(collection.id, propId, fromIdx, toIdx)
+          }
           onOpenRow={handleOpenRow}
-          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+          onOpenRelatedRow={handleOpenRelatedRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
         />
       ) : activeView.type === 'list' ? (
         <ListView
@@ -367,20 +431,30 @@ export function DatabaseViewContainer({
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
+          startOfWeek={startOfWeek}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
-          onAddRow={() =>
+          onAddRow={(initialProps) =>
             store.addRow(collection.id, {
               title: '',
+              properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
+          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
+          onReorderRows={(fromId, toId) => store.reorderRows(collection.id, fromId, toId)}
           onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
           onOpenRow={handleOpenRow}
-          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+          onOpenRelatedRow={handleOpenRelatedRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
         />
       ) : activeView.type === 'gallery' ? (
         <GalleryView
@@ -390,25 +464,37 @@ export function DatabaseViewContainer({
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
+          startOfWeek={startOfWeek}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
-          onAddRow={() =>
+          onAddRow={(initialProps) =>
             store.addRow(collection.id, {
               title: '',
+              properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
+          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
           onOpenRow={handleOpenRow}
-          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+          onOpenRelatedRow={handleOpenRelatedRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
         />
       ) : activeView.type === 'calendar' ? (
         <CalendarView
           collection={collection}
+          allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
+          visibleProperties={visibleProperties}
+          people={people}
           startOfWeek={startOfWeek}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
@@ -427,9 +513,11 @@ export function DatabaseViewContainer({
       ) : activeView.type === 'timeline' ? (
         <TimelineView
           collection={collection}
+          allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
+          people={people}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
             store.addRow(collection.id, {
@@ -440,13 +528,19 @@ export function DatabaseViewContainer({
             })
           }
           onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
-          onUpdateShiftMode={(mode) =>
-            store.updateDependenciesConfig(collection.id, { shift_mode: mode })
+          onAddSelectOption={(propId, name, color) =>
+            store.addSelectOption(collection.id, propId, name, color)
+          }
+          onUpdateShiftMode={(shiftMode) =>
+            store.updateDependenciesConfig(collection.id, { shift_mode: shiftMode })
           }
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
         />
       ) : activeView.type === 'chart' ? (
         <ChartView
@@ -456,6 +550,7 @@ export function DatabaseViewContainer({
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
+          onOpenRow={handleOpenRow}
         />
       ) : activeView.type === 'feed' ? (
         <FeedView
@@ -465,6 +560,9 @@ export function DatabaseViewContainer({
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
+          startOfWeek={startOfWeek}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
           onAddRow={(initial) =>
             store.addRow(collection.id, {
@@ -472,10 +570,15 @@ export function DatabaseViewContainer({
               ...(initial.contentSnippet !== undefined
                 ? { contentSnippet: initial.contentSnippet }
                 : {}),
+              ...(initial.initialBodyBlocks !== undefined
+                ? { initialBodyBlocks: initial.initialBodyBlocks }
+                : {}),
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
+          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
           }
@@ -483,7 +586,10 @@ export function DatabaseViewContainer({
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
-          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+          onOpenRelatedRow={handleOpenRelatedRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
         />
       ) : activeView.type === 'map' ? (
         <MapView
@@ -519,6 +625,8 @@ export function DatabaseViewContainer({
         <FormView
           collection={collection}
           view={activeView}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
@@ -542,17 +650,28 @@ export function DatabaseViewContainer({
           collection={collection}
           allCollections={store.collections}
           view={activeView}
+          mode={mode}
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
+          startOfWeek={startOfWeek}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
+          activePeekRowId={activePeekRowId}
+          onClosePeek={onClosePeek}
           onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
-          onAddRow={() =>
+          onAddRow={(initialProps) =>
             store.addRow(collection.id, {
               title: '',
+              properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
+          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
+          onDeleteRows={(rowIds) => store.deleteRows(collection.id, rowIds)}
+          onReorderRows={(fromId, toId) => store.reorderRows(collection.id, fromId, toId)}
           onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
           onAddPropertyQuick={() => {
             store.addProperty(collection.id, {
@@ -560,14 +679,33 @@ export function DatabaseViewContainer({
               type: 'text',
             });
           }}
+          onAddProperty={(name, type, insertAtIndex) =>
+            store.addProperty(collection.id, {
+              name,
+              type,
+              ...(insertAtIndex !== undefined ? { insertAtIndex } : {}),
+            })
+          }
+          onUpdateProperty={(propId, patch) => store.updateProperty(collection.id, propId, patch)}
+          onDuplicateProperty={(propId) => store.duplicateProperty(collection.id, propId)}
+          onDeleteProperty={(propId) => store.deleteProperty(collection.id, propId)}
           onAddSelectOption={(propId, name, color) =>
             store.addSelectOption(collection.id, propId, name, color)
+          }
+          onUpdateSelectOption={(propId, optId, patch) =>
+            store.updateSelectOption(collection.id, propId, optId, patch)
+          }
+          onDeleteSelectOption={(propId, optId) =>
+            store.deleteSelectOption(collection.id, propId, optId)
           }
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
-          onEditFormula={(prop) => setFormulaEditPropId(prop.id)}
+          onOpenRelatedRow={handleOpenRelatedRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
         />
       )}
 
@@ -594,12 +732,13 @@ export function DatabaseViewContainer({
           property={formulaEditProp}
           properties={collection.properties}
           sampleRow={collection.rows[0] ?? null}
+          anchorEl={formulaEditTarget?.anchorEl ?? null}
           onSave={(expression) =>
             store.updateProperty(collection.id, formulaEditProp.id, {
               config: { expression },
             })
           }
-          onClose={() => setFormulaEditPropId(null)}
+          onClose={() => setFormulaEditTarget(null)}
         />
       )}
 

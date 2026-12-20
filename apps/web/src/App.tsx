@@ -37,6 +37,7 @@ import { UpdatesDrawer } from './components/UpdatesDrawer';
 import { DatabaseViewContainer } from './features/databases/DatabaseViewContainer';
 import { useDatabaseStore } from './features/databases/store';
 import type { DatabasePeekPreference } from './features/databases/types';
+import { seedRowYDocIfEmpty } from './features/databases/ydoc-seed';
 import {
   FormSubmissionRunner,
   loadSharedFormFromStorage,
@@ -1554,6 +1555,44 @@ export function App() {
     [activePageId, activeWorkspaceId, dbStore, nav, pages],
   );
 
+  const handleExpandDatabaseFullPage = useCallback(
+    (collectionId: string) => {
+      const existing = pages.find(
+        (p) => p.databaseCollectionId === collectionId && !p.deletedAt,
+      );
+      if (existing) {
+        nav.navigate({ view: 'page', pageId: existing.id, peekPageId: null, peekMode: 'full' });
+        return;
+      }
+      const col = dbStore.getCollection(collectionId);
+      if (!col) return;
+      const now = new Date().toISOString();
+      const newPageId = createUuidV7();
+      const parentPage = pages.find((p) => p.id === activePageId);
+      const newPage: WorkspacePageRecord = {
+        id: newPageId,
+        workspaceId: activeWorkspaceId,
+        section: parentPage?.section ?? 'private',
+        teamspaceId: parentPage?.teamspaceId ?? null,
+        title: col.title || 'Untitled Database',
+        icon: { type: 'emoji', value: col.icon || '▦' },
+        cover: null,
+        parentId: activePageId,
+        sortOrder: (pages.reduce((m, p) => Math.max(m, p.sortOrder), 0) || 0) + 1000,
+        settings: { ...DEFAULT_PAGE_SETTINGS, fullWidth: true },
+        isLocked: false,
+        deletedAt: null,
+        createdBy: 'person-alex',
+        createdAt: now,
+        updatedAt: now,
+        databaseCollectionId: col.id,
+      };
+      setPages((prev) => [...prev, newPage]);
+      nav.navigate({ view: 'page', pageId: newPageId, peekPageId: null, peekMode: 'full' });
+    },
+    [activePageId, activeWorkspaceId, dbStore, nav, pages],
+  );
+
   const handleOpenDatabaseRowPage = useCallback(
     (
       collectionId: string,
@@ -1564,16 +1603,10 @@ export function App() {
       const col = dbStore.getCollection(collectionId);
       const row = col?.rows.find((r) => r.id === rowId);
 
-      // Populate Y.Doc with template body blocks on first open if empty
+      // Populate Y.Doc 'prosemirror' fragment with template/feed body blocks once on first open
       if (row?.initialBodyBlocks && row.initialBodyBlocks.length > 0) {
         const ydoc = getYDocForPage(rowId);
-        const xml = ydoc.getXmlFragment('default');
-        if (xml.length === 0) {
-          populateYDocFromJson(ydoc, createYessonSchema(), {
-            type: 'doc',
-            content: row.initialBodyBlocks,
-          });
-        }
+        seedRowYDocIfEmpty(ydoc, row.initialBodyBlocks);
       }
 
       setPages((prev) => {
@@ -2072,13 +2105,15 @@ export function App() {
   ) => {
     if (page.databaseCollectionId) {
       return (
-        <div className="h-full min-h-0 flex-1 overflow-auto p-4">
+        <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden px-8 pt-6 pb-4">
           <DatabaseViewContainer
             workspaceId={activeWorkspaceId}
             collectionId={page.databaseCollectionId}
             mode="full-page"
             people={DEFAULT_WORKSPACE_PEOPLE}
             startOfWeek={prefs.startOfWeek}
+            activePeekRowId={peekPage?.databaseRowMeta?.rowId ?? null}
+            onClosePeek={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
             onOpenRowPage={handleOpenDatabaseRowPage}
             onOpenImportedDatabase={handleOpenImportedDatabase}
           />
@@ -2142,6 +2177,9 @@ export function App() {
         onCreateChildPage={handleCreateChildPageFromEditor}
         onCreateFullPageDatabase={handleCreateFullPageDatabase}
         onOpenDatabaseRowPage={handleOpenDatabaseRowPage}
+        activePeekRowId={peekPage?.databaseRowMeta?.rowId ?? null}
+        onClosePeek={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
+        onExpandFullPageDatabase={handleExpandDatabaseFullPage}
         databaseRowMeta={page.databaseRowMeta}
         startOfWeek={prefs.startOfWeek}
         onMoveBlocksToPage={handleMoveBlocksToPage}
@@ -2657,6 +2695,26 @@ export function App() {
           page={peekPage}
           mode={peekMode}
           width={prefs.peekWidth}
+          isFavorite={Boolean(peekPage.settings.isFavorite)}
+          onToggleFavorite={() => handleToggleFavorite(peekPage.id)}
+          onCopyLink={() => {
+            void navigator.clipboard?.writeText(window.location.href);
+            pushToast({ message: 'Link copied' });
+          }}
+          onOpenShare={() => {
+            const trigger = document.querySelector<HTMLButtonElement>('[data-testid="share-menu-trigger"]');
+            if (trigger) {
+              trigger.click();
+            } else {
+              void navigator.clipboard?.writeText(window.location.href);
+              pushToast({ message: 'Share link copied' });
+            }
+          }}
+          onToggleLock={() =>
+            updatePageRecord(peekPage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
+          }
+          onDuplicatePage={() => handleDuplicatePage(peekPage.id)}
+          onDeletePage={() => handleTrashPage(peekPage.id)}
           onResizeWidth={(w) => updatePreferences({ peekWidth: w })}
           onChangeMode={handleChangePeekMode}
           onClose={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}

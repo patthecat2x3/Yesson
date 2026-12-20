@@ -545,6 +545,7 @@ export interface DatabaseStoreContextValue {
       icon?: string | null;
       cover?: string | null;
       contentSnippet?: string;
+      initialBodyBlocks?: JSONContent[];
       properties?: Record<string, unknown>;
       templateId?: string | null;
       viewId?: string | null;
@@ -565,6 +566,9 @@ export interface DatabaseStoreContextValue {
     },
   ) => void;
   deleteRow: (collectionId: string, rowId: string) => void;
+  deleteRows: (collectionId: string, rowIds: readonly string[]) => void;
+  duplicateRow: (collectionId: string, rowId: string) => ClientDatabaseRow | null;
+  reorderRows: (collectionId: string, fromRowId: string, toRowId: string) => void;
   setRowPropertyVisibility: (
     collectionId: string,
     propertyId: string,
@@ -656,13 +660,20 @@ export interface DatabaseStoreContextValue {
   // Property CRUD
   addProperty: (
     collectionId: string,
-    input: { name: string; type: PropertyType; config?: Record<string, unknown> },
+    input: {
+      name: string;
+      type: PropertyType;
+      config?: Record<string, unknown>;
+      insertAtIndex?: number;
+    },
   ) => ClientPropertyDef | null;
   updateProperty: (
     collectionId: string,
     propertyId: string,
-    patch: Partial<Pick<ClientPropertyDef, 'name' | 'config' | 'isVisible'>>,
+    patch: Partial<Pick<ClientPropertyDef, 'name' | 'type' | 'config' | 'isVisible'>>,
   ) => void;
+  duplicateProperty: (collectionId: string, propertyId: string) => ClientPropertyDef | null;
+  reorderProperties: (collectionId: string, fromIndex: number, toIndex: number) => void;
   deleteProperty: (collectionId: string, propertyId: string) => void;
   addSelectOption: (
     collectionId: string,
@@ -670,6 +681,19 @@ export interface DatabaseStoreContextValue {
     name: string,
     color?: PropertyOptionColor,
   ) => SelectOption | null;
+  updateSelectOption: (
+    collectionId: string,
+    propertyId: string,
+    optionId: string,
+    patch: { name?: string; color?: PropertyOptionColor },
+  ) => void;
+  deleteSelectOption: (collectionId: string, propertyId: string, optionId: string) => void;
+  reorderSelectOptions: (
+    collectionId: string,
+    propertyId: string,
+    fromIndex: number,
+    toIndex: number,
+  ) => void;
 
   // View CRUD (scoped by optional linkedBlockId so linked views keep independent tabs/filters/sorts)
   getViews: (collectionId: string, linkedBlockId?: string | null) => ClientCollectionView[];
@@ -795,6 +819,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         icon?: string | null;
         cover?: string | null;
         contentSnippet?: string;
+        initialBodyBlocks?: JSONContent[];
         properties?: Record<string, unknown>;
         templateId?: string | null;
         viewId?: string | null;
@@ -836,7 +861,10 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               : {}),
           })
         : null;
-      const bodyBlocks = stampedTemplate?.bodyBlocks;
+      const bodyBlocks =
+        initial?.initialBodyBlocks && initial.initialBodyBlocks.length > 0
+          ? initial.initialBodyBlocks
+          : stampedTemplate?.bodyBlocks;
       const row: ClientDatabaseRow = {
         id: createUuidV7(),
         collectionId,
@@ -1074,6 +1102,91 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       };
     });
   }, []);
+
+  const deleteRows = useCallback((collectionId: string, rowIds: readonly string[]) => {
+    if (rowIds.length === 0) return;
+    const idSet = new Set(rowIds);
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          rows: col.rows.filter((r) => !idSet.has(r.id)),
+        },
+      };
+    });
+  }, []);
+
+  const duplicateRow = useCallback(
+    (collectionId: string, rowId: string): ClientDatabaseRow | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col) return null;
+      const source = col.rows.find((r) => r.id === rowId);
+      if (!source) return null;
+      const now = new Date().toISOString();
+      const nextSeq = col.uniqueIdSeq + 1;
+      const clone: ClientDatabaseRow = {
+        ...source,
+        id: createUuidV7(),
+        title: source.title ? `${source.title} (copy)` : 'Untitled (copy)',
+        properties: JSON.parse(JSON.stringify(source.properties)) as Record<string, unknown>,
+        ...(source.initialBodyBlocks
+          ? {
+              initialBodyBlocks: JSON.parse(
+                JSON.stringify(source.initialBodyBlocks),
+              ) as JSONContent[],
+            }
+          : {}),
+        uniqueIdNumber: nextSeq,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current) return prev;
+        const idx = current.rows.findIndex((r) => r.id === rowId);
+        const nextRows = [...current.rows];
+        nextRows.splice(idx >= 0 ? idx + 1 : nextRows.length, 0, clone);
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            uniqueIdSeq: Math.max(current.uniqueIdSeq + 1, nextSeq),
+            rows: nextRows,
+          },
+        };
+      });
+      return clone;
+    },
+    [],
+  );
+
+  const reorderRows = useCallback(
+    (collectionId: string, fromRowId: string, toRowId: string) => {
+      if (fromRowId === toRowId) return;
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col) return prev;
+        const fromIdx = col.rows.findIndex((r) => r.id === fromRowId);
+        const toIdx = col.rows.findIndex((r) => r.id === toRowId);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+        const nextRows = [...col.rows];
+        const [moved] = nextRows.splice(fromIdx, 1);
+        if (!moved) return prev;
+        nextRows.splice(toIdx, 0, moved);
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            rows: nextRows,
+          },
+        };
+      });
+    },
+    [],
+  );
 
   const setRowPropertyVisibility = useCallback(
     (collectionId: string, propertyId: string, visibility: RowPropertyVisibility) => {
@@ -1318,40 +1431,55 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   const addProperty = useCallback(
     (
       collectionId: string,
-      input: { name: string; type: PropertyType; config?: Record<string, unknown> },
+      input: {
+        name: string;
+        type: PropertyType;
+        config?: Record<string, unknown>;
+        insertAtIndex?: number;
+      },
     ): ClientPropertyDef | null => {
-      let created: ClientPropertyDef | null = null;
+      const existingCol = collectionsRef.current[collectionId];
+      if (!existingCol || existingCol.isLocked) return null;
+      let config = input.config ?? {};
+      if (input.type === 'status' && !config['groups']) {
+        config = createDefaultStatusConfig() as unknown as Record<string, unknown>;
+      } else if ((input.type === 'select' || input.type === 'multi_select') && !config['options']) {
+        config = { options: [] };
+      } else if (input.type === 'number' && !config['format']) {
+        config = { format: 'number', display: 'plain' };
+      } else if (input.type === 'formula' && !config['expression']) {
+        config = { expression: '' };
+      }
+      const prop: ClientPropertyDef = {
+        id: createUuidV7(),
+        name: input.name.trim() || 'Property',
+        type: input.type,
+        config,
+        isPrimary: false,
+        isVisible: true,
+      };
       setCollections((prev) => {
         const col = prev[collectionId];
         if (!col || col.isLocked) return prev;
-        let config = input.config ?? {};
-        if (input.type === 'status' && !config['groups']) {
-          config = createDefaultStatusConfig() as unknown as Record<string, unknown>;
-        } else if ((input.type === 'select' || input.type === 'multi_select') && !config['options']) {
-          config = { options: [] };
-        } else if (input.type === 'number' && !config['format']) {
-          config = { format: 'number', display: 'plain' };
-        } else if (input.type === 'formula' && !config['expression']) {
-          config = { expression: '' };
+        const nextProps = [...col.properties];
+        if (
+          typeof input.insertAtIndex === 'number' &&
+          input.insertAtIndex >= 1 &&
+          input.insertAtIndex <= nextProps.length
+        ) {
+          nextProps.splice(input.insertAtIndex, 0, prop);
+        } else {
+          nextProps.push(prop);
         }
-        const prop: ClientPropertyDef = {
-          id: createUuidV7(),
-          name: input.name.trim() || 'Property',
-          type: input.type,
-          config,
-          isPrimary: false,
-          isVisible: true,
-        };
-        created = prop;
         return {
           ...prev,
           [collectionId]: {
             ...col,
-            properties: [...col.properties, prop],
+            properties: nextProps,
           },
         };
       });
-      return created;
+      return prop;
     },
     [],
   );
@@ -1360,11 +1488,61 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     (
       collectionId: string,
       propertyId: string,
-      patch: Partial<Pick<ClientPropertyDef, 'name' | 'config' | 'isVisible'>>,
+      patch: Partial<Pick<ClientPropertyDef, 'name' | 'type' | 'config' | 'isVisible'>>,
     ) => {
       setCollections((prev) => {
         const col = prev[collectionId];
         if (!col || col.isLocked) return prev;
+        const target = col.properties.find((p) => p.id === propertyId);
+        if (!target) return prev;
+        const nextType = patch.type && !target.isPrimary ? patch.type : target.type;
+        const typeChanged = nextType !== target.type;
+
+        let nextConfig = patch.config ? { ...target.config, ...patch.config } : { ...target.config };
+        if (typeChanged) {
+          if (nextType === 'status' && !nextConfig['groups']) {
+            const defaults = createDefaultStatusConfig();
+            const existingOpts = getSelectOptions(target);
+            nextConfig = {
+              ...defaults,
+              options: existingOpts.length > 0 ? existingOpts : defaults.options,
+            } as unknown as Record<string, unknown>;
+          } else if ((nextType === 'select' || nextType === 'multi_select') && !nextConfig['options']) {
+            nextConfig = { options: getSelectOptions(target) };
+          } else if (nextType === 'number' && !nextConfig['format']) {
+            nextConfig = { format: 'number', display: 'plain' };
+          } else if (nextType === 'formula' && !nextConfig['expression']) {
+            nextConfig = { expression: '' };
+          }
+        }
+
+        const nextRows = typeChanged
+          ? col.rows.map((row) => {
+              const raw = row.properties[propertyId];
+              if (raw === undefined || raw === null) return row;
+              let coerced: unknown = raw;
+              if (nextType === 'multi_select' && typeof raw === 'string') {
+                coerced = raw ? [raw] : [];
+              } else if ((nextType === 'select' || nextType === 'status') && Array.isArray(raw)) {
+                coerced = typeof raw[0] === 'string' ? raw[0] : null;
+              } else if (nextType === 'number' && typeof raw === 'string') {
+                const parsed = Number(raw);
+                coerced = Number.isFinite(parsed) ? parsed : null;
+              } else if (
+                (nextType === 'text' || nextType === 'url' || nextType === 'email' || nextType === 'phone') &&
+                typeof raw !== 'string'
+              ) {
+                coerced = typeof raw === 'number' || typeof raw === 'boolean' ? String(raw) : '';
+              } else if (nextType === 'checkbox') {
+                coerced = Boolean(raw);
+              }
+              return {
+                ...row,
+                properties: { ...row.properties, [propertyId]: coerced },
+              };
+            })
+          : col.rows;
+
         return {
           ...prev,
           [collectionId]: {
@@ -1373,11 +1551,79 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               p.id === propertyId
                 ? {
                     ...p,
-                    ...patch,
-                    config: patch.config ? { ...p.config, ...patch.config } : p.config,
+                    ...(patch.name !== undefined ? { name: patch.name } : {}),
+                    ...(patch.isVisible !== undefined ? { isVisible: patch.isVisible } : {}),
+                    type: nextType,
+                    config: nextConfig,
                   }
                 : p,
             ),
+            rows: nextRows,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const duplicateProperty = useCallback(
+    (collectionId: string, propertyId: string): ClientPropertyDef | null => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return null;
+      const source = col.properties.find((p) => p.id === propertyId);
+      if (!source || source.isPrimary) return null;
+      const clone: ClientPropertyDef = {
+        ...source,
+        id: createUuidV7(),
+        name: `${source.name} (copy)`,
+        config: JSON.parse(JSON.stringify(source.config)) as Record<string, unknown>,
+        isPrimary: false,
+      };
+      setCollections((prev) => {
+        const current = prev[collectionId];
+        if (!current || current.isLocked) return prev;
+        const idx = current.properties.findIndex((p) => p.id === propertyId);
+        const nextProps = [...current.properties];
+        nextProps.splice(idx >= 0 ? idx + 1 : nextProps.length, 0, clone);
+        return {
+          ...prev,
+          [collectionId]: {
+            ...current,
+            properties: nextProps,
+            rows: current.rows.map((r) => ({
+              ...r,
+              properties: {
+                ...r.properties,
+                [clone.id]:
+                  r.properties[propertyId] !== undefined
+                    ? JSON.parse(JSON.stringify(r.properties[propertyId]))
+                    : undefined,
+              },
+            })),
+          },
+        };
+      });
+      return clone;
+    },
+    [],
+  );
+
+  const reorderProperties = useCallback(
+    (collectionId: string, fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex || fromIndex < 1 || toIndex < 1) return;
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        if (fromIndex >= col.properties.length || toIndex >= col.properties.length) return prev;
+        const nextProps = [...col.properties];
+        const [moved] = nextProps.splice(fromIndex, 1);
+        if (!moved || moved.isPrimary) return prev;
+        nextProps.splice(toIndex, 0, moved);
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            properties: nextProps,
           },
         };
       });
@@ -1422,15 +1668,153 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               if (p.id !== propertyId) return p;
               const existing = getSelectOptions(p);
               if (existing.some((o) => o.name.toLowerCase() === trimmed.toLowerCase())) return p;
+              const nextConfig: Record<string, unknown> = {
+                ...p.config,
+                options: [...existing, newOpt],
+              };
+              if (p.type === 'status' && Array.isArray(p.config['groups'])) {
+                const groups = p.config['groups'] as Array<{
+                  id: string;
+                  name: string;
+                  option_ids: string[];
+                }>;
+                if (groups.length > 0) {
+                  nextConfig['groups'] = groups.map((g, i) =>
+                    i === 0 ? { ...g, option_ids: [...g.option_ids, newOpt.id] } : g,
+                  );
+                }
+              }
               return {
                 ...p,
-                config: { ...p.config, options: [...existing, newOpt] },
+                config: nextConfig,
               };
             }),
           },
         };
       });
       return newOpt;
+    },
+    [],
+  );
+
+  const updateSelectOption = useCallback(
+    (
+      collectionId: string,
+      propertyId: string,
+      optionId: string,
+      patch: { name?: string; color?: PropertyOptionColor },
+    ) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            properties: col.properties.map((p) => {
+              if (p.id !== propertyId) return p;
+              const existing = getSelectOptions(p);
+              return {
+                ...p,
+                config: {
+                  ...p.config,
+                  options: existing.map((o) =>
+                    o.id === optionId
+                      ? {
+                          ...o,
+                          ...(patch.name !== undefined && patch.name.trim()
+                            ? { name: patch.name.trim() }
+                            : {}),
+                          ...(patch.color !== undefined ? { color: patch.color } : {}),
+                        }
+                      : o,
+                  ),
+                },
+              };
+            }),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const deleteSelectOption = useCallback(
+    (collectionId: string, propertyId: string, optionId: string) => {
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            properties: col.properties.map((p) => {
+              if (p.id !== propertyId) return p;
+              const existing = getSelectOptions(p);
+              const nextConfig: Record<string, unknown> = {
+                ...p.config,
+                options: existing.filter((o) => o.id !== optionId),
+              };
+              if (p.type === 'status' && Array.isArray(p.config['groups'])) {
+                const groups = p.config['groups'] as Array<{
+                  id: string;
+                  name: string;
+                  option_ids: string[];
+                }>;
+                nextConfig['groups'] = groups.map((g) => ({
+                  ...g,
+                  option_ids: g.option_ids.filter((id) => id !== optionId),
+                }));
+              }
+              return { ...p, config: nextConfig };
+            }),
+            rows: col.rows.map((row) => {
+              const raw = row.properties[propertyId];
+              if (raw === optionId) {
+                return { ...row, properties: { ...row.properties, [propertyId]: null } };
+              }
+              if (Array.isArray(raw) && raw.includes(optionId)) {
+                return {
+                  ...row,
+                  properties: {
+                    ...row.properties,
+                    [propertyId]: raw.filter((v) => v !== optionId),
+                  },
+                };
+              }
+              return row;
+            }),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const reorderSelectOptions = useCallback(
+    (collectionId: string, propertyId: string, fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex) return;
+      setCollections((prev) => {
+        const col = prev[collectionId];
+        if (!col || col.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...col,
+            properties: col.properties.map((p) => {
+              if (p.id !== propertyId) return p;
+              const opts = [...getSelectOptions(p)];
+              if (fromIndex < 0 || toIndex < 0 || fromIndex >= opts.length || toIndex >= opts.length) {
+                return p;
+              }
+              const [moved] = opts.splice(fromIndex, 1);
+              if (!moved) return p;
+              opts.splice(toIndex, 0, moved);
+              return { ...p, config: { ...p.config, options: opts } };
+            }),
+          },
+        };
+      });
     },
     [],
   );
@@ -2909,6 +3293,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       addRow,
       updateRow,
       deleteRow,
+      deleteRows,
+      duplicateRow,
+      reorderRows,
       setRowPropertyVisibility,
       createTemplate,
       updateTemplate,
@@ -2931,8 +3318,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       executeClientButtonActions,
       addProperty,
       updateProperty,
+      duplicateProperty,
+      reorderProperties,
       deleteProperty,
       addSelectOption,
+      updateSelectOption,
+      deleteSelectOption,
+      reorderSelectOptions,
       getViews,
       createView,
       updateView,
@@ -2957,6 +3349,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       addRow,
       updateRow,
       deleteRow,
+      deleteRows,
+      duplicateRow,
+      reorderRows,
       setRowPropertyVisibility,
       createTemplate,
       updateTemplate,
@@ -2979,8 +3374,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       executeClientButtonActions,
       addProperty,
       updateProperty,
+      duplicateProperty,
+      reorderProperties,
       deleteProperty,
       addSelectOption,
+      updateSelectOption,
+      deleteSelectOption,
+      reorderSelectOptions,
       getViews,
       createView,
       updateView,

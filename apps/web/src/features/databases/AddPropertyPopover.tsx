@@ -1,0 +1,186 @@
+import type { PropertyType } from '@yesson/contracts';
+import { Popover } from '@yesson/ui';
+import {
+  AlignLeft,
+  ArrowUpRight,
+  Calendar,
+  CheckSquare,
+  ChevronDownCircle,
+  Clock,
+  Hash,
+  KeyRound,
+  Link2,
+  ListChecks,
+  Mail,
+  MapPin,
+  Paperclip,
+  Phone,
+  Search,
+  Sigma,
+  Sparkles,
+  User,
+  Zap,
+} from 'lucide-react';
+import { type ReactNode, type RefObject, useMemo, useState } from 'react';
+import { PROPERTY_TYPE_LABELS } from './types';
+
+export interface AddPropertyPopoverProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchorRef: RefObject<HTMLElement | null>;
+  onSelectType: (type: PropertyType, name: string) => void;
+  'data-testid'?: string;
+}
+
+const PROPERTY_GROUPS: Array<{
+  label: string;
+  items: Array<{ type: PropertyType; icon: ReactNode }>;
+}> = [
+  {
+    label: 'Basic',
+    items: [
+      { type: 'text', icon: <AlignLeft className="h-3.5 w-3.5" /> },
+      { type: 'number', icon: <Hash className="h-3.5 w-3.5" /> },
+      { type: 'select', icon: <ChevronDownCircle className="h-3.5 w-3.5" /> },
+      { type: 'multi_select', icon: <ListChecks className="h-3.5 w-3.5" /> },
+      { type: 'status', icon: <Sparkles className="h-3.5 w-3.5" /> },
+      { type: 'date', icon: <Calendar className="h-3.5 w-3.5" /> },
+      { type: 'person', icon: <User className="h-3.5 w-3.5" /> },
+      { type: 'files', icon: <Paperclip className="h-3.5 w-3.5" /> },
+      { type: 'checkbox', icon: <CheckSquare className="h-3.5 w-3.5" /> },
+      { type: 'url', icon: <Link2 className="h-3.5 w-3.5" /> },
+      { type: 'email', icon: <Mail className="h-3.5 w-3.5" /> },
+      { type: 'phone', icon: <Phone className="h-3.5 w-3.5" /> },
+      { type: 'place', icon: <MapPin className="h-3.5 w-3.5" /> },
+    ],
+  },
+  {
+    label: 'Advanced',
+    items: [
+      { type: 'formula', icon: <Sigma className="h-3.5 w-3.5" /> },
+      { type: 'relation', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
+      { type: 'rollup', icon: <Search className="h-3.5 w-3.5" /> },
+      { type: 'button', icon: <Zap className="h-3.5 w-3.5" /> },
+      { type: 'unique_id', icon: <KeyRound className="h-3.5 w-3.5" /> },
+      { type: 'created_time', icon: <Clock className="h-3.5 w-3.5" /> },
+      { type: 'created_by', icon: <User className="h-3.5 w-3.5" /> },
+      { type: 'last_edited_time', icon: <Clock className="h-3.5 w-3.5" /> },
+      { type: 'last_edited_by', icon: <User className="h-3.5 w-3.5" /> },
+    ],
+  },
+];
+
+export function AddPropertyPopover({
+  open,
+  onOpenChange,
+  anchorRef,
+  onSelectType,
+  'data-testid': testId = 'add-property-popover',
+}: AddPropertyPopoverProps) {
+  const [search, setSearch] = useState('');
+  const [customName, setCustomName] = useState('');
+
+  const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return PROPERTY_GROUPS;
+    return PROPERTY_GROUPS.map((grp) => ({
+      ...grp,
+      items: grp.items.filter(
+        (it) =>
+          PROPERTY_TYPE_LABELS[it.type].toLowerCase().includes(q) ||
+          it.type.toLowerCase().includes(q),
+      ),
+    })).filter((g) => g.items.length > 0);
+  }, [search]);
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setSearch('');
+          setCustomName('');
+        }
+        onOpenChange(next);
+      }}
+      anchorRef={anchorRef}
+      side="bottom"
+      align="start"
+      data-testid={testId}
+      ariaLabel="Add property"
+      className="w-[260px] p-1.5 overflow-y-auto"
+    >
+      <div className="space-y-1.5 px-1 pb-1.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+        <input
+          autoFocus
+          data-testid="add-property-name-input"
+          value={customName}
+          onChange={(e) => setCustomName(e.target.value)}
+          placeholder="Property name (optional)"
+          className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+          style={{
+            backgroundColor: 'var(--yesson-bg)',
+            borderColor: 'var(--yesson-border-strong)',
+            color: 'var(--yesson-text)',
+          }}
+        />
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          />
+          <input
+            data-testid="add-property-type-search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search property type…"
+            className="h-7 w-full rounded-[6px] border pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text)',
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="mt-1 max-h-[300px] overflow-y-auto space-y-2">
+        {filteredGroups.map((grp) => (
+          <div key={grp.label}>
+            <div
+              className="px-2 py-0.5 text-[11px] font-medium"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              {grp.label}
+            </div>
+            <div className="space-y-0.5">
+              {grp.items.map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  data-testid={`add-property-type-${item.type}`}
+                  onClick={() => {
+                    onSelectType(item.type, customName.trim() || PROPERTY_TYPE_LABELS[item.type]);
+                    setSearch('');
+                    setCustomName('');
+                    onOpenChange(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text)' }}
+                >
+                  <span style={{ color: 'var(--yesson-text-muted)' }}>{item.icon}</span>
+                  <span className="truncate">{PROPERTY_TYPE_LABELS[item.type]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        {filteredGroups.length === 0 && (
+          <div className="px-2 py-4 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+            No matching property types
+          </div>
+        )}
+      </div>
+    </Popover>
+  );
+}
