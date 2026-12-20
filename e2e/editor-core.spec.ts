@@ -56,8 +56,8 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     // Move cursor to the trailing empty paragraph below the task list before typing Quote
     await editor.locator('> p').last().click();
 
-    // Quote via `> `
-    await page.keyboard.type('> Quoted wisdom');
+    // Quote via `" ` (2026 Notion shortcut; `> ` is Toggle per P-M07-03)
+    await page.keyboard.type('" Quoted wisdom');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     await expect(editor.locator('blockquote[data-type="quote"]').first()).toContainText(

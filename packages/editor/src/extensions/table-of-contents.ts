@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { createUuidV7 } from '@yesson/contracts';
+import { getToggleSummaryText } from './toggle.js';
 
 export interface TocHeadingEntry {
   blockId: string;
@@ -26,7 +27,7 @@ export function extractDocumentHeadings(doc: ProseMirrorNode): TocHeadingEntry[]
     }
     if (node.type.name === 'toggleHeading') {
       const level = Number(node.attrs['level'] ?? 1);
-      const text = String(node.attrs['summary'] ?? '').trim();
+      const text = getToggleSummaryText(node).trim();
       const blockId = String(node.attrs['blockId'] ?? '');
       if (text.length > 0) {
         entries.push({ blockId, level, text, pos });
@@ -48,7 +49,8 @@ declare module '@tiptap/core' {
 
 /**
  * Auto-generated live Table of Contents block (`nav[data-type="table-of-contents"]`, SDD-01 §2.4).
- * Renders an indented outline of page headings (H1–H4) with smooth scroll jump.
+ * Clean borderless indented heading links; caches heading signature so non-heading edits
+ * perform zero DOM mutations (P-M07-03).
  */
 export const TableOfContentsNode = Node.create({
   name: 'tableOfContents',
@@ -79,8 +81,10 @@ export const TableOfContentsNode = Node.create({
       dom.setAttribute('aria-label', 'Table of contents');
       dom.className = 'yesson-toc';
 
-      const renderToc = (currentNode?: ProseMirrorNode) => {
-        const targetNode = currentNode ?? node;
+      let currentNode = node;
+      let lastSignature: string | null = null;
+
+      const syncAttrs = (targetNode: ProseMirrorNode) => {
         const blockId = targetNode.attrs['blockId'] as string | null | undefined;
         if (blockId) {
           dom.setAttribute('data-block-id', blockId);
@@ -91,14 +95,25 @@ export const TableOfContentsNode = Node.create({
         else dom.removeAttribute('data-block-text-color');
         if (bgColor) dom.setAttribute('data-block-bg-color', bgColor);
         else dom.removeAttribute('data-block-bg-color');
+      };
+
+      const renderToc = (updatedNode?: ProseMirrorNode) => {
+        if (updatedNode) {
+          currentNode = updatedNode;
+        }
+        syncAttrs(currentNode);
 
         const headings = extractDocumentHeadings(editor.state.doc);
-        dom.innerHTML = '';
+        const signature = headings
+          .map((h) => `${h.blockId}|${h.level}|${h.text}`)
+          .join('\n');
 
-        const header = document.createElement('div');
-        header.className = 'yesson-toc-title';
-        header.textContent = 'Table of contents';
-        dom.appendChild(header);
+        if (signature === lastSignature) {
+          return;
+        }
+        lastSignature = signature;
+
+        dom.innerHTML = '';
 
         if (headings.length === 0) {
           const empty = document.createElement('div');
@@ -124,13 +139,19 @@ export const TableOfContentsNode = Node.create({
           btn.textContent = h.text;
           btn.addEventListener('click', (e) => {
             e.preventDefault();
-            const targetEl = h.blockId
-              ? editor.view.dom.querySelector(`[data-block-id="${h.blockId}"]`)
+            // Look up live heading position at click time so edits don't stale pos
+            const liveHeadings = extractDocumentHeadings(editor.state.doc);
+            const liveMatch =
+              liveHeadings.find((item) => h.blockId && item.blockId === h.blockId) ?? h;
+            const targetEl = liveMatch.blockId
+              ? editor.view.dom.querySelector(`[data-block-id="${liveMatch.blockId}"]`)
               : null;
             if (targetEl && typeof targetEl.scrollIntoView === 'function') {
               targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
-            editor.commands.setTextSelection(Math.min(h.pos + 1, editor.state.doc.content.size));
+            editor.commands.setTextSelection(
+              Math.min(liveMatch.pos + 1, editor.state.doc.content.size),
+            );
           });
 
           li.appendChild(btn);
@@ -149,6 +170,9 @@ export const TableOfContentsNode = Node.create({
         update(updatedNode) {
           if (updatedNode.type.name !== 'tableOfContents') return false;
           renderToc(updatedNode);
+          return true;
+        },
+        ignoreMutation() {
           return true;
         },
         destroy() {

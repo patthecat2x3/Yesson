@@ -24,6 +24,7 @@ import { EmbedBlockNode } from './extensions/embed-block.js';
 import { type EmojiItem, EmojiPickerExtension } from './extensions/emoji-picker.js';
 import { FileBlockNode } from './extensions/file-block.js';
 import { FindReplaceExtension } from './extensions/find-replace.js';
+import { HtmlBlockNode } from './extensions/html-block.js';
 import { ImageBlockNode } from './extensions/image-block.js';
 import { InlineEquationNode } from './extensions/inline-equation.js';
 import { MentionNode, MentionSuggestionExtension } from './extensions/mention.js';
@@ -52,9 +53,10 @@ import {
   type SyncedBlockRegistry,
 } from './extensions/synced-block.js';
 import { TableOfContentsNode } from './extensions/table-of-contents.js';
+import { TabPanelNode, TabsNode } from './extensions/tabs.js';
 import { TaskItemNode, TaskListNode } from './extensions/task-list.js';
 import { ToggleHeadingNode } from './extensions/toggle-heading.js';
-import { ToggleNode } from './extensions/toggle.js';
+import { ToggleNode, ToggleSummaryNode } from './extensions/toggle.js';
 import { VideoBlockNode } from './extensions/video-block.js';
 import type { PresenceUser } from './extensions/presence.js';
 import { YjsBindingExtension } from './extensions/yjs-binding.js';
@@ -126,6 +128,7 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     TaskListNode,
     TaskItemNode,
     CalloutNode,
+    ToggleSummaryNode,
     ToggleNode,
     ToggleHeadingNode,
     NestedBlockNode,
@@ -158,6 +161,9 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     InlineDatabaseNode,
     LinkedDatabaseNode,
     ButtonBlockNode,
+    TabsNode,
+    TabPanelNode,
+    HtmlBlockNode,
     SmartPasteExtension.configure({
       ...(options.onUploadFile ? { onUploadFile: options.onUploadFile } : {}),
     }),
@@ -318,6 +324,10 @@ export function seedSyntheticDocument(blockCount: number): JSONContent {
         type: 'toggle',
         attrs: { blockId: createUuidV7(), summary: `Toggle details #${i + 1}`, open: i % 2 === 0 },
         content: [
+          {
+            type: 'toggleSummary',
+            content: [{ type: 'text', text: `Toggle details #${i + 1}` }],
+          },
           {
             type: 'paragraph',
             attrs: { blockId: createUuidV7() },

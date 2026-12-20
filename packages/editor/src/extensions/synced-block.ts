@@ -31,49 +31,66 @@ interface SyncedGroupSubscriber {
  * Live shared Yjs sub-doc registry for Synced Blocks across multiple pages/editors (SDD-01 §2.4).
  * Each `syncGroupId` owns a dedicated `Y.Doc` sub-document whose updates propagate live
  * to every subscribed editor (and optionally across browser tabs via `BroadcastChannel`).
+ * Guards against `BroadcastChannel: Channel is closed` errors on unmount/destroy (P-M07-03).
  */
 export class SyncedBlockRegistry {
   private readonly groups = new Map<string, SyncedGroupEntry>();
-  private readonly channel: BroadcastChannel | null;
+  private readonly channelName: string;
+  private channel: BroadcastChannel | null = null;
+  private closed = false;
 
   constructor(channelName = 'yesson-synced-blocks') {
-    if (typeof BroadcastChannel !== 'undefined') {
-      this.channel = new BroadcastChannel(channelName);
-      this.channel.onmessage = (event: MessageEvent) => {
-        const msg = event.data as
-          | { type: 'update'; syncGroupId: string; update: number[]; senderId: string }
-          | { type: 'unsync-all'; syncGroupId: string; senderId: string }
-          | undefined;
-        if (!msg) return;
-        if (msg.type === 'update') {
-          const entry = this.getOrCreateGroup(msg.syncGroupId);
-          Y.applyUpdate(entry.ydoc, new Uint8Array(msg.update), `broadcast:${msg.senderId}`);
-          const raw = entry.contentMap.get('contentJson');
-          if (raw) {
-            try {
-              const parsed = JSON.parse(raw) as JSONContent[];
-              for (const sub of entry.subscribers) {
-                if (sub.editorId !== msg.senderId) {
-                  sub.onRemoteContent(parsed);
-                }
-              }
-            } catch {
-              // ignore malformed broadcast
-            }
-          }
-        } else if (msg.type === 'unsync-all') {
-          const entry = this.groups.get(msg.syncGroupId);
-          if (entry) {
-            entry.unsynced = true;
+    this.channelName = channelName;
+    this.initChannel();
+  }
+
+  private initChannel(): void {
+    if (this.channel || typeof BroadcastChannel === 'undefined') return;
+    this.channel = new BroadcastChannel(this.channelName);
+    this.channel.onmessage = (event: MessageEvent) => {
+      if (this.closed) return;
+      const msg = event.data as
+        | { type: 'update'; syncGroupId: string; update: number[]; senderId: string }
+        | { type: 'unsync-all'; syncGroupId: string; senderId: string }
+        | undefined;
+      if (!msg) return;
+      if (msg.type === 'update') {
+        const entry = this.getOrCreateGroup(msg.syncGroupId);
+        Y.applyUpdate(entry.ydoc, new Uint8Array(msg.update), `broadcast:${msg.senderId}`);
+        const raw = entry.contentMap.get('contentJson');
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as JSONContent[];
             for (const sub of entry.subscribers) {
               if (sub.editorId !== msg.senderId) {
-                sub.onUnsyncAll();
+                sub.onRemoteContent(parsed);
               }
+            }
+          } catch {
+            // ignore malformed broadcast
+          }
+        }
+      } else if (msg.type === 'unsync-all') {
+        const entry = this.groups.get(msg.syncGroupId);
+        if (entry) {
+          entry.unsynced = true;
+          for (const sub of entry.subscribers) {
+            if (sub.editorId !== msg.senderId) {
+              sub.onUnsyncAll();
             }
           }
         }
-      };
-    } else {
+      }
+    };
+  }
+
+  private safePostMessage(payload: unknown): void {
+    if (this.closed || !this.channel) return;
+    try {
+      this.channel.postMessage(payload);
+    } catch {
+      // Channel closed externally or during unload — detach cleanly without console error
+      this.closed = true;
       this.channel = null;
     }
   }
@@ -96,6 +113,11 @@ export class SyncedBlockRegistry {
   }
 
   subscribe(syncGroupId: string, subscriber: SyncedGroupSubscriber): () => void {
+    // Recover cleanly if React StrictMode remounts an editor after an unmount destroy()
+    if (this.closed) {
+      this.closed = false;
+      this.initChannel();
+    }
     const entry = this.getOrCreateGroup(syncGroupId);
     entry.subscribers.add(subscriber);
     return () => {
@@ -122,6 +144,7 @@ export class SyncedBlockRegistry {
   }
 
   applyEncodedState(syncGroupId: string, state: Uint8Array, senderId = 'server'): void {
+    if (this.closed) return;
     const entry = this.getOrCreateGroup(syncGroupId);
     Y.applyUpdate(entry.ydoc, state, senderId);
     const parsed = this.getContent(syncGroupId);
@@ -135,6 +158,7 @@ export class SyncedBlockRegistry {
   }
 
   publishContent(syncGroupId: string, editorId: string, content: JSONContent[]): void {
+    if (this.closed) return;
     const entry = this.getOrCreateGroup(syncGroupId);
     if (entry.unsynced) return;
 
@@ -159,8 +183,8 @@ export class SyncedBlockRegistry {
       }
     }
 
-    if (this.channel && capturedUpdate) {
-      this.channel.postMessage({
+    if (capturedUpdate) {
+      this.safePostMessage({
         type: 'update',
         syncGroupId,
         update: Array.from(capturedUpdate as Uint8Array),
@@ -178,13 +202,11 @@ export class SyncedBlockRegistry {
         sub.onUnsyncAll();
       }
     }
-    if (this.channel) {
-      this.channel.postMessage({
-        type: 'unsync-all',
-        syncGroupId,
-        senderId,
-      });
-    }
+    this.safePostMessage({
+      type: 'unsync-all',
+      syncGroupId,
+      senderId,
+    });
   }
 
   getReferenceCount(syncGroupId: string): number {
@@ -192,7 +214,16 @@ export class SyncedBlockRegistry {
   }
 
   destroy(): void {
-    this.channel?.close();
+    this.closed = true;
+    if (this.channel) {
+      try {
+        this.channel.onmessage = null;
+        this.channel.close();
+      } catch {
+        // ignore double-close
+      }
+      this.channel = null;
+    }
     for (const entry of this.groups.values()) {
       entry.ydoc.destroy();
     }
@@ -248,7 +279,8 @@ function unwrapSyncedBlocksByGroupId(editor: Editor, syncGroupId: string): void 
 
 /**
  * Synced Block (`div[data-type="synced-block"]`) with live shared Yjs sub-doc propagation
- * across pages and `Unsync` / `Unsync all` controls (SDD-01 §2.4).
+ * across pages, hover-only coral outline + floating pill portal slot, BroadcastChannel
+ * close safety, and O(1) dirty-subtree tracking (SDD-01 §2.4, P-M07-03).
  */
 export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
   name: 'syncedBlock',
@@ -300,6 +332,71 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
       }),
       0,
     ];
+  },
+
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('div');
+      dom.setAttribute('data-type', 'synced-block');
+      dom.className = 'yesson-synced-block';
+      const fallbackPortalId = `synced:${String(node.attrs['blockId'] || createUuidV7())}`;
+      dom.setAttribute('data-synced-portal-id', fallbackPortalId);
+
+      const pillSlot = document.createElement('div');
+      pillSlot.className = 'yesson-synced-pill-slot';
+      pillSlot.contentEditable = 'false';
+
+      const contentDOM = document.createElement('div');
+      contentDOM.className = 'yesson-synced-body';
+
+      dom.appendChild(pillSlot);
+      dom.appendChild(contentDOM);
+
+      const syncDom = (n: ProseMirrorNode) => {
+        const blockId = n.attrs['blockId'] as string | null | undefined;
+        const gid = String(n.attrs['syncGroupId'] ?? '');
+        const isOriginal = Boolean(n.attrs['isOriginal'] ?? true);
+        const sourcePageId = n.attrs['sourcePageId'] as string | null | undefined;
+
+        if (blockId) {
+          dom.setAttribute('data-block-id', blockId);
+          dom.setAttribute('data-synced-portal-id', `synced:${blockId}`);
+        }
+        dom.setAttribute('data-sync-group-id', gid);
+        dom.setAttribute('data-sync-original', String(isOriginal));
+        if (sourcePageId) dom.setAttribute('data-source-page-id', sourcePageId);
+        else dom.removeAttribute('data-source-page-id');
+
+        const textColor = n.attrs['blockTextColor'] as string | null | undefined;
+        if (textColor && textColor !== 'default') dom.setAttribute('data-block-text-color', textColor);
+        else dom.removeAttribute('data-block-text-color');
+
+        const bgColor = n.attrs['blockBackgroundColor'] as string | null | undefined;
+        if (bgColor && bgColor !== 'default_background') dom.setAttribute('data-block-bg-color', bgColor);
+        else dom.removeAttribute('data-block-bg-color');
+      };
+
+      syncDom(node);
+
+      return {
+        dom,
+        contentDOM,
+        update(updatedNode) {
+          if (updatedNode.type.name !== 'syncedBlock') return false;
+          syncDom(updatedNode);
+          return true;
+        },
+        ignoreMutation(mutation) {
+          if (mutation.target === pillSlot || pillSlot.contains(mutation.target)) {
+            return true;
+          }
+          if (mutation.type === 'attributes' && mutation.target === dom) {
+            return true;
+          }
+          return false;
+        },
+      };
+    };
   },
 
   addCommands() {
@@ -374,6 +471,9 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
         view(editorView) {
           const unsubscribers = new Map<string, () => void>();
           const lastSerialized = new Map<string, string>();
+          // O(1) immutable ProseMirror Fragment reference cache per syncGroupId so we only
+          // serialize & broadcast when a synced block's own subtree actually changed!
+          const lastContentRef = new Map<string, Fragment>();
 
           const syncSubscriptions = () => {
             const activeGroups = new Map<string, ProseMirrorNode>();
@@ -394,6 +494,7 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
                 unsub();
                 unsubscribers.delete(gid);
                 lastSerialized.delete(gid);
+                lastContentRef.delete(gid);
               }
             }
 
@@ -406,10 +507,12 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
                   registry.publishContent(gid, editorId, localContent);
                 }
                 lastSerialized.set(gid, JSON.stringify(localContent));
+                lastContentRef.set(gid, node.content);
 
                 const unsub = registry.subscribe(gid, {
                   editorId,
                   onRemoteContent: (jsonNodes) => {
+                    if (editorView.isDestroyed) return;
                     const serialized = JSON.stringify(jsonNodes);
                     if (lastSerialized.get(gid) === serialized) return;
                     lastSerialized.set(gid, serialized);
@@ -428,26 +531,33 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
                     const pmChildren = jsonNodes.map((childJson) =>
                       ProseMirrorNode.fromJSON(currentState.schema, childJson),
                     );
+                    const nextFrag = Fragment.fromArray(pmChildren);
                     const tr = currentState.tr;
                     for (let i = targets.length - 1; i >= 0; i -= 1) {
                       const t = targets[i]!;
-                      tr.replaceWith(
-                        t.pos + 1,
-                        t.pos + t.size - 1,
-                        Fragment.fromArray(pmChildren),
-                      );
+                      tr.replaceWith(t.pos + 1, t.pos + t.size - 1, nextFrag);
                     }
                     tr.setMeta(SYNCED_REMOTE_META, true);
                     tr.setMeta('addToHistory', false);
                     editorView.dispatch(tr);
+                    // Record updated content fragment so local update() won't re-publish
+                    editorView.state.doc.descendants((n) => {
+                      if (n.type.name === 'syncedBlock' && n.attrs['syncGroupId'] === gid) {
+                        lastContentRef.set(gid, n.content);
+                        return false;
+                      }
+                      return true;
+                    });
                   },
                   onUnsyncAll: () => {
+                    if (editorView.isDestroyed) return;
                     unwrapSyncedBlocksByGroupId(editorRef, gid);
                   },
                 });
                 unsubscribers.set(gid, unsub);
               }
             }
+            return activeGroups;
           };
 
           syncSubscriptions();
@@ -465,10 +575,9 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
           return {
             update(view, prevState) {
               if (view.state.doc === prevState.doc) return;
-              // O(1) fast path: skip full-document syncedBlock scans on pure inline edits
-              // when this document has zero active syncedBlocks and block count is unchanged.
-              // When any syncedBlock is subscribed (unsubscribers.size > 0), always inspect
-              // so programmatic or remote edits outside the current caret still propagate.
+
+              // O(1) fast path: skip full-document scan when zero synced blocks exist and
+              // edit is strictly inline outside any synced block.
               if (
                 unsubscribers.size === 0 &&
                 view.state.doc.childCount === prevState.doc.childCount &&
@@ -479,31 +588,33 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
               ) {
                 return;
               }
-              syncSubscriptions();
 
-              // Publish any changed syncedBlock children to the shared Yjs sub-doc
+              const activeGroups = syncSubscriptions();
               if (unsubscribers.size === 0) return;
-              view.state.doc.descendants((node) => {
-                if (node.type.name === 'syncedBlock') {
-                  const gid = node.attrs['syncGroupId'] as string | null;
-                  if (gid) {
-                    const content = serializeChildren(node);
-                    const serialized = JSON.stringify(content);
-                    if (lastSerialized.get(gid) !== serialized) {
-                      lastSerialized.set(gid, serialized);
-                      registry.publishContent(gid, editorId, content);
-                    }
-                  }
-                  return false;
+
+              // Dirty-subtree check: ProseMirror Fragments are immutable, so pointer
+              // equality (`node.content === lastContentRef.get(gid)`) skips JSON
+              // serialization and broadcast in O(1) for every untouched synced block!
+              for (const [gid, node] of activeGroups) {
+                if (lastContentRef.get(gid) === node.content) {
+                  continue;
                 }
-                return true;
-              });
+                lastContentRef.set(gid, node.content);
+                const content = serializeChildren(node);
+                const serialized = JSON.stringify(content);
+                if (lastSerialized.get(gid) !== serialized) {
+                  lastSerialized.set(gid, serialized);
+                  registry.publishContent(gid, editorId, content);
+                }
+              }
             },
             destroy() {
               for (const unsub of unsubscribers.values()) {
                 unsub();
               }
               unsubscribers.clear();
+              lastSerialized.clear();
+              lastContentRef.clear();
             },
           };
         },

@@ -175,12 +175,17 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     // Insert Simple Table via slash menu and toggle header/add row
     await page.keyboard.press('Enter');
     await page.keyboard.type('/table');
-    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('slash-menu-popover')).toBeVisible();
+    await page.getByTestId('slash-option-simple_table').click();
     const table = editor.locator('table[data-type="simple-table"]');
     await expect(table).toBeVisible();
     await expect(table.locator('tr')).toHaveCount(3);
+    // Hover table to reveal inline bottom + row bar and top column ⋮⋮ pill menu
+    await table.locator('td').first().hover();
     await page.getByTestId('table-add-row').click();
     await expect(table.locator('tr')).toHaveCount(4);
+    await table.locator('td').first().hover();
+    await page.getByTestId('table-col-handle-0').click();
     await page.getByTestId('table-toggle-header-col').click();
     await expect(table).toHaveAttribute('data-header-col', 'true');
   });
@@ -210,10 +215,12 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await page.getByTestId('slash-option-synced_block').click();
     const syncedOnPage1 = primaryEditor.locator('div[data-type="synced-block"]').first();
     await expect(syncedOnPage1).toBeVisible();
-    await syncedOnPage1.click();
+    await syncedOnPage1.locator('.yesson-synced-body p').first().click();
     await page.keyboard.type('Live synced truth');
+    await expect(syncedOnPage1).toContainText('Live synced truth');
 
-    // Click Copy and sync on Page 1, then Paste synced copy on Page 2
+    // Hover/focus Synced Block on Page 1 to reveal inline floating pill -> Copy and sync
+    await syncedOnPage1.hover();
     await primaryPane.getByTestId('synced-copy-and-sync-0').click();
     await secondaryPane.getByTestId('paste-synced-copy-btn').click();
 
@@ -226,8 +233,10 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await page.keyboard.type(' + updated');
     await expect(syncedOnPage2).toContainText('Live synced truth + updated');
 
-    // Unsync all detaches BOTH pages while preserving text
-    await primaryPane.getByTestId('synced-unsync-all-0').click();
+    // Unsync all via inline status dropdown detaches BOTH pages while preserving text
+    await syncedOnPage1.hover();
+    await primaryPane.getByTestId('synced-status-btn-0').click();
+    await page.getByTestId('synced-unsync-all-0').click();
     await expect(primaryEditor.locator('div[data-type="synced-block"]')).toHaveCount(0);
     await expect(secondaryEditor.locator('div[data-type="synced-block"]')).toHaveCount(0);
     await expect(primaryEditor).toContainText('Live synced truth + updated');
@@ -257,7 +266,7 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await expect(blockEq.locator('.katex')).toHaveCount(1);
 
     await blockEq.click();
-    await expect(page.getByTestId('equation-editor-modal')).toBeVisible();
+    await expect(page.getByTestId('equation-editor-popover')).toBeVisible();
     await page.getByTestId('equation-latex-input').fill('\\alpha + \\beta = \\gamma');
     await expect(page.getByTestId('equation-live-preview').locator('.katex')).toHaveCount(1);
     await page.getByTestId('equation-save-btn').click();

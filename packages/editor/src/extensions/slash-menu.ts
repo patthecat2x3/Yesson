@@ -440,7 +440,7 @@ export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
     category: 'Media & Embeds',
     icon: '</>',
     keywords: ['html', 'custom html', 'widget', 'prototype', 'interactive'],
-    nodeType: 'codeBlock',
+    nodeType: 'htmlBlock',
   },
 
   // Layout & Tables
@@ -496,7 +496,7 @@ export const SLASH_MENU_COMMANDS: readonly SlashCommandItem[] = [
     category: 'Layout & Tables',
     icon: '▭',
     keywords: ['tabs', 'tabbed', 'panels', 'layout', 'sections'],
-    nodeType: 'callout',
+    nodeType: 'tabsBlock',
   },
 
   // Inline
@@ -933,9 +933,9 @@ export const SlashMenuExtension = Extension.create({
             case 'columns_5':
               return commands.insertColumns(5);
             case 'tabs':
-              return commands.insertCallout({ icon: '▭', color: 'gray' });
+              return commands.insertTabsBlock();
             case 'html':
-              return commands.setCodeBlock({ language: 'html' });
+              return commands.insertHtmlBlock();
             case 'today': {
               const today = getDateMentionPresets()[0]!;
               return commands.insertMention(

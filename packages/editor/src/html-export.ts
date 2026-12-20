@@ -1,4 +1,8 @@
 import type { JSONContent } from '@tiptap/core';
+import {
+  HTML_BLOCK_IFRAME_REFERRER,
+  HTML_BLOCK_IFRAME_SANDBOX,
+} from './extensions/html-block.js';
 import { renderLatexToHtml } from './extensions/inline-equation.js';
 
 export interface HtmlExportOptions {
@@ -146,15 +150,52 @@ function renderBlockHtml(
       return `<div class="yesson-callout" data-color="${color}"><span class="yesson-callout-icon">${icon}</span><div class="yesson-callout-body">${childrenHtml()}</div></div>`;
     }
     case 'toggle': {
-      const summary = escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle'));
+      const rawChildren = node.content ?? [];
+      const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
+      const summary = hasSummaryNode
+        ? renderInlineHtml(rawChildren[0]?.content) || escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle'))
+        : escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle'));
+      const bodyNodes = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
+      const bodyHtml = bodyNodes.map((child) => renderBlockHtml(child, options, assets)).join('\n');
       const open = node.attrs?.['open'] ? ' open' : '';
-      return `<details class="yesson-toggle"${open}><summary>${summary}</summary><div class="yesson-toggle-body">${childrenHtml()}</div></details>`;
+      return `<details class="yesson-toggle"${open}><summary>${summary}</summary><div class="yesson-toggle-body">${bodyHtml}</div></details>`;
     }
     case 'toggleHeading': {
       const level = Number(node.attrs?.['level'] ?? 1);
-      const summary = escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle Heading'));
+      const rawChildren = node.content ?? [];
+      const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
+      const summary = hasSummaryNode
+        ? renderInlineHtml(rawChildren[0]?.content) || escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle Heading'))
+        : escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle Heading'));
+      const bodyNodes = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
+      const bodyHtml = bodyNodes.map((child) => renderBlockHtml(child, options, assets)).join('\n');
       const open = node.attrs?.['open'] ? ' open' : '';
-      return `<details class="yesson-toggle-heading level-${level}"${open}><summary>${summary}</summary><div class="yesson-toggle-body">${childrenHtml()}</div></details>`;
+      return `<details class="yesson-toggle-heading level-${level}"${open}><summary>${summary}</summary><div class="yesson-toggle-body">${bodyHtml}</div></details>`;
+    }
+    case 'tabsBlock': {
+      const panels = (node.content ?? [])
+        .map((panel) => {
+          const icon = escapeHtml(String(panel.attrs?.['icon'] ?? ''));
+          const label = escapeHtml(String(panel.attrs?.['label'] ?? 'Tab'));
+          const body = (panel.content ?? [])
+            .map((c) => renderBlockHtml(c, options, assets))
+            .join('\n');
+          return `<div class="yesson-tab-section"><h4 class="yesson-tab-heading">${icon ? `${icon} ` : ''}${label}</h4><div class="yesson-tab-body">${body}</div></div>`;
+        })
+        .join('\n');
+      return `<section class="yesson-tabs">${panels}</section>`;
+    }
+    case 'htmlBlock': {
+      const rawHtml = String(node.attrs?.['html'] ?? '');
+      const title = escapeHtml(String(node.attrs?.['title'] ?? 'HTML Block'));
+      const rawHeight = Number(node.attrs?.['height'] ?? 360);
+      const height = Number.isFinite(rawHeight)
+        ? Math.max(160, Math.min(1200, Math.round(rawHeight)))
+        : 360;
+      if (!rawHtml.trim()) {
+        return `<div class="yesson-html-block"></div>`;
+      }
+      return `<div class="yesson-html-block"><iframe title="${title}" sandbox="${HTML_BLOCK_IFRAME_SANDBOX}" referrerpolicy="${HTML_BLOCK_IFRAME_REFERRER}" srcdoc="${escapeHtml(rawHtml)}" style="width: 100%; height: ${height}px; border: 1px solid var(--border); border-radius: 6px;"></iframe></div>`;
     }
     case 'nestedBlock':
       return `<div class="yesson-nested-block">${childrenHtml()}</div>`;

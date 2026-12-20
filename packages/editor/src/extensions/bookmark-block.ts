@@ -1,6 +1,10 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
-import { sanitizeMediaUrl } from './image-block.js';
+import {
+  createAtomDeleteShortcuts,
+  createMediaBlockNodeView,
+  sanitizeMediaUrl,
+} from './image-block.js';
 
 export interface BookmarkBlockAttributes {
   url: string;
@@ -157,6 +161,12 @@ export const BookmarkBlockNode = Node.create({
       ...children,
     ];
   },
+
+  addNodeView() {
+    return createMediaBlockNodeView('bookmarkBlock', 'div');
+  },
+
+  addKeyboardShortcuts: createAtomDeleteShortcuts('bookmarkBlock'),
 
   addCommands() {
     return {

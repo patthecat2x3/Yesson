@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
+import { createAtomDeleteShortcuts, createMediaBlockNodeView } from './image-block.js';
 
 export const EMBED_PROVIDERS = [
   'youtube',
@@ -353,6 +354,12 @@ export const EmbedBlockNode = Node.create({
       ...children,
     ];
   },
+
+  addNodeView() {
+    return createMediaBlockNodeView('embedBlock', 'div');
+  },
+
+  addKeyboardShortcuts: createAtomDeleteShortcuts('embedBlock'),
 
   addCommands() {
     return {

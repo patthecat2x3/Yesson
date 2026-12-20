@@ -1,10 +1,16 @@
 import type { ButtonAction, ButtonInsertBlockItem } from '@yesson/contracts';
 import type { Editor, JSONContent } from '@yesson/editor';
+import { Dialog, Select } from '@yesson/ui';
 import { Plus, Settings2, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
+
+export interface ButtonTargetPageOption {
+  id: string;
+  title: string;
+}
 
 interface MountedButtonPortal {
   portalId: string;
@@ -17,6 +23,7 @@ interface MountedButtonPortal {
 
 export interface ButtonBlockPortalsProps {
   editor: Editor;
+  pages?: readonly ButtonTargetPageOption[] | undefined;
   onOpenPage?: ((pageId: string) => void) | undefined;
   onOpenRowPage?:
     | ((
@@ -118,6 +125,7 @@ function findButtonBlockPos(editor: Editor, blockId: string): { pos: number; nod
  */
 export function ButtonBlockPortals({
   editor,
+  pages = [],
   onOpenPage,
   onOpenRowPage,
 }: ButtonBlockPortalsProps) {
@@ -366,7 +374,8 @@ export function ButtonBlockPortals({
               data-testid={`editor-button-config-${portal.blockId}`}
               onClick={() => openConfig(portal)}
               title="Configure button actions"
-              className="rounded p-1 text-neutral-400 opacity-70 transition hover:bg-neutral-100 hover:text-neutral-700 group-hover/btn:opacity-100 dark:hover:bg-neutral-800"
+              className="rounded p-1 opacity-0 transition-opacity group-hover/btn:opacity-100 focus-visible:opacity-100 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
               <Settings2 className="h-3.5 w-3.5" />
             </button>
@@ -376,28 +385,28 @@ export function ButtonBlockPortals({
         ),
       )}
 
-      {/* Confirmation Dialog */}
-      {pendingConfirm && (
-        <div
-          data-testid="button-confirmation-dialog"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-          onClick={() => setPendingConfirm(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-              {pendingConfirm.title}
-            </h3>
-            <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+      {/* Confirmation Dialog (@yesson/ui portal Dialog) */}
+      <Dialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingConfirm(null);
+        }}
+        title={pendingConfirm?.title ?? 'Confirm action'}
+        data-testid="button-confirmation-dialog"
+        className="max-w-sm p-5"
+      >
+        {pendingConfirm && (
+          <>
+            <h3 className="text-sm font-semibold">{pendingConfirm.title}</h3>
+            <p className="mt-1.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               {pendingConfirm.message}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPendingConfirm(null)}
-                className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300"
+                className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
               >
                 {pendingConfirm.cancelLabel}
               </button>
@@ -405,34 +414,37 @@ export function ButtonBlockPortals({
                 type="button"
                 data-testid="button-confirm-continue-btn"
                 onClick={pendingConfirm.onConfirm}
-                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                className="rounded-[6px] bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
               >
                 {pendingConfirm.confirmLabel}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Dialog>
 
-      {/* Button Block Config Modal */}
-      {editingPortal && (
-        <div
-          data-testid="button-config-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-          onClick={() => setEditingPortal(null)}
-        >
-          <div
-            className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-              <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                Configure Button
-              </span>
+      {/* Button Block Config Modal (@yesson/ui Dialog & Select + Page/DB target pickers) */}
+      <Dialog
+        open={editingPortal !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingPortal(null);
+        }}
+        title="Configure Button"
+        data-testid="button-config-modal"
+        className="flex max-h-[82vh] max-w-lg flex-col"
+      >
+        {editingPortal && (
+          <>
+            <div
+              className="flex items-center justify-between border-b px-4 py-3"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <span className="text-sm font-semibold">Configure Button</span>
               <button
                 type="button"
                 onClick={() => setEditingPortal(null)}
-                className="rounded p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="rounded p-1 yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -440,54 +452,78 @@ export function ButtonBlockPortals({
             <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
               <div className="grid grid-cols-4 gap-2">
                 <div>
-                  <label className="mb-1 block text-[11px] text-neutral-500">Icon</label>
+                  <label
+                    className="mb-1 block text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Icon
+                  </label>
                   <input
                     value={draftIcon}
                     onChange={(e) => setDraftIcon(e.target.value)}
-                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-center dark:border-neutral-700 dark:bg-neutral-800"
+                    className="w-full rounded-[6px] border px-2 py-1 text-center outline-none focus:border-[#2383e2]"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg)',
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text)',
+                    }}
                   />
                 </div>
                 <div className="col-span-3">
-                  <label className="mb-1 block text-[11px] text-neutral-500">Button label</label>
+                  <label
+                    className="mb-1 block text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Button label
+                  </label>
                   <input
                     value={draftLabel}
                     onChange={(e) => setDraftLabel(e.target.value)}
-                    className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-800"
+                    className="w-full rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg)',
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text)',
+                    }}
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-neutral-600 dark:text-neutral-300">
+                  <span className="font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
                     Steps ({draftActions.length})
                   </span>
                   <div className="flex flex-wrap gap-1">
                     <button
                       type="button"
                       onClick={() => addDraftAction('insert_blocks')}
-                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                      style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <Plus className="h-3 w-3" /> Insert blocks
                     </button>
                     <button
                       type="button"
                       onClick={() => addDraftAction('add_page')}
-                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                      style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <Plus className="h-3 w-3" /> Add page
                     </button>
                     <button
                       type="button"
                       onClick={() => addDraftAction('show_confirmation')}
-                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                      style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <Plus className="h-3 w-3" /> Confirm
                     </button>
                     <button
                       type="button"
                       onClick={() => addDraftAction('open_page')}
-                      className="inline-flex items-center gap-0.5 rounded border border-neutral-300 px-2 py-0.5 text-[11px] hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                      style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <Plus className="h-3 w-3" /> Open page
                     </button>
@@ -497,10 +533,14 @@ export function ButtonBlockPortals({
                 {draftActions.map((act, idx) => (
                   <div
                     key={idx}
-                    className="space-y-1.5 rounded border border-neutral-200 bg-neutral-50 p-2 dark:border-neutral-800 dark:bg-neutral-800/40"
+                    className="space-y-2 rounded-[7px] border p-2.5"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                    }}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-medium">
+                      <span className="font-medium capitalize">
                         {idx + 1}. {act.type.replace('_', ' ')}
                       </span>
                       <button
@@ -508,29 +548,30 @@ export function ButtonBlockPortals({
                         onClick={() =>
                           setDraftActions((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        className="rounded p-0.5 text-neutral-400 hover:text-red-500"
+                        className="rounded p-0.5 hover:text-red-500 cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                     {act.type === 'insert_blocks' && (
                       <div className="grid grid-cols-3 gap-1.5">
-                        <select
+                        <Select
                           value={act.position}
-                          onChange={(e) =>
+                          onValueChange={(nextVal) =>
                             setDraftActions((prev) =>
                               prev.map((item, i) =>
                                 i === idx && item.type === 'insert_blocks'
-                                  ? { ...item, position: e.target.value as 'below' | 'above' }
+                                  ? { ...item, position: nextVal as 'below' | 'above' }
                                   : item,
                               ),
                             )
                           }
-                          className="rounded border border-neutral-300 bg-white px-1.5 py-1 dark:border-neutral-700 dark:bg-neutral-900"
-                        >
-                          <option value="below">Below button</option>
-                          <option value="above">Above button</option>
-                        </select>
+                          options={[
+                            { value: 'below', label: 'Below button' },
+                            { value: 'above', label: 'Above button' },
+                          ]}
+                        />
                         <input
                           value={act.blocks[0]?.text ?? ''}
                           onChange={(e) =>
@@ -551,25 +592,98 @@ export function ButtonBlockPortals({
                             )
                           }
                           placeholder="Block text"
-                          className="col-span-2 rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                          className="col-span-2 rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg)',
+                            borderColor: 'var(--yesson-border)',
+                            color: 'var(--yesson-text)',
+                          }}
                         />
                       </div>
                     )}
                     {act.type === 'add_page' && (
-                      <input
-                        value={act.title ?? ''}
-                        onChange={(e) =>
-                          setDraftActions((prev) =>
-                            prev.map((item, i) =>
-                              i === idx && item.type === 'add_page'
-                                ? { ...item, title: e.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                        placeholder="New page title"
-                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
-                      />
+                      <div className="space-y-1.5">
+                        <Select
+                          value={act.target_collection_id ?? ''}
+                          onValueChange={(nextColId) =>
+                            setDraftActions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx && item.type === 'add_page'
+                                  ? { ...item, target_collection_id: nextColId || null }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder="Select target database..."
+                          ariaLabel="Target database"
+                          options={store.collectionList.map((col) => ({
+                            value: col.id,
+                            label: col.title || 'Untitled Database',
+                          }))}
+                          className="w-full"
+                        />
+                        <input
+                          value={act.title ?? ''}
+                          onChange={(e) =>
+                            setDraftActions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx && item.type === 'add_page'
+                                  ? { ...item, title: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder="New page title"
+                          className="w-full rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg)',
+                            borderColor: 'var(--yesson-border)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                      </div>
+                    )}
+                    {act.type === 'open_page' && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Select
+                          value={act.target === 'new_page' ? '__new_page__' : (act.page_id ?? '')}
+                          onValueChange={(val) =>
+                            setDraftActions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx && item.type === 'open_page'
+                                  ? val === '__new_page__'
+                                    ? { ...item, target: 'new_page' as const, page_id: undefined }
+                                    : { ...item, target: 'specific' as const, page_id: val }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder="Select target page..."
+                          ariaLabel="Target page"
+                          options={[
+                            { value: '__new_page__', label: 'New page created above' },
+                            ...pages.map((p) => ({ value: p.id, label: p.title || 'Untitled' })),
+                          ]}
+                        />
+                        <Select
+                          value={act.peek ?? 'side'}
+                          onValueChange={(val) =>
+                            setDraftActions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx && item.type === 'open_page'
+                                  ? { ...item, peek: val as 'side' | 'center' | 'full' }
+                                  : item,
+                              ),
+                            )
+                          }
+                          ariaLabel="Open mode"
+                          options={[
+                            { value: 'side', label: 'Side peek' },
+                            { value: 'center', label: 'Center peek' },
+                            { value: 'full', label: 'Full page' },
+                          ]}
+                        />
+                      </div>
                     )}
                     {act.type === 'show_confirmation' && (
                       <input
@@ -584,32 +698,41 @@ export function ButtonBlockPortals({
                           )
                         }
                         placeholder="Confirmation message"
-                        className="w-full rounded border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
+                        className="w-full rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg)',
+                          borderColor: 'var(--yesson-border)',
+                          color: 'var(--yesson-text)',
+                        }}
                       />
                     )}
                   </div>
                 ))}
               </div>
             </div>
-            <div className="flex justify-end gap-2 border-t border-neutral-200 px-4 py-3 dark:border-neutral-800">
+            <div
+              className="flex justify-end gap-2 border-t px-4 py-3"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <button
                 type="button"
                 onClick={() => setEditingPortal(null)}
-                className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"
+                className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={saveConfig}
-                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                className="rounded-[6px] bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
               >
                 Save button
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Dialog>
     </>
   );
 }

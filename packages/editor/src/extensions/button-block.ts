@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/core';
+import { NodeSelection } from '@tiptap/pm/state';
 import { type ButtonAction, createUuidV7 } from '@yesson/contracts';
 
 export interface ButtonBlockAttributes {
@@ -115,9 +116,39 @@ export const ButtonBlockNode = Node.create({
           syncDom(updatedNode.attrs);
           return true;
         },
-        stopEvent: () => true,
+        stopEvent: (event) => {
+          const target = event.target as HTMLElement | null;
+          if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+            return true;
+          }
+          if (event instanceof KeyboardEvent) {
+            if (event.key === 'Backspace' || event.key === 'Delete' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+              return false;
+            }
+          }
+          if (target && target.closest('button')) {
+            return true;
+          }
+          return false;
+        },
         ignoreMutation: () => true,
       };
+    };
+  },
+
+  addKeyboardShortcuts() {
+    const deleteSelectedButton = () => {
+      const { state, view } = this.editor;
+      const { selection } = state;
+      if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+        view.dispatch(state.tr.deleteSelection().scrollIntoView());
+        return true;
+      }
+      return false;
+    };
+    return {
+      Backspace: deleteSelectedButton,
+      Delete: deleteSelectedButton,
     };
   },
 

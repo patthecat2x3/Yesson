@@ -66,15 +66,36 @@ export type {
   NotionColorHue,
 } from './extensions/notion-color.js';
 
-export { CalloutNode } from './extensions/callout.js';
-export type { CalloutAttributes } from './extensions/callout.js';
+export { CALLOUT_ICON_PICKER_EVENT, CalloutNode } from './extensions/callout.js';
+export type { CalloutAttributes, CalloutIconPickerEventDetail } from './extensions/callout.js';
 export { ButtonBlockNode } from './extensions/button-block.js';
 export type { ButtonBlockAttributes } from './extensions/button-block.js';
 
 export { NestedBlockNode, NestedChildrenNode } from './extensions/nested-blocks.js';
 
-export { ToggleNode } from './extensions/toggle.js';
+export {
+  getToggleBodyChildCount,
+  getToggleSummaryText,
+  ToggleNode,
+  ToggleSummaryNode,
+  toggleSummaryMigrationPluginKey,
+} from './extensions/toggle.js';
 export type { ToggleAttributes } from './extensions/toggle.js';
+
+export { TabPanelNode, TabsNode } from './extensions/tabs.js';
+export type { InsertTabsOptions, TabPanelAttributes, TabsBlockAttributes } from './extensions/tabs.js';
+
+export {
+  HTML_BLOCK_IFRAME_REFERRER,
+  HTML_BLOCK_IFRAME_SANDBOX,
+  HTML_BLOCK_PRESETS,
+  HtmlBlockNode,
+} from './extensions/html-block.js';
+export type {
+  HtmlBlockAttributes,
+  HtmlBlockPreset,
+  HtmlBlockViewMode,
+} from './extensions/html-block.js';
 
 export { ToggleHeadingNode } from './extensions/toggle-heading.js';
 export type { ToggleHeadingAttributes, ToggleHeadingLevel } from './extensions/toggle-heading.js';

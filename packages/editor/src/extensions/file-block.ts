@@ -1,6 +1,10 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
-import { sanitizeMediaUrl } from './image-block.js';
+import {
+  createAtomDeleteShortcuts,
+  createMediaBlockNodeView,
+  sanitizeMediaUrl,
+} from './image-block.js';
 
 export interface FileBlockAttributes {
   src: string;
@@ -134,6 +138,12 @@ export const FileBlockNode = Node.create({
       ...wrapperChildren,
     ];
   },
+
+  addNodeView() {
+    return createMediaBlockNodeView('fileBlock', 'div');
+  },
+
+  addKeyboardShortcuts: createAtomDeleteShortcuts('fileBlock'),
 
   addCommands() {
     return {

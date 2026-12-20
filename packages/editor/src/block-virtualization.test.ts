@@ -94,4 +94,54 @@ describe('@yesson/editor — BlockVirtualizationExtension (BUG-004)', () => {
       editor.destroy();
     }
   });
+
+  it('delegates cleanly to custom interactive NodeViews for in-window blocks while virtualizing off-screen blocks (P-M07-03)', () => {
+    const mountEl = domWindow.document.createElement('div') as unknown as HTMLElement;
+    const base = seedSyntheticDocument(260);
+    const items = base.content ?? [];
+    // Append custom interactive blocks at the end (in-window when selection lands at end)
+    items.push(
+      {
+        type: 'tabsBlock',
+        attrs: { activeTabId: 't1' },
+        content: [
+          {
+            type: 'tabPanel',
+            attrs: { tabId: 't1', label: 'Tab 1' },
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tab body' }] }],
+          },
+        ],
+      },
+      {
+        type: 'htmlBlock',
+        attrs: { title: 'Widget', html: '<h1>Hello</h1>', height: 320, viewMode: 'preview' },
+      },
+    );
+
+    const editor = new Editor({
+      element: mountEl,
+      extensions: createYessonExtensions(),
+      content: { type: 'doc', content: items },
+    });
+
+    try {
+      // Jump selection to the end so the appended interactive blocks are strictly in-window
+      const endPos = editor.state.doc.content.size - 1;
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(endPos), -1)),
+      );
+      const virtState = blockVirtualizeKey.getState(editor.state);
+      expect(virtState?.enabled).toBe(true);
+      expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBeGreaterThan(100);
+
+      // In-window custom interactive NodeViews are delegated (NOT clobbered!)
+      expect(mountEl.querySelectorAll('.yesson-toggle-caret').length).toBeGreaterThan(0);
+      expect(mountEl.querySelectorAll('.yesson-callout-icon-btn').length).toBeGreaterThan(0);
+      expect(mountEl.querySelectorAll('[data-code-portal-id]').length).toBeGreaterThan(0);
+      expect(mountEl.querySelectorAll('[data-tabs-portal-id]').length).toBe(1);
+      expect(mountEl.querySelectorAll('[data-html-portal-id]').length).toBe(1);
+    } finally {
+      editor.destroy();
+    }
+  });
 });

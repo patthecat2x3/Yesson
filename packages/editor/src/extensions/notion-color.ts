@@ -150,6 +150,7 @@ export const COLORABLE_BLOCK_TYPES = [
   'blockEquation',
   'tableOfContents',
   'syncedBlock',
+  'tabsBlock',
 ] as const;
 
 declare module '@tiptap/core' {
@@ -311,6 +312,28 @@ export const BlockColorExtension = Extension.create({
         (color: NotionBackgroundColor) =>
         ({ tr, dispatch }) => {
           const { $from } = tr.selection;
+          // Prefer an enclosing callout block when setting background color from inside a callout
+          for (let d = $from.depth; d >= 1; d -= 1) {
+            const node = $from.node(d);
+            if (node.type.name === 'callout') {
+              const pos = $from.before(d);
+              const nextVal = color === 'default_background' ? null : color;
+              if (dispatch) {
+                const unifiedHue =
+                  nextVal && nextVal.endsWith('_background')
+                    ? nextVal.slice(0, -'_background'.length)
+                    : 'default';
+                dispatch(
+                  tr.setNodeMarkup(pos, undefined, {
+                    ...node.attrs,
+                    color: unifiedHue,
+                    blockBackgroundColor: null,
+                  }),
+                );
+              }
+              return true;
+            }
+          }
           for (let d = $from.depth; d >= 1; d -= 1) {
             const node = $from.node(d);
             if ((COLORABLE_BLOCK_TYPES as readonly string[]).includes(node.type.name)) {

@@ -499,9 +499,13 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
       return [firstLine, ...bodyLines].join('\n');
     }
     case 'toggle': {
-      const summary = String(node.attrs?.['summary'] ?? 'Toggle');
+      const rawChildren = node.content ?? [];
+      const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
+      const summary = hasSummaryNode
+        ? serializeInline(rawChildren[0]?.content) || String(node.attrs?.['summary'] ?? 'Toggle')
+        : String(node.attrs?.['summary'] ?? 'Toggle');
       const open = node.attrs?.['open'] ? ' open' : '';
-      const children = node.content ?? [];
+      const children = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
       if (children.length === 1 && children[0]?.type === 'paragraph') {
         const inner = serializeInline(children[0].content);
         return `<details${open}><summary>${summary}</summary>\n${inner}\n</details>`;
@@ -511,13 +515,57 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
     }
     case 'toggleHeading': {
       const level = Number(node.attrs?.['level'] ?? 1);
-      const summary = String(node.attrs?.['summary'] ?? `Toggle Heading ${level}`);
+      const rawChildren = node.content ?? [];
+      const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
+      const summary = hasSummaryNode
+        ? serializeInline(rawChildren[0]?.content) || String(node.attrs?.['summary'] ?? `Toggle Heading ${level}`)
+        : String(node.attrs?.['summary'] ?? `Toggle Heading ${level}`);
       const open = Boolean(node.attrs?.['open']);
-      const innerMd = (node.content ?? [])
+      const children = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
+      const innerMd = children
         .map((c) => serializeBlock(c, includeBlockIds))
         .join('\n\n');
       const header = formatAttrs({ level, open, summary });
       return `:::toggle-heading ${header}\n${innerMd}\n:::`;
+    }
+    case 'tabsBlock': {
+      const activeTabId = String(node.attrs?.['activeTabId'] ?? '');
+      const panels = (node.content ?? []).map((panel) => {
+        const tabId = String(panel.attrs?.['tabId'] ?? '');
+        const label = String(panel.attrs?.['label'] ?? 'Tab');
+        const icon = String(panel.attrs?.['icon'] ?? '');
+        const inner = (panel.content ?? [])
+          .map((c) => serializeBlock(c, includeBlockIds))
+          .join('\n\n');
+        const attrMap: Record<string, string | number | boolean | null | undefined> = {
+          id: tabId,
+          label,
+          ...(icon ? { icon } : {}),
+        };
+        return `:::tab ${formatAttrs(attrMap)}\n${inner}\n:::`;
+      });
+      const header = activeTabId ? `:::tabs ${formatAttrs({ active: activeTabId })}` : ':::tabs';
+      return `${header}\n${panels.join('\n')}\n:::`;
+    }
+    case 'htmlBlock': {
+      const html = String(node.attrs?.['html'] ?? '');
+      const title = String(node.attrs?.['title'] ?? 'HTML Block');
+      const height = Number(node.attrs?.['height'] ?? 360);
+      const viewMode = String(node.attrs?.['viewMode'] ?? 'preview');
+      const preset = String(node.attrs?.['preset'] ?? '');
+      // Choose a fence longer than any backtick run inside the HTML payload
+      let maxRun = 2;
+      for (const m of html.matchAll(/`+/g)) {
+        if (m[0].length > maxRun) maxRun = m[0].length;
+      }
+      const fence = '`'.repeat(maxRun + 1);
+      const header = formatAttrs({
+        title,
+        height,
+        viewMode,
+        ...(preset ? { preset } : {}),
+      });
+      return `${fence}yesson-html ${header}\n${html}\n${fence}`;
     }
     case 'nestedBlock': {
       const innerMd = (node.content ?? [])
@@ -720,6 +768,38 @@ function parseBlocks(lines: string[]): JSONContent[] {
       continue;
     }
 
+    // Fenced interactive HTML block (```yesson-html ... or ````yesson-html ...)
+    const htmlFenceMatch = /^(`{3,})yesson-html(?:\s+(.*))?$/.exec(line);
+    if (htmlFenceMatch) {
+      const fence = htmlFenceMatch[1]!;
+      const attrs = parseAttrs(htmlFenceMatch[2] ?? '');
+      const htmlLines: string[] = [];
+      i += 1;
+      while (i < lines.length && (lines[i] ?? '').trim() !== fence) {
+        htmlLines.push(lines[i] ?? '');
+        i += 1;
+      }
+      i += 1; // consume closing fence
+      const rawHeight = Number(attrs['height'] ?? 360);
+      const height = Number.isFinite(rawHeight)
+        ? Math.max(160, Math.min(1200, Math.round(rawHeight)))
+        : 360;
+      const rawMode = attrs['viewMode'];
+      const viewMode = rawMode === 'code' || rawMode === 'split' || rawMode === 'preview' ? rawMode : 'preview';
+      content.push({
+        type: 'htmlBlock',
+        attrs: {
+          blockId: createUuidV7(),
+          title: attrs['title'] ?? 'HTML Block',
+          height,
+          viewMode,
+          ...(attrs['preset'] ? { preset: attrs['preset'] } : {}),
+          html: htmlLines.join('\n'),
+        },
+      });
+      continue;
+    }
+
     // Fenced code block
     if (line.startsWith('```')) {
       const language = line.slice(3).trim();
@@ -871,7 +951,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children)/.test(cur)) {
+          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(cur)) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -883,19 +963,81 @@ function parseBlocks(lines: string[]): JSONContent[] {
           i += 1;
         }
         const innerBlocks = parseBlocks(innerLines);
+        const summaryRaw = attrs['summary'] ?? 'Toggle Heading';
+        const parsedSummaryInline = parseInline(summaryRaw);
+        const plainSummary = parsedSummaryInline
+          .map((n) => (n.type === 'text' ? (n.text ?? '') : ''))
+          .join('') || summaryRaw;
         content.push({
           type: 'toggleHeading',
           attrs: {
             blockId: createUuidV7(),
             level: Number(attrs['level'] ?? 1),
             open: attrs['open'] === 'true',
-            summary: attrs['summary'] ?? 'Toggle Heading',
+            summary: plainSummary,
           },
-          content:
-            innerBlocks.length > 0
+          content: [
+            { type: 'toggleSummary', content: parsedSummaryInline },
+            ...(innerBlocks.length > 0
               ? innerBlocks
-              : [{ type: 'paragraph', attrs: { blockId: createUuidV7() }, content: [] }],
+              : [{ type: 'paragraph', attrs: { blockId: createUuidV7() }, content: [] }]),
+          ],
         });
+        continue;
+      }
+      if (line.startsWith(':::tabs')) {
+        const tabsAttrs = parseAttrs(line.slice(':::tabs'.length));
+        const panels: JSONContent[] = [];
+        i += 1;
+        while (i < lines.length && (lines[i] ?? '').trim() !== ':::') {
+          const cur = lines[i] ?? '';
+          if (cur.startsWith(':::tab ') || cur.trim() === ':::tab') {
+            const tabAttrs = parseAttrs(cur.slice(':::tab'.length));
+            const tabLines: string[] = [];
+            let depth = 1;
+            i += 1;
+            while (i < lines.length && depth > 0) {
+              const inner = lines[i] ?? '';
+              if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(inner)) {
+                depth += 1;
+                tabLines.push(inner);
+              } else if (inner.trim() === ':::') {
+                depth -= 1;
+                if (depth > 0) tabLines.push(inner);
+              } else {
+                tabLines.push(inner);
+              }
+              i += 1;
+            }
+            const tabBlocks = parseBlocks(tabLines);
+            panels.push({
+              type: 'tabPanel',
+              attrs: {
+                blockId: createUuidV7(),
+                tabId: tabAttrs['id'] || createUuidV7(),
+                label: tabAttrs['label'] || 'Tab',
+                ...(tabAttrs['icon'] ? { icon: tabAttrs['icon'] } : {}),
+              },
+              content:
+                tabBlocks.length > 0
+                  ? tabBlocks
+                  : [{ type: 'paragraph', attrs: { blockId: createUuidV7() }, content: [] }],
+            });
+          } else {
+            i += 1;
+          }
+        }
+        i += 1; // consume closing :::
+        if (panels.length > 0) {
+          content.push({
+            type: 'tabsBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              activeTabId: tabsAttrs['active'] || String(panels[0]!.attrs?.['tabId'] ?? ''),
+            },
+            content: panels,
+          });
+        }
         continue;
       }
       if (line.startsWith(':::synced')) {
@@ -905,7 +1047,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children)/.test(cur)) {
+          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(cur)) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -938,7 +1080,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children)/.test(cur)) {
+          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(cur)) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -970,7 +1112,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
             i += 1;
             while (i < lines.length && depth > 0) {
               const inner = lines[i] ?? '';
-              if (/^:::(toggle-heading|columns|column|synced)/.test(inner)) {
+              if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(inner)) {
                 depth += 1;
                 colLines.push(inner);
               } else if (inner.trim() === ':::') {
@@ -1031,13 +1173,19 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
       }
       const parsedInner = parseBlocks(innerLines);
+      const parsedSummaryInline = parseInline(summary);
+      const plainSummary =
+        parsedSummaryInline.map((n) => (n.type === 'text' ? (n.text ?? '') : '')).join('') ||
+        summary;
       content.push({
         type: 'toggle',
-        attrs: { blockId: createUuidV7(), summary, open },
-        content:
-          parsedInner.length > 0
+        attrs: { blockId: createUuidV7(), summary: plainSummary, open },
+        content: [
+          { type: 'toggleSummary', content: parsedSummaryInline },
+          ...(parsedInner.length > 0
             ? parsedInner
-            : [{ type: 'paragraph', attrs: { blockId: createUuidV7() }, content: [] }],
+            : [{ type: 'paragraph', attrs: { blockId: createUuidV7() }, content: [] }]),
+        ],
       });
       continue;
     }
@@ -1349,13 +1497,30 @@ export function markdownToDoc(markdown: string): JSONContent {
 
 function stripBlockIds(node: JSONContent): unknown {
   const { attrs, content, ...rest } = node;
+  let normalizedContent = content;
+  if (
+    (node.type === 'toggle' || node.type === 'toggleHeading') &&
+    (!content || content[0]?.type !== 'toggleSummary')
+  ) {
+    const summaryText = String(attrs?.['summary'] ?? '');
+    normalizedContent = [
+      { type: 'toggleSummary', content: summaryText ? parseInline(summaryText) : [] },
+      ...(content ?? []),
+    ];
+  }
   const cleanedAttrs = attrs
-    ? Object.fromEntries(Object.entries(attrs).filter(([k, v]) => k !== 'blockId' && v !== null))
+    ? Object.fromEntries(
+        Object.entries(attrs)
+          .filter(([k, v]) => k !== 'blockId' && v !== null && v !== undefined && v !== '')
+          .sort(([ka], [kb]) => ka.localeCompare(kb)),
+      )
     : undefined;
   return {
     ...rest,
     ...(cleanedAttrs && Object.keys(cleanedAttrs).length > 0 ? { attrs: cleanedAttrs } : {}),
-    ...(content && content.length > 0 ? { content: content.map(stripBlockIds) } : {}),
+    ...(normalizedContent && normalizedContent.length > 0
+      ? { content: normalizedContent.map(stripBlockIds) }
+      : {}),
   };
 }
 

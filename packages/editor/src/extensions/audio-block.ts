@@ -1,6 +1,10 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
-import { sanitizeMediaUrl } from './image-block.js';
+import {
+  createAtomDeleteShortcuts,
+  createMediaBlockNodeView,
+  sanitizeMediaUrl,
+} from './image-block.js';
 
 export type AudioProvider = 'upload' | 'embed';
 
@@ -112,6 +116,12 @@ export const AudioBlockNode = Node.create({
       ...children,
     ];
   },
+
+  addNodeView() {
+    return createMediaBlockNodeView('audioBlock', 'figure');
+  },
+
+  addKeyboardShortcuts: createAtomDeleteShortcuts('audioBlock'),
 
   addCommands() {
     return {

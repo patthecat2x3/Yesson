@@ -108,8 +108,20 @@ function extractBlockTextAndChildren(
     };
   }
 
-  // Toggle or ToggleHeading: summary attr is primary text; inner children are nested blocks
+  // Toggle or ToggleHeading: rich-text toggleSummary first child (or legacy attrs.summary)
   if (node.type.name === 'toggle' || node.type.name === 'toggleHeading') {
+    if (node.firstChild?.type.name === 'toggleSummary') {
+      const summaryNode = node.firstChild;
+      const childBlocks: ProseMirrorNode[] = [];
+      for (let i = 1; i < node.childCount; i += 1) {
+        childBlocks.push(node.child(i));
+      }
+      return {
+        inlineContent: summaryNode.content,
+        plainText: summaryNode.textContent.trim(),
+        childBlocks,
+      };
+    }
     const summary = String(node.attrs['summary'] ?? '').trim();
     const childBlocks: ProseMirrorNode[] = [];
     node.content.forEach((child) => childBlocks.push(child));
@@ -263,8 +275,13 @@ export function convertBlockNodeToNodes(
     case 'toggle_heading_4': {
       const level = Number(target.slice(-1));
       const thType = schema.nodes['toggleHeading'];
+      const summaryType = schema.nodes['toggleSummary'];
       if (!thType) return null;
-      const body = childBlocks.length > 0 ? childBlocks : [paragraphType.create()];
+      const children: ProseMirrorNode[] = summaryType
+        ? [summaryType.create(null, inlineContent), ...childBlocks]
+        : childBlocks.length > 0
+          ? childBlocks
+          : [paragraphType.create()];
       return [
         thType.create(
           {
@@ -275,14 +292,19 @@ export function convertBlockNodeToNodes(
             blockTextColor,
             blockBackgroundColor,
           },
-          body,
+          children,
         ),
       ];
     }
     case 'toggle': {
       const toggleType = schema.nodes['toggle'];
+      const summaryType = schema.nodes['toggleSummary'];
       if (!toggleType) return null;
-      const body = childBlocks.length > 0 ? childBlocks : [paragraphType.create()];
+      const children: ProseMirrorNode[] = summaryType
+        ? [summaryType.create(null, inlineContent), ...childBlocks]
+        : childBlocks.length > 0
+          ? childBlocks
+          : [paragraphType.create()];
       return [
         toggleType.create(
           {
@@ -292,7 +314,7 @@ export function convertBlockNodeToNodes(
             blockTextColor,
             blockBackgroundColor,
           },
-          body,
+          children,
         ),
       ];
     }
@@ -757,10 +779,21 @@ export const BlockActionsExtension = Extension.create({
                   options.textColor === 'default' ? null : options.textColor;
               }
               if (options.backgroundColor !== undefined) {
-                nextAttrs['blockBackgroundColor'] =
-                  options.backgroundColor === 'default_background'
-                    ? null
-                    : options.backgroundColor;
+                if (node.type.name === 'callout') {
+                  const bg = options.backgroundColor;
+                  nextAttrs['color'] =
+                    bg === 'default_background'
+                      ? 'default'
+                      : bg.endsWith('_background')
+                        ? bg.slice(0, -'_background'.length)
+                        : bg;
+                  nextAttrs['blockBackgroundColor'] = null;
+                } else {
+                  nextAttrs['blockBackgroundColor'] =
+                    options.backgroundColor === 'default_background'
+                      ? null
+                      : options.backgroundColor;
+                }
               }
               tr.setNodeMarkup(pos, undefined, nextAttrs);
               changed = true;
@@ -815,6 +848,7 @@ export const BlockActionsExtension = Extension.create({
             'toggleHeading',
             'callout',
             'blockquote',
+            'tabPanel',
           ]);
 
           const patches: RangePatch[] = [];

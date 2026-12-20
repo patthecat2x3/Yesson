@@ -1,6 +1,10 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
-import { sanitizeMediaUrl } from './image-block.js';
+import {
+  createAtomDeleteShortcuts,
+  createMediaBlockNodeView,
+  sanitizeMediaUrl,
+} from './image-block.js';
 
 export type VideoProvider = 'upload' | 'embed';
 
@@ -122,6 +126,12 @@ export const VideoBlockNode = Node.create({
       ...children,
     ];
   },
+
+  addNodeView() {
+    return createMediaBlockNodeView('videoBlock', 'figure');
+  },
+
+  addKeyboardShortcuts: createAtomDeleteShortcuts('videoBlock'),
 
   addCommands() {
     return {

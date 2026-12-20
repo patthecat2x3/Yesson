@@ -382,9 +382,34 @@ function build52FixturePages(): FixturePage[] {
         type: 'doc',
         content: [
           h(1, 'Sectioned Overview'),
-          callout('📊', 'green', 'Panel 1 metrics summary'),
-          table([['Metric', 'Value'], ['Latency', '12ms']]),
-          todos([['Tab checklist item', true]]),
+          {
+            type: 'tabsBlock',
+            attrs: { blockId: createUuidV7(), activeTabId: 'tab-overview' },
+            content: [
+              {
+                type: 'tabPanel',
+                attrs: {
+                  blockId: createUuidV7(),
+                  tabId: 'tab-overview',
+                  label: 'Overview',
+                  icon: '📊',
+                },
+                content: [
+                  callout('📊', 'green', 'Panel 1 metrics summary'),
+                  table([['Metric', 'Value'], ['Latency', '12ms']]),
+                ],
+              },
+              {
+                type: 'tabPanel',
+                attrs: {
+                  blockId: createUuidV7(),
+                  tabId: 'tab-checklist',
+                  label: 'Checklist',
+                },
+                content: [todos([['Tab checklist item', true]])],
+              },
+            ],
+          },
         ],
       },
     },

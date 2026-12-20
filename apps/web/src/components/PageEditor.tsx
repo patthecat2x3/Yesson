@@ -2,6 +2,8 @@ import type { CollectionViewType } from '@yesson/contracts';
 import {
   type Awareness,
   type BreadcrumbSegment,
+  CALLOUT_ICON_PICKER_EVENT,
+  type CalloutIconPickerEventDetail,
   createYessonExtensions,
   defaultSyncedBlockRegistry,
   docToMarkdown,
@@ -55,8 +57,15 @@ import {
   type PageSnapshotEntry,
 } from '../types/page';
 import type { EditorViewSnapshot, PageEditorHandle } from '../types/workspace';
-import { AdvancedBlockControls, EquationEditorModal } from './AdvancedBlockControls';
 import { BacklinksBar } from './BacklinksBar';
+import { CalloutIconPopover } from './blocks/CalloutIconPopover';
+import { CodeBlockPortals } from './blocks/CodeBlockPortal';
+import { type EquationAnchorRect, EquationPopover } from './blocks/EquationPopover';
+import { HtmlBlockPortals } from './blocks/HtmlBlockPortal';
+import { MediaBlockPortals } from './blocks/MediaBlockPortals';
+import { SimpleTablePortals } from './blocks/SimpleTablePortal';
+import { SyncedBlockPortals } from './blocks/SyncedBlockPortal';
+import { TabsBlockPortals } from './blocks/TabsBlockPortal';
 import { PageDiscussionsSection } from './CommentsPanel';
 import { SuggestionsMargin } from './SuggestionsMargin';
 import {
@@ -66,7 +75,6 @@ import {
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { FindReplaceBar } from './FindReplaceBar';
 import { LinkToPagePickerPopover } from './LinkToPagePickerPopover';
-import { MediaBlockControls } from './MediaBlockControls';
 import {
   buildMentionOptions,
   MentionDateEditPopover,
@@ -186,7 +194,6 @@ export interface PageEditorProps {
   onOpenUpdates?: (() => void) | undefined;
 }
 
-const CALLOUT_ICONS = ['💡', '⚡', '📌', '⚠️', '✅', '🔥', '📝', '🚀'] as const;
 
 interface HoveredBlockInfo {
   blockId: string;
@@ -531,12 +538,32 @@ export function PageEditor({
     position: { top: number; left: number };
   } | null>(null);
 
-  // Equation editor modal
+  // Anchored inline KaTeX Equation popover
   const [equationModal, setEquationModal] = useState<{
     pos: number;
     latex: string;
     displayMode: boolean;
+    anchorRect: EquationAnchorRect;
   } | null>(null);
+
+  // Anchored Callout Icon Picker popover (triggered by CalloutNode interactive icon button)
+  const [calloutIconPicker, setCalloutIconPicker] = useState<CalloutIconPickerEventDetail | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    const onOpenCalloutPicker = (event: Event) => {
+      const detail = (event as CustomEvent<CalloutIconPickerEventDetail>).detail;
+      if (!detail) return;
+      setCalloutIconPicker(detail);
+    };
+    mount.addEventListener(CALLOUT_ICON_PICKER_EVENT, onOpenCalloutPicker);
+    return () => {
+      mount.removeEventListener(CALLOUT_ICON_PICKER_EVENT, onOpenCalloutPicker);
+    };
+  }, []);
 
   const ancestorsRef = useRef<readonly BreadcrumbSegment[]>(
     ancestors ?? [
@@ -1783,7 +1810,7 @@ export function PageEditor({
       }
     }
 
-    // Inline equation click -> open live KaTeX editor modal
+    // Inline equation click -> open anchored KaTeX popover directly below
     const inlineEq = target.closest('span[data-type="inline-equation"]') as HTMLElement | null;
     if (inlineEq) {
       const pos = editor.view.posAtDOM(inlineEq, 0);
@@ -1791,16 +1818,23 @@ export function PageEditor({
       const actualPos =
         editor.state.doc.nodeAt(pos)?.type.name === 'inlineEquation' ? pos : Math.max(0, pos - 1);
       if (node && node.type.name === 'inlineEquation') {
+        const rect = inlineEq.getBoundingClientRect();
         setEquationModal({
           pos: actualPos,
           latex: String(node.attrs['latex'] ?? ''),
           displayMode: false,
+          anchorRect: {
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+          },
         });
         return;
       }
     }
 
-    // Block equation click -> open live KaTeX editor modal
+    // Block equation click -> open anchored KaTeX popover directly below
     const blockEq = target.closest('div[data-type="block-equation"]') as HTMLElement | null;
     if (blockEq) {
       const pos = editor.view.posAtDOM(blockEq, 0);
@@ -1809,10 +1843,17 @@ export function PageEditor({
       const actualPos = direct?.type.name === 'blockEquation' ? pos : Math.max(0, pos - 1);
       const node = direct?.type.name === 'blockEquation' ? direct : prev;
       if (node && node.type.name === 'blockEquation') {
+        const rect = blockEq.getBoundingClientRect();
         setEquationModal({
           pos: actualPos,
           latex: String(node.attrs['latex'] ?? ''),
           displayMode: true,
+          anchorRect: {
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+          },
         });
         return;
       }
@@ -1828,52 +1869,6 @@ export function PageEditor({
         for (let d = resolved.depth; d >= 1; d -= 1) {
           if (resolved.node(d).type.name === 'taskItem') {
             editor.commands.toggleTaskItemChecked(resolved.before(d));
-            return;
-          }
-        }
-      }
-    }
-
-    // Toggle / Toggle Heading caret click
-    const detailsEl = target.closest(
-      'details[data-type="toggle"], details[data-type="toggle-heading"]',
-    ) as HTMLElement | null;
-    if (detailsEl) {
-      const rect = detailsEl.getBoundingClientRect();
-      if (e.clientY - rect.top <= 36) {
-        e.preventDefault();
-        const pos = editor.view.posAtDOM(detailsEl, 0);
-        const resolved = editor.state.doc.resolve(pos);
-        for (let d = resolved.depth; d >= 1; d -= 1) {
-          const name = resolved.node(d).type.name;
-          if (name === 'toggle') {
-            editor.commands.toggleBlockOpen(resolved.before(d));
-            return;
-          }
-          if (name === 'toggleHeading') {
-            editor.commands.toggleHeadingOpen(resolved.before(d));
-            return;
-          }
-        }
-      }
-    }
-
-    // Callout icon click cycles icon
-    const calloutEl = target.closest('div[data-type="callout"]') as HTMLElement | null;
-    if (calloutEl) {
-      const rect = calloutEl.getBoundingClientRect();
-      if (e.clientX - rect.left <= 40 && e.clientY - rect.top <= 42) {
-        const pos = editor.view.posAtDOM(calloutEl, 0);
-        const resolved = editor.state.doc.resolve(pos);
-        for (let d = resolved.depth; d >= 1; d -= 1) {
-          const node = resolved.node(d);
-          if (node.type.name === 'callout') {
-            const currentIcon = String(node.attrs['icon'] ?? '💡');
-            const nextIdx =
-              (CALLOUT_ICONS.indexOf(currentIcon as (typeof CALLOUT_ICONS)[number]) + 1) %
-              CALLOUT_ICONS.length;
-            const nextIcon = CALLOUT_ICONS[nextIdx] ?? '💡';
-            editor.commands.setCalloutIcon(nextIcon, resolved.before(d));
             return;
           }
         }
@@ -2531,28 +2526,29 @@ export function PageEditor({
         />
       </div>
 
-      {/* Advanced Block Controls (Simple Tables, Code/Mermaid, Synced Blocks) */}
+      {/* Inline/Hover Block NodeView Portals (P-M07-03 — zero detached bottom piles) */}
       {editor && (
-        <AdvancedBlockControls
-          editor={editor}
-          theme={theme}
-          registry={syncedBlockRegistry}
-          onCopyAndSync={(gid) => {
-            onCopyAndSync?.(gid);
-            showToast('Copied synced block reference — switch page to paste');
-          }}
-          onToast={showToast}
-        />
-      )}
-
-      {/* Media & Embed Block Controls (Image, Video, Audio, File, PDF, Bookmark, Embed) */}
-      {editor && (
-        <MediaBlockControls
-          editor={editor}
-          onUploadFile={uploadMediaFile}
-          onUnfurlUrl={unfurlExternalUrl}
-          onToast={showToast}
-        />
+        <>
+          <CodeBlockPortals editor={editor} theme={theme} onToast={showToast} />
+          <SimpleTablePortals editor={editor} />
+          <SyncedBlockPortals
+            editor={editor}
+            registry={syncedBlockRegistry}
+            onCopyAndSync={(gid) => {
+              onCopyAndSync?.(gid);
+              showToast('Copied synced block reference — switch page to paste');
+            }}
+            onToast={showToast}
+          />
+          <MediaBlockPortals
+            editor={editor}
+            onUploadFile={uploadMediaFile}
+            onUnfurlUrl={unfurlExternalUrl}
+            onToast={showToast}
+          />
+          <TabsBlockPortals editor={editor} />
+          <HtmlBlockPortals editor={editor} onToast={showToast} />
+        </>
       )}
 
       {/* Live Inline & Linked Database Portals (P-M03-04) */}
@@ -2565,10 +2561,11 @@ export function PageEditor({
         />
       )}
 
-      {/* Live /button Block Portals (P-M06-03) */}
+      {/* Live /button Block Portals (P-M06-03, P-M07-03) */}
       {editor && (
         <ButtonBlockPortals
           editor={editor}
+          pages={pages}
           onOpenPage={onNavigatePage}
           onOpenRowPage={onOpenDatabaseRowPage}
         />
@@ -2828,19 +2825,38 @@ export function PageEditor({
         />
       )}
 
-      {/* KaTeX Equation Live Preview Editor Modal */}
+      {/* Anchored inline KaTeX Equation Popover */}
       {editor && equationModal && (
-        <EquationEditorModal
+        <EquationPopover
+          open
           initialLatex={equationModal.latex}
           displayMode={equationModal.displayMode}
+          anchorRect={equationModal.anchorRect}
           onSave={(nextLatex) => {
             if (equationModal.displayMode) {
               editor.commands.updateBlockEquation(equationModal.pos, nextLatex);
             } else {
               editor.commands.updateInlineEquation(nextLatex, equationModal.pos);
             }
+            setEquationModal(null);
           }}
           onClose={() => setEquationModal(null)}
+        />
+      )}
+
+      {/* Anchored Callout Icon Picker Popover */}
+      {editor && calloutIconPicker && (
+        <CalloutIconPopover
+          open
+          onOpenChange={(open) => {
+            if (!open) setCalloutIconPicker(null);
+          }}
+          anchorRect={calloutIconPicker.anchorRect}
+          currentIcon={calloutIconPicker.icon}
+          onSelect={(icon) => {
+            editor.commands.setCalloutIcon(icon, calloutIconPicker.pos);
+            setCalloutIconPicker(null);
+          }}
         />
       )}
 

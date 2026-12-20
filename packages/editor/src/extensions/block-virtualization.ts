@@ -1,7 +1,13 @@
 import { Extension } from '@tiptap/core';
 import { DOMSerializer, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
-import { Decoration, DecorationSet, type EditorView, type NodeView } from '@tiptap/pm/view';
+import {
+  Decoration,
+  DecorationSet,
+  type EditorView,
+  type NodeView,
+  type NodeViewConstructor,
+} from '@tiptap/pm/view';
 
 export interface BlockVirtualizationOptions {
   /** Minimum top-level block count before virtualization activates (default: 200). */
@@ -30,10 +36,11 @@ export interface BlockVirtualizationState {
 export const blockVirtualizeKey = new PluginKey<BlockVirtualizationState>('yessonBlockVirtualize');
 
 /**
- * Top-level block node types that use ProseMirror's default `toDOM` rendering (no custom
- * `addNodeView` in Yesson's schema). Virtualizing these keeps `contenteditable` DOM size
- * bounded to ~120 live blocks even on 5,000+ block pages so Blink stays at 60 FPS / 0 drops
- * while keeping the canonical Yjs / ProseMirror `state.doc` 100% intact (BUG-004).
+ * Top-level block node types eligible for off-screen virtualization on 200+ block pages.
+ * Out-of-window blocks collapse into a hidden spacer placeholder while in-window blocks
+ * cleanly delegate to any registered custom `addNodeView()` (or ProseMirror's default
+ * `toDOM` fast path) so interactive block NodeViews are never clobbered while keeping
+ * Blink locked at 60 FPS / 0 dropped frames on 5,000+ block pages (BUG-004, P-M07-03).
  */
 const VIRTUALIZABLE_BLOCK_TYPES = [
   'paragraph',
@@ -60,6 +67,11 @@ const VIRTUALIZABLE_BLOCK_TYPES = [
   'pdfBlock',
   'bookmarkBlock',
   'embedBlock',
+  'tabsBlock',
+  'htmlBlock',
+  'buttonBlock',
+  'blockEquation',
+  'tableOfContents',
 ] as const;
 
 function estimateBlockHeight(node: ProseMirrorNode, fallback: number): number {
@@ -83,6 +95,18 @@ function estimateBlockHeight(node: ProseMirrorNode, fallback: number): number {
       return Math.max(54, node.childCount * 30 + 24);
     case 'simpleTable':
       return Math.max(72, node.childCount * 38);
+    case 'tabsBlock':
+      return Math.max(120, node.childCount * 40 + 48);
+    case 'htmlBlock': {
+      const h = Number(node.attrs['height'] ?? 320);
+      return (Number.isFinite(h) ? h : 320) + 32;
+    }
+    case 'buttonBlock':
+      return 44;
+    case 'blockEquation':
+      return 64;
+    case 'tableOfContents':
+      return 96;
     case 'horizontalRule':
       return 24;
     default:
@@ -256,66 +280,143 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
       decorations: DecorationSet.empty,
     };
 
-    const createBlockNodeView = (node: ProseMirrorNode): NodeView => {
-      let currentNode = node;
-      const isVirt = latestState.enabled && latestState.outOfWindow.has(node);
+    const WRAPPED_SYM = Symbol('yessonVirtWrapped');
+    const VIRTUALIZABLE_SET = new Set<string>(VIRTUALIZABLE_BLOCK_TYPES);
 
-      if (isVirt) {
-        const placeholder = document.createElement('div');
-        placeholder.contentEditable = 'false';
-        placeholder.setAttribute('data-yesson-virt', 'true');
-        placeholder.style.display = 'none';
-        return {
-          dom: placeholder,
+    const createVirtualizedFactory = (
+      innerFactory: NodeViewConstructor | null,
+    ): NodeViewConstructor => {
+      const factory: NodeViewConstructor = (
+        node,
+        view,
+        getPos,
+        decorations,
+        innerDecorations,
+      ): NodeView => {
+        let currentNode = node;
+        const isVirt = latestState.enabled && latestState.outOfWindow.has(node);
+
+        if (isVirt) {
+          const placeholder = document.createElement('div');
+          placeholder.contentEditable = 'false';
+          placeholder.setAttribute('data-yesson-virt', 'true');
+          placeholder.style.display = 'none';
+          return {
+            dom: placeholder,
+            update(nextNode) {
+              const shouldVirt = latestState.enabled && latestState.outOfWindow.has(nextNode);
+              if (!shouldVirt) {
+                return false;
+              }
+              currentNode = nextNode;
+              return true;
+            },
+            ignoreMutation() {
+              return true;
+            },
+          };
+        }
+
+        if (innerFactory) {
+          const inner = innerFactory(node, view, getPos, decorations, innerDecorations);
+          const wrapper: NodeView = {
+            dom: inner.dom,
+            ...(inner.contentDOM ? { contentDOM: inner.contentDOM } : {}),
+            update(nextNode, nextDecos, nextInnerDecos) {
+              const shouldVirt = latestState.enabled && latestState.outOfWindow.has(nextNode);
+              if (shouldVirt) {
+                return false;
+              }
+              return inner.update ? inner.update(nextNode, nextDecos, nextInnerDecos) : false;
+            },
+            ...(inner.selectNode ? { selectNode: () => inner.selectNode!() } : {}),
+            ...(inner.deselectNode ? { deselectNode: () => inner.deselectNode!() } : {}),
+            ...(inner.setSelection
+              ? {
+                  setSelection: (anchor, head, root) => inner.setSelection!(anchor, head, root),
+                }
+              : {}),
+            ...(inner.stopEvent ? { stopEvent: (event) => inner.stopEvent!(event) } : {}),
+            ...(inner.ignoreMutation
+              ? { ignoreMutation: (mutation) => inner.ignoreMutation!(mutation) }
+              : {}),
+            ...(inner.destroy ? { destroy: () => inner.destroy!() } : {}),
+          };
+          return wrapper;
+        }
+
+        const toDOM = node.type.spec.toDOM;
+        if (!toDOM) {
+          const fallback = document.createElement('div');
+          return { dom: fallback, contentDOM: fallback };
+        }
+
+        const rendered = DOMSerializer.renderSpec(document, toDOM(node));
+        const dom = rendered.dom as HTMLElement;
+        const contentDOM = rendered.contentDOM;
+
+        const nodeView: NodeView = {
+          dom,
+          ...(contentDOM ? { contentDOM } : {}),
           update(nextNode) {
             const shouldVirt = latestState.enabled && latestState.outOfWindow.has(nextNode);
-            if (!shouldVirt) {
+            if (shouldVirt) {
+              return false;
+            }
+            if (nextNode.type !== currentNode.type || !nextNode.sameMarkup(currentNode)) {
               return false;
             }
             currentNode = nextNode;
             return true;
           },
-          ignoreMutation() {
-            return true;
-          },
         };
-      }
-
-      const toDOM = node.type.spec.toDOM;
-      if (!toDOM) {
-        const fallback = document.createElement('div');
-        return { dom: fallback, contentDOM: fallback };
-      }
-
-      const rendered = DOMSerializer.renderSpec(document, toDOM(node));
-      const dom = rendered.dom as HTMLElement;
-      const contentDOM = rendered.contentDOM;
-
-      const nodeView: NodeView = {
-        dom,
-        ...(contentDOM ? { contentDOM } : {}),
-        update(nextNode) {
-          const shouldVirt = latestState.enabled && latestState.outOfWindow.has(nextNode);
-          if (shouldVirt) {
-            return false;
-          }
-          if (nextNode.type !== currentNode.type || !nextNode.sameMarkup(currentNode)) {
-            return false;
-          }
-          currentNode = nextNode;
-          return true;
-        },
+        return nodeView;
       };
-      return nodeView;
+      (factory as unknown as Record<symbol, boolean>)[WRAPPED_SYM] = true;
+      return factory;
     };
 
-    const nodeViews: Record<string, (node: ProseMirrorNode) => NodeView> = {};
+    const defaultBlockNodeView = createVirtualizedFactory(null);
+    const nodeViews: Record<string, NodeViewConstructor> = {};
     for (const typeName of VIRTUALIZABLE_BLOCK_TYPES) {
-      nodeViews[typeName] = createBlockNodeView;
+      nodeViews[typeName] = defaultBlockNodeView;
     }
 
-    return [
-      new Plugin<BlockVirtualizationState>({
+    let lastWrappedPropsNodeViews: Record<string, NodeViewConstructor> | null = null;
+
+    const wrapViewNodeViews = (editorView: EditorView) => {
+      const current = editorView.props.nodeViews;
+      if (!current || current === lastWrappedPropsNodeViews) return;
+      let needsWrap = false;
+      for (const [typeName, ctor] of Object.entries(current)) {
+        if (
+          VIRTUALIZABLE_SET.has(typeName) &&
+          typeof ctor === 'function' &&
+          !(ctor as unknown as Record<symbol, boolean>)[WRAPPED_SYM]
+        ) {
+          needsWrap = true;
+          break;
+        }
+      }
+      if (!needsWrap) {
+        lastWrappedPropsNodeViews = current;
+        return;
+      }
+      const wrapped: Record<string, NodeViewConstructor> = { ...current };
+      for (const [typeName, ctor] of Object.entries(current)) {
+        if (
+          VIRTUALIZABLE_SET.has(typeName) &&
+          typeof ctor === 'function' &&
+          !(ctor as unknown as Record<symbol, boolean>)[WRAPPED_SYM]
+        ) {
+          wrapped[typeName] = createVirtualizedFactory(ctor);
+        }
+      }
+      lastWrappedPropsNodeViews = wrapped;
+      editorView.setProps({ nodeViews: wrapped });
+    };
+
+    const selfPlugin = new Plugin<BlockVirtualizationState>({
         key: blockVirtualizeKey,
 
         state: {
@@ -441,8 +542,13 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
         },
 
         view(editorView: EditorView) {
+          wrapViewNodeViews(editorView);
           if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') {
-            return {};
+            return {
+              update(view: EditorView) {
+                wrapViewNodeViews(view);
+              },
+            };
           }
           let rafId: number | null = null;
           let attachedScrollEl: HTMLElement | null = null;
@@ -507,7 +613,8 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
           ensureScrollListener();
 
           return {
-            update() {
+            update(view: EditorView) {
+              wrapViewNodeViews(view);
               syncSpacers();
               if (latestState.enabled && (!attachedScrollEl || !attachedScrollEl.isConnected)) {
                 ensureScrollListener();
@@ -527,7 +634,8 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
             },
           };
         },
-      }),
-    ];
+      });
+
+    return [selfPlugin];
   },
 });

@@ -19,7 +19,7 @@ declare module '@tiptap/core' {
   }
 }
 
-const QUOTE_INPUT_RE = /^\s*>\s$/;
+const QUOTE_INPUT_RE = /^\s*"\s$/;
 
 /**
  * Notion-style Quote block (`blockquote`) supporting `standard` and `large` sizes
