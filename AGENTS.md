@@ -20,7 +20,7 @@
 ### `R3` — Design vs. Architecture Separation & Milestone-Only Law
 - Keep `D:\DEV\yesson-vault\01_Design\` strictly free of SQL schemas, library internals, and code snippets.
 - Keep `D:\DEV\yesson-vault\02_Architecture\` focused on executable technical contracts and ADRs.
-- **Zero active "Sprint" planning terminology.** Development is strictly outcome-driven by Milestones (`MS-00` .. `MS-09+`).
+- **Zero active "Sprint" planning terminology.** Development is strictly outcome-driven by Milestones (`MS-00` .. `MS-10+`).
 
 ### `R4` — Mandatory Post-Run Hygiene & Automated Git Gate (Zero Routine Subagents)
 Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://github.com/HoThanhKhoi/Yesson.git`):
@@ -40,7 +40,7 @@ Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://g
 
 - `apps/web` — React + Vite + Tailwind + Radix SPA/PWA
 - `apps/server` — Modular monolith (Fastify + Kysely + pg-boss + Hocuspocus)
-- `apps/mcp` — First-party MCP server (placeholder until `MS-07`)
+- `apps/mcp` — First-party MCP server (placeholder until `MS-08`)
 - `packages/contracts` — Shared Zod schemas, UUIDv7 helper, error envelope, pagination, OpenAPI spec
 - `packages/editor` — Notion-style ProseMirror/Tiptap + Yjs editor layer
 - `packages/formula` — Pure-TS Formula 2.0 parser, typechecker & sandboxed evaluator
