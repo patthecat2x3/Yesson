@@ -18,7 +18,7 @@ const DATABASE_URL =
   'postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev';
 const VALKEY_URL = process.env['VALKEY_URL'] ?? 'redis://localhost:6379';
 
-const EDITOR_COUNT = 25;
+const EDITOR_COUNT = 50;
 const LOAD_DURATION_MS = Number(process.env['YESSON_LOAD_DURATION_MS'] ?? 30_000);
 
 async function getFreePort(): Promise<number> {
@@ -61,7 +61,7 @@ function hashDocumentState(ydoc: Y.Doc): string {
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
-describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Test (Multi-Node Valkey)', () => {
+describe('P-M04-04 / TC-M04 / ISS-02 — 50 Simultaneous Yjs Co-Editors 30-Second Load Test (Multi-Node Valkey)', () => {
   let db: Kysely<Database>;
   let identityService: IdentityService;
   let permissionsService: PermissionsService;
@@ -70,7 +70,7 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
   let portA: number;
   let portB: number;
 
-  const valkeyPrefix = `yesson:load25:${createUuidV7()}`;
+  const valkeyPrefix = `yesson:load50:${createUuidV7()}`;
   const createdWorkspaceIds: string[] = [];
   const createdUserIds: string[] = [];
   let workspaceId: string;
@@ -121,12 +121,12 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
       .insertInto('workspace')
       .values({
         id: workspaceId,
-        name: `Load25 WS ${suffix}`,
-        slug: `load25-${suffix}`,
+        name: `Load50 WS ${suffix}`,
+        slug: `load50-${suffix}`,
       })
       .execute();
 
-    // Seed 25 distinct workspace member users
+    // Seed 50 distinct workspace member users
     const userRows = [];
     for (let i = 0; i < EDITOR_COUNT; i++) {
       const uid = createUuidV7();
@@ -157,7 +157,7 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
         workspace_id: workspaceId,
         parent_id: null,
         type: 'page',
-        title: '25-Editor Stress Test Page',
+        title: '50-Editor Stress Test Page',
         sort_key: 'a1',
         restrict_access: false,
         created_by: editorUserIds[0]!,
@@ -165,7 +165,7 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
       })
       .execute();
 
-    // Grant workspace-wide can_edit so all 25 editors can write concurrently
+    // Grant workspace-wide can_edit so all 50 editors can write concurrently
     await permissionsService.upsertRule(
       {
         workspace_id: workspaceId,
@@ -194,7 +194,7 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
   }, 40_000);
 
   it(
-    'converges 25 simultaneous Yjs editors across 2 Valkey-linked Hocuspocus replicas over 30s with identical SHA-256 hash and 0 lost operations',
+    'converges 50 simultaneous Yjs editors across 2 Valkey-linked Hocuspocus replicas over 30s with identical SHA-256 hash and 0 lost operations',
     async () => {
       expect(bundleA.valkeyEnabled).toBe(true);
       expect(bundleB.valkeyEnabled).toBe(true);
@@ -208,7 +208,7 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
         provider: HocuspocusProvider;
       }> = [];
 
-      // Split 25 editors across Replica A (13) and Replica B (12)
+      // Split 50 editors evenly across Replica A (25) and Replica B (25)
       for (let i = 0; i < EDITOR_COUNT; i++) {
         const port = i % 2 === 0 ? portA : portB;
         const ydoc = new Y.Doc();
@@ -229,15 +229,15 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
       const timers: ReturnType<typeof setInterval>[] = [];
 
       try {
-        // 1. Wait until all 25 clients are connected & synced
+        // 1. Wait until all 50 clients are connected & synced
         await waitForCondition(
           () => clients.every((c) => c.provider.isSynced),
-          20_000,
+          30_000,
           50,
-          'all 25 editors initial sync',
+          `all ${EDITOR_COUNT} editors initial sync`,
         );
 
-        // 2. Sustained 30-second concurrent editing across all 25 editors
+        // 2. Sustained 30-second concurrent editing across all 50 editors
         const startedAt = Date.now();
         const deadline = startedAt + LOAD_DURATION_MS;
         const seqByEditor = new Array<number>(EDITOR_COUNT).fill(0);
@@ -279,15 +279,15 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
         const expectedOpCount = generatedOpKeys.length;
         expect(expectedOpCount).toBeGreaterThanOrEqual(EDITOR_COUNT * 20);
 
-        // 3. Wait for all 25 clients to receive every single operation
+        // 3. Wait for all 50 clients to receive every single operation
         await waitForCondition(
           () => clients.every((c) => c.ydoc.getMap<string>('opLog').size === expectedOpCount),
-          20_000,
+          30_000,
           100,
-          `all 25 editors to converge on ${expectedOpCount} operations`,
+          `all ${EDITOR_COUNT} editors to converge on ${expectedOpCount} operations`,
         );
 
-        // 4. Verify identical SHA-256 final state hash across all 25 clients AND both servers
+        // 4. Verify identical SHA-256 final state hash across all 50 clients AND both servers
         const referenceHash = hashDocumentState(clients[0]!.ydoc);
         for (const client of clients) {
           const clientHash = hashDocumentState(client.ydoc);
@@ -312,7 +312,7 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
             lostOps++;
           }
         }
-        expect(lostOps, 'Zero lost operations across 25 simultaneous editors').toBe(0);
+        expect(lostOps, `Zero lost operations across ${EDITOR_COUNT} simultaneous editors`).toBe(0);
         expect(finalMap.size).toBe(expectedOpCount);
         expect(finalSeqSet.size).toBe(expectedOpCount);
         expect(finalText.length, 'Exact Y.Text character conservation across mid-doc edits').toBe(
@@ -327,6 +327,6 @@ describe('P-M04-04 / TC-M04 — 25 Simultaneous Yjs Co-Editors 30-Second Load Te
         }
       }
     },
-    90_000,
+    120_000,
   );
 });
