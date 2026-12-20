@@ -519,6 +519,18 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
       const header = formatAttrs({ level, open, summary });
       return `:::toggle-heading ${header}\n${innerMd}\n:::`;
     }
+    case 'nestedBlock': {
+      const innerMd = (node.content ?? [])
+        .map((c) => serializeBlock(c, includeBlockIds))
+        .join('\n\n');
+      return `:::nested-block\n${innerMd}\n:::`;
+    }
+    case 'nestedChildren': {
+      const innerMd = (node.content ?? [])
+        .map((c) => serializeBlock(c, includeBlockIds))
+        .join('\n\n');
+      return `:::nested-children\n${innerMd}\n:::`;
+    }
     case 'horizontalRule':
       return '---';
     case 'simpleTable': {
@@ -859,7 +871,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced)/.test(cur)) {
+          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children)/.test(cur)) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -893,7 +905,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced)/.test(cur)) {
+          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children)/.test(cur)) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -917,6 +929,33 @@ function parseBlocks(lines: string[]): JSONContent[] {
               ? innerBlocks
               : [{ type: 'paragraph', attrs: { blockId: createUuidV7() }, content: [] }],
         });
+        continue;
+      }
+      if (line.trim() === ':::nested-block' || line.trim() === ':::nested-children') {
+        const isWrapper = line.trim() === ':::nested-block';
+        const innerLines: string[] = [];
+        let depth = 1;
+        i += 1;
+        while (i < lines.length && depth > 0) {
+          const cur = lines[i] ?? '';
+          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children)/.test(cur)) {
+            depth += 1;
+            innerLines.push(cur);
+          } else if (cur.trim() === ':::') {
+            depth -= 1;
+            if (depth > 0) innerLines.push(cur);
+          } else {
+            innerLines.push(cur);
+          }
+          i += 1;
+        }
+        const innerBlocks = parseBlocks(innerLines);
+        if (innerBlocks.length > 0) {
+          content.push({
+            type: isWrapper ? 'nestedBlock' : 'nestedChildren',
+            content: innerBlocks,
+          });
+        }
         continue;
       }
       if (line.trim() === ':::columns') {

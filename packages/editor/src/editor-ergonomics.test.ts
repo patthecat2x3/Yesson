@@ -7,9 +7,11 @@ import {
   BLOCK_ID_TYPES,
   codeHighlightPluginKey,
   createYessonExtensions,
+  docToMarkdown,
   extractDocumentHeadings,
   filterSlashCommands,
   getMultiBlockSelectionState,
+  markdownToDoc,
   SLASH_MENU_COMMANDS,
   SyncedBlockRegistry,
 } from './index.js';
@@ -403,6 +405,94 @@ describe('@yesson/editor — P-M01-03 Block Ergonomics & Advanced Layout Blocks'
       ydocPage1.destroy();
       ydocPage2.destroy();
       registry.destroy();
+    }
+  });
+
+  it('BUG-008: indents/outdents plain blocks under preceding blocks preserving types, IDs, order, Yjs convergence, and Markdown round-trip', () => {
+    const ydoc1 = new Y.Doc();
+    const ydoc2 = new Y.Doc();
+    ydoc1.on('update', (u: Uint8Array) => Y.applyUpdate(ydoc2, u));
+    ydoc2.on('update', (u: Uint8Array) => Y.applyUpdate(ydoc1, u));
+
+    const { editor: e1 } = createEditor(
+      {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Parent' }] },
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Child Heading' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Child Para' }] },
+        ],
+      },
+      { ydoc: ydoc1 },
+    );
+
+    const { editor: e2 } = createEditor({ type: 'doc', content: [] }, { ydoc: ydoc2 });
+
+    try {
+      const parentId = e1.state.doc.child(0).attrs['blockId'] as string;
+      const childH2Id = e1.state.doc.child(1).attrs['blockId'] as string;
+      const childPId = e1.state.doc.child(2).attrs['blockId'] as string;
+
+      // No preceding sibling -> no-op (never creates <ul>)
+      expect(e1.commands.indentBlocksByIds([parentId])).toBe(false);
+      expect(e1.state.doc.child(0).type.name).toBe('paragraph');
+
+      // Indent two blocks (heading + paragraph) under Parent
+      expect(e1.commands.indentBlocksByIds([childH2Id, childPId])).toBe(true);
+      expect(e1.state.doc.childCount).toBe(1);
+      const nb = e1.state.doc.child(0);
+      expect(nb.type.name).toBe('nestedBlock');
+      expect(nb.firstChild?.type.name).toBe('paragraph');
+      expect(nb.firstChild?.attrs['blockId']).toBe(parentId);
+      const nc = nb.lastChild!;
+      expect(nc.type.name).toBe('nestedChildren');
+      expect(nc.childCount).toBe(2);
+      expect(nc.child(0).type.name).toBe('heading');
+      expect(nc.child(0).attrs['level']).toBe(2);
+      expect(nc.child(0).attrs['blockId']).toBe(childH2Id);
+      expect(nc.child(1).type.name).toBe('paragraph');
+      expect(nc.child(1).attrs['blockId']).toBe(childPId);
+
+      // Verify Yjs peer convergence & snapshot persistence
+      const peerJson = e2.getJSON();
+      const peerNb = peerJson.content?.[0] as { type?: string; content?: Array<{ type?: string; content?: Array<{ type?: string }> }> } | undefined;
+      expect(peerNb?.type).toBe('nestedBlock');
+      expect(peerNb?.content?.[1]?.type).toBe('nestedChildren');
+      expect(peerNb?.content?.[1]?.content?.map((n) => n.type)).toEqual([
+        'heading',
+        'paragraph',
+      ]);
+
+      // Verify Markdown round-trip preserves nestedBlock structure
+      const md = docToMarkdown(e1.getJSON());
+      expect(md).toContain(':::nested-block');
+      const roundTripped = markdownToDoc(md);
+      const rtNb = roundTripped.content?.[0] as { type?: string; content?: Array<{ type?: string; content?: Array<{ type?: string }> }> } | undefined;
+      expect(rtNb?.type).toBe('nestedBlock');
+      expect(rtNb?.content?.[1]?.content?.map((n) => n.type)).toEqual([
+        'heading',
+        'paragraph',
+      ]);
+
+      // Outdenting only the first child keeps document order (Parent, Child Heading, Child Para)
+      expect(e1.commands.outdentBlocksByIds([childH2Id])).toBe(true);
+      expect(e1.state.doc.childCount).toBe(2);
+      expect(e1.state.doc.child(0).attrs['blockId']).toBe(parentId);
+      expect(e1.state.doc.child(1).type.name).toBe('nestedBlock');
+      expect(e1.state.doc.child(1).firstChild?.attrs['blockId']).toBe(childH2Id);
+      expect(e1.state.doc.child(1).lastChild?.firstChild?.attrs['blockId']).toBe(childPId);
+
+      // Outdenting the remaining nested child fully unwraps back to 3 flat top-level blocks
+      expect(e1.commands.outdentBlocksByIds([childPId])).toBe(true);
+      expect(e1.state.doc.childCount).toBe(3);
+      expect(e1.state.doc.child(0).attrs['blockId']).toBe(parentId);
+      expect(e1.state.doc.child(1).attrs['blockId']).toBe(childH2Id);
+      expect(e1.state.doc.child(2).attrs['blockId']).toBe(childPId);
+    } finally {
+      e1.destroy();
+      e2.destroy();
+      ydoc1.destroy();
+      ydoc2.destroy();
     }
   });
 });

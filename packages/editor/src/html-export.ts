@@ -156,6 +156,10 @@ function renderBlockHtml(
       const open = node.attrs?.['open'] ? ' open' : '';
       return `<details class="yesson-toggle-heading level-${level}"${open}><summary>${summary}</summary><div class="yesson-toggle-body">${childrenHtml()}</div></details>`;
     }
+    case 'nestedBlock':
+      return `<div class="yesson-nested-block">${childrenHtml()}</div>`;
+    case 'nestedChildren':
+      return `<div class="yesson-nested-children" style="margin-left: 1.5rem;">${childrenHtml()}</div>`;
     case 'horizontalRule':
       return '<hr />';
     case 'codeBlock': {

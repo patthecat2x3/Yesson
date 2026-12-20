@@ -137,8 +137,27 @@ export function ButtonBlockPortals({
   const [flashByBlock, setFlashByBlock] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const syncPortals = () => {
+    const syncPortals = (event?: { transaction?: Editor['state']['tr'] }) => {
       if (editor.isDestroyed) return;
+      const tr = event?.transaction;
+      if (tr && !tr.docChanged) return;
+      if (tr && tr.steps.length === 1) {
+        const stepJson = tr.steps[0]?.toJSON() as
+          | {
+              stepType?: string;
+              slice?: { openStart?: number; openEnd?: number; content?: Array<{ type?: string }> };
+            }
+          | undefined;
+        if (
+          stepJson?.stepType === 'replace' &&
+          !stepJson.slice?.openStart &&
+          !stepJson.slice?.openEnd &&
+          stepJson.slice?.content?.length === 1 &&
+          stepJson.slice.content[0]?.type === 'text'
+        ) {
+          return;
+        }
+      }
       const root = editor.view.dom;
       const nodes = root.querySelectorAll<HTMLElement>('[data-button-portal-id]');
       const next: MountedButtonPortal[] = [];
@@ -151,15 +170,13 @@ export function ButtonBlockPortals({
         if (!portalId) return;
         next.push({ portalId, blockId, element: el, label, icon, actions });
       });
-      setPortals(next);
+      setPortals((prev) => (prev.length === 0 && next.length === 0 ? prev : next));
     };
 
     syncPortals();
     editor.on('update', syncPortals);
-    editor.on('transaction', syncPortals);
     return () => {
       editor.off('update', syncPortals);
-      editor.off('transaction', syncPortals);
     };
   }, [editor]);
 

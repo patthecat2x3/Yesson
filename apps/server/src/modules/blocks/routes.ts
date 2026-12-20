@@ -103,8 +103,15 @@ export function registerBlockRoutes(
   app.post('/internal/pages', async (request, reply) => {
     const body = parseOrThrow(CreatePageRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, body.actor_id);
-    if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-      await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      if (body.parent_id) {
+        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+      } else {
+        const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+        if (!actor.isLegacyOpenWorkspace && !actor.isNonGuestMember) {
+          throw new HttpError(403, 'forbidden', 'Workspace member access required to create root pages');
+        }
+      }
     }
     const created = await blocksService.createPage({
       ...body,

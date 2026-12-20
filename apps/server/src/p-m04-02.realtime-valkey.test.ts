@@ -305,7 +305,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
     const createDbRes = await appA.inject({
       method: 'POST',
       url: '/api/databases',
-      headers: { 'x-yesson-actor-id': editorAId },
+      headers: { 'x-actor-id': editorAId },
       payload: {
         workspace_id: workspaceId,
         title: 'Live Roadmap DB',
@@ -605,7 +605,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
       const addPropRes = await appA.inject({
         method: 'POST',
         url: `/api/databases/${collectionId}/properties`,
-        headers: { 'x-yesson-actor-id': editorAId },
+        headers: { 'x-actor-id': editorAId },
         payload: {
           workspace_id: workspaceId,
           name: 'Priority Score',
@@ -618,7 +618,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
       const addViewRes = await appA.inject({
         method: 'POST',
         url: `/api/databases/${collectionId}/views`,
-        headers: { 'x-yesson-actor-id': editorAId },
+        headers: { 'x-actor-id': editorAId },
         payload: {
           workspace_id: workspaceId,
           name: 'Kanban Live',
@@ -631,7 +631,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
       const addRowRes = await appA.inject({
         method: 'POST',
         url: `/api/databases/${collectionId}/rows`,
-        headers: { 'x-yesson-actor-id': editorAId },
+        headers: { 'x-actor-id': editorAId },
         payload: {
           workspace_id: workspaceId,
           title: 'Ship Real-Time Sync',
@@ -644,7 +644,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
       const patchRowRes = await appA.inject({
         method: 'PATCH',
         url: `/api/databases/${collectionId}/rows/${createdRow.id}`,
-        headers: { 'x-yesson-actor-id': editorAId },
+        headers: { 'x-actor-id': editorAId },
         payload: {
           workspace_id: workspaceId,
           title: 'Ship Real-Time Sync (Done)',

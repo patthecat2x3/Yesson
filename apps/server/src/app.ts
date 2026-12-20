@@ -328,6 +328,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         db,
         permissionsService,
         authAdapter,
+        requireAuth: config.requireAuth,
         ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
         valkeyPrefix: config.valkeyPrefix,
         port: config.hocuspocusPort,

@@ -26,6 +26,15 @@ export { BLOCK_ID_TYPES, BlockIdExtension, blockIdPluginKey } from './extensions
 export type { BlockIdOptions } from './extensions/block-id.js';
 
 export {
+  BlockVirtualizationExtension,
+  blockVirtualizeKey,
+} from './extensions/block-virtualization.js';
+export type {
+  BlockVirtualizationOptions,
+  BlockVirtualizationState,
+} from './extensions/block-virtualization.js';
+
+export {
   BlockActionsExtension,
   cloneNodeWithoutBlockIds,
   convertBlockNode,
@@ -59,6 +68,8 @@ export { CalloutNode } from './extensions/callout.js';
 export type { CalloutAttributes } from './extensions/callout.js';
 export { ButtonBlockNode } from './extensions/button-block.js';
 export type { ButtonBlockAttributes } from './extensions/button-block.js';
+
+export { NestedBlockNode, NestedChildrenNode } from './extensions/nested-blocks.js';
 
 export { ToggleNode } from './extensions/toggle.js';
 export type { ToggleAttributes } from './extensions/toggle.js';

@@ -171,7 +171,14 @@ export function extractLinksFromYDoc(
     const attrs = node.getAttributes() as Record<string, unknown>;
     const ownBlockId = getStringAttr(attrs, ['blockId']);
     const activeBlockId = ownBlockId ?? enclosingBlockId;
-    const blockText = ownBlockId ? extractElementPlainText(node) : enclosingBlockText;
+    const needsText =
+      !firstSnippet ||
+      node.nodeName === 'linkToPage' ||
+      node.nodeName === 'pageLink' ||
+      node.nodeName === 'childPage' ||
+      node.nodeName === 'mention' ||
+      node.nodeName === 'syncedBlock';
+    const blockText = ownBlockId && needsText ? extractElementPlainText(node) : enclosingBlockText;
 
     if (ownBlockId && !firstSnippet && blockText.length > 0) {
       firstSnippet = truncateSnippet(blockText, 120);
@@ -207,19 +214,34 @@ export function extractLinksFromYDoc(
       }
     }
 
-    for (let i = 0; i < node.length; i += 1) {
-      const child = node.get(i);
-      if (child instanceof Y.XmlElement || child instanceof Y.XmlText) {
-        walk(child, activeBlockId, blockText);
+    // Walk Yjs linked list directly to avoid O(N²) `get(i)` scans and per-node array allocations
+    let item = node._start;
+    while (item !== null) {
+      if (!item.deleted) {
+        const content = item.content.getContent();
+        for (let k = 0; k < content.length; k += 1) {
+          const child = content[k];
+          if (child instanceof Y.XmlElement || child instanceof Y.XmlText) {
+            walk(child, activeBlockId, blockText);
+          }
+        }
       }
+      item = item.right;
     }
   };
 
-  for (let i = 0; i < fragment.length; i += 1) {
-    const child = fragment.get(i);
-    if (child instanceof Y.XmlElement || child instanceof Y.XmlText) {
-      walk(child, null, '');
+  let rootItem = fragment._start;
+  while (rootItem !== null) {
+    if (!rootItem.deleted) {
+      const content = rootItem.content.getContent();
+      for (let k = 0; k < content.length; k += 1) {
+        const child = content[k];
+        if (child instanceof Y.XmlElement || child instanceof Y.XmlText) {
+          walk(child, null, '');
+        }
+      }
     }
+    rootItem = rootItem.right;
   }
 
   return {

@@ -18,9 +18,11 @@ import {
   type MentionSuggestionState,
   type MultiBlockSelectionState,
   type PresenceUser,
+  seedSyntheticDocument,
   type SlashMenuState,
   type SuggestionCardData,
   type SyncedBlockRegistry,
+  TextSelection,
   type TurnIntoTarget,
   type UploadedMediaAsset,
   Y,
@@ -211,6 +213,46 @@ interface ColumnDividerHandle {
   height: number;
   listWidth: number;
   widths: number[];
+}
+
+function isPureInlineTypingTransaction(tr: Editor['state']['tr']): boolean {
+  if (!tr.docChanged || tr.steps.length !== 1) return false;
+  const stepJson = tr.steps[0]?.toJSON() as
+    | {
+        stepType?: string;
+        slice?: {
+          openStart?: number;
+          openEnd?: number;
+          content?: Array<{ type?: string; marks?: Array<{ type?: string }> }>;
+        };
+      }
+    | undefined;
+  if (!stepJson || stepJson.stepType !== 'replace') return false;
+  const slice = stepJson.slice;
+  if (!slice || slice.openStart || slice.openEnd) return false;
+  if (!slice.content || slice.content.length !== 1) return false;
+  const first = slice.content[0];
+  if (!first || first.type !== 'text') return false;
+  if (
+    first.marks?.some(
+      (m) => m.type === 'suggestionInsertion' || m.type === 'suggestionDeletion',
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+declare global {
+  interface Window {
+    __YESSON_EDITOR_BENCH__?: {
+      loadSyntheticBlocks: (count: number) => { blockCount: number; hydrateMs: number };
+      getBlockCount: () => number;
+      focusMiddleBlock: () => { blockIndex: number; pos: number };
+      getTextAtMiddle: () => string;
+      typeCharViaEditor: (ch: string) => void;
+    };
+  }
 }
 
 export function PageEditor({
@@ -418,6 +460,9 @@ export function PageEditor({
   const onDocumentMutatedRef = useRef(onDocumentMutated);
   onDocumentMutatedRef.current = onDocumentMutated;
 
+  const suggestingModeRef = useRef(suggestingMode);
+  suggestingModeRef.current = suggestingMode;
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 2200);
@@ -529,8 +574,13 @@ export function PageEditor({
   }, []);
 
   const syncUiFromEditor = useCallback(
-    (ed: Editor) => {
-      setTick((n) => n + 1);
+    (ed: Editor, transaction?: Editor['state']['tr']) => {
+      const pureInlineTyping = Boolean(
+        transaction && !suggestingModeRef.current && isPureInlineTypingTransaction(transaction),
+      );
+      if (!pureInlineTyping) {
+        setTick((n) => n + 1);
+      }
 
       // Selection bubble toolbar position
       const { from, to, empty } = ed.state.selection;
@@ -543,15 +593,19 @@ export function PageEditor({
             left: Math.min(startCoords.left, endCoords.left),
           });
         } catch {
-          setSelectionPos(null);
+          setSelectionPos((prev) => (prev === null ? prev : null));
         }
       } else {
-        setSelectionPos(null);
+        setSelectionPos((prev) => (prev === null ? prev : null));
       }
 
       // Inline :emoji: picker state
       const nextEmoji = getEmojiPickerState(ed.state);
-      setEmojiState(nextEmoji);
+      setEmojiState((prev) =>
+        !prev.active && !nextEmoji.active
+          ? prev
+          : nextEmoji,
+      );
       if (nextEmoji.active) {
         setEmojiIdx((prev) => Math.min(prev, Math.max(0, nextEmoji.items.length - 1)));
         try {
@@ -561,12 +615,16 @@ export function PageEditor({
           // ignore
         }
       } else {
-        setEmojiIdx(0);
+        setEmojiIdx((prev) => (prev === 0 ? prev : 0));
       }
 
       // Categorized fuzzy `/` Slash Menu state
       const nextSlash = getSlashMenuState(ed.state);
-      setSlashState(nextSlash);
+      setSlashState((prev) =>
+        !prev.active && !nextSlash.active
+          ? prev
+          : nextSlash,
+      );
       if (nextSlash.active) {
         setSlashIdx((prev) => Math.min(prev, Math.max(0, nextSlash.items.length - 1)));
         try {
@@ -576,12 +634,16 @@ export function PageEditor({
           // ignore
         }
       } else {
-        setSlashIdx(0);
+        setSlashIdx((prev) => (prev === 0 ? prev : 0));
       }
 
       // Inline @ and [[ mention suggestion state
       const nextMention = getMentionSuggestionState(ed.state);
-      setMentionState(nextMention);
+      setMentionState((prev) =>
+        !prev.active && !nextMention.active
+          ? prev
+          : nextMention,
+      );
       if (nextMention.active) {
         try {
           const coords = ed.view.coordsAtPos(nextMention.to);
@@ -590,21 +652,37 @@ export function PageEditor({
           // ignore
         }
       } else {
-        setMentionIdx(0);
+        setMentionIdx((prev) => (prev === 0 ? prev : 0));
       }
 
       // Find & Replace + Multi-block selection + Suggested Edits state
-      setFindState(getFindReplaceState(ed.state));
-      setMultiSel(getMultiBlockSelectionState(ed.state));
-      const nextSuggestions = extractSuggestionsFromDoc(ed.state.doc);
-      setSuggestions(nextSuggestions);
-      for (const s of nextSuggestions) {
-        if (!knownSuggestionIdsRef.current.has(s.id)) {
-          knownSuggestionIdsRef.current.add(s.id);
-          onSuggestionActionRef.current?.('created', s);
+      const nextFind = getFindReplaceState(ed.state);
+      setFindState((prev) =>
+        prev.query === '' &&
+        nextFind.query === '' &&
+        prev.matches.length === 0 &&
+        nextFind.matches.length === 0 &&
+        prev.activeIndex === nextFind.activeIndex
+          ? prev
+          : nextFind,
+      );
+      const nextMultiSel = getMultiBlockSelectionState(ed.state);
+      setMultiSel((prev) =>
+        prev.selectedBlockIds.length === 0 && nextMultiSel.selectedBlockIds.length === 0
+          ? prev
+          : nextMultiSel,
+      );
+      if (!pureInlineTyping) {
+        const nextSuggestions = extractSuggestionsFromDoc(ed.state.doc);
+        setSuggestions(nextSuggestions);
+        for (const s of nextSuggestions) {
+          if (!knownSuggestionIdsRef.current.has(s.id)) {
+            knownSuggestionIdsRef.current.add(s.id);
+            onSuggestionActionRef.current?.('created', s);
+          }
         }
+        refreshColumnDividers(ed);
       }
-      refreshColumnDividers(ed);
     },
     [refreshColumnDividers],
   );
@@ -638,20 +716,66 @@ export function PageEditor({
             },
           }),
       onTransaction: ({ editor: ed, transaction }) => {
-        syncUiFromEditor(ed);
+        syncUiFromEditor(ed, transaction);
         if (transaction.docChanged) {
           onDocumentMutatedRef.current?.();
         }
       },
-      onSelectionUpdate: ({ editor: ed }) => {
-        syncUiFromEditor(ed);
-      },
     });
+
+    // Expose live browser 5k-block typing FPS benchmark hook (BUG-004, analogous to __YESSON_GRAPH_BENCH__)
+    window.__YESSON_EDITOR_BENCH__ = {
+      loadSyntheticBlocks: (count: number) => {
+        const t0 = performance.now();
+        const synthetic = seedSyntheticDocument(count);
+        instance.commands.setContent(synthetic, { emitUpdate: false });
+        const hydrateMs = Number((performance.now() - t0).toFixed(2));
+        return { blockCount: instance.state.doc.childCount, hydrateMs };
+      },
+      getBlockCount: () => instance.state.doc.childCount,
+      focusMiddleBlock: () => {
+        const startIdx = Math.floor(instance.state.doc.childCount / 2);
+        let pos = 0;
+        let chosenIdx = 0;
+        let chosenPos = 1;
+        for (let i = 0; i < instance.state.doc.childCount; i += 1) {
+          const child = instance.state.doc.child(i);
+          if (i >= startIdx && child.type.name === 'heading') {
+            chosenIdx = i;
+            chosenPos = pos + Math.max(1, child.content.size);
+            break;
+          }
+          pos += child.nodeSize;
+        }
+        instance.view.dispatch(
+          instance.state.tr
+            .setSelection(TextSelection.create(instance.state.doc, chosenPos))
+            .scrollIntoView(),
+        );
+        instance.view.focus();
+        return { blockIndex: chosenIdx, pos: chosenPos };
+      },
+      getTextAtMiddle: () => {
+        const startIdx = Math.floor(instance.state.doc.childCount / 2);
+        for (let i = startIdx; i < instance.state.doc.childCount; i += 1) {
+          const child = instance.state.doc.child(i);
+          if (child.type.name === 'heading') {
+            return child.textContent;
+          }
+        }
+        return '';
+      },
+      typeCharViaEditor: (ch: string) => {
+        const from = instance.state.selection.from;
+        instance.view.dispatch(instance.state.tr.insertText(ch, from));
+      },
+    };
 
     setEditor(instance);
     syncUiFromEditor(instance);
 
     return () => {
+      delete window.__YESSON_EDITOR_BENCH__;
       instance.destroy();
       if (ownsYdoc) {
         ydoc.destroy();
@@ -1976,6 +2100,16 @@ export function PageEditor({
             onClick={() => editor.commands.indentBlocksByIds(multiSel.selectedBlockIds)}
           >
             Indent
+          </button>
+
+          <button
+            type="button"
+            data-testid="multi-outdent-btn"
+            className="rounded border px-2 py-0.5 hover:bg-blue-500/15 cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+            onClick={() => editor.commands.outdentBlocksByIds(multiSel.selectedBlockIds)}
+          >
+            Outdent
           </button>
 
           <button

@@ -315,7 +315,7 @@ export function registerIdentityRoutes(
       // `share` the invited block (Full access). Everyone else sees an empty list.
       const listActorId = request.actorId ?? null;
       let results = allInvites;
-      if (permissionsService && (listActorId || request.isPublicLinkRequest)) {
+      if (permissionsService) {
         const shareable = new Map<string, boolean>();
         for (const inv of allInvites) {
           if (!shareable.has(inv.block_id)) {
@@ -342,7 +342,7 @@ export function registerIdentityRoutes(
         workspace_id: workspaceId,
       });
       const effectiveActorId = request.actorId ?? body.actor_id ?? null;
-      if (permissionsService && effectiveActorId) {
+      if (permissionsService) {
         await permissionsService.assertCan(workspaceId, body.block_id, effectiveActorId, 'share');
       }
       const created = await identityService.createGuestInvite({
@@ -357,7 +357,7 @@ export function registerIdentityRoutes(
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const inviteId = parseOrThrow(uuidV7Schema, params['inviteId']);
       const revokeActorId = request.actorId ?? null;
-      if (permissionsService && (revokeActorId || request.isPublicLinkRequest)) {
+      if (permissionsService) {
         const existingInvite = await identityService.getGuestInvite(workspaceId, inviteId);
         if (!existingInvite) {
           throw new HttpError(404, 'not_found', `Guest invite ${inviteId} not found`);

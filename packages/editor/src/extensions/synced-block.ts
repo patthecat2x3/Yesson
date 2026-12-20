@@ -452,12 +452,37 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
 
           syncSubscriptions();
 
+          const isInsideSyncedBlock = (state: Editor['state']): boolean => {
+            const { $from } = state.selection;
+            for (let d = $from.depth; d >= 1; d -= 1) {
+              if ($from.node(d).type.name === 'syncedBlock') {
+                return true;
+              }
+            }
+            return false;
+          };
+
           return {
             update(view, prevState) {
               if (view.state.doc === prevState.doc) return;
+              // O(1) fast path: skip full-document syncedBlock scans on pure inline edits
+              // when this document has zero active syncedBlocks and block count is unchanged.
+              // When any syncedBlock is subscribed (unsubscribers.size > 0), always inspect
+              // so programmatic or remote edits outside the current caret still propagate.
+              if (
+                unsubscribers.size === 0 &&
+                view.state.doc.childCount === prevState.doc.childCount &&
+                view.state.selection.$from.parent.isTextblock &&
+                prevState.selection.$from.parent.isTextblock &&
+                !isInsideSyncedBlock(view.state) &&
+                !isInsideSyncedBlock(prevState)
+              ) {
+                return;
+              }
               syncSubscriptions();
 
               // Publish any changed syncedBlock children to the shared Yjs sub-doc
+              if (unsubscribers.size === 0) return;
               view.state.doc.descendants((node) => {
                 if (node.type.name === 'syncedBlock') {
                   const gid = node.attrs['syncGroupId'] as string | null;

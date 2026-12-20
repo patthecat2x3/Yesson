@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -22,21 +23,89 @@ export function getMultiBlockSelectionState(state: EditorState): MultiBlockSelec
   return multiBlockSelectionPluginKey.getState(state) ?? EMPTY_STATE;
 }
 
-function getTopLevelBlockIds(state: EditorState): string[] {
-  const ids: string[] = [];
-  for (let i = 0; i < state.doc.childCount; i += 1) {
-    const id = state.doc.child(i).attrs['blockId'];
-    if (typeof id === 'string' && id.length > 0) {
-      ids.push(id);
-    }
+function getNodeSelectableId(node: ProseMirrorNode): string | null {
+  if (node.type.name === 'nestedBlock') {
+    const first = node.firstChild;
+    const id = first?.attrs['blockId'];
+    return typeof id === 'string' && id.length > 0 ? id : null;
   }
+  const id = node.attrs['blockId'];
+  return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+function getAllSelectableBlockIds(state: EditorState): string[] {
+  const ids: string[] = [];
+  const collect = (parent: ProseMirrorNode) => {
+    for (let i = 0; i < parent.childCount; i += 1) {
+      const child = parent.child(i);
+      const id = getNodeSelectableId(child);
+      if (id) {
+        ids.push(id);
+      }
+      if (
+        child.type.name === 'nestedBlock' &&
+        child.childCount >= 2 &&
+        child.lastChild?.type.name === 'nestedChildren'
+      ) {
+        collect(child.lastChild);
+      } else if (
+        child.type.name === 'toggle' ||
+        child.type.name === 'toggleHeading' ||
+        child.type.name === 'callout' ||
+        child.type.name === 'blockquote'
+      ) {
+        collect(child);
+      }
+    }
+  };
+  collect(state.doc);
   return ids;
+}
+
+function getSiblingBlockIdsAtNode(state: EditorState, targetId: string | null): string[] {
+  if (!targetId) return getAllSelectableBlockIds(state);
+  let found: string[] | null = null;
+  const search = (parent: ProseMirrorNode) => {
+    if (found) return;
+    const ids: string[] = [];
+    for (let i = 0; i < parent.childCount; i += 1) {
+      const id = getNodeSelectableId(parent.child(i));
+      if (id) ids.push(id);
+    }
+    if (ids.includes(targetId)) {
+      found = ids;
+      return;
+    }
+    for (let i = 0; i < parent.childCount; i += 1) {
+      const child = parent.child(i);
+      if (
+        child.type.name === 'nestedBlock' &&
+        child.childCount >= 2 &&
+        child.lastChild?.type.name === 'nestedChildren'
+      ) {
+        search(child.lastChild);
+      } else if (
+        child.type.name === 'toggle' ||
+        child.type.name === 'toggleHeading' ||
+        child.type.name === 'callout' ||
+        child.type.name === 'blockquote'
+      ) {
+        search(child);
+      }
+    }
+  };
+  search(state.doc);
+  return found ?? getAllSelectableBlockIds(state);
 }
 
 function getCurrentTopLevelBlockId(state: EditorState): string | null {
   const { $from } = state.selection;
-  if ($from.depth >= 1) {
-    const id = $from.node(1).attrs['blockId'];
+  for (let d = $from.depth; d >= 1; d -= 1) {
+    const node = $from.node(d);
+    if (node.type.name === 'nestedBlock' || node.type.name === 'nestedChildren') {
+      continue;
+    }
+    const id = node.attrs['blockId'];
     if (typeof id === 'string' && id.length > 0) {
       return id;
     }
@@ -108,7 +177,7 @@ export const MultiBlockSelectionExtension = Extension.create({
       selectBlockRange:
         (anchorId, focusId) =>
         ({ state, tr, dispatch }) => {
-          const allIds = getTopLevelBlockIds(state);
+          const allIds = getSiblingBlockIdsAtNode(state, anchorId);
           const range = computeRangeIds(allIds, anchorId, focusId);
           if (range.length === 0) return false;
           if (dispatch) {
@@ -126,12 +195,11 @@ export const MultiBlockSelectionExtension = Extension.create({
       extendBlockSelection:
         (direction) =>
         ({ state, tr, dispatch }) => {
-          const allIds = getTopLevelBlockIds(state);
-          if (allIds.length === 0) return false;
-
           const current = getMultiBlockSelectionState(state);
           const anchor = current.anchorBlockId ?? getCurrentTopLevelBlockId(state);
           if (!anchor) return false;
+          const allIds = getSiblingBlockIdsAtNode(state, anchor);
+          if (allIds.length === 0) return false;
 
           const currentFocus = current.focusBlockId ?? anchor;
           const focusIdx = allIds.indexOf(currentFocus);
@@ -217,7 +285,16 @@ export const MultiBlockSelectionExtension = Extension.create({
       Tab: () => {
         const current = getMultiBlockSelectionState(this.editor.state);
         if (current.selectedBlockIds.length > 0) {
-          return this.editor.commands.indentBlocksByIds(current.selectedBlockIds);
+          this.editor.commands.indentBlocksByIds(current.selectedBlockIds);
+          return true;
+        }
+        return false;
+      },
+      'Shift-Tab': () => {
+        const current = getMultiBlockSelectionState(this.editor.state);
+        if (current.selectedBlockIds.length > 0) {
+          this.editor.commands.outdentBlocksByIds(current.selectedBlockIds);
+          return true;
         }
         return false;
       },
@@ -245,7 +322,7 @@ export const MultiBlockSelectionExtension = Extension.create({
               return EMPTY_STATE;
             }
             if (tr.docChanged) {
-              const existingIds = new Set(getTopLevelBlockIds(newState));
+              const existingIds = new Set(getAllSelectableBlockIds(newState));
               const surviving = prev.selectedBlockIds.filter((id) => existingIds.has(id));
               if (surviving.length === 0) {
                 return EMPTY_STATE;
@@ -273,20 +350,18 @@ export const MultiBlockSelectionExtension = Extension.create({
             }
             const idSet = new Set(pluginState.selectedBlockIds);
             const decos: Decoration[] = [];
-            let pos = 0;
-            for (let i = 0; i < state.doc.childCount; i += 1) {
-              const child = state.doc.child(i);
-              const id = child.attrs['blockId'] as string | undefined;
+            state.doc.descendants((node, pos) => {
+              const id = node.attrs['blockId'] as string | undefined;
               if (id && idSet.has(id)) {
                 decos.push(
-                  Decoration.node(pos, pos + child.nodeSize, {
+                  Decoration.node(pos, pos + node.nodeSize, {
                     class: 'yesson-block-selected',
                     'data-block-selected': 'true',
                   }),
                 );
               }
-              pos += child.nodeSize;
-            }
+              return true;
+            });
             return decos.length > 0 ? DecorationSet.create(state.doc, decos) : DecorationSet.empty;
           },
         },

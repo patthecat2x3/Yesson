@@ -1688,7 +1688,21 @@ export class DatabasesService {
       const finalTitle = input.title ?? titleFromProp ?? '';
       resolvedProperties[primaryTitleProp.id] = finalTitle;
 
-      // Atomically allocate Unique ID values for every unique_id property on this collection
+      const siblingRows = await trx
+        .selectFrom('block')
+        .select(['id', 'sort_key'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('parent_id', '=', collection.block_id)
+        .where('type', '=', 'row')
+        .where('deleted_at', 'is', null)
+        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+
+      const sortKey = computeOrderSortKey(siblingRows, input.before_row_id, input.after_row_id);
+
+      // Atomically allocate Unique ID values right before insert so the sequence row lock
+      // is held for as short a window as possible under high concurrency (BUG-006).
       for (const def of propertyDefs) {
         if (def.type === 'unique_id') {
           const cfg = UniqueIdPropertyConfigSchema.parse(def.config ?? {});
@@ -1704,19 +1718,6 @@ export class DatabasesService {
           };
         }
       }
-
-      const siblingRows = await trx
-        .selectFrom('block')
-        .select(['id', 'sort_key'])
-        .where('workspace_id', '=', input.workspace_id)
-        .where('parent_id', '=', collection.block_id)
-        .where('type', '=', 'row')
-        .where('deleted_at', 'is', null)
-        .orderBy(sql`sort_key COLLATE "C"`, 'asc')
-        .orderBy('id', 'asc')
-        .execute();
-
-      const sortKey = computeOrderSortKey(siblingRows, input.before_row_id, input.after_row_id);
       const rowId = createUuidV7();
       const actorId = input.actor_id ?? null;
 

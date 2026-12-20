@@ -619,6 +619,16 @@ export function App() {
     setLinkIndexVersion((v) => v + 1);
   }, []);
 
+  const docMutateTimerRef = useRef<number | null>(null);
+  const pendingDocMutateRef = useRef<{ pageId: string; title: string } | null>(null);
+  useEffect(() => {
+    return () => {
+      if (docMutateTimerRef.current !== null) {
+        window.clearTimeout(docMutateTimerRef.current);
+      }
+    };
+  }, []);
+
   const initialGraphStressPreset = useMemo<'10k' | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -2139,8 +2149,33 @@ export function App() {
         localGraphOpen={localGraphOpen}
         onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
         onDocumentMutated={() => {
-          bumpLinkIndex();
-          recordPageActivity(page.id, 'edit', 'block.updated', `Edited "${page.title || 'Untitled'}"`);
+          pendingDocMutateRef.current = {
+            pageId: page.id,
+            title: page.title || 'Untitled',
+          };
+          if (docMutateTimerRef.current !== null) {
+            window.clearTimeout(docMutateTimerRef.current);
+          }
+          docMutateTimerRef.current = window.setTimeout(() => {
+            docMutateTimerRef.current = null;
+            const pending = pendingDocMutateRef.current;
+            pendingDocMutateRef.current = null;
+            if (!pending) return;
+            const flush = () => {
+              bumpLinkIndex();
+              recordPageActivity(
+                pending.pageId,
+                'edit',
+                'block.updated',
+                `Edited "${pending.title}"`,
+              );
+            };
+            if (typeof window.requestIdleCallback === 'function') {
+              window.requestIdleCallback(flush, { timeout: 1000 });
+            } else {
+              flush();
+            }
+          }, 600);
         }}
         permissionLevel={permissionLevel}
         suggestingMode={suggestingMode}

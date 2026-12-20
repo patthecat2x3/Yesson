@@ -387,6 +387,7 @@ declare module '@tiptap/core' {
         options: { textColor?: NotionColorHue; backgroundColor?: NotionBackgroundColor },
       ) => ReturnType;
       indentBlocksByIds: (blockIds: readonly string[]) => ReturnType;
+      outdentBlocksByIds: (blockIds: readonly string[]) => ReturnType;
       moveBlocksByIds: (
         sourceBlockIds: readonly string[],
         targetBlockId: string,
@@ -577,39 +578,331 @@ export const BlockActionsExtension = Extension.create({
         ({ state, dispatch }) => {
           if (blockIds.length === 0) return false;
           const idSet = new Set(blockIds);
-          const matched: BlockLocation[] = [];
-          state.doc.descendants((node, pos) => {
-            const id = node.attrs['blockId'] as string | undefined;
-            if (id && idSet.has(id)) {
-              matched.push({ blockId: id, pos, size: node.nodeSize, node });
-              return false;
-            }
-            return true;
-          });
-          if (matched.length === 0) return false;
+          const nestedBlockType = state.schema.nodes['nestedBlock'];
+          const nestedChildrenType = state.schema.nodes['nestedChildren'];
+          if (!nestedBlockType || !nestedChildrenType) return false;
 
-          const bulletListType = state.schema.nodes['bulletList'];
-          const listItemType = state.schema.nodes['listItem'];
-          const paragraphType = state.schema.nodes['paragraph'];
-          if (!bulletListType || !listItemType || !paragraphType) return false;
-
-          const tr = state.tr;
-          // Wrap selected non-list blocks into indented bullet list items
-          for (let i = matched.length - 1; i >= 0; i -= 1) {
-            const loc = matched[i]!;
-            if (loc.node.type.name === 'bulletList' || loc.node.type.name === 'orderedList') {
-              continue;
+          const getDirectBlockId = (node: ProseMirrorNode): string | null => {
+            if (node.type.name === 'nestedBlock') {
+              const first = node.firstChild;
+              const id = first?.attrs['blockId'];
+              return typeof id === 'string' && id.length > 0 ? id : null;
             }
-            const itemContent =
-              loc.node.isTextblock
-                ? [paragraphType.create({ blockId: null }, loc.node.content)]
-                : [cloneNodeWithoutBlockIds(loc.node)];
-            const wrapped = bulletListType.create({ blockId: loc.blockId }, [
-              listItemType.create({ blockId: null }, itemContent),
-            ]);
-            tr.replaceWith(loc.pos, loc.pos + loc.size, wrapped);
+            const id = node.attrs['blockId'];
+            return typeof id === 'string' && id.length > 0 ? id : null;
+          };
+
+          const DIRECT_CONTAINER_TYPES = new Set([
+            'toggle',
+            'toggleHeading',
+            'callout',
+            'blockquote',
+          ]);
+          const LIST_CONTAINER_TYPES = new Set(['bulletList', 'orderedList', 'taskList']);
+
+          let changed = false;
+          const indentChildren = (container: ProseMirrorNode): ProseMirrorNode => {
+            const kids: ProseMirrorNode[] = [];
+            for (let i = 0; i < container.childCount; i += 1) {
+              kids.push(container.child(i));
+            }
+
+            // Collect direct child indices matching selected block IDs
+            const selectedIndices: number[] = [];
+            for (let i = 0; i < kids.length; i += 1) {
+              const cid = getDirectBlockId(kids[i]!);
+              if (cid && idSet.has(cid)) {
+                selectedIndices.push(i);
+              }
+            }
+
+            // Group contiguous selected runs and nest each run under its preceding sibling
+            const runs: Array<{ start: number; end: number }> = [];
+            for (const idx of selectedIndices) {
+              const prevRun = runs[runs.length - 1];
+              if (prevRun && prevRun.end + 1 === idx) {
+                prevRun.end = idx;
+              } else {
+                runs.push({ start: idx, end: idx });
+              }
+            }
+
+            const nextKids = [...kids];
+            for (let r = runs.length - 1; r >= 0; r -= 1) {
+              const run = runs[r]!;
+              if (run.start === 0) {
+                // No preceding sibling to nest under (Notion parity: no-op instead of wrapping in <ul>)
+                continue;
+              }
+              const prev = nextKids[run.start - 1]!;
+              const moving = nextKids.slice(run.start, run.end + 1);
+              if (moving.length === 0) continue;
+
+              let replacement: ProseMirrorNode | null = null;
+              if (
+                prev.type.name === 'nestedBlock' &&
+                prev.childCount >= 2 &&
+                prev.lastChild?.type.name === 'nestedChildren'
+              ) {
+                const parentBlock = prev.firstChild!;
+                const existingChildren = prev.lastChild;
+                const combined: ProseMirrorNode[] = [];
+                existingChildren.forEach((c) => combined.push(c));
+                combined.push(...moving);
+                replacement = nestedBlockType.create(prev.attrs, [
+                  parentBlock,
+                  nestedChildrenType.create(existingChildren.attrs, combined),
+                ]);
+              } else if (DIRECT_CONTAINER_TYPES.has(prev.type.name)) {
+                const combined: ProseMirrorNode[] = [];
+                prev.forEach((c) => combined.push(c));
+                combined.push(...moving);
+                replacement = prev.type.create(prev.attrs, combined, prev.marks);
+              } else if (
+                LIST_CONTAINER_TYPES.has(prev.type.name) &&
+                prev.lastChild &&
+                (prev.lastChild.type.name === 'listItem' || prev.lastChild.type.name === 'taskItem')
+              ) {
+                const listItems: ProseMirrorNode[] = [];
+                prev.forEach((c) => listItems.push(c));
+                const lastItem = listItems[listItems.length - 1]!;
+                const itemChildren: ProseMirrorNode[] = [];
+                lastItem.forEach((c) => itemChildren.push(c));
+                itemChildren.push(...moving);
+                listItems[listItems.length - 1] = lastItem.type.create(
+                  lastItem.attrs,
+                  itemChildren,
+                  lastItem.marks,
+                );
+                replacement = prev.type.create(prev.attrs, listItems, prev.marks);
+              } else {
+                replacement = nestedBlockType.create(null, [
+                  prev,
+                  nestedChildrenType.create(null, moving),
+                ]);
+              }
+
+              if (replacement) {
+                nextKids.splice(run.start - 1, moving.length + 1, replacement);
+                changed = true;
+              }
+            }
+
+            // Recurse into containers to support indenting blocks already nested inside children
+            const recursed = nextKids.map((child) => {
+              if (child.type.name === 'nestedBlock' && child.childCount >= 2) {
+                const parentBlock = child.firstChild!;
+                const childrenWrap = child.lastChild!;
+                const nextWrap =
+                  childrenWrap.type.name === 'nestedChildren'
+                    ? indentChildren(childrenWrap)
+                    : childrenWrap;
+                if (nextWrap !== childrenWrap) {
+                  return nestedBlockType.create(child.attrs, [parentBlock, nextWrap], child.marks);
+                }
+                return child;
+              }
+              if (
+                child.type.name === 'nestedChildren' ||
+                DIRECT_CONTAINER_TYPES.has(child.type.name)
+              ) {
+                return indentChildren(child);
+              }
+              return child;
+            });
+
+            const same =
+              recursed.length === kids.length && recursed.every((n, idx) => n === kids[idx]);
+            return same ? container : container.copy(Fragment.fromArray(recursed));
+          };
+
+          const nextDoc = indentChildren(state.doc);
+          if (!changed || nextDoc === state.doc) return false;
+          const tr = state.tr.replaceWith(0, state.doc.content.size, nextDoc.content);
+          if (dispatch) {
+            dispatch(tr.scrollIntoView());
           }
-          if (!tr.docChanged) return false;
+          return true;
+        },
+
+      outdentBlocksByIds:
+        (blockIds) =>
+        ({ state, dispatch }) => {
+          if (blockIds.length === 0) return false;
+          const idSet = new Set(blockIds);
+          const nestedBlockType = state.schema.nodes['nestedBlock'];
+          const nestedChildrenType = state.schema.nodes['nestedChildren'];
+          const paragraphType = state.schema.nodes['paragraph'];
+          if (!nestedBlockType || !nestedChildrenType || !paragraphType) return false;
+
+          const getNodeBlockId = (node: ProseMirrorNode): string | null => {
+            if (node.type.name === 'nestedBlock') {
+              const id = node.firstChild?.attrs['blockId'];
+              return typeof id === 'string' && id.length > 0 ? id : null;
+            }
+            const id = node.attrs['blockId'];
+            return typeof id === 'string' && id.length > 0 ? id : null;
+          };
+
+          const DIRECT_CONTAINER_TYPES = new Set([
+            'toggle',
+            'toggleHeading',
+            'callout',
+            'blockquote',
+          ]);
+
+          let changed = false;
+
+          // Returns list of replacement sibling nodes at `container`'s level after processing children
+          const outdentInside = (container: ProseMirrorNode): ProseMirrorNode => {
+            const kids: ProseMirrorNode[] = [];
+            container.forEach((c) => kids.push(c));
+
+            const outKids: ProseMirrorNode[] = [];
+            for (const child of kids) {
+              // First check deeper nestedBlock wrappers inside this child
+              if (
+                child.type.name === 'nestedBlock' &&
+                child.childCount >= 2 &&
+                child.lastChild?.type.name === 'nestedChildren'
+              ) {
+                const parentBlock = child.firstChild!;
+                const rawChildren: ProseMirrorNode[] = [];
+                child.lastChild.forEach((c) => rawChildren.push(c));
+
+                const anyDirectSelected = rawChildren.some((c) => {
+                  const cid = getNodeBlockId(c);
+                  return Boolean(cid && idSet.has(cid));
+                });
+
+                if (anyDirectSelected) {
+                  // Promote selected children to siblings right after `parentBlock`, while keeping
+                  // leading unselected items under `parentBlock` and trailing unselected items
+                  // attached to the preceding promoted block to strictly preserve document order.
+                  const firstSelectedIdx = rawChildren.findIndex((c) => {
+                    const cid = getNodeBlockId(c);
+                    return Boolean(cid && idSet.has(cid));
+                  });
+                  const leading = rawChildren.slice(0, firstSelectedIdx);
+                  const remainder = rawChildren.slice(firstSelectedIdx);
+
+                  if (leading.length > 0) {
+                    outKids.push(
+                      nestedBlockType.create(child.attrs, [
+                        parentBlock,
+                        nestedChildrenType.create(child.lastChild.attrs, leading),
+                      ]),
+                    );
+                  } else {
+                    outKids.push(parentBlock);
+                  }
+
+                  // Partition remainder into selected blocks and trailing unselected blocks
+                  let currentPromoted: ProseMirrorNode | null = null;
+                  let attachedChildren: ProseMirrorNode[] = [];
+                  const flushPromoted = () => {
+                    if (!currentPromoted) return;
+                    if (attachedChildren.length === 0) {
+                      outKids.push(currentPromoted);
+                    } else if (
+                      currentPromoted.type.name === 'nestedBlock' &&
+                      currentPromoted.childCount >= 2 &&
+                      currentPromoted.lastChild?.type.name === 'nestedChildren'
+                    ) {
+                      const prevKids: ProseMirrorNode[] = [];
+                      currentPromoted.lastChild.forEach((c) => prevKids.push(c));
+                      outKids.push(
+                        nestedBlockType.create(currentPromoted.attrs, [
+                          currentPromoted.firstChild!,
+                          nestedChildrenType.create(currentPromoted.lastChild.attrs, [
+                            ...prevKids,
+                            ...attachedChildren,
+                          ]),
+                        ]),
+                      );
+                    } else if (DIRECT_CONTAINER_TYPES.has(currentPromoted.type.name)) {
+                      const prevKids: ProseMirrorNode[] = [];
+                      currentPromoted.forEach((c) => prevKids.push(c));
+                      outKids.push(
+                        currentPromoted.type.create(
+                          currentPromoted.attrs,
+                          [...prevKids, ...attachedChildren],
+                          currentPromoted.marks,
+                        ),
+                      );
+                    } else {
+                      outKids.push(
+                        nestedBlockType.create(null, [
+                          currentPromoted,
+                          nestedChildrenType.create(null, attachedChildren),
+                        ]),
+                      );
+                    }
+                    currentPromoted = null;
+                    attachedChildren = [];
+                  };
+
+                  for (const node of remainder) {
+                    const cid = getNodeBlockId(node);
+                    if (cid && idSet.has(cid)) {
+                      flushPromoted();
+                      currentPromoted = node;
+                    } else {
+                      attachedChildren.push(node);
+                    }
+                  }
+                  flushPromoted();
+                  changed = true;
+                  continue;
+                }
+
+                // Recurse into nestedChildren to outdent deeper grandchildren
+                const nextWrap = outdentInside(child.lastChild);
+                if (nextWrap !== child.lastChild) {
+                  outKids.push(
+                    nestedBlockType.create(child.attrs, [parentBlock, nextWrap], child.marks),
+                  );
+                } else {
+                  outKids.push(child);
+                }
+                continue;
+              }
+
+              if (DIRECT_CONTAINER_TYPES.has(child.type.name)) {
+                const rawChildren: ProseMirrorNode[] = [];
+                child.forEach((c) => rawChildren.push(c));
+                const kept: ProseMirrorNode[] = [];
+                const promoted: ProseMirrorNode[] = [];
+                for (const inner of rawChildren) {
+                  const cid = getNodeBlockId(inner);
+                  if (cid && idSet.has(cid)) {
+                    promoted.push(inner);
+                  } else {
+                    kept.push(inner);
+                  }
+                }
+                if (promoted.length > 0) {
+                  const safeKept = kept.length > 0 ? kept : [paragraphType.create()];
+                  outKids.push(child.type.create(child.attrs, safeKept, child.marks));
+                  outKids.push(...promoted);
+                  changed = true;
+                  continue;
+                }
+                outKids.push(outdentInside(child));
+                continue;
+              }
+
+              outKids.push(child);
+            }
+
+            const same =
+              outKids.length === kids.length && outKids.every((n, idx) => n === kids[idx]);
+            return same ? container : container.copy(Fragment.fromArray(outKids));
+          };
+
+          const nextDoc = outdentInside(state.doc);
+          if (!changed || nextDoc === state.doc) return false;
+          const tr = state.tr.replaceWith(0, state.doc.content.size, nextDoc.content);
           if (dispatch) {
             dispatch(tr.scrollIntoView());
           }

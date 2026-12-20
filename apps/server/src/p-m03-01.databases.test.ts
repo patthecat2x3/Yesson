@@ -378,7 +378,7 @@ describe.skipIf(!pgAvailable)('P-M03-01 Database Schema Engine, Property Types &
 
     const numbers: number[] = [];
     for (const res of responses) {
-      expect(res.statusCode).toBe(201);
+      expect(res.statusCode, res.body).toBe(201);
       const row = DatabaseRowSchema.parse(res.json());
       const uid = row.properties[uidPropId] as { prefix: string | null; number: number };
       expect(uid.prefix).toBe('YES');

@@ -109,6 +109,10 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* Large documents (>= 200 blocks) use BlockVirtualizationExtension NodeView windowing
+   in @yesson/editor instead of CSS content-visibility: auto so Chromium keeps 60 FPS / 0 drops
+   without triggering content-visibility caret resets (BUG-004). */
+
 .yesson-editor .ProseMirror > * + * {
   margin-top: 0.35rem;
 }
@@ -900,4 +904,18 @@ body {
 
 .dark .yesson-editor .ProseMirror .yesson-suggestion-delete {
   color: rgba(253, 164, 175, 0.95);
+}
+
+/* Indented child blocks (BUG-008) */
+.yesson-editor .ProseMirror .yesson-nested-children {
+  margin-left: 1.5rem;
+  padding-left: 0.25rem;
+}
+
+.yesson-editor .ProseMirror .yesson-nested-block > * + .yesson-nested-children {
+  margin-top: 0.25rem;
+}
+
+.yesson-editor .ProseMirror .yesson-nested-children > * + * {
+  margin-top: 0.25rem;
 }

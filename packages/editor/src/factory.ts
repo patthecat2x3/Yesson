@@ -10,6 +10,7 @@ import { AudioBlockNode } from './extensions/audio-block.js';
 import { BlockActionsExtension } from './extensions/block-actions.js';
 import { BlockEquationNode } from './extensions/block-equation.js';
 import { BlockIdExtension } from './extensions/block-id.js';
+import { BlockVirtualizationExtension } from './extensions/block-virtualization.js';
 import { BookmarkBlockNode } from './extensions/bookmark-block.js';
 import { BreadcrumbNode, type BreadcrumbSegment } from './extensions/breadcrumb.js';
 import { ButtonBlockNode } from './extensions/button-block.js';
@@ -27,6 +28,7 @@ import { ImageBlockNode } from './extensions/image-block.js';
 import { InlineEquationNode } from './extensions/inline-equation.js';
 import { MentionNode, MentionSuggestionExtension } from './extensions/mention.js';
 import { MultiBlockSelectionExtension } from './extensions/multi-block-selection.js';
+import { NestedBlockNode, NestedChildrenNode } from './extensions/nested-blocks.js';
 import { BlockColorExtension, NotionColorMark } from './extensions/notion-color.js';
 import { ChildPageNode, LinkToPageNode } from './extensions/page-blocks.js';
 import { PdfBlockNode } from './extensions/pdf-block.js';
@@ -110,6 +112,7 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     BlockIdExtension.configure({
       fastPathInlineEdits: options.fastPathInlineEdits ?? true,
     }),
+    BlockVirtualizationExtension,
     NotionColorMark,
     BlockColorExtension,
     CommentAnchorMark,
@@ -125,6 +128,8 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     CalloutNode,
     ToggleNode,
     ToggleHeadingNode,
+    NestedBlockNode,
+    NestedChildrenNode,
     ChildPageNode,
     LinkToPageNode,
     CodeBlockNode,

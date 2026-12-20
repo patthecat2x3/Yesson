@@ -92,10 +92,17 @@ export function resolveRequestActorId(
 }
 
 /**
- * Returns true if ACL checks should be enforced on this request:
- * - Always true when an actorId is present (authenticated session, x-actor-id, or actor_id param)
- * - Always true when `isPublicLinkRequest` is true (anonymous public link access)
+ * Returns true if ACL checks should be enforced on this request.
+ * Always true so anonymous callers cannot bypass block/workspace ACL checks
+ * even when `REQUIRE_AUTH` is false (BUG-001). Legacy workspaces with zero
+ * members and no restriction/rule rows remain accessible in non-strict mode
+ * through `PermissionsService` evaluation, while restricted pages, ruled
+ * pages, and membered workspaces fail closed unless a matching `public_link`
+ * rule exists.
  */
-export function shouldEnforceAcl(request: FastifyRequest, actorId: string | null): boolean {
-  return actorId !== null || request.isPublicLinkRequest;
+export function shouldEnforceAcl(
+  _request: FastifyRequest,
+  _actorId: string | null,
+): boolean {
+  return true;
 }

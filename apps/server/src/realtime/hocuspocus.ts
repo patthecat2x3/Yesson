@@ -70,6 +70,12 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
   permissionsService?: PermissionsService;
   authAdapter?: AuthAdapter;
   /**
+   * When true, requires an authenticated session on every WebSocket room connection
+   * (rejects anonymous connections and spoofable `actor:` tokens even on legacy-open
+   * workspaces with zero members — BUG-002).
+   */
+  requireAuth?: boolean;
+  /**
    * Optional Valkey/Redis URL (`VALKEY_URL`). When provided, activates the
    * Hocuspocus Redis horizontal sync extension so edits and awareness
    * propagate seamlessly across multiple server replicas.
@@ -97,6 +103,7 @@ export interface HocuspocusRoomAuthContext {
 
 export interface AuthenticateHocuspocusOptions {
   db?: Kysely<Database>;
+  requireAuth?: boolean;
 }
 
 /**
@@ -139,12 +146,14 @@ export async function authenticateHocuspocusRoom(
     }
   }
 
-  // 2. Resolve from Hocuspocus token (`actor:<uuidv7>` or raw session cookie/token)
+  // 2. Resolve from Hocuspocus token (`actor:<uuidv7>` in non-strict mode, or raw session cookie/token)
   if (!actorId && typeof data.token === 'string' && data.token.length > 0) {
     if (data.token.startsWith('actor:')) {
-      const candidate = data.token.slice('actor:'.length).trim();
-      if (isUuidV7(candidate)) {
-        actorId = candidate;
+      if (!options.requireAuth) {
+        const candidate = data.token.slice('actor:'.length).trim();
+        if (isUuidV7(candidate)) {
+          actorId = candidate;
+        }
       }
     } else if (authAdapter) {
       const headers = new Headers();
@@ -158,6 +167,12 @@ export async function authenticateHocuspocusRoom(
         actorId = session.user.id;
       }
     }
+  }
+
+  // Strict auth mode rejects unauthenticated WebSocket connections before ACL evaluation
+  // so legacy-open workspaces (0 members) cannot be accessed or mutated anonymously.
+  if (options.requireAuth && !actorId) {
+    throw new Error('Unauthorized: authentication required');
   }
 
   // 3. For `db:<workspaceId>:<collectionId>` rooms, resolve collection -> backing block_id
@@ -216,17 +231,16 @@ export function createAclAuthExtension(
   permissionsService: PermissionsService,
   authAdapter?: AuthAdapter,
   db?: Kysely<Database>,
+  options: { requireAuth?: boolean } = {},
 ): Extension {
   return {
     extensionName: 'yesson-acl-auth',
 
     async onAuthenticate(data: onAuthenticatePayload): Promise<HocuspocusRoomAuthContext> {
-      return authenticateHocuspocusRoom(
-        permissionsService,
-        authAdapter,
-        data,
-        db ? { db } : {},
-      );
+      return authenticateHocuspocusRoom(permissionsService, authAdapter, data, {
+        ...(db ? { db } : {}),
+        ...(options.requireAuth !== undefined ? { requireAuth: options.requireAuth } : {}),
+      });
     },
 
     async onChange(data: onChangePayload): Promise<void> {
@@ -504,7 +518,9 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
   const extensions: Extension[] = [];
   if (options.permissionsService) {
     extensions.push(
-      createAclAuthExtension(options.permissionsService, options.authAdapter, options.db),
+      createAclAuthExtension(options.permissionsService, options.authAdapter, options.db, {
+        ...(options.requireAuth !== undefined ? { requireAuth: options.requireAuth } : {}),
+      }),
     );
   }
   if (options.valkeyUrl && options.valkeyUrl.trim().length > 0) {

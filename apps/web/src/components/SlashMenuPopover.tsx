@@ -4,6 +4,7 @@ import {
   type SlashCommandItem,
   type SlashMenuState,
 } from '@yesson/editor';
+import { useEffect, useRef } from 'react';
 
 interface SlashMenuPopoverProps {
   editor: Editor;
@@ -34,6 +35,26 @@ export function SlashMenuPopover({
   onSelectIndex,
   onExecuteCommand,
 }: SlashMenuPopoverProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the keyboard-selected option scrolled into view strictly inside the menu
+  // popover so the outer page scroller does not jump (BUG-007).
+  useEffect(() => {
+    if (!menuState.active) return;
+    const container = listRef.current;
+    if (!container) return;
+    const selectedEl = container.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!selectedEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const itemRect = selectedEl.getBoundingClientRect();
+    const padding = 4;
+    if (itemRect.bottom + padding > containerRect.bottom) {
+      container.scrollTop += itemRect.bottom + padding - containerRect.bottom;
+    } else if (itemRect.top - padding < containerRect.top) {
+      container.scrollTop -= containerRect.top - (itemRect.top - padding);
+    }
+  }, [menuState.active, selectedIndex, menuState.items]);
+
   if (!menuState.active) return null;
 
   const flatItems = menuState.items;
@@ -46,12 +67,13 @@ export function SlashMenuPopover({
 
   return (
     <div
+      ref={listRef}
       data-testid="slash-menu-popover"
       role="listbox"
       aria-label="Insert block"
       className="fixed z-50 w-72 max-h-80 overflow-y-auto rounded-lg border p-1.5 shadow-xl"
       style={{
-        top: Math.min(window.innerHeight - 340, position.top + 24),
+        top: Math.max(8, Math.min(window.innerHeight - 340, position.top + 24)),
         left: Math.min(window.innerWidth - 300, Math.max(8, position.left)),
         backgroundColor: 'var(--yesson-bg-elevated)',
         borderColor: 'var(--yesson-border)',

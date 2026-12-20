@@ -8,7 +8,7 @@ import {
   type SyncedBlockRegistry,
 } from '@yesson/editor';
 import mermaid from 'mermaid';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 
 let mermaidInitialized = false;
 function ensureMermaidInit(theme: 'light' | 'dark') {
@@ -201,7 +201,7 @@ interface AdvancedBlockControlsProps {
  * Renders live interactive controls for Code/Mermaid blocks, Simple Tables, and Synced Blocks
  * present in the active document (SDD-01 §2.4).
  */
-export function AdvancedBlockControls({
+export const AdvancedBlockControls = memo(function AdvancedBlockControls({
   editor,
   theme,
   registry,
@@ -209,68 +209,97 @@ export function AdvancedBlockControls({
   onToast,
 }: AdvancedBlockControlsProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const doc = editor.state.doc;
+  const isLargeDoc = doc.childCount >= 200;
 
-  const codeBlocks: Array<{
-    pos: number;
-    blockId: string;
-    language: string;
-    wrap: boolean;
-    caption: string;
-    mermaidMode: MermaidViewMode;
-    code: string;
-  }> = [];
+  // On normal pages (< 200 blocks), scan all advanced blocks directly.
+  // On very large pages (>= 200 blocks), only render controls for the active block
+  // around the cursor so typing never pays for hundreds of off-screen form controls (BUG-004).
+  const { codeBlocks, syncedBlocks, tables } = useMemo(() => {
+    const nextCodeBlocks: Array<{
+      pos: number;
+      blockId: string;
+      language: string;
+      wrap: boolean;
+      caption: string;
+      mermaidMode: MermaidViewMode;
+      code: string;
+    }> = [];
+    const nextSyncedBlocks: Array<{
+      pos: number;
+      blockId: string;
+      syncGroupId: string;
+      isOriginal: boolean;
+      refCount: number;
+    }> = [];
+    const nextTables: Array<{
+      pos: number;
+      blockId: string;
+      hasHeaderRow: boolean;
+      hasHeaderColumn: boolean;
+      fitToWidth: boolean;
+      rowCount: number;
+      colCount: number;
+    }> = [];
 
-  const syncedBlocks: Array<{
-    pos: number;
-    blockId: string;
-    syncGroupId: string;
-    isOriginal: boolean;
-    refCount: number;
-  }> = [];
+    const visitNode = (node: typeof doc, pos: number) => {
+      if (node.type.name === 'codeBlock') {
+        nextCodeBlocks.push({
+          pos,
+          blockId: String(node.attrs['blockId'] ?? pos),
+          language: String(node.attrs['language'] ?? 'plain'),
+          wrap: Boolean(node.attrs['wrap']),
+          caption: String(node.attrs['caption'] ?? ''),
+          mermaidMode: (node.attrs['mermaidMode'] as MermaidViewMode) ?? 'split',
+          code: node.textContent,
+        });
+      } else if (node.type.name === 'syncedBlock') {
+        const syncGroupId = String(node.attrs['syncGroupId'] ?? '');
+        nextSyncedBlocks.push({
+          pos,
+          blockId: String(node.attrs['blockId'] ?? pos),
+          syncGroupId,
+          isOriginal: Boolean(node.attrs['isOriginal']),
+          refCount: registry.getReferenceCount(syncGroupId),
+        });
+      } else if (node.type.name === 'simpleTable') {
+        nextTables.push({
+          pos,
+          blockId: String(node.attrs['blockId'] ?? pos),
+          hasHeaderRow: Boolean(node.attrs['hasHeaderRow']),
+          hasHeaderColumn: Boolean(node.attrs['hasHeaderColumn']),
+          fitToWidth: Boolean(node.attrs['fitToWidth']),
+          rowCount: node.childCount,
+          colCount: node.firstChild?.childCount ?? 0,
+        });
+      }
+    };
 
-  const tables: Array<{
-    pos: number;
-    blockId: string;
-    hasHeaderRow: boolean;
-    hasHeaderColumn: boolean;
-    fitToWidth: boolean;
-    rowCount: number;
-    colCount: number;
-  }> = [];
-
-  editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === 'codeBlock') {
-      codeBlocks.push({
-        pos,
-        blockId: String(node.attrs['blockId'] ?? pos),
-        language: String(node.attrs['language'] ?? 'plain'),
-        wrap: Boolean(node.attrs['wrap']),
-        caption: String(node.attrs['caption'] ?? ''),
-        mermaidMode: (node.attrs['mermaidMode'] as MermaidViewMode) ?? 'split',
-        code: node.textContent,
-      });
-    } else if (node.type.name === 'syncedBlock') {
-      const syncGroupId = String(node.attrs['syncGroupId'] ?? '');
-      syncedBlocks.push({
-        pos,
-        blockId: String(node.attrs['blockId'] ?? pos),
-        syncGroupId,
-        isOriginal: Boolean(node.attrs['isOriginal']),
-        refCount: registry.getReferenceCount(syncGroupId),
-      });
-    } else if (node.type.name === 'simpleTable') {
-      tables.push({
-        pos,
-        blockId: String(node.attrs['blockId'] ?? pos),
-        hasHeaderRow: Boolean(node.attrs['hasHeaderRow']),
-        hasHeaderColumn: Boolean(node.attrs['hasHeaderColumn']),
-        fitToWidth: Boolean(node.attrs['fitToWidth']),
-        rowCount: node.childCount,
-        colCount: node.firstChild?.childCount ?? 0,
+    if (isLargeDoc) {
+      const { $from } = editor.state.selection;
+      for (let d = $from.depth; d >= 1; d -= 1) {
+        const n = $from.node(d);
+        if (
+          n.type.name === 'codeBlock' ||
+          n.type.name === 'syncedBlock' ||
+          n.type.name === 'simpleTable'
+        ) {
+          visitNode(n, $from.before(d));
+        }
+      }
+    } else {
+      doc.descendants((node, pos) => {
+        visitNode(node, pos);
+        return true;
       });
     }
-    return true;
-  });
+
+    return {
+      codeBlocks: nextCodeBlocks,
+      syncedBlocks: nextSyncedBlocks,
+      tables: nextTables,
+    };
+  }, [doc, editor, isLargeDoc, registry]);
 
   // Find active cell if cursor is inside a simpleTableCell
   let activeCellPos: number | null = null;
@@ -558,4 +587,4 @@ export function AdvancedBlockControls({
       ))}
     </div>
   );
-}
+});

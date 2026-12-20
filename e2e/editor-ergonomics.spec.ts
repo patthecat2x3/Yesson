@@ -263,4 +263,115 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await page.getByTestId('mermaid-mode-preview').click();
     await expect(mermaidPreview.locator('svg')).toHaveCount(1);
   });
+
+  test('BUG-007: keeps keyboard-selected slash menu option scrolled into view near bottom viewport edge', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    const editor = page.locator('[data-testid="yesson-editor"] .ProseMirror');
+    await expect(editor).toBeVisible();
+    await editor.click();
+
+    // Populate paragraphs via real keyboard input so the caret sits near the bottom of the 1280x800 viewport
+    for (let i = 0; i < 32; i += 1) {
+      await page.keyboard.type(`Paragraph ${i + 1}`);
+      await page.keyboard.press('Enter');
+    }
+
+    await page.keyboard.type('/');
+    const slashMenu = page.getByTestId('slash-menu-popover');
+    await expect(slashMenu).toBeVisible();
+
+    for (let i = 0; i < 10; i += 1) {
+      await page.keyboard.press('ArrowDown');
+    }
+
+    const activeOption = slashMenu.locator('[role="option"][aria-selected="true"]');
+    await expect(activeOption).toHaveCount(1);
+    const visibility = await slashMenu.evaluate((menu) => {
+      const selected = menu.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!selected) return null;
+      const mRect = menu.getBoundingClientRect();
+      const sRect = selected.getBoundingClientRect();
+      return {
+        menuTop: mRect.top,
+        menuBottom: mRect.bottom,
+        menuScrollTop: menu.scrollTop,
+        itemTop: sRect.top,
+        itemBottom: sRect.bottom,
+        label: selected.textContent ?? '',
+      };
+    });
+
+    expect(visibility).not.toBeNull();
+    expect(visibility!.menuScrollTop).toBeGreaterThan(0);
+    expect(visibility!.itemTop).toBeGreaterThanOrEqual(visibility!.menuTop - 1);
+    expect(visibility!.itemBottom).toBeLessThanOrEqual(visibility!.menuBottom + 1);
+  });
+
+  test('BUG-008: indents one and multiple plain blocks under a preceding block with Tab and outdents with Shift+Tab preserving types, order, and structure', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const editor = page.locator('[data-testid="yesson-editor"] .ProseMirror');
+    await expect(editor).toBeVisible();
+    await editor.click();
+
+    // Enter 3 plain paragraphs: Parent, Child One, Child Two
+    await page.keyboard.type('Parent block');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Child One');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Child Two');
+
+    // Verify no-op (never converts to sibling <ul>) when indenting first block with no preceding block
+    await editor.locator('> p[data-block-id]').nth(0).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    await expect(editor.locator('ul')).toHaveCount(0);
+    await expect(editor.locator('> p[data-block-id]')).toHaveCount(3);
+
+    // Indent single block (Child One) under Parent block
+    await editor.locator('> p[data-block-id]').nth(1).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+
+    await expect(editor.locator('ul')).toHaveCount(0);
+    const nestedGroup = editor.locator('> div[data-type="nested-block"]');
+    await expect(nestedGroup).toHaveCount(1);
+    await expect(nestedGroup.locator('> p[data-block-id]')).toHaveText('Parent block');
+    const nestedChildren = nestedGroup.locator('> div[data-type="nested-children"]');
+    await expect(nestedChildren.locator('> p[data-block-id]')).toHaveCount(1);
+    await expect(nestedChildren.locator('> p[data-block-id]').nth(0)).toHaveText('Child One');
+
+    // Outdent single block (Child One) with Shift+Tab -> unwraps cleanly back to 3 sibling paragraphs
+    await page.keyboard.press('Shift+Tab');
+    await expect(editor.locator('div[data-type="nested-block"]')).toHaveCount(0);
+    await expect(editor.locator('> p[data-block-id]')).toHaveCount(3);
+    await expect(editor.locator('> p[data-block-id]').nth(0)).toHaveText('Parent block');
+    await expect(editor.locator('> p[data-block-id]').nth(1)).toHaveText('Child One');
+    await expect(editor.locator('> p[data-block-id]').nth(2)).toHaveText('Child Two');
+
+    // Indent multiple blocks (Child One & Child Two) under Parent block
+    await editor.locator('> p[data-block-id]').nth(1).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect(page.getByTestId('multi-block-toolbar')).toContainText('2 blocks selected');
+    await page.keyboard.press('Tab');
+
+    await expect(editor.locator('ul')).toHaveCount(0);
+    await expect(nestedGroup).toHaveCount(1);
+    await expect(nestedChildren.locator('> p[data-block-id]')).toHaveCount(2);
+    await expect(nestedChildren.locator('> p[data-block-id]').nth(0)).toHaveText('Child One');
+    await expect(nestedChildren.locator('> p[data-block-id]').nth(1)).toHaveText('Child Two');
+
+    // Outdent both blocks back to top level in exact order
+    await page.keyboard.press('Shift+Tab');
+    await expect(editor.locator('div[data-type="nested-block"]')).toHaveCount(0);
+    await expect(editor.locator('> p[data-block-id]')).toHaveCount(3);
+    await expect(editor.locator('> p[data-block-id]').nth(0)).toHaveText('Parent block');
+    await expect(editor.locator('> p[data-block-id]').nth(1)).toHaveText('Child One');
+    await expect(editor.locator('> p[data-block-id]').nth(2)).toHaveText('Child Two');
+  });
 });

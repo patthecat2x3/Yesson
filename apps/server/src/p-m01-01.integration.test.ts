@@ -528,4 +528,67 @@ describe('P-M01-01: Block Data Model, Yjs/Hocuspocus Persistence & Projections W
     expect(stateAfterRebuild1).toEqual(initialState);
     expect(stateAfterRebuild2).toEqual(stateAfterRebuild1);
   });
+
+  it('BUG-008: persists nestedBlock/nestedChildren hierarchy, types, UUIDv7 IDs, and order in Yjs/Postgres', async () => {
+    const pageRes = await app.inject({
+      method: 'POST',
+      url: '/internal/pages',
+      payload: { workspace_id: workspaceId, title: 'Nested Blocks Persistence' },
+    });
+    expect(pageRes.statusCode).toBe(201);
+    const page = BlockSchema.parse(pageRes.json());
+
+    const parentId = createUuidV7();
+    const childH2Id = createUuidV7();
+    const childPId = createUuidV7();
+
+    const ydoc = new Y.Doc();
+    const fragment = ydoc.getXmlFragment('prosemirror');
+    const nestedBlockEl = new Y.XmlElement('nestedBlock');
+    const parentEl = new Y.XmlElement('paragraph');
+    parentEl.setAttribute('blockId', parentId);
+    const parentText = new Y.XmlText('Parent block');
+    parentEl.insert(0, [parentText]);
+
+    const childrenEl = new Y.XmlElement('nestedChildren');
+    const childH2El = new Y.XmlElement('heading');
+    childH2El.setAttribute('blockId', childH2Id);
+    childH2El.setAttribute('level', '2');
+    childH2El.insert(0, [new Y.XmlText('Child heading')]);
+
+    const childPEl = new Y.XmlElement('paragraph');
+    childPEl.setAttribute('blockId', childPId);
+    childPEl.insert(0, [new Y.XmlText('Child paragraph')]);
+
+    childrenEl.insert(0, [childH2El, childPEl]);
+    nestedBlockEl.insert(0, [parentEl, childrenEl]);
+    fragment.insert(0, [nestedBlockEl]);
+
+    const persistence = new YjsPersistenceService(db);
+    await persistence.storeDocument(workspaceId, page.id, Y.encodeStateAsUpdate(ydoc));
+    ydoc.destroy();
+
+    const loadedBytes = await persistence.loadDocument(workspaceId, page.id);
+    expect(loadedBytes).not.toBeNull();
+    const reloaded = new Y.Doc();
+    Y.applyUpdate(reloaded, loadedBytes!);
+    const root = reloaded.getXmlFragment('prosemirror');
+    expect(root.length).toBe(1);
+    const nb = root.get(0) as Y.XmlElement;
+    expect(nb.nodeName).toBe('nestedBlock');
+    const pNode = nb.get(0) as Y.XmlElement;
+    const ncNode = nb.get(1) as Y.XmlElement;
+    expect(pNode.nodeName).toBe('paragraph');
+    expect(pNode.getAttribute('blockId')).toBe(parentId);
+    expect(ncNode.nodeName).toBe('nestedChildren');
+    expect(ncNode.length).toBe(2);
+    const c0 = ncNode.get(0) as Y.XmlElement;
+    const c1 = ncNode.get(1) as Y.XmlElement;
+    expect(c0.nodeName).toBe('heading');
+    expect(c0.getAttribute('level')).toBe('2');
+    expect(c0.getAttribute('blockId')).toBe(childH2Id);
+    expect(c1.nodeName).toBe('paragraph');
+    expect(c1.getAttribute('blockId')).toBe(childPId);
+    reloaded.destroy();
+  });
 });
