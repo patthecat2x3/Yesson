@@ -1,3 +1,4 @@
+import type { CollectionViewType } from '@yesson/contracts';
 import {
   type Awareness,
   type BreadcrumbSegment,
@@ -7,7 +8,9 @@ import {
   docToStandaloneHtml,
   Editor,
   type EmojiPickerState,
+  extractBlockChildrenForPage,
   extractSuggestionsFromDoc,
+  findBlockById,
   type FindReplaceState,
   getEmojiPickerState,
   getFindReplaceState,
@@ -15,23 +18,25 @@ import {
   getMultiBlockSelectionState,
   getSlashMenuState,
   type JSONContent,
+  type MentionKind,
   type MentionSuggestionState,
   type MultiBlockSelectionState,
+  type NotionBackgroundColor,
+  type NotionColorHue,
   type PresenceUser,
   seedSyntheticDocument,
   type SlashMenuState,
   type SuggestionCardData,
   type SyncedBlockRegistry,
   TextSelection,
-  type TurnIntoTarget,
   type UploadedMediaAsset,
   Y,
 } from '@yesson/editor';
 import { useToast } from '@yesson/ui';
-import { Database, LayoutTemplate, Upload } from 'lucide-react';
+import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
-import { loadLastUsedColor } from '../lib/shortcuts';
+import { loadLastUsedColor, saveLastUsedColor } from '../lib/shortcuts';
 import {
   canAcceptSuggestionsWithLevel,
   canCommentWithLevel,
@@ -55,18 +60,22 @@ import { BacklinksBar } from './BacklinksBar';
 import { PageDiscussionsSection } from './CommentsPanel';
 import { SuggestionsMargin } from './SuggestionsMargin';
 import {
-  BLOCK_TURN_INTO_OPTIONS,
   BlockActionMenu,
   type WorkspacePageSummary,
 } from './BlockActionMenu';
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { FindReplaceBar } from './FindReplaceBar';
+import { LinkToPagePickerPopover } from './LinkToPagePickerPopover';
 import { MediaBlockControls } from './MediaBlockControls';
-import { buildMentionOptions, MentionPopover } from './MentionPopover';
+import {
+  buildMentionOptions,
+  MentionDateEditPopover,
+  MentionPopover,
+} from './MentionPopover';
 import { PageChrome } from './PageChrome';
 import { PageHistoryDrawer } from './PageHistoryDrawer';
 import { SelectionToolbar } from './SelectionToolbar';
-import { SlashMenuPopover } from './SlashMenuPopover';
+import { orderSlashItemsByCategory, SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
 import { ButtonBlockPortals } from './ButtonBlockPortals';
 import {
@@ -99,7 +108,7 @@ export interface PageEditorProps {
   ancestors?: readonly BreadcrumbSegment[];
   pages?: readonly WorkspacePageSummary[];
   onNavigatePage?: (pageId: string) => void;
-  onCreateChildPage?: (title: string) => string;
+  onCreateChildPage?: (title: string, initialBlocks?: JSONContent[]) => string;
   onCreateFullPageDatabase?: (title: string) => { pageId: string; collectionId: string };
   onOpenDatabaseRowPage?: (
     collectionId: string,
@@ -145,6 +154,7 @@ export interface PageEditorProps {
   onStatsChange?: ((stats: { words: number; chars: number; blocks: number }) => void) | undefined;
   permissionLevel?: ClientPermissionLevel;
   suggestingMode?: boolean;
+  onToggleSuggestingMode?: (() => void) | undefined;
   currentUser?: WorkspacePerson;
   commentThreads?: readonly ClientCommentThread[];
   onRequestInlineComment?: (
@@ -217,6 +227,77 @@ interface ColumnDividerHandle {
   height: number;
   listWidth: number;
   widths: number[];
+}
+
+const LAYOUT_WRAPPER_TYPES = new Set([
+  'column-list',
+  'column',
+  'nested-block',
+  'nested-children',
+]);
+
+/**
+ * O(1) native browser hit-test locating the deepest hoverable/draggable `[data-block-id]`
+ * element recursively across top-level blocks, multi-column rows (col 1..6), toggles,
+ * callouts, quotes, tabs, and `nestedChildren` — without scanning 5,000 blocks.
+ */
+function resolveBlockElementFromStack(
+  pmEl: Element,
+  stack: readonly Element[],
+): HTMLElement | null {
+  for (const el of stack) {
+    if (!pmEl.contains(el) || el === pmEl) continue;
+    const candidate = el.closest<HTMLElement>('[data-block-id]');
+    if (!candidate || !pmEl.contains(candidate)) continue;
+
+    // Skip pure layout wrappers so inner blocks inside columns / nestedChildren win
+    const dataType = candidate.getAttribute('data-type') ?? '';
+    if (LAYOUT_WRAPPER_TYPES.has(dataType)) continue;
+
+    // For paragraphs inside list items, target the enclosing list item/list cleanly
+    if (
+      candidate.tagName === 'P' &&
+      candidate.parentElement?.tagName === 'LI' &&
+      candidate.parentElement.hasAttribute('data-block-id')
+    ) {
+      const parentList = candidate.closest<HTMLElement>('ul[data-block-id], ol[data-block-id]');
+      if (parentList && pmEl.contains(parentList)) return parentList;
+      return candidate.parentElement as HTMLElement;
+    }
+
+    // For paragraphs inside SimpleTable cells, target the table block itself
+    const enclosingTable = candidate.closest<HTMLElement>('table[data-type="simple-table"][data-block-id]');
+    if (enclosingTable && pmEl.contains(enclosingTable)) {
+      return enclosingTable;
+    }
+
+    return candidate;
+  }
+  return null;
+}
+
+function findRecursiveBlockElementAtPoint(
+  pmEl: Element,
+  clientX: number,
+  clientY: number,
+  probeRightForGutter = true,
+): HTMLElement | null {
+  if (typeof document.elementsFromPoint !== 'function') return null;
+
+  const direct = resolveBlockElementFromStack(pmEl, document.elementsFromPoint(clientX, clientY));
+  if (direct) return direct;
+
+  if (probeRightForGutter) {
+    // Probe right into the block when hovering in the left margin OR the 48px gap between columns
+    for (const dx of [24, 48, 64]) {
+      const probed = resolveBlockElementFromStack(
+        pmEl,
+        document.elementsFromPoint(clientX + dx, clientY),
+      );
+      if (probed) return probed;
+    }
+  }
+  return null;
 }
 
 function isPureInlineTypingTransaction(tr: Editor['state']['tr']): boolean {
@@ -309,6 +390,7 @@ export function PageEditor({
   onStatsChange,
   permissionLevel = 'full_access',
   suggestingMode = false,
+  onToggleSuggestingMode,
   currentUser,
   commentThreads = [],
   onRequestInlineComment,
@@ -401,6 +483,8 @@ export function PageEditor({
     from: 0,
     to: 0,
     items: [],
+    forcedFrom: null,
+    focused: false,
   });
   const [slashPos, setSlashPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const [slashIdx, setSlashIdx] = useState(0);
@@ -417,17 +501,35 @@ export function PageEditor({
     anchorBlockId: null,
     focusBlockId: null,
   });
-  const [multiTurnIntoOpen, setMultiTurnIntoOpen] = useState(false);
 
-  // Gutter hover, drag-and-drop, and block action menu
+  // Gutter hover (rAF-throttled + equality deduplicated), drag-and-drop, and block action menu
   const [hoveredBlock, setHoveredBlock] = useState<HoveredBlockInfo | null>(null);
+  const hoveredBlockRef = useRef<HoveredBlockInfo | null>(null);
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const marqueeDraggedRef = useRef(false);
+
   const [actionMenu, setActionMenu] = useState<{
     blockIds: readonly string[];
     position: { top: number; left: number };
   } | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
+  const [dragGhost, setDragGhost] = useState<{ x: number; y: number; label: string } | null>(null);
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
   const [columnDividers, setColumnDividers] = useState<ColumnDividerHandle[]>([]);
+  const [resizingDividerIdx, setResizingDividerIdx] = useState<number | null>(null);
+
+  // Real internal /link_to_page picker & click-to-edit @date/@remind popover
+  const [linkToPagePicker, setLinkToPagePicker] = useState<{
+    position: { top: number; left: number };
+  } | null>(null);
+  const [editingMention, setEditingMention] = useState<{
+    pos: number;
+    kind: MentionKind;
+    dateIso: string | null;
+    remindAt: string | null;
+    position: { top: number; left: number };
+  } | null>(null);
 
   // Equation editor modal
   const [equationModal, setEquationModal] = useState<{
@@ -550,12 +652,14 @@ export function PageEditor({
 
           for (let i = 0; i < colEls.length - 1; i += 1) {
             const leftColRect = colEls[i]!.getBoundingClientRect();
+            const rightColRect = colEls[i + 1]!.getBoundingClientRect();
+            const gapCenter = (leftColRect.right + rightColRect.left) / 2;
             nextHandles.push({
               columnListPos: pos,
               leftColIndex: i,
-              top: leftColRect.top - containerRect.top,
-              left: leftColRect.right - containerRect.left,
-              height: Math.max(24, leftColRect.height),
+              top: Math.min(leftColRect.top, rightColRect.top) - containerRect.top,
+              left: gapCenter - containerRect.left,
+              height: Math.max(28, leftColRect.height, rightColRect.height),
               listWidth: Math.max(100, listRect.width),
               widths,
             });
@@ -925,12 +1029,166 @@ export function PageEditor({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Keyboard navigation for Slash Menu, Mention/Emoji pickers, Title <-> Body flow & typing fade
+  // Clean up any scheduled rAF hover frame on unmount
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) {
+        window.cancelAnimationFrame(hoverRafRef.current);
+      }
+    };
+  }, []);
+
+  // Safe clamped Slash command executor shared by Enter key & mouse clicks (zero RangeError!)
+  const handleSlashExecute = useCallback(
+    (commandId: string): boolean => {
+      if (!editor || editor.isDestroyed) return false;
+
+      const deleteActiveSlashRange = () => {
+        const live = getSlashMenuState(editor.state);
+        const docMax = editor.state.doc.content.size;
+        const delFrom = Math.max(0, Math.min(live.from, docMax));
+        const delTo = Math.max(delFrom, Math.min(live.to, docMax));
+        if (live.active && delFrom < delTo) {
+          editor.commands.deleteRange({ from: delFrom, to: delTo });
+        }
+        editor.commands.dismissSlashMenu();
+      };
+
+      if (commandId === 'child_page') {
+        deleteActiveSlashRange();
+        const newId = onCreateChildPage?.('Untitled');
+        editor
+          .chain()
+          .focus()
+          .insertChildPage({
+            ...(newId ? { pageId: newId } : {}),
+            title: 'Untitled',
+            icon: '📄',
+          })
+          .run();
+        showToast('Created sub-page');
+        return true;
+      }
+
+      if (commandId === 'link_to_page') {
+        const pos = { top: slashPos.top, left: slashPos.left };
+        deleteActiveSlashRange();
+        setLinkToPagePicker({ position: pos });
+        return true;
+      }
+
+      if (commandId === 'database_full_page' && onCreateFullPageDatabase) {
+        deleteActiveSlashRange();
+        const created = onCreateFullPageDatabase('Untitled Database');
+        editor
+          .chain()
+          .focus()
+          .insertChildPage({
+            pageId: created.pageId,
+            title: 'Untitled Database',
+            icon: '▦',
+          })
+          .run();
+        onNavigatePage?.(created.pageId);
+        return true;
+      }
+
+      if (commandId.startsWith('db_view_')) {
+        const viewSlug = commandId.slice('db_view_'.length);
+        const supportedViews = new Set<string>([
+          'table',
+          'board',
+          'gallery',
+          'list',
+          'calendar',
+          'timeline',
+          'chart',
+          'feed',
+          'map',
+          'form',
+        ]);
+        const niceLabel = `${viewSlug.charAt(0).toUpperCase()}${viewSlug.slice(1)}`;
+        const initialViewType: CollectionViewType = supportedViews.has(viewSlug)
+          ? (viewSlug as CollectionViewType)
+          : 'table';
+        const col = dbStore.createCollection({
+          title: `${niceLabel} Database`,
+          isInline: true,
+          initialViewType,
+        });
+        deleteActiveSlashRange();
+        editor
+          .chain()
+          .focus()
+          .insertInlineDatabase({
+            collectionId: col.id,
+            title: col.title,
+          })
+          .run();
+        return true;
+      }
+
+      if (commandId.startsWith('color_')) {
+        const hue = commandId.slice('color_'.length) as NotionColorHue;
+        saveLastUsedColor({ kind: 'text', value: hue });
+        editor.commands.executeSlashCommand(commandId);
+        return true;
+      }
+
+      if (commandId.startsWith('bg_')) {
+        const hue = commandId.slice('bg_'.length);
+        const bg = `${hue}_background` as NotionBackgroundColor;
+        saveLastUsedColor({ kind: 'background', value: bg });
+        editor.commands.executeSlashCommand(commandId);
+        return true;
+      }
+
+      return editor.commands.executeSlashCommand(commandId);
+    },
+    [
+      dbStore,
+      editor,
+      onCreateChildPage,
+      onCreateFullPageDatabase,
+      onNavigatePage,
+      showToast,
+      slashPos.left,
+      slashPos.top,
+    ],
+  );
+
+  // Keyboard navigation for Slash Menu, Mention/Emoji pickers, Multi-select copy/cut, Title <-> Body flow & typing fade
   const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!editor) return;
 
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       onUserTyping?.();
+    }
+
+    // Multi-block Ctrl+C / Ctrl+X clipboard copy & cut
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x') &&
+      multiSel.selectedBlockIds.length > 0
+    ) {
+      e.preventDefault();
+      const blocksJson: JSONContent[] = [];
+      for (const bid of multiSel.selectedBlockIds) {
+        const loc = findBlockById(editor.state, bid);
+        if (loc) blocksJson.push(loc.node.toJSON() as JSONContent);
+      }
+      if (blocksJson.length > 0) {
+        const md = docToMarkdown({ type: 'doc', content: blocksJson });
+        void navigator.clipboard?.writeText(md);
+        if (e.key.toLowerCase() === 'x' && !effectiveReadOnly) {
+          editor.commands.deleteBlocksByIds(multiSel.selectedBlockIds);
+          editor.commands.clearBlockSelection();
+          showToast(`Cut ${blocksJson.length} block${blocksJson.length > 1 ? 's' : ''}`);
+        } else {
+          showToast(`Copied ${blocksJson.length} block${blocksJson.length > 1 ? 's' : ''}`);
+        }
+      }
+      return;
     }
 
     // Backspace / ArrowUp at start of Block 1 -> move focus to end of Page Title
@@ -958,7 +1216,8 @@ export function PageEditor({
     }
 
     if (slashState.active) {
-      const count = slashState.items.length;
+      const ordered = orderSlashItemsByCategory(slashState.items, slashState.query);
+      const count = ordered.length;
       if (e.key === 'ArrowDown' && count > 0) {
         e.preventDefault();
         setSlashIdx((prev) => (prev + 1) % count);
@@ -971,19 +1230,9 @@ export function PageEditor({
       }
       if (e.key === 'Enter' && count > 0) {
         e.preventDefault();
-        const chosen = slashState.items[slashIdx] ?? slashState.items[0];
+        const chosen = ordered[slashIdx] ?? ordered[0];
         if (chosen) {
-          if (chosen.id === 'database_full_page' && onCreateFullPageDatabase) {
-            const created = onCreateFullPageDatabase('Untitled Database');
-            editor.chain().focus().deleteRange({ from: slashState.from, to: slashState.to }).insertChildPage({
-              pageId: created.pageId,
-              title: 'Untitled Database',
-              icon: '▦',
-            }).run();
-            onNavigatePage?.(created.pageId);
-            return;
-          }
-          editor.commands.executeSlashCommand(chosen.id);
+          handleSlashExecute(chosen.id);
         }
         return;
       }
@@ -1093,44 +1342,48 @@ export function PageEditor({
     }
   };
 
-  // Track hovered top-level block for `+` and `⋮⋮` gutter handle
+  // rAF-throttled + equality-deduplicated recursive block hover detection (0 mousemove re-render storm!)
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (dropIndicator || marquee || actionMenu) return;
-    const mount = mountRef.current;
-    const container = containerRef.current;
-    if (!mount || !container) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-testid="block-gutter"]')) return;
 
-    const pmEl = mount.querySelector('.ProseMirror');
-    if (!pmEl) return;
+    pendingPointerRef.current = { x: e.clientX, y: e.clientY };
+    if (hoverRafRef.current !== null) return;
 
-    const topBlocks = Array.from(pmEl.children).filter((child) =>
-      child.hasAttribute('data-block-id'),
-    ) as HTMLElement[];
+    hoverRafRef.current = window.requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      const pointer = pendingPointerRef.current;
+      const mount = mountRef.current;
+      const container = containerRef.current;
+      if (!pointer || !mount || !container) return;
 
-    const containerRect = container.getBoundingClientRect();
-    let matched: HTMLElement | null = null;
-    for (const blockEl of topBlocks) {
-      const rect = blockEl.getBoundingClientRect();
-      if (e.clientY >= rect.top - 4 && e.clientY <= rect.bottom + 4) {
-        matched = blockEl;
-        break;
-      }
-    }
+      const pmEl = mount.querySelector('.ProseMirror');
+      if (!pmEl) return;
 
-    if (matched) {
+      const matched = findRecursiveBlockElementAtPoint(pmEl, pointer.x, pointer.y, true);
+      if (!matched) return;
+
       const blockId = matched.getAttribute('data-block-id');
-      if (blockId) {
-        const rect = matched.getBoundingClientRect();
-        setHoveredBlock({
-          blockId,
-          top: rect.top - containerRect.top + 2,
-          left: Math.max(0, rect.left - containerRect.left - 46),
-        });
+      if (!blockId) return;
+
+      const containerRect = container.getBoundingClientRect();
+      const rect = matched.getBoundingClientRect();
+      const top = Math.round(rect.top - containerRect.top + 2);
+      const left = Math.round(Math.max(2, rect.left - containerRect.left - 44));
+
+      const prev = hoveredBlockRef.current;
+      if (prev && prev.blockId === blockId && prev.top === top && prev.left === left) {
+        return;
       }
-    }
+
+      const next: HoveredBlockInfo = { blockId, top, left };
+      hoveredBlockRef.current = next;
+      setHoveredBlock(next);
+    });
   };
 
-  // Drag-and-drop via `⋮⋮` handle (click opens menu; drag reorders or creates columns)
+  // Recursive drag-and-drop via `⋮⋮` handle (click opens menu; drag shows ghost + 4px #2383E2 drop line)
   const handleDragHandlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!editor || !hoveredBlock) return;
     e.preventDefault();
@@ -1143,6 +1396,15 @@ export function PageEditor({
       ? [...multiSel.selectedBlockIds]
       : [draggedBlockId];
 
+    const firstLoc = findBlockById(editor.state, activeIds[0]!);
+    const rawPreviewText = firstLoc?.node.textContent.trim() || firstLoc?.node.type.name || 'Block';
+    const ghostLabel =
+      activeIds.length > 1
+        ? `${activeIds.length} blocks`
+        : rawPreviewText.length > 36
+          ? `${rawPreviewText.slice(0, 36)}…`
+          : rawPreviewText;
+
     let isDragging = false;
     let latestDrop: DropIndicator | null = null;
 
@@ -1154,48 +1416,71 @@ export function PageEditor({
       if (!pmEl) return null;
       const containerRect = container.getBoundingClientRect();
 
-      const topBlocks = Array.from(pmEl.children).filter((child) =>
-        child.hasAttribute('data-block-id'),
-      ) as HTMLElement[];
-
-      for (const el of topBlocks) {
-        const targetId = el.getAttribute('data-block-id');
-        if (!targetId || activeIds.includes(targetId)) continue;
-        const rect = el.getBoundingClientRect();
-        if (clientY >= rect.top - 6 && clientY <= rect.bottom + 6) {
-          const edgeZone = Math.min(84, rect.width * 0.22);
-          if (clientX <= rect.left + edgeZone) {
-            return {
-              kind: 'vertical',
-              targetBlockId: targetId,
-              side: 'left',
-              top: rect.top - containerRect.top,
-              left: rect.left - containerRect.left - 3,
-              height: Math.max(24, rect.height),
-            };
+      let el = findRecursiveBlockElementAtPoint(pmEl, clientX, clientY, true);
+      if (!el) {
+        // Fallback: if dragging in empty space below/above blocks, check direct top-level children vertically
+        const topBlocks = Array.from(pmEl.children).filter((child) =>
+          child.hasAttribute('data-block-id'),
+        ) as HTMLElement[];
+        for (const candidate of topBlocks) {
+          const r = candidate.getBoundingClientRect();
+          if (clientY >= r.top - 10 && clientY <= r.bottom + 10) {
+            el = candidate;
+            break;
           }
-          if (clientX >= rect.right - edgeZone) {
-            return {
-              kind: 'vertical',
-              targetBlockId: targetId,
-              side: 'right',
-              top: rect.top - containerRect.top,
-              left: rect.right - containerRect.left + 1,
-              height: Math.max(24, rect.height),
-            };
+        }
+        if (!el && topBlocks.length > 0) {
+          const lastEl = topBlocks[topBlocks.length - 1]!;
+          if (clientY > lastEl.getBoundingClientRect().bottom) {
+            el = lastEl;
           }
-          const placement = clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-          return {
-            kind: 'horizontal',
-            targetBlockId: targetId,
-            placement,
-            top: (placement === 'before' ? rect.top : rect.bottom) - containerRect.top,
-            left: rect.left - containerRect.left,
-            width: rect.width,
-          };
         }
       }
-      return null;
+      if (!el) return null;
+
+      const targetId = el.getAttribute('data-block-id');
+      if (!targetId || activeIds.includes(targetId)) return null;
+
+      // Reject dropping onto a descendant of any dragged block
+      for (const draggedId of activeIds) {
+        const draggedEl = pmEl.querySelector(`[data-block-id="${draggedId}"]`);
+        if (draggedEl && draggedEl.contains(el)) return null;
+      }
+
+      const rect = el.getBoundingClientRect();
+      const edgeZone = Math.min(72, Math.max(28, rect.width * 0.22));
+      const inVerticalBand = clientY >= rect.top - 8 && clientY <= rect.bottom + 8;
+
+      if (inVerticalBand && clientX <= rect.left + edgeZone) {
+        return {
+          kind: 'vertical',
+          targetBlockId: targetId,
+          side: 'left',
+          top: rect.top - containerRect.top,
+          left: rect.left - containerRect.left - 4,
+          height: Math.max(24, rect.height),
+        };
+      }
+      if (inVerticalBand && clientX >= rect.right - edgeZone) {
+        return {
+          kind: 'vertical',
+          targetBlockId: targetId,
+          side: 'right',
+          top: rect.top - containerRect.top,
+          left: rect.right - containerRect.left,
+          height: Math.max(24, rect.height),
+        };
+      }
+
+      const placement = clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+      return {
+        kind: 'horizontal',
+        targetBlockId: targetId,
+        placement,
+        top: (placement === 'before' ? rect.top : rect.bottom) - containerRect.top - 2,
+        left: rect.left - containerRect.left,
+        width: rect.width,
+      };
     };
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -1206,6 +1491,7 @@ export function PageEditor({
         editor.commands.setActiveDragBlock(draggedBlockId);
       }
       if (isDragging) {
+        setDragGhost({ x: moveEvent.clientX + 12, y: moveEvent.clientY + 12, label: ghostLabel });
         latestDrop = computeDropTarget(moveEvent.clientX, moveEvent.clientY);
         setDropIndicator(latestDrop);
       }
@@ -1216,8 +1502,10 @@ export function PageEditor({
       window.removeEventListener('pointerup', onUp);
       editor.commands.setActiveDragBlock(null);
       setDropIndicator(null);
+      setDragGhost(null);
 
       if (!isDragging) {
+        editor.commands.setSelectedBlockIds(activeIds);
         setActionMenu({
           blockIds: activeIds,
           position: { top: upEvent.clientY + 6, left: upEvent.clientX + 6 },
@@ -1250,7 +1538,6 @@ export function PageEditor({
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!editor || e.button !== 0) return;
     const target = e.target as HTMLElement;
-    // Start marquee when dragging from the outer canvas container or margin zone (not inside editable text)
     if (
       target !== containerRef.current &&
       !target.hasAttribute('data-marquee-zone')
@@ -1265,9 +1552,13 @@ export function PageEditor({
 
     const startX = e.clientX - containerRect.left;
     const startY = e.clientY - containerRect.top;
+    marqueeDraggedRef.current = false;
     setActionMenu(null);
 
     const onMove = (moveEvent: PointerEvent) => {
+      if (Math.hypot(moveEvent.clientX - e.clientX, moveEvent.clientY - e.clientY) > 4) {
+        marqueeDraggedRef.current = true;
+      }
       const currentX = moveEvent.clientX - containerRect.left;
       const currentY = moveEvent.clientY - containerRect.top;
       setMarquee({ startX, startY, currentX, currentY });
@@ -1299,9 +1590,80 @@ export function PageEditor({
     window.addEventListener('pointerup', onUp);
   };
 
+  // Clicking empty canvas space below ANY last block (Divider/Button/Image/DB/etc.) appends or focuses trailing paragraph
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!editor || effectiveReadOnly || marqueeDraggedRef.current) {
+      marqueeDraggedRef.current = false;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    const mount = mountRef.current;
+    if (!target || !mount) return;
+
+    const pmEl = mount.querySelector('.ProseMirror');
+    if (!pmEl) return;
+
+    const clickedEmptyZone =
+      target === containerRef.current ||
+      target === mount ||
+      target === pmEl ||
+      target.hasAttribute('data-marquee-zone');
+    if (!clickedEmptyZone) return;
+
+    const lastChildEl = pmEl.lastElementChild as HTMLElement | null;
+    if (!lastChildEl) return;
+    const lastRect = lastChildEl.getBoundingClientRect();
+    if (e.clientY < lastRect.bottom - 2) return;
+
+    const lastNode = editor.state.doc.lastChild;
+    if (lastNode && lastNode.type.name === 'paragraph' && lastNode.content.size === 0) {
+      editor.commands.focus('end');
+      return;
+    }
+    const paragraphType = editor.state.schema.nodes['paragraph'];
+    if (!paragraphType) return;
+    const endPos = editor.state.doc.content.size;
+    const tr = editor.state.tr.insert(endPos, paragraphType.create());
+    tr.setSelection(TextSelection.create(tr.doc, endPos + 1));
+    editor.view.dispatch(tr.scrollIntoView());
+    editor.view.focus();
+  };
+
+  // Right-click context menu on any block opens searchable BlockActionMenu
+  const handleEditorContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!editor || effectiveReadOnly) return;
+    const mount = mountRef.current;
+    if (!mount) return;
+    const pmEl = mount.querySelector('.ProseMirror');
+    if (!pmEl) return;
+
+    const matched = findRecursiveBlockElementAtPoint(pmEl, e.clientX, e.clientY, true);
+    const blockId = matched?.getAttribute('data-block-id');
+    if (!blockId) return;
+
+    // If user has an active text selection inside a block not in multiSel, keep native text context menu
+    if (!editor.state.selection.empty && !multiSel.selectedBlockIds.includes(blockId)) {
+      return;
+    }
+
+    e.preventDefault();
+    editor.commands.dismissSlashMenu();
+    editor.commands.dismissMentionSuggestion();
+
+    const activeIds = multiSel.selectedBlockIds.includes(blockId)
+      ? [...multiSel.selectedBlockIds]
+      : [blockId];
+    editor.commands.setSelectedBlockIds(activeIds);
+    setActionMenu({
+      blockIds: activeIds,
+      position: { top: e.clientY + 4, left: e.clientX + 4 },
+    });
+  };
+
   // Column divider resize drag handler
   const handleColumnDividerPointerDown = (
     divider: ColumnDividerHandle,
+    dividerIdx: number,
     e: React.PointerEvent<HTMLDivElement>,
   ) => {
     if (!editor) return;
@@ -1312,6 +1674,7 @@ export function PageEditor({
     const baseWidths = [...divider.widths];
     const leftIdx = divider.leftColIndex;
     const rightIdx = leftIdx + 1;
+    setResizingDividerIdx(dividerIdx);
 
     const onMove = (moveEvent: PointerEvent) => {
       const deltaPercent = ((moveEvent.clientX - startX) / divider.listWidth) * 100;
@@ -1324,6 +1687,7 @@ export function PageEditor({
     };
 
     const onUp = () => {
+      setResizingDividerIdx(null);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -1332,12 +1696,48 @@ export function PageEditor({
     window.addEventListener('pointerup', onUp);
   };
 
-  // Interactive block click delegation (checkbox, toggle caret, callout icon, equations)
+  // Interactive block click delegation (pages, links, mentions, checkbox, toggle caret, callout icon, equations)
   const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!editor) return;
     setActionMenu(null);
     const target = e.target as HTMLElement | null;
     if (!target) return;
+
+    // Child Page block click -> navigate into real sub-page
+    const childPageEl = target.closest('div[data-type="child-page"]') as HTMLElement | null;
+    if (childPageEl) {
+      const targetPageId = childPageEl.getAttribute('data-page-id');
+      if (targetPageId) {
+        e.preventDefault();
+        onNavigatePage?.(targetPageId);
+        return;
+      }
+    }
+
+    // Link to Page block click -> navigate into linked page
+    const linkPageEl = target.closest('div[data-type="link-to-page"]') as HTMLElement | null;
+    if (linkPageEl) {
+      const targetPageId = linkPageEl.getAttribute('data-target-page-id');
+      if (targetPageId) {
+        e.preventDefault();
+        onNavigatePage?.(targetPageId);
+        return;
+      }
+    }
+
+    // Internal `?page=<id>` inline link click -> navigate cleanly inside workspace
+    const anchorEl = target.closest('a.yesson-link') as HTMLAnchorElement | null;
+    if (anchorEl) {
+      const href = anchorEl.getAttribute('href') ?? '';
+      if (href.startsWith('?page=')) {
+        const targetPageId = decodeURIComponent(href.slice('?page='.length));
+        if (targetPageId) {
+          e.preventDefault();
+          onNavigatePage?.(targetPageId);
+          return;
+        }
+      }
+    }
 
     // Inline comment anchor click -> select thread in sidebar
     const commentEl = target.closest('span[data-comment-id]') as HTMLElement | null;
@@ -1348,15 +1748,38 @@ export function PageEditor({
       }
     }
 
-    // Inline mention click -> navigate to linked page
+    // Inline mention click -> navigate to linked page OR click-to-edit @date / @remind
     const mentionEl = target.closest('span[data-yesson-mention]') as HTMLElement | null;
     if (mentionEl) {
-      const kind = mentionEl.getAttribute('data-mention-kind');
+      const kind = mentionEl.getAttribute('data-mention-kind') as MentionKind | null;
       const targetId = mentionEl.getAttribute('data-target-id');
       if (kind === 'page' && targetId) {
         e.preventDefault();
         onNavigatePage?.(targetId);
         return;
+      }
+      if ((kind === 'date' || kind === 'reminder') && !effectiveReadOnly) {
+        e.preventDefault();
+        try {
+          const rawPos = editor.view.posAtDOM(mentionEl, 0);
+          const direct = editor.state.doc.nodeAt(rawPos);
+          const prev = editor.state.doc.nodeAt(Math.max(0, rawPos - 1));
+          const actualPos = direct?.type.name === 'mention' ? rawPos : Math.max(0, rawPos - 1);
+          const node = direct?.type.name === 'mention' ? direct : prev;
+          if (node && node.type.name === 'mention') {
+            const rect = mentionEl.getBoundingClientRect();
+            setEditingMention({
+              pos: actualPos,
+              kind,
+              dateIso: typeof node.attrs['targetId'] === 'string' ? node.attrs['targetId'] : null,
+              remindAt: typeof node.attrs['remindAt'] === 'string' ? node.attrs['remindAt'] : null,
+              position: { top: rect.top, left: rect.left },
+            });
+            return;
+          }
+        } catch {
+          // ignore unmapped DOM pos
+        }
       }
     }
 
@@ -1460,29 +1883,21 @@ export function PageEditor({
 
   const handleTurnIntoPage = (blockId: string) => {
     if (!editor) return;
-    let blockTitle = 'Untitled Page';
-    editor.state.doc.descendants((node) => {
-      if (node.attrs['blockId'] === blockId) {
-        blockTitle = node.textContent.trim() || 'Untitled Page';
-        return false;
-      }
-      return true;
-    });
-    const newPageId = onCreateChildPage?.(blockTitle);
+    const { title, childBlocks } = extractBlockChildrenForPage(editor.state, blockId);
+    const newPageId = onCreateChildPage?.(title, childBlocks);
     editor.commands.turnBlockIntoPage(blockId, newPageId);
-    showToast(`Turned into page "${blockTitle}"`);
+    showToast(`Turned into page "${title}"`);
   };
 
   const handleMoveBlocksToPage = (blockIds: readonly string[], targetPageId: string) => {
     if (!editor) return;
-    const idSet = new Set(blockIds);
     const extracted: JSONContent[] = [];
-    editor.state.doc.forEach((child) => {
-      const id = child.attrs['blockId'] as string | undefined;
-      if (id && idSet.has(id)) {
-        extracted.push(child.toJSON() as JSONContent);
+    for (const bid of blockIds) {
+      const loc = findBlockById(editor.state, bid);
+      if (loc) {
+        extracted.push(loc.node.toJSON() as JSONContent);
       }
-    });
+    }
     if (extracted.length > 0) {
       onMoveBlocksToPage?.(targetPageId, extracted);
       editor.commands.deleteBlocksByIds(blockIds);
@@ -1548,16 +1963,11 @@ export function PageEditor({
 
         if (target === 'turn_into_page') {
           const firstId = blockIds[0]!;
-          let blockTitle = 'Untitled Page';
-          editor.state.doc.descendants((node) => {
-            if (node.attrs['blockId'] === firstId) {
-              const txt = node.textContent.trim();
-              if (txt.length > 0) blockTitle = txt;
-              return false;
-            }
-            return true;
-          });
-          const newPageId = onCreateChildPage?.(blockTitle);
+          const { title: blockTitle, childBlocks } = extractBlockChildrenForPage(
+            editor.state,
+            firstId,
+          );
+          const newPageId = onCreateChildPage?.(blockTitle, childBlocks);
           editor.commands.turnBlockIntoPage(firstId, newPageId);
           showToast(`Turned into page "${blockTitle}"`);
           return true;
@@ -1652,8 +2062,16 @@ export function PageEditor({
           editor.commands.dismissMentionSuggestion();
           return true;
         }
-        if (emojiState.active) {
-          setEmojiState((prev) => ({ ...prev, active: false }));
+        if (emojiState.active && editor) {
+          editor.commands.dismissEmojiPicker();
+          return true;
+        }
+        if (linkToPagePicker) {
+          setLinkToPagePicker(null);
+          return true;
+        }
+        if (editingMention) {
+          setEditingMention(null);
           return true;
         }
         if (actionMenu) {
@@ -1683,6 +2101,8 @@ export function PageEditor({
           slashState.active ||
             mentionState.active ||
             emojiState.active ||
+            linkToPagePicker ||
+            editingMention ||
             actionMenu ||
             equationModal ||
             historyOpen,
@@ -1704,6 +2124,7 @@ export function PageEditor({
   }, [
     actionMenu,
     docStats,
+    editingMention,
     editor,
     editorHandleRef,
     emojiState.active,
@@ -1715,6 +2136,7 @@ export function PageEditor({
     handleExportMarkdown,
     historyOpen,
     isLocked,
+    linkToPagePicker,
     mentionState.active,
     multiSel.selectedBlockIds,
     onCreateChildPage,
@@ -1764,6 +2186,7 @@ export function PageEditor({
       className="relative min-h-full w-full pb-24"
       onMouseMove={handleCanvasMouseMove}
       onPointerDown={handleCanvasPointerDown}
+      onClick={handleCanvasClick}
     >
       {/* Full-Bleed Page Header: Cover Banner, Overlapping 78x78 Icon, Hover Action Strip & Multi-Line 40px Title */}
       <PageChrome
@@ -1834,124 +2257,6 @@ export function PageEditor({
             </button>
           </div>
         )}
-
-      {/* Multi-Block Bulk Action Bar */}
-      {editor && multiSel.selectedBlockIds.length > 0 && (
-        <div
-          data-testid="multi-block-toolbar"
-          className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs"
-        >
-          <span className="font-semibold text-blue-600 dark:text-blue-400">
-            {multiSel.selectedBlockIds.length} block
-            {multiSel.selectedBlockIds.length === 1 ? '' : 's'} selected
-          </span>
-
-          <div className="relative">
-            <button
-              type="button"
-              data-testid="multi-turn-into-btn"
-              className="rounded border px-2 py-0.5 hover:bg-blue-500/15 cursor-pointer"
-              style={{ borderColor: 'var(--yesson-border)' }}
-              onClick={() => setMultiTurnIntoOpen((v) => !v)}
-            >
-              Turn into ▾
-            </button>
-            {multiTurnIntoOpen && (
-              <div
-                data-testid="multi-turn-into-menu"
-                className="absolute left-0 top-7 z-50 w-44 max-h-60 overflow-y-auto rounded-lg border p-1 shadow-xl"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-elevated)',
-                  borderColor: 'var(--yesson-border)',
-                }}
-              >
-                {BLOCK_TURN_INTO_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`multi-turn-into-${opt.id}`}
-                    className="w-full rounded px-2 py-1 text-left text-xs hover:bg-neutral-500/10 cursor-pointer"
-                    onClick={() => {
-                      editor.commands.turnBlocksInto(
-                        multiSel.selectedBlockIds,
-                        opt.id as TurnIntoTarget,
-                      );
-                      setMultiTurnIntoOpen(false);
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            data-testid="multi-color-blue"
-            className="rounded border px-2 py-0.5 hover:bg-blue-500/15 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() =>
-              editor.commands.setBlocksColor(multiSel.selectedBlockIds, {
-                backgroundColor: 'blue_background',
-              })
-            }
-          >
-            Highlight Blue
-          </button>
-
-          <button
-            type="button"
-            data-testid="multi-indent-btn"
-            className="rounded border px-2 py-0.5 hover:bg-blue-500/15 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => editor.commands.indentBlocksByIds(multiSel.selectedBlockIds)}
-          >
-            Indent
-          </button>
-
-          <button
-            type="button"
-            data-testid="multi-outdent-btn"
-            className="rounded border px-2 py-0.5 hover:bg-blue-500/15 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => editor.commands.outdentBlocksByIds(multiSel.selectedBlockIds)}
-          >
-            Outdent
-          </button>
-
-          <button
-            type="button"
-            data-testid="multi-duplicate-btn"
-            className="rounded border px-2 py-0.5 hover:bg-blue-500/15 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => editor.commands.duplicateBlocksByIds(multiSel.selectedBlockIds)}
-          >
-            Duplicate
-          </button>
-
-          <button
-            type="button"
-            data-testid="multi-delete-btn"
-            className="rounded border border-red-400/60 px-2 py-0.5 text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
-            onClick={() => {
-              editor.commands.deleteBlocksByIds(multiSel.selectedBlockIds);
-              editor.commands.clearBlockSelection();
-            }}
-          >
-            Delete
-          </button>
-
-          <button
-            type="button"
-            data-testid="multi-clear-btn"
-            className="ml-auto opacity-70 hover:opacity-100 cursor-pointer"
-            onClick={() => editor.commands.clearBlockSelection()}
-          >
-            Clear
-          </button>
-        </div>
-      )}
 
       {/* Suggesting mode banner */}
       {suggestingMode && canComment && !isLocked && (
@@ -2031,7 +2336,7 @@ export function PageEditor({
         </>
       )}
 
-      {/* Gutter `+` (insert below; Alt+click above) and `⋮⋮` Drag Handle */}
+      {/* Recursive Gutter `+` (insert below + open `/`; Alt+click above) and `⋮⋮` Drag Handle */}
       {editor && hoveredBlock && !isLocked && (
         <div
           data-testid="block-gutter"
@@ -2046,7 +2351,8 @@ export function PageEditor({
             type="button"
             data-testid="block-gutter-plus"
             title="Click to add below · Alt+click to add above"
-            className="flex h-6 w-5 items-center justify-center rounded text-sm opacity-60 hover:bg-neutral-500/15 hover:opacity-100 cursor-pointer"
+            className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-pointer transition-opacity"
+            style={{ color: 'var(--yesson-text-muted)' }}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
               e.stopPropagation();
@@ -2054,60 +2360,83 @@ export function PageEditor({
                 .chain()
                 .focus()
                 .insertBlockRelative(hoveredBlock.blockId, e.altKey ? 'before' : 'after')
+                .openSlashMenu()
                 .run();
             }}
           >
-            +
+            <Plus size={15} strokeWidth={1.85} />
           </button>
           <button
             type="button"
             data-testid="block-gutter-drag"
             title="Drag to move or create columns · Click to open menu"
-            className="flex h-6 w-5 items-center justify-center rounded text-xs tracking-tighter opacity-60 hover:bg-neutral-500/15 hover:opacity-100 cursor-grab active:cursor-grabbing"
+            className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity"
+            style={{ color: 'var(--yesson-text-muted)' }}
             onPointerDown={handleDragHandlePointerDown}
           >
-            ⋮⋮
+            <GripVertical size={14} strokeWidth={1.85} />
           </button>
         </div>
       )}
 
-      {/* Live Horizontal / Vertical Drop Indicator */}
+      {/* Floating Drag Ghost */}
+      {dragGhost && (
+        <div
+          data-testid="block-drag-ghost"
+          className="pointer-events-none fixed z-50 max-w-[260px] truncate rounded-[8px] border px-2.5 py-1.5 text-xs font-medium opacity-90"
+          style={{
+            top: dragGhost.y,
+            left: dragGhost.x,
+            backgroundColor: 'var(--yesson-bg-elevated)',
+            borderColor: 'var(--yesson-border-strong)',
+            color: 'var(--yesson-text)',
+            boxShadow: 'var(--yesson-shadow-popover)',
+          }}
+        >
+          {dragGhost.label}
+        </div>
+      )}
+
+      {/* Crisp 4px #2383E2 Horizontal / Vertical Drop Indicator */}
       {dropIndicator && dropIndicator.kind === 'horizontal' && (
         <div
           data-testid="drop-indicator-horizontal"
-          className="pointer-events-none absolute z-40 h-0.5 rounded bg-blue-500 shadow"
+          className="pointer-events-none absolute z-40 h-[4px] rounded-full"
           style={{
             top: dropIndicator.top,
             left: dropIndicator.left,
             width: dropIndicator.width,
+            backgroundColor: '#2383E2',
           }}
         />
       )}
       {dropIndicator && dropIndicator.kind === 'vertical' && (
         <div
           data-testid="drop-indicator-vertical"
-          className="pointer-events-none absolute z-40 w-1 rounded bg-blue-500 shadow"
+          className="pointer-events-none absolute z-40 w-[4px] rounded-full"
           style={{
             top: dropIndicator.top,
             left: dropIndicator.left,
             height: dropIndicator.height,
+            backgroundColor: '#2383E2',
           }}
         />
       )}
 
-      {/* Draggable Multi-Column Resize Dividers */}
+      {/* Invisible Hover-Only Multi-Column Resize Dividers */}
       {columnDividers.map((div, idx) => (
         <div
           key={`col-div-${div.columnListPos}-${div.leftColIndex}-${idx}`}
           data-testid={`column-resize-divider-${idx}`}
+          data-resizing={resizingDividerIdx === idx ? 'true' : 'false'}
           title="Drag to resize columns"
-          className="absolute z-30 w-2 -ml-1 cursor-col-resize hover:bg-blue-500/35 rounded transition-colors"
+          className="yesson-column-divider"
           style={{
             top: div.top,
             left: div.left,
             height: div.height,
           }}
-          onPointerDown={(e) => handleColumnDividerPointerDown(div, e)}
+          onPointerDown={(e) => handleColumnDividerPointerDown(div, idx, e)}
         />
       ))}
 
@@ -2149,6 +2478,7 @@ export function PageEditor({
           className="yesson-editor min-w-0 flex-1"
           onKeyDownCapture={handleEditorKeyDown}
           onClick={handleEditorClick}
+          onContextMenu={handleEditorContextMenu}
           onMouseUp={() => {
             if (!editor || editor.isEditable || !canComment) return;
             const sel = window.getSelection();
@@ -2307,15 +2637,18 @@ export function PageEditor({
       )}
       </div>
 
-      {/* Floating Selection Bubble Toolbar */}
+      {/* Floating 2026 Stacked Selection Toolbar */}
       {editor && selectionPos && (canEdit || canComment) && (
         <SelectionToolbar
           editor={editor}
           position={selectionPos}
           theme={theme}
+          pages={pages}
           openLinkTrigger={openLinkTrigger}
           canComment={canComment}
           readOnlyCanComment={!canEdit && canComment}
+          suggestingMode={suggestingMode}
+          onToggleSuggestingMode={onToggleSuggestingMode}
           onStartInlineComment={
             canComment && onRequestInlineComment
               ? () => {
@@ -2359,36 +2692,43 @@ export function PageEditor({
         />
       )}
 
-      {/* Categorized Fuzzy `/` Slash Menu Popover */}
+      {/* 2026 Categorized Fuzzy `/` Slash Menu Popover */}
       {editor && slashState.active && (
         <SlashMenuPopover
           editor={editor}
           menuState={slashState}
           position={slashPos}
           selectedIndex={slashIdx}
+          theme={theme}
           onSelectIndex={setSlashIdx}
-          onExecuteCommand={(commandId) => {
-            if (commandId === 'database_full_page' && onCreateFullPageDatabase) {
-              const created = onCreateFullPageDatabase('Untitled Database');
-              editor
-                .chain()
-                .focus()
-                .deleteRange({ from: slashState.from, to: slashState.to })
-                .insertChildPage({
-                  pageId: created.pageId,
-                  title: 'Untitled Database',
-                  icon: '▦',
-                })
-                .run();
-              onNavigatePage?.(created.pageId);
-              return true;
-            }
-            return false;
-          }}
+          onExecuteCommand={handleSlashExecute}
         />
       )}
 
-      {/* Block Action Menu (`⋮⋮` click) */}
+      {/* Real Internal Page Picker Popover for `/link_to_page` */}
+      {editor && linkToPagePicker && (
+        <LinkToPagePickerPopover
+          position={linkToPagePicker.position}
+          pages={pages}
+          currentPageId={pageId}
+          onSelectPage={(chosen) => {
+            editor
+              .chain()
+              .focus()
+              .insertLinkToPage({
+                targetPageId: chosen.id,
+                title: chosen.title || 'Untitled',
+                icon: chosen.icon || '📄',
+                targetType: 'page',
+              })
+              .run();
+            setLinkToPagePicker(null);
+          }}
+          onClose={() => setLinkToPagePicker(null)}
+        />
+      )}
+
+      {/* Searchable 2026 Block Action Menu (`⋮⋮` click or right-click) */}
       {editor && actionMenu && (
         <BlockActionMenu
           editor={editor}
@@ -2397,10 +2737,52 @@ export function PageEditor({
           theme={theme}
           pages={pages}
           currentPageId={pageId}
+          canComment={canComment}
+          suggestingMode={suggestingMode}
           onClose={() => setActionMenu(null)}
           onTurnIntoPage={handleTurnIntoPage}
           onMoveToPage={handleMoveBlocksToPage}
           onCopyLink={handleCopyBlockLink}
+          onCommentBlock={
+            canComment && onRequestInlineComment
+              ? (blockId) => {
+                  const loc = findBlockById(editor.state, blockId);
+                  const quotedText = loc?.node.textContent.trim().slice(0, 120) || 'Block';
+                  onRequestInlineComment(
+                    {
+                      anchorType: 'block',
+                      blockId,
+                      quotedText,
+                    },
+                    () => {},
+                  );
+                }
+              : undefined
+          }
+          onToggleSuggestingMode={onToggleSuggestingMode}
+        />
+      )}
+
+      {/* Click-to-edit `@date` / `@remind` Mention Popover */}
+      {editor && editingMention && (
+        <MentionDateEditPopover
+          editor={editor}
+          targetPos={editingMention.pos}
+          kind={editingMention.kind}
+          initialDateIso={editingMention.dateIso}
+          initialRemindAt={editingMention.remindAt}
+          position={editingMention.position}
+          onScheduleReminder={({ title, remindAtIso, blockUuid }) => {
+            const created = onScheduleReminder?.({
+              pageId,
+              title,
+              remindAtIso,
+              blockUuid,
+            }) ?? { id: `rem-${Date.now()}` };
+            showToast(`Reminder updated: ${title}`);
+            return created;
+          }}
+          onClose={() => setEditingMention(null)}
         />
       )}
 

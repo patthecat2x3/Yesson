@@ -1,5 +1,7 @@
 import { type Editor, type FindReplaceState } from '@yesson/editor';
-import { useEffect, useRef, useState } from 'react';
+import { pushEscapeHandler } from '@yesson/ui';
+import { ChevronDown, ChevronRight, ChevronUp, Search, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 interface FindReplaceBarProps {
   editor: Editor;
@@ -7,16 +9,30 @@ interface FindReplaceBarProps {
   onClose: () => void;
 }
 
+/**
+ * Compact 2026 Notion single-row `Ctrl+F` Find bar with collapsible Replace row,
+ * `Enter` submit, Lucide icons, and LIFO Escape stack integration.
+ */
 export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarProps) {
+  const barId = useId();
   const [query, setQuery] = useState(findState.query);
   const [replacement, setReplacement] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(findState.caseSensitive);
+  const [replaceExpanded, setReplaceExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
   }, []);
+
+  useEffect(() => {
+    return pushEscapeHandler(`find-bar-${barId}`, () => {
+      editor.commands.clearSearch();
+      onClose();
+    });
+  }, [barId, editor, onClose]);
 
   const handleQueryChange = (nextQuery: string) => {
     setQuery(nextQuery);
@@ -39,11 +55,12 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
       data-testid="find-replace-bar"
       role="dialog"
       aria-label="Find and Replace"
-      className="fixed right-6 top-16 z-50 flex flex-col gap-2 rounded-lg border p-3 shadow-xl w-80"
+      className="fixed right-5 top-12 z-50 flex flex-col gap-1.5 rounded-[10px] border p-2 w-[348px]"
       style={{
         backgroundColor: 'var(--yesson-bg-elevated)',
         borderColor: 'var(--yesson-border)',
         color: 'var(--yesson-text)',
+        boxShadow: 'var(--yesson-shadow-popover)',
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -53,110 +70,153 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
         }
       }}
     >
-      <div className="flex items-center gap-1.5">
-        <input
-          ref={inputRef}
-          type="text"
-          data-testid="find-input"
-          value={query}
-          onChange={(e) => handleQueryChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (e.shiftKey) {
-                editor.commands.prevSearchMatch();
-              } else {
-                editor.commands.nextSearchMatch();
+      {/* Compact single-row Find bar */}
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          data-testid="find-replace-toggle"
+          title={replaceExpanded ? 'Hide replace' : 'Show replace'}
+          aria-expanded={replaceExpanded}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+          onClick={() => {
+            setReplaceExpanded((v) => {
+              const next = !v;
+              if (next) {
+                window.requestAnimationFrame(() => replaceInputRef.current?.focus());
               }
-            }
+              return next;
+            });
           }}
-          placeholder="Find in page…"
-          className="flex-1 rounded border px-2 py-1 text-xs outline-none"
+        >
+          {replaceExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </button>
+
+        <div
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] border px-2 py-1"
           style={{
             backgroundColor: 'var(--yesson-bg)',
             borderColor: 'var(--yesson-border)',
           }}
-        />
-        <span data-testid="find-match-count" className="text-[11px] font-mono opacity-70 min-w-10 text-center">
-          {matchLabel}
-        </span>
+        >
+          <Search size={12} className="shrink-0 opacity-50" />
+          <input
+            ref={inputRef}
+            type="text"
+            data-testid="find-input"
+            value={query}
+            onChange={(e) => handleQueryChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                  editor.commands.prevSearchMatch();
+                } else {
+                  editor.commands.nextSearchMatch();
+                }
+              }
+            }}
+            placeholder="Find in page…"
+            className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+          />
+          <span
+            data-testid="find-match-count"
+            className="shrink-0 font-mono text-[10px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            {matchLabel}
+          </span>
+        </div>
+
         <button
           type="button"
           data-testid="find-case-toggle"
           title="Case sensitive"
           aria-pressed={caseSensitive}
-          className={`rounded border px-1.5 py-0.5 text-[11px] font-mono cursor-pointer ${
-            caseSensitive ? 'bg-blue-500/20 border-blue-500' : ''
+          className={`flex h-6 items-center justify-center rounded-[5px] border px-1.5 text-[11px] font-mono cursor-pointer ${
+            caseSensitive ? 'bg-[#2383e2]/15 border-[#2383e2] text-[#2383e2]' : 'yesson-hover'
           }`}
-          style={{ borderColor: caseSensitive ? undefined : 'var(--yesson-border)' }}
+          style={{ borderColor: caseSensitive ? undefined : 'transparent' }}
           onClick={handleToggleCase}
         >
           Aa
         </button>
+
         <button
           type="button"
           data-testid="find-prev"
-          title="Previous match"
-          className="rounded px-1.5 py-0.5 text-xs hover:bg-neutral-500/10 cursor-pointer"
+          title="Previous match (Shift+Enter)"
+          className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
           onClick={() => editor.commands.prevSearchMatch()}
         >
-          ↑
+          <ChevronUp size={14} />
         </button>
+
         <button
           type="button"
           data-testid="find-next"
-          title="Next match"
-          className="rounded px-1.5 py-0.5 text-xs hover:bg-neutral-500/10 cursor-pointer"
+          title="Next match (Enter)"
+          className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
           onClick={() => editor.commands.nextSearchMatch()}
         >
-          ↓
+          <ChevronDown size={14} />
         </button>
+
         <button
           type="button"
           data-testid="find-close"
           title="Close (Esc)"
-          className="rounded px-1.5 py-0.5 text-xs hover:bg-neutral-500/10 cursor-pointer"
+          className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
           onClick={() => {
             editor.commands.clearSearch();
             onClose();
           }}
         >
-          ×
+          <X size={14} />
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <input
-          type="text"
-          data-testid="replace-input"
-          value={replacement}
-          onChange={(e) => setReplacement(e.target.value)}
-          placeholder="Replace with…"
-          className="flex-1 rounded border px-2 py-1 text-xs outline-none"
-          style={{
-            backgroundColor: 'var(--yesson-bg)',
-            borderColor: 'var(--yesson-border)',
-          }}
-        />
-        <button
-          type="button"
-          data-testid="replace-one"
-          className="rounded border px-2 py-1 text-xs hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor.commands.replaceCurrentMatch(replacement)}
-        >
-          Replace
-        </button>
-        <button
-          type="button"
-          data-testid="replace-all"
-          className="rounded border px-2 py-1 text-xs hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor.commands.replaceAllMatches(replacement)}
-        >
-          All
-        </button>
-      </div>
+      {/* Collapsible Replace Row */}
+      {replaceExpanded && (
+        <div data-testid="find-replace-row" className="flex items-center gap-1.5 pl-7">
+          <input
+            ref={replaceInputRef}
+            type="text"
+            data-testid="replace-input"
+            value={replacement}
+            onChange={(e) => setReplacement(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                editor.commands.replaceCurrentMatch(replacement);
+              }
+            }}
+            placeholder="Replace with…"
+            className="min-w-0 flex-1 rounded-[6px] border px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
+            style={{
+              backgroundColor: 'var(--yesson-bg)',
+              borderColor: 'var(--yesson-border)',
+            }}
+          />
+          <button
+            type="button"
+            data-testid="replace-one"
+            className="rounded-[6px] border px-2 py-1 text-xs yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+            onClick={() => editor.commands.replaceCurrentMatch(replacement)}
+          >
+            Replace
+          </button>
+          <button
+            type="button"
+            data-testid="replace-all"
+            className="rounded-[6px] border px-2 py-1 text-xs yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+            onClick={() => editor.commands.replaceAllMatches(replacement)}
+          >
+            All
+          </button>
+        </div>
+      )}
     </div>
   );
 }

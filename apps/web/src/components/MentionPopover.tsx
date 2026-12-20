@@ -2,10 +2,21 @@ import {
   type Editor,
   formatReminderLabel,
   getDateMentionPresets,
+  type MentionKind,
   type MentionSuggestionState,
 } from '@yesson/editor';
-import { Bell, Calendar, FilePlus2, FileText, User } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
+import {
+  Bell,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  FilePlus2,
+  FileText,
+  User,
+} from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { WorkspacePerson } from '../types/inbox';
 import type { WorkspacePageSummary } from './BlockActionMenu';
 import { normalizeForSearch } from './QuickSearchModal';
@@ -45,12 +56,139 @@ function getActiveBlockUuid(editor: Editor): string | null {
   return null;
 }
 
-function defaultRemindDateTimeLocal(): string {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
+function toDateTimeLocalString(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function defaultRemindDateTimeLocal(): string {
+  return toDateTimeLocalString(new Date(Date.now() + 60 * 60 * 1000));
+}
+
+function formatDateIsoDisplay(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number);
+  const d =
+    parts.length === 3 && parts[0] && parts[1] && parts[2]
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function buildReminderPresets(): ReadonlyArray<{ id: string; label: string; isoLocal: string }> {
+  const now = new Date();
+  const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+  const tomorrowMorning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
+  const nextWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 9, 0);
+  return [
+    { id: 'in-1h', label: 'In 1 hour', isoLocal: toDateTimeLocalString(inOneHour) },
+    { id: 'tomorrow-9am', label: 'Tomorrow 9:00 AM', isoLocal: toDateTimeLocalString(tomorrowMorning) },
+    { id: 'next-week-9am', label: 'In 1 week 9:00 AM', isoLocal: toDateTimeLocalString(nextWeek) },
+  ];
+}
+
+function MiniCalendarGrid({
+  selectedIso,
+  onSelectDateIso,
+}: {
+  selectedIso: string;
+  onSelectDateIso: (isoDate: string) => void;
+}) {
+  const initialDate = useMemo(() => {
+    const parts = selectedIso.slice(0, 10).split('-').map(Number);
+    if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
+      return new Date(parts[0], parts[1] - 1, 1);
+    }
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  }, [selectedIso]);
+
+  const [viewMonth, setViewMonth] = useState(initialDate);
+
+  const year = viewMonth.getFullYear();
+  const month = viewMonth.getMonth();
+  const firstDayOfWeek = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const cells: Array<{ day: number | null; iso: string }> = [];
+  for (let i = 0; i < firstDayOfWeek; i += 1) {
+    cells.push({ day: null, iso: `pad-${i}` });
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    cells.push({ day: d, iso: `${year}-${pad(month + 1)}-${pad(d)}` });
+  }
+
+  return (
+    <div data-testid="mention-visual-calendar" className="select-none space-y-1.5">
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[11px] font-semibold">
+          {viewMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+        </span>
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label="Previous month"
+            className="flex h-6 w-6 items-center justify-center rounded yesson-hover cursor-pointer"
+            onClick={() => setViewMonth(new Date(year, month - 1, 1))}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label="Next month"
+            className="flex h-6 w-6 items-center justify-center rounded yesson-hover cursor-pointer"
+            onClick={() => setViewMonth(new Date(year, month + 1, 1))}
+          >
+            <ChevronRight size={13} />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-0.5 text-center text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((wd) => (
+          <div key={wd} className="py-0.5 font-medium">
+            {wd}
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-0.5 text-center">
+        {cells.map((cell) => {
+          if (cell.day === null) return <div key={cell.iso} className="h-6" />;
+          const isSelected = selectedIso.startsWith(cell.iso);
+          const isToday = cell.iso === todayIso;
+          return (
+            <button
+              key={cell.iso}
+              type="button"
+              data-testid={`calendar-day-${cell.iso}`}
+              className="flex h-6 items-center justify-center rounded text-[11px] transition-colors cursor-pointer"
+              style={{
+                backgroundColor: isSelected
+                  ? 'var(--yesson-accent)'
+                  : isToday
+                    ? 'var(--yesson-bg-hover)'
+                    : 'transparent',
+                color: isSelected ? '#ffffff' : 'var(--yesson-text)',
+                fontWeight: isToday || isSelected ? 600 : 400,
+              }}
+              onClick={() => onSelectDateIso(cell.iso)}
+            >
+              {cell.day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Builds grouped mention options in deterministic order matching rendered section headers:
+ * `Date` (date presets + `@remind`), `People`, and `Link to page`.
+ */
 export function buildMentionOptions(
   mentionState: MentionSuggestionState,
   pages: readonly WorkspacePageSummary[],
@@ -83,23 +221,10 @@ export function buildMentionOptions(
     return opts;
   }
 
-  // `@` trigger: Remind, People, Dates, Pages
+  // `@` trigger grouped strictly in section order: Date -> People -> Link to page
   const opts: MentionOption[] = [];
 
-  if (!normQ || 'remind'.includes(normQ) || 'reminder'.includes(normQ) || mentionState.isRemindMode) {
-    opts.push({ key: 'remind:picker', kind: 'remind_trigger' });
-  }
-
-  const matchingPeople = people.filter(
-    (p) =>
-      !normQ ||
-      normalizeForSearch(p.name).includes(normQ) ||
-      normalizeForSearch(p.handle).includes(normQ),
-  );
-  for (const person of matchingPeople.slice(0, 4)) {
-    opts.push({ key: `person:${person.id}`, kind: 'person', person });
-  }
-
+  // 1. Date (date presets + @remind)
   const datePresets = getDateMentionPresets();
   const matchingDates = datePresets.filter(
     (d) =>
@@ -117,8 +242,23 @@ export function buildMentionOptions(
       display: d.display,
     });
   }
+  if (!normQ || 'remind'.includes(normQ) || 'reminder'.includes(normQ) || mentionState.isRemindMode) {
+    opts.push({ key: 'remind:picker', kind: 'remind_trigger' });
+  }
 
-  for (const page of matchingPages.slice(0, 5)) {
+  // 2. People
+  const matchingPeople = people.filter(
+    (p) =>
+      !normQ ||
+      normalizeForSearch(p.name).includes(normQ) ||
+      normalizeForSearch(p.handle).includes(normQ),
+  );
+  for (const person of matchingPeople.slice(0, 4)) {
+    opts.push({ key: `person:${person.id}`, kind: 'person', person });
+  }
+
+  // 3. Link to page
+  for (const page of matchingPages.slice(0, 6)) {
     opts.push({ key: `page:${page.id}`, kind: 'page', page });
   }
 
@@ -137,6 +277,8 @@ export function MentionPopover({
   onScheduleReminder,
   onMentionPerson,
 }: MentionPopoverProps) {
+  const portalId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [remindPickerOpen, setRemindPickerOpen] = useState(false);
   const [remindDateTime, setRemindDateTime] = useState(defaultRemindDateTimeLocal);
   const [remindNote, setRemindNote] = useState('');
@@ -152,12 +294,44 @@ export function MentionPopover({
     }
   }, [mentionState.active, mentionState.isRemindMode, mentionState.query]);
 
+  // Dismiss immediately on outside pointerdown or LIFO Escape
+  useEffect(() => {
+    if (!mentionState.active) return;
+    const unregisterEscape = pushEscapeHandler(`mention-${portalId}`, () => {
+      setRemindPickerOpen(false);
+      editor.commands.dismissMentionSuggestion();
+    });
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && rootRef.current?.contains(target)) return;
+      setRemindPickerOpen(false);
+      editor.commands.dismissMentionSuggestion();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      unregisterEscape();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [editor, mentionState.active, portalId]);
+
+  // Keep keyboard-selected row scrolled into view strictly inside popover
+  useEffect(() => {
+    if (!mentionState.active || remindPickerOpen) return;
+    const container = rootRef.current;
+    if (!container) return;
+    const selectedEl = container.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!selectedEl) return;
+    selectedEl.scrollIntoView?.({ block: 'nearest' });
+  }, [mentionState.active, remindPickerOpen, selectedIndex]);
+
   const options = useMemo(
     () => buildMentionOptions(mentionState, pages, people),
     [mentionState, pages, people],
   );
 
-  if (!mentionState.active) {
+  const reminderPresets = useMemo(() => buildReminderPresets(), []);
+
+  if (!mentionState.active || typeof document === 'undefined') {
     return null;
   }
 
@@ -230,8 +404,9 @@ export function MentionPopover({
     }
   };
 
-  const confirmReminder = () => {
-    const parsed = new Date(remindDateTime);
+  const confirmReminder = (overrideLocalIso?: string) => {
+    const dtVal = overrideLocalIso ?? remindDateTime;
+    const parsed = new Date(dtVal);
     const iso = Number.isNaN(parsed.getTime())
       ? new Date(Date.now() + 60_000).toISOString()
       : parsed.toISOString();
@@ -261,21 +436,61 @@ export function MentionPopover({
     setRemindNote('');
   };
 
-  return (
+  const pos = computeAnchoredPosition({
+    anchor: {
+      top: position.top,
+      left: position.left,
+      right: position.left + 2,
+      bottom: position.top + 22,
+      width: 2,
+      height: 22,
+    },
+    floating: { width: 296, height: remindPickerOpen ? 410 : 340 },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    side: 'bottom',
+    align: 'start',
+    sideOffset: 4,
+    padding: 8,
+  });
+
+  // Group options with clear section headers: Date / People / Link to page
+  const sections: Array<{ title: string; items: Array<{ opt: MentionOption; flatIdx: number }> }> = [];
+  const pushToSection = (title: string, opt: MentionOption, flatIdx: number) => {
+    let sec = sections.find((s) => s.title === title);
+    if (!sec) {
+      sec = { title, items: [] };
+      sections.push(sec);
+    }
+    sec.items.push({ opt, flatIdx });
+  };
+
+  options.forEach((opt, idx) => {
+    if (opt.kind === 'date' || opt.kind === 'remind_trigger') {
+      pushToSection('Date', opt, idx);
+    } else if (opt.kind === 'person') {
+      pushToSection('People', opt, idx);
+    } else {
+      pushToSection('Link to page', opt, idx);
+    }
+  });
+
+  return createPortal(
     <div
+      ref={rootRef}
       data-testid="mention-popover"
       role="listbox"
-      aria-label={mentionState.trigger === '[[' ? 'Link page' : 'Mention'}
-      className="fixed z-50 w-72 max-h-80 overflow-y-auto rounded-xl border p-1.5 shadow-xl text-xs"
+      aria-label={mentionState.trigger === '[[' ? 'Link to page' : 'Mention'}
+      className="fixed z-50 w-[296px] overflow-y-auto rounded-[10px] border p-1.5 text-xs"
       style={{
-        top: Math.min(position.top + 24, window.innerHeight - 330),
-        left: Math.min(position.left, window.innerWidth - 300),
+        top: pos.top,
+        left: pos.left,
+        maxHeight: Math.min(430, pos.maxHeight),
         backgroundColor: 'var(--yesson-bg-elevated)',
         borderColor: 'var(--yesson-border)',
         color: 'var(--yesson-text)',
+        boxShadow: 'var(--yesson-shadow-popover)',
       }}
       onMouseDown={(e) => {
-        // Allow interacting with date/text inputs inside reminder picker
         if (
           e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLButtonElement
@@ -285,38 +500,68 @@ export function MentionPopover({
         e.preventDefault();
       }}
     >
-      <div className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-wider opacity-55">
-        <span>
-          {mentionState.trigger === '[['
-            ? 'Link to page ([[)'
-            : remindPickerOpen
-              ? 'Schedule reminder (@remind)'
-              : 'Mention person, page, date or @remind'}
-        </span>
-      </div>
-
       {remindPickerOpen ? (
-        <div data-testid="mention-remind-picker" className="p-2 space-y-2.5">
+        <div data-testid="mention-remind-picker" className="p-1.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold">Date & Reminder</span>
+            <button
+              type="button"
+              className="text-[11px] hover:underline cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+              onClick={() => setRemindPickerOpen(false)}
+            >
+              Back
+            </button>
+          </div>
+
+          <MiniCalendarGrid
+            selectedIso={remindDateTime.slice(0, 10)}
+            onSelectDateIso={(isoDate) => {
+              const timePart = remindDateTime.includes('T') ? remindDateTime.split('T')[1] : '09:00';
+              setRemindDateTime(`${isoDate}T${timePart || '09:00'}`);
+            }}
+          />
+
+          <div className="flex flex-wrap gap-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+            {reminderPresets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                data-testid={`mention-remind-preset-${preset.id}`}
+                className="rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+                onClick={() => setRemindDateTime(preset.isoLocal)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
           <label className="block space-y-1">
-            <span className="text-[11px] font-medium opacity-70">Remind at (date & time)</span>
+            <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              Remind at (date & time)
+            </span>
             <input
               type="datetime-local"
               data-testid="mention-remind-datetime"
               value={remindDateTime}
               onChange={(e) => setRemindDateTime(e.target.value)}
-              className="w-full rounded-md border bg-transparent px-2 py-1.5 text-xs outline-none focus:border-blue-500"
+              className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
           </label>
+
           <label className="block space-y-1">
-            <span className="text-[11px] font-medium opacity-70">Note (optional)</span>
+            <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              Note (optional)
+            </span>
             <input
               type="text"
               data-testid="mention-remind-note"
               value={remindNote}
               onChange={(e) => setRemindNote(e.target.value)}
               placeholder="Follow up on spec…"
-              className="w-full rounded-md border bg-transparent px-2 py-1.5 text-xs outline-none focus:border-blue-500"
+              className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
               style={{ borderColor: 'var(--yesson-border)' }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -326,10 +571,11 @@ export function MentionPopover({
               }}
             />
           </label>
-          <div className="flex items-center justify-end gap-1.5 pt-1">
+
+          <div className="flex items-center justify-end gap-1.5 pt-0.5">
             <button
               type="button"
-              className="rounded-md px-2.5 py-1 text-[11px] hover:bg-neutral-500/15 cursor-pointer"
+              className="rounded-[6px] px-2.5 py-1 text-[11px] yesson-hover cursor-pointer"
               onClick={() => {
                 setRemindPickerOpen(false);
                 editor.commands.dismissMentionSuggestion();
@@ -340,8 +586,8 @@ export function MentionPopover({
             <button
               type="button"
               data-testid="mention-remind-confirm"
-              className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700 cursor-pointer"
-              onClick={confirmReminder}
+              className="flex items-center gap-1 rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+              onClick={() => confirmReminder()}
             >
               <Bell size={11} />
               Set reminder
@@ -349,76 +595,302 @@ export function MentionPopover({
           </div>
         </div>
       ) : options.length === 0 ? (
-        <div className="px-2 py-4 text-center opacity-60">No matches.</div>
+        <div className="px-2 py-4 text-center" style={{ color: 'var(--yesson-text-muted)' }}>
+          No matches
+        </div>
       ) : (
-        <div className="space-y-0.5">
-          {options.map((opt, idx) => {
-            const isSelected = idx === selectedIndex;
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-testid={
-                  opt.kind === 'create_page'
-                    ? 'mention-option-create-page'
-                    : opt.kind === 'remind_trigger'
-                      ? 'mention-option-remind'
-                      : `mention-option-${opt.key}`
-                }
-                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
-                  isSelected ? 'bg-blue-500/15' : 'hover:bg-neutral-500/10'
-                }`}
-                onMouseEnter={() => onSelectIndex(idx)}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  executeOption(opt);
-                }}
+        <div className="space-y-1.5">
+          {sections.map((section, secIdx) => (
+            <div
+              key={section.title}
+              className={secIdx > 0 ? 'border-t pt-1.5' : ''}
+              style={secIdx > 0 ? { borderColor: 'var(--yesson-border-subtle)' } : undefined}
+            >
+              <div
+                data-testid={`mention-section-${section.title.toLowerCase().replace(/\s+/g, '-')}`}
+                className="px-2 py-0.5 text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
               >
-                {opt.kind === 'page' && (
-                  <>
-                    <span className="text-sm">{opt.page.icon || '📄'}</span>
-                    <span className="flex-1 truncate font-medium">{opt.page.title || 'Untitled'}</span>
-                    <FileText size={11} className="opacity-45" />
-                  </>
-                )}
-                {opt.kind === 'create_page' && (
-                  <>
-                    <FilePlus2 size={14} className="text-blue-500 shrink-0" />
-                    <span className="flex-1 truncate font-medium text-blue-600 dark:text-blue-400">
-                      Create new page “{opt.title}”
-                    </span>
-                  </>
-                )}
-                {opt.kind === 'person' && (
-                  <>
-                    <span className="text-sm">{opt.person.avatar}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="truncate font-medium">{opt.person.name}</div>
-                      <div className="truncate text-[10px] opacity-55">@{opt.person.handle}</div>
-                    </div>
-                    <User size={11} className="opacity-45" />
-                  </>
-                )}
-                {opt.kind === 'date' && (
-                  <>
-                    <Calendar size={13} className="opacity-65 shrink-0" />
-                    <span className="flex-1 truncate font-medium">{opt.label}</span>
-                    <span className="text-[10px] opacity-55">{opt.display}</span>
-                  </>
-                )}
-                {opt.kind === 'remind_trigger' && (
-                  <>
-                    <Bell size={13} className="text-amber-500 shrink-0" />
-                    <span className="flex-1 truncate font-medium">@remind — Set date & time</span>
-                  </>
-                )}
-              </button>
-            );
-          })}
+                {section.title}
+              </div>
+              <div className="space-y-0.5">
+                {section.items.map(({ opt, flatIdx }) => {
+                  const isSelected = flatIdx === selectedIndex;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      data-testid={
+                        opt.kind === 'create_page'
+                          ? 'mention-option-create-page'
+                          : opt.kind === 'remind_trigger'
+                            ? 'mention-option-remind'
+                            : `mention-option-${opt.key}`
+                      }
+                      className="flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: isSelected ? 'var(--yesson-bg-hover)' : 'transparent',
+                      }}
+                      onMouseEnter={() => onSelectIndex(flatIdx)}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        executeOption(opt);
+                      }}
+                    >
+                      {opt.kind === 'page' && (
+                        <>
+                          {opt.page.icon ? (
+                            <span className="text-sm">{opt.page.icon}</span>
+                          ) : (
+                            <FileText size={13} className="opacity-60 shrink-0" />
+                          )}
+                          <span className="flex-1 truncate font-normal">{opt.page.title || 'Untitled'}</span>
+                        </>
+                      )}
+                      {opt.kind === 'create_page' && (
+                        <>
+                          <FilePlus2 size={14} className="text-[#2383e2] shrink-0" />
+                          <span className="flex-1 truncate font-medium text-[#2383e2]">
+                            Create new page “{opt.title}”
+                          </span>
+                        </>
+                      )}
+                      {opt.kind === 'person' && (
+                        <>
+                          <span className="text-sm">{opt.person.avatar}</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="truncate font-normal">{opt.person.name}</div>
+                          </div>
+                          <User size={11} className="opacity-45" />
+                        </>
+                      )}
+                      {opt.kind === 'date' && (
+                        <>
+                          <Calendar size={13} className="opacity-65 shrink-0" />
+                          <span className="flex-1 truncate font-normal">{opt.label}</span>
+                          <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                            {opt.display}
+                          </span>
+                        </>
+                      )}
+                      {opt.kind === 'remind_trigger' && (
+                        <>
+                          <Bell size={13} className="text-amber-500 shrink-0" />
+                          <span className="flex-1 truncate font-normal">Remind — Set date & time</span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Click-to-edit popover for an already-inserted `@date` or `@remind` mention chip.
+ */
+export function MentionDateEditPopover({
+  editor,
+  targetPos,
+  kind,
+  initialDateIso,
+  initialRemindAt,
+  position,
+  onScheduleReminder,
+  onClose,
+}: {
+  editor: Editor;
+  targetPos: number;
+  kind: MentionKind;
+  initialDateIso: string | null;
+  initialRemindAt: string | null;
+  position: { top: number; left: number };
+  onScheduleReminder?: (input: {
+    title: string;
+    remindAtIso: string;
+    blockUuid: string | null;
+  }) => { id: string };
+  onClose: () => void;
+}) {
+  const portalId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [mode, setMode] = useState<'date' | 'reminder'>(kind === 'reminder' ? 'reminder' : 'date');
+  const [selectedDateIso, setSelectedDateIso] = useState(
+    () =>
+      initialDateIso ||
+      (initialRemindAt ? initialRemindAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
+  );
+  const [remindDateTime, setRemindDateTime] = useState(() =>
+    initialRemindAt ? toDateTimeLocalString(new Date(initialRemindAt)) : defaultRemindDateTimeLocal(),
+  );
+  const presets = useMemo(() => buildReminderPresets(), []);
+
+  useEffect(() => {
+    const unregisterEscape = pushEscapeHandler(`mention-edit-${portalId}`, onClose);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && rootRef.current?.contains(target)) return;
+      onClose();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      unregisterEscape();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [onClose, portalId]);
+
+  if (typeof document === 'undefined') return null;
+
+  const pos = computeAnchoredPosition({
+    anchor: {
+      top: position.top,
+      left: position.left,
+      right: position.left + 80,
+      bottom: position.top + 22,
+      width: 80,
+      height: 22,
+    },
+    floating: { width: 276, height: 340 },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    side: 'bottom',
+    align: 'start',
+    sideOffset: 6,
+    padding: 8,
+  });
+
+  const handleSave = () => {
+    if (mode === 'date') {
+      const display = formatDateIsoDisplay(selectedDateIso);
+      editor.commands.updateMentionAt(targetPos, {
+        kind: 'date',
+        label: display,
+        targetId: selectedDateIso,
+        remindAt: null,
+      });
+    } else {
+      const parsed = new Date(remindDateTime);
+      const iso = Number.isNaN(parsed.getTime())
+        ? new Date(Date.now() + 60_000).toISOString()
+        : parsed.toISOString();
+      const label = formatReminderLabel(iso);
+      const created = onScheduleReminder?.({
+        title: `Reminder (${label})`,
+        remindAtIso: iso,
+        blockUuid: null,
+      });
+      editor.commands.updateMentionAt(targetPos, {
+        kind: 'reminder',
+        label,
+        remindAt: iso,
+        reminderId: created?.id ?? null,
+      });
+    }
+    onClose();
+  };
+
+  return createPortal(
+    <div
+      ref={rootRef}
+      data-testid="mention-date-edit-popover"
+      role="dialog"
+      aria-label="Edit date or reminder"
+      className="fixed z-50 w-[276px] rounded-[10px] border p-2.5 text-xs space-y-2.5"
+      style={{
+        top: pos.top,
+        left: pos.left,
+        backgroundColor: 'var(--yesson-bg-elevated)',
+        borderColor: 'var(--yesson-border)',
+        color: 'var(--yesson-text)',
+        boxShadow: 'var(--yesson-shadow-popover)',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center gap-1 rounded-[6px] p-0.5" style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}>
+        <button
+          type="button"
+          className="flex-1 rounded-[5px] py-1 text-[11px] font-medium cursor-pointer"
+          style={{
+            backgroundColor: mode === 'date' ? 'var(--yesson-bg-elevated)' : 'transparent',
+            color: 'var(--yesson-text)',
+          }}
+          onClick={() => setMode('date')}
+        >
+          Date
+        </button>
+        <button
+          type="button"
+          className="flex-1 rounded-[5px] py-1 text-[11px] font-medium cursor-pointer"
+          style={{
+            backgroundColor: mode === 'reminder' ? 'var(--yesson-bg-elevated)' : 'transparent',
+            color: 'var(--yesson-text)',
+          }}
+          onClick={() => setMode('reminder')}
+        >
+          Remind
+        </button>
+      </div>
+
+      <MiniCalendarGrid
+        selectedIso={mode === 'date' ? selectedDateIso : remindDateTime.slice(0, 10)}
+        onSelectDateIso={(isoDate) => {
+          setSelectedDateIso(isoDate);
+          const timePart = remindDateTime.includes('T') ? remindDateTime.split('T')[1] : '09:00';
+          setRemindDateTime(`${isoDate}T${timePart || '09:00'}`);
+        }}
+      />
+
+      {mode === 'reminder' && (
+        <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+          <div className="flex flex-wrap gap-1">
+            {presets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+                onClick={() => setRemindDateTime(p.isoLocal)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <input
+            type="datetime-local"
+            data-testid="mention-edit-datetime"
+            value={remindDateTime}
+            onChange={(e) => setRemindDateTime(e.target.value)}
+            className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          />
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-1.5 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+        <button
+          type="button"
+          className="rounded-[6px] px-2.5 py-1 text-[11px] yesson-hover cursor-pointer"
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          data-testid="mention-date-edit-save"
+          className="rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+          onClick={handleSave}
+        >
+          Save
+        </button>
+      </div>
+    </div>,
+    document.body,
   );
 }

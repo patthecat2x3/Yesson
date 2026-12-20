@@ -77,6 +77,7 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     emojiPicker: {
       insertEmoji: (emoji: string, replaceTrigger?: boolean) => ReturnType;
+      dismissEmojiPicker: () => ReturnType;
     };
   }
 }
@@ -174,6 +175,14 @@ export const EmojiPickerExtension = Extension.create<EmojiPickerOptions>({
           }
           return true;
         },
+      dismissEmojiPicker:
+        () =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            dispatch(tr.setMeta(emojiPickerPluginKey, { dismissed: true }));
+          }
+          return true;
+        },
     };
   },
 
@@ -189,6 +198,10 @@ export const EmojiPickerExtension = Extension.create<EmojiPickerOptions>({
         state: {
           init: (_config, state) => computeEmojiPickerState(state, catalog),
           apply(tr, prev, _oldState, newState) {
+            const meta = tr.getMeta(emojiPickerPluginKey) as { dismissed?: boolean } | undefined;
+            if (meta?.dismissed) {
+              return { active: false, query: '', from: 0, to: 0, items: [] };
+            }
             if (!tr.docChanged && !tr.selectionSet) {
               return prev;
             }

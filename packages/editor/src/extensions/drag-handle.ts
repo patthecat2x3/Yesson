@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -18,6 +19,13 @@ export interface TopLevelBlockLocation {
   index: number;
 }
 
+export interface AnyBlockLocation {
+  blockId: string;
+  pos: number;
+  size: number;
+  node: ProseMirrorNode;
+}
+
 /**
  * Locates a top-level block in the ProseMirror document by its stable UUIDv7 `blockId`.
  */
@@ -34,6 +42,26 @@ export function findTopLevelBlockById(
     pos += child.nodeSize;
   }
   return null;
+}
+
+/**
+ * Locates any block (top-level or nested inside columns/toggles/callouts/quotes/nestedChildren)
+ * in a ProseMirror document by its stable UUIDv7 `blockId`.
+ */
+export function findBlockLocationInDoc(
+  doc: ProseMirrorNode,
+  blockId: string,
+): AnyBlockLocation | null {
+  let found: AnyBlockLocation | null = null;
+  doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.attrs['blockId'] === blockId) {
+      found = { blockId, pos, size: node.nodeSize, node };
+      return false;
+    }
+    return true;
+  });
+  return found;
 }
 
 /**
@@ -83,7 +111,7 @@ declare module '@tiptap/core' {
 /**
  * Notion-style 6-dot block drag handle plugin + atomic UUID-preserving reorder command.
  * Renders a lightweight decoration ONLY for the currently active block (O(1) per transaction)
- * instead of decorating all 5,000 blocks simultaneously.
+ * recursively across top-level and nested blocks.
  */
 export const DragHandleExtension = Extension.create({
   name: 'dragHandle',
@@ -133,7 +161,7 @@ export const DragHandleExtension = Extension.create({
             if (!tr.docChanged && meta === undefined) {
               return prev;
             }
-            const loc = findTopLevelBlockById(newState, nextId);
+            const loc = findBlockLocationInDoc(newState.doc, nextId);
             return loc
               ? { activeBlockId: loc.blockId, activeBlockPos: loc.pos }
               : { activeBlockId: null, activeBlockPos: null };

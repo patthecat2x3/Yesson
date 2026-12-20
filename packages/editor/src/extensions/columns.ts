@@ -1,12 +1,138 @@
 import { mergeAttributes, Node } from '@tiptap/core';
-import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
 import { createUuidV7 } from '@yesson/contracts';
-import { findTopLevelBlockById } from './drag-handle.js';
+import { findBlockLocationInDoc } from './drag-handle.js';
 
 export type ColumnSplitSide = 'left' | 'right';
 
 export interface ColumnAttributes {
   width: number;
+}
+
+/**
+ * Checks whether a block at `ancestorPos..ancestorPos+ancestorSize` contains `targetPos`.
+ */
+export function rangeContainsPos(
+  ancestorPos: number,
+  ancestorSize: number,
+  targetPos: number,
+): boolean {
+  return targetPos >= ancestorPos && targetPos < ancestorPos + ancestorSize;
+}
+
+/**
+ * Removes a block (top-level or nested inside columns/toggles/callouts/quotes/nestedChildren)
+ * from `tr.doc` while preserving schema invariants and automatically unwrapping a `columnList`
+ * whenever removing a block leaves only 1 remaining column (2026 Notion auto-unwrap parity).
+ *
+ * Returns the removed `ProseMirrorNode` (including its `nestedBlock` wrapper if it was the
+ * parent block of a `nestedBlock`), or `null` if not found.
+ */
+export function removeBlockByIdWithCleanup(
+  tr: Transaction,
+  blockId: string,
+  schema: Schema,
+): ProseMirrorNode | null {
+  const loc = findBlockLocationInDoc(tr.doc, blockId);
+  if (!loc) return null;
+
+  let removePos = loc.pos;
+  let removeSize = loc.size;
+  let removedNode = loc.node;
+
+  // If the block is the primary parent of a nestedBlock, move/delete the entire nestedBlock unit
+  const $initial = tr.doc.resolve(loc.pos);
+  if (
+    $initial.depth >= 1 &&
+    $initial.parent.type.name === 'nestedBlock' &&
+    $initial.index() === 0
+  ) {
+    removePos = $initial.before($initial.depth);
+    removeSize = $initial.parent.nodeSize;
+    removedNode = $initial.parent;
+  }
+
+  const $pos = tr.doc.resolve(removePos);
+  const parent = $pos.parent;
+  const parentDepth = $pos.depth;
+  const paragraphType = schema.nodes['paragraph'];
+
+  if (parent.childCount > 1) {
+    tr.delete(removePos, removePos + removeSize);
+    return removedNode;
+  }
+
+  // Removing the ONLY child of `parent`: handle container cleanup cleanly
+  if (parentDepth === 0) {
+    // Document root: keep at least one empty paragraph
+    if (paragraphType) {
+      tr.replaceWith(0, tr.doc.content.size, paragraphType.create({ blockId: createUuidV7() }));
+    } else {
+      tr.delete(removePos, removePos + removeSize);
+    }
+    return removedNode;
+  }
+
+  if (parent.type.name === 'column' && parentDepth >= 2) {
+    const colListDepth = parentDepth - 1;
+    const colList = $pos.node(colListDepth);
+    if (colList.type.name === 'columnList') {
+      const colListPos = $pos.before(colListDepth);
+      const colIdx = $pos.index(colListDepth);
+      const remainingCols: ProseMirrorNode[] = [];
+      for (let i = 0; i < colList.childCount; i += 1) {
+        if (i !== colIdx) {
+          remainingCols.push(colList.child(i));
+        }
+      }
+
+      if (remainingCols.length <= 1) {
+        // Auto-unwrap the single remaining column back into parent flow
+        const unwrapped = remainingCols[0] ? remainingCols[0].content : Fragment.empty;
+        if (unwrapped.size > 0) {
+          tr.replaceWith(colListPos, colListPos + colList.nodeSize, unwrapped);
+        } else if (paragraphType) {
+          tr.replaceWith(
+            colListPos,
+            colListPos + colList.nodeSize,
+            paragraphType.create({ blockId: createUuidV7() }),
+          );
+        }
+      } else {
+        const eqWidth = Number((100 / remainingCols.length).toFixed(2));
+        const resized = remainingCols.map((col) =>
+          col.type.create({ ...col.attrs, width: eqWidth }, col.content),
+        );
+        tr.replaceWith(
+          colListPos,
+          colListPos + colList.nodeSize,
+          colList.type.create(colList.attrs, resized),
+        );
+      }
+      return removedNode;
+    }
+  }
+
+  if (parent.type.name === 'nestedChildren' && parentDepth >= 2) {
+    const nbDepth = parentDepth - 1;
+    const nbNode = $pos.node(nbDepth);
+    if (nbNode.type.name === 'nestedBlock' && nbNode.firstChild) {
+      const nbPos = $pos.before(nbDepth);
+      tr.replaceWith(nbPos, nbPos + nbNode.nodeSize, nbNode.firstChild);
+      return removedNode;
+    }
+  }
+
+  // Other `block+` containers (toggle, toggleHeading, callout, blockquote, syncedBlock, listItem, taskItem)
+  if (paragraphType) {
+    tr.replaceWith(
+      removePos,
+      removePos + removeSize,
+      paragraphType.create({ blockId: createUuidV7() }),
+    );
+  }
+  return removedNode;
 }
 
 declare module '@tiptap/core' {
@@ -25,7 +151,8 @@ declare module '@tiptap/core' {
 }
 
 /**
- * Individual column inside a `columnList`, storing percentage `width` (SDD-01 §2.4).
+ * Individual column inside a `columnList`, storing percentage `width` (SDD-01 §2.4, SDD-06 §4).
+ * Uses proportional `flex: <width> 1 0%` so Notion's 48px gap never causes horizontal overflow.
  */
 export const ColumnNode = Node.create({
   name: 'column',
@@ -46,7 +173,7 @@ export const ColumnNode = Node.create({
           const safeWidth = Number.isFinite(width) && width > 5 ? Number(width.toFixed(2)) : 50;
           return {
             'data-column-width': String(safeWidth),
-            style: `flex: 0 0 ${safeWidth}%; max-width: ${safeWidth}%;`,
+            style: `flex: ${safeWidth} 1 0%; min-width: 0;`,
           };
         },
       },
@@ -71,7 +198,7 @@ export const ColumnNode = Node.create({
 
 /**
  * Multi-Column Layout container (`div[data-type="column-list"]`) supporting 2..N resizable
- * columns with percentage width ratios and responsive mobile stacking (SDD-01 §2.4).
+ * columns with percentage width ratios, recursive DnD splitting, auto-unwrap, and mobile stacking.
  */
 export const ColumnListNode = Node.create({
   name: 'columnList',
@@ -116,8 +243,10 @@ export const ColumnListNode = Node.create({
       splitBlockIntoColumns:
         (sourceBlockIds, targetBlockId, side) =>
         ({ state, dispatch }) => {
-          const uniqueSources = new Set(sourceBlockIds);
-          if (uniqueSources.size === 0 || uniqueSources.has(targetBlockId)) {
+          const uniqueSources = Array.from(new Set(sourceBlockIds)).filter(
+            (id) => id !== targetBlockId,
+          );
+          if (uniqueSources.length === 0) {
             return false;
           }
 
@@ -125,31 +254,43 @@ export const ColumnListNode = Node.create({
           const columnType = state.schema.nodes['column'];
           if (!columnListType || !columnType) return false;
 
-          const target = findTopLevelBlockById(state, targetBlockId);
-          if (!target) return false;
+          const initialTarget = findBlockLocationInDoc(state.doc, targetBlockId);
+          if (!initialTarget) return false;
 
-          const movingLocations: Array<{ pos: number; size: number; node: ProseMirrorNode }> = [];
-          let pos = 0;
-          for (let i = 0; i < state.doc.childCount; i += 1) {
-            const child = state.doc.child(i);
-            const id = child.attrs['blockId'] as string | undefined;
-            if (id && uniqueSources.has(id)) {
-              movingLocations.push({ pos, size: child.nodeSize, node: child });
+          // Validate that no source block is an ancestor of the target block
+          const validSources: string[] = [];
+          for (const srcId of uniqueSources) {
+            const srcLoc = findBlockLocationInDoc(state.doc, srcId);
+            if (!srcLoc) continue;
+            if (rangeContainsPos(srcLoc.pos, srcLoc.size, initialTarget.pos)) {
+              return false;
             }
-            pos += child.nodeSize;
+            validSources.push(srcId);
           }
-          if (movingLocations.length === 0) return false;
+          if (validSources.length === 0) return false;
 
-          const targetNode = state.doc.child(target.index);
-          const draggedNodes = movingLocations.map((m) => m.node);
+          const tr = state.tr;
+          const draggedNodes: ProseMirrorNode[] = [];
+          for (const srcId of validSources) {
+            const removed = removeBlockByIdWithCleanup(tr, srcId, state.schema);
+            if (removed) {
+              draggedNodes.push(removed);
+            }
+          }
+          if (draggedNodes.length === 0) return false;
 
-          // Build the resulting ColumnList node:
-          // - If target is already a columnList, append/prepend a new column and rebalance widths.
-          // - Otherwise wrap target + dragged block(s) into a fresh 2-column ColumnList.
-          let replacement: ProseMirrorNode;
+          // Re-locate target cleanly on the updated transaction doc
+          const targetLoc = findBlockLocationInDoc(tr.doc, targetBlockId);
+          if (!targetLoc) return false;
+
+          const $target = tr.doc.resolve(targetLoc.pos);
+          const targetNode = targetLoc.node;
+
+          // Case 1: Target is itself a `columnList` -> append/prepend a new column
           if (targetNode.type.name === 'columnList') {
             const existingCols: ProseMirrorNode[] = [];
             targetNode.forEach((col) => existingCols.push(col));
+            if (existingCols.length >= 6) return false;
             const newCount = existingCols.length + 1;
             const eqWidth = Number((100 / newCount).toFixed(2));
             const newCol = columnType.create(
@@ -161,29 +302,71 @@ export const ColumnListNode = Node.create({
             );
             const orderedCols =
               side === 'left' ? [newCol, ...resizedExisting] : [...resizedExisting, newCol];
-            replacement = columnListType.create({ ...targetNode.attrs }, orderedCols);
-          } else {
-            const leftCol = columnType.create(
-              { blockId: createUuidV7(), width: 50 },
-              side === 'left' ? Fragment.fromArray(draggedNodes) : Fragment.from(targetNode),
-            );
-            const rightCol = columnType.create(
-              { blockId: createUuidV7(), width: 50 },
-              side === 'left' ? Fragment.from(targetNode) : Fragment.fromArray(draggedNodes),
-            );
-            replacement = columnListType.create({ blockId: createUuidV7() }, [leftCol, rightCol]);
+            const replacement = columnListType.create({ ...targetNode.attrs }, orderedCols);
+            tr.replaceWith(targetLoc.pos, targetLoc.pos + targetLoc.size, replacement);
+            if (dispatch) dispatch(tr.scrollIntoView());
+            return true;
           }
 
-          if (dispatch) {
-            const tr = state.tr;
-            // Remove dragged blocks from back to front first
-            for (let i = movingLocations.length - 1; i >= 0; i -= 1) {
-              const loc = movingLocations[i]!;
-              tr.delete(loc.pos, loc.pos + loc.size);
+          // Case 2: Target is inside an existing `column` -> insert a new adjacent column into its `columnList`
+          for (let d = $target.depth; d >= 1; d -= 1) {
+            if ($target.node(d).type.name === 'column' && d >= 2) {
+              const colListDepth = d - 1;
+              const colList = $target.node(colListDepth);
+              if (colList.type.name === 'columnList') {
+                if (colList.childCount >= 6) return false;
+                const colIdx = $target.index(colListDepth);
+                const colListPos = $target.before(colListDepth);
+                const existingCols: ProseMirrorNode[] = [];
+                colList.forEach((col) => existingCols.push(col));
+                const newCount = existingCols.length + 1;
+                const eqWidth = Number((100 / newCount).toFixed(2));
+                const resizedExisting = existingCols.map((col) =>
+                  col.type.create({ ...col.attrs, width: eqWidth }, col.content),
+                );
+                const newCol = columnType.create(
+                  { blockId: createUuidV7(), width: eqWidth },
+                  Fragment.fromArray(draggedNodes),
+                );
+                const insertColIdx = side === 'left' ? colIdx : colIdx + 1;
+                resizedExisting.splice(insertColIdx, 0, newCol);
+                const replacement = columnListType.create({ ...colList.attrs }, resizedExisting);
+                tr.replaceWith(colListPos, colListPos + colList.nodeSize, replacement);
+                if (dispatch) dispatch(tr.scrollIntoView());
+                return true;
+              }
             }
-            const mappedTargetFrom = tr.mapping.map(target.pos);
-            const mappedTargetTo = tr.mapping.map(target.pos + target.size);
-            tr.replaceWith(mappedTargetFrom, mappedTargetTo, replacement);
+          }
+
+          // Case 3: Target is a normal block -> wrap target + dragged blocks into a fresh 2-column row
+          let wrapPos = targetLoc.pos;
+          let wrapSize = targetLoc.size;
+          let wrapNode = targetNode;
+          if (
+            $target.depth >= 1 &&
+            $target.parent.type.name === 'nestedBlock' &&
+            $target.index() === 0
+          ) {
+            wrapPos = $target.before($target.depth);
+            wrapSize = $target.parent.nodeSize;
+            wrapNode = $target.parent;
+          }
+
+          const leftCol = columnType.create(
+            { blockId: createUuidV7(), width: 50 },
+            side === 'left' ? Fragment.fromArray(draggedNodes) : Fragment.from(wrapNode),
+          );
+          const rightCol = columnType.create(
+            { blockId: createUuidV7(), width: 50 },
+            side === 'left' ? Fragment.from(wrapNode) : Fragment.fromArray(draggedNodes),
+          );
+          const replacement = columnListType.create({ blockId: createUuidV7() }, [
+            leftCol,
+            rightCol,
+          ]);
+
+          tr.replaceWith(wrapPos, wrapPos + wrapSize, replacement);
+          if (dispatch) {
             dispatch(tr.scrollIntoView());
           }
           return true;

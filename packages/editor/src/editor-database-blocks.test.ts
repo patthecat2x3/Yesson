@@ -14,6 +14,18 @@ describe('@yesson/editor database blocks & slash commands (P-M03-04)', () => {
       'database_inline',
       'database_full_page',
       'linked_database',
+      'db_view_table',
+      'db_view_board',
+      'db_view_gallery',
+      'db_view_list',
+      'db_view_calendar',
+      'db_view_timeline',
+      'db_view_chart',
+      'db_view_feed',
+      'db_view_map',
+      'db_view_form',
+      'db_view_dashboard',
+      'db_view_custom',
     ]);
 
     // Fuzzy filtering works for Notion-style slash queries

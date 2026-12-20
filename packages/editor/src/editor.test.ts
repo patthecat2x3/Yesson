@@ -143,7 +143,8 @@ describe('@yesson/editor — Tiptap + Yjs (y-prosemirror) prototype', () => {
       const menuState = getSlashMenuState(editor.state);
       expect(menuState.active).toBe(true);
       expect(menuState.query).toBe('cal');
-      expect(menuState.items.map((item) => item.id)).toEqual(['callout']);
+      expect(menuState.items[0]?.id).toBe('callout');
+      expect(menuState.items.map((item) => item.id)).toContain('db_view_calendar');
     } finally {
       editor.destroy();
       ydoc.destroy();

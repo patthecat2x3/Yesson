@@ -80,6 +80,7 @@ function makeDefaultCollection(options: {
   id?: string;
   title?: string;
   isInline?: boolean;
+  initialViewType?: CollectionViewType;
 }): ClientCollection {
   const id = options.id ?? createUuidV7();
   const titlePropId = createUuidV7();
@@ -369,6 +370,74 @@ function makeDefaultCollection(options: {
     },
   ];
 
+  // If caller requested a specific initial view (e.g. /board view, /chart view), place it first!
+  if (options.initialViewType && options.initialViewType !== 'table') {
+    const reqType = options.initialViewType;
+    const existingIdx = defaultViews.findIndex((v) => v.type === reqType);
+    if (existingIdx > 0) {
+      const [found] = defaultViews.splice(existingIdx, 1);
+      if (found) defaultViews.unshift(found);
+    } else if (existingIdx === -1) {
+      const niceName = `${reqType.charAt(0).toUpperCase()}${reqType.slice(1)}`;
+      defaultViews.unshift({
+        id: createUuidV7(),
+        name: niceName,
+        type: reqType,
+        filter: null,
+        sorts: [],
+        groupBy: null,
+        subGroupBy: null,
+        defaultTemplateId: null,
+        settings: {
+          ...DEFAULT_VIEW_SETTINGS,
+          ...(reqType === 'chart'
+            ? { chart: { ...DEFAULT_CHART_VIEW_SETTINGS, xPropertyId: statusPropId } }
+            : {}),
+          ...(reqType === 'feed' ? { feed: { ...DEFAULT_FEED_VIEW_SETTINGS } } : {}),
+          ...(reqType === 'map' ? { map: { ...DEFAULT_MAP_VIEW_SETTINGS } } : {}),
+          ...(reqType === 'form'
+            ? {
+                form: {
+                  ...DEFAULT_FORM_VIEW_SETTINGS,
+                  shareSlug: `form-${createUuidV7().slice(0, 8)}`,
+                  title: options.title ?? 'Intake Form',
+                  questions: [
+                    {
+                      id: createUuidV7(),
+                      property_id: titlePropId,
+                      label: 'Name',
+                      required: true,
+                      help_text: '',
+                      hidden: false,
+                      order: 0,
+                    },
+                    {
+                      id: createUuidV7(),
+                      property_id: statusPropId,
+                      label: 'Status',
+                      required: false,
+                      help_text: '',
+                      hidden: false,
+                      order: 1,
+                    },
+                    {
+                      id: createUuidV7(),
+                      property_id: dueDatePropId,
+                      label: 'Due Date',
+                      required: false,
+                      help_text: '',
+                      hidden: false,
+                      order: 2,
+                    },
+                  ],
+                },
+              }
+            : {}),
+        },
+      });
+    }
+  }
+
   const sampleTemplates: ClientDatabaseTemplate[] = [
     {
       id: createUuidV7(),
@@ -457,7 +526,12 @@ export interface DatabaseStoreContextValue {
   collectionList: ClientCollection[];
   getCollection: (collectionId: string) => ClientCollection | undefined;
   ensureCollection: (options: { id: string; title?: string; isInline?: boolean }) => ClientCollection;
-  createCollection: (options?: { id?: string; title?: string; isInline?: boolean }) => ClientCollection;
+  createCollection: (options?: {
+    id?: string;
+    title?: string;
+    isInline?: boolean;
+    initialViewType?: CollectionViewType;
+  }) => ClientCollection;
   updateCollection: (
     collectionId: string,
     patch: Partial<Pick<ClientCollection, 'title' | 'description' | 'icon' | 'isLocked'>>,
@@ -673,7 +747,14 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const createCollection = useCallback(
-    (options: { id?: string; title?: string; isInline?: boolean } = {}) => {
+    (
+      options: {
+        id?: string;
+        title?: string;
+        isInline?: boolean;
+        initialViewType?: CollectionViewType;
+      } = {},
+    ) => {
       const col = makeDefaultCollection(options);
       setCollections((prev) => ({ ...prev, [col.id]: col }));
       return col;

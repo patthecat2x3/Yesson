@@ -4,20 +4,73 @@ import {
   type NotionBackgroundColor,
   type NotionColorHue,
 } from '@yesson/editor';
-import { useEffect, useState } from 'react';
+import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
+import {
+  ChevronDown,
+  Code,
+  FileText,
+  Link2,
+  MessageSquare,
+  MoreHorizontal,
+  PenLine,
+  RemoveFormatting,
+  Sigma,
+  SmilePlus,
+  Strikethrough,
+  Underline,
+} from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { saveLastUsedColor } from '../lib/shortcuts';
+import type { WorkspacePageSummary } from './BlockActionMenu';
+
+export interface RecentColorEntry {
+  kind: 'text' | 'background';
+  hue: NotionColorHue;
+  value: NotionColorHue | NotionBackgroundColor;
+}
+
+const RECENT_COLORS_KEY = 'yesson:recent-colors';
+
+export function loadRecentColors(): RecentColorEntry[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_COLORS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as RecentColorEntry[];
+    return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecentColor(entry: RecentColorEntry): RecentColorEntry[] {
+  const existing = loadRecentColors().filter(
+    (item) => !(item.kind === entry.kind && item.value === entry.value),
+  );
+  const next = [entry, ...existing].slice(0, 5);
+  try {
+    window.localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
 
 interface SelectionToolbarProps {
   editor: Editor;
   position: { top: number; left: number };
   theme: 'light' | 'dark';
+  pages?: readonly WorkspacePageSummary[];
   openLinkTrigger?: number;
   canComment?: boolean | undefined;
   readOnlyCanComment?: boolean | undefined;
+  suggestingMode?: boolean | undefined;
   onStartInlineComment?: (() => void) | undefined;
+  onToggleSuggestingMode?: (() => void) | undefined;
+  onQuickReaction?: ((emoji: string) => void) | undefined;
 }
 
-type OpenSubmenu = 'none' | 'turnInto' | 'link' | 'color' | 'equation';
+type OpenSubmenu = 'none' | 'turnInto' | 'link' | 'color' | 'equation' | 'reaction' | 'more';
 
 const TURN_INTO_OPTIONS: ReadonlyArray<{
   id: string;
@@ -53,6 +106,8 @@ const TURN_INTO_OPTIONS: ReadonlyArray<{
   { id: 'code', label: 'Code', apply: (e) => e.chain().focus().toggleCodeBlock().run() },
 ];
 
+const QUICK_REACTIONS = ['👍', '❤️', '🎉', '🔥', '👀', '✅', '💡', '🚀'] as const;
+
 function currentBlockLabel(editor: Editor): string {
   if (editor.isActive('heading', { level: 1 })) return 'Heading 1';
   if (editor.isActive('heading', { level: 2 })) return 'Heading 2';
@@ -63,37 +118,67 @@ function currentBlockLabel(editor: Editor): string {
   if (editor.isActive('orderedList')) return 'Numbered list';
   if (editor.isActive('blockquote')) return 'Quote';
   if (editor.isActive('callout')) return 'Callout';
-  if (editor.isActive('toggleHeading')) return 'Toggle H';
+  if (editor.isActive('toggleHeading')) return 'Toggle heading';
   if (editor.isActive('toggle')) return 'Toggle';
   if (editor.isActive('codeBlock')) return 'Code';
-  return 'Text';
+  return 'Normal text';
 }
 
 /**
- * Floating selection bubble toolbar matching Notion's exact order (SDD-01 §2.2):
- * Turn into | Bold | Italic | Underline | Strike | Code | Inline Equation | Link | Color
- * Strictly zero AI commands/buttons per R1.
+ * 2026 Notion Stacked Floating Selection Toolbar (SDD-06 §4; strictly zero AI per R1):
+ * - Row 1: Normal text ▾ | A ▾ | B | I | U | Tx (clear formatting)
+ * - Row 2: Link (internal pages + URL) | S | <> | √x | ··· | Comment | Reaction | Suggest edits
  */
 export function SelectionToolbar({
   editor,
   position,
   theme,
+  pages = [],
   openLinkTrigger = 0,
   canComment = true,
   readOnlyCanComment = false,
+  suggestingMode = false,
   onStartInlineComment,
+  onToggleSuggestingMode,
+  onQuickReaction,
 }: SelectionToolbarProps) {
+  const portalId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [submenu, setSubmenu] = useState<OpenSubmenu>('none');
-  const [linkUrl, setLinkUrl] = useState('');
+  const [linkQuery, setLinkQuery] = useState('');
   const [latexInput, setLatexInput] = useState('');
+  const [recentColors, setRecentColors] = useState<RecentColorEntry[]>(() => loadRecentColors());
 
   useEffect(() => {
     if (openLinkTrigger > 0) {
       const existing = (editor.getAttributes('link')['href'] as string | undefined) ?? '';
-      setLinkUrl(existing);
+      setLinkQuery(existing);
       setSubmenu('link');
     }
   }, [editor, openLinkTrigger]);
+
+  // Dismiss open submenus on outside pointerdown or Escape
+  useEffect(() => {
+    if (submenu === 'none') return;
+    const unregisterEscape = pushEscapeHandler(`sel-sub-${portalId}`, () => setSubmenu('none'));
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && rootRef.current?.contains(target)) return;
+      setSubmenu('none');
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      unregisterEscape();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [portalId, submenu]);
+
+  const filteredPages = useMemo(() => {
+    const q = linkQuery.trim().toLowerCase();
+    if (!q) return pages.slice(0, 6);
+    if (/^https?:\/\//i.test(q) || q.startsWith('?page=')) return [];
+    return pages.filter((p) => (p.title || 'Untitled').toLowerCase().includes(q)).slice(0, 6);
+  }, [linkQuery, pages]);
 
   const toggleSubmenu = (next: OpenSubmenu) => {
     if (submenu === next) {
@@ -102,22 +187,32 @@ export function SelectionToolbar({
     }
     if (next === 'link') {
       const existing = (editor.getAttributes('link')['href'] as string | undefined) ?? '';
-      setLinkUrl(existing);
+      setLinkQuery(existing);
     } else if (next === 'equation') {
       const { from, to } = editor.state.selection;
       setLatexInput(editor.state.doc.textBetween(from, to, ' ') || 'E = mc^2');
+    } else if (next === 'color') {
+      setRecentColors(loadRecentColors());
     }
     setSubmenu(next);
   };
 
-  const applyLink = () => {
-    const trimmed = linkUrl.trim();
+  const applyExternalLink = () => {
+    const trimmed = linkQuery.trim();
     if (trimmed.length === 0) {
       editor.chain().focus().unsetLink().run();
+    } else if (trimmed.startsWith('?page=')) {
+      editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
     } else {
       const href = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
       editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
     }
+    setSubmenu('none');
+  };
+
+  const applyInternalPageLink = (page: WorkspacePageSummary) => {
+    const href = `?page=${encodeURIComponent(page.id)}`;
+    editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
     setSubmenu('none');
   };
 
@@ -129,172 +224,285 @@ export function SelectionToolbar({
     setSubmenu('none');
   };
 
-  const activeBtnClass = 'bg-blue-500/15 text-blue-600 dark:text-blue-400';
-  const baseBtnClass =
-    'px-2 py-1 text-xs font-medium rounded hover:bg-neutral-500/10 transition-colors cursor-pointer';
+  const handleClearFormatting = () => {
+    editor.chain().focus().unsetAllMarks().run();
+    setSubmenu('none');
+  };
 
-  return (
+  const applyTextColor = (hue: NotionColorHue) => {
+    editor.chain().focus().setTextColor(hue).run();
+    saveLastUsedColor({ kind: 'text', value: hue });
+    if (hue !== 'default') {
+      setRecentColors(pushRecentColor({ kind: 'text', hue, value: hue }));
+    }
+    setSubmenu('none');
+  };
+
+  const applyBgColor = (hue: NotionColorHue, bg: NotionBackgroundColor) => {
+    editor.chain().focus().setBackgroundColor(bg).run();
+    saveLastUsedColor({ kind: 'background', value: bg });
+    if (bg !== 'default_background') {
+      setRecentColors(pushRecentColor({ kind: 'background', hue, value: bg }));
+    }
+    setSubmenu('none');
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  const floatingWidth = readOnlyCanComment ? 250 : 340;
+  const floatingHeight = readOnlyCanComment ? 38 : 74;
+  const pos = computeAnchoredPosition({
+    anchor: {
+      top: position.top,
+      left: position.left,
+      right: position.left + 80,
+      bottom: position.top + 22,
+      width: 80,
+      height: 22,
+    },
+    floating: { width: floatingWidth, height: floatingHeight },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    side: 'top',
+    align: 'start',
+    sideOffset: 8,
+    padding: 8,
+  });
+
+  const activeBtnClass = 'bg-[#2383e2]/15 text-[#2383e2]';
+  const baseBtnClass =
+    'inline-flex h-7 items-center justify-center rounded-[5px] px-2 text-xs font-medium yesson-hover transition-colors cursor-pointer';
+
+  return createPortal(
     <div
+      ref={rootRef}
       data-testid="selection-toolbar"
       role="toolbar"
       aria-label="Text formatting toolbar"
-      className="fixed z-50 flex flex-col gap-1"
+      className="fixed z-50 flex flex-col gap-1.5"
       style={{
-        top: Math.max(8, position.top - 48),
-        left: Math.max(8, position.left),
+        top: pos.top,
+        left: pos.left,
       }}
       onMouseDown={(e) => {
-        // Prevent losing ProseMirror text selection when clicking toolbar buttons
         if ((e.target as HTMLElement).tagName !== 'INPUT') {
           e.preventDefault();
         }
       }}
     >
+      {/* Unified 2026 Notion Stacked Floating Card */}
       <div
-        className="flex items-center gap-0.5 rounded-lg border px-1.5 py-1 shadow-lg"
+        className="flex flex-col rounded-[10px] border p-1"
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
           color: 'var(--yesson-text)',
+          boxShadow: 'var(--yesson-shadow-popover)',
         }}
       >
-        {canComment && onStartInlineComment && (
-          <button
-            type="button"
-            data-testid="selection-comment-btn"
-            title="Add inline comment"
-            className={`${baseBtnClass} flex items-center gap-1 ${readOnlyCanComment ? '' : 'border-r pr-2 mr-0.5'}`}
-            style={readOnlyCanComment ? undefined : { borderColor: 'var(--yesson-border)' }}
-            onClick={() => onStartInlineComment()}
-          >
-            <span>💬</span>
-            <span>Comment</span>
-          </button>
-        )}
-
         {!readOnlyCanComment && (
-          <>
-        {/* 1. Turn into */}
-        <button
-          type="button"
-          data-testid="toolbar-turn-into"
-          className={`${baseBtnClass} flex items-center gap-1 border-r pr-2 mr-0.5`}
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => toggleSubmenu('turnInto')}
-        >
-          <span>{currentBlockLabel(editor)}</span>
-          <span className="text-[10px] opacity-60">▾</span>
-        </button>
+          <div className="flex items-center gap-0.5">
+            {/* Normal text > */}
+            <button
+              type="button"
+              data-testid="toolbar-turn-into"
+              className={`${baseBtnClass} gap-1 pr-1.5`}
+              onClick={() => toggleSubmenu('turnInto')}
+            >
+              <span className="max-w-[96px] truncate">{currentBlockLabel(editor)}</span>
+              <ChevronDown size={12} className="opacity-60" />
+            </button>
 
-        {/* 2. Bold */}
-        <button
-          type="button"
-          data-testid="toolbar-bold"
-          aria-pressed={editor.isActive('bold')}
-          title="Bold (Ctrl+B)"
-          className={`${baseBtnClass} font-bold ${editor.isActive('bold') ? activeBtnClass : ''}`}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
-          B
-        </button>
+            <span className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
-        {/* 3. Italic */}
-        <button
-          type="button"
-          data-testid="toolbar-italic"
-          aria-pressed={editor.isActive('italic')}
-          title="Italic (Ctrl+I)"
-          className={`${baseBtnClass} italic ${editor.isActive('italic') ? activeBtnClass : ''}`}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        >
-          I
-        </button>
+            {/* Color A */}
+            <button
+              type="button"
+              data-testid="toolbar-color"
+              title="Text & Background Color"
+              className={`${baseBtnClass} gap-0.5 px-1.5 ${submenu === 'color' ? activeBtnClass : ''}`}
+              onClick={() => toggleSubmenu('color')}
+            >
+              <span className="font-semibold">A</span>
+              <ChevronDown size={11} className="opacity-60" />
+            </button>
 
-        {/* 4. Underline */}
-        <button
-          type="button"
-          data-testid="toolbar-underline"
-          aria-pressed={editor.isActive('underline')}
-          title="Underline (Ctrl+U)"
-          className={`${baseBtnClass} underline ${editor.isActive('underline') ? activeBtnClass : ''}`}
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
-        >
-          U
-        </button>
+            {/* Bold */}
+            <button
+              type="button"
+              data-testid="toolbar-bold"
+              aria-pressed={editor.isActive('bold')}
+              title="Bold (Ctrl+B)"
+              className={`${baseBtnClass} w-7 px-0 font-bold ${editor.isActive('bold') ? activeBtnClass : ''}`}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+            >
+              B
+            </button>
 
-        {/* 5. Strike */}
-        <button
-          type="button"
-          data-testid="toolbar-strike"
-          aria-pressed={editor.isActive('strike')}
-          title="Strikethrough (Ctrl+Shift+S)"
-          className={`${baseBtnClass} line-through ${editor.isActive('strike') ? activeBtnClass : ''}`}
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-        >
-          S
-        </button>
+            {/* Italic */}
+            <button
+              type="button"
+              data-testid="toolbar-italic"
+              aria-pressed={editor.isActive('italic')}
+              title="Italic (Ctrl+I)"
+              className={`${baseBtnClass} w-7 px-0 italic font-serif ${editor.isActive('italic') ? activeBtnClass : ''}`}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+            >
+              I
+            </button>
 
-        {/* 6. Inline Code */}
-        <button
-          type="button"
-          data-testid="toolbar-code"
-          aria-pressed={editor.isActive('code')}
-          title="Inline code (Ctrl+E)"
-          className={`${baseBtnClass} font-mono ${editor.isActive('code') ? activeBtnClass : ''}`}
-          onClick={() => editor.chain().focus().toggleCode().run()}
-        >
-          {'<>'}
-        </button>
+            {/* Underline */}
+            <button
+              type="button"
+              data-testid="toolbar-underline"
+              aria-pressed={editor.isActive('underline')}
+              title="Underline (Ctrl+U)"
+              className={`${baseBtnClass} w-7 px-0 ${editor.isActive('underline') ? activeBtnClass : ''}`}
+              onClick={() => editor.chain().focus().toggleUnderline().run()}
+            >
+              <Underline size={13} />
+            </button>
 
-        {/* 7. Inline Equation stub */}
-        <button
-          type="button"
-          data-testid="toolbar-equation"
-          title="Inline equation"
-          className={`${baseBtnClass} font-serif ${submenu === 'equation' ? activeBtnClass : ''}`}
-          onClick={() => toggleSubmenu('equation')}
-        >
-          √x
-        </button>
-
-        {/* 8. Link */}
-        <button
-          type="button"
-          data-testid="toolbar-link"
-          aria-pressed={editor.isActive('link')}
-          title="Link (Ctrl+K)"
-          className={`${baseBtnClass} ${editor.isActive('link') ? activeBtnClass : ''}`}
-          onClick={() => toggleSubmenu('link')}
-        >
-          Link
-        </button>
-
-        {/* 9. Text & Background Color palette */}
-        <button
-          type="button"
-          data-testid="toolbar-color"
-          title="Text & Background Color"
-          className={`${baseBtnClass} flex items-center gap-0.5 ${submenu === 'color' ? activeBtnClass : ''}`}
-          onClick={() => toggleSubmenu('color')}
-        >
-          <span className="font-semibold">A</span>
-          <span className="text-[10px] opacity-60">▾</span>
-        </button>
-          </>
+            {/* Clear formatting (Tx) */}
+            <button
+              type="button"
+              data-testid="toolbar-clear-formatting"
+              title="Clear formatting"
+              className={`${baseBtnClass} w-7 px-0`}
+              onClick={handleClearFormatting}
+            >
+              <RemoveFormatting size={13} />
+            </button>
+          </div>
         )}
+
+        {/* Row 2: Secondary Marks & Collaboration Actions (Zero AI) */}
+        <div
+          className={`flex items-center gap-0.5 ${!readOnlyCanComment ? 'mt-0.5 border-t pt-0.5' : ''}`}
+          style={!readOnlyCanComment ? { borderColor: 'var(--yesson-border-subtle)' } : undefined}
+        >
+          {!readOnlyCanComment && (
+            <>
+              {/* Link */}
+              <button
+                type="button"
+                data-testid="toolbar-link"
+                aria-pressed={editor.isActive('link')}
+                title="Link (Ctrl+K)"
+                className={`${baseBtnClass} gap-1 px-1.5 ${editor.isActive('link') || submenu === 'link' ? activeBtnClass : ''}`}
+                onClick={() => toggleSubmenu('link')}
+              >
+                <Link2 size={13} />
+                <span>Link</span>
+              </button>
+
+              {/* Strike */}
+              <button
+                type="button"
+                data-testid="toolbar-strike"
+                aria-pressed={editor.isActive('strike')}
+                title="Strikethrough (Ctrl+Shift+S)"
+                className={`${baseBtnClass} w-7 px-0 ${editor.isActive('strike') ? activeBtnClass : ''}`}
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+              >
+                <Strikethrough size={13} />
+              </button>
+
+              {/* Inline Code */}
+              <button
+                type="button"
+                data-testid="toolbar-code"
+                aria-pressed={editor.isActive('code')}
+                title="Inline code (Ctrl+E)"
+                className={`${baseBtnClass} w-7 px-0 ${editor.isActive('code') ? activeBtnClass : ''}`}
+                onClick={() => editor.chain().focus().toggleCode().run()}
+              >
+                <Code size={13} />
+              </button>
+
+              {/* Inline Equation */}
+              <button
+                type="button"
+                data-testid="toolbar-equation"
+                title="Inline equation"
+                className={`${baseBtnClass} w-7 px-0 ${submenu === 'equation' ? activeBtnClass : ''}`}
+                onClick={() => toggleSubmenu('equation')}
+              >
+                <Sigma size={13} />
+              </button>
+
+              {/* More (...) */}
+              <button
+                type="button"
+                data-testid="toolbar-more"
+                title="More actions"
+                className={`${baseBtnClass} w-7 px-0 ${submenu === 'more' ? activeBtnClass : ''}`}
+                onClick={() => toggleSubmenu('more')}
+              >
+                <MoreHorizontal size={13} />
+              </button>
+
+              {(canComment || onToggleSuggestingMode) && (
+                <span className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+              )}
+            </>
+          )}
+
+          {/* Comment */}
+          {canComment && onStartInlineComment && (
+            <button
+              type="button"
+              data-testid="selection-comment-btn"
+              title="Add inline comment (Ctrl+Shift+M)"
+              className={`${baseBtnClass} gap-1 px-1.5`}
+              onClick={() => onStartInlineComment()}
+            >
+              <MessageSquare size={13} />
+              <span>Comment</span>
+            </button>
+          )}
+
+          {/* Reaction */}
+          {canComment && (
+            <button
+              type="button"
+              data-testid="selection-reaction-btn"
+              title="Add reaction"
+              className={`${baseBtnClass} w-7 px-0 ${submenu === 'reaction' ? activeBtnClass : ''}`}
+              onClick={() => toggleSubmenu('reaction')}
+            >
+              <SmilePlus size={13} />
+            </button>
+          )}
+
+          {/* Suggest edits */}
+          {canComment && onToggleSuggestingMode && (
+            <button
+              type="button"
+              data-testid="selection-suggest-btn"
+              aria-pressed={suggestingMode}
+              title="Suggest edits"
+              className={`${baseBtnClass} w-7 px-0 ${suggestingMode ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : ''}`}
+              onClick={() => onToggleSuggestingMode()}
+            >
+              <PenLine size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Turn Into Dropdown */}
       {submenu === 'turnInto' && (
         <div
           data-testid="toolbar-turn-into-menu"
-          className="w-52 max-h-64 overflow-y-auto rounded-lg border p-1 shadow-xl"
+          className="w-52 max-h-64 overflow-y-auto rounded-[10px] border p-1"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
             borderColor: 'var(--yesson-border)',
+            color: 'var(--yesson-text)',
+            boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
-          <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide opacity-60">
+          <div className="px-2 py-1 text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
             Turn into
           </div>
           {TURN_INTO_OPTIONS.map((opt) => (
@@ -302,7 +510,7 @@ export function SelectionToolbar({
               key={opt.id}
               type="button"
               data-testid={`turn-into-${opt.id}`}
-              className="w-full text-left px-2 py-1.5 text-xs rounded hover:bg-neutral-500/10 cursor-pointer"
+              className="w-full rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
               onClick={() => {
                 opt.apply(editor);
                 setSubmenu('none');
@@ -314,54 +522,92 @@ export function SelectionToolbar({
         </div>
       )}
 
-      {/* Link Popover */}
+      {/* Upgraded Link Popover (Search Internal Workspace Pages + External URLs) */}
       {submenu === 'link' && (
         <div
           data-testid="toolbar-link-popover"
-          className="flex items-center gap-1.5 rounded-lg border p-2 shadow-xl"
+          className="w-72 rounded-[10px] border p-2 space-y-2"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
             borderColor: 'var(--yesson-border)',
+            color: 'var(--yesson-text)',
+            boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
-          <input
-            type="url"
-            data-testid="toolbar-link-input"
-            value={linkUrl}
-            onChange={(e) => setLinkUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                applyLink();
-              }
-            }}
-            placeholder="https://example.com"
-            className="w-52 rounded border px-2 py-1 text-xs outline-none"
-            style={{
-              backgroundColor: 'var(--yesson-bg)',
-              borderColor: 'var(--yesson-border)',
-            }}
-            autoFocus
-          />
-          <button
-            type="button"
-            data-testid="toolbar-link-apply"
-            className="rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
-            onClick={applyLink}
-          >
-            Apply
-          </button>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              data-testid="toolbar-link-input"
+              value={linkQuery}
+              onChange={(e) => setLinkQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  applyExternalLink();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setSubmenu('none');
+                }
+              }}
+              placeholder="Paste link or search pages…"
+              className="min-w-0 flex-1 rounded-[6px] border px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
+              style={{
+                backgroundColor: 'var(--yesson-bg)',
+                borderColor: 'var(--yesson-border)',
+              }}
+              autoFocus
+            />
+            <button
+              type="button"
+              data-testid="toolbar-link-apply"
+              className="shrink-0 rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+              onClick={applyExternalLink}
+            >
+              Apply
+            </button>
+          </div>
+
+          {filteredPages.length > 0 && (
+            <div className="border-t pt-1.5" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+              <div
+                className="px-1.5 pb-1 text-[10px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Link to page
+              </div>
+              <div className="max-h-40 overflow-y-auto space-y-0.5">
+                {filteredPages.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-testid={`toolbar-link-page-${p.id}`}
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+                    onClick={() => applyInternalPageLink(p)}
+                  >
+                    {p.icon ? (
+                      <span className="text-sm">{p.icon}</span>
+                    ) : (
+                      <FileText size={13} className="opacity-60 shrink-0" />
+                    )}
+                    <span className="truncate">{p.title || 'Untitled'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Inline Equation Stub Popover */}
+      {/* Inline Equation Popover */}
       {submenu === 'equation' && (
         <div
           data-testid="toolbar-equation-popover"
-          className="flex items-center gap-1.5 rounded-lg border p-2 shadow-xl"
+          className="flex items-center gap-1.5 rounded-[10px] border p-2"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
             borderColor: 'var(--yesson-border)',
+            color: 'var(--yesson-text)',
+            boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
           <input
@@ -373,10 +619,13 @@ export function SelectionToolbar({
               if (e.key === 'Enter') {
                 e.preventDefault();
                 applyEquation();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setSubmenu('none');
               }
             }}
             placeholder="E = mc^2"
-            className="w-48 rounded border px-2 py-1 font-mono text-xs outline-none"
+            className="w-48 rounded-[6px] border px-2 py-1 font-mono text-xs outline-none focus:border-[#2383e2]"
             style={{
               backgroundColor: 'var(--yesson-bg)',
               borderColor: 'var(--yesson-border)',
@@ -386,26 +635,145 @@ export function SelectionToolbar({
           <button
             type="button"
             data-testid="toolbar-equation-apply"
-            className="rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
+            className="rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
             onClick={applyEquation}
           >
-            Done
+            Done ↵
           </button>
         </div>
       )}
 
-      {/* 10-Hue Text & Background Color Palette */}
-      {submenu === 'color' && (
+      {/* Quick Reaction Popover */}
+      {submenu === 'reaction' && (
         <div
-          data-testid="toolbar-color-palette"
-          className="w-60 rounded-lg border p-2 shadow-xl space-y-2"
+          data-testid="toolbar-reaction-popover"
+          className="flex items-center gap-1 rounded-[10px] border px-2 py-1.5"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
             borderColor: 'var(--yesson-border)',
+            boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
+          {QUICK_REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-sm yesson-hover cursor-pointer"
+              onClick={() => {
+                if (onQuickReaction) {
+                  onQuickReaction(emoji);
+                } else if (onStartInlineComment) {
+                  onStartInlineComment();
+                }
+                setSubmenu('none');
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* More Menu (...) */}
+      {submenu === 'more' && (
+        <div
+          data-testid="toolbar-more-menu"
+          className="w-48 rounded-[10px] border p-1"
+          style={{
+            backgroundColor: 'var(--yesson-bg-elevated)',
+            borderColor: 'var(--yesson-border)',
+            color: 'var(--yesson-text)',
+            boxShadow: 'var(--yesson-shadow-popover)',
+          }}
+        >
+          <button
+            type="button"
+            className="w-full rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+            onClick={() => {
+              const { from, to } = editor.state.selection;
+              const txt = editor.state.doc.textBetween(from, to, ' ');
+              void navigator.clipboard?.writeText(txt);
+              setSubmenu('none');
+            }}
+          >
+            Copy selected text
+          </button>
+          <button
+            type="button"
+            className="w-full rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+            onClick={handleClearFormatting}
+          >
+            Clear formatting
+          </button>
+        </div>
+      )}
+
+      {/* Upgraded Color Dropdown: Recently Used + 10 Text + 10 Background Swatches */}
+      {submenu === 'color' && (
+        <div
+          data-testid="toolbar-color-palette"
+          className="w-60 rounded-[10px] border p-2.5 space-y-2.5"
+          style={{
+            backgroundColor: 'var(--yesson-bg-elevated)',
+            borderColor: 'var(--yesson-border)',
+            color: 'var(--yesson-text)',
+            boxShadow: 'var(--yesson-shadow-popover)',
+          }}
+        >
+          {recentColors.length > 0 && (
+            <div data-testid="toolbar-color-recent">
+              <div
+                className="mb-1 text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Recently used
+              </div>
+              <div className="flex items-center gap-1">
+                {recentColors.map((rc) => {
+                  const entry = NOTION_COLOR_PALETTE.find((c) => c.hue === rc.hue);
+                  if (!entry) return null;
+                  return (
+                    <button
+                      key={`recent-${rc.kind}-${rc.value}`}
+                      type="button"
+                      title={rc.kind === 'text' ? `${entry.label} text` : `${entry.label} background`}
+                      className="flex h-7 w-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        color:
+                          rc.kind === 'text'
+                            ? theme === 'dark'
+                              ? entry.darkText
+                              : entry.lightText
+                            : 'var(--yesson-text)',
+                        backgroundColor:
+                          rc.kind === 'background'
+                            ? theme === 'dark'
+                              ? entry.darkBg
+                              : entry.lightBg
+                            : 'transparent',
+                      }}
+                      onClick={() => {
+                        if (rc.kind === 'text') {
+                          applyTextColor(rc.hue);
+                        } else {
+                          applyBgColor(rc.hue, rc.value as NotionBackgroundColor);
+                        }
+                      }}
+                    >
+                      A
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div>
-            <div className="mb-1 text-[11px] font-medium uppercase tracking-wide opacity-60">
+            <div
+              className="mb-1 text-[11px] font-medium"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Text color
             </div>
             <div className="grid grid-cols-5 gap-1">
@@ -415,17 +783,12 @@ export function SelectionToolbar({
                   type="button"
                   data-testid={`text-color-${entry.hue}`}
                   title={`${entry.label} text`}
-                  className="flex h-7 items-center justify-center rounded border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                  className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                   style={{
                     borderColor: 'var(--yesson-border)',
                     color: theme === 'dark' ? entry.darkText : entry.lightText,
                   }}
-                  onClick={() => {
-                    const hue = entry.hue as NotionColorHue;
-                    editor.chain().focus().setTextColor(hue).run();
-                    saveLastUsedColor({ kind: 'text', value: hue });
-                    setSubmenu('none');
-                  }}
+                  onClick={() => applyTextColor(entry.hue as NotionColorHue)}
                 >
                   A
                 </button>
@@ -434,7 +797,10 @@ export function SelectionToolbar({
           </div>
 
           <div>
-            <div className="mb-1 text-[11px] font-medium uppercase tracking-wide opacity-60">
+            <div
+              className="mb-1 text-[11px] font-medium"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Background color
             </div>
             <div className="grid grid-cols-5 gap-1">
@@ -444,17 +810,17 @@ export function SelectionToolbar({
                   type="button"
                   data-testid={`bg-color-${entry.backgroundKey}`}
                   title={`${entry.label} background`}
-                  className="flex h-7 items-center justify-center rounded border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                  className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                   style={{
                     borderColor: 'var(--yesson-border)',
                     backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
                   }}
-                  onClick={() => {
-                    const bg = entry.backgroundKey as NotionBackgroundColor;
-                    editor.chain().focus().setBackgroundColor(bg).run();
-                    saveLastUsedColor({ kind: 'background', value: bg });
-                    setSubmenu('none');
-                  }}
+                  onClick={() =>
+                    applyBgColor(
+                      entry.hue as NotionColorHue,
+                      entry.backgroundKey as NotionBackgroundColor,
+                    )
+                  }
                 >
                   A
                 </button>
@@ -463,6 +829,7 @@ export function SelectionToolbar({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

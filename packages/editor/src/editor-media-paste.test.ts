@@ -47,6 +47,7 @@ describe('P-M01-04: Media Blocks, Embeds & Smart Paste Conversion', () => {
       'pdf',
       'bookmark',
       'embed',
+      'html',
     ]);
     expect(filterSlashCommands('youtube')[0]?.id).toBe('embed');
     // R1: strictly zero AI commands

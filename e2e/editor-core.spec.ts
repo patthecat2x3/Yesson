@@ -91,6 +91,9 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     await slashInsert('callout', 'callout');
     await slashInsert('subpage', 'child_page');
     await slashInsert('link', 'link_to_page');
+    const linkPicker = page.getByTestId('link-to-page-picker');
+    await expect(linkPicker).toBeVisible();
+    await linkPicker.locator('[data-testid^="link-to-page-option-"]').first().click();
 
     await expect(editor.locator('details[data-type="toggle"]')).toHaveCount(1);
     await expect(editor.locator('details[data-type="toggle-heading"][data-level="1"]')).toHaveCount(1);
@@ -131,21 +134,23 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     const toolbar = page.getByTestId('selection-toolbar');
     await expect(toolbar).toBeVisible();
 
-    // Verify exact Notion toolbar order and ZERO AI button (R1)
+    // Verify 2026 Notion stacked toolbar buttons and ZERO AI button (R1)
     const buttons = toolbar.locator('button[data-testid^="toolbar-"]');
     const testIds = await buttons.evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-testid')),
     );
     expect(testIds).toEqual([
       'toolbar-turn-into',
+      'toolbar-color',
       'toolbar-bold',
       'toolbar-italic',
       'toolbar-underline',
+      'toolbar-clear-formatting',
+      'toolbar-link',
       'toolbar-strike',
       'toolbar-code',
       'toolbar-equation',
-      'toolbar-link',
-      'toolbar-color',
+      'toolbar-more',
     ]);
     const toolbarText = await toolbar.innerText();
     expect(toolbarText).not.toMatch(/\bAI\b|Ask AI/i);
@@ -223,6 +228,7 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     await page.getByTestId('find-input').fill('alpha');
     await expect(page.getByTestId('find-match-count')).toHaveText('1 / 2');
 
+    await page.getByTestId('find-replace-toggle').click();
     await page.getByTestId('replace-input').fill('omega');
     await page.getByTestId('replace-all').click();
     await expect(editor).toContainText('UndoTarget omega and omega');

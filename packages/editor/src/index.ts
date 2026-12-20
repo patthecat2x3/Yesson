@@ -38,7 +38,9 @@ export {
   BlockActionsExtension,
   cloneNodeWithoutBlockIds,
   convertBlockNode,
+  convertBlockNodeToNodes,
   createMoveBlocksTransaction,
+  extractBlockChildrenForPage,
   findBlockById,
 } from './extensions/block-actions.js';
 export type { BlockLocation, TurnIntoTarget } from './extensions/block-actions.js';
@@ -213,9 +215,11 @@ export {
   createMoveBlockTransaction,
   DragHandleExtension,
   dragHandlePluginKey,
+  findBlockLocationInDoc,
   findTopLevelBlockById,
 } from './extensions/drag-handle.js';
 export type {
+  AnyBlockLocation,
   BlockMovePlacement,
   DragHandleState,
   TopLevelBlockLocation,

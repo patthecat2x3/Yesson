@@ -744,8 +744,20 @@ export function App() {
   );
 
   const handleCreateChildPageFromEditor = useCallback(
-    (title: string): string => handleCreatePage(activePageId, { title, navigate: false }),
-    [activePageId, handleCreatePage],
+    (title: string, initialBlocks?: JSONContent[]): string => {
+      const newPageId = handleCreatePage(activePageId, { title, navigate: false });
+      if (initialBlocks && initialBlocks.length > 0) {
+        const ydoc = getYDocForPage(newPageId);
+        if (ydoc.getXmlFragment('prosemirror').length === 0) {
+          populateYDocFromJson(ydoc, createYessonSchema(), {
+            type: 'doc',
+            content: initialBlocks,
+          });
+        }
+      }
+      return newPageId;
+    },
+    [activePageId, getYDocForPage, handleCreatePage],
   );
 
   const handleInstallSystemTemplate = useCallback(
@@ -2192,6 +2204,7 @@ export function App() {
         }}
         permissionLevel={permissionLevel}
         suggestingMode={suggestingMode}
+        onToggleSuggestingMode={() => setSuggestingMode((v) => !v)}
         currentUser={currentUser}
         commentThreads={commentsByPage[page.id] ?? []}
         onRequestInlineComment={(draft, applyMark) => {

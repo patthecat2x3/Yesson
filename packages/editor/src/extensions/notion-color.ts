@@ -287,8 +287,8 @@ export const BlockColorExtension = Extension.create({
     return {
       setBlockTextColor:
         (color: NotionColorHue) =>
-        ({ state, dispatch }) => {
-          const { $from } = state.selection;
+        ({ tr, dispatch }) => {
+          const { $from } = tr.selection;
           for (let d = $from.depth; d >= 1; d -= 1) {
             const node = $from.node(d);
             if ((COLORABLE_BLOCK_TYPES as readonly string[]).includes(node.type.name)) {
@@ -296,7 +296,7 @@ export const BlockColorExtension = Extension.create({
               const nextVal = color === 'default' ? null : color;
               if (dispatch) {
                 dispatch(
-                  state.tr.setNodeMarkup(pos, undefined, {
+                  tr.setNodeMarkup(pos, undefined, {
                     ...node.attrs,
                     blockTextColor: nextVal,
                   }),
@@ -309,8 +309,8 @@ export const BlockColorExtension = Extension.create({
         },
       setBlockBackgroundColor:
         (color: NotionBackgroundColor) =>
-        ({ state, dispatch }) => {
-          const { $from } = state.selection;
+        ({ tr, dispatch }) => {
+          const { $from } = tr.selection;
           for (let d = $from.depth; d >= 1; d -= 1) {
             const node = $from.node(d);
             if ((COLORABLE_BLOCK_TYPES as readonly string[]).includes(node.type.name)) {
@@ -318,7 +318,7 @@ export const BlockColorExtension = Extension.create({
               const nextVal = color === 'default_background' ? null : color;
               if (dispatch) {
                 dispatch(
-                  state.tr.setNodeMarkup(pos, undefined, {
+                  tr.setNodeMarkup(pos, undefined, {
                     ...node.attrs,
                     blockBackgroundColor: nextVal,
                   }),

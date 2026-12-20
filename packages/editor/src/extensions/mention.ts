@@ -34,6 +34,7 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     mention: {
       insertMention: (attrs: Partial<MentionAttributes> & { kind: MentionKind; label: string }, replaceTrigger?: boolean) => ReturnType;
+      updateMentionAt: (pos: number, attrs: Partial<MentionAttributes>) => ReturnType;
       dismissMentionSuggestion: () => ReturnType;
     };
   }
@@ -276,7 +277,7 @@ export const MentionSuggestionExtension = Extension.create({
     return {
       insertMention:
         (input, replaceTrigger = true) =>
-        ({ state, dispatch }) => {
+        ({ state, tr, dispatch }) => {
           const mentionType = state.schema.nodes['mention'];
           if (!mentionType) return false;
 
@@ -294,12 +295,26 @@ export const MentionSuggestionExtension = Extension.create({
           const space = state.schema.text(' ');
           const suggestion = getMentionSuggestionState(state);
 
-          const from = replaceTrigger && suggestion.active ? suggestion.from : state.selection.from;
-          const to = replaceTrigger && suggestion.active ? suggestion.to : state.selection.to;
+          const rawFrom = replaceTrigger && suggestion.active ? suggestion.from : tr.selection.from;
+          const rawTo = replaceTrigger && suggestion.active ? suggestion.to : tr.selection.to;
+          const maxPos = tr.doc.content.size;
+          const from = Math.max(0, Math.min(rawFrom, maxPos));
+          const to = Math.max(from, Math.min(rawTo, maxPos));
 
           if (dispatch) {
-            const tr = state.tr.replaceWith(from, to, [node, space]);
+            tr.replaceWith(from, to, [node, space]);
             dispatch(tr);
+          }
+          return true;
+        },
+
+      updateMentionAt:
+        (pos, attrs) =>
+        ({ state, dispatch }) => {
+          const node = state.doc.nodeAt(pos);
+          if (!node || node.type.name !== 'mention') return false;
+          if (dispatch) {
+            dispatch(state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }));
           }
           return true;
         },

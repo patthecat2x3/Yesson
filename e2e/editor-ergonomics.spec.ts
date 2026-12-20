@@ -122,12 +122,16 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await page.keyboard.press('Escape');
     await page.keyboard.press('Shift+ArrowDown');
 
-    await expect(page.getByTestId('multi-block-toolbar')).toBeVisible();
-    await expect(page.getByTestId('multi-block-toolbar')).toContainText('2 blocks selected');
+    // Soft blue selection tint without shifting canvas down (multi-block-toolbar removed per SDD-06)
+    await expect(page.getByTestId('multi-block-toolbar')).toHaveCount(0);
+    await expect(editor.locator('[data-block-selected="true"]')).toHaveCount(2);
 
-    // Bulk turn into Heading 2
-    await page.getByTestId('multi-turn-into-btn').click();
-    await page.getByTestId('multi-turn-into-heading_2').click();
+    // Bulk turn into Heading 2 via ⋮⋮ Block Action Menu
+    await editor.locator('> p[data-block-id]').first().hover();
+    await page.getByTestId('block-gutter-drag').click();
+    await expect(page.getByTestId('block-action-menu')).toBeVisible();
+    await page.getByTestId('block-action-turn-into').hover();
+    await page.getByTestId('block-turn-into-heading_2').click();
 
     const h2s = editor.locator('h2');
     await expect(h2s).toHaveCount(2);
@@ -370,7 +374,7 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await editor.locator('> p[data-block-id]').nth(1).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Shift+ArrowDown');
-    await expect(page.getByTestId('multi-block-toolbar')).toContainText('2 blocks selected');
+    await expect(editor.locator('[data-block-selected="true"]')).toHaveCount(2);
     await page.keyboard.press('Tab');
 
     await expect(editor.locator('ul')).toHaveCount(0);

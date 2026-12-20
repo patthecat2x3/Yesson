@@ -1,7 +1,8 @@
 import { Extension } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { type EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { createUuidV7 } from '@yesson/contracts';
 
 export interface MultiBlockSelectionState {
   selectedBlockIds: readonly string[];
@@ -48,6 +49,10 @@ function getAllSelectableBlockIds(state: EditorState): string[] {
         child.lastChild?.type.name === 'nestedChildren'
       ) {
         collect(child.lastChild);
+      } else if (child.type.name === 'columnList') {
+        for (let c = 0; c < child.childCount; c += 1) {
+          collect(child.child(c));
+        }
       } else if (
         child.type.name === 'toggle' ||
         child.type.name === 'toggleHeading' ||
@@ -84,6 +89,10 @@ function getSiblingBlockIdsAtNode(state: EditorState, targetId: string | null): 
         child.lastChild?.type.name === 'nestedChildren'
       ) {
         search(child.lastChild);
+      } else if (child.type.name === 'columnList') {
+        for (let c = 0; c < child.childCount; c += 1) {
+          search(child.child(c));
+        }
       } else if (
         child.type.name === 'toggle' ||
         child.type.name === 'toggleHeading' ||
@@ -98,11 +107,16 @@ function getSiblingBlockIdsAtNode(state: EditorState, targetId: string | null): 
   return found ?? getAllSelectableBlockIds(state);
 }
 
-function getCurrentTopLevelBlockId(state: EditorState): string | null {
+function getCurrentBlockId(state: EditorState): string | null {
   const { $from } = state.selection;
   for (let d = $from.depth; d >= 1; d -= 1) {
     const node = $from.node(d);
-    if (node.type.name === 'nestedBlock' || node.type.name === 'nestedChildren') {
+    if (
+      node.type.name === 'nestedBlock' ||
+      node.type.name === 'nestedChildren' ||
+      node.type.name === 'column' ||
+      node.type.name === 'columnList'
+    ) {
       continue;
     }
     const id = node.attrs['blockId'];
@@ -111,6 +125,16 @@ function getCurrentTopLevelBlockId(state: EditorState): string | null {
     }
   }
   return null;
+}
+
+function isInsideNodeType(state: EditorState, types: readonly string[]): boolean {
+  const { $from } = state.selection;
+  for (let d = $from.depth; d >= 1; d -= 1) {
+    if (types.includes($from.node(d).type.name)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function computeRangeIds(
@@ -142,8 +166,10 @@ declare module '@tiptap/core' {
 }
 
 /**
- * Multi-block selection extension supporting marquee drag selection and
- * `Shift+ArrowUp` / `Shift+ArrowDown` keyboard extension (SDD-01 §3).
+ * Multi-block selection & Notion-parity keyboard ergonomics extension (SDD-01 §3, SDD-06 §4):
+ * - Marquee drag selection & `Shift+ArrowUp`/`Shift+ArrowDown`
+ * - Direct `Tab`/`Shift+Tab` block indentation from regular paragraph cursors without losing focus
+ * - `Backspace` at start of H1–H4 / List / To-do / Quote / Toggle / Callout unwrapping cleanly to Paragraph
  */
 export const MultiBlockSelectionExtension = Extension.create({
   name: 'multiBlockSelection',
@@ -196,7 +222,7 @@ export const MultiBlockSelectionExtension = Extension.create({
         (direction) =>
         ({ state, tr, dispatch }) => {
           const current = getMultiBlockSelectionState(state);
-          const anchor = current.anchorBlockId ?? getCurrentTopLevelBlockId(state);
+          const anchor = current.anchorBlockId ?? getCurrentBlockId(state);
           if (!anchor) return false;
           const allIds = getSiblingBlockIdsAtNode(state, anchor);
           if (allIds.length === 0) return false;
@@ -233,9 +259,13 @@ export const MultiBlockSelectionExtension = Extension.create({
         if (current.selectedBlockIds.length > 0) {
           return this.editor.commands.clearBlockSelection();
         }
-        const currentBlockId = getCurrentTopLevelBlockId(this.editor.state);
+        const currentBlockId = getCurrentBlockId(this.editor.state);
         if (currentBlockId) {
-          return this.editor.commands.setSelectedBlockIds([currentBlockId], currentBlockId, currentBlockId);
+          return this.editor.commands.setSelectedBlockIds(
+            [currentBlockId],
+            currentBlockId,
+            currentBlockId,
+          );
         }
         return false;
       },
@@ -258,19 +288,103 @@ export const MultiBlockSelectionExtension = Extension.create({
         if (current.selectedBlockIds.length > 0) {
           return this.editor.commands.duplicateBlocksByIds(current.selectedBlockIds);
         }
-        const currentBlockId = getCurrentTopLevelBlockId(this.editor.state);
+        const currentBlockId = getCurrentBlockId(this.editor.state);
         if (currentBlockId) {
           return this.editor.commands.duplicateBlocksByIds([currentBlockId]);
         }
         return false;
       },
       Backspace: () => {
-        const current = getMultiBlockSelectionState(this.editor.state);
+        const { state } = this.editor;
+        const current = getMultiBlockSelectionState(state);
         if (current.selectedBlockIds.length > 0) {
           const ids = [...current.selectedBlockIds];
           this.editor.commands.clearBlockSelection();
           return this.editor.commands.deleteBlocksByIds(ids);
         }
+
+        const { selection } = state;
+        if (!selection.empty) return false;
+        const { $from } = selection;
+        if ($from.parentOffset !== 0) return false;
+
+        // 1. Heading (H1–H4) at offset 0 -> unwrap to plain paragraph
+        if ($from.parent.type.name === 'heading') {
+          return this.editor.commands.setParagraph();
+        }
+
+        // 2. Check enclosing structural block container when cursor is at start of its first child
+        for (let d = $from.depth - 1; d >= 1; d -= 1) {
+          const container = $from.node(d);
+          const childIdx = $from.index(d);
+          if (childIdx !== 0) break;
+
+          if (container.type.name === 'taskItem') {
+            if (this.editor.commands.liftListItem('taskItem')) {
+              return true;
+            }
+            return false;
+          }
+
+          if (container.type.name === 'listItem') {
+            if (this.editor.commands.liftListItem('listItem')) {
+              return true;
+            }
+            return false;
+          }
+
+          if (container.type.name === 'blockquote' || container.type.name === 'callout') {
+            const containerPos = $from.before(d);
+            const tr = state.tr.replaceWith(
+              containerPos,
+              containerPos + container.nodeSize,
+              container.content,
+            );
+            const cursorPos = Math.min(tr.doc.content.size, containerPos + 1);
+            try {
+              tr.setSelection(TextSelection.create(tr.doc, cursorPos));
+            } catch {
+              // ignore
+            }
+            this.editor.view.dispatch(tr.scrollIntoView());
+            return true;
+          }
+
+          if (container.type.name === 'toggle' || container.type.name === 'toggleHeading') {
+            const containerPos = $from.before(d);
+            const paragraphType = state.schema.nodes['paragraph'];
+            if (!paragraphType) return false;
+            const summary = String(container.attrs['summary'] ?? '').trim();
+            const unwrappedNodes: ProseMirrorNode[] = [];
+            if (summary.length > 0 && summary !== 'Toggle' && !/^Toggle Heading \d$/.test(summary)) {
+              unwrappedNodes.push(
+                paragraphType.create({ blockId: createUuidV7() }, state.schema.text(summary)),
+              );
+            }
+            container.forEach((child) => {
+              if (unwrappedNodes.length === 0 || child.textContent.trim().length > 0 || !child.isTextblock) {
+                unwrappedNodes.push(child);
+              }
+            });
+            if (unwrappedNodes.length === 0) {
+              unwrappedNodes.push(paragraphType.create({ blockId: createUuidV7() }));
+            }
+            const tr = state.tr.replaceWith(
+              containerPos,
+              containerPos + container.nodeSize,
+              Fragment.fromArray(unwrappedNodes),
+            );
+            const cursorPos = Math.min(tr.doc.content.size, containerPos + 1);
+            try {
+              tr.setSelection(TextSelection.create(tr.doc, cursorPos));
+            } catch {
+              // ignore
+            }
+            this.editor.view.dispatch(tr.scrollIntoView());
+            return true;
+          }
+        }
+
         return false;
       },
       Delete: () => {
@@ -283,20 +397,60 @@ export const MultiBlockSelectionExtension = Extension.create({
         return false;
       },
       Tab: () => {
-        const current = getMultiBlockSelectionState(this.editor.state);
+        const { state } = this.editor;
+        const current = getMultiBlockSelectionState(state);
         if (current.selectedBlockIds.length > 0) {
           this.editor.commands.indentBlocksByIds(current.selectedBlockIds);
           return true;
         }
-        return false;
+        // Let CodeBlock and SimpleTable handle their own Tab indentation/navigation
+        if (isInsideNodeType(state, ['codeBlock', 'simpleTableCell'])) {
+          return false;
+        }
+        if (isInsideNodeType(state, ['taskItem'])) {
+          this.editor.commands.sinkListItem('taskItem');
+          return true;
+        }
+        if (isInsideNodeType(state, ['listItem'])) {
+          this.editor.commands.sinkListItem('listItem');
+          return true;
+        }
+        // Regular paragraph / heading / block cursor: indent directly without losing editor focus!
+        const currentBlockId = getCurrentBlockId(state);
+        if (currentBlockId) {
+          this.editor.commands.indentBlocksByIds([currentBlockId]);
+        }
+        return true;
       },
       'Shift-Tab': () => {
-        const current = getMultiBlockSelectionState(this.editor.state);
+        const { state } = this.editor;
+        const current = getMultiBlockSelectionState(state);
         if (current.selectedBlockIds.length > 0) {
           this.editor.commands.outdentBlocksByIds(current.selectedBlockIds);
           return true;
         }
-        return false;
+        if (isInsideNodeType(state, ['codeBlock', 'simpleTableCell'])) {
+          return false;
+        }
+        if (isInsideNodeType(state, ['taskItem'])) {
+          if (!this.editor.commands.liftListItem('taskItem')) {
+            const currentBlockId = getCurrentBlockId(state);
+            if (currentBlockId) this.editor.commands.outdentBlocksByIds([currentBlockId]);
+          }
+          return true;
+        }
+        if (isInsideNodeType(state, ['listItem'])) {
+          if (!this.editor.commands.liftListItem('listItem')) {
+            const currentBlockId = getCurrentBlockId(state);
+            if (currentBlockId) this.editor.commands.outdentBlocksByIds([currentBlockId]);
+          }
+          return true;
+        }
+        const currentBlockId = getCurrentBlockId(state);
+        if (currentBlockId) {
+          this.editor.commands.outdentBlocksByIds([currentBlockId]);
+        }
+        return true;
       },
     };
   },
