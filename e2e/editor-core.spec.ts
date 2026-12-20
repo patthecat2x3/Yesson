@@ -68,12 +68,29 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     await page.keyboard.type('---');
     await expect(editor.locator('hr')).toHaveCount(1);
 
-    // Insert Toggle, Toggle H1, Callout, Child Page, Link to Page via quick insert bar
-    await page.getByTestId('insert-toggle').click();
-    await page.getByTestId('insert-toggle-h1').click();
-    await page.getByTestId('insert-callout').click();
-    await page.getByTestId('insert-child-page').click();
-    await page.getByTestId('insert-link-to-page').click();
+    // Insert Toggle, Toggle H1, Callout, Child Page, Link to Page via `/` Slash Menu
+    const slashInsert = async (query: string, optionId: string) => {
+      // Ensure a clean trailing top-level paragraph by clicking the bottom of the editor
+      const lastP = editor.locator('> p').last();
+      if ((await lastP.count()) > 0) {
+        await lastP.click();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Enter');
+      } else {
+        await editor.click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.press('Enter');
+      }
+      await page.keyboard.type(`/${query}`);
+      await expect(page.getByTestId('slash-menu-popover')).toBeVisible();
+      await page.getByTestId(`slash-option-${optionId}`).click();
+    };
+
+    await slashInsert('toggle', 'toggle');
+    await slashInsert('th1', 'toggle_heading_1');
+    await slashInsert('callout', 'callout');
+    await slashInsert('subpage', 'child_page');
+    await slashInsert('link', 'link_to_page');
 
     await expect(editor.locator('details[data-type="toggle"]')).toHaveCount(1);
     await expect(editor.locator('details[data-type="toggle-heading"][data-level="1"]')).toHaveCount(1);
@@ -145,9 +162,10 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
       editor.locator('span[data-text-color="blue"][data-bg-color="yellow_background"]'),
     ).toContainText('FormatMe');
 
-    // Toggle dark mode and verify theme attribute updates cleanly
-    await page.getByTestId('theme-toggle').click();
+    // Toggle dark mode via Ctrl+Shift+L and verify both data-theme & .dark class update cleanly
+    await page.keyboard.press('Control+Shift+KeyL');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
     // Refocus editor, add a new line, select it deterministically, and paste URL over selection
     await editor.click();
@@ -191,10 +209,10 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     await page.keyboard.type('UndoTarget alpha and alpha');
     await expect(editor).toContainText('UndoTarget alpha and alpha');
 
-    await page.getByTestId('editor-undo').click();
+    await page.keyboard.press('Control+z');
     await expect(editor).not.toContainText('UndoTarget alpha and alpha');
 
-    await page.getByTestId('editor-redo').click();
+    await page.keyboard.press('Control+Shift+z');
     await expect(editor).toContainText('UndoTarget alpha and alpha');
 
     // Ctrl+F in-page Find & Replace

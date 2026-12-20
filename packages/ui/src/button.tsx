@@ -1,0 +1,144 @@
+import { Slot } from '@radix-ui/react-slot';
+import type { ComponentPropsWithRef, CSSProperties, HTMLAttributes } from 'react';
+import { cn } from './utils.js';
+
+export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'ghost' | 'destructive';
+export type ButtonSize = 'xs' | 'sm' | 'md';
+
+export interface ButtonProps extends ComponentPropsWithRef<'button'> {
+  asChild?: boolean | undefined;
+  variant?: ButtonVariant | undefined;
+  size?: ButtonSize | undefined;
+}
+
+export function Button({
+  asChild = false,
+  variant = 'primary',
+  size = 'md',
+  className,
+  style,
+  ...props
+}: ButtonProps) {
+  const Comp = asChild ? Slot : 'button';
+
+  const sizeClasses: Record<ButtonSize, string> = {
+    xs: 'h-6 px-2 text-[11px] rounded-[5px] gap-1',
+    sm: 'h-7 px-2.5 text-xs rounded-[6px] gap-1.5',
+    md: 'h-8 px-3 text-[13px] rounded-[6px] gap-1.5',
+  };
+
+  const variantClasses: Record<ButtonVariant, string> = {
+    primary: 'text-white font-medium hover:brightness-95 active:brightness-90',
+    secondary: 'border font-medium yesson-hover',
+    subtle: 'font-medium yesson-hover',
+    ghost: 'bg-transparent font-normal yesson-hover',
+    destructive: 'font-medium hover:brightness-95',
+  };
+
+  const variantStyles: Record<ButtonVariant, CSSProperties> = {
+    primary: {
+      backgroundColor: 'var(--yesson-accent)',
+      color: '#ffffff',
+    },
+    secondary: {
+      backgroundColor: 'var(--yesson-bg-elevated)',
+      borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
+      color: 'var(--yesson-text)',
+    },
+    subtle: {
+      backgroundColor: 'var(--yesson-bg-hover)',
+      color: 'var(--yesson-text)',
+    },
+    ghost: {
+      color: 'var(--yesson-text)',
+    },
+    destructive: {
+      backgroundColor: 'var(--yesson-danger-bg, rgba(235, 87, 87, 0.12))',
+      color: 'var(--yesson-danger, #eb5757)',
+    },
+  };
+
+  return (
+    <Comp
+      className={cn(
+        'inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2383e2] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
+        sizeClasses[size],
+        variantClasses[variant],
+        className,
+      )}
+      style={{ ...variantStyles[variant], ...style }}
+      {...props}
+    />
+  );
+}
+
+export interface IconButtonProps extends ComponentPropsWithRef<'button'> {
+  active?: boolean | undefined;
+  size?: 'xs' | 'sm' | 'md' | undefined;
+  variant?: 'ghost' | 'subtle' | 'destructive' | undefined;
+}
+
+export function IconButton({
+  active = false,
+  size = 'md',
+  variant = 'ghost',
+  className,
+  style,
+  ...props
+}: IconButtonProps) {
+  const sizeClass =
+    size === 'xs' ? 'h-5 w-5' : size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
+
+  const computedStyle: CSSProperties = active
+    ? {
+        backgroundColor: 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))',
+        color: 'var(--yesson-accent)',
+        ...style,
+      }
+    : variant === 'destructive'
+      ? {
+          color: 'var(--yesson-danger, #eb5757)',
+          ...style,
+        }
+      : variant === 'subtle'
+        ? {
+            backgroundColor: 'var(--yesson-bg-hover)',
+            color: 'var(--yesson-text)',
+            ...style,
+          }
+        : {
+            color: 'var(--yesson-text)',
+            ...style,
+          };
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        'inline-flex items-center justify-center rounded-[5px] transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35 select-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2383e2]',
+        !active && 'yesson-hover',
+        sizeClass,
+        className,
+      )}
+      style={computedStyle}
+      {...props}
+    />
+  );
+}
+
+export function Kbd({ className, style, ...props }: HTMLAttributes<HTMLElement>) {
+  return (
+    <kbd
+      className={cn(
+        'inline-flex items-center rounded border px-1 py-0.5 font-mono text-[10px] leading-none',
+        className,
+      )}
+      style={{
+        borderColor: 'var(--yesson-border)',
+        color: 'var(--yesson-text-muted)',
+        ...style,
+      }}
+      {...props}
+    />
+  );
+}

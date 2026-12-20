@@ -90,15 +90,17 @@ export function BoardView({
   const handleDropOnColumn = (
     targetCol: ClientGroupBucket,
     targetSubGroup?: ClientGroupBucket,
+    transferRowId?: string,
   ) => {
-    if (!draggedRowId || !effectiveGroupBy) return;
+    const resolvedRowId = draggedRowId || transferRowId || null;
+    if (!resolvedRowId || !effectiveGroupBy) return;
     const patchProps: Record<string, unknown> = {
       [effectiveGroupBy.property_id]: targetCol.value,
     };
     if (view.subGroupBy && targetSubGroup) {
       patchProps[view.subGroupBy.property_id] = targetSubGroup.value;
     }
-    onUpdateRow(draggedRowId, { properties: patchProps });
+    onUpdateRow(resolvedRowId, { properties: patchProps });
     setDraggedRowId(null);
     setDragOverKey(null);
   };
@@ -117,6 +119,7 @@ export function BoardView({
         draggable
         data-testid={`board-card-${row.id}`}
         onDragStart={(e) => {
+          e.stopPropagation();
           setDraggedRowId(row.id);
           e.dataTransfer.setData('text/plain', row.id);
           e.dataTransfer.effectAllowed = 'move';
@@ -213,7 +216,8 @@ export function BoardView({
             }}
             onDrop={(e) => {
               e.preventDefault();
-              handleDropOnColumn(col, swimlane);
+              e.stopPropagation();
+              handleDropOnColumn(col, swimlane, e.dataTransfer.getData('text/plain'));
             }}
             className={`${cardWidthClass} shrink-0 rounded-xl border p-2 transition-colors ${
               dragOverKey === dropKey

@@ -1,29 +1,27 @@
+import type { CollaboratorPresence } from '@yesson/editor';
 import {
   type BreadcrumbItem,
   computeTruncatedBreadcrumbs,
   IconButton,
+  Popover,
   type ResolvedTheme,
 } from '@yesson/ui';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
-  Check,
+  ChevronDown,
   Clock,
-  Columns2,
   FileDiff,
+  Globe,
+  Link2,
+  Lock,
   Menu,
   MessageSquare,
-  Moon,
   MoreHorizontal,
-  Network,
-  Share2,
-  Shield,
   Star,
-  Sun,
+  Users,
 } from 'lucide-react';
-import type { CollaboratorPresence } from '@yesson/editor';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   type ClientGeneralAccessMode,
   type ClientShareSubjectType,
@@ -31,16 +29,24 @@ import {
   DEFAULT_WORKSPACE_GROUPS,
   type ResolvedPageShareState,
 } from '../lib/sharing';
-import {
-  type ClientPermissionLevel,
-  PERMISSION_LEVEL_LABELS,
-} from '../types/collaboration';
+import type { ClientPermissionLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { PageSettingsState } from '../types/page';
 import type { ShellPrimaryView } from '../types/workspace';
 import { PageMenu } from './PageMenu';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { type ShareInvitePayload, ShareMenu } from './ShareMenu';
+
+function formatRelativeEdited(iso?: string): string {
+  if (!iso) return 'Edited just now';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Edited just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (diffSec < 60) return 'Edited just now';
+  if (diffSec < 3600) return `Edited ${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `Edited ${Math.floor(diffSec / 3600)}h ago`;
+  return `Edited ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+}
 
 export interface TopBarProps {
   sidebarCollapsed: boolean;
@@ -54,17 +60,20 @@ export interface TopBarProps {
   breadcrumbs: readonly BreadcrumbItem[];
   onNavigateBreadcrumb: (pageId: string) => void;
   activePageTitle: string;
+  activePageUpdatedAt?: string | undefined;
   pageSettings: PageSettingsState;
   isLocked: boolean;
   docStats: { words: number; chars: number; blocks: number };
   onChangeSettings: (patch: Partial<PageSettingsState>) => void;
   onToggleLock: () => void;
   onCopyLink: () => void;
+  onCopyPageContents?: (() => void) | undefined;
   onDuplicatePage: () => void;
   onOpenMoveModal: () => void;
   onOpenHistory: () => void;
   onExportMarkdown: () => void;
   onExportHtml: () => void;
+  onOpenImport?: (() => void) | undefined;
   onDeleteToTrash: () => void;
   resolvedTheme: ResolvedTheme;
   onToggleTheme: () => void;
@@ -77,7 +86,6 @@ export interface TopBarProps {
   currentUser?: WorkspacePerson;
   people?: readonly WorkspacePerson[];
   permissionLevel?: ClientPermissionLevel;
-  onChangeActorAndPermission?: (user: WorkspacePerson, level: ClientPermissionLevel) => void;
   suggestingMode?: boolean;
   onToggleSuggestingMode?: () => void;
   commentsOpen?: boolean;
@@ -85,6 +93,7 @@ export interface TopBarProps {
   onToggleComments?: () => void;
   updatesOpen?: boolean;
   onToggleUpdates?: () => void;
+  onOpenUnifiedHistoryUpdates?: () => void;
   shareState?: ResolvedPageShareState;
   groups?: readonly ClientWorkspaceGroup[];
   onShareInvite?: (payload: ShareInvitePayload) => void;
@@ -99,6 +108,9 @@ export interface TopBarProps {
     level: ClientPermissionLevel | null,
   ) => void;
   onShareToggleRestrictAccess?: (restrict: boolean) => void;
+  /** Smooth distraction-free fade while actively typing in the editor. */
+  isTyping?: boolean;
+  onPointerActivity?: () => void;
 }
 
 export function TopBar({
@@ -113,20 +125,21 @@ export function TopBar({
   breadcrumbs,
   onNavigateBreadcrumb,
   activePageTitle,
+  activePageUpdatedAt,
   pageSettings,
   isLocked,
   docStats,
   onChangeSettings,
   onToggleLock,
   onCopyLink,
+  onCopyPageContents,
   onDuplicatePage,
   onOpenMoveModal,
   onOpenHistory,
   onExportMarkdown,
   onExportHtml,
+  onOpenImport,
   onDeleteToTrash,
-  resolvedTheme,
-  onToggleTheme,
   splitView,
   onToggleSplitView,
   localGraphOpen = false,
@@ -136,7 +149,6 @@ export function TopBar({
   currentUser,
   people = [],
   permissionLevel = 'full_access',
-  onChangeActorAndPermission,
   suggestingMode = false,
   onToggleSuggestingMode,
   commentsOpen = false,
@@ -144,6 +156,7 @@ export function TopBar({
   onToggleComments,
   updatesOpen = false,
   onToggleUpdates,
+  onOpenUnifiedHistoryUpdates,
   shareState,
   groups = DEFAULT_WORKSPACE_GROUPS,
   onShareInvite,
@@ -151,10 +164,16 @@ export function TopBar({
   onShareRemoveEntry,
   onShareUpdateGeneralAccess,
   onShareToggleRestrictAccess,
+  isTyping = false,
+  onPointerActivity,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+
+  const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const shareTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const accessPillRef = useRef<HTMLButtonElement | null>(null);
+  const shareAnchorRef = useRef<HTMLElement | null>(null);
 
   const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, 3);
 
@@ -164,25 +183,42 @@ export function TopBar({
       : activeView === 'inbox'
         ? 'Inbox'
         : activeView === 'graph'
-          ? 'Graph View'
-          : activePageTitle || 'Untitled';
+          ? 'Graph'
+          : activePageTitle || 'New page';
+
+  const accessSummary = (() => {
+    if (!shareState) return { label: 'Private', icon: Lock };
+    if (shareState.generalAccess.mode === 'public_link') {
+      return { label: 'Public', icon: Globe };
+    }
+    if (shareState.generalAccess.mode === 'workspace') {
+      return { label: 'Workspace', icon: Users };
+    }
+    if (shareState.entries.length > 1) {
+      return { label: 'Shared', icon: Users };
+    }
+    return { label: 'Private', icon: Lock };
+  })();
+  const AccessIcon = accessSummary.icon;
 
   return (
     <header
       data-testid="workspace-topbar"
-      className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b px-3 text-xs select-none"
+      data-typing-fade={isTyping ? 'true' : 'false'}
+      className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 px-3 text-xs select-none"
       style={{
         height: 'var(--yesson-topbar-height)',
-        borderColor: 'var(--yesson-border)',
         backgroundColor: 'var(--yesson-bg)',
       }}
-      onClick={() => {
-        setOverflowOpen(false);
-        setShareOpen(false);
-      }}
+      onPointerMove={onPointerActivity}
+      onMouseEnter={onPointerActivity}
     >
-      {/* Left: Sidebar Reveal + Back/Forward + Interactive Breadcrumbs */}
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+      {/* Left Cluster: Sidebar Reveal + Back/Forward + Truncated Breadcrumbs + Access/Lock Pill */}
+      <div
+        className={`flex min-w-0 flex-1 items-center gap-1 overflow-hidden transition-opacity duration-300 ${
+          isTyping ? 'opacity-15 hover:opacity-100' : 'opacity-100'
+        }`}
+      >
         {sidebarCollapsed && (
           <IconButton
             data-testid="sidebar-open-btn"
@@ -194,11 +230,11 @@ export function TopBar({
               onExpandSidebar();
             }}
           >
-            <Menu size={15} />
+            <Menu size={16} />
           </IconButton>
         )}
 
-        <div className="flex items-center gap-0.5 mr-1">
+        <div className="mr-0.5 flex shrink-0 items-center gap-0.5">
           <IconButton
             data-testid="nav-back-btn"
             aria-label="Go back"
@@ -220,271 +256,202 @@ export function TopBar({
         </div>
 
         {activeView === 'page' ? (
-          <nav
-            aria-label="Breadcrumb"
-            data-testid="topbar-breadcrumbs"
-            className="flex min-w-0 items-center gap-0.5 text-[13px]"
-          >
-            {head.map((item, idx) => {
-              const isLast = overflow.length === 0 && tail.length === 0 && idx === head.length - 1;
-              return (
-                <div key={item.id} className="flex min-w-0 items-center gap-0.5">
-                  {idx > 0 && <span className="px-0.5 opacity-35">/</span>}
-                  <button
-                    type="button"
-                    data-testid={`breadcrumb-item-${item.id}`}
-                    className={`flex max-w-[160px] items-center gap-1 truncate rounded px-1.5 py-0.5 cursor-pointer hover:bg-neutral-500/10 ${
-                      isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
-                    }`}
-                    onClick={() => onNavigateBreadcrumb(item.id)}
-                  >
-                    {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
-                    <span className="truncate">{item.title || 'Untitled'}</span>
-                  </button>
-                </div>
-              );
-            })}
+          <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+            <nav
+              aria-label="Breadcrumb"
+              data-testid="topbar-breadcrumbs"
+              className="flex min-w-0 items-center gap-0.5 text-[13.5px] overflow-hidden"
+            >
+              {head.map((item, idx) => {
+                const isLast =
+                  overflow.length === 0 && tail.length === 0 && idx === head.length - 1;
+                return (
+                  <div key={item.id} className="flex min-w-0 items-center gap-0.5">
+                    {idx > 0 && (
+                      <span className="shrink-0 px-0.5 opacity-35">/</span>
+                    )}
+                    <button
+                      type="button"
+                      data-testid={`breadcrumb-item-${item.id}`}
+                      className={`flex max-w-[140px] lg:max-w-[180px] items-center gap-1.5 truncate rounded-[5px] px-1.5 py-0.5 yesson-hover cursor-pointer ${
+                        isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
+                      }`}
+                      onClick={() => onNavigateBreadcrumb(item.id)}
+                    >
+                      {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
+                      <span className="truncate">{item.title || 'New page'}</span>
+                    </button>
+                  </div>
+                );
+              })}
 
-            {overflow.length > 0 && (
-              <div
-                className="relative flex items-center gap-0.5"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <span className="px-0.5 opacity-35">/</span>
-                <button
-                  type="button"
-                  data-testid="breadcrumb-overflow-trigger"
-                  title="Show hidden ancestor pages"
-                  className="flex h-6 items-center justify-center rounded px-1.5 opacity-75 hover:bg-neutral-500/10 hover:opacity-100 cursor-pointer"
-                  onClick={() => setOverflowOpen((v) => !v)}
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-                {overflowOpen && (
-                  <div
+              {overflow.length > 0 && (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <span className="px-0.5 opacity-35">/</span>
+                  <button
+                    ref={overflowTriggerRef}
+                    type="button"
+                    data-testid="breadcrumb-overflow-trigger"
+                    title="Show hidden ancestor pages"
+                    className="flex h-6 items-center justify-center rounded-[5px] px-1.5 opacity-70 yesson-hover hover:opacity-100 cursor-pointer"
+                    onClick={() => setOverflowOpen((v) => !v)}
+                  >
+                    <MoreHorizontal size={14} />
+                  </button>
+                  <Popover
+                    open={overflowOpen}
+                    onOpenChange={setOverflowOpen}
+                    anchorRef={overflowTriggerRef}
+                    side="bottom"
+                    align="start"
+                    sideOffset={4}
                     data-testid="breadcrumb-overflow-menu"
-                    className="absolute left-2 top-7 z-50 w-56 rounded-lg border p-1 text-xs"
-                    style={{
-                      backgroundColor: 'var(--yesson-bg-elevated)',
-                      borderColor: 'var(--yesson-border)',
-                      boxShadow: 'var(--yesson-shadow-popover)',
-                    }}
+                    ariaLabel="Parent pages"
+                    className="w-56 p-1"
                   >
                     {overflow.map((seg) => (
                       <button
                         key={seg.id}
                         type="button"
                         data-testid={`breadcrumb-overflow-item-${seg.id}`}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
+                        className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
                         onClick={() => {
                           onNavigateBreadcrumb(seg.id);
                           setOverflowOpen(false);
                         }}
                       >
-                        {seg.icon && <span className="shrink-0">{seg.icon}</span>}
-                        <span className="truncate">{seg.title || 'Untitled'}</span>
+                        {seg.icon && <span className="shrink-0 text-xs">{seg.icon}</span>}
+                        <span className="truncate">{seg.title || 'New page'}</span>
                       </button>
                     ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {tail.map((item, idx) => {
-              const isLast = idx === tail.length - 1;
-              return (
-                <div key={item.id} className="flex min-w-0 items-center gap-0.5">
-                  <span className="px-0.5 opacity-35">/</span>
-                  <button
-                    type="button"
-                    data-testid={`breadcrumb-item-${item.id}`}
-                    className={`flex max-w-[180px] items-center gap-1 truncate rounded px-1.5 py-0.5 cursor-pointer hover:bg-neutral-500/10 ${
-                      isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
-                    }`}
-                    onClick={() => onNavigateBreadcrumb(item.id)}
-                  >
-                    {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
-                    <span className="truncate">{item.title || 'Untitled'}</span>
-                  </button>
+                  </Popover>
                 </div>
-              );
-            })}
-          </nav>
+              )}
+
+              {tail.map((item, idx) => {
+                const isLast = idx === tail.length - 1;
+                return (
+                  <div key={item.id} className="flex min-w-0 items-center gap-0.5">
+                    <span className="shrink-0 px-0.5 opacity-35">/</span>
+                    <button
+                      type="button"
+                      data-testid={`breadcrumb-item-${item.id}`}
+                      className={`flex max-w-[140px] lg:max-w-[190px] items-center gap-1.5 truncate rounded-[5px] px-1.5 py-0.5 yesson-hover cursor-pointer ${
+                        isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
+                      }`}
+                      onClick={() => onNavigateBreadcrumb(item.id)}
+                    >
+                      {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
+                      <span className="truncate">{item.title || 'New page'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </nav>
+
+            {/* Compact Access / Locked Pill */}
+            {isLocked ? (
+              <button
+                type="button"
+                data-testid="page-locked-badge"
+                title="Page is locked. Click to unlock"
+                onClick={onToggleLock}
+                className="ml-1 inline-flex h-6 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-medium text-amber-700 dark:text-amber-300 bg-amber-500/12 hover:bg-amber-500/20 cursor-pointer"
+              >
+                <Lock size={11.5} />
+                <span>Locked</span>
+              </button>
+            ) : (
+              <button
+                ref={accessPillRef}
+                type="button"
+                data-testid="topbar-access-pill"
+                title="Page access settings"
+                onClick={() => {
+                  shareAnchorRef.current = accessPillRef.current;
+                  setShareOpen((v) => !v);
+                }}
+                className="ml-0.5 hidden sm:inline-flex h-6 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[12px] yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <AccessIcon size={11.5} />
+                <span>{accessSummary.label}</span>
+                <ChevronDown size={11} className="opacity-70" />
+              </button>
+            )}
+          </div>
         ) : (
-          <div className="text-[13px] font-medium truncate px-1">{viewTitle}</div>
+          <div className="truncate px-1 text-[13.5px] font-medium">{viewTitle}</div>
         )}
       </div>
 
-      {/* Right: Viewing now avatars, Share stub, Updates, Favorite, Split View, Theme toggle, Page Menu (...) */}
-      <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {/* Right Cluster: Edited <relative>, Share, Copy link, Comments, Star, Unified Updates & History, ... */}
+      <div
+        className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-300 ${
+          isTyping ? 'opacity-15 hover:opacity-100' : 'opacity-100'
+        }`}
+      >
         {activeView === 'page' && (
           <>
             {collaborators.length > 0 && onJumpToCollaborator && (
-              <PresenceAvatarStack
-                collaborators={collaborators}
-                onJumpToCollaborator={onJumpToCollaborator}
-              />
-            )}
-
-            {/* Active User / Permission Level Switcher */}
-            {currentUser && onChangeActorAndPermission && (
-              <div className="relative">
-                <button
-                  type="button"
-                  data-testid="permission-role-switcher"
-                  title="Switch active collaborator & permission level"
-                  onClick={() => setRoleMenuOpen((v) => !v)}
-                  className="flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium hover:bg-neutral-500/10 cursor-pointer"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <Shield size={11} className="opacity-70" />
-                  <span>{currentUser.avatar}</span>
-                  <span className="max-w-[84px] truncate">{currentUser.name.split(' ')[0]}</span>
-                  <span className="opacity-60">· {PERMISSION_LEVEL_LABELS[permissionLevel]}</span>
-                </button>
-                {roleMenuOpen && (
-                  <div
-                    data-testid="permission-role-menu"
-                    className="absolute right-0 top-8 z-50 w-64 rounded-xl border p-2 text-xs space-y-1 shadow-xl"
-                    style={{
-                      backgroundColor: 'var(--yesson-bg-elevated)',
-                      borderColor: 'var(--yesson-border)',
-                    }}
-                  >
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide opacity-60">
-                      Active Collaborator &amp; Role
-                    </div>
-                    {(
-                      [
-                        {
-                          id: 'preset-full',
-                          user: people[0] ?? currentUser,
-                          level: 'full_access' as ClientPermissionLevel,
-                          label: `${(people[0] ?? currentUser).name} (Full access)`,
-                        },
-                        {
-                          id: 'preset-edit',
-                          user: people[2] ?? currentUser,
-                          level: 'can_edit' as ClientPermissionLevel,
-                          label: `${(people[2] ?? currentUser).name} (Can edit)`,
-                        },
-                        {
-                          id: 'preset-comment',
-                          user: people[1] ?? currentUser,
-                          level: 'can_comment' as ClientPermissionLevel,
-                          label: `${(people[1] ?? currentUser).name} (Can comment)`,
-                        },
-                        {
-                          id: 'preset-view',
-                          user: {
-                            id: 'person-guest',
-                            name: 'Guest Viewer',
-                            handle: 'guest',
-                            avatar: '👀',
-                          },
-                          level: 'can_view' as ClientPermissionLevel,
-                          label: 'Guest Viewer (Can view)',
-                        },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`role-option-${opt.level}`}
-                        onClick={() => {
-                          onChangeActorAndPermission(opt.user, opt.level);
-                          setRoleMenuOpen(false);
-                        }}
-                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer ${
-                          permissionLevel === opt.level && currentUser.id === opt.user.id
-                            ? 'bg-blue-500/15 font-semibold text-blue-600 dark:text-blue-400'
-                            : ''
-                        }`}
-                      >
-                        <span className="truncate">
-                          {opt.user.avatar} {opt.label}
-                        </span>
-                        {permissionLevel === opt.level && currentUser.id === opt.user.id && (
-                          <Check size={12} />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
+              <div className="mr-1">
+                <PresenceAvatarStack
+                  collaborators={collaborators}
+                  onJumpToCollaborator={onJumpToCollaborator}
+                />
               </div>
             )}
 
-            {/* Suggesting Mode (Track Changes) toggle */}
-            {onToggleSuggestingMode && permissionLevel !== 'can_view' && (
+            {suggestingMode && onToggleSuggestingMode && (
               <button
                 type="button"
                 data-testid="topbar-suggesting-toggle"
-                aria-pressed={suggestingMode}
-                title={suggestingMode ? 'Exit Suggesting mode' : 'Turn on Suggesting mode'}
+                aria-pressed="true"
+                title="Exit Suggesting mode"
                 onClick={onToggleSuggestingMode}
-                className={`flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium cursor-pointer ${
-                  suggestingMode
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/40'
-                    : 'hover:bg-neutral-500/10'
-                }`}
+                className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] bg-emerald-500/15 px-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
               >
-                <FileDiff size={13} />
-                <span>{suggestingMode ? 'Suggesting' : 'Suggest'}</span>
+                <FileDiff size={12.5} />
+                <span>Suggesting</span>
               </button>
             )}
 
-            {/* Comments Sidebar button */}
-            {onToggleComments && (
-              <IconButton
-                data-testid="topbar-comments-btn"
-                active={commentsOpen}
-                title="Open / Resolved Comments"
-                aria-label="Toggle comments sidebar"
-                onClick={onToggleComments}
-              >
-                <span className="relative inline-flex items-center">
-                  <MessageSquare size={15} />
-                  {openCommentCount > 0 && (
-                    <span
-                      data-testid="topbar-comments-badge"
-                      className="ml-0.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-tight"
-                    >
-                      {openCommentCount}
-                    </span>
-                  )}
-                </span>
-              </IconButton>
-            )}
+            <span
+              data-testid="topbar-edited-time"
+              className="mr-1.5 hidden xl:inline-block whitespace-nowrap text-[12.5px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              {formatRelativeEdited(activePageUpdatedAt)}
+            </span>
 
-            {/* Updates Feed & Follow drawer button */}
-            {onToggleUpdates && (
-              <IconButton
-                data-testid="topbar-activity-btn"
-                active={updatesOpen}
-                title="Page Updates & Follow"
-                aria-label="Open page updates drawer"
-                onClick={onToggleUpdates}
-              >
-                <Activity size={15} />
-              </IconButton>
-            )}
+            {/* Share button */}
+            <button
+              ref={shareTriggerRef}
+              type="button"
+              data-testid="topbar-share-btn"
+              className="flex h-7 items-center rounded-[5px] px-2 text-[13.5px] font-normal yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text)' }}
+              onClick={() => {
+                shareAnchorRef.current = shareTriggerRef.current;
+                setShareOpen((v) => !v);
+              }}
+            >
+              Share
+            </button>
 
-            {/* Share Menu (SDD-04 §2.3) */}
-            <div className="relative">
-              <button
-                type="button"
-                data-testid="topbar-share-btn"
-                className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:bg-neutral-500/10 cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShareOpen((v) => !v);
-                }}
-              >
-                <Share2 size={13} className="opacity-70" />
-                Share
-              </button>
-              {shareOpen && shareState && (
+            <Popover
+              open={shareOpen && Boolean(shareState)}
+              onOpenChange={setShareOpen}
+              anchorRef={shareAnchorRef}
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              ariaLabel="Share page"
+              className="p-0"
+            >
+              {shareState && (
                 <ShareMenu
+                  embedded
                   pageTitle={activePageTitle}
                   shareState={shareState}
                   canShare={permissionLevel === 'full_access'}
@@ -498,17 +465,40 @@ export function TopBar({
                   onCopyLink={onCopyLink}
                 />
               )}
-            </div>
+            </Popover>
 
-            {/* Updates / History button */}
+            {/* Copy link */}
             <IconButton
-              data-testid="topbar-updates-btn"
-              title="Page updates & history"
-              aria-label="Page updates and history"
-              onClick={onOpenHistory}
+              data-testid="topbar-copy-link-btn"
+              aria-label="Copy link"
+              title="Copy link"
+              onClick={onCopyLink}
             >
-              <Clock size={15} />
+              <Link2 size={15} className="opacity-75" />
             </IconButton>
+
+            {/* Comments Sidebar button (clean, unobtrusive) */}
+            {onToggleComments && (
+              <IconButton
+                data-testid="topbar-comments-btn"
+                active={commentsOpen}
+                title="Comments"
+                aria-label="Toggle comments sidebar"
+                onClick={onToggleComments}
+              >
+                <span className="relative inline-flex items-center">
+                  <MessageSquare size={15} className="opacity-75" />
+                  {openCommentCount > 0 && (
+                    <span
+                      data-testid="topbar-comments-badge"
+                      className="ml-0.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-tight"
+                    >
+                      {openCommentCount}
+                    </span>
+                  )}
+                </span>
+              </IconButton>
+            )}
 
             {/* Favorite star */}
             <IconButton
@@ -523,62 +513,53 @@ export function TopBar({
               />
             </IconButton>
 
-            {/* Local Graph drawer toggle [INTENTIONAL EXTRA] */}
-            {onToggleLocalGraph && (
-              <IconButton
-                data-testid="topbar-local-graph-btn"
-                active={localGraphOpen}
-                title={localGraphOpen ? 'Close Local Graph' : 'Open Local Graph (Extra)'}
-                aria-label="Toggle Local Graph"
-                onClick={onToggleLocalGraph}
-              >
-                <Network size={15} />
-              </IconButton>
-            )}
-
-            {/* Split View toggle (preserves MS-01 synced block E2E) */}
+            {/* Unified Updates & History button */}
             <IconButton
-              data-testid="toggle-split-view"
-              active={splitView}
-              title={splitView ? 'Exit Split View' : 'Split View'}
-              aria-label={splitView ? 'Exit Split View' : 'Split View'}
-              onClick={onToggleSplitView}
+              data-testid="topbar-updates-btn"
+              active={updatesOpen}
+              title="Updates & version history"
+              aria-label="Updates and version history"
+              onClick={() => {
+                if (onOpenUnifiedHistoryUpdates) {
+                  onOpenUnifiedHistoryUpdates();
+                } else {
+                  onOpenHistory();
+                }
+              }}
             >
-              <Columns2 size={15} />
+              <Clock size={15} className="opacity-75" />
             </IconButton>
+
+            {/* Borderless Page Menu (...) */}
+            <PageMenu
+              settings={pageSettings}
+              isLocked={isLocked}
+              wordCount={docStats.words}
+              charCount={docStats.chars}
+              blockCount={docStats.blocks}
+              lastEditedBy={currentUser?.name}
+              lastEditedAt={activePageUpdatedAt}
+              onChangeSettings={onChangeSettings}
+              onToggleLock={onToggleLock}
+              onCopyLink={onCopyLink}
+              onCopyContents={onCopyPageContents}
+              onDuplicate={onDuplicatePage}
+              onMoveTo={onOpenMoveModal}
+              onOpenHistory={onOpenHistory}
+              onOpenUpdates={onToggleUpdates}
+              onExportMarkdown={onExportMarkdown}
+              onExportHtml={onExportHtml}
+              onOpenImport={onOpenImport}
+              onDeleteToTrash={onDeleteToTrash}
+              suggestingMode={suggestingMode}
+              onToggleSuggestingMode={onToggleSuggestingMode}
+              canSuggest={permissionLevel !== 'can_view'}
+              localGraphOpen={localGraphOpen}
+              onToggleLocalGraph={onToggleLocalGraph}
+              splitView={splitView}
+              onToggleSplitView={onToggleSplitView}
+            />
           </>
-        )}
-
-        {/* Quick Theme Toggle (Ctrl+Shift+L) */}
-        <IconButton
-          data-testid="theme-toggle"
-          title="Toggle theme (Ctrl+Shift+L)"
-          aria-label="Toggle theme"
-          onClick={onToggleTheme}
-        >
-          {resolvedTheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-        </IconButton>
-
-        {/* Page Menu (...) */}
-        {activeView === 'page' && (
-          <PageMenu
-            settings={pageSettings}
-            isLocked={isLocked}
-            wordCount={docStats.words}
-            charCount={docStats.chars}
-            blockCount={docStats.blocks}
-            onChangeSettings={onChangeSettings}
-            onToggleLock={onToggleLock}
-            onCopyLink={onCopyLink}
-            onDuplicate={onDuplicatePage}
-            onMoveTo={onOpenMoveModal}
-            onOpenHistory={onOpenHistory}
-            onExportMarkdown={onExportMarkdown}
-            onExportHtml={onExportHtml}
-            onDeleteToTrash={onDeleteToTrash}
-            localGraphOpen={localGraphOpen}
-            onToggleLocalGraph={onToggleLocalGraph}
-          />
         )}
       </div>
     </header>

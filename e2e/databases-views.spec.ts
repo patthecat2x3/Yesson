@@ -146,7 +146,7 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
 
     // Drag card from "Not started" to "Done"
     const card = notStartedCol.locator('[data-testid^="board-card-"]').first();
-    await card.dragTo(doneCol);
+    await card.dragTo(doneCol, { targetPosition: { x: 24, y: 80 } });
 
     // Column counts auto-update: Not started = 0, Done = 2
     await expect(inlineDb.getByTestId('board-col-summary-not-started')).toHaveText('0');

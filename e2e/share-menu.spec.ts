@@ -117,8 +117,11 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
 
     // 8. Non-full-access user (can_edit) cannot mutate Share settings
     await page.getByTestId('topbar-share-btn').click();
-    await page.getByTestId('permission-role-switcher').click();
+    await page.getByTestId('sidebar-more-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-developer').click();
     await page.getByTestId('role-option-can_edit').click();
+    await page.getByTestId('close-settings-modal').click();
     await page.getByTestId('topbar-share-btn').click();
 
     await expect(page.getByTestId('share-readonly-notice')).toBeVisible();

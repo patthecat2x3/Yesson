@@ -185,7 +185,9 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     page,
   }) => {
     await page.goto('/');
-    await page.getByTestId('toggle-split-view').click();
+    await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-menu-more-trigger').hover();
+    await page.getByTestId('page-action-split-view').click();
 
     const primaryPane = page.getByTestId('split-pane-primary');
     const secondaryPane = page.getByTestId('split-pane-secondary');
@@ -197,8 +199,11 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await expect(primaryEditor).toBeVisible();
     await expect(secondaryEditor).toBeVisible();
 
-    // Insert Synced Block on Page 1 and type content inside it
-    await primaryPane.getByTestId('insert-synced-block').click();
+    // Insert Synced Block on Page 1 via `/` Slash Menu and type content inside it
+    await primaryEditor.click();
+    await page.keyboard.type('/synced');
+    await expect(page.getByTestId('slash-menu-popover')).toBeVisible();
+    await page.getByTestId('slash-option-synced_block').click();
     const syncedOnPage1 = primaryEditor.locator('div[data-type="synced-block"]').first();
     await expect(syncedOnPage1).toBeVisible();
     await syncedOnPage1.click();
@@ -238,8 +243,11 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await expect(inlineEq).toHaveCount(1);
     await expect(inlineEq.locator('.katex')).toHaveCount(1);
 
-    // Block KaTeX equation via insert bar + live preview modal edit
-    await page.getByTestId('insert-block-equation').click();
+    // Block KaTeX equation via `/` Slash Menu + live preview modal edit
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/equation');
+    await expect(page.getByTestId('slash-menu-popover')).toBeVisible();
+    await page.getByTestId('slash-option-block_equation').click();
     const blockEq = editor.locator('div[data-type="block-equation"]');
     await expect(blockEq).toHaveCount(1);
     await expect(blockEq.locator('.katex')).toHaveCount(1);
@@ -251,8 +259,13 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     await page.getByTestId('equation-save-btn').click();
     await expect(blockEq).toHaveAttribute('data-latex', '\\alpha + \\beta = \\gamma');
 
-    // Mermaid diagram in Split -> Preview -> Code modes
-    await page.getByTestId('insert-mermaid').click();
+    // Mermaid diagram via `/` Slash Menu in Split -> Preview -> Code modes
+    await editor.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/mermaid');
+    await expect(page.getByTestId('slash-menu-popover')).toBeVisible();
+    await page.getByTestId('slash-option-mermaid').click();
     const mermaidPreview = page.getByTestId('mermaid-preview-svg');
     await expect(mermaidPreview).toBeVisible();
     await expect(mermaidPreview.locator('svg')).toHaveCount(1);

@@ -1,3 +1,4 @@
+import { ToastProvider } from '@yesson/ui';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'katex/dist/katex.min.css';
@@ -12,8 +13,10 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <DatabaseStoreProvider>
-      <App />
-    </DatabaseStoreProvider>
+    <ToastProvider>
+      <DatabaseStoreProvider>
+        <App />
+      </DatabaseStoreProvider>
+    </ToastProvider>
   </StrictMode>,
 );

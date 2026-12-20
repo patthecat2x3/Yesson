@@ -13,12 +13,17 @@ export interface PageCover {
 
 export type PageFont = 'default' | 'serif' | 'mono';
 
+export type InlineCommentsDisplayMode = 'expanded' | 'minimal' | 'off';
+
 export interface PageSettingsState {
   font: PageFont;
   smallText: boolean;
   fullWidth: boolean;
   isFavorite: boolean;
   backlinksMode: BacklinksDisplayMode;
+  showTableOfContents?: boolean;
+  showPageDiscussions?: boolean;
+  inlineCommentsMode?: InlineCommentsDisplayMode;
 }
 
 export interface PageSnapshotEntry {

@@ -1,13 +1,33 @@
 import type { HealthResponse, MetaResponse } from '@yesson/contracts';
 import { Button, Kbd, type ThemePreference } from '@yesson/ui';
-import { Activity, Building2, Download, Globe, Monitor, Moon, Palette, Sun, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Activity,
+  Building2,
+  Check,
+  Code2,
+  Download,
+  Globe,
+  Monitor,
+  Moon,
+  Palette,
+  Sun,
+  X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  type ClientPermissionLevel,
+  PERMISSION_LEVEL_LABELS,
+} from '../types/collaboration';
+import type { WorkspacePerson } from '../types/inbox';
 import type { StartOfWeek, UserPreferences, WorkspaceRecord } from '../types/workspace';
 import { NotionImportPanel } from './NotionImportPanel';
+
+export type SettingsTab = 'preferences' | 'workspace' | 'import' | 'developer' | 'status';
 
 export interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+  initialTab?: SettingsTab;
   prefs: UserPreferences;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   activeWorkspace: WorkspaceRecord;
@@ -17,9 +37,11 @@ export interface SettingsModalProps {
   statusError: string | null;
   statusLoading: boolean;
   onRefreshStatus: () => void;
+  currentUser?: WorkspacePerson;
+  people?: readonly WorkspacePerson[];
+  permissionLevel?: ClientPermissionLevel;
+  onChangeActorAndPermission?: (user: WorkspacePerson, level: ClientPermissionLevel) => void;
 }
-
-type SettingsTab = 'preferences' | 'workspace' | 'import' | 'status';
 
 const LANGUAGES = [
   { code: 'en-US', label: 'English (US)' },
@@ -46,6 +68,7 @@ const TIMEZONES = [
 export function SettingsModal({
   open,
   onClose,
+  initialTab = 'preferences',
   prefs,
   onUpdatePrefs,
   activeWorkspace,
@@ -55,9 +78,19 @@ export function SettingsModal({
   statusError,
   statusLoading,
   onRefreshStatus,
+  currentUser,
+  people = [],
+  permissionLevel = 'full_access',
+  onChangeActorAndPermission,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<SettingsTab>('preferences');
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [wsNameDraft, setWsNameDraft] = useState(activeWorkspace.name);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   if (!open) return null;
 
@@ -146,6 +179,22 @@ export function SettingsModal({
             <Download size={14} />
             Import
           </button>
+          {currentUser && onChangeActorAndPermission && (
+            <button
+              type="button"
+              data-testid="settings-tab-developer"
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer ${
+                tab === 'developer' ? 'font-medium' : 'opacity-75 hover:bg-neutral-500/10'
+              }`}
+              style={{
+                backgroundColor: tab === 'developer' ? 'var(--yesson-bg-active)' : undefined,
+              }}
+              onClick={() => setTab('developer')}
+            >
+              <Code2 size={14} />
+              Developer
+            </button>
+          )}
           <button
             type="button"
             data-testid="settings-tab-status"
@@ -177,8 +226,10 @@ export function SettingsModal({
                 : tab === 'workspace'
                   ? 'Workspace Settings'
                   : tab === 'import'
-                    ? 'Import · Notion'
-                    : 'Server Status'}
+                    ? 'Import'
+                    : tab === 'developer'
+                      ? 'Developer · Collaborator Simulator'
+                      : 'Server Status'}
             </h2>
             <button
               type="button"
@@ -343,6 +394,80 @@ export function SettingsModal({
             )}
 
             {tab === 'import' && <NotionImportPanel workspaceId={activeWorkspace.id} />}
+
+            {tab === 'developer' && currentUser && onChangeActorAndPermission && (
+              <section className="space-y-4" data-testid="settings-developer-panel">
+                <div>
+                  <h3 className="text-sm font-medium">Active Collaborator &amp; Permission Level</h3>
+                  <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Simulate different collaborator roles and ACL permission levels locally. Current:{' '}
+                    <strong>
+                      {currentUser.name} ({PERMISSION_LEVEL_LABELS[permissionLevel]})
+                    </strong>
+                    .
+                  </p>
+                </div>
+                <div className="space-y-1.5" data-testid="permission-role-menu">
+                  {(
+                    [
+                      {
+                        id: 'preset-full',
+                        user: people[0] ?? currentUser,
+                        level: 'full_access' as ClientPermissionLevel,
+                        label: `${(people[0] ?? currentUser).name} (Full access)`,
+                      },
+                      {
+                        id: 'preset-edit',
+                        user: people[2] ?? currentUser,
+                        level: 'can_edit' as ClientPermissionLevel,
+                        label: `${(people[2] ?? currentUser).name} (Can edit)`,
+                      },
+                      {
+                        id: 'preset-comment',
+                        user: people[1] ?? currentUser,
+                        level: 'can_comment' as ClientPermissionLevel,
+                        label: `${(people[1] ?? currentUser).name} (Can comment)`,
+                      },
+                      {
+                        id: 'preset-view',
+                        user: {
+                          id: 'person-guest',
+                          name: 'Guest Viewer',
+                          handle: 'guest',
+                          avatar: '👀',
+                        },
+                        level: 'can_view' as ClientPermissionLevel,
+                        label: 'Guest Viewer (Can view)',
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected =
+                      permissionLevel === opt.level && currentUser.id === opt.user.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`role-option-${opt.level}`}
+                        onClick={() => onChangeActorAndPermission(opt.user, opt.level)}
+                        className="flex w-full items-center justify-between rounded-[7px] border px-3 py-2 text-left text-xs yesson-hover cursor-pointer"
+                        style={{
+                          borderColor: selected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                          backgroundColor: selected
+                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                            : undefined,
+                          color: selected ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                        }}
+                      >
+                        <span className="font-medium">
+                          {opt.user.avatar} {opt.label}
+                        </span>
+                        {selected && <Check size={14} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {tab === 'status' && (
               <section className="space-y-4">

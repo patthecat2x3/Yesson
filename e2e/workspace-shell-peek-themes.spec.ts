@@ -25,10 +25,12 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await expect(page.getByTestId('shared-section')).toBeVisible();
     await expect(page.getByTestId('pages-tree-section')).toBeVisible();
 
-    // Bottom utility links: Settings, Templates, Trash
+    // Bottom utility links inside 4-dot More menu: Settings, Templates, Trash
+    await page.getByTestId('sidebar-more-btn').click();
     await expect(page.getByTestId('open-settings-btn')).toBeVisible();
     await expect(page.getByTestId('open-templates-btn')).toBeVisible();
     await expect(page.getByTestId('open-trash-btn')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Switch primary views: Home -> Graph -> back to Page
     await page.getByTestId('sidebar-nav-home').click();
@@ -177,13 +179,16 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'light');
 
-    // Quick toggle via Ctrl+Shift+L
+    // Quick toggle via Ctrl+Shift+L — syncs BOTH data-theme and .dark class
     await page.keyboard.press('Control+Shift+KeyL');
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(html).toHaveClass(/\bdark\b/);
     await page.keyboard.press('Control+Shift+KeyL');
     await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(html).not.toHaveClass(/\bdark\b/);
 
-    // Open Settings modal -> choose Dark, Vietnamese, Tokyo timezone, Sunday start-of-week
+    // Open Settings modal via 4-dot More menu -> choose Dark, Vietnamese, Tokyo timezone, Sunday start-of-week
+    await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
     await expect(page.getByTestId('settings-modal')).toBeVisible();
 
@@ -203,6 +208,8 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     // Reload and verify all preferences persisted
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(html).toHaveClass(/\bdark\b/);
+    await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
     await expect(page.getByTestId('pref-language')).toHaveValue('vi-VN');
     await expect(page.getByTestId('pref-timezone')).toHaveValue('Asia/Tokyo');

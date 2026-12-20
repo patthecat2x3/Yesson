@@ -12,9 +12,12 @@ test.describe('P-M04-03: Comments, Suggested Edits, Reactions, Updates Feed & In
     await pm.click();
     await page.keyboard.type('Launch readiness checklist for cutover.');
 
-    // Switch active collaborator to `can_comment` (Linh Nguyễn)
-    await page.getByTestId('permission-role-switcher').click();
+    // Switch active collaborator to `can_comment` (Linh Nguyễn) via Settings -> Developer
+    await page.getByTestId('sidebar-more-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-developer').click();
     await page.getByTestId('role-option-can_comment').click();
+    await page.getByTestId('close-settings-modal').click();
 
     // Verify `can_comment` user CANNOT directly edit title or editor body
     await expect(page.getByTestId('page-title-input')).toBeDisabled();
@@ -106,11 +109,15 @@ test.describe('P-M04-03: Comments, Suggested Edits, Reactions, Updates Feed & In
     await pm.click();
     await page.keyboard.type('Release version 1');
 
-    // Switch to `can_comment` user and enable Suggesting mode
-    await page.getByTestId('permission-role-switcher').click();
+    // Switch to `can_comment` user via Settings -> Developer and enable Suggesting mode via PageMenu
+    await page.getByTestId('sidebar-more-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-developer').click();
     await page.getByTestId('role-option-can_comment').click();
+    await page.getByTestId('close-settings-modal').click();
 
-    await page.getByTestId('topbar-suggesting-toggle').click();
+    await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-action-suggest-edits').click();
     await expect(page.getByTestId('suggesting-mode-banner')).toBeVisible();
 
     // Type a suggested insertion
@@ -124,9 +131,12 @@ test.describe('P-M04-03: Comments, Suggested Edits, Reactions, Updates Feed & In
     await expect(margin).toContainText('+  beta');
     await expect(margin.locator('[data-action="accept-suggestion"]')).toHaveCount(0);
 
-    // Switch to `can_edit` user -> Accept & Reject buttons become available
-    await page.getByTestId('permission-role-switcher').click();
+    // Switch to `can_edit` user via Settings -> Developer -> Accept & Reject buttons become available
+    await page.getByTestId('sidebar-more-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-developer').click();
     await page.getByTestId('role-option-can_edit').click();
+    await page.getByTestId('close-settings-modal').click();
 
     const acceptBtn = margin.locator('[data-action="accept-suggestion"]').first();
     await expect(acceptBtn).toBeVisible();
@@ -145,8 +155,9 @@ test.describe('P-M04-03: Comments, Suggested Edits, Reactions, Updates Feed & In
     await expect(margin).toHaveCount(0);
     await expect(pm).not.toContainText('DRAFT');
 
-    // Open Updates Drawer -> verify edits, suggestions, permission changes & Follow toggle
-    await page.getByTestId('topbar-activity-btn').click();
+    // Open Updates Drawer via PageMenu -> verify edits, suggestions, permission changes & Follow toggle
+    await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-action-updates').click();
     const drawer = page.getByTestId('updates-drawer');
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText('Accepted suggested edit');

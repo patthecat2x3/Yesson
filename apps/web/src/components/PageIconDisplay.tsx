@@ -110,21 +110,39 @@ const LUCIDE_BY_NAME = new Map<string, LucideIcon>(
 
 export interface PageIconDisplayProps {
   icon: PageIcon | null;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   fallback?: string;
 }
 
-export function PageIconDisplay({ icon, size = 'sm', fallback = '📄' }: PageIconDisplayProps) {
-  const px = size === 'lg' ? 48 : size === 'md' ? 20 : 15;
+export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplayProps) {
+  const px = size === 'xl' ? 60 : size === 'lg' ? 44 : size === 'md' ? 18 : 15;
 
   if (!icon) {
+    if (fallback) {
+      return (
+        <span
+          aria-hidden="true"
+          className={
+            size === 'xl'
+              ? 'text-6xl leading-none'
+              : size === 'lg'
+                ? 'text-4xl leading-none'
+                : size === 'md'
+                  ? 'text-base leading-none'
+                  : 'text-xs leading-none'
+          }
+        >
+          {fallback}
+        </span>
+      );
+    }
     return (
-      <span
+      <FileText
         aria-hidden="true"
-        className={size === 'lg' ? 'text-5xl leading-none' : size === 'md' ? 'text-lg' : 'text-sm'}
-      >
-        {fallback}
-      </span>
+        size={px}
+        className="shrink-0 opacity-55"
+        strokeWidth={1.75}
+      />
     );
   }
 
@@ -132,7 +150,15 @@ export function PageIconDisplay({ icon, size = 'sm', fallback = '📄' }: PageIc
     return (
       <span
         data-icon-type="emoji"
-        className={size === 'lg' ? 'text-5xl leading-none' : size === 'md' ? 'text-lg' : 'text-sm'}
+        className={
+          size === 'xl'
+            ? 'text-[64px] leading-none select-none'
+            : size === 'lg'
+              ? 'text-5xl leading-none select-none'
+              : size === 'md'
+                ? 'text-lg leading-none select-none'
+                : 'text-[14px] leading-none select-none'
+        }
       >
         {icon.value}
       </span>
@@ -146,6 +172,7 @@ export function PageIconDisplay({ icon, size = 'sm', fallback = '📄' }: PageIc
         data-icon-type="lucide"
         data-lucide-name={icon.value}
         size={px}
+        strokeWidth={1.75}
         style={icon.color ? { color: icon.color } : undefined}
         className="shrink-0"
       />
@@ -157,8 +184,12 @@ export function PageIconDisplay({ icon, size = 'sm', fallback = '📄' }: PageIc
       data-icon-type="url"
       src={icon.value}
       alt="Page icon"
-      style={{ width: px, height: px }}
-      className={size === 'lg' ? 'rounded-lg object-cover' : 'rounded object-cover shrink-0'}
+      style={{ width: size === 'xl' ? 72 : px, height: size === 'xl' ? 72 : px }}
+      className={
+        size === 'xl' || size === 'lg'
+          ? 'rounded-lg object-cover'
+          : 'rounded object-cover shrink-0'
+      }
     />
   );
 }

@@ -9,6 +9,7 @@ export interface PageHistoryDrawerProps {
   isLocked: boolean;
   onSaveSnapshot: () => void;
   onRestoreSnapshot: (snapshot: PageSnapshotEntry) => void;
+  onSwitchToUpdates?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -18,6 +19,7 @@ export function PageHistoryDrawer({
   isLocked,
   onSaveSnapshot,
   onRestoreSnapshot,
+  onSwitchToUpdates,
   onClose,
 }: PageHistoryDrawerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(snapshots[0]?.id ?? null);
@@ -46,11 +48,25 @@ export function PageHistoryDrawer({
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <div className="flex items-center gap-2">
-          <History size={16} />
-          <h2 className="text-sm font-semibold">Page History (Unlimited)</h2>
-          <span className="rounded-full bg-neutral-500/15 px-2 py-0.5 text-[10px] font-mono">
-            {snapshots.length} versions
+          <History size={15} className="opacity-75" />
+          <h2 className="text-sm font-semibold">Version history</h2>
+          <span
+            className="rounded-full px-2 py-0.5 text-[10px] font-mono"
+            style={{ backgroundColor: 'var(--yesson-bg-active)', color: 'var(--yesson-text-muted)' }}
+          >
+            {snapshots.length}
           </span>
+          {onSwitchToUpdates && (
+            <button
+              type="button"
+              data-testid="history-switch-to-updates"
+              onClick={onSwitchToUpdates}
+              className="ml-1 rounded-[5px] px-2 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              Updates
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <button

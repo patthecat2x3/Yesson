@@ -18,7 +18,7 @@ import {
   SyncedBlockRegistry,
   Y,
 } from '@yesson/editor';
-import type { PeekMode } from '@yesson/ui';
+import { type PeekMode, useToast } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GraphView } from './components/GraphView';
 import { CommentsSidebarPanel } from './components/CommentsPanel';
@@ -28,7 +28,7 @@ import { PageEditor } from './components/PageEditor';
 import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PeekOverlay } from './components/PeekOverlay';
 import { QuickSearchModal } from './components/QuickSearchModal';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import type { ShareInvitePayload } from './components/ShareMenu';
 import { TemplatesModal } from './components/ShellViews';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -128,7 +128,7 @@ const INITIAL_PAGES: WorkspacePageRecord[] = [
     section: 'private',
     teamspaceId: null,
     title: 'Untitled Page',
-    icon: { type: 'emoji', value: '📄' },
+    icon: null,
     cover: null,
     parentId: null,
     sortOrder: 1000,
@@ -218,8 +218,12 @@ export function App() {
   const peekPageId = nav.current.peekPageId;
   const peekMode = nav.current.peekMode;
 
+  const { pushToast } = useToast();
   const [hoverPeekOpen, setHoverPeekOpen] = useState(false);
   const [splitView, setSplitView] = useState(false);
+  const [splitRatio, setSplitRatio] = useState(50);
+  const [splitResizing, setSplitResizing] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [secondaryPageId, setSecondaryPageId] = useState<string>('page-2');
   const [copiedSyncGroupId, setCopiedSyncGroupId] = useState<string | null>(null);
   const [copiedSyncSourcePageId, setCopiedSyncSourcePageId] = useState<string | null>(null);
@@ -229,8 +233,10 @@ export function App() {
   const [snapshotsByPage, setSnapshotsByPage] = useState<Record<string, PageSnapshotEntry[]>>({});
   const [docRevisionByPage, setDocRevisionByPage] = useState<Record<string, number>>({});
   const [activeDocStats, setActiveDocStats] = useState({ words: 0, chars: 0, blocks: 0 });
+  const [isTyping, setIsTyping] = useState(false);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('preferences');
   const [searchOpen, setSearchOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -547,7 +553,7 @@ export function App() {
         chain.unshift({
           id: current.id,
           title: current.title,
-          icon: iconToShortString(current.icon),
+          icon: current.icon ? iconToShortString(current.icon) : '',
         });
         current = current.parentId
           ? activePages.find((p) => p.id === current!.parentId)
@@ -674,7 +680,7 @@ export function App() {
           section: 'private',
           teamspaceId: null,
           title: `${name} Home`,
-          icon: { type: 'emoji', value: '📄' },
+          icon: null,
           cover: null,
           parentId: null,
           sortOrder: 1000,
@@ -715,8 +721,8 @@ export function App() {
             workspaceId: activeWorkspaceId,
             section: options?.section ?? parentPage?.section ?? 'private',
             teamspaceId: options?.teamspaceId ?? parentPage?.teamspaceId ?? null,
-            title: options?.title ?? 'Untitled Page',
-            icon: options?.icon ?? { type: 'emoji', value: '📄' },
+            title: options?.title ?? '',
+            icon: options?.icon ?? null,
             cover: null,
             parentId,
             sortOrder: maxOrder + 1000,
@@ -1015,6 +1021,27 @@ export function App() {
     [],
   );
 
+  const handleRestorePage = useCallback((pageId: string) => {
+    setPages((prev) => {
+      const target = prev.find((p) => p.id === pageId);
+      if (!target || target.deletedAt === null) return prev;
+      const subtree = collectSubtreeIds(prev, pageId);
+      const parentRecord =
+        target.parentId !== null ? prev.find((p) => p.id === target.parentId) : undefined;
+      const parentStillTrashed =
+        target.parentId !== null && (!parentRecord || parentRecord.deletedAt !== null);
+
+      return prev.map((p) => {
+        if (!subtree.has(p.id)) return p;
+        return {
+          ...p,
+          deletedAt: null,
+          ...(p.id === pageId && parentStillTrashed ? { parentId: null } : {}),
+        };
+      });
+    });
+  }, []);
+
   const handleTrashPage = useCallback(
     (pageId: string) => {
       const nowIso = new Date().toISOString();
@@ -1036,8 +1063,8 @@ export function App() {
               workspaceId: activeWorkspaceId,
               section: 'private',
               teamspaceId: null,
-              title: 'Untitled Page',
-              icon: { type: 'emoji', value: '📄' },
+              title: '',
+              icon: null,
               cover: null,
               parentId: null,
               sortOrder: 1000,
@@ -1052,30 +1079,16 @@ export function App() {
         }
         return next;
       });
-    },
-    [activePageId, activeWorkspaceId, nav, peekPageId],
-  );
-
-  const handleRestorePage = useCallback((pageId: string) => {
-    setPages((prev) => {
-      const target = prev.find((p) => p.id === pageId);
-      if (!target || target.deletedAt === null) return prev;
-      const subtree = collectSubtreeIds(prev, pageId);
-      const parentRecord =
-        target.parentId !== null ? prev.find((p) => p.id === target.parentId) : undefined;
-      const parentStillTrashed =
-        target.parentId !== null && (!parentRecord || parentRecord.deletedAt !== null);
-
-      return prev.map((p) => {
-        if (!subtree.has(p.id)) return p;
-        return {
-          ...p,
-          deletedAt: null,
-          ...(p.id === pageId && parentStillTrashed ? { parentId: null } : {}),
-        };
+      pushToast({
+        message: 'Moved to Trash',
+        action: {
+          label: 'Undo',
+          onClick: () => handleRestorePage(pageId),
+        },
       });
-    });
-  }, []);
+    },
+    [activePageId, activeWorkspaceId, handleRestorePage, nav, peekPageId, pushToast],
+  );
 
   const handlePermanentDeletePage = useCallback((pageId: string) => {
     setPages((prev) => {
@@ -2256,6 +2269,13 @@ export function App() {
         }
         onConsumeInitialViewState={consumePendingViewState}
         onStatsChange={isPrimary ? setActiveDocStats : undefined}
+        onOpenTemplates={() => setTemplatesOpen(true)}
+        onOpenImport={() => {
+          setSettingsInitialTab('import');
+          setSettingsOpen(true);
+        }}
+        onUserTyping={() => setIsTyping(true)}
+        onOpenUpdates={() => setUpdatesOpen(true)}
       />
     );
   };
@@ -2340,11 +2360,30 @@ export function App() {
     );
   }
 
+  const handleStartSplitResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setSplitResizing(true);
+    const onMove = (ev: PointerEvent) => {
+      const box = splitContainerRef.current?.getBoundingClientRect();
+      if (!box || box.width <= 0) return;
+      const pct = ((ev.clientX - box.left) / box.width) * 100;
+      setSplitRatio(Math.min(75, Math.max(25, Math.round(pct * 10) / 10)));
+    };
+    const onUp = () => {
+      setSplitResizing(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   return (
     <div
       className="flex h-screen w-screen overflow-hidden"
       data-theme={resolvedTheme}
       data-theme-preference={prefs.theme}
+      onPointerMove={isTyping ? () => setIsTyping(false) : undefined}
     >
       {/* Collapsible, Resizable Sidebar with Hover-Peek */}
       <PageTreeSidebar
@@ -2364,7 +2403,10 @@ export function App() {
         onToggleCollapse={toggleSidebarCollapsed}
         onSelectPrimaryView={(v: ShellPrimaryView) => nav.navigate({ view: v })}
         onOpenSearch={() => setSearchOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setSettingsInitialTab('preferences');
+          setSettingsOpen(true);
+        }}
         onOpenTemplates={() => setTemplatesOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
@@ -2406,6 +2448,7 @@ export function App() {
           breadcrumbs={activeBreadcrumbs}
           onNavigateBreadcrumb={(id) => nav.navigate({ view: 'page', pageId: id })}
           activePageTitle={activePage.title}
+          activePageUpdatedAt={activePage.updatedAt}
           pageSettings={activePage.settings}
           isLocked={activePage.isLocked}
           docStats={activeDocStats}
@@ -2419,11 +2462,19 @@ export function App() {
             updatePageRecord(activePage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
           }
           onCopyLink={() => primaryEditorHandleRef.current?.copyLink()}
+          onCopyPageContents={() => primaryEditorHandleRef.current?.copyPageContents()}
           onDuplicatePage={() => handleDuplicatePage(activePage.id)}
           onOpenMoveModal={() => setMoveModalPageId(activePage.id)}
-          onOpenHistory={() => primaryEditorHandleRef.current?.openHistory()}
+          onOpenHistory={() => {
+            setUpdatesOpen(false);
+            primaryEditorHandleRef.current?.openHistory();
+          }}
           onExportMarkdown={() => primaryEditorHandleRef.current?.exportMarkdown()}
           onExportHtml={() => primaryEditorHandleRef.current?.exportHtml()}
+          onOpenImport={() => {
+            setSettingsInitialTab('import');
+            setSettingsOpen(true);
+          }}
           onDeleteToTrash={() => handleTrashPage(activePage.id)}
           resolvedTheme={resolvedTheme}
           onToggleTheme={toggleThemeQuick}
@@ -2442,7 +2493,6 @@ export function App() {
           currentUser={currentUser}
           people={DEFAULT_WORKSPACE_PEOPLE}
           permissionLevel={permissionLevel}
-          onChangeActorAndPermission={handleChangeActorAndPermission}
           suggestingMode={suggestingMode}
           onToggleSuggestingMode={() => setSuggestingMode((v) => !v)}
           commentsOpen={commentsOpen}
@@ -2450,6 +2500,12 @@ export function App() {
           onToggleComments={() => setCommentsOpen((v) => !v)}
           updatesOpen={updatesOpen}
           onToggleUpdates={() => setUpdatesOpen((v) => !v)}
+          onOpenUnifiedHistoryUpdates={() => {
+            setUpdatesOpen(false);
+            primaryEditorHandleRef.current?.openHistory();
+          }}
+          isTyping={isTyping}
+          onPointerActivity={() => setIsTyping(false)}
           shareState={activePageShareState}
           groups={DEFAULT_WORKSPACE_GROUPS}
           onShareInvite={handleShareInvite}
@@ -2523,11 +2579,32 @@ export function App() {
             </div>
           ) : splitView ? (
             <div
-              className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x"
-              style={{ borderColor: 'var(--yesson-border)' }}
+              ref={splitContainerRef}
+              data-testid="split-view-container"
+              className="flex h-full min-h-0 w-full overflow-hidden"
             >
-              <div data-testid="split-pane-primary">{renderPageEditor(activePage, 'primary')}</div>
-              <div data-testid="split-pane-secondary">
+              <div
+                data-testid="split-pane-primary"
+                className="h-full min-w-0 overflow-y-auto overflow-x-hidden"
+                style={{ width: `${splitRatio}%` }}
+              >
+                {renderPageEditor(activePage, 'primary')}
+              </div>
+              <div
+                data-testid="split-view-resize-handle"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize split view"
+                onPointerDown={handleStartSplitResize}
+                className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
+                  splitResizing ? 'bg-[#2383e2]/70' : 'hover:bg-[#2383e2]/40'
+                }`}
+                style={{ backgroundColor: splitResizing ? undefined : 'var(--yesson-border)' }}
+              />
+              <div
+                data-testid="split-pane-secondary"
+                className="h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden"
+              >
                 {renderPageEditor(secondaryPage, 'secondary')}
               </div>
             </div>
@@ -2624,6 +2701,10 @@ export function App() {
             }))
           }
           activities={activePageActivities}
+          onSwitchToHistory={() => {
+            setUpdatesOpen(false);
+            primaryEditorHandleRef.current?.openHistory();
+          }}
           onClose={() => setUpdatesOpen(false)}
         />
       )}
@@ -2632,6 +2713,7 @@ export function App() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        initialTab={settingsInitialTab}
         prefs={prefs}
         onUpdatePrefs={updatePreferences}
         activeWorkspace={activeWorkspace}
@@ -2641,6 +2723,10 @@ export function App() {
         statusError={statusError}
         statusLoading={statusLoading}
         onRefreshStatus={() => void loadStatus()}
+        currentUser={currentUser}
+        people={DEFAULT_WORKSPACE_PEOPLE}
+        permissionLevel={permissionLevel}
+        onChangeActorAndPermission={handleChangeActorAndPermission}
       />
 
       {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}

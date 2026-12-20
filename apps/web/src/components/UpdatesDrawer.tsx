@@ -30,6 +30,7 @@ export interface UpdatesDrawerProps {
   isFollowing: boolean;
   onToggleFollow: () => void;
   activities: readonly ClientPageActivityItem[];
+  onSwitchToHistory?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -38,6 +39,7 @@ export function UpdatesDrawer({
   isFollowing,
   onToggleFollow,
   activities,
+  onSwitchToHistory,
   onClose,
 }: UpdatesDrawerProps) {
   const [filter, setFilter] = useState<'all' | ClientPageActivityCategory>('all');
@@ -63,8 +65,21 @@ export function UpdatesDrawer({
         <div className="flex items-center gap-2 min-w-0">
           <Clock size={15} className="shrink-0 opacity-75" />
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold truncate">Updates</h2>
-            <p className="text-[11px] opacity-60 truncate">{pageTitle || 'Untitled'}</p>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-semibold truncate">Updates</h2>
+              {onSwitchToHistory && (
+                <button
+                  type="button"
+                  data-testid="updates-switch-to-history"
+                  onClick={onSwitchToHistory}
+                  className="rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  History
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] opacity-60 truncate">{pageTitle || 'New page'}</p>
           </div>
         </div>
 

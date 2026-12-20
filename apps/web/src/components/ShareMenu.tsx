@@ -61,6 +61,7 @@ export interface ShareMenuProps {
   ) => void;
   onToggleRestrictAccess: (restrict: boolean) => void;
   onCopyLink: () => void;
+  embedded?: boolean;
 }
 
 type InviteSuggestion =
@@ -80,6 +81,7 @@ export function ShareMenu({
   onUpdateGeneralAccess,
   onToggleRestrictAccess,
   onCopyLink,
+  embedded = false,
 }: ShareMenuProps) {
   const [query, setQuery] = useState('');
   const [selectedSuggestion, setSelectedSuggestion] = useState<InviteSuggestion | null>(null);
@@ -193,12 +195,20 @@ export function ShareMenu({
   return (
     <div
       data-testid="share-popover"
-      className="absolute right-0 top-8 z-50 w-[420px] max-w-[92vw] rounded-xl border p-3.5 text-xs space-y-3 select-text"
-      style={{
-        backgroundColor: 'var(--yesson-bg-elevated)',
-        borderColor: 'var(--yesson-border)',
-        boxShadow: 'var(--yesson-shadow-popover)',
-      }}
+      className={
+        embedded
+          ? 'w-[420px] max-w-[92vw] p-3.5 text-xs space-y-3 select-text'
+          : 'absolute right-0 top-8 z-50 w-[420px] max-w-[92vw] rounded-xl border p-3.5 text-xs space-y-3 select-text'
+      }
+      style={
+        embedded
+          ? undefined
+          : {
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              borderColor: 'var(--yesson-border)',
+              boxShadow: 'var(--yesson-shadow-popover)',
+            }
+      }
       onClick={(e) => e.stopPropagation()}
     >
       {/* Header */}

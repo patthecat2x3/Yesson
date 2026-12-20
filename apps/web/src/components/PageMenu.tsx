@@ -1,19 +1,38 @@
 import type { BacklinksDisplayMode } from '@yesson/contracts';
 import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  IconButton,
+  Popover,
+  Switch,
+} from '@yesson/ui';
+import {
+  Activity,
+  ClipboardCopy,
+  Columns2,
   Copy,
   Download,
   FileCode2,
+  FileDiff,
   FolderInput,
   History,
   Link2,
   Lock,
   MoreHorizontal,
   Network,
+  Palette,
+  Search,
   Trash2,
   Unlock,
+  Upload,
 } from 'lucide-react';
-import { useState } from 'react';
-import type { PageFont, PageSettingsState } from '../types/page';
+import { useMemo, useRef, useState } from 'react';
+import type {
+  InlineCommentsDisplayMode,
+  PageFont,
+  PageSettingsState,
+} from '../types/page';
 
 export interface PageMenuProps {
   settings: PageSettingsState;
@@ -21,22 +40,38 @@ export interface PageMenuProps {
   wordCount: number;
   charCount: number;
   blockCount: number;
+  lastEditedBy?: string | undefined;
+  lastEditedAt?: string | undefined;
   onChangeSettings: (patch: Partial<PageSettingsState>) => void;
   onToggleLock: () => void;
   onCopyLink: () => void;
+  onCopyContents?: (() => void) | undefined;
   onDuplicate: () => void;
   onMoveTo: () => void;
   onOpenHistory: () => void;
+  onOpenUpdates?: (() => void) | undefined;
   onExportMarkdown: () => void;
   onExportHtml: () => void;
+  onOpenImport?: (() => void) | undefined;
   onDeleteToTrash: () => void;
+  suggestingMode?: boolean | undefined;
+  onToggleSuggestingMode?: (() => void) | undefined;
+  canSuggest?: boolean | undefined;
   localGraphOpen?: boolean | undefined;
   onToggleLocalGraph?: (() => void) | undefined;
+  splitView?: boolean | undefined;
+  onToggleSplitView?: (() => void) | undefined;
 }
 
 const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
   { id: 'expanded', label: 'Expanded' },
   { id: 'popover', label: 'Popover' },
+  { id: 'off', label: 'Off' },
+];
+
+const INLINE_COMMENTS_OPTIONS: ReadonlyArray<{ id: InlineCommentsDisplayMode; label: string }> = [
+  { id: 'expanded', label: 'Expanded' },
+  { id: 'minimal', label: 'Minimal' },
   { id: 'off', label: 'Off' },
 ];
 
@@ -46,294 +81,705 @@ const FONT_OPTIONS: ReadonlyArray<{ id: PageFont; label: string; sampleClass: st
   { id: 'mono', label: 'Mono', sampleClass: 'font-mono' },
 ];
 
+function formatEditedFooter(iso?: string): string {
+  if (!iso) return 'Just now';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 export function PageMenu({
   settings,
   isLocked,
   wordCount,
   charCount,
-  blockCount,
+  lastEditedBy,
+  lastEditedAt,
   onChangeSettings,
   onToggleLock,
   onCopyLink,
+  onCopyContents,
   onDuplicate,
   onMoveTo,
   onOpenHistory,
+  onOpenUpdates,
   onExportMarkdown,
   onExportHtml,
+  onOpenImport,
   onDeleteToTrash,
+  suggestingMode = false,
+  onToggleSuggestingMode,
+  canSuggest = true,
   localGraphOpen = false,
   onToggleLocalGraph,
+  splitView = false,
+  onToggleSplitView,
 }: PageMenuProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const closeMenu = () => {
+    setOpen(false);
+    setAppearanceOpen(false);
+    setMoreOpen(false);
+    setQuery('');
+  };
+
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const matches = useMemo(() => {
+    return (label: string, keywords = '') => {
+      if (!normalizedQuery) return true;
+      return `${label} ${keywords}`.toLowerCase().includes(normalizedQuery);
+    };
+  }, [normalizedQuery]);
+
+  const inlineMode: InlineCommentsDisplayMode = settings.inlineCommentsMode ?? 'expanded';
 
   return (
-    <div className="relative">
-      <button
-        type="button"
+    <>
+      <IconButton
+        ref={triggerRef}
         data-testid="page-menu-trigger"
-        title="Page settings & actions"
-        className="flex h-7 w-7 items-center justify-center rounded border hover:bg-neutral-500/10 cursor-pointer"
-        style={{ borderColor: 'var(--yesson-border)' }}
-        onClick={() => setOpen((v) => !v)}
+        aria-label="Page actions"
+        title="Page actions"
+        active={open}
+        onClick={() => {
+          setOpen((v) => {
+            if (v) {
+              setAppearanceOpen(false);
+              setMoreOpen(false);
+              setQuery('');
+            }
+            return !v;
+          });
+        }}
       >
-        <MoreHorizontal size={15} />
-      </button>
+        <MoreHorizontal size={16} />
+      </IconButton>
 
-      {open && (
-        <div
-          data-testid="page-menu-popover"
-          className="absolute right-0 top-8 z-50 w-64 rounded-xl border p-2 shadow-2xl text-xs space-y-2"
-          style={{
-            backgroundColor: 'var(--yesson-bg-elevated)',
-            borderColor: 'var(--yesson-border)',
-            color: 'var(--yesson-text)',
-          }}
-        >
-          {/* Font Family Selector */}
-          <div>
-            <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider opacity-55">
-              Style
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {FONT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-testid={`page-font-${opt.id}`}
-                  disabled={isLocked}
-                  className={`flex flex-col items-center rounded-md border py-1.5 cursor-pointer disabled:opacity-45 ${
-                    settings.font === opt.id
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                      : 'hover:bg-neutral-500/10'
-                  }`}
-                  style={settings.font === opt.id ? undefined : { borderColor: 'var(--yesson-border)' }}
-                  onClick={() => onChangeSettings({ font: opt.id })}
-                >
-                  <span className={`text-base font-semibold ${opt.sampleClass}`}>Ag</span>
-                  <span className="text-[10px]">{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Toggles: Small text, Full width, Lock page */}
-          <div className="space-y-0.5 border-t pt-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
-            <button
-              type="button"
-              data-testid="page-toggle-small-text"
-              role="switch"
-              aria-checked={settings.smallText}
-              disabled={isLocked}
-              className="flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-500/10 cursor-pointer disabled:opacity-45"
-              onClick={() => onChangeSettings({ smallText: !settings.smallText })}
-            >
-              <span>Small text</span>
-              <span
-                className={`h-4 w-7 rounded-full transition-colors flex items-center px-0.5 ${
-                  settings.smallText ? 'bg-blue-600 justify-end' : 'bg-neutral-400/50 justify-start'
-                }`}
-              >
-                <span className="h-3 w-3 rounded-full bg-white" />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="page-toggle-full-width"
-              role="switch"
-              aria-checked={settings.fullWidth}
-              disabled={isLocked}
-              className="flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-500/10 cursor-pointer disabled:opacity-45"
-              onClick={() => onChangeSettings({ fullWidth: !settings.fullWidth })}
-            >
-              <span>Full width</span>
-              <span
-                className={`h-4 w-7 rounded-full transition-colors flex items-center px-0.5 ${
-                  settings.fullWidth ? 'bg-blue-600 justify-end' : 'bg-neutral-400/50 justify-start'
-                }`}
-              >
-                <span className="h-3 w-3 rounded-full bg-white" />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="page-toggle-lock"
-              role="switch"
-              aria-checked={isLocked}
-              className="flex w-full items-center justify-between rounded px-2 py-1.5 hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onToggleLock();
-                setOpen(false);
-              }}
-            >
-              <span className="flex items-center gap-1.5">
-                {isLocked ? <Lock size={13} /> : <Unlock size={13} />}
-                Lock page
-              </span>
-              <span
-                className={`h-4 w-7 rounded-full transition-colors flex items-center px-0.5 ${
-                  isLocked ? 'bg-blue-600 justify-end' : 'bg-neutral-400/50 justify-start'
-                }`}
-              >
-                <span className="h-3 w-3 rounded-full bg-white" />
-              </span>
-            </button>
-          </div>
-
-          {/* Customize page: Backlinks display mode & Local Graph toggle */}
-          <div className="space-y-1.5 border-t pt-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
-            <div className="px-1 text-[10px] font-semibold uppercase tracking-wider opacity-55">
-              Customize page
-            </div>
-            <div className="px-1 space-y-1">
-              <div className="text-[11px] opacity-75">Backlinks</div>
-              <div className="grid grid-cols-3 gap-1">
-                {BACKLINKS_MODE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`page-backlinks-mode-${opt.id}`}
-                    className={`rounded-md border py-1 text-[10px] font-medium cursor-pointer ${
-                      (settings.backlinksMode ?? 'popover') === opt.id
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                        : 'hover:bg-neutral-500/10'
-                    }`}
-                    style={
-                      (settings.backlinksMode ?? 'popover') === opt.id
-                        ? undefined
-                        : { borderColor: 'var(--yesson-border)' }
-                    }
-                    onClick={() => onChangeSettings({ backlinksMode: opt.id })}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {onToggleLocalGraph && (
-              <button
-                type="button"
-                data-testid="page-action-local-graph"
-                className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer ${
-                  localGraphOpen ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' : ''
-                }`}
-                onClick={() => {
-                  onToggleLocalGraph();
-                  setOpen(false);
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <Network size={13} />
-                  Local Graph
-                </span>
-                <span className="rounded border px-1 py-0.5 text-[9px] uppercase opacity-70" style={{ borderColor: 'var(--yesson-border)' }}>
-                  {localGraphOpen ? 'On' : 'Extra'}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* Actions: Copy link, Duplicate, Move to, Page history, Export, Delete */}
-          <div className="space-y-0.5 border-t pt-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
-            <button
-              type="button"
-              data-testid="page-action-copy-link"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onCopyLink();
-                setOpen(false);
-              }}
-            >
-              <Link2 size={13} />
-              Copy link
-            </button>
-            <button
-              type="button"
-              data-testid="page-action-duplicate"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onDuplicate();
-                setOpen(false);
-              }}
-            >
-              <Copy size={13} />
-              Duplicate
-            </button>
-            <button
-              type="button"
-              data-testid="page-action-move"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onMoveTo();
-                setOpen(false);
-              }}
-            >
-              <FolderInput size={13} />
-              Move to…
-            </button>
-            <button
-              type="button"
-              data-testid="page-action-history"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onOpenHistory();
-                setOpen(false);
-              }}
-            >
-              <History size={13} />
-              Page history
-            </button>
-            <button
-              type="button"
-              data-testid="page-action-export-md"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onExportMarkdown();
-                setOpen(false);
-              }}
-            >
-              <Download size={13} />
-              Export Markdown
-            </button>
-            <button
-              type="button"
-              data-testid="page-action-export-html"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-neutral-500/10 cursor-pointer"
-              onClick={() => {
-                onExportHtml();
-                setOpen(false);
-              }}
-            >
-              <FileCode2 size={13} />
-              Export HTML
-            </button>
-            <button
-              type="button"
-              data-testid="page-action-delete"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-red-600 dark:text-red-400 hover:bg-red-500/10 cursor-pointer"
-              onClick={() => {
-                onDeleteToTrash();
-                setOpen(false);
-              }}
-            >
-              <Trash2 size={13} />
-              Delete
-            </button>
-          </div>
-
-          {/* Word count footer */}
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) closeMenu();
+          else setOpen(true);
+        }}
+        anchorRef={triggerRef}
+        side="bottom"
+        align="end"
+        sideOffset={6}
+        data-testid="page-menu-popover"
+        ariaLabel="Page menu"
+        className="w-[264px] overflow-y-auto p-1.5"
+      >
+        {/* Top Search Actions Input */}
+        <div className="px-1 pb-1.5 pt-0.5">
           <div
-            data-testid="page-word-count"
-            className="border-t px-2 pt-2 text-[11px] opacity-65"
-            style={{ borderColor: 'var(--yesson-border)' }}
+            className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
+            style={{
+              borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
+              backgroundColor: 'var(--yesson-bg)',
+            }}
           >
-            Word count: <strong className="font-mono">{wordCount}</strong> words ·{' '}
-            <span className="font-mono">{charCount}</span> chars ·{' '}
-            <span className="font-mono">{blockCount}</span> blocks
+            <Search size={12.5} className="shrink-0 opacity-50" />
+            <input
+              type="text"
+              data-testid="page-menu-search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search actions..."
+              className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:opacity-55"
+            />
           </div>
         </div>
-      )}
-    </div>
+
+        {/* Core Actions */}
+        <div className="space-y-0.5">
+          {matches('Copy link', 'url share') && (
+            <DropdownMenuItem
+              data-testid="page-action-copy-link"
+              icon={<Link2 size={14} />}
+              onClick={() => {
+                onCopyLink();
+                closeMenu();
+              }}
+            >
+              Copy link
+            </DropdownMenuItem>
+          )}
+          {onCopyContents && matches('Copy page contents', 'markdown clipboard') && (
+            <DropdownMenuItem
+              data-testid="page-action-copy-contents"
+              icon={<ClipboardCopy size={14} />}
+              onClick={() => {
+                onCopyContents();
+                closeMenu();
+              }}
+            >
+              Copy page contents
+            </DropdownMenuItem>
+          )}
+          {matches('Duplicate', 'clone copy') && (
+            <DropdownMenuItem
+              data-testid="page-action-duplicate"
+              icon={<Copy size={14} />}
+              shortcut="Ctrl+D"
+              onClick={() => {
+                onDuplicate();
+                closeMenu();
+              }}
+            >
+              Duplicate
+            </DropdownMenuItem>
+          )}
+          {matches('Move to', 'parent folder teamspace') && (
+            <DropdownMenuItem
+              data-testid="page-action-move"
+              icon={<FolderInput size={14} />}
+              shortcut="Ctrl+Shift+P"
+              onClick={() => {
+                onMoveTo();
+                closeMenu();
+              }}
+            >
+              Move to
+            </DropdownMenuItem>
+          )}
+        </div>
+
+        <DropdownMenuSeparator />
+
+        {/* History & Updates */}
+        <div className="space-y-0.5">
+          {matches('Version history', 'snapshots restore diff') && (
+            <DropdownMenuItem
+              data-testid="page-action-history"
+              icon={<History size={14} />}
+              onClick={() => {
+                onOpenHistory();
+                closeMenu();
+              }}
+            >
+              Version history
+            </DropdownMenuItem>
+          )}
+          {onOpenUpdates && matches('Updates & analytics', 'activity feed follow') && (
+            <DropdownMenuItem
+              data-testid="page-action-updates"
+              icon={<Activity size={14} />}
+              onClick={() => {
+                onOpenUpdates();
+                closeMenu();
+              }}
+            >
+              Updates &amp; analytics
+            </DropdownMenuItem>
+          )}
+        </div>
+
+        <DropdownMenuSeparator />
+
+        {/* Appearance & layout > flyout + Suggest edits + Lock page */}
+        <div className="space-y-0.5">
+          {!normalizedQuery ? (
+            <DropdownMenuSub
+              label="Appearance & layout"
+              icon={<Palette size={14} />}
+              data-testid="page-menu-appearance-trigger"
+              contentTestId="page-menu-appearance-submenu"
+              contentClassName="w-[260px] p-2 space-y-2.5"
+              open={appearanceOpen}
+              onOpenChange={(next) => {
+                setAppearanceOpen(next);
+                if (next) setMoreOpen(false);
+              }}
+            >
+              {/* 3-Card Ag Font Selector */}
+              <div>
+                <div
+                  className="mb-1.5 px-1 text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Font
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {FONT_OPTIONS.map((opt) => {
+                    const active = settings.font === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`page-font-${opt.id}`}
+                        disabled={isLocked}
+                        className={`flex flex-col items-center rounded-[7px] border py-2 transition-colors cursor-pointer disabled:opacity-45 ${
+                          active ? '' : 'yesson-hover'
+                        }`}
+                        style={{
+                          borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                          backgroundColor: active
+                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                            : undefined,
+                          color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                        }}
+                        onClick={() => onChangeSettings({ font: opt.id })}
+                      >
+                        <span className={`text-[18px] leading-tight font-semibold ${opt.sampleClass}`}>
+                          Ag
+                        </span>
+                        <span className="mt-0.5 text-[11px]">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <DropdownMenuSeparator />
+
+              {/* Switches */}
+              <div className="space-y-1">
+                <div
+                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                  onClick={() => !isLocked && onChangeSettings({ smallText: !settings.smallText })}
+                >
+                  <span>Small text</span>
+                  <Switch
+                    data-testid="page-toggle-small-text"
+                    checked={settings.smallText}
+                    disabled={isLocked}
+                    ariaLabel="Small text"
+                    onCheckedChange={(checked) => onChangeSettings({ smallText: checked })}
+                  />
+                </div>
+
+                <div
+                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                  onClick={() => !isLocked && onChangeSettings({ fullWidth: !settings.fullWidth })}
+                >
+                  <span>Full width</span>
+                  <Switch
+                    data-testid="page-toggle-full-width"
+                    checked={settings.fullWidth}
+                    disabled={isLocked}
+                    ariaLabel="Full width"
+                    onCheckedChange={(checked) => onChangeSettings({ fullWidth: checked })}
+                  />
+                </div>
+
+                <div
+                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                  onClick={() =>
+                    !isLocked &&
+                    onChangeSettings({ showTableOfContents: !settings.showTableOfContents })
+                  }
+                >
+                  <span>Table of contents</span>
+                  <Switch
+                    data-testid="page-toggle-toc"
+                    checked={Boolean(settings.showTableOfContents)}
+                    disabled={isLocked}
+                    ariaLabel="Table of contents"
+                    onCheckedChange={(checked) =>
+                      onChangeSettings({ showTableOfContents: checked })
+                    }
+                  />
+                </div>
+
+                <div
+                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                  onClick={() =>
+                    !isLocked &&
+                    onChangeSettings({ showPageDiscussions: !settings.showPageDiscussions })
+                  }
+                >
+                  <span>Page discussions</span>
+                  <Switch
+                    data-testid="page-toggle-discussions"
+                    checked={Boolean(settings.showPageDiscussions)}
+                    disabled={isLocked}
+                    ariaLabel="Page discussions"
+                    onCheckedChange={(checked) =>
+                      onChangeSettings({ showPageDiscussions: checked })
+                    }
+                  />
+                </div>
+              </div>
+
+              <DropdownMenuSeparator />
+
+              {/* Inline comments mode */}
+              <div className="space-y-1 px-1">
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Inline comments
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {INLINE_COMMENTS_OPTIONS.map((opt) => {
+                    const active = inlineMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`page-inline-comments-${opt.id}`}
+                        className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
+                        style={{
+                          borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                          backgroundColor: active
+                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                            : undefined,
+                          color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                        }}
+                        onClick={() => onChangeSettings({ inlineCommentsMode: opt.id })}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Backlinks mode */}
+              <div className="space-y-1 px-1">
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Backlinks
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {BACKLINKS_MODE_OPTIONS.map((opt) => {
+                    const active = (settings.backlinksMode ?? 'popover') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`page-backlinks-mode-${opt.id}`}
+                        className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
+                        style={{
+                          borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                          backgroundColor: active
+                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                            : undefined,
+                          color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                        }}
+                        onClick={() => onChangeSettings({ backlinksMode: opt.id })}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </DropdownMenuSub>
+          ) : (
+            <>
+              {FONT_OPTIONS.filter((opt) => matches(`Font ${opt.label}`, 'style typeface')).map(
+                (opt) => (
+                  <DropdownMenuItem
+                    key={opt.id}
+                    data-testid={`page-font-${opt.id}`}
+                    active={settings.font === opt.id}
+                    disabled={isLocked}
+                    onClick={() => onChangeSettings({ font: opt.id })}
+                  >
+                    Font: {opt.label}
+                  </DropdownMenuItem>
+                ),
+              )}
+              {matches('Small text', 'font size') && (
+                <DropdownMenuItem
+                  data-testid="page-toggle-small-text"
+                  active={settings.smallText}
+                  disabled={isLocked}
+                  onClick={() => onChangeSettings({ smallText: !settings.smallText })}
+                >
+                  Small text ({settings.smallText ? 'On' : 'Off'})
+                </DropdownMenuItem>
+              )}
+              {matches('Full width', 'wide layout') && (
+                <DropdownMenuItem
+                  data-testid="page-toggle-full-width"
+                  active={settings.fullWidth}
+                  disabled={isLocked}
+                  onClick={() => onChangeSettings({ fullWidth: !settings.fullWidth })}
+                >
+                  Full width ({settings.fullWidth ? 'On' : 'Off'})
+                </DropdownMenuItem>
+              )}
+              {BACKLINKS_MODE_OPTIONS.filter((opt) =>
+                matches(`Backlinks ${opt.label}`, 'customize'),
+              ).map((opt) => (
+                <DropdownMenuItem
+                  key={opt.id}
+                  data-testid={`page-backlinks-mode-${opt.id}`}
+                  active={(settings.backlinksMode ?? 'popover') === opt.id}
+                  onClick={() => onChangeSettings({ backlinksMode: opt.id })}
+                >
+                  Backlinks: {opt.label}
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
+
+          {onToggleSuggestingMode && canSuggest && matches('Suggest edits', 'track changes review') && (
+            <div
+              role="menuitem"
+              tabIndex={0}
+              data-testid="page-action-suggest-edits"
+              className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+              style={{
+                color: suggestingMode ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                backgroundColor: suggestingMode
+                  ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                  : undefined,
+              }}
+              onClick={() => {
+                onToggleSuggestingMode();
+                closeMenu();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggleSuggestingMode();
+                  closeMenu();
+                }
+              }}
+            >
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+                <FileDiff size={14} />
+              </span>
+              <span className="min-w-0 flex-1 truncate">Suggest edits</span>
+              <Switch
+                checked={suggestingMode}
+                ariaLabel="Suggest edits"
+                onCheckedChange={() => {
+                  onToggleSuggestingMode();
+                  closeMenu();
+                }}
+              />
+            </div>
+          )}
+
+          {matches('Lock page', 'readonly protect') && (
+            <div
+              role="menuitem"
+              tabIndex={0}
+              data-testid="page-toggle-lock"
+              className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+              style={{ color: 'var(--yesson-text)' }}
+              onClick={() => {
+                onToggleLock();
+                closeMenu();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggleLock();
+                  closeMenu();
+                }
+              }}
+            >
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+                {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
+              </span>
+              <span className="min-w-0 flex-1 truncate">Lock page</span>
+              <Switch
+                checked={isLocked}
+                ariaLabel="Lock page"
+                onCheckedChange={() => {
+                  onToggleLock();
+                  closeMenu();
+                }}
+              />
+            </div>
+          )}
+        </div>
+
+        <DropdownMenuSeparator />
+
+        {/* Move to Trash + More > */}
+        <div className="space-y-0.5">
+          {matches('Move to Trash', 'delete remove') && (
+            <DropdownMenuItem
+              data-testid="page-action-delete"
+              icon={<Trash2 size={14} />}
+              destructive
+              onClick={() => {
+                onDeleteToTrash();
+                closeMenu();
+              }}
+            >
+              Move to Trash
+            </DropdownMenuItem>
+          )}
+
+          {!normalizedQuery ? (
+            <DropdownMenuSub
+              label="More"
+              icon={<MoreHorizontal size={14} />}
+              data-testid="page-menu-more-trigger"
+              contentTestId="page-menu-more-submenu"
+              contentClassName="w-[224px] p-1"
+              open={moreOpen}
+              onOpenChange={(next) => {
+                setMoreOpen(next);
+                if (next) setAppearanceOpen(false);
+              }}
+            >
+              <DropdownMenuItem
+                data-testid="page-action-export-md"
+                icon={<Download size={14} />}
+                onClick={() => {
+                  onExportMarkdown();
+                  closeMenu();
+                }}
+              >
+                Export Markdown
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid="page-action-export-html"
+                icon={<FileCode2 size={14} />}
+                onClick={() => {
+                  onExportHtml();
+                  closeMenu();
+                }}
+              >
+                Export HTML
+              </DropdownMenuItem>
+              {onOpenImport && (
+                <DropdownMenuItem
+                  data-testid="page-action-import"
+                  icon={<Upload size={14} />}
+                  onClick={() => {
+                    onOpenImport();
+                    closeMenu();
+                  }}
+                >
+                  Import
+                </DropdownMenuItem>
+              )}
+              {(onToggleLocalGraph || onToggleSplitView) && <DropdownMenuSeparator />}
+              {onToggleLocalGraph && (
+                <DropdownMenuItem
+                  data-testid="page-action-local-graph"
+                  icon={<Network size={14} />}
+                  active={localGraphOpen}
+                  onClick={() => {
+                    onToggleLocalGraph();
+                    closeMenu();
+                  }}
+                >
+                  {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
+                </DropdownMenuItem>
+              )}
+              {onToggleSplitView && (
+                <DropdownMenuItem
+                  data-testid="page-action-split-view"
+                  icon={<Columns2 size={14} />}
+                  active={splitView}
+                  onClick={() => {
+                    onToggleSplitView();
+                    closeMenu();
+                  }}
+                >
+                  {splitView ? 'Close Split View' : 'Open Split View'}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuSub>
+          ) : (
+            <>
+              {matches('Export Markdown', 'download md') && (
+                <DropdownMenuItem
+                  data-testid="page-action-export-md"
+                  icon={<Download size={14} />}
+                  onClick={() => {
+                    onExportMarkdown();
+                    closeMenu();
+                  }}
+                >
+                  Export Markdown
+                </DropdownMenuItem>
+              )}
+              {matches('Export HTML', 'download web') && (
+                <DropdownMenuItem
+                  data-testid="page-action-export-html"
+                  icon={<FileCode2 size={14} />}
+                  onClick={() => {
+                    onExportHtml();
+                    closeMenu();
+                  }}
+                >
+                  Export HTML
+                </DropdownMenuItem>
+              )}
+              {onOpenImport && matches('Import', 'notion obsidian markdown') && (
+                <DropdownMenuItem
+                  data-testid="page-action-import"
+                  icon={<Upload size={14} />}
+                  onClick={() => {
+                    onOpenImport();
+                    closeMenu();
+                  }}
+                >
+                  Import
+                </DropdownMenuItem>
+              )}
+              {onToggleLocalGraph && matches('Local Graph', 'links connections') && (
+                <DropdownMenuItem
+                  data-testid="page-action-local-graph"
+                  icon={<Network size={14} />}
+                  active={localGraphOpen}
+                  onClick={() => {
+                    onToggleLocalGraph();
+                    closeMenu();
+                  }}
+                >
+                  {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
+                </DropdownMenuItem>
+              )}
+              {onToggleSplitView && matches('Split View', 'side by side pane') && (
+                <DropdownMenuItem
+                  data-testid="page-action-split-view"
+                  icon={<Columns2 size={14} />}
+                  active={splitView}
+                  onClick={() => {
+                    onToggleSplitView();
+                    closeMenu();
+                  }}
+                >
+                  {splitView ? 'Close Split View' : 'Open Split View'}
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Footer: Last edited + Word count */}
+        <div
+          data-testid="page-word-count"
+          className="mt-1.5 border-t px-2.5 pb-1 pt-2 text-[11px] leading-relaxed"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            color: 'var(--yesson-text-muted)',
+          }}
+        >
+          <div>
+            Word count: <span className="font-medium">{wordCount}</span> words · {charCount} chars
+          </div>
+          <div>
+            Last edited {lastEditedBy ? `by ${lastEditedBy} ` : ''}
+            {formatEditedFooter(lastEditedAt)}
+          </div>
+        </div>
+      </Popover>
+    </>
   );
 }

@@ -42,12 +42,14 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     await page.getByTestId('move-target-root').click();
     await expect(page.getByTestId('move-to-modal')).toBeHidden();
 
-    // Move page-2 to Trash, search Trash, restore it, then trash & permanently delete
+    // Move page-2 to Trash -> verify Undo toast, search Trash, restore it, then trash & permanently delete
     await page.getByTestId('tree-row-page-2').hover();
     await page.getByTestId('tree-more-page-2').click();
     await page.getByTestId('tree-action-trash-page-2').click();
-    await expect(page.getByTestId('trash-count-badge')).toHaveText('1');
+    await expect(page.getByTestId('global-toast')).toContainText('Moved to Trash');
 
+    await page.getByTestId('sidebar-more-btn').click();
+    await expect(page.getByTestId('trash-count-badge')).toHaveText('1');
     await page.getByTestId('open-trash-btn').click();
     await expect(page.getByTestId('trash-modal')).toBeVisible();
     await page.getByTestId('trash-search-input').fill('Second');
@@ -63,6 +65,7 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     await page.getByTestId('tree-row-page-2').hover();
     await page.getByTestId('tree-more-page-2').click();
     await page.getByTestId('tree-action-trash-page-2').click();
+    await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-trash-btn').click();
     await page.getByTestId('trash-delete-permanent-page-2').click();
     await expect(page.getByTestId('trash-item-page-2')).toHaveCount(0);
@@ -75,8 +78,9 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     const editor = page.locator('[data-testid="yesson-editor"] .ProseMirror');
     await expect(editor).toBeVisible();
 
-    // 1. Icon Picker: switch to Lucide icon set and select Rocket
-    await page.getByTestId('page-icon-trigger').click();
+    // 1. Icon Picker: brand-new page starts with icon: null -> hover title header, click Add icon, pick Lucide Rocket
+    await page.getByTestId('page-title-input').hover();
+    await page.getByTestId('add-icon-btn').click();
     await expect(page.getByTestId('icon-picker-popover')).toBeVisible();
     await page.getByTestId('icon-tab-lucide').click();
     await page.getByTestId('icon-lucide-filter-input').fill('rocket');
@@ -86,6 +90,7 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     ).toBeVisible();
 
     // 2. Cover Picker: select curated gallery cover and reposition it
+    await page.getByTestId('page-title-input').hover();
     await page.getByTestId('add-cover-btn').click();
     await expect(page.getByTestId('cover-picker-popover')).toBeVisible();
     await page.getByTestId('cover-gallery-art-dunes').click();
@@ -120,7 +125,9 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     // Verify Word count updates live
     await expect(page.getByTestId('page-word-count')).toContainText('Word count:');
 
-    // Font (Serif -> Mono), Small text, Full width
+    // Font (Serif), Small text, Full width inside Appearance & layout > flyout
+    await page.getByTestId('page-menu-appearance-trigger').hover();
+    await expect(page.getByTestId('page-menu-appearance-submenu')).toBeVisible();
     await page.getByTestId('page-font-serif').click();
     await expect(page.locator('[data-page-font="serif"]')).toHaveCount(1);
     await page.getByTestId('page-toggle-small-text').click();
@@ -150,8 +157,9 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     await expect(editor).toContainText('First version body text');
     await expect(editor).not.toContainText('Second version extra line');
 
-    // 5. Export Markdown & Export HTML
+    // 5. Export Markdown & Export HTML via More > flyout
     await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-menu-more-trigger').hover();
     await page.getByTestId('page-action-export-md').click();
     const mdExport = await page.evaluate(
       () => (window as unknown as Record<string, { format: string; content: string }>)['__yessonLastExport'],
@@ -161,6 +169,7 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     expect(mdExport?.content).toContain('First version body text');
 
     await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-menu-more-trigger').hover();
     await page.getByTestId('page-action-export-html').click();
     const htmlExport = await page.evaluate(
       () => (window as unknown as Record<string, { format: string; content: string }>)['__yessonLastExport'],

@@ -89,6 +89,7 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
       hasText: 'Design system tokens',
     });
     await expect(card).toBeVisible();
+    await targetCell.scrollIntoViewIfNeeded();
     await card.dragTo(targetCell);
 
     await expect(
@@ -111,6 +112,7 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await expect(calendar.locator('[data-is-today="true"]')).toHaveCount(1);
 
     // Change Start-of-Week preference to Sunday via Settings modal -> Calendar respects it immediately
+    await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
     await page.getByTestId('pref-start-of-week').selectOption('sunday');
     await page.keyboard.press('Escape');

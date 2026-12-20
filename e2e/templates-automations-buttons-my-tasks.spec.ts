@@ -6,7 +6,8 @@ test.describe('P-M06-04 — Built-In Starter Templates, Home My Tasks, Automatio
   }) => {
     await page.goto('/');
 
-    // Open Sidebar Templates modal
+    // Open Sidebar Templates modal via 4-dot More menu
+    await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-templates-btn').click();
     const modal = page.getByTestId('templates-modal');
     await expect(modal).toBeVisible();
@@ -35,6 +36,7 @@ test.describe('P-M06-04 — Built-In Starter Templates, Home My Tasks, Automatio
     await expect(page.getByText('Finalize onboarding checklist').first()).toBeVisible();
 
     // Also install Sprints template
+    await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-templates-btn').click();
     await page.getByTestId('template-item-sprints').click();
     await expect(page.getByText('Ship sprint planning board')).toBeVisible();

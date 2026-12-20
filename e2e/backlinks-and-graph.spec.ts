@@ -33,10 +33,12 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
     await expect(page.getByTestId('backlinks-popover-panel')).toBeVisible();
     await expect(page.getByTestId('backlink-title-page-1')).toHaveText('Source Hub');
 
-    // Switch Customize Page -> Backlinks: Expanded
+    // Switch Customize Page -> Backlinks: Expanded inside PageMenu -> Appearance & layout >
     await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-menu-appearance-trigger').hover();
     await page.getByTestId('page-backlinks-mode-expanded').click();
-    await page.getByTestId('page-menu-trigger').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await expect(backlinksBar).toHaveAttribute('data-backlinks-mode', 'expanded');
     await expect(page.getByTestId('backlink-title-page-1')).toHaveText('Source Hub');
 
@@ -54,6 +56,7 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
 
     // Switch Customize Page -> Backlinks: Off -> Backlinks bar hides cleanly
     await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-menu-appearance-trigger').hover();
     await page.getByTestId('page-backlinks-mode-off').click();
     await expect(page.getByTestId('backlinks-bar')).toHaveCount(0);
   });
@@ -71,8 +74,10 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
     await page.waitForSelector('[data-testid="mention-popover"]');
     await page.keyboard.press('Enter');
 
-    // Open Local Graph drawer from TopBar
-    await page.getByTestId('topbar-local-graph-btn').click();
+    // Open Local Graph drawer from PageMenu -> More >
+    await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-menu-more-trigger').hover();
+    await page.getByTestId('page-action-local-graph').click();
     await expect(page.getByTestId('local-graph-drawer')).toBeVisible();
     await expect(page.getByTestId('local-graph-stats')).toContainText('2 nodes · 1 edges');
 

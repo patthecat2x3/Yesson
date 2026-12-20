@@ -93,8 +93,10 @@ export function useUserPreferences() {
   );
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', resolvedTheme);
-    document.documentElement.setAttribute('data-theme-preference', prefs.theme);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', resolvedTheme);
+    root.setAttribute('data-theme-preference', prefs.theme);
+    root.classList.toggle('dark', resolvedTheme === 'dark');
   }, [resolvedTheme, prefs.theme]);
 
   useEffect(() => {

@@ -373,6 +373,9 @@ export interface PageDiscussionsSectionProps {
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  /** Revealed only when page has comments OR user explicitly clicked "Add comment" / enabled Page discussions. */
+  forceVisible?: boolean;
+  autoFocusComposer?: boolean;
   onCreatePageComment: (
     body: string,
     mentions: string[],
@@ -393,6 +396,8 @@ export function PageDiscussionsSection({
   currentUserId,
   canComment,
   people,
+  forceVisible = false,
+  autoFocusComposer = false,
   onCreatePageComment,
   onReply,
   onToggleReaction,
@@ -400,10 +405,16 @@ export function PageDiscussionsSection({
 }: PageDiscussionsSectionProps) {
   const [body, setBody] = useState('');
   const [attachments, setAttachments] = useState<ClientCommentAttachment[]>([]);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(forceVisible);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const pageThreads = threads.filter((t) => t.anchorType === 'page' && t.status === 'open');
+
+  if (pageThreads.length === 0 && !forceVisible) {
+    return null;
+  }
+
+  const showBody = expanded || forceVisible || pageThreads.length > 0;
 
   const handleAttach = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -463,7 +474,7 @@ export function PageDiscussionsSection({
         )}
       </div>
 
-      {(expanded || pageThreads.length > 0) && (
+      {showBody && (
         <div className="mt-2.5 space-y-2.5">
           {pageThreads.map((t) => (
             <ThreadCard
@@ -514,6 +525,7 @@ export function PageDiscussionsSection({
                 <input
                   type="text"
                   data-testid="page-comment-input"
+                  autoFocus={autoFocusComposer}
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   onKeyDown={(e) => {

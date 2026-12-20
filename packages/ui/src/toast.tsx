@@ -1,0 +1,154 @@
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastInput {
+  id?: string | undefined;
+  message: string;
+  action?: ToastAction | undefined;
+  durationMs?: number | undefined;
+}
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  action?: ToastAction | undefined;
+  durationMs: number;
+}
+
+interface ToastContextValue {
+  pushToast: (input: ToastInput) => string;
+  dismissToast: (id: string) => void;
+}
+
+const ToastContext = createContext<ToastContextValue | null>(null);
+
+let toastSeq = 0;
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const timersRef = useRef<Map<string, number>>(new Map());
+
+  const dismissToast = useCallback((id: string) => {
+    const timer = timersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      timersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (input: ToastInput): string => {
+      const id = input.id ?? `toast-${++toastSeq}`;
+      const durationMs = input.durationMs ?? (input.action ? 6000 : 2600);
+
+      const existingTimer = timersRef.current.get(id);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+        timersRef.current.delete(id);
+      }
+
+      setToasts((prev) => {
+        const filtered = prev.filter((t) => t.id !== id);
+        return [...filtered.slice(-2), { id, message: input.message, action: input.action, durationMs }];
+      });
+
+      if (durationMs > 0 && typeof window !== 'undefined') {
+        const handle = window.setTimeout(() => {
+          dismissToast(id);
+        }, durationMs);
+        timersRef.current.set(id, handle);
+      }
+
+      return id;
+    },
+    [dismissToast],
+  );
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const t of timers.values()) {
+        window.clearTimeout(t);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  return (
+    <ToastContext.Provider value={{ pushToast, dismissToast }}>
+      {children}
+      {toasts.length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid="toast-viewport"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2"
+          >
+            {toasts.map((toast) => (
+              <div
+                key={toast.id}
+                data-testid="global-toast"
+                className="pointer-events-auto flex items-center gap-3 rounded-[8px] px-3.5 py-2 text-[13px] font-medium shadow-xl"
+                style={{
+                  backgroundColor: '#252525',
+                  color: '#f1f1ef',
+                  boxShadow: '0 8px 28px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.08)',
+                }}
+              >
+                <span>{toast.message}</span>
+                {toast.action && (
+                  <button
+                    type="button"
+                    data-testid="global-toast-action"
+                    className="rounded px-2 py-0.5 text-[12px] font-semibold transition-colors hover:bg-white/10 cursor-pointer"
+                    style={{ color: '#6cb3f8' }}
+                    onClick={() => {
+                      toast.action?.onClick();
+                      dismissToast(toast.id);
+                    }}
+                  >
+                    {toast.action.label}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Dismiss notification"
+                  className="ml-0.5 rounded p-0.5 opacity-60 hover:bg-white/10 hover:opacity-100 cursor-pointer"
+                  onClick={() => dismissToast(toast.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) {
+    return {
+      pushToast: () => '',
+      dismissToast: () => {},
+    };
+  }
+  return ctx;
+}

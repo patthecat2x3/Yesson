@@ -160,9 +160,10 @@ export function CalendarView({
     setAnchorDate(new Date());
   };
 
-  const handleDropOnDay = (targetIso: string) => {
-    if (!draggedRowId || !activeDatePropId) return;
-    const targetRow = rows.find((r) => r.row.id === draggedRowId)?.row;
+  const handleDropOnDay = (targetIso: string, transferRowId?: string) => {
+    const resolvedRowId = draggedRowId || transferRowId || null;
+    if (!resolvedRowId || !activeDatePropId) return;
+    const targetRow = rows.find((r) => r.row.id === resolvedRowId)?.row;
     if (!targetRow) return;
     const existing = getRowDateRange(targetRow, activeDatePropId);
     const nextVal: { start: string; end?: string } = { start: targetIso };
@@ -173,7 +174,7 @@ export function CalendarView({
         nextVal.end = toIsoDate(addDays(targetDate, span));
       }
     }
-    onUpdateRow(draggedRowId, {
+    onUpdateRow(resolvedRowId, {
       properties: { [activeDatePropId]: nextVal },
     });
     setDraggedRowId(null);
@@ -315,6 +316,7 @@ export function CalendarView({
                   data-is-today={isToday ? 'true' : 'false'}
                   onDragOver={(e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     e.dataTransfer.dropEffect = 'move';
                     if (dragOverDate !== iso) setDragOverDate(iso);
                   }}
@@ -323,7 +325,8 @@ export function CalendarView({
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    handleDropOnDay(iso);
+                    e.stopPropagation();
+                    handleDropOnDay(iso, e.dataTransfer.getData('text/plain'));
                   }}
                   className={`group/cell flex flex-col p-1.5 transition-colors ${
                     calendarMode === 'week' ? 'min-h-[220px]' : 'min-h-[104px]'
@@ -374,6 +377,7 @@ export function CalendarView({
                         data-testid={`calendar-card-${er.row.id}`}
                         data-date={iso}
                         onDragStart={(e) => {
+                          e.stopPropagation();
                           setDraggedRowId(er.row.id);
                           e.dataTransfer.setData('text/plain', er.row.id);
                           e.dataTransfer.effectAllowed = 'move';

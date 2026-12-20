@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@source "../../../packages/ui/src";
 
 :root {
   --yesson-bg: #ffffff;
@@ -6,15 +8,23 @@
   --yesson-bg-elevated: #ffffff;
   --yesson-bg-hover: rgba(55, 53, 47, 0.06);
   --yesson-bg-active: rgba(55, 53, 47, 0.09);
-  --yesson-border: #e5e5e3;
-  --yesson-border-subtle: #efefed;
+  --yesson-border: rgba(15, 15, 15, 0.08);
+  --yesson-border-strong: rgba(15, 15, 15, 0.14);
+  --yesson-border-subtle: rgba(15, 15, 15, 0.05);
   --yesson-text: #37352f;
   --yesson-text-muted: #787774;
-  --yesson-text-faint: #9b9a97;
+  --yesson-text-faint: rgba(55, 53, 47, 0.3);
   --yesson-accent: #2383e2;
+  --yesson-accent-hover: #1b73cc;
+  --yesson-accent-subtle: rgba(35, 131, 226, 0.14);
+  --yesson-danger: #eb5757;
+  --yesson-danger-bg: rgba(235, 87, 87, 0.1);
   --yesson-topbar-height: 44px;
-  --yesson-shadow-popover: 0 4px 20px rgba(15, 15, 15, 0.08), 0 0 0 1px rgba(15, 15, 15, 0.06);
-  --yesson-shadow-modal: 0 16px 48px rgba(15, 15, 15, 0.16), 0 0 0 1px rgba(15, 15, 15, 0.08);
+  --yesson-radius-popover: 10px;
+  --yesson-shadow-popover: 0 8px 24px rgba(15, 15, 15, 0.1), 0 0 0 1px rgba(15, 15, 15, 0.08);
+  --yesson-shadow-modal: 0 20px 52px rgba(15, 15, 15, 0.18), 0 0 0 1px rgba(15, 15, 15, 0.09);
+  --yesson-scrollbar-thumb: rgba(55, 53, 47, 0.16);
+  --yesson-scrollbar-thumb-hover: rgba(55, 53, 47, 0.3);
   color-scheme: light;
 
   /* Notion 10-hue text palette (light mode) */
@@ -46,14 +56,21 @@
   --yesson-bg-elevated: #252525;
   --yesson-bg-hover: rgba(255, 255, 255, 0.055);
   --yesson-bg-active: rgba(255, 255, 255, 0.09);
-  --yesson-border: #333333;
-  --yesson-border-subtle: #2a2a2a;
+  --yesson-border: rgba(255, 255, 255, 0.09);
+  --yesson-border-strong: rgba(255, 255, 255, 0.16);
+  --yesson-border-subtle: rgba(255, 255, 255, 0.06);
   --yesson-text: #e6e6e4;
   --yesson-text-muted: #9b9b9b;
-  --yesson-text-faint: #6f6f6f;
-  --yesson-accent: #529cca;
-  --yesson-shadow-popover: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --yesson-shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --yesson-text-faint: rgba(255, 255, 255, 0.22);
+  --yesson-accent: #2383e2;
+  --yesson-accent-hover: #3b93ec;
+  --yesson-accent-subtle: rgba(35, 131, 226, 0.18);
+  --yesson-danger: #eb5757;
+  --yesson-danger-bg: rgba(235, 87, 87, 0.16);
+  --yesson-shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --yesson-shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --yesson-scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --yesson-scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
   color-scheme: dark;
 
   /* Notion 10-hue text palette (dark mode) */
@@ -79,24 +96,65 @@
   --yesson-bg-red: #522e2a;
 }
 
-body {
+html,
+body,
+#root {
   background-color: var(--yesson-bg);
   color: var(--yesson-text);
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+/* Subtle thin custom scrollbars (2026 Notion calm chrome) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--yesson-scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--yesson-scrollbar-thumb);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--yesson-scrollbar-thumb-hover);
+}
+
+/* Shared interactive surface helpers */
+.yesson-hover:hover {
+  background-color: var(--yesson-bg-hover);
+}
+
+.yesson-active {
+  background-color: var(--yesson-bg-active);
+}
+
+.yesson-title-input::placeholder {
+  color: var(--yesson-text-faint);
 }
 
 /* ProseMirror / Yesson Editor surface */
 .yesson-editor .ProseMirror {
   outline: none;
   min-height: 420px;
-  line-height: 1.6;
+  line-height: 1.5;
   font-size: 16px;
   color: var(--yesson-text);
 }
 
 [data-small-text="true"] .yesson-editor .ProseMirror {
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 [data-page-font="serif"] .yesson-editor .ProseMirror,

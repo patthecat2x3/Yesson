@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   clampPeekWidth,
   clampSidebarWidth,
+  computeAnchoredPosition,
   computeTruncatedBreadcrumbs,
+  hasActiveOverlay,
   PEEK_WIDTH_DEFAULT,
   PEEK_WIDTH_MAX,
   PEEK_WIDTH_MIN,
+  pushEscapeHandler,
   resolveTheme,
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
@@ -62,5 +65,42 @@ describe('@yesson/ui shell helpers', () => {
         { id: '5', title: 'Current' },
       ],
     });
+  });
+
+  it('flips anchored popovers on viewport collision and clamps inside bounds', () => {
+    const flippedUp = computeAnchoredPosition({
+      anchor: { top: 680, bottom: 710, left: 20, right: 120, width: 100, height: 30 },
+      floating: { width: 220, height: 240 },
+      viewport: { width: 1280, height: 740 },
+      side: 'bottom',
+      align: 'start',
+      sideOffset: 6,
+    });
+    expect(flippedUp.actualSide).toBe('top');
+    expect(flippedUp.top).toBe(680 - 240 - 6);
+    expect(flippedUp.left).toBe(20);
+
+    const flippedLeft = computeAnchoredPosition({
+      anchor: { top: 100, bottom: 130, left: 1120, right: 1250, width: 130, height: 30 },
+      floating: { width: 240, height: 180 },
+      viewport: { width: 1280, height: 740 },
+      side: 'right',
+      align: 'start',
+      sideOffset: 6,
+    });
+    expect(flippedLeft.actualSide).toBe('left');
+    expect(flippedLeft.left).toBe(1120 - 240 - 6);
+  });
+
+  it('tracks LIFO escape handlers cleanly', () => {
+    const calls: string[] = [];
+    expect(hasActiveOverlay()).toBe(false);
+    const popA = pushEscapeHandler('a', () => calls.push('a'));
+    const popB = pushEscapeHandler('b', () => calls.push('b'));
+    expect(hasActiveOverlay()).toBe(true);
+    popB();
+    expect(hasActiveOverlay()).toBe(true);
+    popA();
+    expect(hasActiveOverlay()).toBe(false);
   });
 });

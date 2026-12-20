@@ -27,7 +27,8 @@ import {
   type UploadedMediaAsset,
   Y,
 } from '@yesson/editor';
-import { Lock, Star } from 'lucide-react';
+import { useToast } from '@yesson/ui';
+import { Database, LayoutTemplate, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 import { loadLastUsedColor } from '../lib/shortcuts';
@@ -64,7 +65,6 @@ import { MediaBlockControls } from './MediaBlockControls';
 import { buildMentionOptions, MentionPopover } from './MentionPopover';
 import { PageChrome } from './PageChrome';
 import { PageHistoryDrawer } from './PageHistoryDrawer';
-import { PageMenu } from './PageMenu';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
@@ -170,6 +170,10 @@ export interface PageEditorProps {
     action: 'created' | 'accepted' | 'rejected',
     suggestion: SuggestionCardData,
   ) => void;
+  onOpenTemplates?: (() => void) | undefined;
+  onOpenImport?: (() => void) | undefined;
+  onUserTyping?: (() => void) | undefined;
+  onOpenUpdates?: (() => void) | undefined;
 }
 
 const CALLOUT_ICONS = ['💡', '⚡', '📌', '⚠️', '✅', '🔥', '📝', '🚀'] as const;
@@ -266,17 +270,12 @@ export function PageEditor({
   pageCover: controlledCover,
   onChangeCover,
   pageSettings: controlledSettings,
-  onChangeSettings,
   isLocked: controlledLocked,
-  onToggleLock,
   snapshots = [],
   onSaveSnapshot,
   onRestoreSnapshot,
-  onDuplicatePage,
-  onOpenMoveModal,
-  onDeleteToTrash,
   ancestors,
-  pages = [{ id: 'page-default', title: 'Untitled Page', icon: '📄' }],
+  pages = [{ id: 'page-default', title: 'New page', icon: '📄' }],
   onNavigatePage,
   onCreateChildPage,
   onCreateFullPageDatabase,
@@ -299,14 +298,10 @@ export function PageEditor({
   backlinks = [],
   onOpenBacklink,
   onOpenBacklinkPeek,
-  localGraphOpen = false,
-  onToggleLocalGraph,
   onDocumentMutated,
   theme,
-  onToggleTheme,
   compact = false,
   editorTestId = 'yesson-editor',
-  hideTopChromeControls = false,
   editorHandleRef,
   scrollContainerRef,
   initialViewState = null,
@@ -324,6 +319,10 @@ export function PageEditor({
   onSelectCommentThread,
   onCommentProperty,
   onSuggestionAction,
+  onOpenTemplates,
+  onOpenImport,
+  onUserTyping,
+  onOpenUpdates,
 }: PageEditorProps) {
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
@@ -339,15 +338,16 @@ export function PageEditor({
   onSuggestionActionRef.current = onSuggestionAction;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  const { pushToast } = useToast();
   const dbStore = useDatabaseStore();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [, setTick] = useState(0);
-  const [localTitle, setLocalTitle] = useState('Untitled Page');
+  const [localTitle, setLocalTitle] = useState('');
   const [localIcon, setLocalIcon] = useState<PageIcon | null>(null);
   const [localCover, setLocalCover] = useState<PageCover | null>(null);
-  const [localSettings, setLocalSettings] = useState<PageSettingsState>(DEFAULT_PAGE_SETTINGS);
-  const [localLocked, setLocalLocked] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [discussionsRevealed, setDiscussionsRevealed] = useState(false);
 
   const pageTitle = controlledTitle ?? localTitle;
   const setPageTitle = onChangeTitle ?? setLocalTitle;
@@ -355,30 +355,23 @@ export function PageEditor({
   const setPageIcon = onChangeIcon ?? setLocalIcon;
   const pageCover = controlledCover !== undefined ? controlledCover : localCover;
   const setPageCover = onChangeCover ?? setLocalCover;
-  const pageSettings = controlledSettings ?? localSettings;
-  const updateSettings = useCallback(
-    (patch: Partial<PageSettingsState>) => {
-      if (onChangeSettings) {
-        onChangeSettings(patch);
-      } else {
-        setLocalSettings((prev) => ({ ...prev, ...patch }));
-      }
-    },
-    [onChangeSettings],
-  );
-  const isLocked = controlledLocked !== undefined ? controlledLocked : localLocked;
+  const pageSettings = controlledSettings ?? DEFAULT_PAGE_SETTINGS;
+  const isLocked = controlledLocked ?? false;
   const effectiveReadOnly = isLocked || !canEdit;
-  const toggleLock = useCallback(() => {
-    if (onToggleLock) {
-      onToggleLock();
-    } else {
-      setLocalLocked((prev) => !prev);
-    }
-  }, [onToggleLock]);
+
+  useEffect(() => {
+    setDiscussionsRevealed(false);
+  }, [pageId]);
+
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [pageTitle, pageSettings.fullWidth, compact]);
 
   const [findOpen, setFindOpen] = useState(false);
   const [openLinkTrigger, setOpenLinkTrigger] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
   const [selectionPos, setSelectionPos] = useState<{ top: number; left: number } | null>(null);
   const [emojiState, setEmojiState] = useState<EmojiPickerState>({
     active: false,
@@ -463,10 +456,12 @@ export function PageEditor({
   const suggestingModeRef = useRef(suggestingMode);
   suggestingModeRef.current = suggestingMode;
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 2200);
-  }, []);
+  const showToast = useCallback(
+    (msg: string) => {
+      pushToast({ message: msg });
+    },
+    [pushToast],
+  );
 
   const uploadMediaFile = useCallback(
     async (file: File): Promise<UploadedMediaAsset> => {
@@ -582,9 +577,9 @@ export function PageEditor({
         setTick((n) => n + 1);
       }
 
-      // Selection bubble toolbar position
+      // Selection bubble toolbar position (only for non-empty text selections, never atom NodeSelections)
       const { from, to, empty } = ed.state.selection;
-      if (!empty) {
+      if (!empty && ed.state.selection instanceof TextSelection) {
         try {
           const startCoords = ed.view.coordsAtPos(from);
           const endCoords = ed.view.coordsAtPos(to);
@@ -911,6 +906,13 @@ export function PageEditor({
     showToast('Copied page link');
   }, [pageId, showToast]);
 
+  const handleCopyPageContents = useCallback(() => {
+    if (!editor) return;
+    const md = docToMarkdown(editor.getJSON());
+    void navigator.clipboard?.writeText(md);
+    showToast('Copied page contents');
+  }, [editor, showToast]);
+
   // Global Ctrl+F / Cmd+F handler for in-page Find & Replace
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -923,9 +925,37 @@ export function PageEditor({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Keyboard navigation for Slash Menu & :emoji: picker
+  // Keyboard navigation for Slash Menu, Mention/Emoji pickers, Title <-> Body flow & typing fade
   const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!editor) return;
+
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      onUserTyping?.();
+    }
+
+    // Backspace / ArrowUp at start of Block 1 -> move focus to end of Page Title
+    if (
+      !slashState.active &&
+      !mentionState.active &&
+      !emojiState.active &&
+      (e.key === 'Backspace' || e.key === 'ArrowUp') &&
+      editor.state.selection.empty &&
+      editor.state.selection.$from.pos === 1
+    ) {
+      const firstBlock = editor.state.doc.firstChild;
+      const shouldMoveToTitle =
+        e.key === 'ArrowUp' ||
+        (e.key === 'Backspace' &&
+          firstBlock?.type.name === 'paragraph' &&
+          firstBlock.textContent.length === 0);
+      if (shouldMoveToTitle && titleRef.current && !effectiveReadOnly) {
+        e.preventDefault();
+        const len = titleRef.current.value.length;
+        titleRef.current.focus();
+        titleRef.current.setSelectionRange(len, len);
+        return;
+      }
+    }
 
     if (slashState.active) {
       const count = slashState.items.length;
@@ -1479,6 +1509,7 @@ export function PageEditor({
       exportMarkdown: handleExportMarkdown,
       exportHtml: handleExportHtml,
       copyLink: handleCopyPageLink,
+      copyPageContents: handleCopyPageContents,
       captureViewState: () => {
         const scrollTop = scrollContainerRef?.current?.scrollTop ?? 0;
         const selectionFrom = editor?.state.selection.from ?? 1;
@@ -1678,6 +1709,7 @@ export function PageEditor({
     emojiState.active,
     equationModal,
     findOpen,
+    handleCopyPageContents,
     handleCopyPageLink,
     handleExportHtml,
     handleExportMarkdown,
@@ -1710,6 +1742,17 @@ export function PageEditor({
     return () => window.cancelAnimationFrame(raf);
   }, [editor, initialViewState, onConsumeInitialViewState, scrollContainerRef]);
 
+  const isBodyEmpty =
+    Boolean(editor) &&
+    editor!.state.doc.childCount <= 1 &&
+    editor!.state.doc.textContent.trim().length === 0;
+
+  const contentColumnClass = compact
+    ? 'mx-auto w-full max-w-full px-8'
+    : pageSettings.fullWidth
+      ? 'mx-auto w-full max-w-full px-12 md:px-20'
+      : 'mx-auto w-full max-w-[708px] px-6 sm:px-0';
+
   return (
     <div
       ref={containerRef}
@@ -1718,67 +1761,62 @@ export function PageEditor({
       data-small-text={pageSettings.smallText ? 'true' : 'false'}
       data-full-width={pageSettings.fullWidth ? 'true' : 'false'}
       data-page-locked={isLocked ? 'true' : 'false'}
-      className={`relative mx-auto ${
-        compact
-          ? 'px-10 py-4'
-          : pageSettings.fullWidth
-            ? 'max-w-full px-12 py-6'
-            : 'max-w-4xl px-14 py-8'
-      }`}
+      className="relative min-h-full w-full pb-24"
       onMouseMove={handleCanvasMouseMove}
       onPointerDown={handleCanvasPointerDown}
     >
-      {/* Toast feedback */}
-      {toast && (
-        <div
-          data-testid="editor-toast"
-          className="fixed bottom-4 right-4 z-50 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white shadow-lg"
-        >
-          {toast}
-        </div>
-      )}
-
-      {/* Top minimal page bar */}
-      <div
-        className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3 text-xs"
-        style={{ borderColor: 'var(--yesson-border)' }}
+      {/* Full-Bleed Page Header: Cover Banner, Overlapping 78x78 Icon, Hover Action Strip & Multi-Line 40px Title */}
+      <PageChrome
+        icon={pageIcon}
+        cover={pageCover}
+        isLocked={isLocked}
+        compact={compact}
+        fullWidth={pageSettings.fullWidth}
+        canComment={canComment && Boolean(onCreatePageComment)}
+        onChangeIcon={setPageIcon}
+        onChangeCover={setPageCover}
+        onRequestAddComment={() => setDiscussionsRevealed(true)}
+        onUploadFile={uploadMediaFile}
       >
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="editor-undo"
-            className="rounded border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => editor?.commands.yjsUndo()}
-            title="Undo (Ctrl+Z)"
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            data-testid="editor-redo"
-            className="rounded border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => editor?.commands.yjsRedo()}
-            title="Redo (Ctrl+Shift+Z)"
-          >
-            Redo
-          </button>
-          <button
-            type="button"
-            data-testid="editor-find-btn"
-            className="rounded border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={() => setFindOpen((v) => !v)}
-            title="Find & Replace (Ctrl+F)"
-          >
-            Find (Ctrl+F)
-          </button>
-          {copiedSyncGroupId && (
+        <textarea
+          ref={titleRef}
+          rows={1}
+          data-testid="page-title-input"
+          value={pageTitle}
+          disabled={effectiveReadOnly}
+          onChange={(e) => {
+            setPageTitle(e.target.value.replace(/\r?\n/g, ''));
+            onUserTyping?.();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              editor?.commands.focus('start');
+              return;
+            }
+            if (e.key === 'ArrowDown') {
+              const el = e.currentTarget;
+              const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+              if (atEnd || el.value.length === 0) {
+                e.preventDefault();
+                editor?.commands.focus('start');
+              }
+            }
+          }}
+          placeholder="New page"
+          className="yesson-title-input mb-2 block w-full resize-none overflow-hidden bg-transparent text-[40px] font-bold leading-[1.2] tracking-[-0.02em] outline-none disabled:opacity-80"
+        />
+      </PageChrome>
+
+      {/* Aligned Page Content Column */}
+      <div data-marquee-zone="true" className={contentColumnClass}>
+        {/* Synced block paste bar (shown strictly when a synced block reference is on clipboard) */}
+        {copiedSyncGroupId && !effectiveReadOnly && (
+          <div className="mb-3 flex items-center">
             <button
               type="button"
               data-testid="paste-synced-copy-btn"
-              className="rounded border border-red-400/60 bg-red-500/10 px-2 py-1 text-red-600 dark:text-red-400 hover:bg-red-500/20 cursor-pointer"
+              className="rounded-[6px] border border-[#eb5757]/40 bg-[#eb5757]/10 px-2.5 py-1 text-xs font-medium text-[#eb5757] hover:bg-[#eb5757]/15 cursor-pointer"
               onClick={() => {
                 editor
                   ?.chain()
@@ -1792,240 +1830,10 @@ export function PageEditor({
                 showToast('Inserted synced block copy');
               }}
             >
-              ⇄ Paste synced copy
+              ⇄ Paste synced block
             </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {isLocked && (
-            <button
-              type="button"
-              data-testid="page-locked-badge"
-              className="flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300 cursor-pointer"
-              onClick={toggleLock}
-              title="Click to unlock page"
-            >
-              <Lock size={12} />
-              Locked
-            </button>
-          )}
-          <span className="opacity-60 font-mono" data-testid="editor-block-count">
-            {editor ? `${editor.state.doc.childCount} blocks` : '0 blocks'}
-          </span>
-          {!hideTopChromeControls && (
-            <>
-              <button
-                type="button"
-                data-testid="page-favorite-toggle"
-                title={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
-                className="flex h-7 w-7 items-center justify-center rounded border hover:bg-neutral-500/10 cursor-pointer"
-                style={{ borderColor: 'var(--yesson-border)' }}
-                onClick={() => updateSettings({ isFavorite: !pageSettings.isFavorite })}
-              >
-                <Star
-                  size={14}
-                  className={pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-65'}
-                />
-              </button>
-              <button
-                type="button"
-                data-testid="theme-toggle"
-                className="rounded border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
-                style={{ borderColor: 'var(--yesson-border)' }}
-                onClick={onToggleTheme}
-              >
-                {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-              </button>
-              <PageMenu
-                settings={pageSettings}
-                isLocked={isLocked}
-                wordCount={docStats.words}
-                charCount={docStats.chars}
-                blockCount={docStats.blocks}
-                onChangeSettings={updateSettings}
-                onToggleLock={toggleLock}
-                onCopyLink={handleCopyPageLink}
-                onDuplicate={() => onDuplicatePage?.()}
-                onMoveTo={() => onOpenMoveModal?.()}
-                onOpenHistory={() => setHistoryOpen(true)}
-                onExportMarkdown={handleExportMarkdown}
-                onExportHtml={handleExportHtml}
-                onDeleteToTrash={() => onDeleteToTrash?.()}
-                localGraphOpen={localGraphOpen}
-                onToggleLocalGraph={onToggleLocalGraph}
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Quick Block insert strip (zero AI) */}
-      <div
-        data-testid="quick-insert-bar"
-        className="mb-5 flex flex-wrap items-center gap-1 text-[11px]"
-      >
-        <span className="mr-1 opacity-60">Insert:</span>
-        <button
-          type="button"
-          data-testid="insert-todo"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().toggleTaskList().run()}
-        >
-          To-do
-        </button>
-        <button
-          type="button"
-          data-testid="insert-toggle"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().insertToggle({ summary: 'Toggle details' }).run()}
-        >
-          Toggle
-        </button>
-        <button
-          type="button"
-          data-testid="insert-toggle-h1"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() =>
-            editor
-              ?.chain()
-              .focus()
-              .insertToggleHeading({ level: 1, summary: 'Toggle Heading 1' })
-              .run()
-          }
-        >
-          Toggle H1
-        </button>
-        <button
-          type="button"
-          data-testid="insert-quote-large"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().setBlockquote().setQuoteSize('large').run()}
-        >
-          Large Quote
-        </button>
-        <button
-          type="button"
-          data-testid="insert-callout"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() =>
-            editor?.chain().focus().insertCallout({ icon: '💡', color: 'blue' }).run()
-          }
-        >
-          Callout
-        </button>
-        <button
-          type="button"
-          data-testid="insert-divider"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().setHorizontalRule().run()}
-        >
-          Divider
-        </button>
-        <button
-          type="button"
-          data-testid="insert-child-page"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().insertChildPage({ title: 'Sub-page' }).run()}
-        >
-          Child Page
-        </button>
-        <button
-          type="button"
-          data-testid="insert-link-to-page"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() =>
-            editor?.chain().focus().insertLinkToPage({ title: 'Architecture Spec' }).run()
-          }
-        >
-          Link to Page
-        </button>
-        <button
-          type="button"
-          data-testid="insert-table"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().insertSimpleTable({ rows: 3, cols: 3 }).run()}
-        >
-          Table
-        </button>
-        <button
-          type="button"
-          data-testid="insert-columns"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().insertColumns(2).run()}
-        >
-          2 Cols
-        </button>
-        <button
-          type="button"
-          data-testid="insert-mermaid"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() =>
-            editor
-              ?.chain()
-              .focus()
-              .insertMermaidBlock('graph LR\n  A[Edit] --> B[Preview]')
-              .run()
-          }
-        >
-          Mermaid
-        </button>
-        <button
-          type="button"
-          data-testid="insert-block-equation"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() =>
-            editor
-              ?.chain()
-              .focus()
-              .insertBlockEquation('\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}')
-              .run()
-          }
-        >
-          Equation
-        </button>
-        <button
-          type="button"
-          data-testid="insert-synced-block"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() =>
-            editor?.chain().focus().insertSyncedBlock({ sourcePageId: pageId }).run()
-          }
-        >
-          Synced
-        </button>
-        <button
-          type="button"
-          data-testid="insert-toc"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().insertTableOfContents().run()}
-        >
-          TOC
-        </button>
-        <button
-          type="button"
-          data-testid="insert-breadcrumb"
-          className="rounded border px-2 py-0.5 hover:bg-neutral-500/10 cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-          onClick={() => editor?.chain().focus().insertBreadcrumb().run()}
-        >
-          Breadcrumb
-        </button>
-      </div>
+          </div>
+        )}
 
       {/* Multi-Block Bulk Action Bar */}
       {editor && multiSel.selectedBlockIds.length > 0 && (
@@ -2144,27 +1952,6 @@ export function PageEditor({
           </button>
         </div>
       )}
-
-      {/* Page Chrome: Cover Banner + Icon Picker + Add Icon/Cover controls */}
-      <PageChrome
-        icon={pageIcon}
-        cover={pageCover}
-        isLocked={isLocked}
-        onChangeIcon={setPageIcon}
-        onChangeCover={setPageCover}
-        onUploadFile={uploadMediaFile}
-      />
-
-      {/* Editable Page Title */}
-      <input
-        type="text"
-        data-testid="page-title-input"
-        value={pageTitle}
-        disabled={effectiveReadOnly}
-        onChange={(e) => setPageTitle(e.target.value)}
-        placeholder="Untitled"
-        className="mb-2 w-full bg-transparent text-4xl font-bold tracking-tight outline-none disabled:opacity-80"
-      />
 
       {/* Suggesting mode banner */}
       {suggestingMode && canComment && !isLocked && (
@@ -2338,13 +2125,15 @@ export function PageEditor({
         />
       )}
 
-      {/* Page Top Discussions (P-M04-03) */}
+      {/* Page Top Discussions (hidden by default when 0 comments unless revealed via hover Add comment or PageMenu) */}
       {!compact && onCreatePageComment && onReplyComment && onToggleCommentReaction && onSetCommentThreadStatus && (
         <PageDiscussionsSection
           threads={commentThreads}
           currentUserId={currentUser?.id ?? 'person-alex'}
           canComment={canComment}
           people={people}
+          forceVisible={discussionsRevealed || Boolean(pageSettings.showPageDiscussions)}
+          autoFocusComposer={discussionsRevealed}
           onCreatePageComment={onCreatePageComment}
           onReply={onReplyComment}
           onToggleReaction={onToggleCommentReaction}
@@ -2454,6 +2243,69 @@ export function PageEditor({
           onOpenRowPage={onOpenDatabaseRowPage}
         />
       )}
+
+      {/* Subtle Bottom Empty-Page Quick Chips (Database, Templates, Import — zero AI per R1) */}
+      {!compact && !effectiveReadOnly && !databaseRowMeta && isBodyEmpty && (
+        <div
+          data-testid="empty-page-quick-chips"
+          className="mt-10 select-none space-y-2 pt-4"
+        >
+          <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            Get started with
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onCreateFullPageDatabase && (
+              <button
+                type="button"
+                data-testid="empty-chip-database"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text-muted)',
+                }}
+                onClick={() => {
+                  const created = onCreateFullPageDatabase('Untitled Database');
+                  onNavigatePage?.(created.pageId);
+                }}
+              >
+                <Database size={14} className="opacity-75" />
+                <span>Database</span>
+              </button>
+            )}
+            {onOpenTemplates && (
+              <button
+                type="button"
+                data-testid="empty-chip-templates"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text-muted)',
+                }}
+                onClick={onOpenTemplates}
+              >
+                <LayoutTemplate size={14} className="opacity-75" />
+                <span>Templates</span>
+              </button>
+            )}
+            {onOpenImport && (
+              <button
+                type="button"
+                data-testid="empty-chip-import"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text-muted)',
+                }}
+                onClick={onOpenImport}
+              >
+                <Upload size={14} className="opacity-75" />
+                <span>Import</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      </div>
 
       {/* Floating Selection Bubble Toolbar */}
       {editor && selectionPos && (canEdit || canComment) && (
@@ -2635,6 +2487,14 @@ export function PageEditor({
             setHistoryOpen(false);
             showToast(`Restored snapshot v${snap.version}`);
           }}
+          onSwitchToUpdates={
+            onOpenUpdates
+              ? () => {
+                  setHistoryOpen(false);
+                  onOpenUpdates();
+                }
+              : undefined
+          }
           onClose={() => setHistoryOpen(false)}
         />
       )}
