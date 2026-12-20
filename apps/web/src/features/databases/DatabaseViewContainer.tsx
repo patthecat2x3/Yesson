@@ -2,6 +2,7 @@ import type { CollectionViewType, PropertyType } from '@yesson/contracts';
 import { Database, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useDatabaseRealtime } from '../../lib/realtime';
+import type { ClientPermissionLevel } from '../../types/collaboration';
 import type { WorkspacePerson } from '../../types/inbox';
 import { AutomationsModal } from './AutomationsModal';
 import { rowMatchesSearchQuery } from './blob-upload';
@@ -22,6 +23,8 @@ import type { ClientPropertyDef, DatabasePeekPreference } from './types';
 import { BoardView } from './views/BoardView';
 import { CalendarView } from './views/CalendarView';
 import { ChartView } from './views/ChartView';
+import { CustomView } from './views/CustomView';
+import { DashboardView } from './views/DashboardView';
 import { FeedView } from './views/FeedView';
 import { FormView } from './views/FormView';
 import { GalleryView } from './views/GalleryView';
@@ -38,6 +41,7 @@ export interface DatabaseViewContainerProps {
   linkedBlockId?: string | null;
   people: readonly WorkspacePerson[];
   startOfWeek?: 'monday' | 'sunday';
+  permissionLevel?: ClientPermissionLevel;
   activePeekRowId?: string | null;
   onClosePeek?: (() => void) | undefined;
   onExpandFullPage?: ((collectionId: string) => void) | undefined;
@@ -61,6 +65,7 @@ export function DatabaseViewContainer({
   linkedBlockId = null,
   people,
   startOfWeek = 'monday',
+  permissionLevel = 'full_access',
   activePeekRowId = null,
   onClosePeek,
   onExpandFullPage,
@@ -643,6 +648,78 @@ export function DatabaseViewContainer({
             window.dispatchEvent(
               new CustomEvent('yesson:open-standalone-form', { detail: { shareSlug } }),
             );
+          }}
+        />
+      ) : activeView.type === 'dashboard' ? (
+        <DashboardView
+          collection={collection}
+          allCollections={store.collections}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          visibleProperties={visibleProperties}
+          people={people}
+          startOfWeek={startOfWeek}
+          workspaceId={workspaceId}
+          apiBaseUrl={apiBaseUrl}
+          activePeekRowId={activePeekRowId}
+          onClosePeek={onClosePeek}
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onUpdateRow={(targetColId, rowId, patch) => store.updateRow(targetColId, rowId, patch)}
+          onAddRow={(targetColId, initialProps) =>
+            store.addRow(targetColId, {
+              title: '',
+              properties: initialProps ?? {},
+              viewId: targetColId === collection.id ? activeView.id : null,
+              linkedBlockId: targetColId === collection.id ? scopeLinkedId : null,
+            })
+          }
+          onDuplicateRow={(targetColId, rowId) => store.duplicateRow(targetColId, rowId)}
+          onDeleteRow={(targetColId, rowId) => store.deleteRow(targetColId, rowId)}
+          onReorderRows={(targetColId, fromId, toId) => store.reorderRows(targetColId, fromId, toId)}
+          onAddPropertyQuick={(targetColId) => {
+            const target = store.getCollection(targetColId);
+            if (!target) return;
+            store.addProperty(targetColId, {
+              name: `Property ${target.properties.length + 1}`,
+              type: 'text',
+            });
+          }}
+          onAddProperty={(targetColId, name, type, insertAtIndex) =>
+            store.addProperty(targetColId, {
+              name,
+              type,
+              ...(insertAtIndex !== undefined ? { insertAtIndex } : {}),
+            })
+          }
+          onAddSelectOption={(targetColId, propId, name, color) =>
+            store.addSelectOption(targetColId, propId, name, color)
+          }
+          onReorderSelectOptions={(targetColId, propId, fromIdx, toIdx) =>
+            store.reorderSelectOptions(targetColId, propId, fromIdx, toIdx)
+          }
+          onOpenRow={handleOpenRow}
+          onOpenRelatedRow={handleOpenRelatedRow}
+          onEditFormula={(prop, anchorEl) =>
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
+          }
+        />
+      ) : activeView.type === 'custom' ? (
+        <CustomView
+          collection={collection}
+          view={activeView}
+          rows={filteredAndSortedRows}
+          visibleProperties={visibleProperties}
+          permissionLevel={permissionLevel}
+          onUpdateView={(updater) =>
+            store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
+          }
+          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onOpenRow={(rowId) => {
+            const row = collection.rows.find((r) => r.id === rowId);
+            if (!row) return;
+            onOpenRowPage?.(collection.id, row.id, row.title || 'Untitled', 'side');
           }}
         />
       ) : (

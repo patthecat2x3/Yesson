@@ -18,7 +18,20 @@ extendZodWithOpenApi(z);
 // ---------------------------------------------------------------------------
 
 export const CollectionViewTypeSchema = z
-  .enum(['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'feed', 'map', 'form'])
+  .enum([
+    'table',
+    'board',
+    'list',
+    'gallery',
+    'calendar',
+    'timeline',
+    'chart',
+    'feed',
+    'map',
+    'form',
+    'dashboard',
+    'custom',
+  ])
   .openapi('CollectionViewType');
 export type CollectionViewType = z.infer<typeof CollectionViewTypeSchema>;
 

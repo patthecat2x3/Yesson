@@ -98,6 +98,17 @@ import {
   ChartSeriesDefSchema,
   ChartSortBySchema,
   ChartTypeSchema,
+  CustomViewConfigSchema,
+  CustomViewEditorModeSchema,
+  CustomViewTemplateIdSchema,
+  DashboardChartWidgetConfigSchema,
+  DashboardEmbeddedViewTypeSchema,
+  DashboardKpiAggregationSchema,
+  DashboardKpiConfigSchema,
+  DashboardLinkedViewConfigSchema,
+  DashboardViewConfigSchema,
+  DashboardWidgetKindSchema,
+  DashboardWidgetSchema,
   FormQuestionSchema,
   FormSubmitRequestSchema,
   FormSubmitResponseSchema,
@@ -1643,6 +1654,17 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('PublicFormMetaResponse', PublicFormMetaResponseSchema);
   registry.register('FormSubmitRequest', FormSubmitRequestSchema);
   registry.register('FormSubmitResponse', FormSubmitResponseSchema);
+  registry.register('DashboardKpiAggregation', DashboardKpiAggregationSchema);
+  registry.register('DashboardWidgetKind', DashboardWidgetKindSchema);
+  registry.register('DashboardEmbeddedViewType', DashboardEmbeddedViewTypeSchema);
+  registry.register('DashboardKpiConfig', DashboardKpiConfigSchema);
+  registry.register('DashboardChartWidgetConfig', DashboardChartWidgetConfigSchema);
+  registry.register('DashboardLinkedViewConfig', DashboardLinkedViewConfigSchema);
+  registry.register('DashboardWidget', DashboardWidgetSchema);
+  registry.register('DashboardViewConfig', DashboardViewConfigSchema);
+  registry.register('CustomViewTemplateId', CustomViewTemplateIdSchema);
+  registry.register('CustomViewEditorMode', CustomViewEditorModeSchema);
+  registry.register('CustomViewConfig', CustomViewConfigSchema);
 
   registry.registerPath({
     method: 'post',

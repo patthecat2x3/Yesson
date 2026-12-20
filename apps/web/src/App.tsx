@@ -2112,6 +2112,7 @@ export function App() {
             mode="full-page"
             people={DEFAULT_WORKSPACE_PEOPLE}
             startOfWeek={prefs.startOfWeek}
+            permissionLevel={permissionLevel}
             activePeekRowId={peekPage?.databaseRowMeta?.rowId ?? null}
             onClosePeek={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
             onOpenRowPage={handleOpenDatabaseRowPage}

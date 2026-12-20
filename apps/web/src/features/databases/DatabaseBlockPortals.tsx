@@ -1,6 +1,7 @@
 import type { Editor } from '@yesson/editor';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { ClientPermissionLevel } from '../../types/collaboration';
 import type { WorkspacePerson } from '../../types/inbox';
 import { DatabaseViewContainer } from './DatabaseViewContainer';
 import type { DatabasePeekPreference } from './types';
@@ -19,6 +20,7 @@ export interface DatabaseBlockPortalsProps {
   startOfWeek?: 'monday' | 'sunday';
   workspaceId?: string;
   apiBaseUrl?: string;
+  permissionLevel?: ClientPermissionLevel;
   activePeekRowId?: string | null;
   onClosePeek?: (() => void) | undefined;
   onExpandFullPage?: ((collectionId: string) => void) | undefined;
@@ -42,6 +44,7 @@ export function DatabaseBlockPortals({
   startOfWeek = 'monday',
   workspaceId = '',
   apiBaseUrl = '',
+  permissionLevel = 'full_access',
   activePeekRowId = null,
   onClosePeek,
   onExpandFullPage,
@@ -138,6 +141,7 @@ export function DatabaseBlockPortals({
             linkedBlockId={p.linkedBlockId}
             people={people}
             startOfWeek={startOfWeek}
+            permissionLevel={permissionLevel}
             activePeekRowId={activePeekRowId}
             onClosePeek={onClosePeek}
             onExpandFullPage={onExpandFullPage}

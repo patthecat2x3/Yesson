@@ -120,27 +120,28 @@ function getViewIcon(type: CollectionViewType) {
       return <MapPin className="h-3.5 w-3.5" />;
     case 'form':
       return <ClipboardList className="h-3.5 w-3.5" />;
+    case 'dashboard':
+      return <LayoutDashboard className="h-3.5 w-3.5" />;
+    case 'custom':
+      return <Code2 className="h-3.5 w-3.5" />;
     default:
       return <Table2 className="h-3.5 w-3.5" />;
   }
 }
 
-const ADD_VIEW_GRID: Array<
-  | { type: CollectionViewType; label: string; soon?: false }
-  | { type: 'dashboard' | 'custom'; label: string; soon: true }
-> = [
+const ADD_VIEW_GRID: Array<{ type: CollectionViewType; label: string }> = [
   { type: 'table', label: 'Table' },
   { type: 'board', label: 'Board' },
   { type: 'gallery', label: 'Gallery' },
   { type: 'list', label: 'List' },
   { type: 'chart', label: 'Chart' },
-  { type: 'dashboard', label: 'Dashboard', soon: true },
+  { type: 'dashboard', label: 'Dashboard' },
   { type: 'timeline', label: 'Timeline' },
   { type: 'feed', label: 'Feed' },
   { type: 'map', label: 'Map' },
   { type: 'calendar', label: 'Calendar' },
   { type: 'form', label: 'Form' },
-  { type: 'custom', label: 'Custom', soon: true },
+  { type: 'custom', label: 'Custom' },
 ];
 
 export interface DatabaseToolbarProps {
@@ -263,7 +264,6 @@ export function DatabaseToolbar({
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateActionsId, setTemplateActionsId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [soonNotice, setSoonNotice] = useState<string | null>(null);
 
   const compactSwitcherRef = useRef<HTMLButtonElement | null>(null);
   const addViewBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -678,10 +678,7 @@ export function DatabaseToolbar({
           {/* 4x3 12-View Add View Grid Popover */}
           <Popover
             open={addViewOpen}
-            onOpenChange={(next) => {
-              setAddViewOpen(next);
-              if (!next) setSoonNotice(null);
-            }}
+            onOpenChange={setAddViewOpen}
             anchorRef={compactTabs ? compactSwitcherRef : addViewBtnRef}
             side="bottom"
             align="start"
@@ -693,52 +690,26 @@ export function DatabaseToolbar({
               Add view
             </div>
             <div className="grid grid-cols-4 gap-1.5">
-              {ADD_VIEW_GRID.map((item) => {
-                const icon =
-                  item.type === 'dashboard' ? (
-                    <LayoutDashboard className="h-4 w-4" />
-                  ) : item.type === 'custom' ? (
-                    <Code2 className="h-4 w-4" />
-                  ) : (
-                    getViewIcon(item.type)
-                  );
-                return (
-                  <button
-                    key={item.type}
-                    type="button"
-                    data-testid={`db-create-view-${item.type}`}
-                    onClick={() => {
-                      if (item.soon) {
-                        setSoonNotice(`${item.label} view arrives in P-M07-05.`);
-                        return;
-                      }
-                      onCreateView(item.type, item.label);
-                      setAddViewOpen(false);
-                    }}
-                    className="flex flex-col items-center justify-center gap-1 rounded-[8px] border px-2 py-2.5 text-[11px] font-medium transition-colors yesson-hover cursor-pointer"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      color: item.soon ? 'var(--yesson-text-muted)' : 'var(--yesson-text)',
-                      opacity: item.soon ? 0.72 : 1,
-                    }}
-                  >
-                    {icon}
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+              {ADD_VIEW_GRID.map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  data-testid={`db-create-view-${item.type}`}
+                  onClick={() => {
+                    onCreateView(item.type, item.label);
+                    setAddViewOpen(false);
+                  }}
+                  className="flex flex-col items-center justify-center gap-1 rounded-[8px] border px-2 py-2.5 text-[11px] font-medium transition-colors yesson-hover cursor-pointer"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text)',
+                  }}
+                >
+                  {getViewIcon(item.type)}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
             </div>
-            {soonNotice && (
-              <div
-                className="mt-2 rounded-[6px] px-2 py-1 text-[11px]"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-subtle)',
-                  color: 'var(--yesson-text-muted)',
-                }}
-              >
-                {soonNotice}
-              </div>
-            )}
             {onCreateNewDataSource && (
               <div className="mt-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
                 <button

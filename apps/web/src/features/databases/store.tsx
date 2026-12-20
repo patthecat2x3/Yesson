@@ -49,6 +49,8 @@ import {
   type ClientDatabaseTemplate,
   type ClientPropertyDef,
   DEFAULT_CHART_VIEW_SETTINGS,
+  DEFAULT_CUSTOM_VIEW_SETTINGS,
+  DEFAULT_DASHBOARD_VIEW_SETTINGS,
   DEFAULT_FEED_VIEW_SETTINGS,
   DEFAULT_FORM_VIEW_SETTINGS,
   DEFAULT_MAP_VIEW_SETTINGS,
@@ -56,6 +58,8 @@ import {
   getSelectOptions,
   type RowPropertyVisibility,
 } from './types';
+import { getCustomViewTemplate } from './views/custom-view-bridge';
+import { buildDefaultDashboardWidgets } from './views/DashboardView';
 import { stampClientDynamicMentions } from './hierarchy';
 import {
   autoDetectTasksConfig,
@@ -430,6 +434,75 @@ function makeDefaultCollection(options: {
                       order: 2,
                     },
                   ],
+                },
+              }
+            : {}),
+          ...(reqType === 'dashboard'
+            ? {
+                dashboard: {
+                  ...DEFAULT_DASHBOARD_VIEW_SETTINGS,
+                  widgets: [
+                    {
+                      id: createUuidV7(),
+                      kind: 'kpi' as const,
+                      title: 'Total Items',
+                      colSpan: 4,
+                      rowSpan: 1,
+                      kpi: {
+                        aggregation: 'count' as const,
+                        property_id: null,
+                        filter: null,
+                        accent_color: 'blue' as const,
+                        prefix: '',
+                        suffix: '',
+                      },
+                    },
+                    {
+                      id: createUuidV7(),
+                      kind: 'chart' as const,
+                      title: 'By Status',
+                      colSpan: 8,
+                      rowSpan: 2,
+                      chart: {
+                        chart_type: 'vertical_bar' as const,
+                        x_property_id: statusPropId,
+                        y_property_id: pointsPropId,
+                        aggregation: 'count' as const,
+                        group_by_property_id: null,
+                        date_bucket: 'month' as const,
+                        sort_by: 'x_asc' as const,
+                        palette: 'colorful' as const,
+                        show_legend: true,
+                        show_data_labels: false,
+                        omit_zero_values: false,
+                        filter: null,
+                      },
+                    },
+                    {
+                      id: createUuidV7(),
+                      kind: 'linked_view' as const,
+                      title: `${options.title ?? 'Database'} — Live Slice`,
+                      colSpan: 12,
+                      rowSpan: 2,
+                      linked_view: {
+                        source_collection_id: null,
+                        view_type: 'table' as const,
+                        filter: null,
+                        limit: 10,
+                      },
+                    },
+                  ],
+                },
+              }
+            : {}),
+          ...(reqType === 'custom'
+            ? {
+                custom: {
+                  ...DEFAULT_CUSTOM_VIEW_SETTINGS,
+                  html: getCustomViewTemplate('status_matrix').html,
+                  templateId: 'status_matrix' as const,
+                  templateLabel: 'Status Matrix',
+                  allowWrites: false,
                 },
               }
             : {}),
@@ -1936,6 +2009,17 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               description: `Submit a new entry to ${col.title}.`,
               shareSlug: formSlug,
               questions: defaultFormQuestions,
+            },
+            dashboard: {
+              ...DEFAULT_DASHBOARD_VIEW_SETTINGS,
+              widgets: input.type === 'dashboard' ? buildDefaultDashboardWidgets(col) : [],
+            },
+            custom: {
+              ...DEFAULT_CUSTOM_VIEW_SETTINGS,
+              html: input.type === 'custom' ? getCustomViewTemplate('status_matrix').html : '',
+              templateId: 'status_matrix',
+              templateLabel: 'Status Matrix',
+              allowWrites: false,
             },
           },
         };

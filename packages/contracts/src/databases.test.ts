@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CollectionViewTypeSchema,
+  CustomViewConfigSchema,
+  DashboardViewConfigSchema,
   PROPERTY_TYPES,
   buildOpenApiDocument,
   convertPropertyValue,
@@ -321,5 +324,92 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
     expect(doc.paths?.['/api/databases/{id}/properties/{propertyId}/change-type']).toBeDefined();
     expect(doc.paths?.['/api/databases/{id}/rows']).toBeDefined();
     expect(doc.paths?.['/api/databases/{id}/views']).toBeDefined();
+    const schemas = (doc.components?.schemas ?? {}) as Record<string, unknown>;
+    expect(schemas['DashboardViewConfig']).toBeDefined();
+    expect(schemas['CustomViewConfig']).toBeDefined();
+  });
+
+  it('validates P-M07-05 CollectionViewType, DashboardViewConfig, and CustomViewConfig schemas', () => {
+    expect(CollectionViewTypeSchema.parse('dashboard')).toBe('dashboard');
+    expect(CollectionViewTypeSchema.parse('custom')).toBe('custom');
+    expect(CollectionViewTypeSchema.safeParse('kanban_invalid').success).toBe(false);
+
+    const targetColId = createUuidV7();
+    const validDashboard = DashboardViewConfigSchema.parse({
+      widgets: [
+        {
+          id: 'w-kpi-1',
+          kind: 'kpi',
+          title: 'Total Points',
+          colSpan: 4,
+          rowSpan: 1,
+          kpi: {
+            aggregation: 'sum',
+            property_id: 'prop-points',
+            accent_color: 'blue',
+          },
+        },
+        {
+          id: 'w-chart-1',
+          kind: 'chart',
+          title: 'Status Breakdown',
+          colSpan: 8,
+          rowSpan: 2,
+          chart: {
+            chart_type: 'donut',
+            x_property_id: 'prop-status',
+            aggregation: 'count',
+          },
+        },
+        {
+          id: 'w-lv-1',
+          kind: 'linked_view',
+          title: 'Tasks Table',
+          colSpan: 12,
+          rowSpan: 2,
+          linked_view: {
+            source_collection_id: targetColId,
+            view_type: 'table',
+            limit: 15,
+          },
+        },
+      ],
+      shared_filter: { property_id: 'prop-status', operator: 'equals', value: 'Done' },
+    });
+    expect(validDashboard.widgets).toHaveLength(3);
+    expect(validDashboard.show_filter_bar).toBe(true);
+
+    // Reject out-of-bounds colSpan and unknown strict fields
+    expect(
+      DashboardViewConfigSchema.safeParse({
+        widgets: [
+          {
+            id: 'w-bad',
+            kind: 'kpi',
+            title: 'Bad',
+            colSpan: 99,
+            rowSpan: 1,
+            kpi: { aggregation: 'count' },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      DashboardViewConfigSchema.safeParse({
+        widgets: [],
+        unknown_field: true,
+      }).success,
+    ).toBe(false);
+
+    // CustomViewConfig defaults allowWrites=false, height=480, enforces bounds
+    const defaultCustom = CustomViewConfigSchema.parse({});
+    expect(defaultCustom.allowWrites).toBe(false);
+    expect(defaultCustom.height).toBe(480);
+    expect(defaultCustom.templateId).toBe('status_matrix');
+
+    expect(CustomViewConfigSchema.safeParse({ height: 50 }).success).toBe(false);
+    expect(CustomViewConfigSchema.safeParse({ height: 5000 }).success).toBe(false);
+    expect(CustomViewConfigSchema.safeParse({ html: 'x'.repeat(200_001) }).success).toBe(false);
+    expect(CustomViewConfigSchema.safeParse({ allowWrites: true, extra: 1 }).success).toBe(false);
   });
 });

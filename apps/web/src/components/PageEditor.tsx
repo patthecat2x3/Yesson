@@ -1141,6 +1141,8 @@ export function PageEditor({
           'feed',
           'map',
           'form',
+          'dashboard',
+          'custom',
         ]);
         const niceLabel = `${viewSlug.charAt(0).toUpperCase()}${viewSlug.slice(1)}`;
         const initialViewType: CollectionViewType = supportedViews.has(viewSlug)
@@ -2580,6 +2582,7 @@ export function PageEditor({
           startOfWeek={startOfWeek}
           workspaceId={workspaceId ?? ''}
           apiBaseUrl={apiBaseUrl}
+          permissionLevel={permissionLevel}
           activePeekRowId={activePeekRowId}
           onClosePeek={onClosePeek}
           onExpandFullPage={onExpandFullPageDatabase}

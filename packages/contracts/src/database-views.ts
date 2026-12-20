@@ -1,6 +1,10 @@
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
-import { PropertyTypeSchema, SelectOptionSchema } from './database-properties.js';
+import {
+  PropertyOptionColorSchema,
+  PropertyTypeSchema,
+  SelectOptionSchema,
+} from './database-properties.js';
 import { DatabaseFilterSchema } from './database-query.js';
 import { uuidV7Schema } from './uuidv7.js';
 
@@ -181,3 +185,140 @@ export const FormSubmitResponseSchema = z
   })
   .openapi('FormSubmitResponse');
 export type FormSubmitResponse = z.infer<typeof FormSubmitResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Dashboard View Contracts (P-M07-05) — Unlocked Free (R1)
+// ---------------------------------------------------------------------------
+
+export const DashboardKpiAggregationSchema = z
+  .enum(['count', 'sum', 'avg', 'min', 'max', 'percent_checked'])
+  .openapi('DashboardKpiAggregation');
+export type DashboardKpiAggregation = z.infer<typeof DashboardKpiAggregationSchema>;
+
+export const DashboardWidgetKindSchema = z
+  .enum(['kpi', 'chart', 'linked_view'])
+  .openapi('DashboardWidgetKind');
+export type DashboardWidgetKind = z.infer<typeof DashboardWidgetKindSchema>;
+
+export const DashboardEmbeddedViewTypeSchema = z
+  .enum(['table', 'board', 'list', 'calendar'])
+  .openapi('DashboardEmbeddedViewType');
+export type DashboardEmbeddedViewType = z.infer<typeof DashboardEmbeddedViewTypeSchema>;
+
+export const DashboardKpiConfigSchema = z
+  .object({
+    aggregation: DashboardKpiAggregationSchema.default('count'),
+    property_id: z.string().min(1).max(200).nullable().optional().default(null),
+    filter: DatabaseFilterSchema.nullable().optional().default(null),
+    accent_color: PropertyOptionColorSchema.optional().default('default'),
+    prefix: z.string().max(32).optional().default(''),
+    suffix: z.string().max(32).optional().default(''),
+  })
+  .strict()
+  .openapi('DashboardKpiConfig');
+export type DashboardKpiConfig = z.infer<typeof DashboardKpiConfigSchema>;
+
+export const DashboardChartWidgetConfigSchema = z
+  .object({
+    chart_type: ChartTypeSchema.default('vertical_bar'),
+    x_property_id: z.string().min(1).max(200).nullable().optional().default(null),
+    y_property_id: z.string().min(1).max(200).nullable().optional().default(null),
+    aggregation: ChartAggregationFnSchema.default('count'),
+    group_by_property_id: z.string().min(1).max(200).nullable().optional().default(null),
+    date_bucket: ChartDateBucketSchema.optional().default('month'),
+    sort_by: ChartSortBySchema.optional().default('x_asc'),
+    palette: ChartColorPaletteSchema.optional().default('colorful'),
+    show_legend: z.boolean().optional().default(true),
+    show_data_labels: z.boolean().optional().default(false),
+    omit_zero_values: z.boolean().optional().default(false),
+    filter: DatabaseFilterSchema.nullable().optional().default(null),
+  })
+  .strict()
+  .openapi('DashboardChartWidgetConfig');
+export type DashboardChartWidgetConfig = z.infer<typeof DashboardChartWidgetConfigSchema>;
+
+export const DashboardLinkedViewConfigSchema = z
+  .object({
+    /** Target collection ID; null/omitted means the current database */
+    source_collection_id: uuidV7Schema.nullable().optional().default(null),
+    view_type: DashboardEmbeddedViewTypeSchema.default('table'),
+    filter: DatabaseFilterSchema.nullable().optional().default(null),
+    limit: z.number().int().min(1).max(100).optional().default(10),
+  })
+  .strict()
+  .openapi('DashboardLinkedViewConfig');
+export type DashboardLinkedViewConfig = z.infer<typeof DashboardLinkedViewConfigSchema>;
+
+export const DashboardWidgetSchema = z
+  .discriminatedUnion('kind', [
+    z
+      .object({
+        id: z.string().min(1).max(128),
+        kind: z.literal('kpi'),
+        title: z.string().trim().min(1).max(200),
+        colSpan: z.number().int().min(2).max(12).default(4),
+        rowSpan: z.number().int().min(1).max(6).default(1),
+        kpi: DashboardKpiConfigSchema,
+      })
+      .strict(),
+    z
+      .object({
+        id: z.string().min(1).max(128),
+        kind: z.literal('chart'),
+        title: z.string().trim().min(1).max(200),
+        colSpan: z.number().int().min(4).max(12).default(6),
+        rowSpan: z.number().int().min(1).max(6).default(2),
+        chart: DashboardChartWidgetConfigSchema,
+      })
+      .strict(),
+    z
+      .object({
+        id: z.string().min(1).max(128),
+        kind: z.literal('linked_view'),
+        title: z.string().trim().min(1).max(200),
+        colSpan: z.number().int().min(4).max(12).default(12),
+        rowSpan: z.number().int().min(1).max(6).default(2),
+        linked_view: DashboardLinkedViewConfigSchema,
+      })
+      .strict(),
+  ])
+  .openapi('DashboardWidget');
+export type DashboardWidget = z.infer<typeof DashboardWidgetSchema>;
+
+export const DashboardViewConfigSchema = z
+  .object({
+    widgets: z.array(DashboardWidgetSchema).max(48).default([]),
+    shared_filter: DatabaseFilterSchema.nullable().optional().default(null),
+    show_filter_bar: z.boolean().optional().default(true),
+  })
+  .strict()
+  .openapi('DashboardViewConfig');
+export type DashboardViewConfig = z.infer<typeof DashboardViewConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// Custom View Contracts (P-M07-05) — Sandboxed HTML/CSS/JS + ACL Bridge (R1)
+// ---------------------------------------------------------------------------
+
+export const CustomViewTemplateIdSchema = z
+  .enum(['blank', 'status_matrix', 'priority_scorecard', 'compact_asset_grid'])
+  .openapi('CustomViewTemplateId');
+export type CustomViewTemplateId = z.infer<typeof CustomViewTemplateIdSchema>;
+
+export const CustomViewEditorModeSchema = z
+  .enum(['preview', 'code', 'split'])
+  .openapi('CustomViewEditorMode');
+export type CustomViewEditorMode = z.infer<typeof CustomViewEditorModeSchema>;
+
+export const CustomViewConfigSchema = z
+  .object({
+    html: z.string().max(200_000).default(''),
+    /** Default false; even when true, writes remain strictly gated by caller's can_edit_content ACL & unlocked DB */
+    allowWrites: z.boolean().default(false),
+    height: z.number().int().min(200).max(1600).default(480),
+    editorMode: CustomViewEditorModeSchema.optional().default('preview'),
+    templateId: CustomViewTemplateIdSchema.optional().default('status_matrix'),
+    templateLabel: z.string().max(120).optional().default('Status Matrix'),
+  })
+  .strict()
+  .openapi('CustomViewConfig');
+export type CustomViewConfig = z.infer<typeof CustomViewConfigSchema>;

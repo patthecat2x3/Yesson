@@ -21,6 +21,9 @@ import {
   type CsvImportResponse,
   type CsvMergeRequest,
   type CsvMergeResponse,
+  CustomViewConfigSchema,
+  type DashboardViewConfig,
+  DashboardViewConfigSchema,
   type DatabaseQueryRequest,
   type DatabaseQueryResponse,
   type DatabaseRow,
@@ -170,6 +173,41 @@ function serializeCollectionView(row: CollectionViewRow): CollectionView {
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
   };
+}
+
+function normalizeAndValidateViewSettings(
+  viewType: CollectionViewType,
+  rawSettings: Record<string, unknown> | undefined,
+): { settings: Record<string, unknown>; dashboardConfig: DashboardViewConfig | null } {
+  const settings: Record<string, unknown> = { ...(rawSettings ?? {}) };
+  let dashboardConfig: DashboardViewConfig | null = null;
+
+  if (viewType === 'dashboard' && settings['dashboard'] !== undefined) {
+    const parsed = DashboardViewConfigSchema.safeParse(settings['dashboard']);
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Invalid dashboard view config: ${parsed.error.issues[0]?.message ?? 'schema mismatch'}`,
+      );
+    }
+    settings['dashboard'] = parsed.data;
+    dashboardConfig = parsed.data;
+  }
+
+  if (viewType === 'custom' && settings['custom'] !== undefined) {
+    const parsed = CustomViewConfigSchema.safeParse(settings['custom']);
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Invalid custom view config: ${parsed.error.issues[0]?.message ?? 'schema mismatch'}`,
+      );
+    }
+    settings['custom'] = parsed.data;
+  }
+
+  return { settings, dashboardConfig };
 }
 
 function serializeCollectionTemplate(row: CollectionTemplateRow): CollectionTemplate {
@@ -2276,6 +2314,25 @@ export class DatabasesService {
         input.after_view_id,
       );
 
+      const { settings: validatedSettings, dashboardConfig } = normalizeAndValidateViewSettings(
+        input.type,
+        input.view_settings,
+      );
+
+      if (dashboardConfig) {
+        const linkedCollectionIds = [
+          ...new Set(
+            dashboardConfig.widgets
+              .filter((w) => w.kind === 'linked_view' && w.linked_view.source_collection_id)
+              .map((w) => (w.kind === 'linked_view' ? w.linked_view.source_collection_id : null))
+              .filter((id): id is string => Boolean(id) && id !== collectionId),
+          ),
+        ];
+        for (const targetColId of linkedCollectionIds) {
+          await this.getCollectionWithBlock(trx, input.workspace_id, targetColId);
+        }
+      }
+
       const inserted = await trx
         .insertInto('collection_view')
         .values({
@@ -2290,7 +2347,7 @@ export class DatabasesService {
           group_by: input.group_by !== null ? JSON.stringify(input.group_by) : null,
           sub_group_by: input.sub_group_by !== null ? JSON.stringify(input.sub_group_by) : null,
           properties_config: JSON.stringify(input.properties_config ?? []),
-          view_settings: JSON.stringify(input.view_settings ?? {}),
+          view_settings: JSON.stringify(validatedSettings),
           default_template_id: input.default_template_id ?? null,
         })
         .returningAll()
@@ -2349,6 +2406,33 @@ export class DatabasesService {
         nextSortKey = computeOrderSortKey(siblings, input.before_view_id, input.after_view_id);
       }
 
+      const effectiveType = (input.type ?? existing.type) as CollectionViewType;
+      let validatedViewSettings: Record<string, unknown> | undefined;
+      if (
+        input.view_settings !== undefined ||
+        (input.type !== undefined && (effectiveType === 'dashboard' || effectiveType === 'custom'))
+      ) {
+        const rawNextSettings =
+          input.view_settings ??
+          ((existing.view_settings ?? {}) as Record<string, unknown>);
+        const validated = normalizeAndValidateViewSettings(effectiveType, rawNextSettings);
+        validatedViewSettings = validated.settings;
+
+        if (validated.dashboardConfig) {
+          const linkedCollectionIds = [
+            ...new Set(
+              validated.dashboardConfig.widgets
+                .filter((w) => w.kind === 'linked_view' && w.linked_view.source_collection_id)
+                .map((w) => (w.kind === 'linked_view' ? w.linked_view.source_collection_id : null))
+                .filter((id): id is string => Boolean(id) && id !== collectionId),
+            ),
+          ];
+          for (const targetColId of linkedCollectionIds) {
+            await this.getCollectionWithBlock(trx, input.workspace_id, targetColId);
+          }
+        }
+      }
+
       const updated = await trx
         .updateTable('collection_view')
         .set({
@@ -2368,8 +2452,8 @@ export class DatabasesService {
           ...(input.properties_config !== undefined
             ? { properties_config: JSON.stringify(input.properties_config) }
             : {}),
-          ...(input.view_settings !== undefined
-            ? { view_settings: JSON.stringify(input.view_settings) }
+          ...(validatedViewSettings !== undefined
+            ? { view_settings: JSON.stringify(validatedViewSettings) }
             : {}),
           ...(input.default_template_id !== undefined
             ? { default_template_id: input.default_template_id }

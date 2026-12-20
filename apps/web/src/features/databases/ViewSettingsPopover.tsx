@@ -14,6 +14,7 @@ import {
   Check,
   ChevronRight,
   ClipboardList,
+  Code2,
   Copy,
   Database,
   Download,
@@ -25,6 +26,7 @@ import {
   GitBranch,
   Kanban,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   LayoutPanelTop,
   Link2,
@@ -126,6 +128,8 @@ const VIEW_LAYOUTS: Array<{ type: CollectionViewType; label: string; icon: typeo
   { type: 'feed', label: 'Feed', icon: Newspaper },
   { type: 'map', label: 'Map', icon: MapPin },
   { type: 'form', label: 'Form', icon: ClipboardList },
+  { type: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { type: 'custom', label: 'Custom', icon: Code2 },
 ];
 
 const CONDITIONAL_COLORS: PropertyOptionColor[] = [

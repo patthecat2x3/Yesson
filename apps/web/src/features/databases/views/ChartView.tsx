@@ -39,6 +39,8 @@ export interface ChartViewProps {
   rows: readonly EvaluatedRow[];
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onOpenRow?: ((rowId: string) => void) | undefined;
+  /** Compact mode hides outer padding/extra chrome when embedded in a DashboardView widget */
+  compact?: boolean;
 }
 
 const CHART_PALETTES: Record<ChartColorPalette, readonly string[]> = {
@@ -217,7 +219,14 @@ function finishAcc(a: Acc, fn: ChartAggregationFn): number {
   }
 }
 
-export function ChartView({ collection, view, rows, onUpdateView, onOpenRow }: ChartViewProps) {
+export function ChartView({
+  collection,
+  view,
+  rows,
+  onUpdateView,
+  onOpenRow,
+  compact = false,
+}: ChartViewProps) {
   const [showConfig, setShowConfig] = useState(false);
   const [drillBucketKey, setDrillBucketKey] = useState<string | null>(null);
   const cfg: ChartViewSettings = {
@@ -380,7 +389,10 @@ export function ChartView({ collection, view, rows, onUpdateView, onOpenRow }: C
     (cfg.aggregation === 'count' ? 'Count' : `${cfg.aggregation.toUpperCase()} (${yProp?.name ?? ''})`);
 
   return (
-    <div data-testid="db-chart-view" className="flex flex-col gap-3 p-4">
+    <div
+      data-testid={compact ? 'dashboard-chart-engine' : 'db-chart-view'}
+      className={compact ? 'flex flex-col gap-2' : 'flex flex-col gap-3 p-4'}
+    >
       {/* Chart Header & Quick Type Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-800 dark:bg-neutral-900">
@@ -432,14 +444,18 @@ export function ChartView({ collection, view, rows, onUpdateView, onOpenRow }: C
       {/* Main Chart Canvas + Collapsible Right Edit Chart Drawer */}
       <div className="flex flex-col gap-3 lg:flex-row">
         <div
-          data-testid="chart-canvas"
+          data-testid={compact ? 'dashboard-chart-canvas' : 'chart-canvas'}
           data-chart-type={cfg.chartType}
           data-chart-palette={cfg.palette}
-          className="relative h-[360px] min-w-0 flex-1 rounded-[10px] border p-4"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg)',
-          }}
+          className={`relative min-w-0 flex-1 rounded-[10px] ${compact ? 'h-[240px] p-2' : 'h-[360px] border p-4'}`}
+          style={
+            compact
+              ? { backgroundColor: 'var(--yesson-bg)' }
+              : {
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg)',
+                }
+          }
         >
           {chartData.length === 0 ? (
             <div

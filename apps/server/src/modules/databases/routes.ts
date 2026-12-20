@@ -421,6 +421,34 @@ export function registerDatabaseRoutes(
       return reply.status(200).send(DeleteDatabaseResourceResponseSchema.parse(result));
     });
 
+    const assertDashboardLinkedCollectionsAccess = async (
+      request: FastifyRequest,
+      workspaceId: string,
+      collectionId: string,
+      viewSettings: Record<string, unknown> | undefined,
+      fallbackActorId?: unknown,
+    ): Promise<void> => {
+      const dash = viewSettings?.['dashboard'];
+      if (!dash || typeof dash !== 'object') return;
+      const widgets = (dash as Record<string, unknown>)['widgets'];
+      if (!Array.isArray(widgets)) return;
+      const linkedIds = new Set<string>();
+      for (const w of widgets) {
+        if (!w || typeof w !== 'object') continue;
+        const rec = w as Record<string, unknown>;
+        if (rec['kind'] !== 'linked_view') continue;
+        const lv = rec['linked_view'];
+        if (!lv || typeof lv !== 'object') continue;
+        const src = (lv as Record<string, unknown>)['source_collection_id'];
+        if (typeof src === 'string' && src !== collectionId && uuidV7Schema.safeParse(src).success) {
+          linkedIds.add(src);
+        }
+      }
+      for (const targetColId of linkedIds) {
+        await assertCollectionAccess(request, workspaceId, targetColId, 'read', fallbackActorId);
+      }
+    };
+
     // Views (Schema/view mutations require `can_edit` — rejected for `can_edit_content`)
     app.post(`${prefix}/:id/views`, async (request, reply) => {
       const { id } = request.params as { id: string };
@@ -433,6 +461,15 @@ export function registerDatabaseRoutes(
         'edit',
         body.actor_id,
       );
+      if (body.type === 'dashboard') {
+        await assertDashboardLinkedCollectionsAccess(
+          request,
+          body.workspace_id,
+          collectionId,
+          body.view_settings,
+          body.actor_id,
+        );
+      }
       const created = await databasesService.createView(collectionId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
@@ -460,6 +497,15 @@ export function registerDatabaseRoutes(
         'edit',
         body.actor_id,
       );
+      if (body.view_settings?.['dashboard'] !== undefined) {
+        await assertDashboardLinkedCollectionsAccess(
+          request,
+          body.workspace_id,
+          collectionId,
+          body.view_settings,
+          body.actor_id,
+        );
+      }
       const updated = await databasesService.updateView(collectionId, parsedViewId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),

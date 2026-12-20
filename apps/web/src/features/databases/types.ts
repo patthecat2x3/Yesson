@@ -9,6 +9,8 @@ import type {
   ChartSortBy,
   ChartType,
   CollectionViewType,
+  CustomViewConfig,
+  DashboardViewConfig,
   DatabaseFilter,
   DatabaseGroupBy,
   DatabaseSort,
@@ -151,6 +153,24 @@ export const DEFAULT_FORM_VIEW_SETTINGS: FormViewSettings = {
   questions: [],
 };
 
+export type DashboardViewSettings = DashboardViewConfig;
+export type CustomViewSettings = CustomViewConfig;
+
+export const DEFAULT_DASHBOARD_VIEW_SETTINGS: DashboardViewSettings = {
+  widgets: [],
+  shared_filter: null,
+  show_filter_bar: true,
+};
+
+export const DEFAULT_CUSTOM_VIEW_SETTINGS: CustomViewSettings = {
+  html: '',
+  allowWrites: false,
+  height: 480,
+  editorMode: 'preview',
+  templateId: 'status_matrix',
+  templateLabel: 'Status Matrix',
+};
+
 export interface DatabaseViewSettings {
   openPagesIn: DatabasePeekPreference;
   loadLimit: DatabaseLoadLimit;
@@ -181,6 +201,8 @@ export interface DatabaseViewSettings {
   feed: FeedViewSettings;
   map: MapViewSettings;
   form: FormViewSettings;
+  dashboard?: DashboardViewSettings;
+  custom?: CustomViewSettings;
 }
 
 export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
@@ -206,6 +228,8 @@ export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
   feed: DEFAULT_FEED_VIEW_SETTINGS,
   map: DEFAULT_MAP_VIEW_SETTINGS,
   form: DEFAULT_FORM_VIEW_SETTINGS,
+  dashboard: DEFAULT_DASHBOARD_VIEW_SETTINGS,
+  custom: DEFAULT_CUSTOM_VIEW_SETTINGS,
 };
 
 export interface ClientPropertyDef {
