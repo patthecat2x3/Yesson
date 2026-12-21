@@ -1,0 +1,545 @@
+import type {
+  IntegrationApp,
+  IntegrationCapabilities,
+  IntegrationKind,
+  UserInfoCapability,
+} from '@yesson/contracts';
+import { Button } from '@yesson/ui';
+import { Check, Copy, KeyRound, Plug, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  createIntegration,
+  deleteIntegration,
+  listIntegrations,
+  revokeOAuthGrant,
+  rotateIntegrationSecret,
+  updateIntegration,
+} from '../lib/integrations';
+
+export interface ConnectionsSettingsPanelProps {
+  workspaceId: string;
+  actorId?: string | undefined;
+}
+
+const DEFAULT_CAPABILITIES: IntegrationCapabilities = {
+  read_content: true,
+  insert_content: true,
+  update_content: true,
+  read_comments: false,
+  insert_comments: false,
+  read_user_info: 'none',
+};
+
+export function ConnectionsSettingsPanel({
+  workspaceId,
+  actorId,
+}: ConnectionsSettingsPanelProps) {
+  const [integrations, setIntegrations] = useState<IntegrationApp[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | IntegrationKind>('all');
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [kind, setKind] = useState<IntegrationKind>('internal');
+  const [capabilities, setCapabilities] = useState<IntegrationCapabilities>({
+    ...DEFAULT_CAPABILITIES,
+  });
+  const [redirectUrisText, setRedirectUrisText] = useState('https://example.com/oauth/callback');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [revealedSecret, setRevealedSecret] = useState<{
+    label: string;
+    value: string;
+    appName: string;
+  } | null>(null);
+  const [copiedSecret, setCopiedSecret] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await listIntegrations(workspaceId, actorId);
+      setIntegrations(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load integrations');
+    } finally {
+      setLoading(false);
+    }
+  }, [workspaceId, actorId]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const handleCreate = async () => {
+    if (!name.trim()) {
+      setError('Integration name is required.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const redirectUris =
+        kind === 'public_oauth'
+          ? redirectUrisText
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+
+      const res = await createIntegration(
+        {
+          workspace_id: workspaceId,
+          name: name.trim(),
+          description: description.trim(),
+          kind,
+          capabilities,
+          redirect_uris: redirectUris,
+        },
+        actorId,
+      );
+      setShowCreate(false);
+      setName('');
+      setDescription('');
+      setCapabilities({ ...DEFAULT_CAPABILITIES });
+
+      const secretVal = res.secret ?? res.client_secret;
+      if (secretVal) {
+        setRevealedSecret({
+          label: kind === 'internal' ? 'Internal integration secret' : 'OAuth client secret',
+          value: secretVal,
+          appName: res.integration.name,
+        });
+        setCopiedSecret(false);
+      }
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create integration');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRotate = async (app: IntegrationApp) => {
+    setError(null);
+    try {
+      const rotated = await rotateIntegrationSecret(workspaceId, app.id, actorId);
+      setRevealedSecret({
+        label: app.kind === 'internal' ? 'Rotated internal secret' : 'Rotated OAuth client secret',
+        value: rotated.secret,
+        appName: app.name,
+      });
+      setCopiedSecret(false);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rotate secret');
+    }
+  };
+
+  const handleToggleActive = async (app: IntegrationApp) => {
+    setError(null);
+    try {
+      await updateIntegration(
+        app.id,
+        { workspace_id: workspaceId, is_active: !app.is_active },
+        actorId,
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update integration');
+    }
+  };
+
+  const handleDelete = async (app: IntegrationApp) => {
+    setError(null);
+    try {
+      await deleteIntegration(workspaceId, app.id, actorId);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete integration');
+    }
+  };
+
+  const handleRevokeGrant = async (grantId: string) => {
+    setError(null);
+    try {
+      await revokeOAuthGrant(workspaceId, grantId, actorId);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke OAuth grant');
+    }
+  };
+
+  const filtered = integrations.filter((item) => filter === 'all' || item.kind === filter);
+
+  return (
+    <section data-testid="connections-settings-panel" className="space-y-4 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p style={{ color: 'var(--yesson-text-muted)' }}>
+          Manage <code>/v1/*</code> public REST API integrations and OAuth 2.1 + PKCE apps. Grant
+          access to individual pages or databases from any page&apos;s{' '}
+          <strong>Connections</strong> menu.
+        </p>
+        <Button
+          data-testid="connections-new-btn"
+          size="sm"
+          variant="primary"
+          onClick={() => setShowCreate((v) => !v)}
+        >
+          <Plus size={13} className="mr-1" />
+          New integration
+        </Button>
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex items-center gap-1.5">
+        {(['all', 'internal', 'public_oauth'] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            data-testid={`connections-filter-${f}`}
+            onClick={() => setFilter(f)}
+            className="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors"
+            style={{
+              borderColor: filter === f ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+              backgroundColor: filter === f ? 'var(--yesson-bg-subtle)' : 'transparent',
+            }}
+          >
+            {f === 'all' ? 'All' : f === 'internal' ? 'Internal' : 'OAuth 2.1'}
+          </button>
+        ))}
+      </div>
+
+      {/* One-time Secret Reveal Banner */}
+      {revealedSecret && (
+        <div
+          data-testid="connections-secret-banner"
+          className="rounded-lg border p-3 space-y-2"
+          style={{
+            borderColor: 'var(--yesson-accent)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold flex items-center gap-1.5">
+              <KeyRound size={13} />
+              {revealedSecret.label} — {revealedSecret.appName}
+            </span>
+            <button
+              type="button"
+              className="text-[11px] underline"
+              style={{ color: 'var(--yesson-text-muted)' }}
+              onClick={() => setRevealedSecret(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+          <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            Copy and store this secret now. For security, only its SHA-256 hash is stored and it
+            cannot be displayed again.
+          </p>
+          <div className="flex items-center gap-2">
+            <code
+              data-testid="connections-secret-value"
+              className="flex-1 truncate rounded border px-2 py-1 text-[11px] font-mono select-all"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              {revealedSecret.value}
+            </code>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                void navigator.clipboard?.writeText(revealedSecret.value);
+                setCopiedSecret(true);
+              }}
+            >
+              {copiedSecret ? <Check size={12} /> : <Copy size={12} />}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div
+          data-testid="connections-error"
+          className="rounded-md border px-3 py-2 text-[11px] text-red-600"
+          style={{ borderColor: 'rgba(220, 38, 38, 0.35)' }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Create Form */}
+      {showCreate && (
+        <div
+          data-testid="connections-create-form"
+          className="rounded-lg border p-3.5 space-y-3"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
+        >
+          <div className="font-semibold text-[13px]">Create integration</div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium">Name</span>
+              <input
+                data-testid="connections-name-input"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. CI Sync Bot"
+                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium">Type</span>
+              <select
+                data-testid="connections-kind-select"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as IntegrationKind)}
+                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                <option value="internal">Internal integration (Bearer token)</option>
+                <option value="public_oauth">Public OAuth 2.1 app (PKCE S256)</option>
+              </select>
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-medium">Description</span>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Optional description"
+              className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+          </label>
+
+          {kind === 'public_oauth' && (
+            <label className="block space-y-1">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium">
+                Allowed Redirect URIs (one per line)
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px]"
+                  style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
+                >
+                  PKCE S256 required
+                </span>
+              </span>
+              <textarea
+                data-testid="connections-redirect-uris-input"
+                rows={2}
+                value={redirectUrisText}
+                onChange={(e) => setRedirectUrisText(e.target.value)}
+                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 font-mono text-[11px] outline-none"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              />
+            </label>
+          )}
+
+          {/* Scopes / Capabilities */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium">Capabilities</div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {(
+                [
+                  ['read_content', 'Read content'],
+                  ['insert_content', 'Insert content'],
+                  ['update_content', 'Update content'],
+                  ['read_comments', 'Read comments'],
+                  ['insert_comments', 'Insert comments'],
+                ] as const
+              ).map(([capKey, label]) => (
+                <label key={capKey} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={capabilities[capKey]}
+                    onChange={(e) =>
+                      setCapabilities((prev) => ({ ...prev, [capKey]: e.target.checked }))
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <div className="pt-1">
+              <span className="block text-[11px] font-medium mb-1">User information</span>
+              <select
+                value={capabilities.read_user_info}
+                onChange={(e) =>
+                  setCapabilities((prev) => ({
+                    ...prev,
+                    read_user_info: e.target.value as UserInfoCapability,
+                  }))
+                }
+                className="rounded-md border bg-transparent px-2 py-1 text-[11px] outline-none"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                <option value="none">No user information</option>
+                <option value="no_email">Read user info without email</option>
+                <option value="with_email">Read user info including email</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setShowCreate(false)}>
+              Cancel
+            </Button>
+            <Button
+              data-testid="connections-submit-create-btn"
+              size="sm"
+              variant="primary"
+              disabled={submitting}
+              onClick={() => void handleCreate()}
+            >
+              {submitting ? 'Creating…' : 'Create'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Integration List */}
+      {loading ? (
+        <div className="py-4 text-center" style={{ color: 'var(--yesson-text-muted)' }}>
+          Loading integrations…
+        </div>
+      ) : filtered.length === 0 ? (
+        <div
+          className="rounded-lg border p-4 text-center space-y-1"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
+        >
+          <Plug size={18} className="mx-auto opacity-60" />
+          <div className="font-medium">No integrations yet</div>
+          <p style={{ color: 'var(--yesson-text-muted)' }}>
+            Create an internal integration or OAuth 2.1 app to call the <code>/v1/*</code> REST API.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {filtered.map((app) => (
+            <div
+              key={app.id}
+              data-testid={`integration-card-${app.id}`}
+              className="rounded-lg border p-3 space-y-2"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold truncate">{app.name}</span>
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                      style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
+                    >
+                      {app.kind === 'internal' ? 'Internal' : 'OAuth 2.1'}
+                    </span>
+                    {!app.is_active && (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
+                        Paused
+                      </span>
+                    )}
+                  </div>
+                  {app.description && (
+                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
+                      {app.description}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    title="Rotate secret"
+                    onClick={() => void handleRotate(app)}
+                  >
+                    <RefreshCw size={11} className="mr-1" />
+                    Rotate
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleToggleActive(app)}
+                  >
+                    {app.is_active ? 'Pause' : 'Resume'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    title="Delete integration"
+                    onClick={() => void handleDelete(app)}
+                  >
+                    <Trash2 size={11} />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Token / OAuth Client Summary */}
+              <div
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <span className="flex items-center gap-1">
+                  <Shield size={11} />
+                  Bot ID: <code className="font-mono">{app.bot_user_id.slice(0, 13)}…</code>
+                </span>
+                {app.kind === 'internal' && app.active_tokens && app.active_tokens[0] && (
+                  <span>
+                    Token: <code className="font-mono">{app.active_tokens[0].token_prefix}…</code>
+                  </span>
+                )}
+                {app.oauth_client && (
+                  <span>
+                    Client ID: <code className="font-mono">{app.oauth_client.client_id}</code>
+                  </span>
+                )}
+              </div>
+
+              {/* Active OAuth Grants */}
+              {app.active_grants && app.active_grants.length > 0 && (
+                <div className="border-t pt-2 space-y-1" style={{ borderColor: 'var(--yesson-border)' }}>
+                  <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+                    Active OAuth Grants ({app.active_grants.length})
+                  </div>
+                  {app.active_grants.map((grant) => (
+                    <div
+                      key={grant.id}
+                      className="flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <span style={{ color: 'var(--yesson-text-muted)' }}>
+                        Grant {grant.id.slice(0, 8)} · {grant.selected_page_ids.length} page(s)
+                      </span>
+                      <button
+                        type="button"
+                        className="text-red-500 hover:underline text-[11px]"
+                        onClick={() => void handleRevokeGrant(grant.id)}
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

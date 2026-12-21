@@ -22,6 +22,7 @@ import {
   MoreHorizontal,
   Network,
   Palette,
+  Plug,
   Search,
   Trash2,
   Unlock,
@@ -33,6 +34,7 @@ import type {
   PageFont,
   PageSettingsState,
 } from '../types/page';
+import { PageConnectionsMenu } from './PageConnectionsMenu';
 
 export interface PageMenuProps {
   settings: PageSettingsState;
@@ -61,6 +63,11 @@ export interface PageMenuProps {
   onToggleLocalGraph?: (() => void) | undefined;
   splitView?: boolean | undefined;
   onToggleSplitView?: (() => void) | undefined;
+  workspaceId?: string | undefined;
+  activePageId?: string | undefined;
+  actorId?: string | undefined;
+  canManageConnections?: boolean | undefined;
+  onOpenConnectionsSettings?: (() => void) | undefined;
 }
 
 const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
@@ -118,17 +125,24 @@ export function PageMenu({
   onToggleLocalGraph,
   splitView = false,
   onToggleSplitView,
+  workspaceId,
+  activePageId,
+  actorId,
+  canManageConnections = true,
+  onOpenConnectionsSettings,
 }: PageMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const closeMenu = () => {
     setOpen(false);
     setAppearanceOpen(false);
     setMoreOpen(false);
+    setConnectionsOpen(false);
     setQuery('');
   };
 
@@ -156,6 +170,7 @@ export function PageMenu({
             if (v) {
               setAppearanceOpen(false);
               setMoreOpen(false);
+              setConnectionsOpen(false);
               setQuery('');
             }
             return !v;
@@ -605,8 +620,49 @@ export function PageMenu({
 
         <DropdownMenuSeparator />
 
-        {/* Move to Trash + More > */}
+        {/* Connections + Move to Trash + More > */}
         <div className="space-y-0.5">
+          {workspaceId && activePageId && !normalizedQuery && (
+            <DropdownMenuSub
+              label="Connections"
+              icon={<Plug size={14} />}
+              data-testid="page-menu-connections-trigger"
+              contentTestId="page-menu-connections-submenu"
+              contentClassName="w-[256px] p-1"
+              open={connectionsOpen}
+              onOpenChange={(next) => {
+                setConnectionsOpen(next);
+                if (next) {
+                  setAppearanceOpen(false);
+                  setMoreOpen(false);
+                }
+              }}
+            >
+              <PageConnectionsMenu
+                workspaceId={workspaceId}
+                pageId={activePageId}
+                actorId={actorId}
+                canManage={canManageConnections}
+                onOpenManageSettings={onOpenConnectionsSettings}
+                onCloseMenu={closeMenu}
+              />
+            </DropdownMenuSub>
+          )}
+          {workspaceId &&
+            activePageId &&
+            normalizedQuery &&
+            matches('Add connections', 'integrations api bot oauth') && (
+              <DropdownMenuItem
+                data-testid="page-action-connections"
+                icon={<Plug size={14} />}
+                onClick={() => {
+                  onOpenConnectionsSettings?.();
+                  closeMenu();
+                }}
+              >
+                Add connections
+              </DropdownMenuItem>
+            )}
           {matches('Move to Trash', 'delete remove') && (
             <DropdownMenuItem
               data-testid="page-action-delete"
@@ -631,7 +687,10 @@ export function PageMenu({
               open={moreOpen}
               onOpenChange={(next) => {
                 setMoreOpen(next);
-                if (next) setAppearanceOpen(false);
+                if (next) {
+                  setAppearanceOpen(false);
+                  setConnectionsOpen(false);
+                }
               }}
             >
               <DropdownMenuItem

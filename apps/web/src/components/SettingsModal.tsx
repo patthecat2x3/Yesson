@@ -43,6 +43,7 @@ import type {
   WorkspaceRecord,
 } from '../types/workspace';
 import { NotionImportPanel } from './NotionImportPanel';
+import { ConnectionsSettingsPanel } from './ConnectionsSettingsPanel';
 
 export type SettingsTab =
   | 'profile'
@@ -878,26 +879,10 @@ export function SettingsModal({
 
             {/* FEATURES -> CONNECTIONS */}
             {tab === 'connections' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Manage REST API tokens and signed outbound webhooks configured across your
-                  databases.
-                </p>
-                <div
-                  className="rounded-lg border p-3.5 space-y-1.5"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    backgroundColor: 'var(--yesson-bg-subtle)',
-                  }}
-                >
-                  <div className="font-medium">API &amp; Webhooks</div>
-                  <p style={{ color: 'var(--yesson-text-muted)' }}>
-                    Database automation webhooks are available inside any database&apos;s{' '}
-                    <strong>Automations</strong> menu. Workspace-level API integrations expand in{' '}
-                    <strong>MS-08</strong>.
-                  </p>
-                </div>
-              </section>
+              <ConnectionsSettingsPanel
+                workspaceId={activeWorkspace.id}
+                actorId={currentUser?.id}
+              />
             )}
 
             {/* FEATURES -> MCP */}

@@ -117,6 +117,7 @@ export interface ResolvedActorContext {
   isWorkspaceMember: boolean;
   isNonGuestMember: boolean;
   isLegacyOpenWorkspace: boolean;
+  isBot: boolean;
   groupIds: string[];
   /** All teamspaces this actor can access (open teamspaces + explicit closed/private memberships). */
   allowedTeamspaceIds: string[];
@@ -225,6 +226,7 @@ export class IdentityService {
         'u.email_verified as u_email_verified',
         'u.name as u_name',
         'u.avatar_url as u_avatar_url',
+        'u.is_bot as u_is_bot',
         'u.created_at as u_created_at',
         'u.updated_at as u_updated_at',
       ])
@@ -250,6 +252,7 @@ export class IdentityService {
           email_verified: r.u_email_verified,
           name: r.u_name,
           avatar_url: r.u_avatar_url,
+          is_bot: r.u_is_bot,
           created_at: r.u_created_at,
           updated_at: r.u_updated_at,
         }),
@@ -879,6 +882,29 @@ export class IdentityService {
         isWorkspaceMember: false,
         isNonGuestMember: false,
         isLegacyOpenWorkspace,
+        isBot: false,
+        groupIds: [],
+        allowedTeamspaceIds: [],
+      };
+    }
+
+    // Integration bot users are strictly isolated: zero implicit workspace, teamspace,
+    // group, public_link, or legacy-open access. Only explicit permission_rule grants apply.
+    const userFlags = await this.db
+      .selectFrom('user')
+      .select('is_bot')
+      .where('id', '=', userId)
+      .executeTakeFirst();
+
+    if (userFlags?.is_bot) {
+      return {
+        workspaceId,
+        userId,
+        workspaceRole: null,
+        isWorkspaceMember: false,
+        isNonGuestMember: false,
+        isLegacyOpenWorkspace: false,
+        isBot: true,
         groupIds: [],
         allowedTeamspaceIds: [],
       };
@@ -903,6 +929,7 @@ export class IdentityService {
         isWorkspaceMember: false,
         isNonGuestMember: false,
         isLegacyOpenWorkspace,
+        isBot: false,
         groupIds: [],
         allowedTeamspaceIds: [],
       };
@@ -948,6 +975,7 @@ export class IdentityService {
       isWorkspaceMember,
       isNonGuestMember,
       isLegacyOpenWorkspace,
+      isBot: false,
       groupIds,
       allowedTeamspaceIds,
     };

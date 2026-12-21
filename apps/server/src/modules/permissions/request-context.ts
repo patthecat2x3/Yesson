@@ -12,7 +12,23 @@ declare module 'fastify' {
   }
 }
 
-const PUBLIC_ROUTE_PREFIXES = ['/health', '/v1/meta', '/openapi.json', '/api/auth/'] as const;
+const PUBLIC_ROUTE_PREFIXES = [
+  '/health',
+  '/v1/',
+  '/openapi.json',
+  '/api/auth/',
+  '/oauth/token',
+  '/oauth/revoke',
+] as const;
+
+function isDedicatedBearerRoute(url: string): boolean {
+  const pathOnly = url.split('?')[0] ?? url;
+  return (
+    (pathOnly.startsWith('/v1/') && pathOnly !== '/v1/meta') ||
+    pathOnly === '/oauth/token' ||
+    pathOnly === '/oauth/revoke'
+  );
+}
 
 function isPublicRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
@@ -41,7 +57,11 @@ export function registerAuthContextHook(
       request.headers['x-public-link'] === 'true' ||
       (request.query as Record<string, unknown> | undefined)?.['public_link'] === 'true';
 
-    if (authAdapter && (request.headers.cookie || request.headers.authorization)) {
+    if (
+      authAdapter &&
+      !isDedicatedBearerRoute(request.url) &&
+      (request.headers.cookie || request.headers.authorization)
+    ) {
       const headers = fastifyHeadersToWebHeaders(request);
       const session = await authAdapter.getSession(headers);
       if (session) {

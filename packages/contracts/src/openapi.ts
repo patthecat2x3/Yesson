@@ -1,4 +1,5 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
+import { z } from 'zod';
 import {
   AutomationRuleListResponseSchema,
   AutomationRuleSchema,
@@ -290,6 +291,40 @@ import {
   UpdateDatabaseRowRequestSchema,
   UpdatePropertyRequestSchema,
 } from './databases.js';
+import {
+  ConnectPageIntegrationRequestSchema,
+  CreateIntegrationRequestSchema,
+  CreateIntegrationResponseSchema,
+  IntegrationAppSchema,
+  IntegrationListResponseSchema,
+  OAuthAuthorizeRequestSchema,
+  OAuthAuthorizeResponseSchema,
+  OAuthRevokeRequestSchema,
+  OAuthTokenRequestSchema,
+  OAuthTokenResponseSchema,
+  PageConnectionsListResponseSchema,
+  RotateIntegrationSecretResponseSchema,
+  UpdateIntegrationRequestSchema,
+} from './integrations.js';
+import {
+  NotionAppendBlockChildrenRequestSchema,
+  NotionBlockSchema,
+  NotionCommentSchema,
+  NotionCreateCommentRequestSchema,
+  NotionCreateDatabaseRequestSchema,
+  NotionCreatePageRequestSchema,
+  NotionDataSourceSchema,
+  NotionDatabaseSchema,
+  NotionErrorEnvelopeSchema,
+  NotionListResponseSchema,
+  NotionMovePageRequestSchema,
+  NotionPageSchema,
+  NotionQueryDatabaseRequestSchema,
+  NotionSearchRequestSchema,
+  NotionUpdateDatabaseRequestSchema,
+  NotionUpdatePageRequestSchema,
+  NotionUserSchema,
+} from './public-api.js';
 
 export interface OpenApiOptions {
   version?: string;
@@ -2000,6 +2035,365 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
         description: 'Rolled-up My Tasks list and connected Tasks databases',
         content: { 'application/json': { schema: MyTasksResponseSchema } },
       },
+    },
+  });
+
+  // Integrations, Page Connections & OAuth 2.1 + PKCE (MS-08 Part 1)
+  registry.register('IntegrationApp', IntegrationAppSchema);
+  registry.register('NotionErrorEnvelope', NotionErrorEnvelopeSchema);
+  registry.register('NotionPage', NotionPageSchema);
+  registry.register('NotionBlock', NotionBlockSchema);
+  registry.register('NotionDatabase', NotionDatabaseSchema);
+  registry.register('NotionDataSource', NotionDataSourceSchema);
+  registry.register('NotionComment', NotionCommentSchema);
+  registry.register('NotionUser', NotionUserSchema);
+  registry.register('NotionListResponse', NotionListResponseSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/integrations',
+    summary: 'List workspace integrations (internal tokens & public OAuth 2.1 apps)',
+    tags: ['Integrations'],
+    responses: {
+      200: {
+        description: 'Workspace integrations list',
+        content: { 'application/json': { schema: IntegrationListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/integrations',
+    summary: 'Create a workspace integration (internal or public OAuth 2.1 app)',
+    tags: ['Integrations'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateIntegrationRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created integration with one-time secret',
+        content: { 'application/json': { schema: CreateIntegrationResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/integrations/{id}',
+    summary: 'Update integration metadata, scopes/capabilities, or OAuth redirect URIs',
+    tags: ['Integrations'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateIntegrationRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated integration',
+        content: { 'application/json': { schema: IntegrationAppSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/integrations/{id}/rotate-secret',
+    summary: 'Rotate internal integration token or OAuth client secret',
+    tags: ['Integrations'],
+    responses: {
+      200: {
+        description: 'Rotated one-time secret',
+        content: { 'application/json': { schema: RotateIntegrationSecretResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{id}/connections',
+    summary: 'List integrations explicitly connected to a page or database',
+    tags: ['Integrations'],
+    responses: {
+      200: {
+        description: 'Page connections list',
+        content: { 'application/json': { schema: PageConnectionsListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/pages/{id}/connections',
+    summary: 'Connect an integration bot user to a page or database via permission_rule',
+    tags: ['Integrations'],
+    request: {
+      body: { content: { 'application/json': { schema: ConnectPageIntegrationRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Connected integration summary',
+        content: { 'application/json': { schema: PageConnectionsListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/oauth/authorize',
+    summary: 'Issue an OAuth 2.1 + PKCE (S256) authorization code after user consent',
+    tags: ['OAuth'],
+    request: {
+      body: { content: { 'application/json': { schema: OAuthAuthorizeRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Issued short-lived authorization code',
+        content: { 'application/json': { schema: OAuthAuthorizeResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/oauth/token',
+    summary: 'Exchange an OAuth 2.1 + PKCE authorization code or refresh token for Bearer tokens',
+    tags: ['OAuth'],
+    request: {
+      body: { content: { 'application/json': { schema: OAuthTokenRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Notion-compatible OAuth token response',
+        content: { 'application/json': { schema: OAuthTokenResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/oauth/revoke',
+    summary: 'Revoke an OAuth access or refresh token',
+    tags: ['OAuth'],
+    request: {
+      body: { content: { 'application/json': { schema: OAuthRevokeRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Revocation acknowledgement',
+        content: { 'application/json': { schema: z.object({ revoked: z.boolean() }) } },
+      },
+    },
+  });
+
+  // Notion-Compatible Public REST API (/v1/*)
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/pages',
+    summary: 'Create a page (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionCreatePageRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Created page', content: { 'application/json': { schema: NotionPageSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/pages/{page_id}',
+    summary: 'Retrieve a page (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Page object', content: { 'application/json': { schema: NotionPageSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/v1/pages/{page_id}',
+    summary: 'Update page properties, icon, cover, or trash state (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionUpdatePageRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Updated page', content: { 'application/json': { schema: NotionPageSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/pages/{page_id}/properties/{property_id}',
+    summary: 'Retrieve a page property item (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Property item or paginated list', content: { 'application/json': { schema: z.record(z.unknown()) } } },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/pages/{page_id}/move',
+    summary: 'Move a page to a new parent (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionMovePageRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Moved page', content: { 'application/json': { schema: NotionPageSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/blocks/{block_id}',
+    summary: 'Retrieve a block (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Block object', content: { 'application/json': { schema: NotionBlockSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/v1/blocks/{block_id}',
+    summary: 'Update a block (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Updated block', content: { 'application/json': { schema: NotionBlockSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/v1/blocks/{block_id}',
+    summary: 'Delete/trash a block (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Deleted block', content: { 'application/json': { schema: NotionBlockSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/blocks/{block_id}/children',
+    summary: 'Retrieve block children with cursor pagination (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Block children list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/v1/blocks/{block_id}/children',
+    summary: 'Append block children (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionAppendBlockChildrenRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Appended blocks list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/databases',
+    summary: 'Create a database (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionCreateDatabaseRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Created database', content: { 'application/json': { schema: NotionDatabaseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/databases/{database_id}',
+    summary: 'Retrieve a database (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Database object', content: { 'application/json': { schema: NotionDatabaseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/v1/databases/{database_id}',
+    summary: 'Update a database (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionUpdateDatabaseRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Updated database', content: { 'application/json': { schema: NotionDatabaseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/databases/{database_id}/query',
+    summary: 'Query a database with Notion filter/sort JSON (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionQueryDatabaseRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Paginated rows list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/data_sources/{data_source_id}/query',
+    summary: 'Query a data source with Notion filter/sort JSON (2025-09-03+)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionQueryDatabaseRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Paginated rows list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/search',
+    summary: 'Search shared pages and databases (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionSearchRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Paginated search results', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/comments',
+    summary: 'List unresolved comments on a block/page (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Paginated comments list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/comments',
+    summary: 'Create a comment on a page or discussion (Notion API compatible)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionCreateCommentRequestSchema } } },
+    },
+    responses: {
+      200: { description: 'Created comment', content: { 'application/json': { schema: NotionCommentSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/users/me',
+    summary: 'Retrieve authenticated bot user (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Bot user object', content: { 'application/json': { schema: NotionUserSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/users',
+    summary: 'List workspace users (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Paginated users list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/users/{user_id}',
+    summary: 'Retrieve a specific user (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'User object', content: { 'application/json': { schema: NotionUserSchema } } },
     },
   });
 

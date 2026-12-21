@@ -63,6 +63,14 @@ import { ExportMirrorScheduler } from './modules/portability/export-mirror-sched
 import type { FetchLike } from './modules/portability/notion-client.js';
 import { PortabilityImportService } from './modules/portability/notion-importer.js';
 import { registerPortabilityRoutes } from './modules/portability/routes.js';
+import { OAuthService } from './modules/integrations/oauth.js';
+import { registerIntegrationRoutes } from './modules/integrations/routes.js';
+import { IntegrationsService } from './modules/integrations/service.js';
+import {
+  PublicApiRateLimiter,
+  type PublicApiRateLimitOptions,
+} from './modules/public_api/rate-limit.js';
+import { registerPublicApiRoutes } from './modules/public_api/routes.js';
 import {
   createRealtimeBundle,
   type RealtimeBundle,
@@ -84,6 +92,7 @@ export interface BuildServerOptions {
   notionFetchFn?: FetchLike;
   notionRetryBaseDelayMs?: number;
   publicFormRateLimit?: PublicFormRateLimitOptions;
+  publicApiRateLimit?: Partial<PublicApiRateLimitOptions>;
   enableAutomationWorker?: boolean;
   webhookOptions?: WebhookDeliveryOptions;
 }
@@ -367,6 +376,27 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       ...(options.webhookOptions ? { webhookOptions: options.webhookOptions } : {}),
     });
     registerAutomationRoutes(app, db, automationService, permissionsService);
+
+    // Integrations, OAuth 2.1 + PKCE & Notion-Compatible Public REST API (/v1/*) (MS-08 Part 1)
+    const integrationsService = new IntegrationsService(db, permissionsService);
+    const oauthService = new OAuthService(db, permissionsService);
+    registerIntegrationRoutes(app, integrationsService, oauthService);
+
+    const publicApiRateLimiter = new PublicApiRateLimiter({
+      maxRequests: options.publicApiRateLimit?.maxRequests ?? config.publicApiRateLimitMax,
+      windowMs: options.publicApiRateLimit?.windowMs ?? config.publicApiRateLimitWindowMs,
+    });
+    registerPublicApiRoutes(app, {
+      db,
+      baseUrl: config.authBaseUrl,
+      integrationsService,
+      permissionsService,
+      blocksService,
+      databasesService,
+      commentsService,
+      searchAdapter,
+      rateLimiter: publicApiRateLimiter,
+    });
 
     const shouldRunAutomationWorker = options.enableAutomationWorker ?? config.nodeEnv !== 'test';
     if (shouldRunAutomationWorker) {

@@ -2658,6 +2658,13 @@ export function App() {
           onNavigateBreadcrumb={(id) => nav.navigate({ view: 'page', pageId: id })}
           activePageTitle={activePage.title}
           activePageUpdatedAt={activePage.updatedAt}
+          workspaceId={activeWorkspaceId}
+          activePageId={activePage.id}
+          canManageConnections={permissionLevel === 'full_access' || permissionLevel === 'can_edit'}
+          onOpenConnectionsSettings={() => {
+            setSettingsInitialTab('connections');
+            setSettingsOpen(true);
+          }}
           pageSettings={activePage.settings}
           isLocked={activePage.isLocked}
           docStats={activeDocStats}

@@ -32,6 +32,7 @@ export function buildAclCteBody(
   const teamspaceIdsSql = uuidArraySql(actor.allowedTeamspaceIds);
   const isNonGuestSql = actor.isNonGuestMember ? sql`true` : sql`false`;
   const isLegacyOpenSql = actor.isLegacyOpenWorkspace ? sql`true` : sql`false`;
+  const isBotSql = actor.isBot ? sql`true` : sql`false`;
 
   const baseFilter = options.targetBlockId
     ? sql`b.workspace_id = ${wsId}::uuid AND b.id = ${options.targetBlockId}::uuid`
@@ -85,11 +86,14 @@ export function buildAclCteBody(
     acl_chain_rules AS (
       SELECT
         a.target_id,
-        COUNT(pr.id) > 0 AS chain_has_rules
+        COUNT(pr.id) FILTER (WHERE COALESCE(pr_u.is_bot, false) = false) > 0 AS chain_has_rules
       FROM acl_ancestors a
       LEFT JOIN permission_rule pr
         ON pr.workspace_id = ${wsId}::uuid
        AND pr.block_id = a.ancestor_id
+      LEFT JOIN "user" pr_u
+        ON pr.subject_type = 'user'
+       AND pr_u.id = pr.subject_id
       GROUP BY a.target_id
     ),
     acl_subject_nearest AS (
@@ -114,7 +118,7 @@ export function buildAclCteBody(
         ON pr.workspace_id = ${wsId}::uuid
        AND pr.block_id = a.ancestor_id
       WHERE (
-        (pr.subject_type = 'public_link')
+        (pr.subject_type = 'public_link' AND NOT ${isBotSql})
         OR (pr.subject_type = 'user' AND ${userIdSql} IS NOT NULL AND pr.subject_id = ${userIdSql})
         OR (pr.subject_type = 'guest' AND ${userIdSql} IS NOT NULL AND pr.subject_id = ${userIdSql})
         OR (pr.subject_type = 'group' AND ${isNonGuestSql} AND pr.subject_id = ANY(${groupIdsSql}))
@@ -144,6 +148,7 @@ export function buildAclCteBody(
             CASE
               WHEN COALESCE(cr.chain_has_rules, false) = false
                    AND ${userIdSql} IS NOT NULL
+                   AND NOT ${isBotSql}
                    AND t.top_created_by = ${userIdSql}
               THEN 5
               ELSE 0

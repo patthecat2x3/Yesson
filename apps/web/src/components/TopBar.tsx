@@ -61,6 +61,10 @@ export interface TopBarProps {
   onNavigateBreadcrumb: (pageId: string) => void;
   activePageTitle: string;
   activePageUpdatedAt?: string | undefined;
+  workspaceId?: string | undefined;
+  activePageId?: string | undefined;
+  canManageConnections?: boolean | undefined;
+  onOpenConnectionsSettings?: (() => void) | undefined;
   pageSettings: PageSettingsState;
   isLocked: boolean;
   docStats: { words: number; chars: number; blocks: number };
@@ -126,6 +130,10 @@ export function TopBar({
   onNavigateBreadcrumb,
   activePageTitle,
   activePageUpdatedAt,
+  workspaceId,
+  activePageId,
+  canManageConnections = true,
+  onOpenConnectionsSettings,
   pageSettings,
   isLocked,
   docStats,
@@ -558,6 +566,11 @@ export function TopBar({
               onToggleLocalGraph={onToggleLocalGraph}
               splitView={splitView}
               onToggleSplitView={onToggleSplitView}
+              workspaceId={workspaceId}
+              activePageId={activePageId}
+              actorId={currentUser?.id}
+              canManageConnections={canManageConnections}
+              onOpenConnectionsSettings={onOpenConnectionsSettings}
             />
           </>
         )}

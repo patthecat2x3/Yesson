@@ -326,6 +326,7 @@ export interface UserTable {
   email_verified: ColumnType<boolean, boolean | undefined, boolean>;
   name: string;
   avatar_url: ColumnType<string | null, string | null | undefined, string | null>;
+  is_bot: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
@@ -550,6 +551,11 @@ export interface Database {
   import_id_map: ImportIdMapTable;
   automation_rule: AutomationRuleTable;
   automation_run_log: AutomationRunLogTable;
+  integration_app: IntegrationAppTable;
+  oauth_client: OAuthClientTable;
+  oauth_grant: OAuthGrantTable;
+  oauth_auth_code: OAuthAuthCodeTable;
+  integration_token: IntegrationTokenTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -719,3 +725,99 @@ export type AutomationRunLogUpdate = Updateable<AutomationRunLogTable>;
 
 export type ImportIdMapRow = Selectable<ImportIdMapTable>;
 export type NewImportIdMapRow = Insertable<ImportIdMapTable>;
+
+export interface IntegrationAppTable {
+  id: string;
+  workspace_id: string;
+  bot_user_id: string;
+  name: string;
+  description: ColumnType<string, string | undefined, string>;
+  icon_url: ColumnType<string | null, string | null | undefined, string | null>;
+  kind: ColumnType<'internal' | 'public_oauth', 'internal' | 'public_oauth' | undefined, 'internal' | 'public_oauth'>;
+  capabilities: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  is_active: ColumnType<boolean, boolean | undefined, boolean>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface OAuthClientTable {
+  id: string;
+  workspace_id: string;
+  integration_app_id: string;
+  client_id: string;
+  client_secret_hash: string;
+  client_secret_prefix: string;
+  redirect_uris: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  require_pkce: ColumnType<boolean, boolean | undefined, boolean>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface OAuthGrantTable {
+  id: string;
+  workspace_id: string;
+  oauth_client_id: string;
+  integration_app_id: string;
+  authorized_by_user_id: string;
+  scopes: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  selected_page_ids: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  revoked_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface OAuthAuthCodeTable {
+  id: string;
+  workspace_id: string;
+  oauth_client_id: string;
+  authorized_by_user_id: string;
+  code_hash: string;
+  redirect_uri: string;
+  code_challenge: string;
+  code_challenge_method: ColumnType<'S256', 'S256' | undefined, 'S256'>;
+  scopes: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  selected_page_ids: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+  consumed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  issued_grant_id: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface IntegrationTokenTable {
+  id: string;
+  workspace_id: string;
+  integration_app_id: string;
+  oauth_grant_id: ColumnType<string | null, string | null | undefined, string | null>;
+  token_type: 'internal_secret' | 'oauth_access' | 'oauth_refresh';
+  token_prefix: string;
+  token_hash: string;
+  scopes: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  revoked_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  last_used_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export type IntegrationAppRow = Selectable<IntegrationAppTable>;
+export type NewIntegrationAppRow = Insertable<IntegrationAppTable>;
+export type IntegrationAppUpdate = Updateable<IntegrationAppTable>;
+
+export type OAuthClientRow = Selectable<OAuthClientTable>;
+export type NewOAuthClientRow = Insertable<OAuthClientTable>;
+export type OAuthClientUpdate = Updateable<OAuthClientTable>;
+
+export type OAuthGrantRow = Selectable<OAuthGrantTable>;
+export type NewOAuthGrantRow = Insertable<OAuthGrantTable>;
+export type OAuthGrantUpdate = Updateable<OAuthGrantTable>;
+
+export type OAuthAuthCodeRow = Selectable<OAuthAuthCodeTable>;
+export type NewOAuthAuthCodeRow = Insertable<OAuthAuthCodeTable>;
+
+export type IntegrationTokenRow = Selectable<IntegrationTokenTable>;
+export type NewIntegrationTokenRow = Insertable<IntegrationTokenTable>;

@@ -120,10 +120,14 @@ export class SharingService {
       readableChain.has(id) ? (titleById.get(id) ?? null) : null;
 
     const rules = (await this.db
-      .selectFrom('permission_rule')
-      .select(['id', 'block_id', 'subject_type', 'subject_id', 'level'])
-      .where('workspace_id', '=', workspaceId)
-      .where('block_id', 'in', chainIds)
+      .selectFrom('permission_rule as pr')
+      .leftJoin('user as u', (join) =>
+        join.on('pr.subject_type', '=', 'user').onRef('u.id', '=', 'pr.subject_id'),
+      )
+      .select(['pr.id', 'pr.block_id', 'pr.subject_type', 'pr.subject_id', 'pr.level'])
+      .where('pr.workspace_id', '=', workspaceId)
+      .where('pr.block_id', 'in', chainIds)
+      .where((eb) => eb.or([eb('u.is_bot', 'is', null), eb('u.is_bot', '=', false)]))
       .execute()) as ChainRuleRow[];
 
     // Nearest-depth rule per (subject_type, subject_id) — identical to the ACL engine.

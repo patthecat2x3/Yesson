@@ -40,6 +40,8 @@ export interface ServerConfig {
   exportMirrorWorkspaceId?: string;
   exportMirrorOutDir?: string;
   exportMirrorSchedule: string;
+  publicApiRateLimitMax: number;
+  publicApiRateLimitWindowMs: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -72,6 +74,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     smtpFrom: env['SMTP_FROM'] ?? 'noreply@yesson.local',
     exportMirrorEnabled: env['EXPORT_MIRROR_ENABLED'] === 'true',
     exportMirrorSchedule: env['EXPORT_MIRROR_SCHEDULE'] ?? '0 2 * * *',
+    publicApiRateLimitMax: Number(env['PUBLIC_API_RATE_LIMIT_MAX'] ?? '180'),
+    publicApiRateLimitWindowMs: Number(env['PUBLIC_API_RATE_LIMIT_WINDOW_MS'] ?? '60000'),
   };
 
   if (env['DATABASE_URL']) {

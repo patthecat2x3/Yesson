@@ -88,6 +88,16 @@ describe('@yesson/contracts', () => {
     expect(sampleMeta.name).toBe('Yesson');
     expect(doc.paths?.['/internal/pages']?.post).toBeDefined();
     expect(doc.paths?.['/internal/blocks/{id}/move']?.post).toBeDefined();
+    expect(doc.paths?.['/api/integrations']?.post).toBeDefined();
+    expect(doc.paths?.['/oauth/authorize']?.post).toBeDefined();
+    expect(doc.paths?.['/oauth/token']?.post).toBeDefined();
+    expect(doc.paths?.['/v1/pages']?.post).toBeDefined();
+    expect(doc.paths?.['/v1/blocks/{block_id}/children']?.patch).toBeDefined();
+    expect(doc.paths?.['/v1/databases/{database_id}/query']?.post).toBeDefined();
+    expect(doc.paths?.['/v1/data_sources/{data_source_id}/query']?.post).toBeDefined();
+    expect(doc.paths?.['/v1/search']?.post).toBeDefined();
+    expect(doc.paths?.['/v1/comments']?.post).toBeDefined();
+    expect(doc.paths?.['/v1/users/me']?.get).toBeDefined();
   });
 
   it('generates strictly ordered fractional sort keys across deep bisections', () => {
