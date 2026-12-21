@@ -5,8 +5,10 @@ import {
   MetaResponseSchema,
   type HealthResponse,
   type MetaResponse,
+  type PageVerification,
   type SystemTemplateId,
   type TeamspaceSecurityPolicy,
+  type VerificationPreset,
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import {
@@ -37,6 +39,7 @@ import { TemplatesModal } from './components/ShellViews';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
 import { UpdatesDrawer } from './components/UpdatesDrawer';
+import { WikiVerificationPopover } from './components/WikiVerificationPopover';
 import { DatabaseViewContainer } from './features/databases/DatabaseViewContainer';
 import { useDatabaseStore } from './features/databases/store';
 import type { DatabasePeekPreference } from './features/databases/types';
@@ -61,6 +64,12 @@ import {
   resolveClientEffectiveSecurityPolicy,
   updateTeamspaceSecurityPolicy,
 } from './lib/security';
+import {
+  getPageVerification,
+  recordPageView,
+  unverifyPage,
+  verifyPage,
+} from './lib/governance';
 import {
   type ClientGeneralAccessMode,
   type ClientShareConfigMap,
@@ -202,6 +211,12 @@ export function App() {
   const [securityPoliciesByWorkspace, setSecurityPoliciesByWorkspace] = useState<
     Record<string, WorkspaceSecurityPolicy>
   >({});
+  const [verificationsByPage, setVerificationsByPage] = useState<Record<string, PageVerification>>(
+    {},
+  );
+  const [verifyPopoverOpen, setVerifyPopoverOpen] = useState(false);
+  const [analyticsPopoverOpen, setAnalyticsPopoverOpen] = useState(false);
+  const [localViewsByPage, setLocalViewsByPage] = useState<Record<string, number>>({});
   const [standaloneFormSlug, setStandaloneFormSlug] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('form');
@@ -1004,6 +1019,7 @@ export function App() {
       icon: string;
       description: string;
       visibility: TeamspaceVisibility;
+      isDefault?: boolean;
     }) => {
       const id = createUuidV7();
       setTeamspaces((prev) => [
@@ -1015,11 +1031,13 @@ export function App() {
           icon: input.icon || '🏛️',
           description: input.description,
           visibility: input.visibility,
+          isDefault: Boolean(input.isDefault),
+          members: [{ userId: currentUser.id, name: currentUser.name, role: 'owner' }],
           archivedAt: null,
         },
       ]);
     },
-    [activeWorkspaceId],
+    [activeWorkspaceId, currentUser.id, currentUser.name],
   );
 
   const handleUpdateTeamspace = useCallback(
@@ -1030,6 +1048,8 @@ export function App() {
         icon?: string;
         description?: string;
         visibility?: TeamspaceVisibility;
+        isDefault?: boolean;
+        members?: ReadonlyArray<{ userId: string; name: string; role: 'owner' | 'member' }>;
       },
     ) => {
       setTeamspaces((prev) =>
@@ -1086,6 +1106,85 @@ export function App() {
       }
     },
     [activeWorkspaceId, currentUser.id],
+  );
+
+  // Record privacy-respecting page view & hydrate Wiki Verification on active page change
+  useEffect(() => {
+    if (activeView !== 'page' || !activePageId) return;
+    const pid = activePageId;
+    setLocalViewsByPage((prev) => ({ ...prev, [pid]: (prev[pid] ?? 0) + 1 }));
+    if (isUuidV7(activeWorkspaceId) && isUuidV7(pid)) {
+      void recordPageView(activeWorkspaceId, pid, currentUser.id).catch(() => {});
+      void getPageVerification(activeWorkspaceId, pid, currentUser.id)
+        .then((v) => {
+          if (v) {
+            setVerificationsByPage((prev) => ({ ...prev, [pid]: v }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [activeView, activePageId, activeWorkspaceId, currentUser.id]);
+
+  const handleVerifyPage = useCallback(
+    (
+      pageId: string,
+      input: {
+        ownerId: string;
+        ownerName: string;
+        preset: VerificationPreset;
+        expiresAt: string | null;
+      },
+    ) => {
+      const nowIso = new Date().toISOString();
+      const status: 'verified' | 'expired' =
+        input.expiresAt && new Date(input.expiresAt).getTime() <= Date.now()
+          ? 'expired'
+          : 'verified';
+      const optimistic: PageVerification = {
+        id: createUuidV7(),
+        workspace_id: isUuidV7(activeWorkspaceId) ? activeWorkspaceId : createUuidV7(),
+        block_id: isUuidV7(pageId) ? pageId : createUuidV7(),
+        owner_id: isUuidV7(input.ownerId) ? input.ownerId : createUuidV7(),
+        owner_name: input.ownerName,
+        owner_email: null,
+        verified_by: isUuidV7(currentUser.id) ? currentUser.id : null,
+        verified_at: nowIso,
+        expires_at: input.expiresAt,
+        preset: input.preset,
+        status,
+        expiry_notified_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      setVerificationsByPage((prev) => ({ ...prev, [pageId]: optimistic }));
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId) && isUuidV7(input.ownerId)) {
+        void verifyPage(
+          activeWorkspaceId,
+          pageId,
+          { ownerId: input.ownerId, preset: input.preset, expiresAt: input.expiresAt },
+          currentUser.id,
+        )
+          .then((saved) => setVerificationsByPage((prev) => ({ ...prev, [pageId]: saved })))
+          .catch(() => {});
+      }
+      pushToast({ message: 'Page verified' });
+    },
+    [activeWorkspaceId, currentUser.id, pushToast],
+  );
+
+  const handleUnverifyPage = useCallback(
+    (pageId: string) => {
+      setVerificationsByPage((prev) => {
+        const next = { ...prev };
+        delete next[pageId];
+        return next;
+      });
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId)) {
+        void unverifyPage(activeWorkspaceId, pageId, currentUser.id).catch(() => {});
+      }
+      pushToast({ message: 'Verification removed' });
+    },
+    [activeWorkspaceId, currentUser.id, pushToast],
   );
 
   const handleDuplicatePageToOtherWorkspace = useCallback(
@@ -2612,6 +2711,20 @@ export function App() {
         enterAddsNewline={prefs.enterAddsNewline}
         historyOpenControlled={isPrimary ? historyOpen : undefined}
         onHistoryOpenChange={isPrimary ? setHistoryOpen : undefined}
+        verificationSlot={
+          isPrimary ? (
+            <WikiVerificationPopover
+              verification={verificationsByPage[page.id] ?? null}
+              people={DEFAULT_WORKSPACE_PEOPLE}
+              currentUser={currentUser}
+              canEdit={permissionLevel === 'full_access' || permissionLevel === 'can_edit'}
+              open={verifyPopoverOpen}
+              onOpenChange={setVerifyPopoverOpen}
+              onVerify={(input) => handleVerifyPage(page.id, input)}
+              onUnverify={() => handleUnverifyPage(page.id)}
+            />
+          ) : undefined
+        }
       />
     );
   };
@@ -2866,6 +2979,14 @@ export function App() {
           onShareRemoveEntry={handleShareRemoveEntry}
           onShareUpdateGeneralAccess={handleShareUpdateGeneralAccess}
           onShareToggleRestrictAccess={handleShareToggleRestrictAccess}
+          isPageVerified={Boolean(verificationsByPage[activePage.id])}
+          onOpenVerifyPage={() => setVerifyPopoverOpen(true)}
+          localPageViews={localViewsByPage[activePage.id] ?? 1}
+          localPageEdits={
+            activePageActivities.filter((a) => a.category === 'edit').length
+          }
+          analyticsOpen={analyticsPopoverOpen}
+          onAnalyticsOpenChange={setAnalyticsPopoverOpen}
         />
 
         <div
@@ -3127,6 +3248,11 @@ export function App() {
           setSecurityPoliciesByWorkspace((prev) => ({ ...prev, [activeWorkspaceId]: pol }))
         }
         onUpdateTeamspaceSecurityPolicy={handleUpdateTeamspaceSecurityPolicy}
+        onUpdateTeamspaceGovernance={handleUpdateTeamspace}
+        localPageCount={activePages.length}
+        localVerifiedCount={
+          Object.values(verificationsByPage).filter((v) => v.status === 'verified').length
+        }
       />
 
       {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}

@@ -2949,8 +2949,24 @@ export class DatabasesService {
   async exportCsv(
     collectionId: string,
     input: CsvExportRequest,
+    actorId: string | null = null,
   ): Promise<{ filename: string; csv: string; rowCount: number }> {
-    return exportCollectionToCsv(this, this.db, collectionId, input);
+    const result = await exportCollectionToCsv(this, this.db, collectionId, input);
+    await this.db
+      .insertInto('event_outbox')
+      .values({
+        workspace_id: input.workspace_id,
+        event_type: 'export.csv_completed',
+        actor_id: actorId,
+        payload: JSON.stringify({
+          collection_id: collectionId,
+          filename: result.filename,
+          row_count: result.rowCount,
+          scope: input.scope ?? 'view',
+        }),
+      })
+      .execute();
+    return result;
   }
 
   // -------------------------------------------------------------------------

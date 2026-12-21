@@ -14,6 +14,7 @@ import {
   type ThemePreference,
 } from '@yesson/ui';
 import {
+  BarChart3,
   Bell,
   Building2,
   Check,
@@ -22,6 +23,7 @@ import {
   Code2,
   Cpu,
   Download,
+  FileClock,
   Globe,
   Layers,
   Link2,
@@ -31,8 +33,10 @@ import {
   PanelLeft,
   Search,
   Shield,
+  ShieldCheck,
   Smile,
   Sun,
+  Trash2,
   User,
   Users,
   X,
@@ -52,6 +56,9 @@ import type {
 import { NotionImportPanel } from './NotionImportPanel';
 import { ConnectionsSettingsPanel } from './ConnectionsSettingsPanel';
 import { SecuritySettingsPanel } from './SecuritySettingsPanel';
+import { AuditLogSettingsPanel } from './AuditLogSettingsPanel';
+import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
+import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 
 export type SettingsTab =
   | 'profile'
@@ -68,6 +75,9 @@ export type SettingsTab =
   | 'developer'
   | 'teamspaces'
   | 'security'
+  | 'audit_log'
+  | 'analytics'
+  | 'retention'
   | 'status'; // legacy alias -> opens workspace with diagnostics expanded
 
 export interface SettingsModalProps {
@@ -94,6 +104,16 @@ export interface SettingsModalProps {
     teamspaceId: string,
     patch: TeamspaceSecurityPolicy,
   ) => void;
+  onUpdateTeamspaceGovernance?: (
+    teamspaceId: string,
+    patch: {
+      visibility?: 'open' | 'closed' | 'private';
+      isDefault?: boolean;
+      members?: ReadonlyArray<{ userId: string; name: string; role: 'owner' | 'member' }>;
+    },
+  ) => void;
+  localPageCount?: number;
+  localVerifiedCount?: number;
 }
 
 const LANGUAGES = [
@@ -148,6 +168,9 @@ export function SettingsModal({
   workspaceSecurityPolicy,
   onWorkspaceSecurityPolicyChange,
   onUpdateTeamspaceSecurityPolicy,
+  onUpdateTeamspaceGovernance,
+  localPageCount = 0,
+  localVerifiedCount = 0,
 }: SettingsModalProps) {
   const escapeId = useId();
   const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
@@ -302,6 +325,30 @@ export function SettingsModal({
       icon: <Shield size={14} />,
       keywords: 'admin security sso saml oidc scim provisioning domain controls export guest sharing',
       testId: 'settings-tab-security',
+    });
+    entries.push({
+      id: 'audit_log',
+      label: 'Audit log',
+      group: 'Admin',
+      icon: <ShieldCheck size={14} />,
+      keywords: 'admin audit log events immutable export csv json compliance security',
+      testId: 'settings-tab-audit-log',
+    });
+    entries.push({
+      id: 'analytics',
+      label: 'Analytics',
+      group: 'Admin',
+      icon: <BarChart3 size={14} />,
+      keywords: 'admin analytics views unique viewers top pages stale content wiki verified',
+      testId: 'settings-tab-analytics',
+    });
+    entries.push({
+      id: 'retention',
+      label: 'Data retention',
+      group: 'Admin',
+      icon: <FileClock size={14} />,
+      keywords: 'admin retention trash auto purge days unlimited compliance',
+      testId: 'settings-tab-retention',
     });
 
     return entries;
@@ -1103,16 +1150,170 @@ export function SettingsModal({
                                 )}
                               </div>
                             </div>
-                            <span
-                              className="rounded px-2 py-0.5 text-[10px] capitalize"
-                              style={{
-                                backgroundColor: 'var(--yesson-bg-subtle)',
-                                color: 'var(--yesson-text-muted)',
-                              }}
-                            >
-                              {ts.visibility}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              {onUpdateTeamspaceGovernance ? (
+                                <select
+                                  data-testid={`teamspace-${ts.id}-visibility`}
+                                  value={ts.visibility}
+                                  onChange={(e) =>
+                                    onUpdateTeamspaceGovernance(ts.id, {
+                                      visibility: e.target.value as 'open' | 'closed' | 'private',
+                                      ...(e.target.value === 'private' ? { isDefault: false } : {}),
+                                    })
+                                  }
+                                  className="rounded border bg-transparent px-1.5 py-0.5 text-[11px] capitalize outline-none"
+                                  style={{ borderColor: 'var(--yesson-border)' }}
+                                >
+                                  <option value="open">Open</option>
+                                  <option value="closed">Closed</option>
+                                  <option value="private">Private</option>
+                                </select>
+                              ) : (
+                                <span
+                                  className="rounded px-2 py-0.5 text-[10px] capitalize"
+                                  style={{
+                                    backgroundColor: 'var(--yesson-bg-subtle)',
+                                    color: 'var(--yesson-text-muted)',
+                                  }}
+                                >
+                                  {ts.visibility}
+                                </span>
+                              )}
+                            </div>
                           </div>
+
+                          {onUpdateTeamspaceGovernance && (
+                            <div
+                              className="space-y-2 rounded-md border p-2.5 text-[11px]"
+                              style={{ borderColor: 'var(--yesson-border)' }}
+                            >
+                              {ts.visibility !== 'private' && (
+                                <div className="flex items-center justify-between gap-2">
+                                  <span>Default for new workspace members</span>
+                                  <Switch
+                                    data-testid={`teamspace-${ts.id}-default-toggle`}
+                                    checked={Boolean(ts.isDefault)}
+                                    ariaLabel={`${ts.name}: Default for new workspace members`}
+                                    onCheckedChange={(checked) =>
+                                      onUpdateTeamspaceGovernance(ts.id, { isDefault: checked })
+                                    }
+                                  />
+                                </div>
+                              )}
+                              <div
+                                data-testid={`teamspace-${ts.id}-members`}
+                                className="space-y-1.5 pt-1 border-t"
+                                style={{ borderColor: 'var(--yesson-border)' }}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                                    Owners &amp; members (
+                                    {(ts.members ?? (currentUser ? [{ userId: currentUser.id, name: currentUser.name, role: 'owner' as const }] : [])).length}
+                                    )
+                                  </span>
+                                  {people.length > 0 && (
+                                    <select
+                                      aria-label={`Add member to ${ts.name}`}
+                                      data-testid={`teamspace-${ts.id}-add-member`}
+                                      defaultValue=""
+                                      onChange={(e) => {
+                                        const uid = e.target.value;
+                                        if (!uid) return;
+                                        const person = people.find((p) => p.id === uid);
+                                        if (!person) return;
+                                        const currentList =
+                                          ts.members ??
+                                          (currentUser
+                                            ? [{ userId: currentUser.id, name: currentUser.name, role: 'owner' as const }]
+                                            : []);
+                                        if (currentList.some((m) => m.userId === uid)) {
+                                          e.target.value = '';
+                                          return;
+                                        }
+                                        onUpdateTeamspaceGovernance(ts.id, {
+                                          members: [
+                                            ...currentList,
+                                            { userId: person.id, name: person.name, role: 'member' },
+                                          ],
+                                        });
+                                        e.target.value = '';
+                                      }}
+                                      className="rounded border bg-transparent px-1.5 py-0.5 text-[10.5px] outline-none"
+                                      style={{ borderColor: 'var(--yesson-border)' }}
+                                    >
+                                      <option value="">+ Add member...</option>
+                                      {people.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                          {p.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                                <div className="space-y-1">
+                                  {(
+                                    ts.members ??
+                                    (currentUser
+                                      ? [{ userId: currentUser.id, name: currentUser.name, role: 'owner' as const }]
+                                      : [])
+                                  ).map((member, _idx, list) => {
+                                    const ownerCount = list.filter((m) => m.role === 'owner').length;
+                                    const isLastOwner = member.role === 'owner' && ownerCount <= 1;
+                                    return (
+                                      <div
+                                        key={member.userId}
+                                        className="flex items-center justify-between gap-2 rounded px-1.5 py-1"
+                                        style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+                                      >
+                                        <span className="truncate">{member.name}</span>
+                                        <div className="flex items-center gap-1.5">
+                                          <select
+                                            aria-label={`Role for ${member.name}`}
+                                            value={member.role}
+                                            disabled={isLastOwner}
+                                            onChange={(e) => {
+                                              const nextRole = e.target.value as 'owner' | 'member';
+                                              onUpdateTeamspaceGovernance(ts.id, {
+                                                members: list.map((m) =>
+                                                  m.userId === member.userId
+                                                    ? { ...m, role: nextRole }
+                                                    : m,
+                                                ),
+                                              });
+                                            }}
+                                            className="rounded border bg-transparent px-1 py-0.5 text-[10px] outline-none disabled:opacity-60"
+                                            style={{ borderColor: 'var(--yesson-border)' }}
+                                          >
+                                            <option value="owner">Owner</option>
+                                            <option value="member">Member</option>
+                                          </select>
+                                          <button
+                                            type="button"
+                                            disabled={isLastOwner}
+                                            title={
+                                              isLastOwner
+                                                ? 'Assign another owner before removing'
+                                                : `Remove ${member.name}`
+                                            }
+                                            onClick={() =>
+                                              onUpdateTeamspaceGovernance(ts.id, {
+                                                members: list.filter(
+                                                  (m) => m.userId !== member.userId,
+                                                ),
+                                              })
+                                            }
+                                            className="rounded p-0.5 opacity-60 hover:opacity-100 disabled:opacity-30 cursor-pointer"
+                                          >
+                                            <Trash2 size={11} />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          )}
                           {onUpdateTeamspaceSecurityPolicy && (
                             <div
                               className="grid grid-cols-1 gap-1.5 rounded-md border p-2.5 text-[11px]"
@@ -1172,6 +1373,38 @@ export function SettingsModal({
                   actorId={currentUser?.id}
                   initialPolicy={workspaceSecurityPolicy}
                   onPolicyUpdated={onWorkspaceSecurityPolicyChange}
+                />
+              </section>
+            )}
+
+            {/* ADMIN -> AUDIT LOG */}
+            {tab === 'audit_log' && (
+              <section>
+                <AuditLogSettingsPanel
+                  workspaceId={activeWorkspace.id}
+                  actorId={currentUser?.id}
+                />
+              </section>
+            )}
+
+            {/* ADMIN -> ANALYTICS */}
+            {tab === 'analytics' && (
+              <section>
+                <WorkspaceAnalyticsPanel
+                  workspaceId={activeWorkspace.id}
+                  actorId={currentUser?.id}
+                  localPageCount={localPageCount}
+                  localVerifiedCount={localVerifiedCount}
+                />
+              </section>
+            )}
+
+            {/* ADMIN -> DATA RETENTION */}
+            {tab === 'retention' && (
+              <section>
+                <RetentionSettingsPanel
+                  workspaceId={activeWorkspace.id}
+                  actorId={currentUser?.id}
                 />
               </section>
             )}

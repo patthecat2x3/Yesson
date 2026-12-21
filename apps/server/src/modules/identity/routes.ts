@@ -13,7 +13,8 @@ import {
   PasswordResetRequestSchema,
   SignInEmailRequestSchema,
   SignUpEmailRequestSchema,
-  TeamspaceMemberSchema,
+  TeamspaceMemberDetailSchema,
+  UpdateTeamspaceMemberRoleRequestSchema,
   UpdateWorkspaceGroupRequestSchema,
   UpdateWorkspaceMemberRequestSchema,
   UserSchema,
@@ -27,6 +28,7 @@ import {
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { AuthAdapter } from './auth-adapter.js';
@@ -100,6 +102,18 @@ export function registerIdentityRoutes(
       });
     }
     const result = await authAdapter.signInEmail(body);
+    const forwarded = request.headers['x-forwarded-for'];
+    const ipAddress =
+      typeof forwarded === 'string' && forwarded.trim() !== ''
+        ? forwarded.split(',')[0]!.trim()
+        : request.ip || null;
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null;
+    await identityService.recordEmailLoginAudit(result.user.id, result.user.email, {
+      ipAddress,
+      userAgent,
+      breakGlass: Boolean(body.break_glass),
+    });
     applySetCookieHeaders(reply, result.setCookieHeaders);
     return reply.status(200).send(
       AuthSessionResponseSchema.parse({
@@ -411,14 +425,13 @@ export function registerIdentityRoutes(
         uuidV7Schema,
         (request.params as Record<string, unknown>)['teamspaceId'],
       );
-      const workspaceId = parseOrThrow(
-        uuidV7Schema,
-        (request.query as Record<string, unknown>)['workspace_id'],
-      );
-      const results = await identityService.listTeamspaceMembers(workspaceId, teamspaceId);
+      const query = request.query as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      const actorId = resolveRequestActorId(request, query['actor_id']);
+      const results = await identityService.listTeamspaceMembers(workspaceId, teamspaceId, actorId);
       return reply.status(200).send({
         object: 'list',
-        results: results.map((r) => TeamspaceMemberSchema.parse(r)),
+        results: results.map((r) => TeamspaceMemberDetailSchema.parse(r)),
       });
     });
 
@@ -428,19 +441,40 @@ export function registerIdentityRoutes(
         (request.params as Record<string, unknown>)['teamspaceId'],
       );
       const body = parseOrThrow(AddTeamspaceMemberRequestSchema, request.body);
-      const created = await identityService.addTeamspaceMember(teamspaceId, body);
-      return reply.status(201).send(TeamspaceMemberSchema.parse(created));
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      const created = await identityService.addTeamspaceMember(teamspaceId, body, actorId);
+      return reply.status(201).send(TeamspaceMemberDetailSchema.parse(created));
+    });
+
+    app.patch(`${prefix}/:teamspaceId/members/:userId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const teamspaceId = parseOrThrow(uuidV7Schema, params['teamspaceId']);
+      const userId = parseOrThrow(uuidV7Schema, params['userId']);
+      const body = parseOrThrow(UpdateTeamspaceMemberRoleRequestSchema, request.body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      const updated = await identityService.updateTeamspaceMemberRole(
+        body.workspace_id,
+        teamspaceId,
+        userId,
+        body.role,
+        actorId,
+      );
+      return reply.status(200).send(TeamspaceMemberDetailSchema.parse(updated));
     });
 
     app.delete(`${prefix}/:teamspaceId/members/:userId`, async (request, reply) => {
       const params = request.params as Record<string, unknown>;
       const teamspaceId = parseOrThrow(uuidV7Schema, params['teamspaceId']);
       const userId = parseOrThrow(uuidV7Schema, params['userId']);
-      const workspaceId = parseOrThrow(
-        uuidV7Schema,
-        (request.query as Record<string, unknown>)['workspace_id'],
+      const query = request.query as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      const actorId = resolveRequestActorId(request, query['actor_id']);
+      const result = await identityService.removeTeamspaceMember(
+        workspaceId,
+        teamspaceId,
+        userId,
+        actorId,
       );
-      const result = await identityService.removeTeamspaceMember(workspaceId, teamspaceId, userId);
       return reply.status(200).send(result);
     });
   }

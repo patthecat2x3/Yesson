@@ -236,6 +236,8 @@ export interface PageChromeProps {
   onChangeCover: (cover: PageCover | null) => void;
   onRequestAddComment?: (() => void) | undefined;
   onUploadFile: (file: File) => Promise<{ url: string }>;
+  /** Optional Wiki Verification badge / popover slot rendered directly above title. */
+  verificationSlot?: React.ReactNode;
   /** Slot rendered directly inside the aligned header column (typically the Page Title). */
   children?: React.ReactNode;
 }
@@ -251,6 +253,7 @@ export function PageChrome({
   onChangeCover,
   onRequestAddComment,
   onUploadFile,
+  verificationSlot,
   children,
 }: PageChromeProps) {
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
@@ -531,6 +534,9 @@ export function PageChrome({
             )}
           </div>
         )}
+
+        {/* Optional Wiki Verification badge directly above title */}
+        {verificationSlot}
 
         {/* Page Title slot */}
         {children}

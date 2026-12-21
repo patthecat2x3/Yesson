@@ -103,6 +103,7 @@ export interface PageTreeSidebarProps {
     icon: string;
     description: string;
     visibility: TeamspaceVisibility;
+    isDefault?: boolean;
   }) => void;
   onUpdateTeamspace: (
     teamspaceId: string,
@@ -111,6 +112,7 @@ export interface PageTreeSidebarProps {
       icon?: string;
       description?: string;
       visibility?: TeamspaceVisibility;
+      isDefault?: boolean;
     },
   ) => void;
   onArchiveTeamspace: (teamspaceId: string) => void;
@@ -195,6 +197,7 @@ export function PageTreeSidebar({
   const [tsIcon, setTsIcon] = useState('🏛️');
   const [tsDescription, setTsDescription] = useState('');
   const [tsVisibility, setTsVisibility] = useState<TeamspaceVisibility>('open');
+  const [tsIsDefault, setTsIsDefault] = useState(false);
   const [sharedOpen, setSharedOpen] = useState(true);
   const [privateOpen, setPrivateOpen] = useState(true);
 
@@ -315,6 +318,7 @@ export function PageTreeSidebar({
     setTsIcon('🚀');
     setTsDescription('');
     setTsVisibility('open');
+    setTsIsDefault(false);
     onTeamspaceModalOpenChange(true);
   };
 
@@ -324,6 +328,7 @@ export function PageTreeSidebar({
     setTsIcon(ts.icon);
     setTsDescription(ts.description);
     setTsVisibility(ts.visibility);
+    setTsIsDefault(Boolean(ts.isDefault));
     setTeamspaceMenuId(null);
     onTeamspaceModalOpenChange(true);
   };
@@ -338,6 +343,7 @@ export function PageTreeSidebar({
         icon: tsIcon.trim() || '🏛️',
         description: tsDescription.trim(),
         visibility: tsVisibility,
+        isDefault: tsVisibility === 'private' ? false : tsIsDefault,
       });
     } else {
       onCreateTeamspace({
@@ -345,6 +351,7 @@ export function PageTreeSidebar({
         icon: tsIcon.trim() || '🏛️',
         description: tsDescription.trim(),
         visibility: tsVisibility,
+        isDefault: tsVisibility === 'private' ? false : tsIsDefault,
       });
     }
     onTeamspaceModalOpenChange(false);
@@ -1888,6 +1895,23 @@ export function PageTreeSidebar({
               ))}
             </div>
           </div>
+
+          {tsVisibility !== 'private' && (
+            <label className="flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 cursor-pointer" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div>
+                <div className="font-medium text-[11.5px]">Default for new members</div>
+                <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Auto-join new workspace members into this teamspace.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                data-testid="teamspace-default-checkbox"
+                checked={tsIsDefault}
+                onChange={(e) => setTsIsDefault(e.target.checked)}
+              />
+            </label>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <Button

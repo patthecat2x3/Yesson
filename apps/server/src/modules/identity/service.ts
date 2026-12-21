@@ -8,6 +8,8 @@ import {
   type CreateWorkspaceGroupRequest,
   type GuestInvite,
   type TeamspaceMember,
+  type TeamspaceMemberDetail,
+  type TeamspaceMemberRole,
   type UpdateWorkspaceGroupRequest,
   type UpdateWorkspaceMemberRequest,
   type User,
@@ -29,6 +31,7 @@ import type {
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -315,6 +318,8 @@ export class IdentityService {
         .returningAll()
         .executeTakeFirstOrThrow();
 
+      await autoJoinDefaultTeamspaces(trx, input.workspace_id, inserted.user_id, inserted.role, now);
+
       await trx
         .insertInto('event_outbox')
         .values({
@@ -586,66 +591,358 @@ export class IdentityService {
   // Teamspace Members
   // ---------------------------------------------------------------------------
 
-  async listTeamspaceMembers(workspaceId: string, teamspaceId: string): Promise<TeamspaceMember[]> {
-    const rows = await this.db
-      .selectFrom('teamspace_member')
-      .selectAll()
-      .where('workspace_id', '=', workspaceId)
-      .where('teamspace_id', '=', teamspaceId)
-      .orderBy('created_at', 'asc')
+  async recordEmailLoginAudit(
+    userId: string,
+    email: string,
+    meta: { ipAddress?: string | null; userAgent?: string | null; breakGlass?: boolean } = {},
+  ): Promise<void> {
+    const memberships = await this.db
+      .selectFrom('workspace_member')
+      .select('workspace_id')
+      .where('user_id', '=', userId)
+      .where('status', '=', 'active')
       .execute();
-    return rows.map(serializeTeamspaceMember);
+
+    const now = new Date();
+    const eventType = meta.breakGlass ? 'sso.break_glass_login' : 'auth.login_succeeded';
+    for (const m of memberships) {
+      await this.db
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: m.workspace_id,
+          event_type: eventType,
+          actor_id: userId,
+          payload: JSON.stringify({
+            user_id: userId,
+            email,
+            ip_address: meta.ipAddress ?? null,
+            user_agent: meta.userAgent ?? null,
+            break_glass: Boolean(meta.breakGlass),
+          }),
+          created_at: now,
+        })
+        .execute();
+    }
+  }
+
+  private async assertTeamspaceVisibilityAndManageAccess(
+    workspaceId: string,
+    teamspaceId: string,
+    actorId: string | null,
+    mode: 'read' | 'manage',
+    allowSelfUserId?: string,
+  ): Promise<{ id: string; visibility: 'open' | 'closed' | 'private' }> {
+    const ts = await this.db
+      .selectFrom('teamspace')
+      .select(['id', 'visibility'])
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', teamspaceId)
+      .executeTakeFirst();
+
+    if (!ts) {
+      throw new HttpError(404, 'not_found', `Teamspace ${teamspaceId} not found`);
+    }
+
+    const actor = await this.resolveActorContext(workspaceId, actorId);
+    if (actor.isLegacyOpenWorkspace) {
+      return ts;
+    }
+
+    const actorMembership = actorId
+      ? await this.db
+          .selectFrom('teamspace_member')
+          .select(['role'])
+          .where('workspace_id', '=', workspaceId)
+          .where('teamspace_id', '=', teamspaceId)
+          .where('user_id', '=', actorId)
+          .executeTakeFirst()
+      : undefined;
+
+    const isWorkspaceAdmin =
+      actor.workspaceRole === 'workspace_owner' || actor.workspaceRole === 'membership_admin';
+
+    if (ts.visibility === 'private') {
+      if (!actorMembership) {
+        // Legacy fallback: only allow a workspace admin to bootstrap a private teamspace that has 0 members
+        if (mode === 'manage' && isWorkspaceAdmin) {
+          const anyMember = await this.db
+            .selectFrom('teamspace_member')
+            .select('user_id')
+            .where('workspace_id', '=', workspaceId)
+            .where('teamspace_id', '=', teamspaceId)
+            .limit(1)
+            .executeTakeFirst();
+          if (!anyMember) {
+            return ts;
+          }
+        }
+        throw new HttpError(404, 'not_found', `Teamspace ${teamspaceId} not found`);
+      }
+      if (mode === 'read') {
+        return ts;
+      }
+      if (
+        actorMembership.role === 'owner' ||
+        (allowSelfUserId !== undefined && actorId === allowSelfUserId)
+      ) {
+        return ts;
+      }
+      throw new HttpError(403, 'forbidden', 'Teamspace owner privileges required');
+    }
+
+    if (mode === 'read') {
+      if (!actor.isNonGuestMember) {
+        throw new HttpError(403, 'forbidden', 'Workspace member access required');
+      }
+      return ts;
+    }
+
+    if (
+      actorMembership?.role === 'owner' ||
+      isWorkspaceAdmin ||
+      (allowSelfUserId !== undefined && actorId === allowSelfUserId)
+    ) {
+      return ts;
+    }
+
+    throw new HttpError(403, 'forbidden', 'Teamspace owner or workspace administrator required');
+  }
+
+  async listTeamspaceMembers(
+    workspaceId: string,
+    teamspaceId: string,
+    actorId: string | null = null,
+  ): Promise<TeamspaceMemberDetail[]> {
+    await this.assertTeamspaceVisibilityAndManageAccess(workspaceId, teamspaceId, actorId, 'read');
+
+    const rows = await this.db
+      .selectFrom('teamspace_member as tm')
+      .leftJoin('user as u', 'u.id', 'tm.user_id')
+      .select([
+        'tm.workspace_id',
+        'tm.teamspace_id',
+        'tm.user_id',
+        'tm.role',
+        'tm.created_at',
+        'u.id as u_id',
+        'u.name as u_name',
+        'u.email as u_email',
+        'u.avatar_url as u_avatar_url',
+      ])
+      .where('tm.workspace_id', '=', workspaceId)
+      .where('tm.teamspace_id', '=', teamspaceId)
+      .orderBy('tm.created_at', 'asc')
+      .execute();
+
+    return rows.map((row) => ({
+      workspace_id: row.workspace_id,
+      teamspace_id: row.teamspace_id,
+      user_id: row.user_id,
+      role: row.role,
+      created_at: toIso(row.created_at),
+      ...(row.u_id && row.u_email !== null && row.u_name !== null
+        ? {
+            user: {
+              id: row.u_id,
+              name: row.u_name,
+              email: row.u_email,
+              avatar_url: row.u_avatar_url,
+            },
+          }
+        : {}),
+    }));
   }
 
   async addTeamspaceMember(
     teamspaceId: string,
     input: AddTeamspaceMemberRequest,
-  ): Promise<TeamspaceMember> {
-    const ts = await this.db
-      .selectFrom('teamspace')
-      .select('id')
-      .where('workspace_id', '=', input.workspace_id)
-      .where('id', '=', teamspaceId)
+    actorId?: string | null,
+  ): Promise<TeamspaceMemberDetail> {
+    const effectiveActor = actorId !== undefined ? actorId : (input.actor_id ?? null);
+    await this.assertTeamspaceVisibilityAndManageAccess(
+      input.workspace_id,
+      teamspaceId,
+      effectiveActor,
+      'manage',
+    );
+
+    const role = input.role ?? 'member';
+    const row = await this.db.transaction().execute(async (trx) => {
+      const now = new Date();
+      const saved = await trx
+        .insertInto('teamspace_member')
+        .values({
+          workspace_id: input.workspace_id,
+          teamspace_id: teamspaceId,
+          user_id: input.user_id,
+          role,
+          created_at: now,
+        })
+        .onConflict((oc) =>
+          oc.columns(['workspace_id', 'teamspace_id', 'user_id']).doUpdateSet({
+            role,
+          }),
+        )
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await trx
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: input.workspace_id,
+          event_type: 'teamspace_member.added',
+          actor_id: effectiveActor,
+          payload: JSON.stringify({
+            teamspace_id: teamspaceId,
+            user_id: input.user_id,
+            role,
+          }),
+          created_at: now,
+        })
+        .execute();
+
+      return saved;
+    });
+
+    const user = await this.db
+      .selectFrom('user')
+      .select(['id', 'name', 'email', 'avatar_url'])
+      .where('id', '=', row.user_id)
       .executeTakeFirst();
-    if (!ts) {
-      throw new HttpError(404, 'not_found', `Teamspace ${teamspaceId} not found`);
-    }
 
-    const row = await this.db
-      .insertInto('teamspace_member')
-      .values({
-        workspace_id: input.workspace_id,
-        teamspace_id: teamspaceId,
-        user_id: input.user_id,
-        role: input.role ?? 'member',
-        created_at: new Date(),
-      })
-      .onConflict((oc) =>
-        oc.columns(['workspace_id', 'teamspace_id', 'user_id']).doUpdateSet({
-          role: input.role ?? 'member',
-        }),
-      )
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    return {
+      ...serializeTeamspaceMember(row),
+      ...(user ? { user } : {}),
+    };
+  }
 
-    return serializeTeamspaceMember(row);
+  async updateTeamspaceMemberRole(
+    workspaceId: string,
+    teamspaceId: string,
+    userId: string,
+    role: TeamspaceMemberRole,
+    actorId: string | null = null,
+  ): Promise<TeamspaceMemberDetail> {
+    await this.assertTeamspaceVisibilityAndManageAccess(
+      workspaceId,
+      teamspaceId,
+      actorId,
+      'manage',
+    );
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      const members = await trx
+        .selectFrom('teamspace_member')
+        .select(['user_id', 'role'])
+        .where('workspace_id', '=', workspaceId)
+        .where('teamspace_id', '=', teamspaceId)
+        .execute();
+
+      const target = members.find((m) => m.user_id === userId);
+      if (!target) {
+        throw new HttpError(404, 'not_found', `Teamspace member ${userId} not found`);
+      }
+
+      if (target.role === 'owner' && role !== 'owner') {
+        const ownerCount = members.filter((m) => m.role === 'owner').length;
+        if (ownerCount <= 1) {
+          throw new HttpError(409, 'conflict', 'Cannot demote the last owner of a teamspace');
+        }
+      }
+
+      const updated = await trx
+        .updateTable('teamspace_member')
+        .set({ role })
+        .where('workspace_id', '=', workspaceId)
+        .where('teamspace_id', '=', teamspaceId)
+        .where('user_id', '=', userId)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await trx
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: workspaceId,
+          event_type: 'teamspace_member.role_updated',
+          actor_id: actorId,
+          payload: JSON.stringify({
+            teamspace_id: teamspaceId,
+            user_id: userId,
+            role,
+          }),
+        })
+        .execute();
+
+      return updated;
+    });
+
+    const user = await this.db
+      .selectFrom('user')
+      .select(['id', 'name', 'email', 'avatar_url'])
+      .where('id', '=', row.user_id)
+      .executeTakeFirst();
+
+    return {
+      ...serializeTeamspaceMember(row),
+      ...(user ? { user } : {}),
+    };
   }
 
   async removeTeamspaceMember(
     workspaceId: string,
     teamspaceId: string,
     userId: string,
+    actorId: string | null = null,
   ): Promise<{ deleted: true; user_id: string }> {
-    const deleted = await this.db
-      .deleteFrom('teamspace_member')
-      .where('workspace_id', '=', workspaceId)
-      .where('teamspace_id', '=', teamspaceId)
-      .where('user_id', '=', userId)
-      .returning('user_id')
-      .executeTakeFirst();
-    if (!deleted) {
-      throw new HttpError(404, 'not_found', `Teamspace member ${userId} not found`);
-    }
+    await this.assertTeamspaceVisibilityAndManageAccess(
+      workspaceId,
+      teamspaceId,
+      actorId,
+      'manage',
+      userId,
+    );
+
+    await this.db.transaction().execute(async (trx) => {
+      const members = await trx
+        .selectFrom('teamspace_member')
+        .select(['user_id', 'role'])
+        .where('workspace_id', '=', workspaceId)
+        .where('teamspace_id', '=', teamspaceId)
+        .execute();
+
+      const target = members.find((m) => m.user_id === userId);
+      if (!target) {
+        throw new HttpError(404, 'not_found', `Teamspace member ${userId} not found`);
+      }
+
+      if (target.role === 'owner') {
+        const ownerCount = members.filter((m) => m.role === 'owner').length;
+        if (ownerCount <= 1) {
+          throw new HttpError(409, 'conflict', 'Cannot remove the last owner of a teamspace');
+        }
+      }
+
+      await trx
+        .deleteFrom('teamspace_member')
+        .where('workspace_id', '=', workspaceId)
+        .where('teamspace_id', '=', teamspaceId)
+        .where('user_id', '=', userId)
+        .execute();
+
+      await trx
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: workspaceId,
+          event_type: 'teamspace_member.removed',
+          actor_id: actorId,
+          payload: JSON.stringify({
+            teamspace_id: teamspaceId,
+            user_id: userId,
+          }),
+        })
+        .execute();
+    });
+
     return { deleted: true, user_id: userId };
   }
 

@@ -34,6 +34,7 @@ import type { ClientPermissionLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { PageSettingsState } from '../types/page';
 import type { ShellPrimaryView } from '../types/workspace';
+import { PageAnalyticsPopover } from './PageAnalyticsPopover';
 import { PageMenu } from './PageMenu';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { type ShareInvitePayload, ShareMenu } from './ShareMenu';
@@ -118,6 +119,12 @@ export interface TopBarProps {
   onPointerActivity?: () => void;
   securityPolicy?: EffectiveSecurityPolicy | undefined;
   onDuplicatePageToWorkspace?: (() => void) | undefined;
+  isPageVerified?: boolean | undefined;
+  onOpenVerifyPage?: (() => void) | undefined;
+  localPageViews?: number | undefined;
+  localPageEdits?: number | undefined;
+  analyticsOpen?: boolean | undefined;
+  onAnalyticsOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export function TopBar({
@@ -179,6 +186,12 @@ export function TopBar({
   onPointerActivity,
   securityPolicy,
   onDuplicatePageToWorkspace,
+  isPageVerified = false,
+  onOpenVerifyPage,
+  localPageViews = 1,
+  localPageEdits = 0,
+  analyticsOpen,
+  onAnalyticsOpenChange,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -527,6 +540,20 @@ export function TopBar({
               />
             </IconButton>
 
+            {/* Page Analytics Popover */}
+            {workspaceId && activePageId && (
+              <PageAnalyticsPopover
+                workspaceId={workspaceId}
+                pageId={activePageId}
+                actorId={currentUser?.id}
+                localViewCount={localPageViews}
+                localEditCount={localPageEdits}
+                lastEditedAt={activePageUpdatedAt}
+                {...(analyticsOpen !== undefined ? { open: analyticsOpen } : {})}
+                {...(onAnalyticsOpenChange ? { onOpenChange: onAnalyticsOpenChange } : {})}
+              />
+            )}
+
             {/* Unified Updates & History button */}
             <IconButton
               data-testid="topbar-updates-btn"
@@ -579,6 +606,13 @@ export function TopBar({
               onOpenConnectionsSettings={onOpenConnectionsSettings}
               securityPolicy={securityPolicy}
               onDuplicateToWorkspace={onDuplicatePageToWorkspace}
+              isVerified={isPageVerified}
+              onOpenVerify={onOpenVerifyPage}
+              onOpenAnalytics={
+                workspaceId && activePageId
+                  ? () => onAnalyticsOpenChange?.(true)
+                  : undefined
+              }
             />
           </>
         )}

@@ -21,6 +21,9 @@ export const TeamspaceSchema = z
     visibility: TeamspaceVisibilitySchema,
     is_default: z.boolean(),
     security_policy: TeamspaceSecurityPolicySchema.optional().default({}),
+    member_count: z.number().int().nonnegative().optional(),
+    current_user_role: z.enum(['owner', 'member']).nullable().optional(),
+    is_member: z.boolean().optional(),
     archived_at: z.string().datetime().nullable(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
@@ -76,3 +79,46 @@ export const TeamspaceListResponseSchema = z
   .openapi('TeamspaceListResponse');
 
 export type TeamspaceListResponse = z.infer<typeof TeamspaceListResponseSchema>;
+
+export const UpdateTeamspaceMemberRoleRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    role: z.enum(['owner', 'member']),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('UpdateTeamspaceMemberRoleRequest');
+
+export type UpdateTeamspaceMemberRoleRequest = z.infer<
+  typeof UpdateTeamspaceMemberRoleRequestSchema
+>;
+
+export const TeamspaceMemberDetailSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    teamspace_id: uuidV7Schema,
+    user_id: uuidV7Schema,
+    role: z.enum(['owner', 'member']),
+    created_at: z.string().datetime(),
+    user: z
+      .object({
+        id: uuidV7Schema,
+        name: z.string(),
+        email: z.string().email(),
+        avatar_url: z.string().nullable(),
+      })
+      .optional(),
+  })
+  .openapi('TeamspaceMemberDetail');
+
+export type TeamspaceMemberDetail = z.infer<typeof TeamspaceMemberDetailSchema>;
+
+export const TeamspaceMemberDetailListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(TeamspaceMemberDetailSchema),
+  })
+  .openapi('TeamspaceMemberDetailListResponse');
+
+export type TeamspaceMemberDetailListResponse = z.infer<
+  typeof TeamspaceMemberDetailListResponseSchema
+>;

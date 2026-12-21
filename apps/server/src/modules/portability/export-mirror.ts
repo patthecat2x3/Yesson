@@ -25,6 +25,7 @@ import { serializeYamlFrontmatter } from './yaml-frontmatter.js';
 export interface ExportMirrorOptions {
   workspaceId: string;
   outDir: string;
+  actorId?: string | null;
   /** Optional test hook invoked after staging writes complete and right before atomic swap */
   onBeforeAtomicSwap?: (stagingDir: string) => Promise<void> | void;
 }
@@ -882,6 +883,21 @@ export class ExportMirrorService {
       if (hadExisting) {
         await rm(backupDir, { recursive: true, force: true });
       }
+
+      await this.db
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: options.workspaceId,
+          event_type: 'export.mirror_completed',
+          actor_id: options.actorId ?? null,
+          payload: JSON.stringify({
+            workspace_id: options.workspaceId,
+            pages_exported: plannedPages.length,
+            databases_exported: plannedDatabases.length,
+            rows_exported: rowsExported,
+          }),
+        })
+        .execute();
 
       return {
         workspace_id: options.workspaceId,

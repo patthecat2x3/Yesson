@@ -1,0 +1,342 @@
+import {
+  isUuidV7,
+  type AuditEvent,
+  type AuditEventCategory,
+} from '@yesson/contracts';
+import { Button } from '@yesson/ui';
+import { Download, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { buildAuditLogExportUrl, queryAuditLog } from '../lib/governance';
+
+export interface AuditLogSettingsPanelProps {
+  workspaceId: string;
+  actorId?: string | undefined;
+}
+
+const AUDIT_CATEGORIES: ReadonlyArray<{ id: '' | AuditEventCategory; label: string }> = [
+  { id: '', label: 'All categories' },
+  { id: 'auth', label: 'Logins & Auth' },
+  { id: 'sso_scim', label: 'SSO & SCIM' },
+  { id: 'permissions', label: 'Permissions & Sharing' },
+  { id: 'teamspace', label: 'Teamspaces' },
+  { id: 'wiki', label: 'Wiki Verification' },
+  { id: 'export', label: 'Exports' },
+  { id: 'publish', label: 'Public Publishing' },
+  { id: 'api_token', label: 'API Tokens' },
+  { id: 'content', label: 'Content & Deletes' },
+  { id: 'retention', label: 'Data Retention' },
+  { id: 'security', label: 'Security Policy' },
+];
+
+export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettingsPanelProps) {
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [category, setCategory] = useState<'' | AuditEventCategory>('');
+  const [eventType, setEventType] = useState('');
+  const [actorFilter, setActorFilter] = useState('');
+  const [targetFilter, setTargetFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [search, setSearch] = useState('');
+
+  const buildQueryParams = useCallback(
+    (cursor?: string) => ({
+      ...(category ? { category } : {}),
+      ...(eventType.trim() ? { event_type: eventType.trim() } : {}),
+      ...(actorFilter.trim() && isUuidV7(actorFilter.trim())
+        ? { actor_id: actorFilter.trim() }
+        : {}),
+      ...(targetFilter.trim() ? { target_id: targetFilter.trim() } : {}),
+      ...(dateFrom ? { date_from: new Date(`${dateFrom}T00:00:00.000Z`).toISOString() } : {}),
+      ...(dateTo ? { date_to: new Date(`${dateTo}T23:59:59.999Z`).toISOString() } : {}),
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(cursor ? { cursor } : {}),
+      limit: 50,
+    }),
+    [category, eventType, actorFilter, targetFilter, dateFrom, dateTo, search],
+  );
+
+  const loadEvents = useCallback(
+    async (cursor?: string) => {
+      if (!isUuidV7(workspaceId)) {
+        setEvents([]);
+        setTotalCount(0);
+        setNextCursor(null);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await queryAuditLog(workspaceId, buildQueryParams(cursor), actorId);
+        setEvents((prev) => (cursor ? [...prev, ...res.results] : res.results));
+        setTotalCount(res.total_count);
+        setNextCursor(res.next_cursor);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load audit log');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [workspaceId, actorId, buildQueryParams],
+  );
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
+  const handleExport = (format: 'csv' | 'json') => {
+    if (!isUuidV7(workspaceId)) {
+      const content =
+        format === 'csv'
+          ? 'id,occurred_at,category,event_type,actor_email,target_id,summary\r\n'
+          : JSON.stringify({ workspace_id: workspaceId, count: 0, events: [] }, null, 2);
+      const blob = new Blob([content], {
+        type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `yesson-audit-log.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    const url = buildAuditLogExportUrl(workspaceId, format, buildQueryParams());
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <div data-testid="audit-log-panel" className="space-y-4 text-xs">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-1.5 font-semibold text-sm">
+            <ShieldCheck size={15} className="text-emerald-500" />
+            <span>Immutable Audit Log</span>
+          </div>
+          <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            Append-only ledger of logins, SSO/SCIM provisioning, permission edits, exports, public
+            sharing, deletions, and API token events.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            data-testid="audit-refresh-btn"
+            onClick={() => void loadEvents()}
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            data-testid="audit-export-csv"
+            onClick={() => handleExport('csv')}
+          >
+            <Download size={12} className="mr-1" />
+            Export CSV
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            data-testid="audit-export-json"
+            onClick={() => handleExport('json')}
+          >
+            <Download size={12} className="mr-1" />
+            Export JSON
+          </Button>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 rounded-lg border p-3"
+        style={{
+          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg-subtle)',
+        }}
+      >
+        <div className="relative">
+          <Search
+            size={12}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 opacity-60"
+          />
+          <input
+            type="text"
+            data-testid="audit-filter-search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search summary, email, event..."
+            className="w-full rounded-[6px] border bg-transparent pl-7 pr-2 py-1.5 text-xs outline-none"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          />
+        </div>
+
+        <select
+          data-testid="audit-filter-category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value as '' | AuditEventCategory)}
+          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          {AUDIT_CATEGORIES.map((c) => (
+            <option key={c.id || 'all'} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+
+        <input
+          type="text"
+          data-testid="audit-filter-event-type"
+          value={eventType}
+          onChange={(e) => setEventType(e.target.value)}
+          placeholder="Event type (e.g. auth.login_succeeded)"
+          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        />
+
+        <input
+          type="text"
+          data-testid="audit-filter-actor"
+          value={actorFilter}
+          onChange={(e) => setActorFilter(e.target.value)}
+          placeholder="Actor UUID"
+          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        />
+
+        <input
+          type="text"
+          data-testid="audit-filter-target"
+          value={targetFilter}
+          onChange={(e) => setTargetFilter(e.target.value)}
+          placeholder="Target ID (page, token, teamspace)"
+          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        />
+
+        <div className="flex items-center gap-1.5">
+          <input
+            type="date"
+            data-testid="audit-filter-date-from"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            aria-label="Date from"
+            className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          />
+          <input
+            type="date"
+            data-testid="audit-filter-date-to"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            aria-label="Date to"
+            className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          />
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400">
+          {error}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+        <span data-testid="audit-total-count">
+          Showing {events.length} of {totalCount} events
+        </span>
+      </div>
+
+      <div
+        className="overflow-x-auto rounded-lg border"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
+        <table className="w-full text-left border-collapse text-[11.5px]">
+          <thead>
+            <tr
+              className="border-b"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text-muted)',
+              }}
+            >
+              <th className="px-3 py-2 font-medium">Timestamp</th>
+              <th className="px-3 py-2 font-medium">Event</th>
+              <th className="px-3 py-2 font-medium">Actor</th>
+              <th className="px-3 py-2 font-medium">Target</th>
+              <th className="px-3 py-2 font-medium">Summary</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
+            {events.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={5}
+                  data-testid="audit-empty-state"
+                  className="px-3 py-6 text-center"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {loading
+                    ? 'Loading audit events...'
+                    : 'No audit events match the active filters.'}
+                </td>
+              </tr>
+            ) : (
+              events.map((ev) => (
+                <tr key={ev.id} data-testid={`audit-row-${ev.id}`} className="yesson-hover">
+                  <td className="px-3 py-2 whitespace-nowrap font-mono text-[10.5px]">
+                    {new Date(ev.occurred_at).toLocaleString()}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                        color: 'var(--yesson-text)',
+                      }}
+                    >
+                      {ev.event_type}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 max-w-[140px] truncate">
+                    {ev.actor_email ?? ev.actor_id ?? 'System'}
+                  </td>
+                  <td className="px-3 py-2 max-w-[120px] truncate font-mono text-[10.5px]">
+                    {ev.target_id ?? '—'}
+                  </td>
+                  <td className="px-3 py-2 max-w-[220px] truncate">{ev.summary}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {nextCursor && (
+        <div className="flex justify-center">
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            disabled={loading}
+            onClick={() => void loadEvents(nextCursor)}
+          >
+            Load more
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

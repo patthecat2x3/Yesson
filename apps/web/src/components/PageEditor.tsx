@@ -201,6 +201,7 @@ export interface PageEditorProps {
   onDeleteCommentMessage?: ((threadId: string, messageId: string) => void) | undefined;
   historyOpenControlled?: boolean | undefined;
   onHistoryOpenChange?: ((open: boolean) => void) | undefined;
+  verificationSlot?: React.ReactNode;
 }
 
 
@@ -430,6 +431,7 @@ export function PageEditor({
   onDeleteCommentMessage,
   historyOpenControlled,
   onHistoryOpenChange,
+  verificationSlot,
 }: PageEditorProps) {
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
@@ -2253,6 +2255,7 @@ export function PageEditor({
           onChangeCover={setPageCover}
           onRequestAddComment={() => setDiscussionsRevealed(true)}
           onUploadFile={uploadMediaFile}
+          verificationSlot={verificationSlot}
         >
           <textarea
             ref={titleRef}

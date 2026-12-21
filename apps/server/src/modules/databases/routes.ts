@@ -722,12 +722,17 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CsvExportRequestSchema, request.body);
-      await assertCollectionAccess(request, body.workspace_id, collectionId, 'read');
+      const { actorId } = await assertCollectionAccess(
+        request,
+        body.workspace_id,
+        collectionId,
+        'read',
+      );
       if (securityPolicyService) {
         const blockId = await databasesService.getCollectionBlockId(body.workspace_id, collectionId);
         await securityPolicyService.assertExportAllowed(body.workspace_id, blockId);
       }
-      const { filename, csv } = await databasesService.exportCsv(collectionId, body);
+      const { filename, csv } = await databasesService.exportCsv(collectionId, body, actorId);
       return reply
         .status(200)
         .header('Content-Type', 'text/csv; charset=utf-8')
@@ -745,7 +750,7 @@ export function registerDatabaseRoutes(
         scope: query['scope'] ?? 'view',
         timezone: query['timezone'] ?? 'UTC',
       });
-      await assertCollectionAccess(
+      const { actorId } = await assertCollectionAccess(
         request,
         parsed.workspace_id,
         collectionId,
@@ -759,7 +764,7 @@ export function registerDatabaseRoutes(
         );
         await securityPolicyService.assertExportAllowed(parsed.workspace_id, blockId);
       }
-      const { filename, csv } = await databasesService.exportCsv(collectionId, parsed);
+      const { filename, csv } = await databasesService.exportCsv(collectionId, parsed, actorId);
       return reply
         .status(200)
         .header('Content-Type', 'text/csv; charset=utf-8')

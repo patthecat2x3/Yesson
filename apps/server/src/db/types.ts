@@ -574,6 +574,11 @@ export interface Database {
   sso_auth_state: SsoAuthStateTable;
   saml_assertion_replay: SamlAssertionReplayTable;
   scim_token: ScimTokenTable;
+  page_verification: PageVerificationTable;
+  audit_event: AuditEventTable;
+  page_view_daily: PageViewDailyTable;
+  page_view_viewer_daily: PageViewViewerDailyTable;
+  workspace_retention_policy: WorkspaceRetentionPolicyTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -1006,3 +1011,94 @@ export type NewSamlAssertionReplayRow = Insertable<SamlAssertionReplayTable>;
 
 export type ScimTokenRow = Selectable<ScimTokenTable>;
 export type NewScimTokenRow = Insertable<ScimTokenTable>;
+
+export interface PageVerificationTable {
+  id: string;
+  workspace_id: string;
+  block_id: string;
+  owner_id: string;
+  verified_by: ColumnType<string | null, string | null | undefined, string | null>;
+  verified_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  preset: ColumnType<
+    '90_days' | 'custom' | 'indefinite',
+    '90_days' | 'custom' | 'indefinite' | undefined,
+    '90_days' | 'custom' | 'indefinite'
+  >;
+  expiry_notified_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AuditEventTable {
+  id: string;
+  workspace_id: string;
+  source_outbox_seq: ColumnType<
+    string | null,
+    string | number | bigint | null | undefined,
+    never
+  >;
+  event_type: string;
+  category: string;
+  actor_id: ColumnType<string | null, string | null | undefined, never>;
+  actor_email: ColumnType<string | null, string | null | undefined, never>;
+  target_type: ColumnType<string | null, string | null | undefined, never>;
+  target_id: ColumnType<string | null, string | null | undefined, never>;
+  ip_address: ColumnType<string | null, string | null | undefined, never>;
+  user_agent: ColumnType<string | null, string | null | undefined, never>;
+  summary: string;
+  metadata: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    never
+  >;
+  occurred_at: ColumnType<Date, Date | string | undefined, never>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface PageViewDailyTable {
+  id: string;
+  workspace_id: string;
+  block_id: string;
+  view_date: ColumnType<Date | string, Date | string, Date | string>;
+  view_count: ColumnType<number, number | undefined, number>;
+  unique_viewer_count: ColumnType<number, number | undefined, number>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface PageViewViewerDailyTable {
+  workspace_id: string;
+  block_id: string;
+  view_date: ColumnType<Date | string, Date | string, never>;
+  viewer_hash: string;
+}
+
+export interface WorkspaceRetentionPolicyTable {
+  id: string;
+  workspace_id: string;
+  trash_retention_days: ColumnType<number | null, number | null | undefined, number | null>;
+  auto_purge_enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  last_purge_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  last_purge_count: ColumnType<number, number | undefined, number>;
+  updated_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export type PageVerificationRow = Selectable<PageVerificationTable>;
+export type NewPageVerificationRow = Insertable<PageVerificationTable>;
+export type PageVerificationUpdate = Updateable<PageVerificationTable>;
+
+export type AuditEventRow = Selectable<AuditEventTable>;
+export type NewAuditEventRow = Insertable<AuditEventTable>;
+
+export type PageViewDailyRow = Selectable<PageViewDailyTable>;
+export type NewPageViewDailyRow = Insertable<PageViewDailyTable>;
+
+export type WorkspaceRetentionPolicyRow = Selectable<WorkspaceRetentionPolicyTable>;
+export type NewWorkspaceRetentionPolicyRow = Insertable<WorkspaceRetentionPolicyTable>;
+export type WorkspaceRetentionPolicyUpdate = Updateable<WorkspaceRetentionPolicyTable>;

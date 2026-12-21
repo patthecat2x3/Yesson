@@ -61,7 +61,14 @@ export const ReminderListResponseSchema = z
 export type ReminderListResponse = z.infer<typeof ReminderListResponseSchema>;
 
 export const NotificationKindSchema = z
-  .enum(['reminder', 'mention', 'comment_reply', 'suggestion', 'page_update'])
+  .enum([
+    'reminder',
+    'mention',
+    'comment_reply',
+    'suggestion',
+    'page_update',
+    'verification_expired',
+  ])
   .openapi('NotificationKind');
 
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

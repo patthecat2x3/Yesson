@@ -9,6 +9,8 @@ import {
 } from '@yesson/ui';
 import {
   Activity,
+  BadgeCheck,
+  BarChart2,
   ClipboardCopy,
   Columns2,
   Copy,
@@ -70,6 +72,9 @@ export interface PageMenuProps {
   onOpenConnectionsSettings?: (() => void) | undefined;
   securityPolicy?: EffectiveSecurityPolicy | undefined;
   onDuplicateToWorkspace?: (() => void) | undefined;
+  isVerified?: boolean | undefined;
+  onOpenVerify?: (() => void) | undefined;
+  onOpenAnalytics?: (() => void) | undefined;
 }
 
 const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
@@ -134,6 +139,9 @@ export function PageMenu({
   onOpenConnectionsSettings,
   securityPolicy,
   onDuplicateToWorkspace,
+  isVerified = false,
+  onOpenVerify,
+  onOpenAnalytics,
 }: PageMenuProps) {
   const exportDisabled = Boolean(securityPolicy?.disable_export);
   const crossWorkspaceDuplicateDisabled = Boolean(
@@ -691,6 +699,30 @@ export function PageMenu({
                 Add connections
               </DropdownMenuItem>
             )}
+          {onOpenVerify && matches(isVerified ? 'Manage verification' : 'Verify page', 'wiki verified badge') && (
+            <DropdownMenuItem
+              data-testid="page-action-verify"
+              icon={<BadgeCheck size={14} className={isVerified ? 'text-emerald-500' : undefined} />}
+              onClick={() => {
+                onOpenVerify();
+                closeMenu();
+              }}
+            >
+              {isVerified ? 'Manage verification' : 'Verify page'}
+            </DropdownMenuItem>
+          )}
+          {onOpenAnalytics && matches('Page analytics', 'views stats unique viewers edits') && (
+            <DropdownMenuItem
+              data-testid="page-action-analytics"
+              icon={<BarChart2 size={14} />}
+              onClick={() => {
+                onOpenAnalytics();
+                closeMenu();
+              }}
+            >
+              Page analytics
+            </DropdownMenuItem>
+          )}
           {matches('Move to Trash', 'delete remove') && (
             <DropdownMenuItem
               data-testid="page-action-delete"

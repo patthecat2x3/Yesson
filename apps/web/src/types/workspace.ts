@@ -12,6 +12,12 @@ export interface WorkspaceRecord {
   icon: string;
 }
 
+export interface TeamspaceMemberSummary {
+  userId: string;
+  name: string;
+  role: 'owner' | 'member';
+}
+
 export interface TeamspaceRecord {
   id: string;
   workspaceId: string;
@@ -19,6 +25,11 @@ export interface TeamspaceRecord {
   icon: string;
   description: string;
   visibility: TeamspaceVisibility;
+  isDefault?: boolean | undefined;
+  memberCount?: number | undefined;
+  currentUserRole?: 'owner' | 'member' | null | undefined;
+  isMember?: boolean | undefined;
+  members?: readonly TeamspaceMemberSummary[] | undefined;
   securityPolicy?: TeamspaceSecurityPolicy | undefined;
   archivedAt: string | null;
 }

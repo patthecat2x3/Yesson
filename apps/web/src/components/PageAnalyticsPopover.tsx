@@ -1,0 +1,264 @@
+import { isUuidV7, type PageAnalyticsResponse } from '@yesson/contracts';
+import { IconButton, Popover } from '@yesson/ui';
+import { BarChart2, Edit3, Eye, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+} from 'recharts';
+import { getPageAnalytics } from '../lib/governance';
+
+export interface PageAnalyticsPopoverProps {
+  workspaceId: string;
+  pageId: string;
+  actorId?: string | undefined;
+  localViewCount?: number;
+  localEditCount?: number;
+  lastEditedAt?: string | undefined;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+function buildLocalFallbackAnalytics(
+  workspaceId: string,
+  pageId: string,
+  days: number,
+  localViewCount: number,
+  localEditCount: number,
+  lastEditedAt?: string,
+): PageAnalyticsResponse {
+  const today = new Date();
+  const daily = [];
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const d = new Date(today.getTime() - i * 86_400_000);
+    const date = d.toISOString().slice(0, 10);
+    const isToday = i === 0;
+    daily.push({
+      date,
+      views: isToday ? Math.max(1, localViewCount) : 0,
+      unique_viewers: isToday ? 1 : 0,
+      edits: isToday ? localEditCount : 0,
+    });
+  }
+  return {
+    workspace_id: workspaceId,
+    block_id: pageId,
+    days,
+    total_views: Math.max(1, localViewCount),
+    unique_viewers: 1,
+    total_edits: localEditCount,
+    last_edited_at: lastEditedAt ?? today.toISOString(),
+    daily,
+  };
+}
+
+export function PageAnalyticsPopover({
+  workspaceId,
+  pageId,
+  actorId,
+  localViewCount = 1,
+  localEditCount = 0,
+  lastEditedAt,
+  open: controlledOpen,
+  onOpenChange,
+}: PageAnalyticsPopoverProps) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) {
+      setInternalOpen(next);
+    }
+    onOpenChange?.(next);
+  };
+
+  const anchorRef = useRef<HTMLButtonElement | null>(null);
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [data, setData] = useState<PageAnalyticsResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fallback = useMemo(
+    () =>
+      buildLocalFallbackAnalytics(
+        workspaceId,
+        pageId,
+        days,
+        localViewCount,
+        localEditCount,
+        lastEditedAt,
+      ),
+    [workspaceId, pageId, days, localViewCount, localEditCount, lastEditedAt],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    if (!isUuidV7(workspaceId) || !isUuidV7(pageId)) {
+      setData(fallback);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    void getPageAnalytics(workspaceId, pageId, days, actorId)
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setData(fallback);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, workspaceId, pageId, days, actorId, fallback]);
+
+  const effective = data ?? fallback;
+  const chartData = useMemo(
+    () =>
+      effective.daily.map((pt) => ({
+        label: pt.date.slice(5),
+        views: pt.views,
+        edits: pt.edits,
+      })),
+    [effective.daily],
+  );
+
+  return (
+    <>
+      <IconButton
+        ref={anchorRef}
+        data-testid="topbar-analytics-btn"
+        active={open}
+        title="Page analytics"
+        aria-label="Page analytics"
+        onClick={() => setOpen(!open)}
+      >
+        <BarChart2 size={15} className="opacity-75" />
+      </IconButton>
+
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        anchorRef={anchorRef}
+        side="bottom"
+        align="end"
+        sideOffset={6}
+        data-testid="page-analytics-popover"
+        ariaLabel="Page analytics"
+        className="w-[340px] p-3.5 space-y-3 text-xs"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[13px] font-semibold">Page analytics</div>
+            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              Privacy-respecting daily counts (zero user tracking)
+            </div>
+          </div>
+          <div className="inline-flex rounded-[6px] border p-0.5 text-[10.5px]" style={{ borderColor: 'var(--yesson-border)' }}>
+            {([7, 30, 90] as const).map((windowDays) => (
+              <button
+                key={windowDays}
+                type="button"
+                data-testid={`page-analytics-range-${windowDays}d`}
+                onClick={() => setDays(windowDays)}
+                className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                  days === windowDays ? 'bg-[#2383e2] text-white font-semibold' : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                {windowDays}d
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div
+            className="rounded-lg border p-2.5"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              <Eye size={11} />
+              <span>Views</span>
+            </div>
+            <div data-testid="page-analytics-views" className="mt-1 text-base font-semibold">
+              {effective.total_views}
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2.5"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              <Users size={11} />
+              <span>Unique</span>
+            </div>
+            <div data-testid="page-analytics-unique" className="mt-1 text-base font-semibold">
+              {effective.unique_viewers}
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2.5"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              <Edit3 size={11} />
+              <span>Edits</span>
+            </div>
+            <div data-testid="page-analytics-edits" className="mt-1 text-base font-semibold">
+              {effective.total_edits}
+            </div>
+          </div>
+        </div>
+
+        <div
+          data-testid="page-analytics-chart"
+          className="h-[112px] w-full rounded-lg border px-2 pt-2"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          {loading ? (
+            <div className="flex h-full items-center justify-center text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              Loading trend...
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 9, fill: 'var(--yesson-text-muted)' }}
+                  tickLine={false}
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                />
+                <Tooltip
+                  contentStyle={{
+                    fontSize: 11,
+                    borderRadius: 6,
+                    border: '1px solid var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-elevated)',
+                    color: 'var(--yesson-text)',
+                  }}
+                />
+                <Bar dataKey="views" name="Views" fill="#2383e2" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="edits" name="Edits" fill="#10b981" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </Popover>
+    </>
+  );
+}

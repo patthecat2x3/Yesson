@@ -28,4 +28,8 @@ export * from './integrations.js';
 export * from './public-api.js';
 export * from './webhooks.js';
 export * from './security.js';
+export * from './wiki.js';
+export * from './audit.js';
+export * from './analytics.js';
+export * from './retention.js';
 export * from './openapi.js';

@@ -305,6 +305,7 @@ export function registerPortabilityRoutes(
     const result = await options.exportMirrorService.exportWorkspaceMirror({
       workspaceId: parsed.data.workspace_id,
       outDir: parsed.data.out_dir,
+      actorId: request.actorId ?? null,
     });
 
     return reply.status(200).send(result);

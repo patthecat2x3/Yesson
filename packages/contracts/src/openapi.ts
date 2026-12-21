@@ -1,6 +1,34 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import {
+  PageAnalyticsResponseSchema,
+  RecordPageViewRequestSchema,
+  RecordPageViewResponseSchema,
+  WorkspaceAnalyticsResponseSchema,
+} from './analytics.js';
+import {
+  AuditEventSchema,
+  AuditLogListResponseSchema,
+  AuditLogProcessResponseSchema,
+  AuditLogQuerySchema,
+} from './audit.js';
+import {
+  RunTrashRetentionPurgeResponseSchema,
+  UpdateWorkspaceRetentionPolicyRequestSchema,
+  WorkspaceRetentionPolicySchema,
+} from './retention.js';
+import {
+  TeamspaceMemberDetailListResponseSchema,
+  TeamspaceMemberDetailSchema,
+  UpdateTeamspaceMemberRoleRequestSchema,
+} from './teamspaces.js';
+import {
+  PageVerificationResponseSchema,
+  PageVerificationSchema,
+  ProcessVerificationExpiryResponseSchema,
+  VerifyPageRequestSchema,
+} from './wiki.js';
+import {
   CreateScimTokenRequestSchema,
   CreateScimTokenResponseSchema,
   CreateSsoProviderRequestSchema,
@@ -2912,6 +2940,212 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Updated SCIM Group',
         content: { 'application/scim+json': { schema: ScimGroupSchema } },
+      },
+    },
+  });
+
+  // Teamspaces Governance, Wiki Verification, Audit Log, Analytics & Data Retention (MS-09 Part 2)
+  registry.registerPath({
+    method: 'post',
+    path: '/api/teamspaces/{id}/join',
+    summary: 'Self-join an Open teamspace',
+    tags: ['Teamspaces'],
+    responses: {
+      200: {
+        description: 'Teamspace membership record',
+        content: { 'application/json': { schema: TeamspaceMemberDetailSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/teamspaces/{id}/leave',
+    summary: 'Leave a teamspace (blocked if last owner)',
+    tags: ['Teamspaces'],
+    responses: {
+      200: { description: 'Leave confirmation' },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/teamspaces/{teamspaceId}/members/{userId}',
+    summary: 'Update a teamspace member role (owner/member)',
+    tags: ['Teamspaces'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateTeamspaceMemberRoleRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated teamspace member',
+        content: { 'application/json': { schema: TeamspaceMemberDetailSchema } },
+      },
+    },
+  });
+  registry.register('TeamspaceMemberDetailListResponse', TeamspaceMemberDetailListResponseSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{id}/verification',
+    summary: 'Get Wiki Verification metadata for a page or database',
+    tags: ['Wiki Verification'],
+    responses: {
+      200: {
+        description: 'Page verification state',
+        content: { 'application/json': { schema: PageVerificationResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/pages/{id}/verification',
+    summary: 'Verify or re-verify a page or database with an owner and optional expiry',
+    tags: ['Wiki Verification'],
+    request: {
+      body: { content: { 'application/json': { schema: VerifyPageRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Saved page verification',
+        content: { 'application/json': { schema: PageVerificationSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/pages/{id}/verification',
+    summary: 'Remove Wiki Verification from a page or database',
+    tags: ['Wiki Verification'],
+    responses: {
+      200: { description: 'Removed confirmation' },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/wiki/process-expirations',
+    summary: 'Process expired Wiki Verifications and send Inbox reminders to verification owners',
+    tags: ['Wiki Verification'],
+    responses: {
+      200: {
+        description: 'Expiration processing summary',
+        content: { 'application/json': { schema: ProcessVerificationExpiryResponseSchema } },
+      },
+    },
+  });
+
+  registry.register('AuditEvent', AuditEventSchema);
+  registry.register('AuditLogQuery', AuditLogQuerySchema);
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/audit-log',
+    summary: 'Query immutable append-only workspace Audit Log with filters',
+    tags: ['Audit Log'],
+    responses: {
+      200: {
+        description: 'Filtered audit log page',
+        content: { 'application/json': { schema: AuditLogListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/audit-log/export',
+    summary: 'Export filtered workspace Audit Log as CSV or JSON',
+    tags: ['Audit Log'],
+    responses: {
+      200: { description: 'CSV or JSON audit log export' },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/audit-log/process',
+    summary: 'Drain pending event_outbox records into immutable audit_event rows',
+    tags: ['Audit Log'],
+    responses: {
+      200: {
+        description: 'Audit worker processing summary',
+        content: { 'application/json': { schema: AuditLogProcessResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/pages/{id}/views',
+    summary: 'Record a privacy-respecting page view into daily aggregated counts',
+    tags: ['Analytics'],
+    request: {
+      body: { content: { 'application/json': { schema: RecordPageViewRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated daily view counters',
+        content: { 'application/json': { schema: RecordPageViewResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{id}/analytics',
+    summary: 'Get Page Analytics (views, unique viewers, and edit trend)',
+    tags: ['Analytics'],
+    responses: {
+      200: {
+        description: 'Page analytics summary',
+        content: { 'application/json': { schema: PageAnalyticsResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/analytics',
+    summary: 'Get Workspace Content Analytics dashboard summary',
+    tags: ['Analytics'],
+    responses: {
+      200: {
+        description: 'Workspace content analytics',
+        content: { 'application/json': { schema: WorkspaceAnalyticsResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/retention',
+    summary: 'Get workspace Trash auto-purge / data retention policy (defaults to unlimited)',
+    tags: ['Retention'],
+    responses: {
+      200: {
+        description: 'Workspace retention policy',
+        content: { 'application/json': { schema: WorkspaceRetentionPolicySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/workspaces/{workspaceId}/retention',
+    summary: 'Update workspace Trash auto-purge / data retention policy',
+    tags: ['Retention'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateWorkspaceRetentionPolicyRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated workspace retention policy',
+        content: { 'application/json': { schema: WorkspaceRetentionPolicySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/retention/purge-now',
+    summary: 'Run configured Trash retention auto-purge job for a workspace',
+    tags: ['Retention'],
+    responses: {
+      200: {
+        description: 'Trash purge summary',
+        content: { 'application/json': { schema: RunTrashRetentionPurgeResponseSchema } },
       },
     },
   });

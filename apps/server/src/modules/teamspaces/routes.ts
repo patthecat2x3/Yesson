@@ -1,6 +1,7 @@
 import {
   CreateTeamspaceRequestSchema,
   TeamspaceListResponseSchema,
+  TeamspaceMemberDetailSchema,
   TeamspaceMutationWorkspaceBodySchema,
   TeamspaceSchema,
   UpdateTeamspaceRequestSchema,
@@ -8,6 +9,7 @@ import {
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { TeamspacesService } from './service.js';
 
 function parseOrThrow<T>(
@@ -37,8 +39,12 @@ export function registerTeamspaceRoutes(
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
       const includeArchived =
         query['include_archived'] === 'true' || query['include_archived'] === true;
+      const actorId = resolveRequestActorId(request, query['actor_id']);
 
-      const results = await teamspacesService.listTeamspaces(workspaceId, { includeArchived });
+      const results = await teamspacesService.listTeamspaces(workspaceId, {
+        includeArchived,
+        actorId,
+      });
       const payload = TeamspaceListResponseSchema.parse({ object: 'list', results });
       return reply.status(200).send(payload);
     });
@@ -48,14 +54,19 @@ export function registerTeamspaceRoutes(
       const query = request.query as Record<string, unknown>;
       const teamspaceId = parseOrThrow(uuidV7Schema, id);
       const workspaceId = parseOrThrow(uuidV7Schema, query['workspace_id']);
+      const actorId = resolveRequestActorId(request, query['actor_id']);
 
-      const item = await teamspacesService.getTeamspace(workspaceId, teamspaceId);
+      const item = await teamspacesService.getTeamspace(workspaceId, teamspaceId, actorId);
       return reply.status(200).send(TeamspaceSchema.parse(item));
     });
 
     app.post(prefix, async (request, reply) => {
       const body = parseOrThrow(CreateTeamspaceRequestSchema, request.body);
-      const created = await teamspacesService.createTeamspace(body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      const created = await teamspacesService.createTeamspace({
+        ...body,
+        actor_id: actorId,
+      });
       return reply.status(201).send(TeamspaceSchema.parse(created));
     });
 
@@ -63,7 +74,11 @@ export function registerTeamspaceRoutes(
       const { id } = request.params as { id: string };
       const teamspaceId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(UpdateTeamspaceRequestSchema, request.body);
-      const updated = await teamspacesService.updateTeamspace(teamspaceId, body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      const updated = await teamspacesService.updateTeamspace(teamspaceId, {
+        ...body,
+        actor_id: actorId,
+      });
       return reply.status(200).send(TeamspaceSchema.parse(updated));
     });
 
@@ -71,10 +86,11 @@ export function registerTeamspaceRoutes(
       const { id } = request.params as { id: string };
       const teamspaceId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(TeamspaceMutationWorkspaceBodySchema, request.body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
       const archived = await teamspacesService.archiveTeamspace(
         teamspaceId,
         body.workspace_id,
-        body.actor_id ?? null,
+        actorId,
       );
       return reply.status(200).send(TeamspaceSchema.parse(archived));
     });
@@ -83,12 +99,31 @@ export function registerTeamspaceRoutes(
       const { id } = request.params as { id: string };
       const teamspaceId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(TeamspaceMutationWorkspaceBodySchema, request.body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
       const restored = await teamspacesService.restoreTeamspace(
         teamspaceId,
         body.workspace_id,
-        body.actor_id ?? null,
+        actorId,
       );
       return reply.status(200).send(TeamspaceSchema.parse(restored));
+    });
+
+    app.post(`${prefix}/:id/join`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const teamspaceId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(TeamspaceMutationWorkspaceBodySchema, request.body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      const member = await teamspacesService.joinTeamspace(body.workspace_id, teamspaceId, actorId);
+      return reply.status(200).send(TeamspaceMemberDetailSchema.parse(member));
+    });
+
+    app.post(`${prefix}/:id/leave`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const teamspaceId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(TeamspaceMutationWorkspaceBodySchema, request.body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      const result = await teamspacesService.leaveTeamspace(body.workspace_id, teamspaceId, actorId);
+      return reply.status(200).send(result);
     });
   }
 }

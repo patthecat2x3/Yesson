@@ -13,6 +13,7 @@ import {
 import type { Kysely } from 'kysely';
 import type { Database, WorkspaceSecurityPolicyRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -510,30 +511,7 @@ export class SecurityPolicyService {
           .onConflict((oc) => oc.columns(['workspace_id', 'user_id']).doNothing())
           .execute();
 
-        const defaultTeamspaces = await trx
-          .selectFrom('teamspace')
-          .select('id')
-          .where('workspace_id', '=', policy.workspace_id)
-          .where('is_default', '=', true)
-          .where('visibility', '=', 'open')
-          .where('archived_at', 'is', null)
-          .execute();
-
-        for (const ts of defaultTeamspaces) {
-          await trx
-            .insertInto('teamspace_member')
-            .values({
-              workspace_id: policy.workspace_id,
-              teamspace_id: ts.id,
-              user_id: userId,
-              role: 'member',
-              created_at: now,
-            })
-            .onConflict((oc) =>
-              oc.columns(['workspace_id', 'teamspace_id', 'user_id']).doNothing(),
-            )
-            .execute();
-        }
+        await autoJoinDefaultTeamspaces(trx, policy.workspace_id, userId, match.default_role, now);
 
         await trx
           .insertInto('event_outbox')

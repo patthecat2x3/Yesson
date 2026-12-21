@@ -23,6 +23,7 @@ import type { BlocksService } from './service.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import type { TeamspacesService } from '../teamspaces/service.js';
 
 interface SafeParseSchema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: unknown[] } };
@@ -52,6 +53,7 @@ export function registerBlockRoutes(
   blocksService: BlocksService,
   permissionsService?: PermissionsService,
   securityPolicyService?: SecurityPolicyService,
+  teamspacesService?: TeamspacesService,
 ): void {
   // Create workspace
   app.post('/internal/workspaces', async (request, reply) => {
@@ -113,6 +115,13 @@ export function registerBlockRoutes(
         if (!actor.isLegacyOpenWorkspace && !actor.isNonGuestMember) {
           throw new HttpError(403, 'forbidden', 'Workspace member access required to create root pages');
         }
+      }
+      if (body.teamspace_id && teamspacesService) {
+        await teamspacesService.assertCanPlaceBlockInTeamspace(
+          body.workspace_id,
+          body.teamspace_id,
+          actorId,
+        );
       }
     }
     const created = await blocksService.createPage({
@@ -199,6 +208,13 @@ export function registerBlockRoutes(
           'edit_content',
         );
       }
+      if (body.teamspace_id && teamspacesService) {
+        await teamspacesService.assertCanPlaceBlockInTeamspace(
+          body.workspace_id,
+          body.teamspace_id,
+          actorId,
+        );
+      }
     }
     const moved = await blocksService.moveBlock(id, {
       ...body,
@@ -243,7 +259,7 @@ export function registerBlockRoutes(
     if (permissionsService && shouldEnforceAcl(request, actorId)) {
       await permissionsService.assertCan(workspaceId, id, actorId, 'delete');
     }
-    const result = await blocksService.permanentDeleteBlock(id, workspaceId);
+    const result = await blocksService.permanentDeleteBlock(id, workspaceId, actorId);
     return reply.status(200).send(PermanentDeleteResponseSchema.parse(result));
   });
 

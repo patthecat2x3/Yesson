@@ -12,6 +12,7 @@ import {
 import type { Kysely } from 'kysely';
 import type { Database, SsoProviderRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 import type { AuthAdapter, AuthSignInResult } from '../identity/auth-adapter.js';
 import {
   type OidcRuntimeOptions,
@@ -760,6 +761,14 @@ export class SsoService {
           })
           .onConflict((oc) => oc.columns(['workspace_id', 'user_id']).doNothing())
           .execute();
+
+        await autoJoinDefaultTeamspaces(
+          trx,
+          params.provider.workspace_id,
+          user.id,
+          params.provider.default_role,
+          now,
+        );
       }
 
       const providerKey = `sso:${params.provider.protocol}:${params.provider.id}`;

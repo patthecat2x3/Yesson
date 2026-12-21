@@ -38,6 +38,15 @@ import { PostgresSearchAdapter } from './modules/search/postgres-adapter.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
 import { registerTeamspaceRoutes } from './modules/teamspaces/routes.js';
 import { TeamspacesService } from './modules/teamspaces/service.js';
+import { registerWikiVerificationRoutes } from './modules/wiki/routes.js';
+import { WikiVerificationScheduler, WikiVerificationService } from './modules/wiki/service.js';
+import { registerAuditRoutes } from './modules/audit/routes.js';
+import { AuditLogService } from './modules/audit/service.js';
+import { AuditLogWorker, AuditLogWorkerScheduler } from './modules/audit/worker.js';
+import { registerAnalyticsRoutes } from './modules/analytics/routes.js';
+import { AnalyticsService } from './modules/analytics/service.js';
+import { registerRetentionRoutes } from './modules/retention/routes.js';
+import { RetentionService, TrashRetentionScheduler } from './modules/retention/service.js';
 import type { PublicFormRateLimitOptions } from './modules/databases/forms.js';
 import { RecurringTemplateScheduler } from './modules/databases/recurring-templates.js';
 import { registerDatabaseRoutes } from './modules/databases/routes.js';
@@ -111,6 +120,9 @@ export interface BuildServerOptions {
   outboundWebhookOptions?: WebhookWorkerOptions;
   ssoFetchFn?: FetchLike;
   allowPrivateSsoUrls?: boolean;
+  enableAuditLogWorker?: boolean;
+  enableWikiVerificationScheduler?: boolean;
+  enableRetentionScheduler?: boolean;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -174,6 +186,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   let recurringTemplateScheduler: RecurringTemplateScheduler | null = null;
   let automationScheduler: AutomationWorkerScheduler | null = null;
   let webhookScheduler: WebhookWorkerScheduler | null = null;
+  let auditLogScheduler: AuditLogWorkerScheduler | null = null;
+  let wikiVerificationScheduler: WikiVerificationScheduler | null = null;
+  let trashRetentionScheduler: TrashRetentionScheduler | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
@@ -182,6 +197,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     exportMirrorScheduler?.stop();
     automationScheduler?.stop();
     webhookScheduler?.stop();
+    auditLogScheduler?.stop();
+    wikiVerificationScheduler?.stop();
+    trashRetentionScheduler?.stop();
     if (recurringTemplateScheduler) {
       await recurringTemplateScheduler.stop();
       recurringTemplateScheduler = null;
@@ -342,8 +360,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     );
     registerSecurityRoutes(app, securityPolicyService, ssoService, scimService);
 
+    const teamspacesService = new TeamspacesService(db, identityService);
+    registerTeamspaceRoutes(app, teamspacesService);
+
     const blocksService = new BlocksService(db);
-    registerBlockRoutes(app, blocksService, permissionsService, securityPolicyService);
+    registerBlockRoutes(
+      app,
+      blocksService,
+      permissionsService,
+      securityPolicyService,
+      teamspacesService,
+    );
 
     const searchAdapter =
       options.searchAdapter ?? new PostgresSearchAdapter(db, permissionsService);
@@ -383,8 +410,24 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const graphService = new GraphService(db, undefined, permissionsService);
     registerGraphRoutes(app, graphService);
 
-    const teamspacesService = new TeamspacesService(db);
-    registerTeamspaceRoutes(app, teamspacesService);
+    // MS-09 Part 2: Wiki Verification, Immutable Audit Log, Analytics & Data Retention
+    const wikiVerificationService = new WikiVerificationService(db, permissionsService);
+    registerWikiVerificationRoutes(app, wikiVerificationService, securityPolicyService);
+
+    const auditLogWorker = new AuditLogWorker(db);
+    const auditLogService = new AuditLogService(db);
+    registerAuditRoutes(app, auditLogService, auditLogWorker, securityPolicyService);
+
+    const analyticsService = new AnalyticsService(
+      db,
+      permissionsService,
+      securityPolicyService,
+      config.authSecret,
+    );
+    registerAnalyticsRoutes(app, analyticsService);
+
+    const retentionService = new RetentionService(db, securityPolicyService);
+    registerRetentionRoutes(app, retentionService, securityPolicyService);
 
     let databaseBroadcaster = options.databaseBroadcaster;
     if (config.enableHocuspocus) {
@@ -529,6 +572,39 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         app.log.error({ err }, 'NotificationWorker tick failed');
       });
       notificationScheduler.start();
+    }
+
+    const shouldRunAuditWorker = options.enableAuditLogWorker ?? config.nodeEnv !== 'test';
+    if (shouldRunAuditWorker) {
+      auditLogScheduler = new AuditLogWorkerScheduler(auditLogWorker, 5_000, (err) => {
+        app.log.error({ err }, 'AuditLogWorker tick failed');
+      });
+      auditLogScheduler.start();
+    }
+
+    const shouldRunWikiScheduler =
+      options.enableWikiVerificationScheduler ?? config.nodeEnv !== 'test';
+    if (shouldRunWikiScheduler) {
+      wikiVerificationScheduler = new WikiVerificationScheduler(
+        wikiVerificationService,
+        60_000,
+        (err) => {
+          app.log.error({ err }, 'WikiVerificationScheduler tick failed');
+        },
+      );
+      wikiVerificationScheduler.start();
+    }
+
+    const shouldRunRetentionScheduler = options.enableRetentionScheduler ?? config.nodeEnv !== 'test';
+    if (shouldRunRetentionScheduler) {
+      trashRetentionScheduler = new TrashRetentionScheduler(
+        retentionService,
+        3_600_000,
+        (err) => {
+          app.log.error({ err }, 'TrashRetentionScheduler tick failed');
+        },
+      );
+      trashRetentionScheduler.start();
     }
   } else {
     registerAuthContextHook(app, options.authAdapter ?? null, { requireAuth: config.requireAuth });

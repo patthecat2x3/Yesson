@@ -295,10 +295,11 @@ export class IntegrationsService {
 
       if (input.kind === 'internal') {
         plainSecret = generateOpaqueToken('ysn_sec_');
+        const tokenId = createUuidV7();
         await trx
           .insertInto('integration_token')
           .values({
-            id: createUuidV7(),
+            id: tokenId,
             workspace_id: input.workspace_id,
             integration_app_id: appId,
             oauth_grant_id: null,
@@ -310,6 +311,22 @@ export class IntegrationsService {
             revoked_at: null,
             last_used_at: null,
             created_by: effectiveActor,
+            created_at: now,
+          })
+          .execute();
+
+        await trx
+          .insertInto('event_outbox')
+          .values({
+            workspace_id: input.workspace_id,
+            event_type: 'integration_token.created',
+            actor_id: effectiveActor,
+            payload: JSON.stringify({
+              token_id: tokenId,
+              integration_app_id: appId,
+              token_type: 'internal_secret',
+              name: input.name,
+            }),
             created_at: now,
           })
           .execute();
@@ -527,7 +544,7 @@ export class IntegrationsService {
           .where('revoked_at', 'is', null)
           .execute();
 
-        return trx
+        const createdToken = await trx
           .insertInto('integration_token')
           .values({
             id: createUuidV7(),
@@ -546,6 +563,23 @@ export class IntegrationsService {
           })
           .returningAll()
           .executeTakeFirstOrThrow();
+
+        await trx
+          .insertInto('event_outbox')
+          .values({
+            workspace_id: workspaceId,
+            event_type: 'integration_token.rotated',
+            actor_id: actorId,
+            payload: JSON.stringify({
+              token_id: createdToken.id,
+              integration_app_id: appId,
+              name: existing.name,
+            }),
+            created_at: now,
+          })
+          .execute();
+
+        return createdToken;
       });
 
       return {
@@ -600,6 +634,20 @@ export class IntegrationsService {
         .where('workspace_id', '=', workspaceId)
         .where('oauth_grant_id', '=', grantId)
         .where('revoked_at', 'is', null)
+        .execute();
+
+      await trx
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: workspaceId,
+          event_type: 'integration_token.revoked',
+          actor_id: null,
+          payload: JSON.stringify({
+            grant_id: grantId,
+            integration_app_id: grant.integration_app_id,
+          }),
+          created_at: now,
+        })
         .execute();
 
       return grant;

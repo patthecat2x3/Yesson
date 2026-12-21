@@ -24,7 +24,8 @@ export type LocalNotificationKind =
   | 'mention'
   | 'comment_reply'
   | 'suggestion'
-  | 'page_update';
+  | 'page_update'
+  | 'verification_expired';
 export type LocalInboxFilter = 'unread' | 'all' | 'mentions' | 'comments' | 'archived';
 
 export interface LocalInboxNotification {

@@ -13,6 +13,7 @@ import {
   MailOpen,
   MessageSquare,
   PanelRight,
+  ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { LocalInboxFilter, LocalInboxNotification } from '../types/inbox';
@@ -282,6 +283,8 @@ export function InboxView({
                           <MessageSquare size={14} className="text-emerald-500" />
                         ) : notif.kind === 'suggestion' ? (
                           <FileDiff size={14} className="text-purple-500" />
+                        ) : notif.kind === 'verification_expired' ? (
+                          <ShieldAlert size={14} className="text-amber-500" />
                         ) : (
                           <FileText size={14} className="opacity-65" />
                         )}

@@ -16,6 +16,7 @@ import {
 import type { Kysely } from 'kysely';
 import type { Database, ScimTokenRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 import type { AuthAdapter } from '../identity/auth-adapter.js';
 import type { SecurityPolicyService } from './policy-service.js';
 
@@ -560,6 +561,10 @@ export class ScimService {
           updated_at: now,
         })
         .execute();
+
+      if (active) {
+        await autoJoinDefaultTeamspaces(trx, workspaceId, user.id, 'member', now);
+      }
 
       await trx
         .insertInto('event_outbox')
