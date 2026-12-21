@@ -7,7 +7,7 @@ extendZodWithOpenApi(z);
 // Notion-Compatible Public REST API (/v1/*) Contracts (MS-08 Part 1)
 // ---------------------------------------------------------------------------
 
-export const NOTION_API_VERSIONS = ['2022-06-28', '2025-09-03', '2026-12-01'] as const;
+export const NOTION_API_VERSIONS = ['2022-06-28', '2025-09-03', '2026-03-11', '2026-12-01'] as const;
 export const NotionApiVersionSchema = z.enum(NOTION_API_VERSIONS).openapi('NotionApiVersion');
 export type NotionApiVersion = z.infer<typeof NotionApiVersionSchema>;
 export const DEFAULT_NOTION_API_VERSION: NotionApiVersion = '2026-12-01';
@@ -107,6 +107,7 @@ export const NotionUserSchema = z
           z.object({ type: z.literal('workspace'), workspace: z.literal(true) }),
           z.object({ type: z.literal('user'), user: NotionPartialUserSchema }),
         ]),
+        workspace_id: z.string().optional(),
         workspace_name: z.string().nullable().optional(),
       })
       .optional(),

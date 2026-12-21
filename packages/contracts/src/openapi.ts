@@ -2244,6 +2244,15 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     },
   });
   registry.registerPath({
+    method: 'delete',
+    path: '/v1/pages/{page_id}',
+    summary: 'Delete/trash a page (Notion API compatible)',
+    tags: ['Public API v1'],
+    responses: {
+      200: { description: 'Trashed page', content: { 'application/json': { schema: NotionPageSchema } } },
+    },
+  });
+  registry.registerPath({
     method: 'get',
     path: '/v1/blocks/{block_id}',
     summary: 'Retrieve a block (Notion API compatible)',
@@ -2334,6 +2343,45 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     },
     responses: {
       200: { description: 'Paginated rows list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/data_sources/{data_source_id}',
+    summary: 'Retrieve a data source (2025-09-03+)',
+    tags: ['Public API v1'],
+    responses: {
+      200: {
+        description: 'Data source object',
+        content: { 'application/json': { schema: NotionDataSourceSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/v1/data_sources/{data_source_id}',
+    summary: 'Update a data source (2025-09-03+)',
+    tags: ['Public API v1'],
+    request: {
+      body: { content: { 'application/json': { schema: NotionUpdateDatabaseRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated data source',
+        content: { 'application/json': { schema: NotionDataSourceSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/data_sources/{data_source_id}/templates',
+    summary: 'List data source templates (2025-09-03+)',
+    tags: ['Public API v1'],
+    responses: {
+      200: {
+        description: 'Paginated templates list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2539,6 +2587,14 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
         content: { 'application/json': { schema: ProcessWebhooksResponseSchema } },
       },
     },
+  });
+
+  registry.registerComponent('securitySchemes', 'bearerAuth', {
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'Token',
+    description:
+      'Yesson Internal Integration Token or OAuth 2.1 Access Token (`Authorization: Bearer <token>`).',
   });
 
   const generator = new OpenApiGeneratorV31(registry.definitions);

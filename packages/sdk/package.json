@@ -1,0 +1,31 @@
+{
+  "name": "@yesson/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "yesson": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "tsx scripts/generate-openapi-types.ts",
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "yesson": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@yesson/contracts": "workspace:*",
+    "@yesson/mcp": "workspace:*",
+    "@yesson/storage": "workspace:*"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "tsx": "^4.19.3"
+  }
+}

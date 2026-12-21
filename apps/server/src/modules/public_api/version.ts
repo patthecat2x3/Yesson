@@ -3,7 +3,7 @@ import { NotionApiError } from './errors.js';
 
 export interface NegotiatedNotionVersion {
   version: NotionApiVersion;
-  /** `2022-06-28` includes deprecated `archived` field alongside `in_trash`. */
+  /** Versions prior to `2026-12-01` include deprecated `archived` field alongside `in_trash`. */
   usesArchivedAlias: boolean;
   /** `2026-12-01` defaults search & data_source queries to title-only unless `filter_properties` is given. */
   defaultsToTitleOnlyOnQuery: boolean;
@@ -36,7 +36,7 @@ export function negotiateNotionVersion(
   const version = trimmed as NotionApiVersion;
   return {
     version,
-    usesArchivedAlias: version === '2022-06-28',
+    usesArchivedAlias: version !== '2026-12-01',
     defaultsToTitleOnlyOnQuery: version === '2026-12-01',
   };
 }

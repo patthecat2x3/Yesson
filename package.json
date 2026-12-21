@@ -22,7 +22,7 @@
     "bench:query": "pnpm --filter @yesson/server exec tsx ../../benchmarks/query-engine-100k.ts",
     "bench:formula": "tsx benchmarks/formula-10k.ts",
     "db:migrate": "pnpm --filter @yesson/server db:migrate",
-    "yesson": "pnpm --filter @yesson/server yesson",
+    "yesson": "pnpm --filter @yesson/sdk yesson",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "prepare": "git config core.hooksPath .githooks || true",

@@ -110,6 +110,20 @@ function parsePaginationQuery(raw: unknown): { start_cursor?: string; page_size:
   return { ...(startCursor !== undefined ? { start_cursor: startCursor } : {}), page_size: pageSize };
 }
 
+function findTitlePropertyValue(properties: Record<string, unknown>): unknown {
+  if (properties['title'] !== undefined) return properties['title'];
+  if (properties['Name'] !== undefined) return properties['Name'];
+  for (const val of Object.values(properties)) {
+    if (val && typeof val === 'object') {
+      const rec = val as Record<string, unknown>;
+      if (rec['type'] === 'title' || Array.isArray(rec['title'])) {
+        return val;
+      }
+    }
+  }
+  return undefined;
+}
+
 function parseFilterPropertiesParam(raw: unknown): string[] | undefined {
   if (typeof raw === 'string' && raw.trim().length > 0) {
     return [raw.trim()];
@@ -204,6 +218,7 @@ export function registerPublicApiRoutes(
       return reply.status(200).send(
         serializeUserRowToNotionUser(botRow, {
           userInfoCapability: auth.capabilities.read_user_info,
+          workspaceId: auth.workspaceId,
           workspaceName: workspace?.name ?? null,
         }),
       );
@@ -253,6 +268,7 @@ export function registerPublicApiRoutes(
         results: slice.map((u) =>
           serializeUserRowToNotionUser(u, {
             userInfoCapability: auth.capabilities.read_user_info,
+            workspaceId: auth.workspaceId,
             workspaceName: workspace?.name ?? null,
           }),
         ),
@@ -314,6 +330,7 @@ export function registerPublicApiRoutes(
       return reply.status(200).send(
         serializeUserRowToNotionUser(userRow, {
           userInfoCapability: auth.capabilities.read_user_info,
+          workspaceId: auth.workspaceId,
           workspaceName: workspace?.name ?? null,
         }),
       );
@@ -391,7 +408,7 @@ export function registerPublicApiRoutes(
         await assertPageAcl(deps.permissionsService, auth, parentId, 'edit', 'page');
         assertCapability(auth, 'insert_content');
 
-        const titleProp = body.properties['title'] ?? body.properties['Name'];
+        const titleProp = findTitlePropertyValue(body.properties);
         const title = titleProp ? extractTitleFromNotionPropertyValue(titleProp) : 'Untitled';
 
         const createdPage = await deps.blocksService.createPage({
@@ -433,7 +450,7 @@ export function registerPublicApiRoutes(
 
       // Case 3: Parent is workspace root
       assertCapability(auth, 'insert_content');
-      const titleProp = body.properties['title'] ?? body.properties['Name'];
+      const titleProp = findTitlePropertyValue(body.properties);
       const title = titleProp ? extractTitleFromNotionPropertyValue(titleProp) : 'Untitled';
 
       const createdPage = await deps.blocksService.createPage({
@@ -551,9 +568,9 @@ export function registerPublicApiRoutes(
 
       const wantsTrash = body.in_trash ?? body.archived;
       if (wantsTrash === true && existing.deleted_at === null) {
-        await deps.blocksService.trashBlock(auth.workspaceId, pageId, auth.botUserId);
+        await deps.blocksService.trashBlock(pageId, auth.workspaceId, auth.botUserId);
       } else if (wantsTrash === false && existing.deleted_at !== null) {
-        await deps.blocksService.restoreBlock(auth.workspaceId, pageId, auth.botUserId);
+        await deps.blocksService.restoreBlock(pageId, auth.workspaceId, auth.botUserId);
       }
 
       const nextIconCover =
@@ -604,7 +621,7 @@ export function registerPublicApiRoutes(
 
       let nextTitle: string | undefined;
       if (body.properties) {
-        const titleProp = body.properties['title'] ?? body.properties['Name'];
+        const titleProp = findTitlePropertyValue(body.properties);
         if (titleProp !== undefined) {
           nextTitle = extractTitleFromNotionPropertyValue(titleProp);
         }
@@ -777,7 +794,7 @@ export function registerPublicApiRoutes(
       await assertPageAcl(deps.permissionsService, auth, pageId, 'edit', 'page');
       assertCapability(auth, 'update_content');
 
-      const trashed = await deps.blocksService.trashBlock(auth.workspaceId, pageId, auth.botUserId);
+      const trashed = await deps.blocksService.trashBlock(pageId, auth.workspaceId, auth.botUserId);
       return reply.status(200).send(
         serializeYessonPageToNotion(trashed, {
           baseUrl: deps.baseUrl,
@@ -875,7 +892,7 @@ export function registerPublicApiRoutes(
       if (target.kind === 'top_level') {
         const wantsTrash = body['in_trash'] === true || body['archived'] === true;
         if (wantsTrash) {
-          await deps.blocksService.trashBlock(auth.workspaceId, target.pageId, auth.botUserId);
+          await deps.blocksService.trashBlock(target.pageId, auth.workspaceId, auth.botUserId);
         }
         const childPage = body['child_page'] as { title?: unknown } | undefined;
         if (childPage && typeof childPage.title === 'string') {
@@ -925,7 +942,7 @@ export function registerPublicApiRoutes(
       assertCapability(auth, 'update_content');
 
       if (target.kind === 'top_level') {
-        await deps.blocksService.trashBlock(auth.workspaceId, target.pageId, auth.botUserId);
+        await deps.blocksService.trashBlock(target.pageId, auth.workspaceId, auth.botUserId);
         const freshRow = await deps.db
           .selectFrom('block')
           .selectAll()
@@ -1182,9 +1199,9 @@ export function registerPublicApiRoutes(
 
       const wantsTrash = body.in_trash ?? body.archived;
       if (wantsTrash === true) {
-        await deps.blocksService.trashBlock(auth.workspaceId, col.block_id, auth.botUserId);
+        await deps.blocksService.trashBlock(col.block_id, auth.workspaceId, auth.botUserId);
       } else if (wantsTrash === false) {
-        await deps.blocksService.restoreBlock(auth.workspaceId, col.block_id, auth.botUserId);
+        await deps.blocksService.restoreBlock(col.block_id, auth.workspaceId, auth.botUserId);
       }
 
       const nextTitle = body.title
@@ -1330,6 +1347,11 @@ export function registerPublicApiRoutes(
         translated.fallbackTimestampFilters.length > 0 ||
         translated.fallbackTimestampSorts.length > 0;
 
+      const listType =
+        isDataSourceEndpoint && version.version !== '2022-06-28'
+          ? 'page_or_data_source'
+          : 'page_or_database';
+
       if (needsFallbackTimestamp) {
         const offset = decodeOffsetCursor(body.start_cursor);
         const rawRes = await deps.databasesService.queryCollection(
@@ -1366,8 +1388,8 @@ export function registerPublicApiRoutes(
           ),
           next_cursor: hasMore ? encodeOffsetCursor(offset + body.page_size) : null,
           has_more: hasMore,
-          type: 'page_or_database',
-          page_or_database: {},
+          type: listType,
+          [listType]: {},
           request_id: requestId,
         };
       }
@@ -1401,8 +1423,8 @@ export function registerPublicApiRoutes(
         ),
         next_cursor: queryRes.next_cursor,
         has_more: queryRes.has_more,
-        type: 'page_or_database',
-        page_or_database: {},
+        type: listType,
+        [listType]: {},
         request_id: requestId,
       };
     };
@@ -1550,6 +1572,9 @@ export function registerPublicApiRoutes(
         { actorId: auth.botUserId, enforceAcl: true },
       );
 
+      const searchListType =
+        version.version === '2022-06-28' ? 'page_or_database' : 'page_or_data_source';
+
       const candidateIds = searchRes.items.map((item) => item.page_id);
       if (candidateIds.length === 0) {
         return reply.status(200).send({
@@ -1557,7 +1582,8 @@ export function registerPublicApiRoutes(
           results: [],
           next_cursor: null,
           has_more: false,
-          type: version.version === '2022-06-28' ? 'page_or_database' : 'page_or_data_source',
+          type: searchListType,
+          [searchListType]: {},
           request_id: request.id,
         });
       }
@@ -1595,9 +1621,11 @@ export function registerPublicApiRoutes(
           if (!col) continue;
           const detail = await deps.databasesService.getCollection(auth.workspaceId, col.id);
           results.push(
-            filterValue === 'data_source' || version.version !== '2022-06-28'
-              ? serializeCollectionToNotionDataSource(detail, { baseUrl: deps.baseUrl, version })
-              : serializeCollectionToNotionDatabase(detail, { baseUrl: deps.baseUrl, version }),
+            filterValue === 'database'
+              ? serializeCollectionToNotionDatabase(detail, { baseUrl: deps.baseUrl, version })
+              : filterValue === 'data_source' || version.version !== '2022-06-28'
+                ? serializeCollectionToNotionDataSource(detail, { baseUrl: deps.baseUrl, version })
+                : serializeCollectionToNotionDatabase(detail, { baseUrl: deps.baseUrl, version }),
           );
         } else {
           const page = await deps.blocksService.getPage(auth.workspaceId, b.id);
@@ -1640,7 +1668,8 @@ export function registerPublicApiRoutes(
         results,
         next_cursor: hasMore ? encodeOffsetCursor(offset + body.page_size) : null,
         has_more: hasMore,
-        type: version.version === '2022-06-28' ? 'page_or_database' : 'page_or_data_source',
+        type: searchListType,
+        [searchListType]: {},
         request_id: request.id,
       });
     });
@@ -1651,7 +1680,7 @@ export function registerPublicApiRoutes(
 
     v1.get<{ Querystring: Record<string, unknown> }>('/v1/comments', async (request, reply) => {
       const auth = request.publicApiAuth!;
-      const rawBlockId = request.query['block_id'];
+      const rawBlockId = request.query['block_id'] ?? request.query['page_id'];
       if (typeof rawBlockId !== 'string' || !rawBlockId.trim()) {
         throw new NotionApiError(400, 'validation_error', 'block_id query parameter is required');
       }

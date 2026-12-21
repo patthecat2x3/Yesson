@@ -16,6 +16,7 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/health',
   '/v1/',
   '/openapi.json',
+  '/docs/api',
   '/api/auth/',
   '/oauth/token',
   '/oauth/revoke',

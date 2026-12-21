@@ -12,6 +12,7 @@ export function serializeUserRowToNotionUser(
   row: UserRow,
   options: {
     userInfoCapability: UserInfoCapability;
+    workspaceId?: string;
     workspaceName?: string | null;
   },
 ): NotionUser {
@@ -24,6 +25,7 @@ export function serializeUserRowToNotionUser(
       avatar_url: row.avatar_url,
       bot: {
         owner: { type: 'workspace', workspace: true },
+        ...(options.workspaceId ? { workspace_id: options.workspaceId } : {}),
         workspace_name: options.workspaceName ?? null,
       },
     };

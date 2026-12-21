@@ -1,4 +1,5 @@
 import cors from '@fastify/cors';
+import scalarApiReference from '@scalar/fastify-api-reference';
 import {
   HealthResponseSchema,
   MetaResponseSchema,
@@ -273,6 +274,15 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       serverUrl: `http://localhost:${config.port}`,
     });
     return reply.status(200).send(doc);
+  });
+
+  await app.register(scalarApiReference, {
+    routePrefix: '/docs/api',
+    configuration: {
+      title: 'Yesson API Reference',
+      url: '/openapi.json',
+      theme: 'default',
+    },
   });
 
   if (db) {

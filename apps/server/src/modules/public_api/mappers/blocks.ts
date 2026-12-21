@@ -847,6 +847,13 @@ export function applyPatchToYjsElement(
     el.setAttribute('checked', payload['checked'] ? 'true' : 'false');
   }
 
+  if (el.nodeName === 'callout' && payload['icon'] && typeof payload['icon'] === 'object') {
+    const iconObj = payload['icon'] as { emoji?: unknown };
+    if (typeof iconObj.emoji === 'string' && iconObj.emoji.length > 0) {
+      el.setAttribute('icon', iconObj.emoji);
+    }
+  }
+
   if (el.nodeName === 'toggle' || el.nodeName === 'toggleHeading') {
     if (payload['rich_text'] !== undefined) {
       el.setAttribute(
