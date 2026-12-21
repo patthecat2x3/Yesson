@@ -1,6 +1,29 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 import {
+  CreateScimTokenRequestSchema,
+  CreateScimTokenResponseSchema,
+  CreateSsoProviderRequestSchema,
+  EffectiveSecurityPolicySchema,
+  ParseSamlMetadataRequestSchema,
+  ParseSamlMetadataResponseSchema,
+  ScimErrorSchema,
+  ScimGroupSchema,
+  ScimListResponseSchema,
+  ScimPatchRequestSchema,
+  ScimTokenListResponseSchema,
+  ScimUserSchema,
+  SsoDiscoverRequestSchema,
+  SsoDiscoverResponseSchema,
+  SsoInitiateRequestSchema,
+  SsoInitiateResponseSchema,
+  SsoProviderListResponseSchema,
+  SsoProviderSchema,
+  UpdateSsoProviderRequestSchema,
+  UpdateWorkspaceSecurityPolicyRequestSchema,
+  WorkspaceSecurityPolicySchema,
+} from './security.js';
+import {
   AutomationRuleListResponseSchema,
   AutomationRuleSchema,
   AutomationRunLogListResponseSchema,
@@ -2589,12 +2612,323 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     },
   });
 
+  // Security, SSO & SCIM 2.0 Provisioning (MS-09 Part 1)
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/security/policy',
+    summary: 'Get workspace security policy, domain controls, and SSO enforcement settings',
+    tags: ['Security & SSO'],
+    responses: {
+      200: {
+        description: 'Workspace security policy',
+        content: { 'application/json': { schema: WorkspaceSecurityPolicySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/workspaces/{workspaceId}/security/policy',
+    summary: 'Update workspace security policy, domain controls, and SSO enforcement settings',
+    tags: ['Security & SSO'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateWorkspaceSecurityPolicyRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated workspace security policy',
+        content: { 'application/json': { schema: WorkspaceSecurityPolicySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/security/effective-policy',
+    summary: 'Resolve effective security toggles for a workspace (and optional teamspace)',
+    tags: ['Security & SSO'],
+    responses: {
+      200: {
+        description: 'Effective resolved security policy',
+        content: { 'application/json': { schema: EffectiveSecurityPolicySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/sso/providers',
+    summary: 'List SAML 2.0 and OIDC SSO providers for a workspace',
+    tags: ['Security & SSO'],
+    responses: {
+      200: {
+        description: 'SSO providers list',
+        content: { 'application/json': { schema: SsoProviderListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/sso/providers',
+    summary: 'Create a SAML 2.0 or generic OIDC SSO provider',
+    tags: ['Security & SSO'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateSsoProviderRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created SSO provider',
+        content: { 'application/json': { schema: SsoProviderSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/workspaces/{workspaceId}/sso/providers/{providerId}',
+    summary: 'Update a SAML 2.0 or OIDC SSO provider',
+    tags: ['Security & SSO'],
+    request: {
+      body: { content: { 'application/json': { schema: UpdateSsoProviderRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated SSO provider',
+        content: { 'application/json': { schema: SsoProviderSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/workspaces/{workspaceId}/sso/providers/{providerId}',
+    summary: 'Delete an SSO provider',
+    tags: ['Security & SSO'],
+    responses: {
+      200: { description: 'Deleted confirmation' },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/sso/saml/parse-metadata',
+    summary: 'Parse and validate SAML 2.0 IdP metadata XML and X.509 certificate',
+    tags: ['Security & SSO'],
+    request: {
+      body: { content: { 'application/json': { schema: ParseSamlMetadataRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Parsed SAML IdP metadata',
+        content: { 'application/json': { schema: ParseSamlMetadataResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sso/discover',
+    summary: 'Discover enabled SSO providers for an email domain or workspace',
+    tags: ['Security & SSO'],
+    request: {
+      body: { content: { 'application/json': { schema: SsoDiscoverRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'SSO discovery response',
+        content: { 'application/json': { schema: SsoDiscoverResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sso/{providerId}/initiate',
+    summary: 'Initiate SAML 2.0 or OIDC SSO authentication flow',
+    tags: ['Security & SSO'],
+    request: {
+      body: { content: { 'application/json': { schema: SsoInitiateRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'SSO initiation redirect URL and state',
+        content: { 'application/json': { schema: SsoInitiateResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/sso/saml/{providerId}/metadata',
+    summary: 'Download SAML 2.0 Service Provider (SP) metadata XML',
+    tags: ['Security & SSO'],
+    responses: {
+      200: { description: 'SAML SP metadata XML' },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sso/saml/{providerId}/acs',
+    summary: 'SAML 2.0 Assertion Consumer Service (ACS) callback',
+    tags: ['Security & SSO'],
+    responses: {
+      200: { description: 'Authenticated session established' },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/sso/oidc/{providerId}/callback',
+    summary: 'OIDC authorization code callback',
+    tags: ['Security & SSO'],
+    responses: {
+      200: { description: 'Authenticated session established' },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/scim/tokens',
+    summary: 'List workspace SCIM 2.0 provisioning tokens',
+    tags: ['SCIM 2.0'],
+    responses: {
+      200: {
+        description: 'SCIM tokens list',
+        content: { 'application/json': { schema: ScimTokenListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/scim/tokens',
+    summary: 'Create a workspace-scoped SCIM 2.0 Bearer token (returned once)',
+    tags: ['SCIM 2.0'],
+    request: {
+      body: { content: { 'application/json': { schema: CreateScimTokenRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created SCIM token',
+        content: { 'application/json': { schema: CreateScimTokenResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/workspaces/{workspaceId}/scim/tokens/{tokenId}',
+    summary: 'Revoke a SCIM 2.0 Bearer token',
+    tags: ['SCIM 2.0'],
+    responses: {
+      200: { description: 'Revoked token confirmation' },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/scim/v2/ServiceProviderConfig',
+    summary: 'SCIM 2.0 ServiceProviderConfig discovery document (RFC 7643)',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    responses: {
+      200: { description: 'SCIM ServiceProviderConfig' },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/scim/v2/Users',
+    summary: 'List or filter workspace members via SCIM 2.0',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'SCIM ListResponse of Users',
+        content: { 'application/scim+json': { schema: ScimListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/scim/v2/Users',
+    summary: 'Provision a workspace member via SCIM 2.0',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    request: {
+      body: { content: { 'application/scim+json': { schema: ScimUserSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Provisioned SCIM User',
+        content: { 'application/scim+json': { schema: ScimUserSchema } },
+      },
+      409: {
+        description: 'SCIM uniqueness conflict',
+        content: { 'application/scim+json': { schema: ScimErrorSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/scim/v2/Users/{id}',
+    summary: 'Update, suspend, or reactivate a workspace member via SCIM 2.0 PATCH',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    request: {
+      body: { content: { 'application/scim+json': { schema: ScimPatchRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated SCIM User',
+        content: { 'application/scim+json': { schema: ScimUserSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/scim/v2/Groups',
+    summary: 'List or filter workspace permission groups via SCIM 2.0',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'SCIM ListResponse of Groups',
+        content: { 'application/scim+json': { schema: ScimListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/scim/v2/Groups',
+    summary: 'Create a workspace permission group via SCIM 2.0',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    request: {
+      body: { content: { 'application/scim+json': { schema: ScimGroupSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Created SCIM Group',
+        content: { 'application/scim+json': { schema: ScimGroupSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/scim/v2/Groups/{id}',
+    summary: 'Sync permission group name or membership via SCIM 2.0 PATCH',
+    tags: ['SCIM 2.0'],
+    security: [{ scimBearerAuth: [] }],
+    request: {
+      body: { content: { 'application/scim+json': { schema: ScimPatchRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Updated SCIM Group',
+        content: { 'application/scim+json': { schema: ScimGroupSchema } },
+      },
+    },
+  });
+
   registry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
     scheme: 'bearer',
     bearerFormat: 'Token',
     description:
       'Yesson Internal Integration Token or OAuth 2.1 Access Token (`Authorization: Bearer <token>`).',
+  });
+  registry.registerComponent('securitySchemes', 'scimBearerAuth', {
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'SCIM Token',
+    description:
+      'Workspace-scoped SCIM 2.0 Provisioning Bearer Token (`Authorization: Bearer scim_...`).',
   });
 
   const generator = new OpenApiGeneratorV31(registry.definitions);

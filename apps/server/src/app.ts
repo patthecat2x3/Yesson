@@ -59,6 +59,10 @@ import { registerPermissionRoutes } from './modules/permissions/routes.js';
 import { PermissionsService } from './modules/permissions/service.js';
 import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
 import { SharingService } from './modules/permissions/sharing.js';
+import { SecurityPolicyService } from './modules/security/policy-service.js';
+import { registerSecurityRoutes } from './modules/security/routes.js';
+import { ScimService } from './modules/security/scim-service.js';
+import { SsoService } from './modules/security/sso-service.js';
 import { ExportMirrorService } from './modules/portability/export-mirror.js';
 import { ExportMirrorScheduler } from './modules/portability/export-mirror-scheduler.js';
 import type { FetchLike } from './modules/portability/notion-client.js';
@@ -105,6 +109,8 @@ export interface BuildServerOptions {
   webhookOptions?: WebhookDeliveryOptions;
   enableWebhookWorker?: boolean;
   outboundWebhookOptions?: WebhookWorkerOptions;
+  ssoFetchFn?: FetchLike;
+  allowPrivateSsoUrls?: boolean;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -301,15 +307,43 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     registerAuthContextHook(app, authAdapter, { requireAuth: config.requireAuth });
 
-    const identityService = new IdentityService(db);
-    const permissionsService = new PermissionsService(db, identityService);
+    const securityPolicyService = new SecurityPolicyService(db);
+    const identityService = new IdentityService(db, securityPolicyService);
+    const permissionsService = new PermissionsService(db, identityService, securityPolicyService);
 
-    registerIdentityRoutes(app, identityService, authAdapter, permissionsService);
+    registerIdentityRoutes(
+      app,
+      identityService,
+      authAdapter,
+      permissionsService,
+      securityPolicyService,
+    );
     registerPermissionRoutes(app, permissionsService);
-    registerSharingRoutes(app, new SharingService(db, identityService, permissionsService));
+    registerSharingRoutes(
+      app,
+      new SharingService(db, identityService, permissionsService, securityPolicyService),
+    );
+
+    const ssoService = new SsoService(db, authAdapter, securityPolicyService, {
+      baseUrl: config.authBaseUrl,
+      authSecret: config.authSecret,
+      oidcOptions: {
+        ...(options.ssoFetchFn ? { fetchFn: options.ssoFetchFn } : {}),
+        ...(options.allowPrivateSsoUrls !== undefined
+          ? { allowPrivateSsoUrls: options.allowPrivateSsoUrls }
+          : {}),
+      },
+    });
+    const scimService = new ScimService(
+      db,
+      authAdapter,
+      securityPolicyService,
+      config.authBaseUrl,
+    );
+    registerSecurityRoutes(app, securityPolicyService, ssoService, scimService);
 
     const blocksService = new BlocksService(db);
-    registerBlockRoutes(app, blocksService, permissionsService);
+    registerBlockRoutes(app, blocksService, permissionsService, securityPolicyService);
 
     const searchAdapter =
       options.searchAdapter ?? new PostgresSearchAdapter(db, permissionsService);
@@ -383,6 +417,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       databaseBroadcaster,
       options.publicFormRateLimit,
       recurringTemplateScheduler,
+      securityPolicyService,
     );
 
     const systemTemplatesService = new SystemTemplatesService(blocksService, databasesService);
@@ -454,6 +489,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const exportMirrorService = new ExportMirrorService(db, blobStore);
     registerPortabilityRoutes(app, portabilityService, {
       exportMirrorService,
+      securityPolicyService,
       ...(options.notionFetchFn ? { notionFetchFn: options.notionFetchFn } : {}),
       ...(options.notionRetryBaseDelayMs !== undefined
         ? { retryBaseDelayMs: options.notionRetryBaseDelayMs }

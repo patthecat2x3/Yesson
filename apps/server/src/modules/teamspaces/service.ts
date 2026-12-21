@@ -7,6 +7,7 @@ import {
 import type { Kysely } from 'kysely';
 import type { Database, TeamspaceRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { parseTeamspaceSecurityPolicy } from '../security/policy-service.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -21,6 +22,7 @@ function serializeTeamspace(row: TeamspaceRow): Teamspace {
     description: row.description,
     visibility: row.visibility,
     is_default: row.is_default,
+    security_policy: parseTeamspaceSecurityPolicy(row.security_policy),
     archived_at: row.archived_at ? toIso(row.archived_at) : null,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
@@ -80,6 +82,7 @@ export class TeamspacesService {
           description: input.description ?? '',
           visibility: input.visibility ?? 'open',
           is_default: input.is_default ?? false,
+          security_policy: JSON.stringify(parseTeamspaceSecurityPolicy(input.security_policy)),
           archived_at: null,
         })
         .returningAll()
@@ -142,6 +145,14 @@ export class TeamspacesService {
       if (input.is_default !== undefined) {
         patch['is_default'] = input.is_default;
         changedFields.push('is_default');
+      }
+      if (input.security_policy !== undefined) {
+        const merged = {
+          ...parseTeamspaceSecurityPolicy(existing.security_policy),
+          ...parseTeamspaceSecurityPolicy(input.security_policy),
+        };
+        patch['security_policy'] = JSON.stringify(merged);
+        changedFields.push('security_policy');
       }
 
       const updated = await trx

@@ -15,6 +15,7 @@ declare module 'fastify' {
 const PUBLIC_ROUTE_PREFIXES = [
   '/health',
   '/v1/',
+  '/scim/v2',
   '/openapi.json',
   '/docs/api',
   '/api/auth/',
@@ -26,6 +27,8 @@ function isDedicatedBearerRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
   return (
     (pathOnly.startsWith('/v1/') && pathOnly !== '/v1/meta') ||
+    pathOnly === '/scim/v2' ||
+    pathOnly.startsWith('/scim/v2/') ||
     pathOnly === '/oauth/token' ||
     pathOnly === '/oauth/revoke'
   );

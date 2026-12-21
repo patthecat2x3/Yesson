@@ -1,4 +1,8 @@
-import type { CollectionViewType, PropertyType } from '@yesson/contracts';
+import type {
+  CollectionViewType,
+  EffectiveSecurityPolicy,
+  PropertyType,
+} from '@yesson/contracts';
 import { Database, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useDatabaseRealtime } from '../../lib/realtime';
@@ -55,6 +59,7 @@ export interface DatabaseViewContainerProps {
       ) => void)
     | undefined;
   onOpenImportedDatabase?: ((collectionId: string, title: string) => void) | undefined;
+  securityPolicy?: EffectiveSecurityPolicy | undefined;
 }
 
 export function DatabaseViewContainer({
@@ -72,6 +77,7 @@ export function DatabaseViewContainer({
   onSelectLinkedSource,
   onOpenRowPage,
   onOpenImportedDatabase,
+  securityPolicy,
 }: DatabaseViewContainerProps) {
   const store = useDatabaseStore();
   const isLinked = mode === 'linked';
@@ -373,7 +379,11 @@ export function DatabaseViewContainer({
         }}
         onOpenCsvImport={() => setCsvImportOpen(true)}
         onOpenCsvMerge={!isLinked ? () => setCsvMergeOpen(true) : undefined}
+        exportDisabled={Boolean(securityPolicy?.disable_export)}
         onExportCsv={(scope) => {
+          if (securityPolicy?.disable_export) {
+            return;
+          }
           const result = buildClientCsvExport({
             collection,
             allCollections: store.collections,

@@ -238,6 +238,7 @@ export type UnsyncAllResponse = z.infer<typeof UnsyncAllResponseSchema>;
 export const DuplicatePageRequestSchema = z
   .object({
     workspace_id: uuidV7Schema,
+    target_workspace_id: uuidV7Schema.optional(),
     parent_id: uuidV7Schema.nullable().optional(),
     title: z.string().max(1000).optional(),
     actor_id: uuidV7Schema.nullable().optional(),

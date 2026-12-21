@@ -33,6 +33,8 @@ export function buildAclCteBody(
   const isNonGuestSql = actor.isNonGuestMember ? sql`true` : sql`false`;
   const isLegacyOpenSql = actor.isLegacyOpenWorkspace ? sql`true` : sql`false`;
   const isBotSql = actor.isBot ? sql`true` : sql`false`;
+  const disablePublicLinkWsSql = actor.disablePublicLinkWorkspace ? sql`true` : sql`false`;
+  const disabledPublicLinkTsIdsSql = uuidArraySql(actor.disabledPublicLinkTeamspaceIds ?? []);
 
   const baseFilter = options.targetBlockId
     ? sql`b.workspace_id = ${wsId}::uuid AND b.id = ${options.targetBlockId}::uuid`
@@ -86,8 +88,22 @@ export function buildAclCteBody(
     acl_chain_rules AS (
       SELECT
         a.target_id,
-        COUNT(pr.id) FILTER (WHERE COALESCE(pr_u.is_bot, false) = false) > 0 AS chain_has_rules
+        COUNT(pr.id) FILTER (
+          WHERE COALESCE(pr_u.is_bot, false) = false
+            AND NOT (
+              pr.subject_type = 'public_link'
+              AND (
+                ${disablePublicLinkWsSql}
+                OR (
+                  COALESCE(a.teamspace_id, top_row.top_teamspace_id) IS NOT NULL
+                  AND COALESCE(a.teamspace_id, top_row.top_teamspace_id) = ANY(${disabledPublicLinkTsIdsSql})
+                )
+              )
+            )
+        ) > 0 AS chain_has_rules
       FROM acl_ancestors a
+      INNER JOIN acl_top top_row
+        ON top_row.target_id = a.target_id
       LEFT JOIN permission_rule pr
         ON pr.workspace_id = ${wsId}::uuid
        AND pr.block_id = a.ancestor_id
@@ -114,11 +130,21 @@ export function buildAclCteBody(
           ELSE 0
         END AS level_rank
       FROM acl_ancestors a
+      INNER JOIN acl_top top_row
+        ON top_row.target_id = a.target_id
       INNER JOIN permission_rule pr
         ON pr.workspace_id = ${wsId}::uuid
        AND pr.block_id = a.ancestor_id
       WHERE (
-        (pr.subject_type = 'public_link' AND NOT ${isBotSql})
+        (
+          pr.subject_type = 'public_link'
+          AND NOT ${isBotSql}
+          AND NOT ${disablePublicLinkWsSql}
+          AND (
+            COALESCE(a.teamspace_id, top_row.top_teamspace_id) IS NULL
+            OR NOT (COALESCE(a.teamspace_id, top_row.top_teamspace_id) = ANY(${disabledPublicLinkTsIdsSql}))
+          )
+        )
         OR (pr.subject_type = 'user' AND ${userIdSql} IS NOT NULL AND pr.subject_id = ${userIdSql})
         OR (pr.subject_type = 'guest' AND ${userIdSql} IS NOT NULL AND pr.subject_id = ${userIdSql})
         OR (pr.subject_type = 'group' AND ${isNonGuestSql} AND pr.subject_id = ANY(${groupIdsSql}))

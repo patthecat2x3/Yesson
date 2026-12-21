@@ -725,11 +725,29 @@ export class BlocksService {
         throw new HttpError(404, 'not_found', `Active block ${blockId} not found`);
       }
 
-      const targetParentId =
-        input.parent_id !== undefined ? input.parent_id : source.parent_id;
+      const targetWorkspaceId = input.target_workspace_id ?? input.workspace_id;
+      const isCrossWorkspace = targetWorkspaceId !== input.workspace_id;
 
-      const sortKey = await computeSiblingSortKey(trx, input.workspace_id, targetParentId, {
-        beforeBlockId: targetParentId === source.parent_id ? source.id : null,
+      if (isCrossWorkspace) {
+        const targetWs = await trx
+          .selectFrom('workspace')
+          .select('id')
+          .where('id', '=', targetWorkspaceId)
+          .executeTakeFirst();
+        if (!targetWs) {
+          throw new HttpError(404, 'not_found', `Target workspace ${targetWorkspaceId} not found`);
+        }
+      }
+
+      const targetParentId = isCrossWorkspace
+        ? (input.parent_id ?? null)
+        : input.parent_id !== undefined
+          ? input.parent_id
+          : source.parent_id;
+
+      const sortKey = await computeSiblingSortKey(trx, targetWorkspaceId, targetParentId, {
+        beforeBlockId:
+          !isCrossWorkspace && targetParentId === source.parent_id ? source.id : null,
       });
 
       const nextTitle =
@@ -739,8 +757,8 @@ export class BlocksService {
         .insertInto('block')
         .values({
           id: newId,
-          workspace_id: input.workspace_id,
-          teamspace_id: source.teamspace_id,
+          workspace_id: targetWorkspaceId,
+          teamspace_id: isCrossWorkspace ? null : source.teamspace_id,
           parent_id: targetParentId,
           type: source.type,
           title: nextTitle,
@@ -749,7 +767,8 @@ export class BlocksService {
           properties: JSON.stringify(source.properties ?? {}),
           sort_key: sortKey,
           is_locked: false,
-          restrict_access: source.restrict_access,
+          restrict_access: isCrossWorkspace ? false : source.restrict_access,
+          created_by: actorId,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -792,7 +811,7 @@ export class BlocksService {
         .insertInto('yjs_doc')
         .values({
           block_id: newId,
-          workspace_id: input.workspace_id,
+          workspace_id: targetWorkspaceId,
           snapshot: copiedState,
           state_vector_version: 1,
         })
@@ -800,9 +819,10 @@ export class BlocksService {
 
       await appendOutboxEvent(
         trx,
-        input.workspace_id,
+        targetWorkspaceId,
         'block.duplicated',
         {
+          source_workspace_id: input.workspace_id,
           source_block_id: blockId,
           block_id: newId,
           parent_id: targetParentId,

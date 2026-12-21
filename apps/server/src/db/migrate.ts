@@ -14,6 +14,7 @@ import * as m0011 from './migrations/0011_automations.js';
 import * as m0012 from './migrations/0012_system_templates_and_tasks_config.js';
 import * as m0013 from './migrations/0013_integrations_and_oauth.js';
 import * as m0014 from './migrations/0014_outbound_webhooks.js';
+import * as m0015 from './migrations/0015_sso_scim_and_security_policies.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -30,6 +31,7 @@ export const migrations: Record<string, Migration> = {
   '0012_system_templates_and_tasks_config': m0012,
   '0013_integrations_and_oauth': m0013,
   '0014_outbound_webhooks': m0014,
+  '0015_sso_scim_and_security_policies': m0015,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

@@ -1,10 +1,13 @@
 import {
   createUuidV7,
   HealthResponseSchema,
+  isUuidV7,
   MetaResponseSchema,
   type HealthResponse,
   type MetaResponse,
   type SystemTemplateId,
+  type TeamspaceSecurityPolicy,
+  type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import {
   type CollaboratorPresence,
@@ -52,6 +55,12 @@ import {
   propagatePageRenameToYDocs,
 } from './lib/link-graph';
 import { getRealtimeWsUrl, usePageRealtime } from './lib/realtime';
+import {
+  createDefaultWorkspaceSecurityPolicy,
+  getWorkspaceSecurityPolicy,
+  resolveClientEffectiveSecurityPolicy,
+  updateTeamspaceSecurityPolicy,
+} from './lib/security';
 import {
   type ClientGeneralAccessMode,
   type ClientShareConfigMap,
@@ -190,6 +199,9 @@ export function App() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(DEFAULT_WORKSPACE_ID);
   const [teamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(INITIAL_TEAMSPACES);
   const [pages, setPages] = useState<WorkspacePageRecord[]>(INITIAL_PAGES);
+  const [securityPoliciesByWorkspace, setSecurityPoliciesByWorkspace] = useState<
+    Record<string, WorkspaceSecurityPolicy>
+  >({});
   const [standaloneFormSlug, setStandaloneFormSlug] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('form');
@@ -1025,6 +1037,111 @@ export function App() {
       );
     },
     [],
+  );
+
+  const activeWorkspaceSecurityPolicy = useMemo<WorkspaceSecurityPolicy>(
+    () =>
+      securityPoliciesByWorkspace[activeWorkspaceId] ??
+      createDefaultWorkspaceSecurityPolicy(activeWorkspaceId),
+    [activeWorkspaceId, securityPoliciesByWorkspace],
+  );
+
+  useEffect(() => {
+    if (!isUuidV7(activeWorkspaceId)) {
+      return;
+    }
+    let cancelled = false;
+    void getWorkspaceSecurityPolicy(activeWorkspaceId, currentUser.id)
+      .then((pol) => {
+        if (!cancelled) {
+          setSecurityPoliciesByWorkspace((prev) => ({ ...prev, [activeWorkspaceId]: pol }));
+        }
+      })
+      .catch(() => {
+        // Offline / client-only fallback keeps default policy active
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, currentUser.id]);
+
+  const handleUpdateTeamspaceSecurityPolicy = useCallback(
+    (teamspaceId: string, patch: TeamspaceSecurityPolicy) => {
+      setTeamspaces((prev) =>
+        prev.map((ts) =>
+          ts.id === teamspaceId
+            ? { ...ts, securityPolicy: { ...(ts.securityPolicy ?? {}), ...patch } }
+            : ts,
+        ),
+      );
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(teamspaceId)) {
+        void updateTeamspaceSecurityPolicy(
+          activeWorkspaceId,
+          teamspaceId,
+          patch,
+          currentUser.id,
+        ).catch(() => {
+          // Offline / client-only fallback already updated local state
+        });
+      }
+    },
+    [activeWorkspaceId, currentUser.id],
+  );
+
+  const handleDuplicatePageToOtherWorkspace = useCallback(
+    (pageId: string) => {
+      const source = pages.find((p) => p.id === pageId && p.deletedAt === null);
+      if (!source) return;
+      const sourceTs = source.teamspaceId
+        ? teamspaces.find((t) => t.id === source.teamspaceId)
+        : undefined;
+      const eff = resolveClientEffectiveSecurityPolicy(
+        activeWorkspaceSecurityPolicy,
+        source.teamspaceId ?? null,
+        sourceTs?.securityPolicy,
+      );
+      if (eff.disable_duplicate_to_other_workspaces) {
+        pushToast({
+          message: 'Duplicating to other workspaces is disabled by security policy.',
+        });
+        return;
+      }
+      const targetWorkspace = workspaces.find((w) => w.id !== activeWorkspaceId);
+      if (!targetWorkspace) {
+        pushToast({ message: 'Create another workspace first to duplicate across workspaces.' });
+        return;
+      }
+      const newId = createUuidV7();
+      const srcDoc = getYDocForPage(pageId);
+      const dstDoc = getYDocForPage(newId);
+      const stateUpdate = Y.encodeStateAsUpdate(srcDoc);
+      if (stateUpdate.byteLength > 0) {
+        Y.applyUpdate(dstDoc, stateUpdate);
+      }
+      setPages((prev) => [
+        ...prev,
+        {
+          ...source,
+          id: newId,
+          workspaceId: targetWorkspace.id,
+          teamspaceId: null,
+          parentId: null,
+          title: `${source.title || 'Untitled'} (Copy)`,
+          isLocked: false,
+          settings: { ...source.settings, isFavorite: false },
+        },
+      ]);
+      pushToast({ message: `Duplicated to ${targetWorkspace.name}` });
+    },
+    [
+      activeWorkspaceId,
+      activeWorkspaceSecurityPolicy,
+      getYDocForPage,
+      pages,
+      pushToast,
+      teamspaces,
+      workspaces,
+    ],
   );
 
   const handleArchiveTeamspace = useCallback((teamspaceId: string) => {
@@ -2251,6 +2368,15 @@ export function App() {
     page: WorkspacePageRecord,
     role: 'primary' | 'secondary' | 'peek',
   ) => {
+    const pageTeamspace = page.teamspaceId
+      ? teamspaces.find((t) => t.id === page.teamspaceId)
+      : undefined;
+    const pageEffectiveSecurityPolicy = resolveClientEffectiveSecurityPolicy(
+      activeWorkspaceSecurityPolicy,
+      page.teamspaceId ?? null,
+      pageTeamspace?.securityPolicy,
+    );
+
     if (page.databaseCollectionId) {
       return (
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden px-8 pt-6 pb-4">
@@ -2265,6 +2391,7 @@ export function App() {
             onClosePeek={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
             onOpenRowPage={handleOpenDatabaseRowPage}
             onOpenImportedDatabase={handleOpenImportedDatabase}
+            securityPolicy={pageEffectiveSecurityPolicy}
           />
         </div>
       );
@@ -2680,6 +2807,18 @@ export function App() {
           onCopyLink={() => primaryEditorHandleRef.current?.copyLink()}
           onCopyPageContents={() => primaryEditorHandleRef.current?.copyPageContents()}
           onDuplicatePage={() => handleDuplicatePage(activePage.id)}
+          onDuplicatePageToWorkspace={
+            workspaces.length > 1
+              ? () => handleDuplicatePageToOtherWorkspace(activePage.id)
+              : undefined
+          }
+          securityPolicy={resolveClientEffectiveSecurityPolicy(
+            activeWorkspaceSecurityPolicy,
+            activePage.teamspaceId ?? null,
+            activePage.teamspaceId
+              ? teamspaces.find((t) => t.id === activePage.teamspaceId)?.securityPolicy
+              : undefined,
+          )}
           onOpenMoveModal={() => setMoveModalPageId(activePage.id)}
           onOpenHistory={() => {
             setHistoryOpen(true);
@@ -2983,6 +3122,11 @@ export function App() {
         people={DEFAULT_WORKSPACE_PEOPLE}
         permissionLevel={permissionLevel}
         onChangeActorAndPermission={handleChangeActorAndPermission}
+        workspaceSecurityPolicy={activeWorkspaceSecurityPolicy}
+        onWorkspaceSecurityPolicyChange={(pol) =>
+          setSecurityPoliciesByWorkspace((prev) => ({ ...prev, [activeWorkspaceId]: pol }))
+        }
+        onUpdateTeamspaceSecurityPolicy={handleUpdateTeamspaceSecurityPolicy}
       />
 
       {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}

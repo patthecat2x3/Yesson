@@ -114,6 +114,7 @@ export interface ViewSettingsPopoverProps {
   onOpenCsvImport?: (() => void) | undefined;
   onOpenCsvMerge?: (() => void) | undefined;
   onExportCsv?: ((scope: 'view' | 'full') => void) | undefined;
+  exportDisabled?: boolean | undefined;
   onCopyViewLink: () => void;
 }
 
@@ -177,6 +178,7 @@ export function ViewSettingsPopover({
   onOpenCsvImport,
   onOpenCsvMerge,
   onExportCsv,
+  exportDisabled = false,
   onCopyViewLink,
 }: ViewSettingsPopoverProps) {
   const [pane, setPane] = useState<ViewSettingsPane>(initialPane);
@@ -521,11 +523,14 @@ export function ViewSettingsPopover({
                   <button
                     type="button"
                     data-testid="db-csv-export-view-btn"
+                    disabled={exportDisabled}
+                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
                     onClick={() => {
+                      if (exportDisabled) return;
                       onExportCsv('view');
                       onOpenChange(false);
                     }}
-                    className="flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer"
+                    className="flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     <Download className="h-3 w-3" />
@@ -534,11 +539,14 @@ export function ViewSettingsPopover({
                   <button
                     type="button"
                     data-testid="db-csv-export-full-btn"
+                    disabled={exportDisabled}
+                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
                     onClick={() => {
+                      if (exportDisabled) return;
                       onExportCsv('full');
                       onOpenChange(false);
                     }}
-                    className="flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer"
+                    className="flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     <Download className="h-3 w-3" />

@@ -1,5 +1,6 @@
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { TeamspaceSecurityPolicySchema } from './security.js';
 import { uuidV7Schema } from './uuidv7.js';
 
 extendZodWithOpenApi(z);
@@ -19,6 +20,7 @@ export const TeamspaceSchema = z
     description: z.string().max(1000),
     visibility: TeamspaceVisibilitySchema,
     is_default: z.boolean(),
+    security_policy: TeamspaceSecurityPolicySchema.optional().default({}),
     archived_at: z.string().datetime().nullable(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
@@ -35,6 +37,7 @@ export const CreateTeamspaceRequestSchema = z
     description: z.string().max(1000).optional().default(''),
     visibility: TeamspaceVisibilitySchema.optional().default('open'),
     is_default: z.boolean().optional().default(false),
+    security_policy: TeamspaceSecurityPolicySchema.optional(),
     actor_id: uuidV7Schema.nullable().optional(),
   })
   .openapi('CreateTeamspaceRequest');
@@ -49,6 +52,7 @@ export const UpdateTeamspaceRequestSchema = z
     description: z.string().max(1000).optional(),
     visibility: TeamspaceVisibilitySchema.optional(),
     is_default: z.boolean().optional(),
+    security_policy: TeamspaceSecurityPolicySchema.optional(),
     actor_id: uuidV7Schema.nullable().optional(),
   })
   .openapi('UpdateTeamspaceRequest');

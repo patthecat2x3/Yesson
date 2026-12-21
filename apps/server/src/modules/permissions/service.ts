@@ -12,6 +12,7 @@ import { type Kysely, type RawBuilder, sql } from 'kysely';
 import type { Database, PermissionRuleRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { IdentityService, ResolvedActorContext } from '../identity/service.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 import { buildAclCteBody, buildReadableBlockIdsSubquery } from './sql-predicates.js';
 
 function toIso(value: Date | string): string {
@@ -43,6 +44,7 @@ export class PermissionsService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly identityService: IdentityService,
+    private readonly securityPolicyService?: SecurityPolicyService,
   ) {}
 
   async resolveActor(workspaceId: string, actorId: string | null): Promise<ResolvedActorContext> {
@@ -200,6 +202,20 @@ export class PermissionsService {
     const actorId = enforceActorId !== undefined ? enforceActorId : (input.actor_id ?? null);
     if (actorId) {
       await this.assertCan(input.workspace_id, input.block_id, actorId, 'share');
+    }
+
+    if (this.securityPolicyService) {
+      if (input.subject_type === 'public_link') {
+        await this.securityPolicyService.assertPublicSharingAllowed(
+          input.workspace_id,
+          input.block_id,
+        );
+      } else if (input.subject_type === 'guest') {
+        await this.securityPolicyService.assertGuestInvitesAllowed(
+          input.workspace_id,
+          input.block_id,
+        );
+      }
     }
 
     const block = await this.db

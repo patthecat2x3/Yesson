@@ -1,3 +1,4 @@
+import type { TeamspaceSecurityPolicy } from '@yesson/contracts';
 import type { TurnIntoTarget } from '@yesson/editor';
 import type { PeekMode, ThemePreference } from '@yesson/ui';
 
@@ -18,6 +19,7 @@ export interface TeamspaceRecord {
   icon: string;
   description: string;
   visibility: TeamspaceVisibility;
+  securityPolicy?: TeamspaceSecurityPolicy | undefined;
   archivedAt: string | null;
 }
 

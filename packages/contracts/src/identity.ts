@@ -40,6 +40,8 @@ export const SignInEmailRequestSchema = z
   .object({
     email: z.string().trim().email().max(320),
     password: z.string().min(1).max(256),
+    workspace_id: uuidV7Schema.optional(),
+    break_glass: z.boolean().optional(),
   })
   .openapi('SignInEmailRequest');
 
@@ -91,12 +93,21 @@ export const AuthSessionResponseSchema = z
 
 export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
 
+export const WorkspaceMemberStatusSchema = z
+  .enum(['active', 'suspended'])
+  .openapi('WorkspaceMemberStatus');
+
+export type WorkspaceMemberStatus = z.infer<typeof WorkspaceMemberStatusSchema>;
+
 export const WorkspaceMemberSchema = z
   .object({
     id: uuidV7Schema,
     workspace_id: uuidV7Schema,
     user_id: uuidV7Schema,
     role: WorkspaceRoleSchema,
+    status: WorkspaceMemberStatusSchema.default('active'),
+    scim_managed: z.boolean().default(false),
+    external_id: z.string().nullable().default(null),
     invited_by: uuidV7Schema.nullable(),
     joined_at: z.string().datetime(),
     created_at: z.string().datetime(),

@@ -196,6 +196,7 @@ export interface DatabaseToolbarProps {
   onOpenCsvImport?: (() => void) | undefined;
   onOpenCsvMerge?: (() => void) | undefined;
   onExportCsv?: ((scope: 'view' | 'full') => void) | undefined;
+  exportDisabled?: boolean | undefined;
 }
 
 export function DatabaseToolbar({
@@ -243,6 +244,7 @@ export function DatabaseToolbar({
   onOpenCsvImport,
   onOpenCsvMerge,
   onExportCsv,
+  exportDisabled = false,
 }: DatabaseToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [compactTabs, setCompactTabs] = useState(false);
@@ -998,6 +1000,7 @@ export function DatabaseToolbar({
             onOpenCsvImport={onOpenCsvImport}
             onOpenCsvMerge={onOpenCsvMerge}
             onExportCsv={onExportCsv}
+            exportDisabled={exportDisabled}
             onCopyViewLink={handleCopyViewLink}
           />
 

@@ -1,4 +1,10 @@
-import type { HealthResponse, MetaResponse } from '@yesson/contracts';
+import type {
+  HealthResponse,
+  MetaResponse,
+  SecurityToggleKey,
+  TeamspaceSecurityPolicy,
+  WorkspaceSecurityPolicy,
+} from '@yesson/contracts';
 import {
   Button,
   Kbd,
@@ -24,6 +30,7 @@ import {
   Palette,
   PanelLeft,
   Search,
+  Shield,
   Smile,
   Sun,
   User,
@@ -44,6 +51,7 @@ import type {
 } from '../types/workspace';
 import { NotionImportPanel } from './NotionImportPanel';
 import { ConnectionsSettingsPanel } from './ConnectionsSettingsPanel';
+import { SecuritySettingsPanel } from './SecuritySettingsPanel';
 
 export type SettingsTab =
   | 'profile'
@@ -59,6 +67,7 @@ export type SettingsTab =
   | 'emoji'
   | 'developer'
   | 'teamspaces'
+  | 'security'
   | 'status'; // legacy alias -> opens workspace with diagnostics expanded
 
 export interface SettingsModalProps {
@@ -79,6 +88,12 @@ export interface SettingsModalProps {
   people?: readonly WorkspacePerson[];
   permissionLevel?: ClientPermissionLevel;
   onChangeActorAndPermission?: (user: WorkspacePerson, level: ClientPermissionLevel) => void;
+  workspaceSecurityPolicy?: WorkspaceSecurityPolicy;
+  onWorkspaceSecurityPolicyChange?: (policy: WorkspaceSecurityPolicy) => void;
+  onUpdateTeamspaceSecurityPolicy?: (
+    teamspaceId: string,
+    patch: TeamspaceSecurityPolicy,
+  ) => void;
 }
 
 const LANGUAGES = [
@@ -130,6 +145,9 @@ export function SettingsModal({
   people = [],
   permissionLevel = 'full_access',
   onChangeActorAndPermission,
+  workspaceSecurityPolicy,
+  onWorkspaceSecurityPolicyChange,
+  onUpdateTeamspaceSecurityPolicy,
 }: SettingsModalProps) {
   const escapeId = useId();
   const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
@@ -274,8 +292,16 @@ export function SettingsModal({
       label: 'Teamspaces',
       group: 'Admin',
       icon: <Layers size={14} />,
-      keywords: 'admin teamspaces visibility open closed private',
+      keywords: 'admin teamspaces visibility open closed private security policy',
       testId: 'settings-tab-teamspaces',
+    });
+    entries.push({
+      id: 'security',
+      label: 'Security & SSO',
+      group: 'Admin',
+      icon: <Shield size={14} />,
+      keywords: 'admin security sso saml oidc scim provisioning domain controls export guest sharing',
+      testId: 'settings-tab-security',
     });
 
     return entries;
@@ -1050,38 +1076,103 @@ export function SettingsModal({
                     className="divide-y rounded-lg border"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
-                    {teamspaces.map((ts) => (
-                      <div
-                        key={ts.id}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span>{ts.icon}</span>
-                          <div className="min-w-0">
-                            <div className="font-medium truncate">{ts.name}</div>
-                            {ts.description && (
-                              <div
-                                className="truncate text-[11px]"
-                                style={{ color: 'var(--yesson-text-muted)' }}
-                              >
-                                {ts.description}
+                    {teamspaces.map((ts) => {
+                      const tsToggleRows: ReadonlyArray<{ key: SecurityToggleKey; label: string }> = [
+                        { key: 'disable_public_page_sharing', label: 'Disable public page sharing' },
+                        { key: 'disable_guest_invites', label: 'Disable guest invites' },
+                        { key: 'disable_export', label: 'Disable export' },
+                        {
+                          key: 'disable_duplicate_to_other_workspaces',
+                          label: 'Disable duplicate to other workspaces',
+                        },
+                      ];
+                      return (
+                        <div key={ts.id} className="px-3.5 py-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span>{ts.icon}</span>
+                              <div className="min-w-0">
+                                <div className="font-medium truncate">{ts.name}</div>
+                                {ts.description && (
+                                  <div
+                                    className="truncate text-[11px]"
+                                    style={{ color: 'var(--yesson-text-muted)' }}
+                                  >
+                                    {ts.description}
+                                  </div>
+                                )}
                               </div>
-                            )}
+                            </div>
+                            <span
+                              className="rounded px-2 py-0.5 text-[10px] capitalize"
+                              style={{
+                                backgroundColor: 'var(--yesson-bg-subtle)',
+                                color: 'var(--yesson-text-muted)',
+                              }}
+                            >
+                              {ts.visibility}
+                            </span>
                           </div>
+                          {onUpdateTeamspaceSecurityPolicy && (
+                            <div
+                              className="grid grid-cols-1 gap-1.5 rounded-md border p-2.5 text-[11px]"
+                              style={{
+                                borderColor: 'var(--yesson-border)',
+                                backgroundColor: 'var(--yesson-bg-subtle)',
+                              }}
+                            >
+                              {tsToggleRows.map((row) => {
+                                const wsLocked = Boolean(workspaceSecurityPolicy?.[row.key]);
+                                const tsEnabled = Boolean(ts.securityPolicy?.[row.key]);
+                                return (
+                                  <div
+                                    key={row.key}
+                                    className="flex items-center justify-between gap-2"
+                                  >
+                                    <span className="truncate">
+                                      {row.label}
+                                      {wsLocked && (
+                                        <span
+                                          className="ml-1.5 text-[10px]"
+                                          style={{ color: 'var(--yesson-text-muted)' }}
+                                        >
+                                          (Enforced by workspace)
+                                        </span>
+                                      )}
+                                    </span>
+                                    <Switch
+                                      data-testid={`teamspace-${ts.id}-toggle-${row.key}`}
+                                      checked={wsLocked || tsEnabled}
+                                      disabled={wsLocked}
+                                      ariaLabel={`${ts.name}: ${row.label}`}
+                                      onCheckedChange={(checked) =>
+                                        onUpdateTeamspaceSecurityPolicy(ts.id, {
+                                          [row.key]: checked,
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        <span
-                          className="rounded px-2 py-0.5 text-[10px] capitalize"
-                          style={{
-                            backgroundColor: 'var(--yesson-bg-subtle)',
-                            color: 'var(--yesson-text-muted)',
-                          }}
-                        >
-                          {ts.visibility}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
+              </section>
+            )}
+
+            {/* ADMIN -> SECURITY & SSO */}
+            {tab === 'security' && (
+              <section>
+                <SecuritySettingsPanel
+                  workspaceId={activeWorkspace.id}
+                  actorId={currentUser?.id}
+                  initialPolicy={workspaceSecurityPolicy}
+                  onPolicyUpdated={onWorkspaceSecurityPolicyChange}
+                />
               </section>
             )}
           </div>

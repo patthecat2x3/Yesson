@@ -1,3 +1,4 @@
+import type { EffectiveSecurityPolicy } from '@yesson/contracts';
 import type { CollaboratorPresence } from '@yesson/editor';
 import {
   type BreadcrumbItem,
@@ -115,6 +116,8 @@ export interface TopBarProps {
   /** Smooth distraction-free fade while actively typing in the editor. */
   isTyping?: boolean;
   onPointerActivity?: () => void;
+  securityPolicy?: EffectiveSecurityPolicy | undefined;
+  onDuplicatePageToWorkspace?: (() => void) | undefined;
 }
 
 export function TopBar({
@@ -174,6 +177,8 @@ export function TopBar({
   onShareToggleRestrictAccess,
   isTyping = false,
   onPointerActivity,
+  securityPolicy,
+  onDuplicatePageToWorkspace,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -471,6 +476,7 @@ export function TopBar({
                   onUpdateGeneralAccess={(mode, lvl) => onShareUpdateGeneralAccess?.(mode, lvl)}
                   onToggleRestrictAccess={(restrict) => onShareToggleRestrictAccess?.(restrict)}
                   onCopyLink={onCopyLink}
+                  securityPolicy={securityPolicy}
                 />
               )}
             </Popover>
@@ -571,6 +577,8 @@ export function TopBar({
               actorId={currentUser?.id}
               canManageConnections={canManageConnections}
               onOpenConnectionsSettings={onOpenConnectionsSettings}
+              securityPolicy={securityPolicy}
+              onDuplicateToWorkspace={onDuplicatePageToWorkspace}
             />
           </>
         )}

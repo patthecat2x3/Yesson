@@ -48,6 +48,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { RealtimeDatabaseBroadcaster } from '../../realtime/hocuspocus.js';
 import { PublicFormRateLimiter, type PublicFormRateLimitOptions } from './forms.js';
 import type { RecurringTemplateScheduler } from './recurring-templates.js';
@@ -75,6 +76,7 @@ export function registerDatabaseRoutes(
   databaseBroadcaster?: RealtimeDatabaseBroadcaster,
   formRateLimitOptions?: PublicFormRateLimitOptions,
   recurringScheduler?: RecurringTemplateScheduler | null,
+  securityPolicyService?: SecurityPolicyService,
 ): void {
   const publicFormRateLimiter = new PublicFormRateLimiter(formRateLimitOptions);
   const emitDbEvent = async (input: Parameters<RealtimeDatabaseBroadcaster['emit']>[0]) => {
@@ -721,6 +723,10 @@ export function registerDatabaseRoutes(
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CsvExportRequestSchema, request.body);
       await assertCollectionAccess(request, body.workspace_id, collectionId, 'read');
+      if (securityPolicyService) {
+        const blockId = await databasesService.getCollectionBlockId(body.workspace_id, collectionId);
+        await securityPolicyService.assertExportAllowed(body.workspace_id, blockId);
+      }
       const { filename, csv } = await databasesService.exportCsv(collectionId, body);
       return reply
         .status(200)
@@ -746,6 +752,13 @@ export function registerDatabaseRoutes(
         'read',
         query['actor_id'],
       );
+      if (securityPolicyService) {
+        const blockId = await databasesService.getCollectionBlockId(
+          parsed.workspace_id,
+          collectionId,
+        );
+        await securityPolicyService.assertExportAllowed(parsed.workspace_id, blockId);
+      }
       const { filename, csv } = await databasesService.exportCsv(collectionId, parsed);
       return reply
         .status(200)

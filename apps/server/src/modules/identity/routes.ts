@@ -28,6 +28,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { AuthAdapter } from './auth-adapter.js';
 import type { IdentityService } from './service.js';
 
@@ -69,6 +70,7 @@ export function registerIdentityRoutes(
   identityService: IdentityService,
   authAdapter: AuthAdapter,
   permissionsService?: PermissionsService,
+  securityPolicyService?: SecurityPolicyService,
 ): void {
   // ---------------------------------------------------------------------------
   // Authentication (Better Auth behind AuthAdapter)
@@ -77,6 +79,9 @@ export function registerIdentityRoutes(
   app.post('/api/auth/sign-up/email', async (request, reply) => {
     const body = parseOrThrow(SignUpEmailRequestSchema, request.body);
     const result = await authAdapter.signUpEmail(body);
+    if (securityPolicyService) {
+      await securityPolicyService.applyDomainAutoJoin(result.user.id, result.user.email);
+    }
     applySetCookieHeaders(reply, result.setCookieHeaders);
     return reply.status(201).send(
       AuthSessionResponseSchema.parse({
@@ -88,6 +93,12 @@ export function registerIdentityRoutes(
 
   app.post('/api/auth/sign-in/email', async (request, reply) => {
     const body = parseOrThrow(SignInEmailRequestSchema, request.body);
+    if (securityPolicyService) {
+      await securityPolicyService.assertEmailPasswordSignInAllowed(body.email, {
+        ...(body.workspace_id ? { workspaceId: body.workspace_id } : {}),
+        ...(body.break_glass !== undefined ? { breakGlass: body.break_glass } : {}),
+      });
+    }
     const result = await authAdapter.signInEmail(body);
     applySetCookieHeaders(reply, result.setCookieHeaders);
     return reply.status(200).send(
@@ -344,6 +355,9 @@ export function registerIdentityRoutes(
       const effectiveActorId = request.actorId ?? body.actor_id ?? null;
       if (permissionsService) {
         await permissionsService.assertCan(workspaceId, body.block_id, effectiveActorId, 'share');
+      }
+      if (securityPolicyService) {
+        await securityPolicyService.assertGuestInvitesAllowed(workspaceId, body.block_id);
       }
       const created = await identityService.createGuestInvite({
         ...body,

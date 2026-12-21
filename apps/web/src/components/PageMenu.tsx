@@ -1,4 +1,4 @@
-import type { BacklinksDisplayMode } from '@yesson/contracts';
+import type { BacklinksDisplayMode, EffectiveSecurityPolicy } from '@yesson/contracts';
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -68,6 +68,8 @@ export interface PageMenuProps {
   actorId?: string | undefined;
   canManageConnections?: boolean | undefined;
   onOpenConnectionsSettings?: (() => void) | undefined;
+  securityPolicy?: EffectiveSecurityPolicy | undefined;
+  onDuplicateToWorkspace?: (() => void) | undefined;
 }
 
 const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
@@ -130,7 +132,13 @@ export function PageMenu({
   actorId,
   canManageConnections = true,
   onOpenConnectionsSettings,
+  securityPolicy,
+  onDuplicateToWorkspace,
 }: PageMenuProps) {
+  const exportDisabled = Boolean(securityPolicy?.disable_export);
+  const crossWorkspaceDuplicateDisabled = Boolean(
+    securityPolicy?.disable_duplicate_to_other_workspaces,
+  );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -254,6 +262,26 @@ export function PageMenu({
               Duplicate
             </DropdownMenuItem>
           )}
+          {onDuplicateToWorkspace &&
+            matches('Duplicate to another workspace', 'copy cross workspace') && (
+              <DropdownMenuItem
+                data-testid="page-action-duplicate-other-workspace"
+                icon={<Copy size={14} />}
+                disabled={crossWorkspaceDuplicateDisabled}
+                title={
+                  crossWorkspaceDuplicateDisabled
+                    ? 'Duplicating to other workspaces is disabled by security policy'
+                    : undefined
+                }
+                onClick={() => {
+                  if (crossWorkspaceDuplicateDisabled) return;
+                  onDuplicateToWorkspace();
+                  closeMenu();
+                }}
+              >
+                Duplicate to another workspace
+              </DropdownMenuItem>
+            )}
           {matches('Move to', 'parent folder teamspace') && (
             <DropdownMenuItem
               data-testid="page-action-move"
@@ -696,7 +724,10 @@ export function PageMenu({
               <DropdownMenuItem
                 data-testid="page-action-export-md"
                 icon={<Download size={14} />}
+                disabled={exportDisabled}
+                title={exportDisabled ? 'Export is disabled by security policy' : undefined}
                 onClick={() => {
+                  if (exportDisabled) return;
                   onExportMarkdown();
                   closeMenu();
                 }}
@@ -706,7 +737,10 @@ export function PageMenu({
               <DropdownMenuItem
                 data-testid="page-action-export-html"
                 icon={<FileCode2 size={14} />}
+                disabled={exportDisabled}
+                title={exportDisabled ? 'Export is disabled by security policy' : undefined}
                 onClick={() => {
+                  if (exportDisabled) return;
                   onExportHtml();
                   closeMenu();
                 }}
@@ -759,7 +793,10 @@ export function PageMenu({
                 <DropdownMenuItem
                   data-testid="page-action-export-md"
                   icon={<Download size={14} />}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
                   onClick={() => {
+                    if (exportDisabled) return;
                     onExportMarkdown();
                     closeMenu();
                   }}
@@ -771,7 +808,10 @@ export function PageMenu({
                 <DropdownMenuItem
                   data-testid="page-action-export-html"
                   icon={<FileCode2 size={14} />}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
                   onClick={() => {
+                    if (exportDisabled) return;
                     onExportHtml();
                     closeMenu();
                   }}

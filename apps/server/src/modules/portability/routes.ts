@@ -8,6 +8,7 @@ import {
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { ExportMirrorService } from './export-mirror.js';
 import { runHtmlImport } from './html-importer.js';
 import { runMarkdownVaultImport } from './markdown-vault-importer.js';
@@ -20,6 +21,7 @@ export interface PortabilityRoutesOptions {
   notionFetchFn?: FetchLike;
   retryBaseDelayMs?: number;
   exportMirrorService?: ExportMirrorService;
+  securityPolicyService?: SecurityPolicyService;
 }
 
 export function registerPortabilityRoutes(
@@ -294,6 +296,10 @@ export function registerPortabilityRoutes(
         'Invalid export mirror request',
         parsed.error.flatten(),
       );
+    }
+
+    if (options.securityPolicyService) {
+      await options.securityPolicyService.assertExportAllowed(parsed.data.workspace_id, null);
     }
 
     const result = await options.exportMirrorService.exportWorkspaceMirror({

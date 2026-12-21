@@ -1,3 +1,4 @@
+import type { EffectiveSecurityPolicy } from '@yesson/contracts';
 import { Select, type SelectOption } from '@yesson/ui';
 import {
   Building2,
@@ -96,6 +97,7 @@ export interface ShareMenuProps {
   onToggleRestrictAccess: (restrict: boolean) => void;
   onCopyLink: () => void;
   embedded?: boolean;
+  securityPolicy?: EffectiveSecurityPolicy | undefined;
 }
 
 type InviteSuggestion =
@@ -116,8 +118,24 @@ export function ShareMenu({
   onToggleRestrictAccess,
   onCopyLink,
   embedded = false,
+  securityPolicy,
 }: ShareMenuProps) {
   const [activeTab, setActiveTab] = useState<'share' | 'publish'>('share');
+  const publicSharingDisabled = Boolean(securityPolicy?.disable_public_page_sharing);
+  const guestInvitesDisabled = Boolean(securityPolicy?.disable_guest_invites);
+  const generalAccessOptions = useMemo<readonly SelectOption<ClientGeneralAccessMode>[]>(
+    () =>
+      GENERAL_ACCESS_OPTIONS.map((opt) =>
+        opt.value === 'public_link' && publicSharingDisabled
+          ? {
+              ...opt,
+              label: 'Anyone with link (Disabled by policy)',
+              disabled: true,
+            }
+          : opt,
+      ),
+    [publicSharingDisabled],
+  );
   const [query, setQuery] = useState('');
   const [selectedSuggestion, setSelectedSuggestion] = useState<InviteSuggestion | null>(null);
   const [highlightedIdx, setHighlightedIdx] = useState(0);
@@ -146,13 +164,14 @@ export function ShareMenu({
     const list: InviteSuggestion[] = [...matchedGroups, ...matchedPeople];
     if (
       q &&
+      !guestInvitesDisabled &&
       isValidEmailAddress(q) &&
       !people.some((p) => personEmail(p).toLowerCase() === q)
     ) {
       list.unshift({ kind: 'guest', email: q });
     }
     return list;
-  }, [groups, people, query]);
+  }, [groups, guestInvitesDisabled, people, query]);
 
   useEffect(() => {
     setHighlightedIdx((prev) =>
@@ -189,6 +208,10 @@ export function ShareMenu({
       } else if (exactPerson) {
         resolved = { kind: 'user', person: exactPerson, email: personEmail(exactPerson) };
       } else if (isValidEmailAddress(trimmed)) {
+        if (guestInvitesDisabled) {
+          setInviteError('External guest invites are disabled by security policy.');
+          return;
+        }
         resolved = { kind: 'guest', email: trimmed };
       } else {
         setInviteError('Enter a valid email address or select a workspace member or group.');
@@ -215,6 +238,10 @@ export function ShareMenu({
         level: inviteLevel,
       });
     } else {
+      if (guestInvitesDisabled) {
+        setInviteError('External guest invites are disabled by security policy.');
+        return;
+      }
       onInvite({
         subjectType: 'guest',
         subjectId: `guest:${resolved.email}`,
@@ -713,17 +740,20 @@ export function ShareMenu({
                   ariaLabel="General access mode"
                   disabled={!canShare}
                   value={shareState.generalAccess.mode}
-                  onValueChange={(nextMode) =>
+                  onValueChange={(nextMode) => {
+                    if (nextMode === 'public_link' && publicSharingDisabled) {
+                      return;
+                    }
                     onUpdateGeneralAccess(
                       nextMode,
                       nextMode === 'private'
                         ? null
                         : (shareState.generalAccess.level ?? 'can_view'),
-                    )
-                  }
+                    );
+                  }}
                   className="h-7 flex-1 min-w-0 text-xs"
                   contentClassName="w-64"
-                  options={GENERAL_ACCESS_OPTIONS}
+                  options={generalAccessOptions}
                 />
               </div>
 

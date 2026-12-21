@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   type AuthSessionResponse,
   type GoogleOidcSignInRequest,
@@ -9,6 +10,7 @@ import {
   createUuidV7,
 } from '@yesson/contracts';
 import { betterAuth } from 'better-auth';
+import { makeSignature } from 'better-auth/crypto';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
@@ -55,6 +57,11 @@ export interface AuthAdapter {
   requestPasswordReset(input: PasswordResetRequest): Promise<AuthPasswordResetResult>;
   resetPassword(input: PasswordResetConfirmRequest): Promise<{ ok: true }>;
   getGoogleOidcSignInUrl(input?: GoogleOidcSignInRequest): Promise<AuthOidcStartResult>;
+  createSessionForUser(
+    userId: string,
+    meta?: { ipAddress?: string | null; userAgent?: string | null },
+  ): Promise<AuthSignInResult>;
+  revokeAllSessionsForUser(userId: string): Promise<void>;
   handleRawRequest(request: Request): Promise<Response>;
 }
 
@@ -104,10 +111,14 @@ export class BetterAuthAdapter implements AuthAdapter {
   readonly provider = 'better-auth';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private readonly auth: ReturnType<typeof betterAuth<any>>;
+  private readonly db: Kysely<Database>;
+  private readonly secret: string;
   private readonly lastResetTokens = new Map<string, string>();
   private readonly googleConfigured: boolean;
 
   constructor(options: BetterAuthAdapterOptions) {
+    this.db = options.db;
+    this.secret = options.secret;
     this.googleConfigured = Boolean(options.googleClientId && options.googleClientSecret);
 
     const socialProviders =
@@ -385,6 +396,68 @@ export class BetterAuthAdapter implements AuthAdapter {
       const msg = err instanceof Error ? err.message : 'Google OIDC initialization failed';
       throw new HttpError(400, 'validation_error', msg);
     }
+  }
+
+  async createSessionForUser(
+    userId: string,
+    meta: { ipAddress?: string | null; userAgent?: string | null } = {},
+  ): Promise<AuthSignInResult> {
+    const userRow = await this.db
+      .selectFrom('user')
+      .selectAll()
+      .where('id', '=', userId)
+      .executeTakeFirst();
+
+    if (!userRow) {
+      throw new HttpError(404, 'not_found', `User ${userId} not found`);
+    }
+
+    const sessionId = createUuidV7();
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const now = new Date();
+    const ttlSeconds = 7 * 24 * 60 * 60;
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+
+    await this.db
+      .insertInto('auth_session')
+      .values({
+        id: sessionId,
+        user_id: userId,
+        token: rawToken,
+        expires_at: expiresAt,
+        ip_address: meta.ipAddress ?? null,
+        user_agent: meta.userAgent ?? null,
+        created_at: now,
+        updated_at: now,
+      })
+      .execute();
+
+    const signature = await makeSignature(rawToken, this.secret);
+    const signedCookieValue = encodeURIComponent(`${rawToken}.${signature}`);
+    const setCookieHeader = `better-auth.session_token=${signedCookieValue}; Max-Age=${ttlSeconds}; Path=/; HttpOnly; SameSite=Lax`;
+
+    return {
+      user: {
+        id: userRow.id,
+        email: userRow.email,
+        email_verified: userRow.email_verified,
+        name: userRow.name,
+        avatar_url: userRow.avatar_url,
+        created_at: toIso(userRow.created_at),
+        updated_at: toIso(userRow.updated_at),
+      },
+      session: {
+        id: sessionId,
+        user_id: userId,
+        expires_at: expiresAt.toISOString(),
+      },
+      token: rawToken,
+      setCookieHeaders: [setCookieHeader],
+    };
+  }
+
+  async revokeAllSessionsForUser(userId: string): Promise<void> {
+    await this.db.deleteFrom('auth_session').where('user_id', '=', userId).execute();
   }
 
   async handleRawRequest(request: Request): Promise<Response> {

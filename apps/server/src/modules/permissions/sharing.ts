@@ -13,6 +13,7 @@ import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { IdentityService } from '../identity/service.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { PermissionsService } from './service.js';
 
 interface ChainRow {
@@ -58,6 +59,7 @@ export class SharingService {
     private readonly db: Kysely<Database>,
     private readonly identityService: IdentityService,
     private readonly permissionsService: PermissionsService,
+    private readonly securityPolicyService?: SecurityPolicyService,
   ) {}
 
   private async loadChain(workspaceId: string, blockId: string): Promise<ChainRow[]> {
@@ -327,6 +329,9 @@ export class SharingService {
     if (ctx.enforce) {
       await this.permissionsService.assertCan(workspaceId, blockId, ctx.actorId, 'share');
     }
+    if (input.mode === 'public_link' && this.securityPolicyService) {
+      await this.securityPolicyService.assertPublicSharingAllowed(workspaceId, blockId);
+    }
     const chain = await this.loadChain(workspaceId, blockId);
     if (chain.length === 0) {
       throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
@@ -480,6 +485,9 @@ export class SharingService {
     }
 
     // External email -> unlimited, page-scoped guest invite (R1: zero seat limits).
+    if (this.securityPolicyService) {
+      await this.securityPolicyService.assertGuestInvitesAllowed(workspaceId, blockId);
+    }
     const invite = await this.identityService.createGuestInvite({
       workspace_id: workspaceId,
       email,

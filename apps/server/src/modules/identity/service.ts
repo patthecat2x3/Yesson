@@ -28,6 +28,7 @@ import type {
   WorkspaceMemberRow,
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -51,6 +52,9 @@ function serializeWorkspaceMember(row: WorkspaceMemberRow, user?: User): Workspa
     workspace_id: row.workspace_id,
     user_id: row.user_id,
     role: row.role,
+    status: row.status ?? 'active',
+    scim_managed: Boolean(row.scim_managed),
+    external_id: row.external_id ?? null,
     invited_by: row.invited_by,
     joined_at: toIso(row.joined_at),
     created_at: toIso(row.created_at),
@@ -121,10 +125,17 @@ export interface ResolvedActorContext {
   groupIds: string[];
   /** All teamspaces this actor can access (open teamspaces + explicit closed/private memberships). */
   allowedTeamspaceIds: string[];
+  /** True when workspace policy disables public_link access at read time. */
+  disablePublicLinkWorkspace?: boolean;
+  /** Teamspace IDs whose security policy disables public_link access at read time. */
+  disabledPublicLinkTeamspaceIds?: string[];
 }
 
 export class IdentityService {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly securityPolicyService?: SecurityPolicyService,
+  ) {}
 
   // ---------------------------------------------------------------------------
   // Users
@@ -217,6 +228,10 @@ export class IdentityService {
         'wm.workspace_id as wm_workspace_id',
         'wm.user_id as wm_user_id',
         'wm.role as wm_role',
+        'wm.status as wm_status',
+        'wm.external_id as wm_external_id',
+        'wm.scim_managed as wm_scim_managed',
+        'wm.suspended_at as wm_suspended_at',
         'wm.invited_by as wm_invited_by',
         'wm.joined_at as wm_joined_at',
         'wm.created_at as wm_created_at',
@@ -241,6 +256,10 @@ export class IdentityService {
           workspace_id: r.wm_workspace_id,
           user_id: r.wm_user_id,
           role: r.wm_role,
+          status: r.wm_status,
+          external_id: r.wm_external_id,
+          scim_managed: r.wm_scim_managed,
+          suspended_at: r.wm_suspended_at,
           invited_by: r.wm_invited_by,
           joined_at: r.wm_joined_at,
           created_at: r.wm_created_at,
@@ -658,6 +677,12 @@ export class IdentityService {
 
   async createGuestInvite(input: CreateGuestInviteRequest): Promise<GuestInvite> {
     // R1: Unlimited guests — zero seat-limit checks.
+    if (this.securityPolicyService) {
+      await this.securityPolicyService.assertGuestInvitesAllowed(
+        input.workspace_id,
+        input.block_id,
+      );
+    }
     const block = await this.db
       .selectFrom('block')
       .select(['id', 'deleted_at'])
@@ -735,6 +760,12 @@ export class IdentityService {
 
       if (!invite) {
         throw new HttpError(404, 'not_found', 'Guest invite not found');
+      }
+      if (this.securityPolicyService) {
+        await this.securityPolicyService.assertGuestInvitesAllowed(
+          invite.workspace_id,
+          invite.block_id,
+        );
       }
       if (invite.status !== 'pending') {
         throw new HttpError(409, 'conflict', `Guest invite is already ${invite.status}`);
@@ -865,12 +896,20 @@ export class IdentityService {
     userId: string | null,
   ): Promise<ResolvedActorContext> {
     // Check whether this workspace has any explicit members yet (legacy MS-01..MS-03 workspaces have 0)
-    const anyMember = await this.db
-      .selectFrom('workspace_member')
-      .select('id')
-      .where('workspace_id', '=', workspaceId)
-      .limit(1)
-      .executeTakeFirst();
+    const [anyMember, publicLinkSuppression] = await Promise.all([
+      this.db
+        .selectFrom('workspace_member')
+        .select('id')
+        .where('workspace_id', '=', workspaceId)
+        .limit(1)
+        .executeTakeFirst(),
+      this.securityPolicyService
+        ? this.securityPolicyService.getPublicLinkSuppression(workspaceId)
+        : Promise.resolve({
+            disablePublicLinkWorkspace: false,
+            disabledPublicLinkTeamspaceIds: [] as string[],
+          }),
+    ]);
 
     const isLegacyOpenWorkspace = !anyMember;
 
@@ -885,6 +924,7 @@ export class IdentityService {
         isBot: false,
         groupIds: [],
         allowedTeamspaceIds: [],
+        ...publicLinkSuppression,
       };
     }
 
@@ -907,15 +947,32 @@ export class IdentityService {
         isBot: true,
         groupIds: [],
         allowedTeamspaceIds: [],
+        ...publicLinkSuppression,
       };
     }
 
     const member = await this.db
       .selectFrom('workspace_member')
-      .select('role')
+      .select(['role', 'status'])
       .where('workspace_id', '=', workspaceId)
       .where('user_id', '=', userId)
       .executeTakeFirst();
+
+    // Suspended members (e.g. SCIM deactivation) have zero workspace, group, teamspace, or user-rule access.
+    if (member?.status === 'suspended') {
+      return {
+        workspaceId,
+        userId: null,
+        workspaceRole: null,
+        isWorkspaceMember: false,
+        isNonGuestMember: false,
+        isLegacyOpenWorkspace: false,
+        isBot: false,
+        groupIds: [],
+        allowedTeamspaceIds: [],
+        ...publicLinkSuppression,
+      };
+    }
 
     const workspaceRole = member?.role ?? null;
     const isWorkspaceMember = member !== undefined;
@@ -932,6 +989,7 @@ export class IdentityService {
         isBot: false,
         groupIds: [],
         allowedTeamspaceIds: [],
+        ...publicLinkSuppression,
       };
     }
 
@@ -978,6 +1036,7 @@ export class IdentityService {
       isBot: false,
       groupIds,
       allowedTeamspaceIds,
+      ...publicLinkSuppression,
     };
   }
 }

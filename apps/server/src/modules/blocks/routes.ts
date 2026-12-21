@@ -22,6 +22,7 @@ import { HttpError } from './errors.js';
 import type { BlocksService } from './service.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 
 interface SafeParseSchema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: unknown[] } };
@@ -50,6 +51,7 @@ export function registerBlockRoutes(
   app: FastifyInstance,
   blocksService: BlocksService,
   permissionsService?: PermissionsService,
+  securityPolicyService?: SecurityPolicyService,
 ): void {
   // Create workspace
   app.post('/internal/workspaces', async (request, reply) => {
@@ -245,7 +247,7 @@ export function registerBlockRoutes(
     return reply.status(200).send(PermanentDeleteResponseSchema.parse(result));
   });
 
-  // Duplicate page (metadata + Yjs state)
+  // Duplicate page (metadata + Yjs state, optionally cross-workspace)
   app.post('/internal/pages/:id/duplicate', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
     const id = parseOrThrow(uuidV7Schema, params['id']);
@@ -253,6 +255,21 @@ export function registerBlockRoutes(
     const actorId = resolveRequestActorId(request, body.actor_id);
     if (permissionsService && shouldEnforceAcl(request, actorId)) {
       await permissionsService.assertCan(body.workspace_id, id, actorId, 'read');
+    }
+    if (body.target_workspace_id && body.target_workspace_id !== body.workspace_id) {
+      if (securityPolicyService) {
+        await securityPolicyService.assertCrossWorkspaceDuplicateAllowed(body.workspace_id, id);
+      }
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        const targetActor = await permissionsService.resolveActor(body.target_workspace_id, actorId);
+        if (!targetActor.isNonGuestMember && !targetActor.isLegacyOpenWorkspace) {
+          throw new HttpError(
+            403,
+            'forbidden',
+            'You do not have permission to duplicate pages into the target workspace',
+          );
+        }
+      }
     }
     const duplicated = await blocksService.duplicatePage(id, {
       ...body,

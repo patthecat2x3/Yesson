@@ -170,6 +170,11 @@ export interface TeamspaceTable {
   description: ColumnType<string, string | undefined, string>;
   visibility: ColumnType<'open' | 'closed' | 'private', 'open' | 'closed' | 'private' | undefined, 'open' | 'closed' | 'private'>;
   is_default: ColumnType<boolean, boolean | undefined, boolean>;
+  security_policy: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
   archived_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
@@ -376,6 +381,10 @@ export interface WorkspaceMemberTable {
     'workspace_owner' | 'membership_admin' | 'member' | 'guest' | undefined,
     'workspace_owner' | 'membership_admin' | 'member' | 'guest'
   >;
+  status: ColumnType<'active' | 'suspended', 'active' | 'suspended' | undefined, 'active' | 'suspended'>;
+  external_id: ColumnType<string | null, string | null | undefined, string | null>;
+  scim_managed: ColumnType<boolean, boolean | undefined, boolean>;
+  suspended_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   invited_by: ColumnType<string | null, string | null | undefined, string | null>;
   joined_at: ColumnType<Date, Date | string | undefined, Date | string>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
@@ -388,6 +397,8 @@ export interface WorkspaceGroupTable {
   name: string;
   description: ColumnType<string, string | undefined, string>;
   icon: ColumnType<string, string | undefined, string>;
+  external_id: ColumnType<string | null, string | null | undefined, string | null>;
+  scim_managed: ColumnType<boolean, boolean | undefined, boolean>;
   created_by: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
@@ -558,6 +569,11 @@ export interface Database {
   integration_token: IntegrationTokenTable;
   webhook_subscription: WebhookSubscriptionTable;
   webhook_delivery: WebhookDeliveryTable;
+  workspace_security_policy: WorkspaceSecurityPolicyTable;
+  sso_provider: SsoProviderTable;
+  sso_auth_state: SsoAuthStateTable;
+  saml_assertion_replay: SamlAssertionReplayTable;
+  scim_token: ScimTokenTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -883,3 +899,110 @@ export type WebhookSubscriptionUpdate = Updateable<WebhookSubscriptionTable>;
 export type WebhookDeliveryRow = Selectable<WebhookDeliveryTable>;
 export type NewWebhookDeliveryRow = Insertable<WebhookDeliveryTable>;
 export type WebhookDeliveryUpdate = Updateable<WebhookDeliveryTable>;
+
+export interface WorkspaceSecurityPolicyTable {
+  id: string;
+  workspace_id: string;
+  enforce_sso: ColumnType<boolean, boolean | undefined, boolean>;
+  owner_break_glass_enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  allowed_email_domains: ColumnType<
+    Array<Record<string, unknown>>,
+    Array<Record<string, unknown>> | string | undefined,
+    Array<Record<string, unknown>> | string
+  >;
+  disable_public_page_sharing: ColumnType<boolean, boolean | undefined, boolean>;
+  disable_guest_invites: ColumnType<boolean, boolean | undefined, boolean>;
+  disable_export: ColumnType<boolean, boolean | undefined, boolean>;
+  disable_duplicate_to_other_workspaces: ColumnType<boolean, boolean | undefined, boolean>;
+  updated_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface SsoProviderTable {
+  id: string;
+  workspace_id: string;
+  protocol: 'saml' | 'oidc';
+  preset: ColumnType<
+    'custom' | 'google_workspace' | 'authentik' | 'keycloak',
+    'custom' | 'google_workspace' | 'authentik' | 'keycloak' | undefined,
+    'custom' | 'google_workspace' | 'authentik' | 'keycloak'
+  >;
+  name: string;
+  enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  saml_idp_entity_id: ColumnType<string | null, string | null | undefined, string | null>;
+  saml_sso_url: ColumnType<string | null, string | null | undefined, string | null>;
+  saml_idp_certificate_pem: ColumnType<string | null, string | null | undefined, string | null>;
+  saml_metadata_xml: ColumnType<string | null, string | null | undefined, string | null>;
+  saml_sp_entity_id: ColumnType<string | null, string | null | undefined, string | null>;
+  saml_name_id_format: ColumnType<string | null, string | null | undefined, string | null>;
+  saml_want_assertions_signed: ColumnType<boolean, boolean | undefined, boolean>;
+  saml_clock_skew_seconds: ColumnType<number, number | undefined, number>;
+  oidc_issuer_url: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_client_id: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_client_secret_encrypted: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_client_secret_prefix: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_authorization_endpoint: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_token_endpoint: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_userinfo_endpoint: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_jwks_uri: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_scopes: ColumnType<string, string | undefined, string>;
+  jit_provisioning: ColumnType<boolean, boolean | undefined, boolean>;
+  default_role: ColumnType<'member' | 'guest', 'member' | 'guest' | undefined, 'member' | 'guest'>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface SsoAuthStateTable {
+  id: string;
+  workspace_id: string;
+  provider_id: string;
+  protocol: 'saml' | 'oidc';
+  state_token: string;
+  request_id: ColumnType<string | null, string | null | undefined, string | null>;
+  nonce: ColumnType<string | null, string | null | undefined, string | null>;
+  code_verifier: ColumnType<string | null, string | null | undefined, string | null>;
+  redirect_to: ColumnType<string | null, string | null | undefined, string | null>;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+  consumed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface SamlAssertionReplayTable {
+  id: string;
+  workspace_id: string;
+  provider_id: string;
+  assertion_id: string;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface ScimTokenTable {
+  id: string;
+  workspace_id: string;
+  name: string;
+  token_prefix: string;
+  token_hash: string;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  last_used_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  revoked_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export type WorkspaceSecurityPolicyRow = Selectable<WorkspaceSecurityPolicyTable>;
+export type NewWorkspaceSecurityPolicyRow = Insertable<WorkspaceSecurityPolicyTable>;
+export type WorkspaceSecurityPolicyUpdate = Updateable<WorkspaceSecurityPolicyTable>;
+
+export type SsoProviderRow = Selectable<SsoProviderTable>;
+export type NewSsoProviderRow = Insertable<SsoProviderTable>;
+export type SsoProviderUpdate = Updateable<SsoProviderTable>;
+
+export type SsoAuthStateRow = Selectable<SsoAuthStateTable>;
+export type NewSsoAuthStateRow = Insertable<SsoAuthStateTable>;
+
+export type SamlAssertionReplayRow = Selectable<SamlAssertionReplayTable>;
+export type NewSamlAssertionReplayRow = Insertable<SamlAssertionReplayTable>;
+
+export type ScimTokenRow = Selectable<ScimTokenTable>;
+export type NewScimTokenRow = Insertable<ScimTokenTable>;
