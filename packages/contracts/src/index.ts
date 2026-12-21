@@ -26,4 +26,5 @@ export * from './updates.js';
 export * from './portability.js';
 export * from './integrations.js';
 export * from './public-api.js';
+export * from './webhooks.js';
 export * from './openapi.js';

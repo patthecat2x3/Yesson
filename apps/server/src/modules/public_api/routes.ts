@@ -15,6 +15,7 @@ import type { BlockRow, CollectionRow, Database } from '../../db/types.js';
 import type { BlocksService } from '../blocks/service.js';
 import type { CommentsService } from '../comments/service.js';
 import type { DatabasesService } from '../databases/service.js';
+import type { GraphService } from '../graph/service.js';
 import type { IntegrationsService, ResolvedIntegrationAuth } from '../integrations/service.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SearchAdapter } from '../search/adapter.js';
@@ -84,6 +85,7 @@ export interface PublicApiDeps {
   databasesService: DatabasesService;
   commentsService: CommentsService;
   searchAdapter: SearchAdapter;
+  graphService: GraphService;
   rateLimiter: PublicApiRateLimiter;
 }
 
@@ -1773,5 +1775,87 @@ export function registerPublicApiRoutes(
       const firstMsg = createdThread.messages[0]!;
       return reply.status(200).send(serializeCommentMessageToNotion(createdThread, firstMsg));
     });
+
+    // =========================================================================
+    // BACKLINKS & LOCAL GRAPH NEIGHBORS (`/v1/pages/:page_id/backlinks`, `/v1/graph/neighbors`)
+    // =========================================================================
+
+    v1.get<{ Params: { page_id: string } }>(
+      '/v1/pages/:page_id/backlinks',
+      async (request, reply) => {
+        const auth = request.publicApiAuth!;
+        const pageId = normalizeNotionUuid(request.params.page_id, 'page_id');
+
+        await assertPageAcl(deps.permissionsService, auth, pageId, 'read', 'page');
+        assertCapability(auth, 'read_content');
+
+        const backlinks = await deps.graphService.getBacklinks(
+          auth.workspaceId,
+          pageId,
+          auth.botUserId,
+        );
+
+        return reply.status(200).send({
+          object: 'list',
+          target_page_id: backlinks.target_page_id,
+          total: backlinks.total,
+          results: backlinks.results,
+          request_id: request.id,
+        });
+      },
+    );
+
+    v1.get<{ Querystring: Record<string, unknown> }>(
+      '/v1/graph/neighbors',
+      async (request, reply) => {
+        const auth = request.publicApiAuth!;
+        assertCapability(auth, 'read_content');
+
+        const q = (request.query ?? {}) as Record<string, unknown>;
+        const rawCenter = typeof q['center_id'] === 'string' ? q['center_id'] : '';
+        if (!rawCenter) {
+          throw new NotionApiError(400, 'validation_error', 'center_id query parameter is required');
+        }
+        const centerId = normalizeNotionUuid(rawCenter, 'center_id');
+        await assertPageAcl(deps.permissionsService, auth, centerId, 'read', 'page');
+
+        let depth = 1;
+        if (q['depth'] !== undefined && q['depth'] !== '') {
+          const parsed = Number(q['depth']);
+          if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3) {
+            throw new NotionApiError(400, 'validation_error', 'depth must be an integer between 1 and 3');
+          }
+          depth = parsed;
+        }
+
+        const rawDir = typeof q['direction'] === 'string' ? q['direction'].trim().toLowerCase() : 'both';
+        let direction: 'both' | 'incoming' | 'outgoing' = 'both';
+        if (rawDir === 'in' || rawDir === 'incoming') {
+          direction = 'incoming';
+        } else if (rawDir === 'out' || rawDir === 'outgoing') {
+          direction = 'outgoing';
+        } else if (rawDir !== 'both' && rawDir !== '') {
+          throw new NotionApiError(
+            400,
+            'validation_error',
+            `Invalid direction "${rawDir}". Expected both, in/incoming, or out/outgoing.`,
+          );
+        }
+
+        const graph = await deps.graphService.getGraph({
+          workspace_id: auth.workspaceId,
+          actor_id: auth.botUserId,
+          center_id: centerId,
+          depth,
+          direction,
+          include_orphans: false,
+        });
+
+        return reply.status(200).send({
+          ...graph,
+          request_id: request.id,
+        });
+      },
+    );
   });
 }

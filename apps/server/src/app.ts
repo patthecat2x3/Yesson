@@ -71,6 +71,13 @@ import {
   type PublicApiRateLimitOptions,
 } from './modules/public_api/rate-limit.js';
 import { registerPublicApiRoutes } from './modules/public_api/routes.js';
+import { registerWebhookRoutes } from './modules/webhooks/routes.js';
+import { WebhooksService } from './modules/webhooks/service.js';
+import {
+  WebhookWorker,
+  type WebhookWorkerOptions,
+  WebhookWorkerScheduler,
+} from './modules/webhooks/worker.js';
 import {
   createRealtimeBundle,
   type RealtimeBundle,
@@ -95,6 +102,8 @@ export interface BuildServerOptions {
   publicApiRateLimit?: Partial<PublicApiRateLimitOptions>;
   enableAutomationWorker?: boolean;
   webhookOptions?: WebhookDeliveryOptions;
+  enableWebhookWorker?: boolean;
+  outboundWebhookOptions?: WebhookWorkerOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -157,6 +166,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   let exportMirrorScheduler: ExportMirrorScheduler | null = null;
   let recurringTemplateScheduler: RecurringTemplateScheduler | null = null;
   let automationScheduler: AutomationWorkerScheduler | null = null;
+  let webhookScheduler: WebhookWorkerScheduler | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
@@ -164,6 +174,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     notificationScheduler?.stop();
     exportMirrorScheduler?.stop();
     automationScheduler?.stop();
+    webhookScheduler?.stop();
     if (recurringTemplateScheduler) {
       await recurringTemplateScheduler.stop();
       recurringTemplateScheduler = null;
@@ -395,8 +406,31 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       databasesService,
       commentsService,
       searchAdapter,
+      graphService,
       rateLimiter: publicApiRateLimiter,
     });
+
+    // Signed Outbound Webhooks (MS-08 Part 2)
+    const webhooksService = new WebhooksService(db, config.authSecret, {
+      ...(options.outboundWebhookOptions?.resolveDns
+        ? { resolveDns: options.outboundWebhookOptions.resolveDns }
+        : {}),
+    });
+    const webhookWorker = new WebhookWorker(
+      db,
+      permissionsService,
+      config.authSecret,
+      options.outboundWebhookOptions,
+    );
+    registerWebhookRoutes(app, webhooksService, webhookWorker);
+
+    const shouldRunWebhookWorker = options.enableWebhookWorker ?? config.nodeEnv !== 'test';
+    if (shouldRunWebhookWorker) {
+      webhookScheduler = new WebhookWorkerScheduler(webhookWorker, 2_000, (err) => {
+        app.log.error({ err }, 'WebhookWorkerScheduler tick failed');
+      });
+      webhookScheduler.start();
+    }
 
     const shouldRunAutomationWorker = options.enableAutomationWorker ?? config.nodeEnv !== 'test';
     if (shouldRunAutomationWorker) {

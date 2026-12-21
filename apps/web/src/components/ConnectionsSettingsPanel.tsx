@@ -15,6 +15,7 @@ import {
   rotateIntegrationSecret,
   updateIntegration,
 } from '../lib/integrations';
+import { IntegrationWebhooksSection } from './IntegrationWebhooksSection';
 
 export interface ConnectionsSettingsPanelProps {
   workspaceId: string;
@@ -536,6 +537,18 @@ export function ConnectionsSettingsPanel({
                   ))}
                 </div>
               )}
+
+              {/* Outbound Webhooks & Delivery Log Viewer */}
+              <IntegrationWebhooksSection
+                workspaceId={workspaceId}
+                appId={app.id}
+                appName={app.name}
+                actorId={actorId}
+                onSecretRevealed={(payload) => {
+                  setRevealedSecret(payload);
+                  setCopiedSecret(false);
+                }}
+              />
             </div>
           ))}
         </div>

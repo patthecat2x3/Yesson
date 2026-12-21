@@ -1,13 +1,35 @@
-import { buildOpenApiDocument } from '@yesson/contracts';
-
-export const MCP_SERVER_NAME = 'yesson-mcp';
-export const MCP_SERVER_VERSION = '0.1.0';
-
-export function getMcpBootstrapInfo() {
-  const openapi = buildOpenApiDocument({ version: MCP_SERVER_VERSION });
-  return {
-    name: MCP_SERVER_NAME,
-    version: MCP_SERVER_VERSION,
-    apiTitle: openapi.info.title,
-  };
-}
+export {
+  YessonApiClientError,
+  YessonPublicApiClient,
+  type FetchLike,
+  type NotionBlockLike,
+  type NotionBlockTree,
+  type NotionListLike,
+  type NotionPageLike,
+  type NotionRichTextLike,
+  type YessonApiClientOptions,
+} from './api-client.js';
+export {
+  buildBlockPatchPayload,
+  extractPageTitle,
+  markdownInlineToRichText,
+  markdownToNotionBlocks,
+  notionBlocksToMarkdown,
+  parseBlockIdAnchor,
+  renderPageMarkdown,
+  richTextToMarkdown,
+} from './markdown.js';
+export {
+  MCP_SERVER_NAME,
+  MCP_SERVER_VERSION,
+  createYessonMcpServer,
+} from './server.js';
+export {
+  createHttpMcpServer,
+  type HttpMcpServerOptions,
+  type RunningHttpMcpServer,
+} from './transports/http.js';
+export {
+  startStdioMcpServer,
+  type StdioMcpOptions,
+} from './transports/stdio.js';

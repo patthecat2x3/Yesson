@@ -1,0 +1,527 @@
+import {
+  WEBHOOK_EVENT_TYPES,
+  type WebhookDelivery,
+  type WebhookEventType,
+  type WebhookSubscription,
+} from '@yesson/contracts';
+import { Button } from '@yesson/ui';
+import {
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Webhook,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  createIntegrationWebhook,
+  deleteIntegrationWebhook,
+  listIntegrationWebhooks,
+  listWebhookDeliveries,
+  redeliverWebhookDelivery,
+  rotateWebhookSecret,
+  updateIntegrationWebhook,
+} from '../lib/integrations';
+
+export interface IntegrationWebhooksSectionProps {
+  workspaceId: string;
+  appId: string;
+  appName: string;
+  actorId?: string | undefined;
+  onSecretRevealed: (payload: { label: string; value: string; appName: string }) => void;
+}
+
+const EVENT_LABELS: Record<WebhookEventType, string> = {
+  'page.created': 'Page created',
+  'page.updated': 'Page updated',
+  'page.deleted': 'Page deleted',
+  'database.row.created': 'Database row created',
+  'database.row.updated': 'Database row updated',
+  'comment.created': 'Comment created',
+};
+
+function statusBadgeClasses(status: WebhookDelivery['status']): string {
+  switch (status) {
+    case 'succeeded':
+      return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+    case 'retrying':
+      return 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+    case 'failed':
+      return 'bg-red-500/15 text-red-600 dark:text-red-400';
+    default:
+      return 'bg-slate-500/15 text-slate-600 dark:text-slate-300';
+  }
+}
+
+export function IntegrationWebhooksSection({
+  workspaceId,
+  appId,
+  appName,
+  actorId,
+  onSecretRevealed,
+}: IntegrationWebhooksSectionProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [subscriptions, setSubscriptions] = useState<WebhookSubscription[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [url, setUrl] = useState('');
+  const [description, setDescription] = useState('');
+  const [selectedEvents, setSelectedEvents] = useState<WebhookEventType[]>([
+    'page.created',
+    'page.updated',
+  ]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [openLogsSubId, setOpenLogsSubId] = useState<string | null>(null);
+  const [deliveriesBySub, setDeliveriesBySub] = useState<Record<string, WebhookDelivery[]>>({});
+  const [loadingLogsSubId, setLoadingLogsSubId] = useState<string | null>(null);
+
+  const loadSubscriptions = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await listIntegrationWebhooks(workspaceId, appId, actorId);
+      setSubscriptions(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load webhooks');
+    } finally {
+      setLoading(false);
+    }
+  }, [workspaceId, appId, actorId]);
+
+  useEffect(() => {
+    if (expanded) {
+      void loadSubscriptions();
+    }
+  }, [expanded, loadSubscriptions]);
+
+  const loadDeliveries = useCallback(
+    async (webhookId: string) => {
+      setLoadingLogsSubId(webhookId);
+      setError(null);
+      try {
+        const list = await listWebhookDeliveries(workspaceId, appId, webhookId, {
+          limit: 50,
+          ...(actorId ? { actorId } : {}),
+        });
+        setDeliveriesBySub((prev) => ({ ...prev, [webhookId]: list }));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load delivery logs');
+      } finally {
+        setLoadingLogsSubId(null);
+      }
+    },
+    [workspaceId, appId, actorId],
+  );
+
+  const handleToggleEvent = (ev: WebhookEventType) => {
+    setSelectedEvents((prev) =>
+      prev.includes(ev) ? prev.filter((item) => item !== ev) : [...prev, ev],
+    );
+  };
+
+  const handleCreate = async () => {
+    if (!url.trim()) {
+      setError('Webhook endpoint URL is required.');
+      return;
+    }
+    if (selectedEvents.length === 0) {
+      setError('Select at least one webhook event.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await createIntegrationWebhook(
+        appId,
+        {
+          workspace_id: workspaceId,
+          url: url.trim(),
+          description: description.trim(),
+          events: selectedEvents,
+        },
+        actorId,
+      );
+      setUrl('');
+      setDescription('');
+      setShowCreate(false);
+      onSecretRevealed({
+        label: 'Webhook Signing Secret (HMAC-SHA256)',
+        value: res.signing_secret,
+        appName,
+      });
+      await loadSubscriptions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create webhook');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleActive = async (sub: WebhookSubscription) => {
+    setError(null);
+    try {
+      await updateIntegrationWebhook(
+        appId,
+        sub.id,
+        { workspace_id: workspaceId, is_active: !sub.is_active },
+        actorId,
+      );
+      await loadSubscriptions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update webhook');
+    }
+  };
+
+  const handleRotate = async (sub: WebhookSubscription) => {
+    setError(null);
+    try {
+      const rotated = await rotateWebhookSecret(workspaceId, appId, sub.id, actorId);
+      onSecretRevealed({
+        label: 'Rotated Webhook Signing Secret (HMAC-SHA256)',
+        value: rotated.signing_secret,
+        appName,
+      });
+      await loadSubscriptions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rotate webhook secret');
+    }
+  };
+
+  const handleDelete = async (sub: WebhookSubscription) => {
+    setError(null);
+    try {
+      await deleteIntegrationWebhook(workspaceId, appId, sub.id, actorId);
+      if (openLogsSubId === sub.id) setOpenLogsSubId(null);
+      await loadSubscriptions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete webhook');
+    }
+  };
+
+  const handleToggleLogs = (webhookId: string) => {
+    if (openLogsSubId === webhookId) {
+      setOpenLogsSubId(null);
+      return;
+    }
+    setOpenLogsSubId(webhookId);
+    void loadDeliveries(webhookId);
+  };
+
+  const handleRedeliver = async (webhookId: string, deliveryId: string) => {
+    setError(null);
+    try {
+      await redeliverWebhookDelivery(workspaceId, appId, webhookId, deliveryId, actorId);
+      await loadDeliveries(webhookId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to queue redelivery');
+    }
+  };
+
+  return (
+    <div
+      className="border-t pt-2 space-y-2"
+      style={{ borderColor: 'var(--yesson-border)' }}
+      data-testid={`integration-webhooks-${appId}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          data-testid={`toggle-webhooks-${appId}`}
+          className="flex items-center gap-1.5 text-[11px] font-medium hover:underline"
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <Webhook size={12} />
+          <span>Outbound Webhooks</span>
+          {expanded && (
+            <span className="opacity-65">({subscriptions.length})</span>
+          )}
+        </button>
+
+        {expanded && (
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid={`add-webhook-btn-${appId}`}
+            onClick={() => setShowCreate((prev) => !prev)}
+          >
+            <Plus size={11} className="mr-1" />
+            Add webhook
+          </Button>
+        )}
+      </div>
+
+      {expanded && error && (
+        <div className="rounded border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-600 dark:text-red-400">
+          {error}
+        </div>
+      )}
+
+      {expanded && showCreate && (
+        <div
+          className="rounded-md border p-2.5 space-y-2"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg)',
+          }}
+        >
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium">Endpoint URL</label>
+            <input
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://example.com/webhooks/yesson"
+              data-testid={`webhook-url-input-${appId}`}
+              className="w-full rounded border bg-transparent px-2 py-1 text-[11px] outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium">Description (optional)</label>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Sync page updates to external worker"
+              className="w-full rounded border bg-transparent px-2 py-1 text-[11px] outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="text-[11px] font-medium">Subscribed events</div>
+            <div className="grid grid-cols-2 gap-1">
+              {WEBHOOK_EVENT_TYPES.map((ev) => (
+                <label key={ev} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedEvents.includes(ev)}
+                    onChange={() => handleToggleEvent(ev)}
+                  />
+                  <span>{EVENT_LABELS[ev]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-1.5">
+            <Button size="sm" variant="secondary" onClick={() => setShowCreate(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={submitting}
+              data-testid={`webhook-create-submit-${appId}`}
+              onClick={() => void handleCreate()}
+            >
+              {submitting ? 'Creating…' : 'Create webhook'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {expanded && (
+        loading ? (
+          <div className="text-[11px] py-1" style={{ color: 'var(--yesson-text-muted)' }}>
+            Loading webhooks…
+          </div>
+        ) : subscriptions.length === 0 ? (
+          <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            No outbound webhooks configured for this integration.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {subscriptions.map((sub) => {
+              const logsOpen = openLogsSubId === sub.id;
+              const deliveries = deliveriesBySub[sub.id] ?? [];
+              return (
+                <div
+                  key={sub.id}
+                  data-testid={`webhook-sub-${sub.id}`}
+                  className="rounded-md border p-2 space-y-1.5"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <code className="font-mono text-[11px] break-all">{sub.url}</code>
+                        {!sub.is_active && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
+                            Paused
+                          </span>
+                        )}
+                      </div>
+                      {sub.description && (
+                        <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                          {sub.description}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {sub.events.map((ev) => (
+                          <span
+                            key={ev}
+                            className="rounded px-1.5 py-0.5 text-[10px] font-mono"
+                            style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
+                          >
+                            {ev}
+                          </span>
+                        ))}
+                        <span
+                          className="text-[10px] font-mono ml-1"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          secret: {sub.secret_prefix}…
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-testid={`webhook-logs-btn-${sub.id}`}
+                        onClick={() => handleToggleLogs(sub.id)}
+                      >
+                        {logsOpen ? 'Hide logs' : 'Deliveries'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        title="Rotate signing secret"
+                        onClick={() => void handleRotate(sub)}
+                      >
+                        <RefreshCw size={11} />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleToggleActive(sub)}
+                      >
+                        {sub.is_active ? 'Pause' : 'Resume'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        title="Delete webhook"
+                        onClick={() => void handleDelete(sub)}
+                      >
+                        <Trash2 size={11} />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {logsOpen && (
+                    <div
+                      className="border-t pt-2 space-y-1.5"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                      data-testid={`webhook-delivery-log-${sub.id}`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
+                          Delivery Log ({deliveries.length})
+                        </span>
+                        <button
+                          type="button"
+                          className="text-[11px] hover:underline"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                          onClick={() => void loadDeliveries(sub.id)}
+                        >
+                          Refresh
+                        </button>
+                      </div>
+
+                      {loadingLogsSubId === sub.id ? (
+                        <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                          Loading deliveries…
+                        </div>
+                      ) : deliveries.length === 0 ? (
+                        <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                          No deliveries recorded yet.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-[11px] border-collapse">
+                            <thead>
+                              <tr
+                                className="border-b text-[10px] uppercase tracking-wide opacity-70"
+                                style={{ borderColor: 'var(--yesson-border)' }}
+                              >
+                                <th className="py-1 pr-2">Status</th>
+                                <th className="py-1 pr-2">Event</th>
+                                <th className="py-1 pr-2">HTTP</th>
+                                <th className="py-1 pr-2">Attempts</th>
+                                <th className="py-1 pr-2">Duration</th>
+                                <th className="py-1 pr-2">Details</th>
+                                <th className="py-1 text-right">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {deliveries.map((d) => (
+                                <tr
+                                  key={d.id}
+                                  className="border-b last:border-b-0"
+                                  style={{ borderColor: 'var(--yesson-border)' }}
+                                >
+                                  <td className="py-1 pr-2">
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${statusBadgeClasses(d.status)}`}
+                                    >
+                                      {d.status}
+                                    </span>
+                                  </td>
+                                  <td className="py-1 pr-2 font-mono text-[10px]">{d.event_type}</td>
+                                  <td className="py-1 pr-2 font-mono">
+                                    {d.last_http_status ?? '—'}
+                                  </td>
+                                  <td className="py-1 pr-2">
+                                    {d.attempt_count}/{d.max_attempts}
+                                  </td>
+                                  <td className="py-1 pr-2">
+                                    {d.duration_ms !== null ? `${d.duration_ms}ms` : '—'}
+                                  </td>
+                                  <td
+                                    className="py-1 pr-2 max-w-[180px] truncate"
+                                    title={d.last_error ?? d.last_response_preview ?? ''}
+                                    style={{ color: 'var(--yesson-text-muted)' }}
+                                  >
+                                    {d.last_error ?? d.last_response_preview ?? 'OK'}
+                                  </td>
+                                  <td className="py-1 text-right">
+                                    <button
+                                      type="button"
+                                      className="inline-flex items-center gap-1 text-[10px] hover:underline"
+                                      title="Queue redelivery"
+                                      onClick={() => void handleRedeliver(sub.id, d.id)}
+                                    >
+                                      <RotateCcw size={10} />
+                                      Redeliver
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
+      )}
+    </div>
+  );
+}

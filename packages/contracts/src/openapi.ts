@@ -135,6 +135,18 @@ import {
 } from './database-advanced.js';
 import { ApiErrorEnvelopeSchema } from './errors.js';
 import {
+  CreateWebhookSubscriptionRequestSchema,
+  CreateWebhookSubscriptionResponseSchema,
+  ProcessWebhooksRequestSchema,
+  ProcessWebhooksResponseSchema,
+  RotateWebhookSecretResponseSchema,
+  UpdateWebhookSubscriptionRequestSchema,
+  WebhookDeliveryListResponseSchema,
+  WebhookDeliverySchema,
+  WebhookSubscriptionListResponseSchema,
+  WebhookSubscriptionSchema,
+} from './webhooks.js';
+import {
   BacklinkItemSchema,
   BacklinksDisplayModeSchema,
   BacklinksResponseSchema,
@@ -2394,6 +2406,138 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     tags: ['Public API v1'],
     responses: {
       200: { description: 'User object', content: { 'application/json': { schema: NotionUserSchema } } },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/pages/{page_id}/backlinks',
+    summary: 'List bot-ACL-filtered backlinks referencing a page',
+    tags: ['Public API v1'],
+    responses: {
+      200: {
+        description: 'Backlinks list',
+        content: { 'application/json': { schema: BacklinksResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/graph/neighbors',
+    summary: 'Retrieve bot-ACL-filtered local graph neighborhood around a page',
+    tags: ['Public API v1'],
+    responses: {
+      200: {
+        description: 'Local graph neighborhood',
+        content: { 'application/json': { schema: GraphResponseSchema } },
+      },
+    },
+  });
+
+  // Outbound Webhooks (MS-08 Part 2)
+  registry.registerPath({
+    method: 'get',
+    path: '/api/integrations/{appId}/webhooks',
+    summary: 'List outbound webhook subscriptions for an integration',
+    tags: ['Webhooks'],
+    responses: {
+      200: {
+        description: 'Webhook subscriptions',
+        content: { 'application/json': { schema: WebhookSubscriptionListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/integrations/{appId}/webhooks',
+    summary: 'Create a signed outbound webhook subscription (returns signing secret once)',
+    tags: ['Webhooks'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: CreateWebhookSubscriptionRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Created webhook subscription and one-time signing secret',
+        content: { 'application/json': { schema: CreateWebhookSubscriptionResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/integrations/{appId}/webhooks/{webhookId}',
+    summary: 'Update an outbound webhook subscription',
+    tags: ['Webhooks'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateWebhookSubscriptionRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated webhook subscription',
+        content: { 'application/json': { schema: WebhookSubscriptionSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/integrations/{appId}/webhooks/{webhookId}',
+    summary: 'Delete an outbound webhook subscription',
+    tags: ['Webhooks'],
+    responses: {
+      200: { description: 'Deleted confirmation' },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/integrations/{appId}/webhooks/{webhookId}/rotate-secret',
+    summary: 'Rotate the HMAC-SHA256 signing secret of a webhook subscription',
+    tags: ['Webhooks'],
+    responses: {
+      200: {
+        description: 'New signing secret (returned once)',
+        content: { 'application/json': { schema: RotateWebhookSecretResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/integrations/{appId}/webhooks/{webhookId}/deliveries',
+    summary: 'List delivery logs for an outbound webhook subscription',
+    tags: ['Webhooks'],
+    responses: {
+      200: {
+        description: 'Webhook deliveries',
+        content: { 'application/json': { schema: WebhookDeliveryListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/integrations/{appId}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver',
+    summary: 'Re-queue a webhook delivery for immediate redelivery',
+    tags: ['Webhooks'],
+    responses: {
+      200: {
+        description: 'Updated delivery record',
+        content: { 'application/json': { schema: WebhookDeliverySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/webhooks/process',
+    summary: 'Process pending outbox events and due outbound webhook deliveries',
+    tags: ['Webhooks'],
+    request: {
+      body: { content: { 'application/json': { schema: ProcessWebhooksRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'Processing summary',
+        content: { 'application/json': { schema: ProcessWebhooksResponseSchema } },
+      },
     },
   });
 

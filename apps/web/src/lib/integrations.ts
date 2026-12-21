@@ -1,13 +1,22 @@
 import type {
   CreateIntegrationRequest,
   CreateIntegrationResponse,
+  CreateWebhookSubscriptionRequest,
+  CreateWebhookSubscriptionResponse,
   IntegrationApp,
   IntegrationListResponse,
   PageConnection,
   PageConnectionsListResponse,
   PermissionLevel,
   RotateIntegrationSecretResponse,
+  RotateWebhookSecretResponse,
   UpdateIntegrationRequest,
+  UpdateWebhookSubscriptionRequest,
+  WebhookDelivery,
+  WebhookDeliveryListResponse,
+  WebhookDeliveryStatus,
+  WebhookSubscription,
+  WebhookSubscriptionListResponse,
 } from '@yesson/contracts';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
@@ -166,4 +175,115 @@ export async function disconnectIntegrationFromPage(
     },
   );
   await parseJsonOrThrow<{ disconnected: boolean }>(res);
+}
+
+export async function listIntegrationWebhooks(
+  workspaceId: string,
+  appId: string,
+  actorId?: string,
+): Promise<WebhookSubscription[]> {
+  const res = await fetch(
+    `${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks?workspace_id=${encodeURIComponent(workspaceId)}`,
+    actorId ? { headers: { 'x-actor-id': actorId } } : undefined,
+  );
+  const data = await parseJsonOrThrow<WebhookSubscriptionListResponse>(res);
+  return data.results;
+}
+
+export async function createIntegrationWebhook(
+  appId: string,
+  payload: Omit<CreateWebhookSubscriptionRequest, 'actor_id'>,
+  actorId?: string,
+): Promise<CreateWebhookSubscriptionResponse> {
+  const res = await fetch(`${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks`, {
+    method: 'POST',
+    headers: actorHeaders(actorId),
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<CreateWebhookSubscriptionResponse>(res);
+}
+
+export async function updateIntegrationWebhook(
+  appId: string,
+  webhookId: string,
+  payload: Omit<UpdateWebhookSubscriptionRequest, 'actor_id'>,
+  actorId?: string,
+): Promise<WebhookSubscription> {
+  const res = await fetch(
+    `${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}`,
+    {
+      method: 'PATCH',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify(payload),
+    },
+  );
+  return parseJsonOrThrow<WebhookSubscription>(res);
+}
+
+export async function deleteIntegrationWebhook(
+  workspaceId: string,
+  appId: string,
+  webhookId: string,
+  actorId?: string,
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}?workspace_id=${encodeURIComponent(workspaceId)}`,
+    {
+      method: 'DELETE',
+      ...(actorId ? { headers: { 'x-actor-id': actorId } } : {}),
+    },
+  );
+  await parseJsonOrThrow<{ deleted: boolean }>(res);
+}
+
+export async function rotateWebhookSecret(
+  workspaceId: string,
+  appId: string,
+  webhookId: string,
+  actorId?: string,
+): Promise<RotateWebhookSecretResponse> {
+  const res = await fetch(
+    `${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}/rotate-secret`,
+    {
+      method: 'POST',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify({ workspace_id: workspaceId }),
+    },
+  );
+  return parseJsonOrThrow<RotateWebhookSecretResponse>(res);
+}
+
+export async function listWebhookDeliveries(
+  workspaceId: string,
+  appId: string,
+  webhookId: string,
+  options: { status?: WebhookDeliveryStatus; limit?: number; actorId?: string } = {},
+): Promise<WebhookDelivery[]> {
+  const params = new URLSearchParams({ workspace_id: workspaceId });
+  if (options.status) params.set('status', options.status);
+  if (options.limit) params.set('limit', String(options.limit));
+  const res = await fetch(
+    `${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}/deliveries?${params.toString()}`,
+    options.actorId ? { headers: { 'x-actor-id': options.actorId } } : undefined,
+  );
+  const data = await parseJsonOrThrow<WebhookDeliveryListResponse>(res);
+  return data.results;
+}
+
+export async function redeliverWebhookDelivery(
+  workspaceId: string,
+  appId: string,
+  webhookId: string,
+  deliveryId: string,
+  actorId?: string,
+): Promise<WebhookDelivery> {
+  const res = await fetch(
+    `${API_BASE}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}/deliveries/${encodeURIComponent(deliveryId)}/redeliver`,
+    {
+      method: 'POST',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify({ workspace_id: workspaceId }),
+    },
+  );
+  return parseJsonOrThrow<WebhookDelivery>(res);
 }

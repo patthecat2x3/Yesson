@@ -556,6 +556,8 @@ export interface Database {
   oauth_grant: OAuthGrantTable;
   oauth_auth_code: OAuthAuthCodeTable;
   integration_token: IntegrationTokenTable;
+  webhook_subscription: WebhookSubscriptionTable;
+  webhook_delivery: WebhookDeliveryTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -821,3 +823,63 @@ export type NewOAuthAuthCodeRow = Insertable<OAuthAuthCodeTable>;
 
 export type IntegrationTokenRow = Selectable<IntegrationTokenTable>;
 export type NewIntegrationTokenRow = Insertable<IntegrationTokenTable>;
+
+export interface WebhookSubscriptionTable {
+  id: string;
+  workspace_id: string;
+  integration_app_id: string;
+  url: string;
+  description: ColumnType<string, string | undefined, string>;
+  events: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  secret_encrypted: string;
+  secret_prefix: string;
+  is_active: ColumnType<boolean, boolean | undefined, boolean>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface WebhookDeliveryTable {
+  id: string;
+  workspace_id: string;
+  subscription_id: string;
+  integration_app_id: string;
+  event_seq: ColumnType<string, string | number | bigint, string | number | bigint>;
+  event_type:
+    | 'page.created'
+    | 'page.updated'
+    | 'page.deleted'
+    | 'database.row.created'
+    | 'database.row.updated'
+    | 'comment.created';
+  entity_id: string;
+  payload: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  status: ColumnType<
+    'pending' | 'retrying' | 'succeeded' | 'failed',
+    'pending' | 'retrying' | 'succeeded' | 'failed' | undefined,
+    'pending' | 'retrying' | 'succeeded' | 'failed'
+  >;
+  attempt_count: ColumnType<number, number | undefined, number>;
+  max_attempts: ColumnType<number, number | undefined, number>;
+  next_attempt_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  last_http_status: ColumnType<number | null, number | null | undefined, number | null>;
+  last_error: ColumnType<string | null, string | null | undefined, string | null>;
+  last_response_preview: ColumnType<string | null, string | null | undefined, string | null>;
+  last_signature: ColumnType<string | null, string | null | undefined, string | null>;
+  duration_ms: ColumnType<number | null, number | null | undefined, number | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  delivered_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export type WebhookSubscriptionRow = Selectable<WebhookSubscriptionTable>;
+export type NewWebhookSubscriptionRow = Insertable<WebhookSubscriptionTable>;
+export type WebhookSubscriptionUpdate = Updateable<WebhookSubscriptionTable>;
+
+export type WebhookDeliveryRow = Selectable<WebhookDeliveryTable>;
+export type NewWebhookDeliveryRow = Insertable<WebhookDeliveryTable>;
+export type WebhookDeliveryUpdate = Updateable<WebhookDeliveryTable>;
