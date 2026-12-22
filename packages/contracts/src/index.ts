@@ -32,4 +32,5 @@ export * from './wiki.js';
 export * from './audit.js';
 export * from './analytics.js';
 export * from './retention.js';
+export * from './publish.js';
 export * from './openapi.js';

@@ -1,14 +1,21 @@
+import { Readable } from 'node:stream';
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import {
+  CreateBulkExportRequestSchema,
   ExportMirrorRequestSchema,
   ResumeNotionApiImportRequestSchema,
+  SinglePagePdfExportRequestSchema,
   StartHtmlImportRequestSchema,
   StartMarkdownVaultImportRequestSchema,
   StartNotionApiImportRequestSchema,
   StartNotionZipImportRequestSchema,
+  uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import type { BulkExportService, BulkExportWorker } from './bulk-export-service.js';
 import type { ExportMirrorService } from './export-mirror.js';
 import { runHtmlImport } from './html-importer.js';
 import { runMarkdownVaultImport } from './markdown-vault-importer.js';
@@ -22,6 +29,8 @@ export interface PortabilityRoutesOptions {
   retryBaseDelayMs?: number;
   exportMirrorService?: ExportMirrorService;
   securityPolicyService?: SecurityPolicyService;
+  bulkExportService?: BulkExportService;
+  bulkExportWorker?: BulkExportWorker;
 }
 
 export function registerPortabilityRoutes(
@@ -310,4 +319,148 @@ export function registerPortabilityRoutes(
 
     return reply.status(200).send(result);
   });
+
+  // 10. Bulk Workspace & Subtree Exports (Markdown/CSV, HTML, Bulk PDF ZIP via pg-boss + BlobStore)
+  const exportPrefixes = ['/api/export', '/export'] as const;
+  for (const prefix of exportPrefixes) {
+    app.post(`${prefix}/jobs`, async (request, reply) => {
+      if (!options.bulkExportService) {
+        throw new HttpError(503, 'service_unavailable', 'Bulk export service is not configured');
+      }
+      const parsed = CreateBulkExportRequestSchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Invalid bulk export request',
+          parsed.error.flatten(),
+        );
+      }
+
+      const actorId = resolveRequestActorId(request, parsed.data.actor_id);
+      const job = await options.bulkExportService.createExportJob(parsed.data, actorId);
+
+      if (parsed.data.wait) {
+        const completed = await options.bulkExportService.processExportJob(
+          job.id,
+          parsed.data.workspace_id,
+          actorId,
+        );
+        return reply.status(201).send(completed);
+      }
+
+      if (options.bulkExportWorker) {
+        await options.bulkExportWorker.enqueue(job.id, parsed.data.workspace_id, actorId);
+      } else {
+        void options.bulkExportService
+          .processExportJob(job.id, parsed.data.workspace_id, actorId)
+          .catch((err) => {
+            app.log.error({ err, jobId: job.id }, 'Background bulk export failed');
+          });
+      }
+
+      return reply.status(202).send(job);
+    });
+
+    app.get<{ Querystring: { workspace_id?: string; actor_id?: string } }>(
+      `${prefix}/jobs`,
+      async (request, reply) => {
+        if (!options.bulkExportService) {
+          throw new HttpError(503, 'service_unavailable', 'Bulk export service is not configured');
+        }
+        const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
+        if (!wsParsed.success) {
+          throw new HttpError(400, 'validation_error', 'Valid workspace_id query parameter is required');
+        }
+        const actorId = resolveRequestActorId(request, request.query.actor_id);
+        const items = await options.bulkExportService.listExportJobs(wsParsed.data, actorId);
+        return reply.status(200).send({ items });
+      },
+    );
+
+    app.get<{ Params: { id: string }; Querystring: { workspace_id?: string; actor_id?: string } }>(
+      `${prefix}/jobs/:id`,
+      async (request, reply) => {
+        if (!options.bulkExportService) {
+          throw new HttpError(503, 'service_unavailable', 'Bulk export service is not configured');
+        }
+        const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
+        const idParsed = uuidV7Schema.safeParse(request.params.id);
+        if (!wsParsed.success || !idParsed.success) {
+          throw new HttpError(400, 'validation_error', 'Valid workspace_id and job id are required');
+        }
+        const actorId = resolveRequestActorId(request, request.query.actor_id);
+        const job = await options.bulkExportService.getExportJob(wsParsed.data, idParsed.data, actorId);
+        return reply.status(200).send(job);
+      },
+    );
+
+    app.get<{ Params: { id: string }; Querystring: { workspace_id?: string; actor_id?: string } }>(
+      `${prefix}/jobs/:id/download`,
+      async (request, reply) => {
+        if (!options.bulkExportService) {
+          throw new HttpError(503, 'service_unavailable', 'Bulk export service is not configured');
+        }
+        const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
+        const idParsed = uuidV7Schema.safeParse(request.params.id);
+        if (!wsParsed.success || !idParsed.success) {
+          throw new HttpError(400, 'validation_error', 'Valid workspace_id and job id are required');
+        }
+        const actorId = resolveRequestActorId(request, request.query.actor_id);
+        const archive = await options.bulkExportService.openExportArchive(
+          wsParsed.data,
+          idParsed.data,
+          actorId,
+        );
+
+        reply.header('Content-Type', 'application/zip');
+        reply.header('Content-Disposition', `attachment; filename="${archive.filename}"`);
+        reply.header('X-Content-Type-Options', 'nosniff');
+        if (archive.byteSize !== null) {
+          reply.header('Content-Length', String(archive.byteSize));
+        }
+        const nodeStream = Readable.fromWeb(
+          archive.stream as unknown as NodeWebReadableStream,
+        );
+        return reply.status(200).send(nodeStream);
+      },
+    );
+  }
+
+  // 11. Single-Page Print-Fidelity PDF Export (Playwright headless Chromium)
+  const pageExportPrefixes = ['/api/pages', '/pages'] as const;
+  for (const prefix of pageExportPrefixes) {
+    app.post<{ Params: { id: string } }>(`${prefix}/:id/export/pdf`, async (request, reply) => {
+      if (!options.bulkExportService) {
+        throw new HttpError(503, 'service_unavailable', 'PDF export service is not configured');
+      }
+      const idParsed = uuidV7Schema.safeParse(request.params.id);
+      if (!idParsed.success) {
+        throw new HttpError(400, 'validation_error', 'Valid page id is required');
+      }
+      const parsed = SinglePagePdfExportRequestSchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Invalid PDF export request',
+          parsed.error.flatten(),
+        );
+      }
+
+      const actorId = resolveRequestActorId(request, parsed.data.actor_id);
+      const { buffer, filename } = await options.bulkExportService.exportSinglePagePdf(
+        parsed.data.workspace_id,
+        idParsed.data,
+        parsed.data,
+        actorId,
+      );
+
+      reply.header('Content-Type', 'application/pdf');
+      reply.header('Content-Disposition', `attachment; filename="${filename}"`);
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('Content-Length', String(buffer.byteLength));
+      return reply.status(200).send(buffer);
+    });
+  }
 }

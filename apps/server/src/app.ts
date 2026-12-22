@@ -72,11 +72,15 @@ import { SecurityPolicyService } from './modules/security/policy-service.js';
 import { registerSecurityRoutes } from './modules/security/routes.js';
 import { ScimService } from './modules/security/scim-service.js';
 import { SsoService } from './modules/security/sso-service.js';
+import { BulkExportService, BulkExportWorker } from './modules/portability/bulk-export-service.js';
 import { ExportMirrorService } from './modules/portability/export-mirror.js';
 import { ExportMirrorScheduler } from './modules/portability/export-mirror-scheduler.js';
 import type { FetchLike } from './modules/portability/notion-client.js';
 import { PortabilityImportService } from './modules/portability/notion-importer.js';
+import { type PdfRenderer, PlaywrightPdfRenderer } from './modules/portability/pdf-renderer.js';
 import { registerPortabilityRoutes } from './modules/portability/routes.js';
+import { registerPublishRoutes } from './modules/publish/routes.js';
+import { PublishService } from './modules/publish/service.js';
 import { OAuthService } from './modules/integrations/oauth.js';
 import { registerIntegrationRoutes } from './modules/integrations/routes.js';
 import { IntegrationsService } from './modules/integrations/service.js';
@@ -123,6 +127,8 @@ export interface BuildServerOptions {
   enableAuditLogWorker?: boolean;
   enableWikiVerificationScheduler?: boolean;
   enableRetentionScheduler?: boolean;
+  enableBulkExportWorker?: boolean;
+  pdfRenderer?: PdfRenderer;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -189,6 +195,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   let auditLogScheduler: AuditLogWorkerScheduler | null = null;
   let wikiVerificationScheduler: WikiVerificationScheduler | null = null;
   let trashRetentionScheduler: TrashRetentionScheduler | null = null;
+  let bulkExportWorker: BulkExportWorker | null = null;
+  let ownedPdfRenderer: PdfRenderer | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
   app.addHook('onClose', async () => {
@@ -200,6 +208,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     auditLogScheduler?.stop();
     wikiVerificationScheduler?.stop();
     trashRetentionScheduler?.stop();
+    if (bulkExportWorker) {
+      await bulkExportWorker.stop();
+      bulkExportWorker = null;
+    }
+    if (ownedPdfRenderer) {
+      await ownedPdfRenderer.close();
+      ownedPdfRenderer = null;
+    }
     if (recurringTemplateScheduler) {
       await recurringTemplateScheduler.stop();
       recurringTemplateScheduler = null;
@@ -530,14 +546,42 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const portabilityService = new PortabilityImportService(db, blobStore);
     const exportMirrorService = new ExportMirrorService(db, blobStore);
+    const pdfRenderer = options.pdfRenderer ?? new PlaywrightPdfRenderer();
+    if (!options.pdfRenderer) {
+      ownedPdfRenderer = pdfRenderer;
+    }
+    const bulkExportService = new BulkExportService(
+      db,
+      blobStore,
+      permissionsService,
+      securityPolicyService,
+      pdfRenderer,
+    );
+    const shouldRunBulkExportWorker = options.enableBulkExportWorker ?? config.nodeEnv !== 'test';
+    if (shouldRunBulkExportWorker) {
+      bulkExportWorker = new BulkExportWorker(bulkExportService, {
+        ...(config.databaseUrl ? { databaseUrl: config.databaseUrl } : {}),
+        onError: (err) => {
+          app.log.error({ err }, 'BulkExportWorker job failed');
+        },
+      });
+      await bulkExportWorker.start();
+    }
+
     registerPortabilityRoutes(app, portabilityService, {
       exportMirrorService,
       securityPolicyService,
+      bulkExportService,
+      ...(bulkExportWorker ? { bulkExportWorker } : {}),
       ...(options.notionFetchFn ? { notionFetchFn: options.notionFetchFn } : {}),
       ...(options.notionRetryBaseDelayMs !== undefined
         ? { retryBaseDelayMs: options.notionRetryBaseDelayMs }
         : {}),
     });
+
+    // Publish to Web (MS-09 Part 3)
+    const publishService = new PublishService(db, permissionsService, securityPolicyService);
+    registerPublishRoutes(app, publishService);
 
     if (
       config.exportMirrorEnabled &&

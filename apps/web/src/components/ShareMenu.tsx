@@ -1,8 +1,10 @@
-import type { EffectiveSecurityPolicy } from '@yesson/contracts';
-import { Select, type SelectOption } from '@yesson/ui';
+import { type EffectiveSecurityPolicy, PublishSlugSchema } from '@yesson/contracts';
+import { Select, type SelectOption, Switch } from '@yesson/ui';
 import {
   Building2,
   Check,
+  Copy,
+  ExternalLink,
   Globe,
   Link2,
   Lock,
@@ -12,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import type { LocalPublishedPageRecord } from '../lib/publish';
 import {
   type ClientGeneralAccessMode,
   type ClientShareSubjectType,
@@ -98,6 +101,26 @@ export interface ShareMenuProps {
   onCopyLink: () => void;
   embedded?: boolean;
   securityPolicy?: EffectiveSecurityPolicy | undefined;
+  publishState?: LocalPublishedPageRecord | null | undefined;
+  onPublishUpdate?:
+    | ((patch: {
+        slug?: string;
+        is_published?: boolean;
+        include_subpages?: boolean;
+        allow_editing?: boolean;
+        allow_comments?: boolean;
+        allow_duplicate_as_template?: boolean;
+        allow_search_indexing?: boolean;
+        expires_at?: string | null;
+        header_config?: {
+          show_icon?: boolean;
+          show_breadcrumbs?: boolean;
+          show_search?: boolean;
+        };
+      }) => void)
+    | undefined;
+  onUnpublish?: (() => void) | undefined;
+  onOpenPublicSlug?: ((slug: string) => void) | undefined;
 }
 
 type InviteSuggestion =
@@ -119,8 +142,40 @@ export function ShareMenu({
   onCopyLink,
   embedded = false,
   securityPolicy,
+  publishState = null,
+  onPublishUpdate,
+  onUnpublish,
+  onOpenPublicSlug,
 }: ShareMenuProps) {
   const [activeTab, setActiveTab] = useState<'share' | 'publish'>('share');
+  const [slugDraft, setSlugDraft] = useState(publishState?.slug ?? '');
+  const [slugError, setSlugError] = useState<string | null>(null);
+  const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
+
+  useEffect(() => {
+    setSlugDraft(publishState?.slug ?? '');
+    setSlugError(null);
+  }, [publishState?.slug]);
+
+  const isPublished = Boolean(publishState?.is_published);
+  const duplicateDisabledByPolicy = Boolean(securityPolicy?.disable_duplicate_to_other_workspaces);
+  const publicUrl =
+    publishState?.slug && typeof window !== 'undefined'
+      ? `${window.location.origin}/public/${publishState.slug}`
+      : publishState?.slug
+        ? `/public/${publishState.slug}`
+        : '';
+
+  const handleSaveSlug = () => {
+    const normalized = slugDraft.trim().toLowerCase();
+    const parsed = PublishSlugSchema.safeParse(normalized);
+    if (!parsed.success) {
+      setSlugError(parsed.error.issues[0]?.message ?? 'Invalid public slug');
+      return;
+    }
+    setSlugError(null);
+    onPublishUpdate?.({ slug: parsed.data, is_published: true });
+  };
   const publicSharingDisabled = Boolean(securityPolicy?.disable_public_page_sharing);
   const guestInvitesDisabled = Boolean(securityPolicy?.disable_guest_invites);
   const generalAccessOptions = useMemo<readonly SelectOption<ClientGeneralAccessMode>[]>(
@@ -340,50 +395,293 @@ export function ShareMenu({
       </div>
 
       {activeTab === 'publish' ? (
-        <div data-testid="share-publish-pane" className="p-4 space-y-4">
-          <div className="flex items-start gap-3">
+        <div data-testid="share-publish-pane" className="p-3.5 space-y-3 text-[12px]">
+          <div className="flex items-start gap-2.5">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
               style={{
                 borderColor: 'var(--yesson-border)',
                 backgroundColor: 'var(--yesson-bg-subtle)',
               }}
             >
-              <Globe size={18} className="opacity-75" />
+              <Globe size={16} className="opacity-75" />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-0.5">
               <div className="font-semibold text-[13px]">Publish to web</div>
-              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-                Publish &ldquo;{pageTitle || 'Untitled'}&rdquo; as a read-only public webpage with
-                custom slugs, link expiration, and search-engine visibility controls.
+              <p className="text-[11px] leading-snug" style={{ color: 'var(--yesson-text-muted)' }}>
+                Share &ldquo;{pageTitle || 'Untitled'}&rdquo; as a live read-only public webpage.
               </p>
             </div>
           </div>
 
-          <div
-            className="rounded-lg border p-3 space-y-2 text-[11px]"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg-subtle)',
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-medium">Public web publishing</span>
-              <span
-                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-                style={{
-                  backgroundColor: 'var(--yesson-accent-subtle)',
-                  color: 'var(--yesson-accent)',
-                }}
-              >
-                Coming in MS-09
-              </span>
+          {publicSharingDisabled ? (
+            <div
+              data-testid="publish-disabled-banner"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11.5px] text-amber-800 dark:text-amber-300"
+            >
+              <ShieldAlert size={14} className="mt-0.5 shrink-0" />
+              <div>
+                Public page sharing is disabled by your workspace or teamspace security policy.
+              </div>
             </div>
-            <p style={{ color: 'var(--yesson-text-muted)' }}>
-              In the meantime, switch <strong>General access</strong> on the <strong>Share</strong>{' '}
-              tab to <strong>Anyone with link</strong> to share a link immediately.
-            </p>
-          </div>
+          ) : !isPublished ? (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                data-testid="publish-toggle-btn"
+                disabled={!canShare}
+                onClick={() => onPublishUpdate?.({ is_published: true })}
+                className="w-full rounded-md bg-[#2383e2] px-3 py-2 text-[12.5px] font-medium text-white hover:bg-[#1a73cc] disabled:opacity-50 cursor-pointer"
+              >
+                Publish to web
+              </button>
+              {!canShare && (
+                <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Full access is required to publish this page.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {/* Live Public URL */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    readOnly
+                    data-testid="publish-url-input"
+                    value={publicUrl}
+                    className="flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="publish-copy-url-btn"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(publicUrl).catch(() => {});
+                      setCopiedPublicUrl(true);
+                      window.setTimeout(() => setCopiedPublicUrl(false), 1500);
+                    }}
+                    className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    {copiedPublicUrl ? <Check size={12} /> : <Copy size={12} />}
+                    {copiedPublicUrl ? 'Copied' : 'Copy'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="publish-open-site-btn"
+                    onClick={() => publishState?.slug && onOpenPublicSlug?.(publishState.slug)}
+                    className="flex items-center gap-1 rounded-md bg-[#2383e2] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#1a73cc] cursor-pointer"
+                  >
+                    <ExternalLink size={12} />
+                    View
+                  </button>
+                </div>
+
+                {/* Custom Slug Editor */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-mono opacity-60">/public/</span>
+                  <input
+                    type="text"
+                    data-testid="publish-slug-input"
+                    value={slugDraft}
+                    disabled={!canShare}
+                    onChange={(e) => {
+                      setSlugDraft(e.target.value);
+                      setSlugError(null);
+                    }}
+                    placeholder="custom-slug"
+                    className="flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="publish-slug-save-btn"
+                    disabled={!canShare || slugDraft.trim().toLowerCase() === publishState?.slug}
+                    onClick={handleSaveSlug}
+                    className="rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover disabled:opacity-40 cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    Save
+                  </button>
+                </div>
+                {slugError && (
+                  <p data-testid="publish-slug-error" className="text-[11px] text-red-500">
+                    {slugError}
+                  </p>
+                )}
+              </div>
+
+              {/* Publish Options Toggles */}
+              <div
+                className="space-y-2 rounded-lg border p-2.5"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span>Include sub-pages</span>
+                  <Switch
+                    data-testid="publish-toggle-subpages"
+                    checked={Boolean(publishState?.include_subpages)}
+                    disabled={!canShare}
+                    onCheckedChange={(v) => onPublishUpdate?.({ include_subpages: v })}
+                    ariaLabel="Include sub-pages"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div>Allow editing</div>
+                    <div className="text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      Logged-in users only
+                    </div>
+                  </div>
+                  <Switch
+                    data-testid="publish-toggle-editing"
+                    checked={Boolean(publishState?.allow_editing)}
+                    disabled={!canShare}
+                    onCheckedChange={(v) => onPublishUpdate?.({ allow_editing: v })}
+                    ariaLabel="Allow editing"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Allow comments</span>
+                  <Switch
+                    data-testid="publish-toggle-comments"
+                    checked={Boolean(publishState?.allow_comments)}
+                    disabled={!canShare}
+                    onCheckedChange={(v) => onPublishUpdate?.({ allow_comments: v })}
+                    ariaLabel="Allow comments"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div>Allow duplicate as template</div>
+                    {duplicateDisabledByPolicy && (
+                      <div className="text-[10.5px] text-amber-600">
+                        Blocked by security policy
+                      </div>
+                    )}
+                  </div>
+                  <Switch
+                    data-testid="publish-toggle-duplicate"
+                    checked={Boolean(publishState?.allow_duplicate_as_template)}
+                    disabled={!canShare || duplicateDisabledByPolicy}
+                    onCheckedChange={(v) =>
+                      onPublishUpdate?.({ allow_duplicate_as_template: v })
+                    }
+                    ariaLabel="Allow duplicate as template"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Search engine indexing</span>
+                  <Switch
+                    data-testid="publish-toggle-indexing"
+                    checked={Boolean(publishState?.allow_search_indexing)}
+                    disabled={!canShare}
+                    onCheckedChange={(v) => onPublishUpdate?.({ allow_search_indexing: v })}
+                    ariaLabel="Search engine indexing"
+                  />
+                </div>
+              </div>
+
+              {/* Optional Expiration Date */}
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="publish-expires-input" className="text-[11.5px]">
+                  Link expiration
+                </label>
+                <div className="flex items-center gap-1">
+                  <input
+                    id="publish-expires-input"
+                    data-testid="publish-expires-input"
+                    type="datetime-local"
+                    disabled={!canShare}
+                    value={
+                      publishState?.expires_at
+                        ? new Date(publishState.expires_at).toISOString().slice(0, 16)
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      onPublishUpdate?.({
+                        expires_at: val ? new Date(val).toISOString() : null,
+                      });
+                    }}
+                    className="rounded-md border bg-transparent px-1.5 py-0.5 text-[11px]"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  />
+                  {publishState?.expires_at && (
+                    <button
+                      type="button"
+                      data-testid="publish-expires-clear-btn"
+                      onClick={() => onPublishUpdate?.({ expires_at: null })}
+                      className="rounded border px-1.5 py-0.5 text-[10.5px] yesson-hover cursor-pointer"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Header Customization */}
+              <div
+                className="flex flex-wrap items-center gap-3 rounded-lg border px-2.5 py-2 text-[11px]"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="publish-header-icon"
+                    checked={publishState?.header_config.show_icon ?? true}
+                    disabled={!canShare}
+                    onChange={(e) =>
+                      onPublishUpdate?.({ header_config: { show_icon: e.target.checked } })
+                    }
+                  />
+                  Icon
+                </label>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="publish-header-breadcrumbs"
+                    checked={publishState?.header_config.show_breadcrumbs ?? true}
+                    disabled={!canShare}
+                    onChange={(e) =>
+                      onPublishUpdate?.({
+                        header_config: { show_breadcrumbs: e.target.checked },
+                      })
+                    }
+                  />
+                  Breadcrumbs
+                </label>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="publish-header-search"
+                    checked={publishState?.header_config.show_search ?? true}
+                    disabled={!canShare}
+                    onChange={(e) =>
+                      onPublishUpdate?.({ header_config: { show_search: e.target.checked } })
+                    }
+                  />
+                  Page search
+                </label>
+              </div>
+
+              {/* Unpublish */}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  data-testid="publish-unpublish-btn"
+                  disabled={!canShare}
+                  onClick={() => onUnpublish?.()}
+                  className="rounded-md border border-red-500/30 px-2.5 py-1 text-[11.5px] font-medium text-red-600 hover:bg-red-500/10 disabled:opacity-40 cursor-pointer"
+                >
+                  Unpublish
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="p-3.5 space-y-3">

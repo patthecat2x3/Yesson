@@ -107,18 +107,25 @@ export function classifyOutboxEvent(
     };
   }
 
-  // Public publishing (public_link rules or future public_page.* events)
+  // Public publishing (public_link rules or public_page.* events)
   if (
     eventType.startsWith('public_page.') ||
     (eventType.startsWith('permission_rule.') && payload['subject_type'] === 'public_link') ||
     (eventType === 'share.general_access_updated' && payload['mode'] === 'anyone_with_link')
   ) {
     const blockId = asString(payload['block_id']) ?? asString(payload['page_id']);
+    const slug = asString(payload['slug']);
+    const summaryMap: Record<string, string> = {
+      'public_page.published': `Published page to web (/public/${slug ?? 'unknown'})`,
+      'public_page.updated': `Updated public page settings (/public/${slug ?? 'unknown'})`,
+      'public_page.unpublished': `Unpublished page from web (/public/${slug ?? 'unknown'})`,
+      'public_page.duplicated': `Duplicated public template (/public/${slug ?? 'unknown'})`,
+    };
     return {
       category: 'publish',
       targetType: 'page',
       targetId: blockId,
-      summary: `Public sharing updated (${eventType})`,
+      summary: summaryMap[eventType] ?? `Public sharing updated (${eventType})`,
       ipAddress,
       userAgent,
     };
@@ -185,15 +192,24 @@ export function classifyOutboxEvent(
     const targetId =
       asString(payload['collection_id']) ??
       asString(payload['block_id']) ??
+      asString(payload['job_id']) ??
       asString(payload['workspace_id']);
+    const format = asString(payload['format']);
+    let summary = 'Exported workspace mirror';
+    if (eventType === 'export.csv_completed') {
+      summary = `Exported database CSV (${asString(payload['filename']) ?? 'export.csv'})`;
+    } else if (eventType === 'export.pdf_completed') {
+      summary = `Exported page PDF (${asString(payload['filename']) ?? 'page.pdf'})`;
+    } else if (eventType === 'export.bulk_started') {
+      summary = `Started bulk export (${format ?? 'markdown_csv'})`;
+    } else if (eventType === 'export.bulk_completed') {
+      summary = `Completed bulk export (${format ?? 'markdown_csv'}, ${asString(payload['filename']) ?? 'archive.zip'})`;
+    }
     return {
       category: 'export',
-      targetType: payload['collection_id'] ? 'database' : 'workspace',
+      targetType: payload['collection_id'] ? 'database' : payload['block_id'] ? 'page' : 'workspace',
       targetId,
-      summary:
-        eventType === 'export.csv_completed'
-          ? `Exported database CSV (${asString(payload['filename']) ?? 'export.csv'})`
-          : `Exported workspace mirror`,
+      summary,
       ipAddress,
       userAgent,
     };

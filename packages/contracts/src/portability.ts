@@ -270,6 +270,88 @@ export const ExportMirrorResultSchema = z
   .openapi('ExportMirrorResult');
 export type ExportMirrorResult = z.infer<typeof ExportMirrorResultSchema>;
 
+export const BulkExportFormatSchema = z
+  .enum(['markdown_csv', 'html', 'pdf'])
+  .openapi('BulkExportFormat');
+export type BulkExportFormat = z.infer<typeof BulkExportFormatSchema>;
+
+export const BulkExportScopeSchema = z
+  .enum(['workspace', 'page'])
+  .openapi('BulkExportScope');
+export type BulkExportScope = z.infer<typeof BulkExportScopeSchema>;
+
+export const BulkExportJobStatusSchema = z
+  .enum(['queued', 'running', 'completed', 'failed'])
+  .openapi('BulkExportJobStatus');
+export type BulkExportJobStatus = z.infer<typeof BulkExportJobStatusSchema>;
+
+export const PdfPageFormatSchema = z
+  .enum(['A4', 'Letter'])
+  .openapi('PdfPageFormat');
+export type PdfPageFormat = z.infer<typeof PdfPageFormatSchema>;
+
+export const CreateBulkExportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    scope: BulkExportScopeSchema.default('workspace'),
+    root_block_id: uuidV7Schema.nullable().optional(),
+    format: BulkExportFormatSchema.default('markdown_csv'),
+    include_subpages: z.boolean().default(true),
+    pdf_page_format: PdfPageFormatSchema.default('A4'),
+    wait: z.boolean().default(false),
+    actor_id: uuidV7Schema.optional(),
+  })
+  .refine((v) => v.scope !== 'page' || Boolean(v.root_block_id), {
+    message: 'root_block_id is required when scope is "page"',
+  })
+  .openapi('CreateBulkExportRequest');
+export type CreateBulkExportRequest = z.infer<typeof CreateBulkExportRequestSchema>;
+
+export const SinglePagePdfExportRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    pdf_page_format: PdfPageFormatSchema.default('A4'),
+    include_cover: z.boolean().default(true),
+    actor_id: uuidV7Schema.optional(),
+  })
+  .openapi('SinglePagePdfExportRequest');
+export type SinglePagePdfExportRequest = z.infer<typeof SinglePagePdfExportRequestSchema>;
+
+export const BulkExportJobSchema = z
+  .object({
+    id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    scope: BulkExportScopeSchema,
+    root_block_id: uuidV7Schema.nullable(),
+    format: BulkExportFormatSchema,
+    include_subpages: z.boolean(),
+    pdf_page_format: PdfPageFormatSchema,
+    status: BulkExportJobStatusSchema,
+    progress_percent: z.number().int().min(0).max(100),
+    pages_exported: z.number().int().nonnegative(),
+    databases_exported: z.number().int().nonnegative(),
+    assets_bundled: z.number().int().nonnegative(),
+    archive_blob_id: uuidV7Schema.nullable(),
+    archive_filename: z.string().nullable(),
+    archive_byte_size: z.number().int().nonnegative().nullable(),
+    download_url: z.string().nullable(),
+    error_message: z.string().nullable(),
+    created_by: uuidV7Schema.nullable(),
+    started_at: z.string().datetime().nullable(),
+    completed_at: z.string().datetime().nullable(),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('BulkExportJob');
+export type BulkExportJob = z.infer<typeof BulkExportJobSchema>;
+
+export const BulkExportJobListResponseSchema = z
+  .object({
+    items: z.array(BulkExportJobSchema),
+  })
+  .openapi('BulkExportJobListResponse');
+export type BulkExportJobListResponse = z.infer<typeof BulkExportJobListResponseSchema>;
+
 export function createEmptyImportStats(): ImportProgressStats {
   return {
     percent: 0,

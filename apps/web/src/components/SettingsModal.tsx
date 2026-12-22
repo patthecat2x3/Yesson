@@ -59,6 +59,8 @@ import { SecuritySettingsPanel } from './SecuritySettingsPanel';
 import { AuditLogSettingsPanel } from './AuditLogSettingsPanel';
 import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
+import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
+import type { LocalPublishedPageRecord } from '../lib/publish';
 
 export type SettingsTab =
   | 'profile'
@@ -114,6 +116,10 @@ export interface SettingsModalProps {
   ) => void;
   localPageCount?: number;
   localVerifiedCount?: number;
+  publishedPages?: readonly LocalPublishedPageRecord[];
+  onOpenPublicSlug?: (slug: string) => void;
+  onUnpublishPage?: (pageId: string) => void;
+  onOpenWorkspaceExport?: () => void;
 }
 
 const LANGUAGES = [
@@ -171,6 +177,10 @@ export function SettingsModal({
   onUpdateTeamspaceGovernance,
   localPageCount = 0,
   localVerifiedCount = 0,
+  publishedPages = [],
+  onOpenPublicSlug,
+  onUnpublishPage,
+  onOpenWorkspaceExport,
 }: SettingsModalProps) {
   const escapeId = useId();
   const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
@@ -784,6 +794,45 @@ export function SettingsModal({
                   </div>
                 </div>
 
+                {/* Export All Workspace Content (Markdown & CSV, HTML, Bulk PDF ZIP) */}
+                <div
+                  data-testid="settings-workspace-export-section"
+                  className="rounded-lg border p-3.5 space-y-2.5"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="font-medium">Export all workspace content</div>
+                      <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        Download an async ZIP archive of all readable pages, databases, and assets
+                        in Markdown &amp; CSV, HTML, or print-fidelity PDF format.
+                      </p>
+                    </div>
+                    <Button
+                      data-testid="settings-workspace-export-btn"
+                      variant="secondary"
+                      disabled={Boolean(workspaceSecurityPolicy?.disable_export)}
+                      title={
+                        workspaceSecurityPolicy?.disable_export
+                          ? 'Export is disabled by workspace security policy'
+                          : undefined
+                      }
+                      onClick={() => onOpenWorkspaceExport?.()}
+                    >
+                      <Download size={13} className="mr-1.5" />
+                      Export workspace
+                    </Button>
+                  </div>
+                  {workspaceSecurityPolicy?.disable_export && (
+                    <p
+                      data-testid="settings-workspace-export-disabled-note"
+                      className="text-[11px] text-amber-600 dark:text-amber-400"
+                    >
+                      Workspace export is disabled by Security &amp; SSO policy.
+                    </p>
+                  )}
+                </div>
+
                 {/* Collapsible System Diagnostics (replaces raw Server Status top-level tab) */}
                 <div
                   data-testid="settings-system-diagnostics"
@@ -983,21 +1032,16 @@ export function SettingsModal({
 
             {/* FEATURES -> PUBLIC PAGES */}
             {tab === 'public_pages' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Pages shared via public link or published to the web appear here for quick review.
-                </p>
-                <div
-                  className="rounded-lg border border-dashed p-6 text-center"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    color: 'var(--yesson-text-muted)',
-                  }}
-                >
-                  Use the <strong>Share</strong> menu on any page to manage link sharing and web
-                  publishing.
-                </div>
-              </section>
+              <PublicPagesSettingsPanel
+                workspaceId={activeWorkspace.id}
+                publishedPages={publishedPages}
+                {...(workspaceSecurityPolicy ? { securityPolicy: workspaceSecurityPolicy } : {})}
+                onOpenPublicSlug={(slug) => {
+                  onClose();
+                  onOpenPublicSlug?.(slug);
+                }}
+                onUnpublishPage={(pageId) => onUnpublishPage?.(pageId)}
+              />
             )}
 
             {/* FEATURES -> EMOJI */}

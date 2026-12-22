@@ -15,8 +15,10 @@ import {
   Columns2,
   Copy,
   Download,
+  FileArchive,
   FileCode2,
   FileDiff,
+  FileText,
   FolderInput,
   History,
   Link2,
@@ -56,6 +58,8 @@ export interface PageMenuProps {
   onOpenUpdates?: (() => void) | undefined;
   onExportMarkdown: () => void;
   onExportHtml: () => void;
+  onExportPdf?: (() => void) | undefined;
+  onOpenBulkExport?: (() => void) | undefined;
   onOpenImport?: (() => void) | undefined;
   onDeleteToTrash: () => void;
   suggestingMode?: boolean | undefined;
@@ -123,6 +127,8 @@ export function PageMenu({
   onOpenUpdates,
   onExportMarkdown,
   onExportHtml,
+  onExportPdf,
+  onOpenBulkExport,
   onOpenImport,
   onDeleteToTrash,
   suggestingMode = false,
@@ -779,6 +785,36 @@ export function PageMenu({
               >
                 Export HTML
               </DropdownMenuItem>
+              {onExportPdf && (
+                <DropdownMenuItem
+                  data-testid="page-action-export-pdf"
+                  icon={<FileText size={14} />}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  onClick={() => {
+                    if (exportDisabled) return;
+                    onExportPdf();
+                    closeMenu();
+                  }}
+                >
+                  Export PDF
+                </DropdownMenuItem>
+              )}
+              {onOpenBulkExport && (
+                <DropdownMenuItem
+                  data-testid="page-action-export-bulk"
+                  icon={<FileArchive size={14} />}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  onClick={() => {
+                    if (exportDisabled) return;
+                    onOpenBulkExport();
+                    closeMenu();
+                  }}
+                >
+                  Export… (Subtree / ZIP)
+                </DropdownMenuItem>
+              )}
               {onOpenImport && (
                 <DropdownMenuItem
                   data-testid="page-action-import"
@@ -849,6 +885,36 @@ export function PageMenu({
                   }}
                 >
                   Export HTML
+                </DropdownMenuItem>
+              )}
+              {onExportPdf && matches('Export PDF', 'download print pdf') && (
+                <DropdownMenuItem
+                  data-testid="page-action-export-pdf"
+                  icon={<FileText size={14} />}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  onClick={() => {
+                    if (exportDisabled) return;
+                    onExportPdf();
+                    closeMenu();
+                  }}
+                >
+                  Export PDF
+                </DropdownMenuItem>
+              )}
+              {onOpenBulkExport && matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
+                <DropdownMenuItem
+                  data-testid="page-action-export-bulk"
+                  icon={<FileArchive size={14} />}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  onClick={() => {
+                    if (exportDisabled) return;
+                    onOpenBulkExport();
+                    closeMenu();
+                  }}
+                >
+                  Export… (Subtree / ZIP)
                 </DropdownMenuItem>
               )}
               {onOpenImport && matches('Import', 'notion obsidian markdown') && (

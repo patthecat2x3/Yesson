@@ -228,6 +228,23 @@ import {
   UnfurlResponseSchema,
 } from './media.js';
 import { PaginationQuerySchema } from './pagination.js';
+import {
+  BulkExportJobListResponseSchema,
+  BulkExportJobSchema,
+  CreateBulkExportRequestSchema,
+  SinglePagePdfExportRequestSchema,
+} from './portability.js';
+import {
+  DuplicatePublicPageRequestSchema,
+  DuplicatePublicPageResponseSchema,
+  EditPublicPageContentRequestSchema,
+  PublicCommentRequestSchema,
+  PublicPageViewResponseSchema,
+  PublicSubtreeSearchResponseSchema,
+  PublishPageRequestSchema,
+  PublishedPageListResponseSchema,
+  PublishedPageSchema,
+} from './publish.js';
 import { HealthResponseSchema, MetaResponseSchema } from './routes.js';
 import {
   SearchQuerySchema,
@@ -3146,6 +3163,210 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Trash purge summary',
         content: { 'application/json': { schema: RunTrashRetentionPurgeResponseSchema } },
+      },
+    },
+  });
+
+  // Publish to Web (MS-09 Part 3)
+  registry.registerPath({
+    method: 'get',
+    path: '/api/pages/{id}/publish',
+    summary: 'Get Publish to Web configuration and effective workspace policy for a page',
+    tags: ['Publish'],
+    responses: {
+      200: {
+        description: 'Publish state',
+        content: { 'application/json': { schema: PublishedPageSchema.nullable() } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/pages/{id}/publish',
+    summary: 'Publish or update a page on the public web (/public/{slug})',
+    tags: ['Publish'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: PublishPageRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Published page settings',
+        content: { 'application/json': { schema: PublishedPageSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/pages/{id}/publish',
+    summary: 'Unpublish a page from the public web',
+    tags: ['Publish'],
+    responses: {
+      200: {
+        description: 'Unpublished page state',
+        content: { 'application/json': { schema: PublishedPageSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/published-pages',
+    summary: 'List all published web pages in a workspace',
+    tags: ['Publish'],
+    responses: {
+      200: {
+        description: 'Published pages list',
+        content: { 'application/json': { schema: PublishedPageListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/public/{slug}',
+    summary: 'Fetch published web page content, breadcrumbs, children, and robots metadata',
+    tags: ['Publish'],
+    responses: {
+      200: {
+        description: 'Public page payload',
+        content: { 'application/json': { schema: PublicPageViewResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/public/{slug}/search',
+    summary: 'Search pages strictly inside a published page subtree',
+    tags: ['Publish'],
+    responses: {
+      200: {
+        description: 'Public subtree search results',
+        content: { 'application/json': { schema: PublicSubtreeSearchResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/public/{slug}/duplicate',
+    summary: 'Duplicate a published page (and published sub-pages) as a template into a target workspace',
+    tags: ['Publish'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: DuplicatePublicPageRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Duplicated page result',
+        content: { 'application/json': { schema: DuplicatePublicPageResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/public/{slug}/content',
+    summary: 'Edit a published page when allow_editing is enabled (logged-in users only)',
+    tags: ['Publish'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: EditPublicPageContentRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated public page',
+        content: { 'application/json': { schema: PublicPageViewResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/public/{slug}/comments',
+    summary: 'Post a comment on a published page when allow_comments is enabled',
+    tags: ['Publish'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: PublicCommentRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Created comment thread',
+        content: { 'application/json': { schema: z.record(z.unknown()) } },
+      },
+    },
+  });
+
+  // Bulk Workspace Exports & Print-Fidelity PDF (MS-09 Part 3)
+  registry.registerPath({
+    method: 'post',
+    path: '/api/export/jobs',
+    summary: 'Create an async bulk workspace or subtree export job (Markdown/CSV, HTML, or Bulk PDF ZIP)',
+    tags: ['Portability'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: CreateBulkExportRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Completed bulk export job (wait=true)',
+        content: { 'application/json': { schema: BulkExportJobSchema } },
+      },
+      202: {
+        description: 'Queued bulk export job',
+        content: { 'application/json': { schema: BulkExportJobSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/export/jobs',
+    summary: 'List bulk export jobs for a workspace',
+    tags: ['Portability'],
+    responses: {
+      200: {
+        description: 'Bulk export jobs list',
+        content: { 'application/json': { schema: BulkExportJobListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/export/jobs/{id}',
+    summary: 'Get status and metadata for a bulk export job',
+    tags: ['Portability'],
+    responses: {
+      200: {
+        description: 'Bulk export job details',
+        content: { 'application/json': { schema: BulkExportJobSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/export/jobs/{id}/download',
+    summary: 'Download the completed ZIP archive for a bulk export job from BlobStore',
+    tags: ['Portability'],
+    responses: {
+      200: {
+        description: 'ZIP archive stream',
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/pages/{id}/export/pdf',
+    summary: 'Render and download a print-fidelity single-page PDF via headless Chromium',
+    tags: ['Portability'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: SinglePagePdfExportRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'PDF document bytes',
       },
     },
   });

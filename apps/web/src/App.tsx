@@ -40,6 +40,17 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
 import { UpdatesDrawer } from './components/UpdatesDrawer';
 import { WikiVerificationPopover } from './components/WikiVerificationPopover';
+import { PublicPageView } from './components/PublicPageView';
+import { BulkExportModal } from './components/BulkExportModal';
+import {
+  type LocalPublishedPageRecord,
+  exportSinglePagePdfApi,
+  loadLocalPublishedPages,
+  publishOrUpdatePageApi,
+  saveLocalPublishedPages,
+  slugifyForPublicUrl,
+  unpublishPageApi,
+} from './lib/publish';
 import { DatabaseViewContainer } from './features/databases/DatabaseViewContainer';
 import { useDatabaseStore } from './features/databases/store';
 import type { DatabasePeekPreference } from './features/databases/types';
@@ -221,6 +232,29 @@ export function App() {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('form');
   });
+  const [publicRouteSlug, setPublicRouteSlug] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const match = window.location.pathname.match(/^\/public\/([^/?#]+)/);
+    if (match?.[1]) return decodeURIComponent(match[1]);
+    return new URLSearchParams(window.location.search).get('public');
+  });
+  const [publicRoutePageId, setPublicRoutePageId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('page_id');
+  });
+  const [publishedPages, setPublishedPages] = useState<Record<string, LocalPublishedPageRecord>>(
+    () => loadLocalPublishedPages(),
+  );
+  const [bulkExportState, setBulkExportState] = useState<{
+    open: boolean;
+    scope: 'workspace' | 'page';
+    rootBlockId: string | null;
+    rootPageTitle?: string;
+  }>({ open: false, scope: 'workspace', rootBlockId: null });
+
+  useEffect(() => {
+    saveLocalPublishedPages(publishedPages);
+  }, [publishedPages]);
 
   useEffect(() => {
     const onOpenForm = (e: Event) => {
@@ -232,7 +266,11 @@ export function App() {
       setStandaloneFormSlug(detail.shareSlug);
     };
     const onPopState = () => {
-      setStandaloneFormSlug(new URLSearchParams(window.location.search).get('form'));
+      const params = new URLSearchParams(window.location.search);
+      setStandaloneFormSlug(params.get('form'));
+      const match = window.location.pathname.match(/^\/public\/([^/?#]+)/);
+      setPublicRouteSlug(match?.[1] ? decodeURIComponent(match[1]) : params.get('public'));
+      setPublicRoutePageId(params.get('page_id'));
     };
     window.addEventListener('yesson:open-standalone-form', onOpenForm);
     window.addEventListener('popstate', onPopState);
@@ -2729,6 +2767,176 @@ export function App() {
     );
   };
 
+  const handleOpenPublicSlug = useCallback((slug: string) => {
+    const cleanSlug = slug.trim().toLowerCase();
+    window.history.pushState({}, '', `/public/${encodeURIComponent(cleanSlug)}`);
+    setPublicRouteSlug(cleanSlug);
+    setPublicRoutePageId(null);
+  }, []);
+
+  const handleExitPublicView = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setPublicRouteSlug(null);
+    setPublicRoutePageId(null);
+  }, []);
+
+  const handlePublishUpdate = useCallback(
+    (
+      pageId: string,
+      patch: {
+        slug?: string;
+        is_published?: boolean;
+        include_subpages?: boolean;
+        allow_editing?: boolean;
+        allow_comments?: boolean;
+        allow_duplicate_as_template?: boolean;
+        allow_search_indexing?: boolean;
+        expires_at?: string | null;
+        header_config?: {
+          show_icon?: boolean;
+          show_breadcrumbs?: boolean;
+          show_search?: boolean;
+        };
+      },
+    ) => {
+      const page = pages.find((p) => p.id === pageId);
+      if (!page) return;
+      const now = new Date().toISOString();
+      setPublishedPages((prev) => {
+        const existing = prev[pageId];
+        const nextSlug = (
+          patch.slug ??
+          existing?.slug ??
+          slugifyForPublicUrl(page.title, page.id)
+        ).toLowerCase();
+        const nextRecord: LocalPublishedPageRecord = {
+          id: existing?.id ?? createUuidV7(),
+          workspace_id: activeWorkspaceId,
+          block_id: page.id,
+          page_title: page.title,
+          slug: nextSlug,
+          public_url: `/public/${nextSlug}`,
+          is_published: patch.is_published ?? existing?.is_published ?? true,
+          include_subpages: patch.include_subpages ?? existing?.include_subpages ?? true,
+          allow_editing: patch.allow_editing ?? existing?.allow_editing ?? false,
+          allow_comments: patch.allow_comments ?? existing?.allow_comments ?? false,
+          allow_duplicate_as_template:
+            patch.allow_duplicate_as_template ?? existing?.allow_duplicate_as_template ?? false,
+          allow_search_indexing:
+            patch.allow_search_indexing ?? existing?.allow_search_indexing ?? false,
+          expires_at:
+            patch.expires_at === undefined ? existing?.expires_at ?? null : patch.expires_at,
+          header_config: {
+            show_icon: patch.header_config?.show_icon ?? existing?.header_config.show_icon ?? true,
+            show_breadcrumbs:
+              patch.header_config?.show_breadcrumbs ??
+              existing?.header_config.show_breadcrumbs ??
+              true,
+            show_search:
+              patch.header_config?.show_search ?? existing?.header_config.show_search ?? true,
+          },
+          published_by: currentUser.id,
+          published_at: existing?.published_at ?? now,
+          created_at: existing?.created_at ?? now,
+          updated_at: now,
+        };
+        return { ...prev, [pageId]: nextRecord };
+      });
+
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId)) {
+        void publishOrUpdatePageApi(activeWorkspaceId, pageId, patch, currentUser.id).catch(() => {});
+      }
+      pushToast({ message: 'Publish settings saved' });
+    },
+    [pages, activeWorkspaceId, currentUser.id, pushToast],
+  );
+
+  const handleUnpublishPage = useCallback(
+    (pageId: string) => {
+      setPublishedPages((prev) => {
+        const existing = prev[pageId];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [pageId]: {
+            ...existing,
+            is_published: false,
+            updated_at: new Date().toISOString(),
+          },
+        };
+      });
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId)) {
+        void unpublishPageApi(activeWorkspaceId, pageId, currentUser.id).catch(() => {});
+      }
+      pushToast({ message: 'Page unpublished from web' });
+    },
+    [activeWorkspaceId, currentUser.id, pushToast],
+  );
+
+  const handleExportSinglePdf = useCallback(async () => {
+    const page = activePage;
+    if (isUuidV7(activeWorkspaceId) && isUuidV7(page.id)) {
+      try {
+        const blob = await exportSinglePagePdfApi({
+          workspaceId: activeWorkspaceId,
+          pageId: page.id,
+          pdfPageFormat: 'A4',
+          actorId: currentUser.id,
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${page.title || 'page'}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        pushToast({ message: `Exported "${page.title}" as PDF` });
+        return;
+      } catch (err) {
+        pushToast({
+          message: err instanceof Error ? err.message : 'PDF export failed',
+        });
+        return;
+      }
+    }
+    // Standalone Vite client fallback: open Bulk Export modal scoped to this page in PDF format
+    setBulkExportState({
+      open: true,
+      scope: 'page',
+      rootBlockId: page.id,
+      rootPageTitle: page.title,
+    });
+  }, [activePage, activeWorkspaceId, currentUser.id, pushToast]);
+
+  const restrictedPageIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const [pid, cfg] of Object.entries(shareConfigs)) {
+      if (cfg.restrictAccess) set.add(pid);
+    }
+    return set;
+  }, [shareConfigs]);
+
+  if (publicRouteSlug) {
+    return (
+      <PublicPageView
+        slug={publicRouteSlug}
+        initialPageId={publicRoutePageId}
+        resolvedTheme={resolvedTheme}
+        pages={pages}
+        getPagePlainText={getPagePlainText}
+        publishedPages={publishedPages}
+        securityPoliciesByWorkspace={securityPoliciesByWorkspace}
+        currentUserId={currentUser.id}
+        activeWorkspaceId={activeWorkspaceId}
+        restrictedPageIds={restrictedPageIds}
+        onDuplicateLocally={(sourcePageId) => {
+          handleDuplicatePage(sourcePageId);
+          return sourcePageId;
+        }}
+        onExitPublicView={handleExitPublicView}
+      />
+    );
+  }
+
   if (standaloneFormSlug) {
     let matchedCollectionId: string | null = null;
     let matchedViewId: string | null = null;
@@ -2938,6 +3146,15 @@ export function App() {
           }}
           onExportMarkdown={() => primaryEditorHandleRef.current?.exportMarkdown()}
           onExportHtml={() => primaryEditorHandleRef.current?.exportHtml()}
+          onExportPdf={() => void handleExportSinglePdf()}
+          onOpenBulkExport={() =>
+            setBulkExportState({
+              open: true,
+              scope: 'page',
+              rootBlockId: activePage.id,
+              rootPageTitle: activePage.title,
+            })
+          }
           onOpenImport={() => {
             setSettingsInitialTab('import');
             setSettingsOpen(true);
@@ -2979,6 +3196,10 @@ export function App() {
           onShareRemoveEntry={handleShareRemoveEntry}
           onShareUpdateGeneralAccess={handleShareUpdateGeneralAccess}
           onShareToggleRestrictAccess={handleShareToggleRestrictAccess}
+          publishState={publishedPages[activePage.id] ?? null}
+          onPublishUpdate={(patch) => handlePublishUpdate(activePage.id, patch)}
+          onUnpublish={() => handleUnpublishPage(activePage.id)}
+          onOpenPublicSlug={handleOpenPublicSlug}
           isPageVerified={Boolean(verificationsByPage[activePage.id])}
           onOpenVerifyPage={() => setVerifyPopoverOpen(true)}
           localPageViews={localViewsByPage[activePage.id] ?? 1}
@@ -3253,6 +3474,44 @@ export function App() {
         localVerifiedCount={
           Object.values(verificationsByPage).filter((v) => v.status === 'verified').length
         }
+        publishedPages={Object.values(publishedPages)}
+        onOpenPublicSlug={handleOpenPublicSlug}
+        onUnpublishPage={handleUnpublishPage}
+        onOpenWorkspaceExport={() => {
+          setSettingsOpen(false);
+          setBulkExportState({
+            open: true,
+            scope: 'workspace',
+            rootBlockId: null,
+          });
+        }}
+      />
+
+      {/* Bulk Workspace & Subtree Export Modal (Markdown/CSV, HTML, PDF ZIP) */}
+      <BulkExportModal
+        open={bulkExportState.open}
+        onClose={() => setBulkExportState((prev) => ({ ...prev, open: false }))}
+        workspaceId={activeWorkspaceId}
+        workspaceName={activeWorkspace.name}
+        scope={bulkExportState.scope}
+        rootBlockId={bulkExportState.rootBlockId}
+        {...(bulkExportState.rootPageTitle ? { rootPageTitle: bulkExportState.rootPageTitle } : {})}
+        pageCount={activePages.length}
+        actorId={currentUser.id}
+        exportDisabled={Boolean(
+          resolveClientEffectiveSecurityPolicy(
+            activeWorkspaceSecurityPolicy,
+            activePage.teamspaceId ?? null,
+            activePage.teamspaceId
+              ? teamspaces.find((t) => t.id === activePage.teamspaceId)?.securityPolicy
+              : undefined,
+          ).disable_export,
+        )}
+        onJobCompleted={(job) => {
+          pushToast({
+            message: `Export ready (${job.archive_filename ?? 'archive.zip'})`,
+          });
+        }}
       />
 
       {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}

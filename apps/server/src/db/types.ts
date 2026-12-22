@@ -579,6 +579,8 @@ export interface Database {
   page_view_daily: PageViewDailyTable;
   page_view_viewer_daily: PageViewViewerDailyTable;
   workspace_retention_policy: WorkspaceRetentionPolicyTable;
+  published_page: PublishedPageTable;
+  export_job: ExportJobTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -1102,3 +1104,66 @@ export type NewPageViewDailyRow = Insertable<PageViewDailyTable>;
 export type WorkspaceRetentionPolicyRow = Selectable<WorkspaceRetentionPolicyTable>;
 export type NewWorkspaceRetentionPolicyRow = Insertable<WorkspaceRetentionPolicyTable>;
 export type WorkspaceRetentionPolicyUpdate = Updateable<WorkspaceRetentionPolicyTable>;
+
+export interface PublishedPageTable {
+  id: string;
+  workspace_id: string;
+  block_id: string;
+  slug: string;
+  is_published: ColumnType<boolean, boolean | undefined, boolean>;
+  include_subpages: ColumnType<boolean, boolean | undefined, boolean>;
+  allow_editing: ColumnType<boolean, boolean | undefined, boolean>;
+  allow_comments: ColumnType<boolean, boolean | undefined, boolean>;
+  allow_duplicate_as_template: ColumnType<boolean, boolean | undefined, boolean>;
+  allow_search_indexing: ColumnType<boolean, boolean | undefined, boolean>;
+  expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  header_config: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  published_by: ColumnType<string | null, string | null | undefined, string | null>;
+  published_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface ExportJobTable {
+  id: string;
+  workspace_id: string;
+  scope: 'workspace' | 'page';
+  root_block_id: ColumnType<string | null, string | null | undefined, string | null>;
+  format: 'markdown_csv' | 'html' | 'pdf';
+  include_subpages: ColumnType<boolean, boolean | undefined, boolean>;
+  pdf_page_format: ColumnType<'A4' | 'Letter', 'A4' | 'Letter' | undefined, 'A4' | 'Letter'>;
+  status: ColumnType<
+    'queued' | 'running' | 'completed' | 'failed',
+    'queued' | 'running' | 'completed' | 'failed' | undefined,
+    'queued' | 'running' | 'completed' | 'failed'
+  >;
+  progress_percent: ColumnType<number, number | undefined, number>;
+  pages_exported: ColumnType<number, number | undefined, number>;
+  databases_exported: ColumnType<number, number | undefined, number>;
+  assets_bundled: ColumnType<number, number | undefined, number>;
+  archive_blob_id: ColumnType<string | null, string | null | undefined, string | null>;
+  archive_filename: ColumnType<string | null, string | null | undefined, string | null>;
+  archive_byte_size: ColumnType<
+    string | number | null,
+    string | number | null | undefined,
+    string | number | null
+  >;
+  error_message: ColumnType<string | null, string | null | undefined, string | null>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  started_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  completed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export type PublishedPageRow = Selectable<PublishedPageTable>;
+export type NewPublishedPageRow = Insertable<PublishedPageTable>;
+export type PublishedPageUpdate = Updateable<PublishedPageTable>;
+
+export type ExportJobRow = Selectable<ExportJobTable>;
+export type NewExportJobRow = Insertable<ExportJobTable>;
+export type ExportJobUpdate = Updateable<ExportJobTable>;

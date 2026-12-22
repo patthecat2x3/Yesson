@@ -38,6 +38,7 @@ import { PageAnalyticsPopover } from './PageAnalyticsPopover';
 import { PageMenu } from './PageMenu';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { type ShareInvitePayload, ShareMenu } from './ShareMenu';
+import type { LocalPublishedPageRecord } from '../lib/publish';
 
 function formatRelativeEdited(iso?: string): string {
   if (!iso) return 'Edited just now';
@@ -79,6 +80,8 @@ export interface TopBarProps {
   onOpenHistory: () => void;
   onExportMarkdown: () => void;
   onExportHtml: () => void;
+  onExportPdf?: (() => void) | undefined;
+  onOpenBulkExport?: (() => void) | undefined;
   onOpenImport?: (() => void) | undefined;
   onDeleteToTrash: () => void;
   resolvedTheme: ResolvedTheme;
@@ -125,6 +128,26 @@ export interface TopBarProps {
   localPageEdits?: number | undefined;
   analyticsOpen?: boolean | undefined;
   onAnalyticsOpenChange?: ((open: boolean) => void) | undefined;
+  publishState?: LocalPublishedPageRecord | null | undefined;
+  onPublishUpdate?:
+    | ((patch: {
+        slug?: string;
+        is_published?: boolean;
+        include_subpages?: boolean;
+        allow_editing?: boolean;
+        allow_comments?: boolean;
+        allow_duplicate_as_template?: boolean;
+        allow_search_indexing?: boolean;
+        expires_at?: string | null;
+        header_config?: {
+          show_icon?: boolean;
+          show_breadcrumbs?: boolean;
+          show_search?: boolean;
+        };
+      }) => void)
+    | undefined;
+  onUnpublish?: (() => void) | undefined;
+  onOpenPublicSlug?: ((slug: string) => void) | undefined;
 }
 
 export function TopBar({
@@ -156,6 +179,8 @@ export function TopBar({
   onOpenHistory,
   onExportMarkdown,
   onExportHtml,
+  onExportPdf,
+  onOpenBulkExport,
   onOpenImport,
   onDeleteToTrash,
   splitView,
@@ -192,6 +217,10 @@ export function TopBar({
   localPageEdits = 0,
   analyticsOpen,
   onAnalyticsOpenChange,
+  publishState = null,
+  onPublishUpdate,
+  onUnpublish,
+  onOpenPublicSlug,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -490,6 +519,10 @@ export function TopBar({
                   onToggleRestrictAccess={(restrict) => onShareToggleRestrictAccess?.(restrict)}
                   onCopyLink={onCopyLink}
                   securityPolicy={securityPolicy}
+                  publishState={publishState}
+                  onPublishUpdate={onPublishUpdate}
+                  onUnpublish={onUnpublish}
+                  onOpenPublicSlug={onOpenPublicSlug}
                 />
               )}
             </Popover>
@@ -590,6 +623,8 @@ export function TopBar({
               onOpenUpdates={onToggleUpdates}
               onExportMarkdown={onExportMarkdown}
               onExportHtml={onExportHtml}
+              onExportPdf={onExportPdf}
+              onOpenBulkExport={onOpenBulkExport}
               onOpenImport={onOpenImport}
               onDeleteToTrash={onDeleteToTrash}
               suggestingMode={suggestingMode}

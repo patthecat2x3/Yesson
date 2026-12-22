@@ -21,6 +21,9 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/api/auth/',
   '/oauth/token',
   '/oauth/revoke',
+  '/public/',
+  '/api/public/',
+  '/public-data/',
 ] as const;
 
 function isDedicatedBearerRoute(url: string): boolean {
