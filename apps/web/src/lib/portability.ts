@@ -1,6 +1,5 @@
 import type { ImportJob, ParityReport } from '@yesson/contracts';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
+import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -23,7 +22,7 @@ export async function startNotionApiImport(params: {
   includeComments?: boolean;
   resumeJobId?: string;
 }): Promise<ImportJob> {
-  const res = await fetch(`${API_BASE}/import/notion/api`, {
+  const res = await fetch(`${getApiBaseUrl()}/import/notion/api`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -43,7 +42,7 @@ export async function startNotionZipImport(params: {
   filename: string;
   zipBase64: string;
 }): Promise<ImportJob> {
-  const res = await fetch(`${API_BASE}/import/notion/zip`, {
+  const res = await fetch(`${getApiBaseUrl()}/import/notion/zip`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -61,7 +60,7 @@ export async function startMarkdownVaultImport(params: {
   filename: string;
   zipBase64: string;
 }): Promise<ImportJob> {
-  const res = await fetch(`${API_BASE}/import/markdown`, {
+  const res = await fetch(`${getApiBaseUrl()}/import/markdown`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -78,7 +77,7 @@ export async function startHtmlImport(params: {
   filename: string;
   html: string;
 }): Promise<ImportJob> {
-  const res = await fetch(`${API_BASE}/import/html`, {
+  const res = await fetch(`${getApiBaseUrl()}/import/html`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -92,13 +91,13 @@ export async function startHtmlImport(params: {
 
 export async function getImportJob(workspaceId: string, jobId: string): Promise<ImportJob> {
   const qs = new URLSearchParams({ workspace_id: workspaceId });
-  const res = await fetch(`${API_BASE}/import/jobs/${encodeURIComponent(jobId)}?${qs.toString()}`);
+  const res = await fetch(`${getApiBaseUrl()}/import/jobs/${encodeURIComponent(jobId)}?${qs.toString()}`);
   return parseJsonOrThrow<ImportJob>(res);
 }
 
 export async function listImportJobs(workspaceId: string): Promise<ImportJob[]> {
   const qs = new URLSearchParams({ workspace_id: workspaceId });
-  const res = await fetch(`${API_BASE}/import/jobs?${qs.toString()}`);
+  const res = await fetch(`${getApiBaseUrl()}/import/jobs?${qs.toString()}`);
   const payload = await parseJsonOrThrow<{ items: ImportJob[] }>(res);
   return payload.items;
 }
@@ -108,7 +107,7 @@ export async function resumeNotionApiImport(params: {
   jobId: string;
   notionToken: string;
 }): Promise<ImportJob> {
-  const res = await fetch(`${API_BASE}/import/jobs/${encodeURIComponent(params.jobId)}/resume`, {
+  const res = await fetch(`${getApiBaseUrl()}/import/jobs/${encodeURIComponent(params.jobId)}/resume`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -126,7 +125,7 @@ export function getParityReportDownloadUrl(
   format: 'json' | 'markdown',
 ): string {
   const qs = new URLSearchParams({ workspace_id: workspaceId, format });
-  return `${API_BASE}/import/jobs/${encodeURIComponent(jobId)}/report?${qs.toString()}`;
+  return `${getApiBaseUrl()}/import/jobs/${encodeURIComponent(jobId)}/report?${qs.toString()}`;
 }
 
 export function triggerReportDownload(report: ParityReport, format: 'json' | 'markdown'): void {

@@ -82,6 +82,7 @@ export interface PageTreeSidebarProps {
   onOpenShortcuts: () => void;
   onSelectPage: (pageId: string) => void;
   onOpenPageInPeek: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
+  onOpenPageInBackgroundTab?: ((pageId: string) => void) | undefined;
   onCreatePage: (
     parentId: string | null,
     options?: { section?: PageSection; teamspaceId?: string | null },
@@ -166,6 +167,7 @@ export function PageTreeSidebar({
   onOpenShortcuts,
   onSelectPage,
   onOpenPageInPeek,
+  onOpenPageInBackgroundTab,
   onCreatePage,
   onToggleFavorite,
   onDuplicatePage,
@@ -538,6 +540,18 @@ export function PageTreeSidebar({
               backgroundColor: isActive ? 'var(--yesson-bg-active)' : undefined,
               color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text)',
             }}
+            onMouseDown={(e) => {
+              if (e.button === 1 && onOpenPageInBackgroundTab) {
+                e.preventDefault();
+              }
+            }}
+            onAuxClick={(e) => {
+              if (e.button === 1 && onOpenPageInBackgroundTab) {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpenPageInBackgroundTab(page.id);
+              }
+            }}
             onClick={(e) => {
               if (e.altKey) {
                 onOpenPageInPeek(page.id, 'side');
@@ -842,6 +856,18 @@ export function PageTreeSidebar({
                       }`}
                       style={{
                         backgroundColor: isActive ? 'var(--yesson-bg-active)' : undefined,
+                      }}
+                      onMouseDown={(e) => {
+                        if (e.button === 1 && onOpenPageInBackgroundTab) {
+                          e.preventDefault();
+                        }
+                      }}
+                      onAuxClick={(e) => {
+                        if (e.button === 1 && onOpenPageInBackgroundTab) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onOpenPageInBackgroundTab(fav.id);
+                        }
                       }}
                       onClick={(e) => {
                         if (e.altKey) onOpenPageInPeek(fav.id, 'side');

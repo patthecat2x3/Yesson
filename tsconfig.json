@@ -13,6 +13,7 @@
     { "path": "./packages/sdk" },
     { "path": "./apps/server" },
     { "path": "./apps/web" },
-    { "path": "./apps/mcp" }
+    { "path": "./apps/mcp" },
+    { "path": "./apps/desktop" }
   ]
 }

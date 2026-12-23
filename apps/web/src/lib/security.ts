@@ -17,8 +17,7 @@ import type {
   UpdateWorkspaceSecurityPolicyRequest,
   WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
+import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -106,7 +105,7 @@ export async function getWorkspaceSecurityPolicy(
   workspaceId: string,
   actorId?: string,
 ): Promise<WorkspaceSecurityPolicy> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/security/policy`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<WorkspaceSecurityPolicy>(res);
@@ -117,7 +116,7 @@ export async function updateWorkspaceSecurityPolicy(
   patch: UpdateWorkspaceSecurityPolicyRequest,
   actorId?: string,
 ): Promise<WorkspaceSecurityPolicy> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/security/policy`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
     method: 'PUT',
     headers: actorHeaders(actorId),
     body: JSON.stringify(patch),
@@ -131,7 +130,7 @@ export async function getEffectiveSecurityPolicy(
   actorId?: string,
 ): Promise<EffectiveSecurityPolicy> {
   const qs = teamspaceId ? `?teamspace_id=${encodeURIComponent(teamspaceId)}` : '';
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/security/effective-policy${qs}`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/effective-policy${qs}`, {
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<EffectiveSecurityPolicy>(res);
@@ -141,7 +140,7 @@ export async function listSsoProviders(
   workspaceId: string,
   actorId?: string,
 ): Promise<SsoProvider[]> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/sso/providers`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
     headers: actorHeaders(actorId),
   });
   const data = await parseJsonOrThrow<SsoProviderListResponse>(res);
@@ -153,7 +152,7 @@ export async function createSsoProvider(
   input: CreateSsoProviderRequest,
   actorId?: string,
 ): Promise<SsoProvider> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/sso/providers`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify(input),
@@ -167,7 +166,7 @@ export async function updateSsoProvider(
   patch: UpdateSsoProviderRequest,
   actorId?: string,
 ): Promise<SsoProvider> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/sso/providers/${providerId}`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`, {
     method: 'PATCH',
     headers: actorHeaders(actorId),
     body: JSON.stringify(patch),
@@ -180,7 +179,7 @@ export async function deleteSsoProvider(
   providerId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/sso/providers/${providerId}`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`, {
     method: 'DELETE',
     headers: actorHeaders(actorId),
   });
@@ -192,7 +191,7 @@ export async function parseSamlMetadata(
   metadataXml: string,
   actorId?: string,
 ): Promise<ParseSamlMetadataResponse> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/sso/saml/parse-metadata`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/saml/parse-metadata`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({ metadata_xml: metadataXml }),
@@ -204,7 +203,7 @@ export async function listScimTokens(
   workspaceId: string,
   actorId?: string,
 ): Promise<ScimTokenSummary[]> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/scim/tokens`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
     headers: actorHeaders(actorId),
   });
   const data = await parseJsonOrThrow<ScimTokenListResponse>(res);
@@ -216,7 +215,7 @@ export async function createScimToken(
   name: string,
   actorId?: string,
 ): Promise<CreateScimTokenResponse> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/scim/tokens`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({ name }),
@@ -229,7 +228,7 @@ export async function revokeScimToken(
   tokenId: string,
   actorId?: string,
 ): Promise<ScimTokenSummary> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/scim/tokens/${tokenId}`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens/${tokenId}`, {
     method: 'DELETE',
     headers: actorHeaders(actorId),
   });
@@ -242,7 +241,7 @@ export async function updateTeamspaceSecurityPolicy(
   securityPolicy: TeamspaceSecurityPolicy,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/teamspaces/${teamspaceId}`, {
+  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}`, {
     method: 'PATCH',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -254,7 +253,7 @@ export async function updateTeamspaceSecurityPolicy(
 }
 
 export async function discoverSso(input: SsoDiscoverRequest): Promise<SsoDiscoverResponse> {
-  const res = await fetch(`${API_BASE}/auth/sso/discover`, {
+  const res = await fetch(`${getApiBaseUrl()}/auth/sso/discover`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -266,7 +265,7 @@ export async function initiateSso(
   providerId: string,
   redirectTo?: string,
 ): Promise<SsoInitiateResponse> {
-  const res = await fetch(`${API_BASE}/auth/sso/${providerId}/initiate`, {
+  const res = await fetch(`${getApiBaseUrl()}/auth/sso/${providerId}/initiate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(redirectTo ? { redirect_to: redirectTo } : {}),

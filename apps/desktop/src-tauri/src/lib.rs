@@ -1,0 +1,563 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
+
+const DEFAULT_QUICK_SEARCH_SHORTCUT: &str = "CmdOrControl+Shift+Space";
+const DEFAULT_QUICK_CAPTURE_SHORTCUT: &str = "CmdOrControl+Shift+K";
+const DEEP_LINK_DEDUP_WINDOW: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerProfile {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub ws_url: Option<String>,
+    pub last_connected_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopConfig {
+    pub active_server_url: Option<String>,
+    pub active_ws_url: Option<String>,
+    pub profiles: Vec<ServerProfile>,
+    pub quick_search_shortcut: String,
+    pub quick_capture_shortcut: String,
+    pub close_to_tray: bool,
+    pub native_notifications: bool,
+    pub onboarding_completed: bool,
+}
+
+impl Default for DesktopConfig {
+    fn default() -> Self {
+        Self {
+            active_server_url: None,
+            active_ws_url: None,
+            profiles: Vec::new(),
+            quick_search_shortcut: DEFAULT_QUICK_SEARCH_SHORTCUT.to_string(),
+            quick_capture_shortcut: DEFAULT_QUICK_CAPTURE_SHORTCUT.to_string(),
+            close_to_tray: true,
+            native_notifications: true,
+            onboarding_completed: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerProbeResult {
+    pub ok: bool,
+    pub normalized_url: String,
+    pub latency_ms: u64,
+    pub version: Option<String>,
+    pub health_status: Option<String>,
+    pub error: Option<String>,
+}
+
+struct DeepLinkTracker {
+    pending: Option<String>,
+    frontend_ready: bool,
+    last_dispatched: Option<(String, Instant)>,
+}
+
+struct DesktopState {
+    config: Mutex<DesktopConfig>,
+    deep_link: Mutex<DeepLinkTracker>,
+}
+
+pub fn normalize_self_hosted_url(raw_url: &str) -> Result<String, String> {
+    let trimmed = raw_url.trim().trim_end_matches('/');
+    let parsed = url::Url::parse(trimmed)
+        .map_err(|_| "Enter a valid http:// or https:// self-hosted server URL".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Enter a valid http:// or https:// self-hosted server URL".to_string());
+    }
+    if parsed.host_str().is_none() {
+        return Err("Server URL must include a hostname or IP address".to_string());
+    }
+    Ok(parsed.as_str().trim_end_matches('/').to_string())
+}
+
+fn validate_shortcut_pair(quick_search: &str, quick_capture: &str) -> Result<(), String> {
+    let qs = quick_search.trim();
+    let qc = quick_capture.trim();
+    if !qs.is_empty() && !qc.is_empty() && qs.eq_ignore_ascii_case(qc) {
+        return Err("Quick Search and Quick Capture shortcuts must be different".to_string());
+    }
+    if !qs.is_empty() {
+        qs.parse::<Shortcut>()
+            .map_err(|e| format!("Invalid Quick Search shortcut '{qs}': {e}"))?;
+    }
+    if !qc.is_empty() {
+        qc.parse::<Shortcut>()
+            .map_err(|e| format!("Invalid Quick Capture shortcut '{qc}': {e}"))?;
+    }
+    Ok(())
+}
+
+fn config_file_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("Failed to resolve config dir: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
+    Ok(dir.join("desktop-config.json"))
+}
+
+fn load_config_from_disk(app: &AppHandle) -> DesktopConfig {
+    let Ok(path) = config_file_path(app) else {
+        return DesktopConfig::default();
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return DesktopConfig::default();
+    };
+    serde_json::from_str::<DesktopConfig>(&raw).unwrap_or_default()
+}
+
+fn persist_config_to_disk(app: &AppHandle, cfg: &DesktopConfig) -> Result<(), String> {
+    let path = config_file_path(app)?;
+    let serialized = serde_json::to_string_pretty(cfg)
+        .map_err(|e| format!("Failed to serialize config: {e}"))?;
+    fs::write(path, serialized).map_err(|e| format!("Failed to write config: {e}"))
+}
+
+fn reveal_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn register_global_shortcuts(
+    app: &AppHandle,
+    quick_search: &str,
+    quick_capture: &str,
+) -> Result<(), String> {
+    validate_shortcut_pair(quick_search, quick_capture)?;
+
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+
+    if !quick_search.trim().is_empty() {
+        let parsed: Shortcut = quick_search
+            .trim()
+            .parse()
+            .map_err(|e| format!("Invalid Quick Search shortcut '{quick_search}': {e}"))?;
+        gs.on_shortcut(parsed, |app_handle, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                reveal_main_window(app_handle);
+                let _ = app_handle.emit("yesson://open-quick-search", ());
+            }
+        })
+        .map_err(|e| format!("Failed to register Quick Search shortcut '{quick_search}': {e}"))?;
+    }
+
+    if !quick_capture.trim().is_empty() {
+        let parsed: Shortcut = quick_capture
+            .trim()
+            .parse()
+            .map_err(|e| format!("Invalid Quick Capture shortcut '{quick_capture}': {e}"))?;
+        gs.on_shortcut(parsed, |app_handle, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                reveal_main_window(app_handle);
+                let _ = app_handle.emit("yesson://open-quick-capture", ());
+            }
+        })
+        .map_err(|e| format!("Failed to register Quick Capture shortcut '{quick_capture}': {e}"))?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn desktop_get_config(state: State<'_, DesktopState>) -> Result<DesktopConfig, String> {
+    state
+        .config
+        .lock()
+        .map(|g| g.clone())
+        .map_err(|_| "Config mutex poisoned".to_string())
+}
+
+#[tauri::command]
+fn desktop_save_config(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    config: DesktopConfig,
+) -> Result<DesktopConfig, String> {
+    persist_config_to_disk(&app, &config)?;
+    let mut guard = state
+        .config
+        .lock()
+        .map_err(|_| "Config mutex poisoned".to_string())?;
+    *guard = config.clone();
+    Ok(config)
+}
+
+#[tauri::command]
+fn desktop_update_shortcuts(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    quick_search_shortcut: String,
+    quick_capture_shortcut: String,
+) -> Result<DesktopConfig, String> {
+    validate_shortcut_pair(&quick_search_shortcut, &quick_capture_shortcut)?;
+    let (prev_search, prev_capture) = {
+        let guard = state
+            .config
+            .lock()
+            .map_err(|_| "Config mutex poisoned".to_string())?;
+        (
+            guard.quick_search_shortcut.clone(),
+            guard.quick_capture_shortcut.clone(),
+        )
+    };
+
+    if let Err(err) = register_global_shortcuts(&app, &quick_search_shortcut, &quick_capture_shortcut)
+    {
+        // Roll back to previous active shortcuts so the user is never left without bindings
+        let _ = register_global_shortcuts(&app, &prev_search, &prev_capture);
+        return Err(err);
+    }
+
+    let updated = {
+        let mut guard = state
+            .config
+            .lock()
+            .map_err(|_| "Config mutex poisoned".to_string())?;
+        guard.quick_search_shortcut = quick_search_shortcut.trim().to_string();
+        guard.quick_capture_shortcut = quick_capture_shortcut.trim().to_string();
+        guard.clone()
+    };
+    persist_config_to_disk(&app, &updated)?;
+    Ok(updated)
+}
+
+#[tauri::command]
+async fn desktop_test_server(raw_url: String) -> ServerProbeResult {
+    let base = match normalize_self_hosted_url(&raw_url) {
+        Ok(u) => u,
+        Err(err) => {
+            return ServerProbeResult {
+                ok: false,
+                normalized_url: raw_url.trim().trim_end_matches('/').to_string(),
+                latency_ms: 0,
+                version: None,
+                health_status: None,
+                error: Some(err),
+            };
+        }
+    };
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return ServerProbeResult {
+                ok: false,
+                normalized_url: base,
+                latency_ms: 0,
+                version: None,
+                health_status: None,
+                error: Some(format!("HTTP client init failed: {e}")),
+            };
+        }
+    };
+
+    let start = Instant::now();
+    let health_url = format!("{base}/health");
+    match client.get(&health_url).send().await {
+        Ok(resp) if resp.status().is_success() => {
+            let latency_ms = start.elapsed().as_millis() as u64;
+            let body: serde_json::Value = resp.json().await.unwrap_or_default();
+            let health_status = body
+                .get("status")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let version = body
+                .get("version")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            ServerProbeResult {
+                ok: true,
+                normalized_url: base,
+                latency_ms,
+                version,
+                health_status,
+                error: None,
+            }
+        }
+        Ok(resp) => ServerProbeResult {
+            ok: false,
+            normalized_url: base,
+            latency_ms: start.elapsed().as_millis() as u64,
+            version: None,
+            health_status: None,
+            error: Some(format!("Server returned HTTP {}", resp.status().as_u16())),
+        },
+        Err(e) => ServerProbeResult {
+            ok: false,
+            normalized_url: base,
+            latency_ms: start.elapsed().as_millis() as u64,
+            version: None,
+            health_status: None,
+            error: Some(format!("Connection failed: {e}")),
+        },
+    }
+}
+
+#[tauri::command]
+fn desktop_send_notification(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    let enabled = state
+        .config
+        .lock()
+        .map(|g| g.native_notifications)
+        .unwrap_or(true);
+    if !enabled {
+        return Ok(());
+    }
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| format!("Notification failed: {e}"))
+}
+
+#[tauri::command]
+fn desktop_take_pending_deep_link(state: State<'_, DesktopState>) -> Option<String> {
+    state.deep_link.lock().ok().and_then(|mut tracker| {
+        tracker.frontend_ready = true;
+        tracker.pending.take()
+    })
+}
+
+#[tauri::command]
+fn desktop_show_main_window(app: AppHandle) {
+    reveal_main_window(&app);
+}
+
+fn dispatch_deep_link(app: &AppHandle, raw_url: String) {
+    reveal_main_window(app);
+    let mut should_emit = true;
+    if let Some(state) = app.try_state::<DesktopState>() {
+        if let Ok(mut tracker) = state.deep_link.lock() {
+            let now = Instant::now();
+            if let Some((ref prev_url, prev_time)) = tracker.last_dispatched {
+                if prev_url == &raw_url && now.duration_since(prev_time) < DEEP_LINK_DEDUP_WINDOW {
+                    should_emit = false;
+                }
+            }
+            if should_emit {
+                tracker.last_dispatched = Some((raw_url.clone(), now));
+                if !tracker.frontend_ready {
+                    tracker.pending = Some(raw_url.clone());
+                }
+            }
+        }
+    }
+    if should_emit {
+        let _ = app.emit("yesson://deep-link", raw_url);
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            reveal_main_window(app);
+            if let Some(link) = argv.into_iter().find(|arg| arg.starts_with("yesson://")) {
+                dispatch_deep_link(app, link);
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let handle = app.handle();
+            let initial_cfg = load_config_from_disk(handle);
+
+            // Capture cold-start deep link from CLI args
+            let initial_deep_link = std::env::args().find(|a| a.starts_with("yesson://"));
+
+            app.manage(DesktopState {
+                config: Mutex::new(initial_cfg.clone()),
+                deep_link: Mutex::new(DeepLinkTracker {
+                    pending: initial_deep_link,
+                    frontend_ready: false,
+                    last_dispatched: None,
+                }),
+            });
+
+            // Register yesson:// protocol handler at runtime for dev/portable installs
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            {
+                let _ = app.deep_link().register("yesson");
+            }
+
+            // Listen for OS deep link events (macOS & runtime)
+            let dl_handle = handle.clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    dispatch_deep_link(&dl_handle, url.to_string());
+                }
+            });
+
+            // Register configurable global shortcuts (best-effort on startup)
+            let _ = register_global_shortcuts(
+                handle,
+                &initial_cfg.quick_search_shortcut,
+                &initial_cfg.quick_capture_shortcut,
+            );
+
+            // Build System Tray
+            let open_item = MenuItem::with_id(app, "open", "Open Yesson", true, None::<&str>)?;
+            let search_item =
+                MenuItem::with_id(app, "quick_search", "Quick Search", true, None::<&str>)?;
+            let capture_item =
+                MenuItem::with_id(app, "quick_capture", "Quick Capture", true, None::<&str>)?;
+            let server_item =
+                MenuItem::with_id(app, "switch_server", "Switch Server…", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Yesson", true, None::<&str>)?;
+
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &open_item,
+                    &search_item,
+                    &capture_item,
+                    &server_item,
+                    &sep,
+                    &quit_item,
+                ],
+            )?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Yesson")
+                .on_menu_event(|app_handle, event| match event.id.as_ref() {
+                    "open" => reveal_main_window(app_handle),
+                    "quick_search" => {
+                        reveal_main_window(app_handle);
+                        let _ = app_handle.emit("yesson://open-quick-search", ());
+                    }
+                    "quick_capture" => {
+                        reveal_main_window(app_handle);
+                        let _ = app_handle.emit("yesson://open-quick-capture", ());
+                    }
+                    "switch_server" => {
+                        reveal_main_window(app_handle);
+                        let _ = app_handle.emit("yesson://open-server-picker", ());
+                    }
+                    "quit" => {
+                        app_handle.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        reveal_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _ = tray_builder.build(app)?;
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let close_to_tray = window
+                    .app_handle()
+                    .try_state::<DesktopState>()
+                    .and_then(|s| s.config.lock().ok().map(|g| g.close_to_tray))
+                    .unwrap_or(true);
+                if close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            desktop_get_config,
+            desktop_save_config,
+            desktop_update_shortcuts,
+            desktop_test_server,
+            desktop_send_notification,
+            desktop_take_pending_deep_link,
+            desktop_show_main_window,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Yesson desktop application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_has_zero_hardcoded_cloud_endpoints() {
+        let cfg = DesktopConfig::default();
+        assert!(cfg.active_server_url.is_none());
+        assert!(cfg.active_ws_url.is_none());
+        assert!(cfg.profiles.is_empty());
+        assert!(!cfg.onboarding_completed);
+        assert!(cfg.close_to_tray);
+        assert!(cfg.native_notifications);
+    }
+
+    #[test]
+    fn normalize_self_hosted_url_accepts_http_and_https_only() {
+        assert_eq!(
+            normalize_self_hosted_url("  http://127.0.0.1:3001/  ").unwrap(),
+            "http://127.0.0.1:3001"
+        );
+        assert_eq!(
+            normalize_self_hosted_url("https://notes.my-nas.local:8443///").unwrap(),
+            "https://notes.my-nas.local:8443"
+        );
+        assert!(normalize_self_hosted_url("ftp://example.com").is_err());
+        assert!(normalize_self_hosted_url("not-a-url").is_err());
+        assert!(normalize_self_hosted_url("").is_err());
+    }
+
+    #[test]
+    fn validate_shortcut_pair_rejects_duplicates_and_invalid_tokens() {
+        assert!(validate_shortcut_pair(
+            DEFAULT_QUICK_SEARCH_SHORTCUT,
+            DEFAULT_QUICK_CAPTURE_SHORTCUT
+        )
+        .is_ok());
+        assert!(validate_shortcut_pair(
+            "CmdOrControl+Shift+Space",
+            "cmdorcontrol+shift+space"
+        )
+        .is_err());
+        assert!(validate_shortcut_pair("NotAModifier+FooBarKey", "").is_err());
+        assert!(validate_shortcut_pair("", "").is_ok());
+    }
+}

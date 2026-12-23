@@ -11,8 +11,8 @@ import {
   type PublishedPage,
   isUuidV7,
 } from '@yesson/contracts';
+import { getApiBaseUrl } from './server-config';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
 const LOCAL_PUBLISH_KEY = 'yesson.publishedPages.v1';
 const LOCAL_EXPORT_JOBS_KEY = 'yesson.bulkExportJobs.v1';
 
@@ -152,7 +152,7 @@ export async function fetchPagePublishState(
   }
   try {
     const params = new URLSearchParams({ workspace_id: workspaceId });
-    const res = await fetch(`${API_BASE}/pages/${pageId}/publish?${params.toString()}`, {
+    const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/publish?${params.toString()}`, {
       headers: actorHeaders(actorId),
     });
     const data = await parseJsonOrThrow<{ published: PublishedPage | null }>(res);
@@ -169,7 +169,7 @@ export async function publishOrUpdatePageApi(
   payload: Omit<PublishPageRequest, 'workspace_id'>,
   actorId?: string,
 ): Promise<PublishedPage> {
-  const res = await fetch(`${API_BASE}/pages/${pageId}/publish`, {
+  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/publish`, {
     method: 'PUT',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -187,7 +187,7 @@ export async function unpublishPageApi(
   actorId?: string,
 ): Promise<PublishedPage> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
-  const res = await fetch(`${API_BASE}/pages/${pageId}/publish?${params.toString()}`, {
+  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/publish?${params.toString()}`, {
     method: 'DELETE',
     headers: actorHeaders(actorId),
   });
@@ -198,7 +198,7 @@ export async function listWorkspacePublishedPagesApi(
   workspaceId: string,
   actorId?: string,
 ): Promise<PublishedPage[]> {
-  const res = await fetch(`${API_BASE}/workspaces/${workspaceId}/published-pages`, {
+  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/published-pages`, {
     headers: actorHeaders(actorId),
   });
   const data = await parseJsonOrThrow<{ items: PublishedPage[] }>(res);
@@ -213,7 +213,7 @@ export async function fetchPublicPageApi(
   const params = new URLSearchParams();
   if (pageId) params.set('page_id', pageId);
   const qs = params.toString();
-  const res = await fetch(`${API_BASE}/public-data/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`, {
+  const res = await fetch(`${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`, {
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<PublicPageViewResponse>(res);
@@ -225,7 +225,7 @@ export async function searchPublicSubtreeApi(
 ): Promise<PublicSubtreeSearchResponse> {
   const params = new URLSearchParams({ q: query });
   const res = await fetch(
-    `${API_BASE}/public-data/${encodeURIComponent(slug)}/search?${params.toString()}`,
+    `${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}/search?${params.toString()}`,
   );
   return parseJsonOrThrow<PublicSubtreeSearchResponse>(res);
 }
@@ -235,7 +235,7 @@ export async function duplicatePublicPageApi(
   targetWorkspaceId: string,
   actorId?: string,
 ): Promise<DuplicatePublicPageResponse> {
-  const res = await fetch(`${API_BASE}/public-data/${encodeURIComponent(slug)}/duplicate`, {
+  const res = await fetch(`${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}/duplicate`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -256,7 +256,7 @@ export async function createBulkExportJobApi(input: {
   wait?: boolean;
   actorId?: string;
 }): Promise<BulkExportJob> {
-  const res = await fetch(`${API_BASE}/export/jobs`, {
+  const res = await fetch(`${getApiBaseUrl()}/export/jobs`, {
     method: 'POST',
     headers: actorHeaders(input.actorId),
     body: JSON.stringify({
@@ -279,7 +279,7 @@ export async function getBulkExportJobApi(
   actorId?: string,
 ): Promise<BulkExportJob> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
-  const res = await fetch(`${API_BASE}/export/jobs/${jobId}?${params.toString()}`, {
+  const res = await fetch(`${getApiBaseUrl()}/export/jobs/${jobId}?${params.toString()}`, {
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<BulkExportJob>(res);
@@ -290,7 +290,7 @@ export async function listBulkExportJobsApi(
   actorId?: string,
 ): Promise<BulkExportJob[]> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
-  const res = await fetch(`${API_BASE}/export/jobs?${params.toString()}`, {
+  const res = await fetch(`${getApiBaseUrl()}/export/jobs?${params.toString()}`, {
     headers: actorHeaders(actorId),
   });
   const data = await parseJsonOrThrow<{ items: BulkExportJob[] }>(res);
@@ -299,7 +299,7 @@ export async function listBulkExportJobsApi(
 
 export function getBulkExportDownloadHref(workspaceId: string, jobId: string): string {
   const params = new URLSearchParams({ workspace_id: workspaceId });
-  return `${API_BASE}/export/jobs/${jobId}/download?${params.toString()}`;
+  return `${getApiBaseUrl()}/export/jobs/${jobId}/download?${params.toString()}`;
 }
 
 export async function exportSinglePagePdfApi(input: {
@@ -308,7 +308,7 @@ export async function exportSinglePagePdfApi(input: {
   pdfPageFormat?: PdfPageFormat;
   actorId?: string;
 }): Promise<Blob> {
-  const res = await fetch(`${API_BASE}/pages/${input.pageId}/export/pdf`, {
+  const res = await fetch(`${getApiBaseUrl()}/pages/${input.pageId}/export/pdf`, {
     method: 'POST',
     headers: actorHeaders(input.actorId),
     body: JSON.stringify({

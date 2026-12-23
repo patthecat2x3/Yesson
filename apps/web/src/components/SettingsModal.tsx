@@ -61,6 +61,7 @@ import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
 import type { LocalPublishedPageRecord } from '../lib/publish';
+import type { DesktopConfig } from '../lib/desktop-bridge';
 
 export type SettingsTab =
   | 'profile'
@@ -80,6 +81,7 @@ export type SettingsTab =
   | 'audit_log'
   | 'analytics'
   | 'retention'
+  | 'desktop'
   | 'status'; // legacy alias -> opens workspace with diagnostics expanded
 
 export interface SettingsModalProps {
@@ -120,6 +122,12 @@ export interface SettingsModalProps {
   onOpenPublicSlug?: (slug: string) => void;
   onUnpublishPage?: (pageId: string) => void;
   onOpenWorkspaceExport?: () => void;
+  desktopConfig?: DesktopConfig | undefined;
+  onOpenServerPicker?: (() => void) | undefined;
+  onSaveDesktopConfig?: ((next: DesktopConfig) => Promise<void> | void) | undefined;
+  onUpdateDesktopShortcuts?:
+    | ((quickSearch: string, quickCapture: string) => Promise<void>)
+    | undefined;
 }
 
 const LANGUAGES = [
@@ -181,6 +189,10 @@ export function SettingsModal({
   onOpenPublicSlug,
   onUnpublishPage,
   onOpenWorkspaceExport,
+  desktopConfig,
+  onOpenServerPicker,
+  onSaveDesktopConfig,
+  onUpdateDesktopShortcuts,
 }: SettingsModalProps) {
   const escapeId = useId();
   const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
@@ -192,6 +204,23 @@ export function SettingsModal({
   const [notifyMentions, setNotifyMentions] = useState(true);
   const [notifyReplies, setNotifyReplies] = useState(true);
   const [notifyReminders, setNotifyReminders] = useState(true);
+  const [quickSearchKeyDraft, setQuickSearchKeyDraft] = useState(
+    desktopConfig?.quickSearchShortcut ?? 'CmdOrControl+Shift+Space',
+  );
+  const [quickCaptureKeyDraft, setQuickCaptureKeyDraft] = useState(
+    desktopConfig?.quickCaptureShortcut ?? 'CmdOrControl+Shift+K',
+  );
+  const [shortcutFeedback, setShortcutFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [savingShortcuts, setSavingShortcuts] = useState(false);
+
+  useEffect(() => {
+    if (!desktopConfig) return;
+    setQuickSearchKeyDraft(desktopConfig.quickSearchShortcut);
+    setQuickCaptureKeyDraft(desktopConfig.quickCaptureShortcut);
+  }, [desktopConfig]);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -308,6 +337,17 @@ export function SettingsModal({
       },
     ];
 
+    if (desktopConfig) {
+      entries.push({
+        id: 'desktop',
+        label: 'Desktop app',
+        group: 'Account',
+        icon: <Monitor size={14} />,
+        keywords: 'desktop tauri server url shortcut tray notifications deep link',
+        testId: 'settings-tab-desktop',
+      });
+    }
+
     if (currentUser && onChangeActorAndPermission) {
       entries.push({
         id: 'developer',
@@ -362,7 +402,7 @@ export function SettingsModal({
     });
 
     return entries;
-  }, [currentUser, onChangeActorAndPermission]);
+  }, [currentUser, desktopConfig, onChangeActorAndPermission]);
 
   const filteredNavEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1450,6 +1490,187 @@ export function SettingsModal({
                   workspaceId={activeWorkspace.id}
                   actorId={currentUser?.id}
                 />
+              </section>
+            )}
+
+            {/* ACCOUNT -> DESKTOP APP */}
+            {tab === 'desktop' && desktopConfig && (
+              <section data-testid="settings-panel-desktop" className="space-y-5">
+                <div>
+                  <h3 className="text-[15px] font-semibold">Desktop App</h3>
+                  <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Configure your self-hosted Yesson server, global shortcuts, system tray, and
+                    native OS notifications.
+                  </p>
+                </div>
+
+                {/* Self-Hosted Server Card */}
+                <div
+                  className="rounded-[10px] border p-4"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium">Connected Yesson Server</div>
+                      <div
+                        className="mt-0.5 truncate text-[12px]"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        {desktopConfig.activeServerUrl ?? 'Local standalone mode (no remote server)'}
+                      </div>
+                    </div>
+                    {onOpenServerPicker && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-testid="settings-desktop-switch-server"
+                        onClick={() => {
+                          onClose();
+                          onOpenServerPicker();
+                        }}
+                      >
+                        Switch Server…
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Global Shortcuts */}
+                <div
+                  className="space-y-3 rounded-[10px] border p-4"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div>
+                    <div className="text-[13px] font-medium">Global Shortcuts</div>
+                    <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      Trigger Yesson from anywhere on your desktop (e.g.{' '}
+                      <code>CmdOrControl+Shift+Space</code>).
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="desktop-quick-search-shortcut"
+                        className="mb-1 block text-[12px] font-medium"
+                      >
+                        Quick Search
+                      </label>
+                      <input
+                        id="desktop-quick-search-shortcut"
+                        data-testid="desktop-quick-search-shortcut-input"
+                        type="text"
+                        value={quickSearchKeyDraft}
+                        onChange={(e) => {
+                          setQuickSearchKeyDraft(e.target.value);
+                          setShortcutFeedback(null);
+                        }}
+                        className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-[12.5px] outline-none focus:border-[#2383e2]"
+                        style={{ borderColor: 'var(--yesson-border)' }}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="desktop-quick-capture-shortcut"
+                        className="mb-1 block text-[12px] font-medium"
+                      >
+                        Quick Capture
+                      </label>
+                      <input
+                        id="desktop-quick-capture-shortcut"
+                        data-testid="desktop-quick-capture-shortcut-input"
+                        type="text"
+                        value={quickCaptureKeyDraft}
+                        onChange={(e) => {
+                          setQuickCaptureKeyDraft(e.target.value);
+                          setShortcutFeedback(null);
+                        }}
+                        className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-[12.5px] outline-none focus:border-[#2383e2]"
+                        style={{ borderColor: 'var(--yesson-border)' }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[12px]">
+                      {shortcutFeedback && (
+                        <span className={shortcutFeedback.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}>
+                          {shortcutFeedback.message}
+                        </span>
+                      )}
+                    </div>
+                    {onUpdateDesktopShortcuts && (
+                      <Button
+                        size="sm"
+                        disabled={savingShortcuts}
+                        onClick={async () => {
+                          setSavingShortcuts(true);
+                          setShortcutFeedback(null);
+                          try {
+                            await onUpdateDesktopShortcuts(
+                              quickSearchKeyDraft,
+                              quickCaptureKeyDraft,
+                            );
+                            setShortcutFeedback({
+                              ok: true,
+                              message: 'Global shortcuts updated.',
+                            });
+                          } catch (err) {
+                            setShortcutFeedback({
+                              ok: false,
+                              message:
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Could not register global shortcuts.',
+                            });
+                          } finally {
+                            setSavingShortcuts(false);
+                          }
+                        }}
+                      >
+                        Apply Shortcuts
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tray & Notifications */}
+                <div
+                  className="divide-y rounded-[10px] border"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="flex items-center justify-between gap-4 p-4">
+                    <div>
+                      <div className="text-[13px] font-medium">Close window to system tray</div>
+                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        Keep Yesson running in the tray for instant global shortcuts and deep links.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={desktopConfig.closeToTray}
+                      onCheckedChange={(checked) => {
+                        void onSaveDesktopConfig?.({ ...desktopConfig, closeToTray: checked });
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-4 p-4">
+                    <div>
+                      <div className="text-[13px] font-medium">
+                        Native OS notifications from Inbox
+                      </div>
+                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        Forward new mentions, comments, and reminders to system notifications.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={desktopConfig.nativeNotifications}
+                      onCheckedChange={(checked) => {
+                        void onSaveDesktopConfig?.({
+                          ...desktopConfig,
+                          nativeNotifications: checked,
+                        });
+                      }}
+                    />
+                  </div>
+                </div>
               </section>
             )}
           </div>

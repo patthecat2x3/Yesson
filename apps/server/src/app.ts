@@ -143,6 +143,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
   await app.register(cors, {
     origin: true,
+    credentials: true,
   });
 
   const db: Kysely<Database> | null = config.databaseUrl

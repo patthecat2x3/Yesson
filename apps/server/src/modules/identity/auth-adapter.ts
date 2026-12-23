@@ -140,6 +140,14 @@ export class BetterAuthAdapter implements AuthAdapter {
       secret: options.secret,
       baseURL: options.baseUrl,
       basePath: '/api/auth',
+      trustedOrigins: [
+        options.baseUrl,
+        'tauri://localhost',
+        'http://tauri.localhost',
+        'https://tauri.localhost',
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+      ],
       user: {
         modelName: 'user',
         fields: {

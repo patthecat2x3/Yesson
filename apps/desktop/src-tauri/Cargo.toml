@@ -1,0 +1,25 @@
+[package]
+name = "yesson-desktop"
+version = "0.1.0"
+description = "Yesson — Self-Hosted Notion-Parity Desktop App (Tauri v2)"
+authors = ["Yesson Contributors"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "yesson_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+url = "2"

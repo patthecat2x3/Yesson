@@ -62,6 +62,7 @@ export interface TopBarProps {
   activeView: ShellPrimaryView;
   breadcrumbs: readonly BreadcrumbItem[];
   onNavigateBreadcrumb: (pageId: string) => void;
+  onOpenPageInBackgroundTab?: ((pageId: string) => void) | undefined;
   activePageTitle: string;
   activePageUpdatedAt?: string | undefined;
   workspaceId?: string | undefined;
@@ -161,6 +162,7 @@ export function TopBar({
   activeView,
   breadcrumbs,
   onNavigateBreadcrumb,
+  onOpenPageInBackgroundTab,
   activePageTitle,
   activePageUpdatedAt,
   workspaceId,
@@ -331,6 +333,15 @@ export function TopBar({
                       className={`flex max-w-[140px] lg:max-w-[180px] items-center gap-1.5 truncate rounded-[5px] px-1.5 py-0.5 yesson-hover cursor-pointer ${
                         isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
                       }`}
+                      onMouseDown={(e) => {
+                        if (e.button === 1 && onOpenPageInBackgroundTab) e.preventDefault();
+                      }}
+                      onAuxClick={(e) => {
+                        if (e.button === 1 && onOpenPageInBackgroundTab) {
+                          e.preventDefault();
+                          onOpenPageInBackgroundTab(item.id);
+                        }
+                      }}
                       onClick={() => onNavigateBreadcrumb(item.id)}
                     >
                       {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
@@ -394,6 +405,15 @@ export function TopBar({
                       className={`flex max-w-[140px] lg:max-w-[190px] items-center gap-1.5 truncate rounded-[5px] px-1.5 py-0.5 yesson-hover cursor-pointer ${
                         isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
                       }`}
+                      onMouseDown={(e) => {
+                        if (e.button === 1 && onOpenPageInBackgroundTab) e.preventDefault();
+                      }}
+                      onAuxClick={(e) => {
+                        if (e.button === 1 && onOpenPageInBackgroundTab) {
+                          e.preventDefault();
+                          onOpenPageInBackgroundTab(item.id);
+                        }
+                      }}
                       onClick={() => onNavigateBreadcrumb(item.id)}
                     >
                       {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}

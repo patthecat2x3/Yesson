@@ -14,15 +14,10 @@ import {
   type Y,
 } from '@yesson/editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getDerivedWsUrl } from './server-config';
 
 export function getRealtimeWsUrl(): string | null {
-  const envUrl = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[
-    'VITE_WS_URL'
-  ];
-  if (typeof envUrl === 'string' && envUrl.trim().length > 0) {
-    return envUrl.trim();
-  }
-  return null;
+  return getDerivedWsUrl();
 }
 
 export interface UsePageRealtimeOptions {
