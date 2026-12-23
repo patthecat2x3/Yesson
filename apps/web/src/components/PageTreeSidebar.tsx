@@ -127,6 +127,10 @@ export interface PageTreeSidebarProps {
   onTeamspaceModalOpenChange: (open: boolean) => void;
   inboxUnreadCount?: number;
   offlineAvailablePageIds?: ReadonlySet<string> | undefined;
+  /** Narrow-viewport responsive mode (`<= 768px`): renders a touch-friendly slide-over drawer. */
+  isMobile?: boolean;
+  mobileDrawerOpen?: boolean;
+  onMobileDrawerOpenChange?: (open: boolean) => void;
 }
 
 function getDescendantIds(
@@ -189,6 +193,9 @@ export function PageTreeSidebar({
   onTeamspaceModalOpenChange,
   inboxUnreadCount = 0,
   offlineAvailablePageIds,
+  isMobile = false,
+  mobileDrawerOpen = false,
+  onMobileDrawerOpenChange,
 }: PageTreeSidebarProps) {
   const { pushToast } = useToast();
 
@@ -233,6 +240,23 @@ export function PageTreeSidebar({
   const [resizing, setResizing] = useState(false);
 
   const hoverCloseTimerRef = useRef<number | null>(null);
+  const mobileDrawerId = useId();
+  const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [drawerSwipeOffset, setDrawerSwipeOffset] = useState(0);
+
+  const closeMobileDrawerIfOpen = () => {
+    if (isMobile && mobileDrawerOpen) {
+      onMobileDrawerOpenChange?.(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isMobile || !mobileDrawerOpen) return;
+    const unregisterEscape = pushEscapeHandler(`mobile-sidebar-${mobileDrawerId}`, () =>
+      onMobileDrawerOpenChange?.(false),
+    );
+    return unregisterEscape;
+  }, [isMobile, mobileDrawerId, mobileDrawerOpen, onMobileDrawerOpenChange]);
 
   // Drag-and-drop state
   const [draggedPageId, setDraggedPageId] = useState<string | null>(null);
@@ -561,6 +585,7 @@ export function PageTreeSidebar({
               } else {
                 onSelectPage(page.id);
               }
+              closeMobileDrawerIfOpen();
             }}
           >
             {isDropHere && dropTarget.placement === 'before' && (
@@ -731,22 +756,33 @@ export function PageTreeSidebar({
         className="flex shrink-0 items-center justify-between px-2"
         style={{ height: 'var(--yesson-topbar-height)' }}
       >
-        <IconButton
-          data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
-          aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
-          title={isFloatingPeek ? 'Pin sidebar open (Ctrl+\\)' : 'Collapse sidebar (Ctrl+\\)'}
-          onClick={() => {
-            onToggleCollapse();
-            if (isFloatingPeek) {
-              onHoverPeekChange(false);
-            }
-          }}
-        >
-          <ChevronsLeft
-            size={16}
-            className={isFloatingPeek ? 'rotate-180 opacity-65' : 'opacity-65'}
-          />
-        </IconButton>
+        {isMobile ? (
+          <IconButton
+            data-testid="mobile-sidebar-close-btn"
+            aria-label="Close navigation menu"
+            title="Close navigation menu"
+            onClick={() => onMobileDrawerOpenChange?.(false)}
+          >
+            <X size={16} className="opacity-75" />
+          </IconButton>
+        ) : (
+          <IconButton
+            data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
+            aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+            title={isFloatingPeek ? 'Pin sidebar open (Ctrl+\\)' : 'Collapse sidebar (Ctrl+\\)'}
+            onClick={() => {
+              onToggleCollapse();
+              if (isFloatingPeek) {
+                onHoverPeekChange(false);
+              }
+            }}
+          >
+            <ChevronsLeft
+              size={16}
+              className={isFloatingPeek ? 'rotate-180 opacity-65' : 'opacity-65'}
+            />
+          </IconButton>
+        )}
 
         <div className="flex items-center gap-0.5">
           <IconButton
@@ -754,7 +790,10 @@ export function PageTreeSidebar({
             active={activeView === 'inbox'}
             aria-label="Inbox"
             title="Inbox"
-            onClick={() => onSelectPrimaryView('inbox')}
+            onClick={() => {
+              onSelectPrimaryView('inbox');
+              closeMobileDrawerIfOpen();
+            }}
           >
             <span className="relative inline-flex items-center justify-center">
               <Inbox size={15} className="opacity-75" />
@@ -774,7 +813,10 @@ export function PageTreeSidebar({
             data-testid={isFloatingPeek ? undefined : 'sidebar-new-page-btn'}
             aria-label="New page"
             title="New page"
-            onClick={() => onCreatePage(null, { section: 'private' })}
+            onClick={() => {
+              onCreatePage(null, { section: 'private' });
+              closeMobileDrawerIfOpen();
+            }}
           >
             <SquarePen size={15} className="opacity-75" />
           </IconButton>
@@ -789,33 +831,39 @@ export function PageTreeSidebar({
         <button
           type="button"
           data-testid={isFloatingPeek ? undefined : 'sidebar-nav-search'}
-          className="flex h-[30px] w-full items-center justify-between rounded-[7px] border px-2.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer"
+          className="flex h-[34px] md:h-[30px] w-full items-center justify-between rounded-[7px] border px-2.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer"
           style={{
             borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
             backgroundColor: 'var(--yesson-bg)',
             color: 'var(--yesson-text-muted)',
           }}
-          onClick={onOpenSearch}
+          onClick={() => {
+            onOpenSearch();
+            closeMobileDrawerIfOpen();
+          }}
         >
           <span className="flex items-center gap-2">
             <Search size={13.5} className="opacity-75" />
             <span>Search</span>
           </span>
-          <Kbd>Ctrl+K</Kbd>
+          {!isMobile && <Kbd>Ctrl+K</Kbd>}
         </button>
 
         <div className="space-y-0.5 pt-0.5">
           <button
             type="button"
             data-testid={isFloatingPeek ? undefined : 'sidebar-nav-home'}
-            className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
+            className={`flex h-[34px] md:h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
               activeView === 'home' ? 'font-medium' : 'yesson-hover'
             }`}
             style={{
               backgroundColor: activeView === 'home' ? 'var(--yesson-bg-active)' : undefined,
               color: 'var(--yesson-text)',
             }}
-            onClick={() => onSelectPrimaryView('home')}
+            onClick={() => {
+              onSelectPrimaryView('home');
+              closeMobileDrawerIfOpen();
+            }}
           >
             <Home size={15} className="shrink-0 opacity-65" />
             <span className="truncate">Home</span>
@@ -1198,7 +1246,54 @@ export function PageTreeSidebar({
 
   return (
     <>
-      {/* Docked Collapsible & Resizable Sidebar */}
+      {/* Narrow-Viewport Touch Slide-Over Sidebar Drawer (`<= 768px`) */}
+      {isMobile && mobileDrawerOpen && (
+        <div
+          data-testid="mobile-sidebar-backdrop"
+          className="fixed inset-0 z-50 flex bg-black/40 backdrop-blur-[1px] transition-opacity"
+          onClick={() => onMobileDrawerOpenChange?.(false)}
+        >
+          <aside
+            data-testid="mobile-sidebar-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Workspace navigation"
+            className="relative flex h-full w-[min(84vw,300px)] flex-col overflow-hidden border-r shadow-2xl transition-transform duration-200 ease-out"
+            style={{
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              borderColor: 'var(--yesson-border)',
+              transform: drawerSwipeOffset > 0 ? `translateX(-${drawerSwipeOffset}px)` : 'translateX(0)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (t) drawerTouchStartRef.current = { x: t.clientX, y: t.clientY };
+            }}
+            onTouchMove={(e) => {
+              const start = drawerTouchStartRef.current;
+              const t = e.touches[0];
+              if (!start || !t) return;
+              const dx = start.x - t.clientX;
+              const dy = Math.abs(t.clientY - start.y);
+              if (dx > 8 && dy < 48) {
+                setDrawerSwipeOffset(Math.min(280, dx));
+              }
+            }}
+            onTouchEnd={() => {
+              if (drawerSwipeOffset > 56) {
+                onMobileDrawerOpenChange?.(false);
+              }
+              setDrawerSwipeOffset(0);
+              drawerTouchStartRef.current = null;
+            }}
+          >
+            {sidebarContent(false)}
+          </aside>
+        </div>
+      )}
+
+      {/* Docked Collapsible & Resizable Desktop Sidebar */}
+      {!isMobile && (
       <aside
         data-testid="page-tree-sidebar"
         data-collapsed={sidebarCollapsed ? 'true' : 'false'}
@@ -1232,9 +1327,10 @@ export function PageTreeSidebar({
           />
         )}
       </aside>
+      )}
 
       {/* Collapsed Left-Edge Hover-Peek Trigger Zone & Floating Sidebar */}
-      {sidebarCollapsed && (
+      {!isMobile && sidebarCollapsed && (
         <>
           <div
             data-testid="sidebar-hover-zone"

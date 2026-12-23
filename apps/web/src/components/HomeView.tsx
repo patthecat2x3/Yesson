@@ -410,7 +410,7 @@ export function HomeView({
   const showBottomGrid = effectiveWidgets.reminders || effectiveWidgets.myTasks;
 
   return (
-    <main data-testid="view-home" className="mx-auto max-w-4xl px-8 py-10 space-y-8">
+    <main data-testid="view-home" className="mx-auto max-w-4xl px-4 sm:px-8 py-6 sm:py-10 space-y-8">
       {/* Greeting Header + Actions + Customize Home */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">

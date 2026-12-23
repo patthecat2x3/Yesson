@@ -225,6 +225,14 @@ export function QuickSearchModal({
   };
 
   const { todayItems, olderItems, actionItems, flatItems } = useMemo(() => {
+    if (!open) {
+      return {
+        todayItems: [] as Array<Extract<SearchResultEntry, { kind: 'page' | 'database_row' }>>,
+        olderItems: [] as Array<Extract<SearchResultEntry, { kind: 'page' | 'database_row' }>>,
+        actionItems: [] as Array<Extract<SearchResultEntry, { kind: 'action' }>>,
+        flatItems: [] as SearchResultEntry[],
+      };
+    }
     const normQuery = normalizeForSearch(query);
     const tokens = normQuery ? normQuery.split(/\s+/).filter(Boolean) : [];
 
@@ -452,6 +460,7 @@ export function QuickSearchModal({
       flatItems: [...today, ...older, ...actions] as SearchResultEntry[],
     };
   }, [
+    open,
     pages,
     dbStore.collectionList,
     query,

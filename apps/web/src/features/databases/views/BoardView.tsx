@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { useResponsiveViewport } from '../../../hooks/useResponsiveViewport';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { PropertyEditor } from '../PropertyEditor';
 import { computeColumnCalculation, groupEvaluatedRows } from '../query-client';
@@ -86,6 +87,7 @@ export function BoardView({
   const [titleDraft, setTitleDraft] = useState('');
   const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
   const cardMenuRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const viewport = useResponsiveViewport();
 
   const fallbackGroupProp =
     collection.properties.find((p) => p.type === 'status') ??
@@ -373,7 +375,15 @@ export function BoardView({
     colBuckets: readonly ClientGroupBucket[],
     swimlane?: ClientGroupBucket,
   ) => (
-    <div className="flex items-start gap-3 overflow-x-auto p-3">
+    <div
+      data-testid="board-columns-container"
+      data-layout={viewport.isMobile ? 'stacked' : 'kanban'}
+      className={
+        viewport.isMobile
+          ? 'flex flex-col gap-3 p-2.5'
+          : 'flex items-start gap-3 overflow-x-auto p-3'
+      }
+    >
       {colBuckets.map((col) => {
         const dropKey = swimlane ? `${swimlane.key}::${col.key}` : col.key;
         const colorCls = OPTION_COLOR_CLASSES[col.color];
@@ -392,7 +402,11 @@ export function BoardView({
               type="button"
               data-testid={`board-column-${slug}`}
               onClick={() => setCollapsedCols((prev) => ({ ...prev, [col.key]: false }))}
-              className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] border py-3 transition-colors yesson-hover cursor-pointer"
+              className={
+                viewport.isMobile
+                  ? 'flex w-full items-center justify-between gap-2 rounded-[10px] border px-3 py-2.5 transition-colors yesson-hover cursor-pointer'
+                  : 'flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] border py-3 transition-colors yesson-hover cursor-pointer'
+              }
               style={{
                 borderColor: 'var(--yesson-border)',
                 backgroundColor:
@@ -404,7 +418,11 @@ export function BoardView({
             >
               <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--yesson-text-muted)' }} />
               <span
-                className="text-xs font-medium [writing-mode:vertical-rl] rotate-180"
+                className={
+                  viewport.isMobile
+                    ? 'flex-1 text-left text-xs font-medium'
+                    : 'text-xs font-medium [writing-mode:vertical-rl] rotate-180'
+                }
                 style={{ color: 'var(--yesson-text)' }}
               >
                 {col.label}
@@ -438,7 +456,7 @@ export function BoardView({
               e.stopPropagation();
               handleDropOnColumn(col, swimlane, e.dataTransfer.getData('text/plain'));
             }}
-            className={`${cardWidthClass} shrink-0 rounded-[10px] border p-2 transition-colors`}
+            className={`${viewport.isMobile ? 'w-full' : `${cardWidthClass} shrink-0`} rounded-[10px] border p-2 transition-colors`}
             style={{
               borderColor: dragOverKey === dropKey ? 'var(--yesson-accent)' : 'var(--yesson-border)',
               backgroundColor: dragOverKey === dropKey ? 'var(--yesson-accent-subtle)' : colTint,
@@ -504,7 +522,7 @@ export function BoardView({
 
       {/* + Add a group button */}
       {canAddGroup && !swimlane && (
-        <div className="w-56 shrink-0">
+        <div className={viewport.isMobile ? 'w-full' : 'w-56 shrink-0'}>
           {addingGroup ? (
             <div
               className="rounded-[10px] border p-2 space-y-1.5"

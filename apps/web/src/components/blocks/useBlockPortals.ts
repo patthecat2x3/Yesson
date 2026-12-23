@@ -37,13 +37,42 @@ export type EditorNode = Editor['state']['doc'];
 
 /**
  * Finds the current ProseMirror document position and node for a block by `nodeType` and `blockId`.
+ * Uses an O(1) `posAtDOM` fast path when `hintEl` is provided before falling back to a doc scan.
  */
 export function findBlockPosById(
   editor: Editor,
   nodeType: string,
   blockId: string,
+  hintEl?: HTMLElement | null,
 ): { pos: number; node: EditorNode } | null {
   if (!blockId) return null;
+
+  if (hintEl && hintEl.isConnected && !editor.isDestroyed) {
+    try {
+      const domPos = editor.view.posAtDOM(hintEl, 0);
+      const $pos = editor.state.doc.resolve(Math.max(0, Math.min(domPos, editor.state.doc.content.size)));
+      // Check node right at domPos and ancestor chain in O(depth)
+      const direct = editor.state.doc.nodeAt(domPos);
+      if (direct && direct.type.name === nodeType && String(direct.attrs['blockId'] ?? '') === blockId) {
+        return { pos: domPos, node: direct };
+      }
+      if (domPos > 0) {
+        const before = editor.state.doc.nodeAt(domPos - 1);
+        if (before && before.type.name === nodeType && String(before.attrs['blockId'] ?? '') === blockId) {
+          return { pos: domPos - 1, node: before };
+        }
+      }
+      for (let d = $pos.depth; d >= 1; d -= 1) {
+        const n = $pos.node(d);
+        if (n.type.name === nodeType && String(n.attrs['blockId'] ?? '') === blockId) {
+          return { pos: $pos.before(d), node: n };
+        }
+      }
+    } catch {
+      // Fall back to full doc traversal
+    }
+  }
+
   let found: { pos: number; node: EditorNode } | null = null;
   editor.state.doc.descendants((node, pos) => {
     if (node.type.name === nodeType && String(node.attrs['blockId'] ?? '') === blockId) {

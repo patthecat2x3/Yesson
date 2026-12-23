@@ -359,10 +359,10 @@ export function PageChrome({
   const effectivePosition = repositioning ? draftPos : (cover?.position ?? 50);
 
   const columnClass = compact
-    ? 'mx-auto w-full max-w-full px-8'
+    ? 'mx-auto w-full max-w-full px-4 sm:px-8'
     : fullWidth
-      ? 'mx-auto w-full max-w-full px-12 md:px-20'
-      : 'mx-auto w-full max-w-[708px] px-6 sm:px-0';
+      ? 'mx-auto w-full max-w-full px-4 sm:px-10 md:px-20'
+      : 'mx-auto w-full max-w-[708px] px-4 sm:px-6 md:px-0';
 
   return (
     <div data-testid="page-chrome" className="w-full">

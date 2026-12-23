@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useResponsiveViewport } from '../../../hooks/useResponsiveViewport';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { AddPropertyPopover } from '../AddPropertyPopover';
 import { buildSubItemTree, type FlattenedHierarchyRow } from '../hierarchy';
@@ -866,6 +867,183 @@ export function TableView({
     ? visibleProperties.find((p) => p.id === openCalcPropId) ?? null
     : null;
 
+  const viewport = useResponsiveViewport();
+  const [forceDesktopGrid, setForceDesktopGrid] = useState(false);
+
+  const renderStackedCard = (evalRow: EvaluatedRow, depth = 0) => {
+    const rowId = evalRow.row.id;
+    const primaryProp =
+      visibleProperties.find((p) => p.isPrimary) ?? visibleProperties[0] ?? null;
+    const secondaryProps = visibleProperties.filter((p) => p.id !== primaryProp?.id);
+
+    return (
+      <div
+        key={rowId}
+        data-testid={`table-row-${rowId}`}
+        data-depth={depth}
+        style={{
+          marginLeft: depth > 0 ? Math.min(depth * 14, 42) : undefined,
+          backgroundColor: 'var(--yesson-bg)',
+          borderColor: 'var(--yesson-border)',
+          color: 'var(--yesson-text)',
+        }}
+        className="rounded-[10px] border p-3 shadow-2xs"
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenRow(rowId)}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[14px] font-semibold cursor-pointer"
+          >
+            {evalRow.row.icon && <span className="shrink-0">{evalRow.row.icon}</span>}
+            <span className="truncate">{evalRow.row.title || 'Untitled'}</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Open row"
+            onClick={() => onOpenRow(rowId)}
+            className="shrink-0 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
+            Open
+          </button>
+        </div>
+
+        {secondaryProps.length > 0 && (
+          <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+            {secondaryProps.map((prop) => (
+              <div
+                key={prop.id}
+                className="flex items-center justify-between gap-3 text-xs"
+              >
+                <span
+                  className="w-28 shrink-0 truncate text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {prop.name}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <PropertyEditor
+                    collection={collection}
+                    allCollections={allCollections}
+                    evalRow={evalRow}
+                    property={prop}
+                    people={people}
+                    compact
+                    startOfWeek={startOfWeek}
+                    workspaceId={workspaceId}
+                    apiBaseUrl={apiBaseUrl}
+                    onUpdateRow={(patch) => onUpdateRow(rowId, patch)}
+                    onAddSelectOption={onAddSelectOption}
+                    onOpenRelatedRow={onOpenRelatedRow}
+                    onEditFormula={onEditFormula}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  if (viewport.isMobile && !forceDesktopGrid) {
+    return (
+      <div
+        data-testid="db-table-view"
+        data-layout="stacked"
+        className="relative flex flex-col gap-2.5 p-2.5"
+      >
+        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+          <span>{rows.length} {rows.length === 1 ? 'item' : 'items'}</span>
+          <button
+            type="button"
+            data-testid="table-mobile-layout-toggle"
+            onClick={() => setForceDesktopGrid(true)}
+            className="rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            Table grid
+          </button>
+        </div>
+
+        {groupedBuckets ? (
+          <div className="space-y-3">
+            {groupedBuckets.map((bucket) => {
+              const isCollapsed = Boolean(collapsedGroups[bucket.key]);
+              const colorCls = OPTION_COLOR_CLASSES[bucket.color];
+              return (
+                <div
+                  key={bucket.key}
+                  data-testid={`table-group-${slugify(bucket.label)}`}
+                  className="space-y-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({ ...prev, [bucket.key]: !isCollapsed }))
+                    }
+                    className="flex w-full items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                      borderColor: 'var(--yesson-border)',
+                    }}
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
+                      {bucket.label}
+                    </span>
+                    <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      {bucket.rows.length}
+                    </span>
+                  </button>
+                  {!isCollapsed && (
+                    <div className="space-y-2">
+                      {bucket.rows.map((er) => renderStackedCard(er, 0))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : hierarchyRows.length === 0 ? (
+          <div
+            className="rounded-[10px] border px-4 py-8 text-center text-xs"
+            style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
+          >
+            No matching rows. Tap &ldquo;+ New&rdquo; to add a row.
+          </div>
+        ) : (
+          <div data-testid="table-mobile-stack" className="flex flex-col gap-2">
+            {hierarchyRows.slice(0, 100).map((hr) => renderStackedCard(hr.evalRow, hr.depth))}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="table-new-row-btn"
+          onClick={() => onAddRow()}
+          className="flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-dashed px-3 py-2.5 text-xs font-medium transition-colors yesson-hover cursor-pointer"
+          style={{
+            borderColor: 'var(--yesson-border-strong)',
+            color: 'var(--yesson-text-muted)',
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>New</span>
+        </button>
+      </div>
+    );
+  }
+
   const renderDataRow = (
     evalRow: EvaluatedRow,
     rowIndex: number,
@@ -933,8 +1111,25 @@ export function TableView({
   return (
     <div
       data-testid="db-table-view"
+      data-layout="grid"
       className={mode === 'full-page' ? 'relative flex min-h-0 flex-1 flex-col' : 'relative flex flex-col'}
     >
+      {viewport.isMobile && forceDesktopGrid && (
+        <div
+          className="flex items-center justify-end border-b px-2.5 py-1 text-[11px]"
+          style={{ borderColor: 'var(--yesson-border-subtle)', color: 'var(--yesson-text-muted)' }}
+        >
+          <button
+            type="button"
+            data-testid="table-mobile-layout-toggle"
+            onClick={() => setForceDesktopGrid(false)}
+            className="rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            Stacked cards
+          </button>
+        </div>
+      )}
       <div
         ref={scrollContainerRef}
         data-testid="db-table-scroll-container"

@@ -552,6 +552,13 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
           }
           let rafId: number | null = null;
           let attachedScrollEl: HTMLElement | null = null;
+          let lastObservedScrollTop = -1;
+          let suppressScrollUntilMs = 0;
+          let lastUserScrollGestureMs = 0;
+
+          const markUserScrollGesture = () => {
+            lastUserScrollGestureMs = performance.now();
+          };
 
           const onScroll = () => {
             if (rafId !== null) return;
@@ -560,6 +567,32 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
               if (editorView.isDestroyed) return;
               const pluginState = blockVirtualizeKey.getState(editorView.state);
               if (!pluginState?.enabled || !attachedScrollEl) return;
+              const curScrollTop = attachedScrollEl.scrollTop;
+              const now = performance.now();
+              if (now < suppressScrollUntilMs) {
+                lastObservedScrollTop = curScrollTop;
+                return;
+              }
+              // Ignore layout/spacer-induced scroll events where scrollTop did not actually move
+              if (lastObservedScrollTop >= 0 && Math.abs(curScrollTop - lastObservedScrollTop) < 4) {
+                return;
+              }
+              lastObservedScrollTop = curScrollTop;
+
+              // When the editor is actively focused with the caret already inside the live window,
+              // never let programmatic scrollIntoView/layout clamps fight the caret; only re-center
+              // when the user is actively scrolling (wheel, touch, or scrollbar drag).
+              const selIdx = editorView.state.selection.$from.index(0);
+              const caretInWindow =
+                selIdx >= pluginState.startIndex && selIdx <= pluginState.endIndex;
+              if (
+                caretInWindow &&
+                editorView.hasFocus() &&
+                now - lastUserScrollGestureMs > 500
+              ) {
+                return;
+              }
+
               const count = editorView.state.doc.childCount;
               const totalH = Math.max(1, editorView.dom.scrollHeight);
               const avgBlockH = totalH / Math.max(1, count);
@@ -586,14 +619,30 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
           const syncSpacers = () => {
             const top = latestState.enabled ? latestState.topSpacerPx : 0;
             const bottom = latestState.enabled ? latestState.bottomSpacerPx : 0;
+            let changed = false;
             if (top !== lastAppliedTop) {
               editorView.dom.style.paddingTop = top > 0 ? `${top}px` : '';
               lastAppliedTop = top;
+              changed = true;
             }
             if (bottom !== lastAppliedBottom) {
               editorView.dom.style.paddingBottom = bottom > 0 ? `${bottom}px` : '';
               lastAppliedBottom = bottom;
+              changed = true;
             }
+            if (changed) {
+              suppressScrollUntilMs = performance.now() + 120;
+              if (attachedScrollEl) {
+                lastObservedScrollTop = attachedScrollEl.scrollTop;
+              }
+            }
+          };
+
+          const detachScrollEl = (el: HTMLElement) => {
+            el.removeEventListener('scroll', onScroll);
+            el.removeEventListener('wheel', markUserScrollGesture);
+            el.removeEventListener('touchmove', markUserScrollGesture);
+            el.removeEventListener('pointerdown', markUserScrollGesture);
           };
 
           const ensureScrollListener = () => {
@@ -601,11 +650,15 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
             const nextParent = findScrollParent(editorView.dom);
             if (nextParent === attachedScrollEl) return;
             if (attachedScrollEl) {
-              attachedScrollEl.removeEventListener('scroll', onScroll);
+              detachScrollEl(attachedScrollEl);
             }
             attachedScrollEl = nextParent;
             if (attachedScrollEl) {
+              lastObservedScrollTop = attachedScrollEl.scrollTop;
               attachedScrollEl.addEventListener('scroll', onScroll, { passive: true });
+              attachedScrollEl.addEventListener('wheel', markUserScrollGesture, { passive: true });
+              attachedScrollEl.addEventListener('touchmove', markUserScrollGesture, { passive: true });
+              attachedScrollEl.addEventListener('pointerdown', markUserScrollGesture, { passive: true });
             }
           };
 
@@ -628,7 +681,7 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
                 rafId = null;
               }
               if (attachedScrollEl) {
-                attachedScrollEl.removeEventListener('scroll', onScroll);
+                detachScrollEl(attachedScrollEl);
                 attachedScrollEl = null;
               }
             },

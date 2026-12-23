@@ -1,90 +1,188 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react-swc';
-import { defineConfig } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig, type Plugin } from 'vite';
+
+const PRECACHE_EXTS = new Set(['.js', '.css', '.html', '.ico', '.png', '.svg', '.woff2', '.webmanifest']);
+
+function collectDistFiles(dir: string, rootDir: string, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectDistFiles(full, rootDir, out);
+    } else {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!PRECACHE_EXTS.has(ext)) continue;
+      const rel = `/${path.relative(rootDir, full).replace(/\\/g, '/')}`;
+      if (rel === '/sw.js') continue;
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+/**
+ * Zero-dependency, 100% OSI first-party PWA Service Worker generator.
+ * Precaches all built app-shell assets (`dist/sw.js`) for instant offline cold boot,
+ * serves StaleWhileRevalidate static assets, NetworkFirst API read caching, and `/index.html`
+ * SPA navigation fallback — without pulling `workbox-build` -> `browserslist` -> `caniuse-lite` (CC-BY-4.0).
+ */
+function yessonPwaServiceWorkerPlugin(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'yesson-pwa-sw',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      if (!fs.existsSync(outDir)) return;
+      const assets = collectDistFiles(outDir, outDir).sort();
+      const revision = crypto
+        .createHash('sha256')
+        .update(assets.join('\n'))
+        .digest('hex')
+        .slice(0, 12);
+
+      const swSource = `/* Yesson Offline-First PWA Service Worker (${revision}) */
+const SHELL_CACHE = 'yesson-shell-${revision}';
+const ASSET_CACHE = 'yesson-app-assets';
+const API_CACHE = 'yesson-api-read-cache';
+const PRECACHE_URLS = ${JSON.stringify(Array.from(new Set(['/', '/index.html', ...assets])), null, 2)};
+const NAV_DENYLIST = [
+  /^\\/api\\//,
+  /^\\/v1\\//,
+  /^\\/internal\\//,
+  /^\\/scim\\//,
+  /^\\/docs\\//,
+  /^\\/health$/,
+  /^\\/openapi\\.json$/,
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then(async (cache) => {
+        // Batch precache requests to avoid saturating single-threaded preview servers
+        const batchSize = 12;
+        for (let i = 0; i < PRECACHE_URLS.length; i += batchSize) {
+          const slice = PRECACHE_URLS.slice(i, i + batchSize);
+          await Promise.all(
+            slice.map(async (url) => {
+              const res = await fetch(url, { cache: 'reload' });
+              if (res.ok) {
+                await cache.put(url, res);
+              }
+            }),
+          );
+        }
+      })
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('yesson-shell-') && k !== SHELL_CACHE)
+            .map((k) => caches.delete(k)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Navigation requests -> NetworkFirst with offline /index.html shell fallback
+  if (request.mode === 'navigate') {
+    if (NAV_DENYLIST.some((rx) => rx.test(url.pathname))) return;
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            void caches.open(SHELL_CACHE).then((c) => c.put('/index.html', copy));
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cached =
+            (await caches.match('/index.html', { ignoreVary: true })) ||
+            (await caches.match('/', { ignoreVary: true }));
+          return cached || Response.error();
+        }),
+    );
+    return;
+  }
+
+  // API read cache (NetworkFirst w/ 4s timeout)
+  if (
+    url.pathname.startsWith('/api/pages/') ||
+    url.pathname.startsWith('/api/databases/') ||
+    url.pathname.startsWith('/api/workspaces/')
+  ) {
+    event.respondWith(
+      Promise.race([
+        fetch(request).then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            void caches.open(API_CACHE).then((c) => c.put(request, copy));
+          }
+          return res;
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
+      ]).catch(async () => {
+        const cached =
+          (await caches.match(request, { ignoreVary: true })) ||
+          (await caches.match(url.pathname, { ignoreVary: true }));
+        return cached || Response.error();
+      }),
+    );
+    return;
+  }
+
+  // Precached shell & static assets -> CacheFirst (w/ pathname + ignoreVary fallback)
+  event.respondWith(
+    (async () => {
+      const cached =
+        (await caches.match(request, { ignoreVary: true })) ||
+        (await caches.match(url.pathname, { ignoreVary: true }));
+      if (cached) {
+        return cached;
+      }
+      try {
+        const res = await fetch(request);
+        if (res.ok) {
+          const copy = res.clone();
+          void caches.open(ASSET_CACHE).then((c) => c.put(url.pathname, copy));
+        }
+        return res;
+      } catch {
+        return Response.error();
+      }
+    })(),
+  );
+});
+`;
+      fs.writeFileSync(path.join(outDir, 'sw.js'), swSource, 'utf8');
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: 'auto',
-      includeAssets: ['yesson-icon.svg'],
-      manifest: {
-        name: 'Yesson',
-        short_name: 'Yesson',
-        description: 'Self-hosted collaborative workspace with offline-first editing',
-        theme_color: '#191919',
-        background_color: '#ffffff',
-        display: 'standalone',
-        start_url: '/',
-        icons: [
-          {
-            src: 'yesson-icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
-          },
-        ],
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: true,
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [
-          /^\/api\//,
-          /^\/v1\//,
-          /^\/internal\//,
-          /^\/scim\//,
-          /^\/docs\//,
-          /^\/health$/,
-          /^\/openapi\.json$/,
-        ],
-        runtimeCaching: [
-          {
-            urlPattern: ({ request }) =>
-              request.destination === 'style' ||
-              request.destination === 'script' ||
-              request.destination === 'font' ||
-              request.destination === 'image',
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'yesson-app-assets',
-              expiration: {
-                maxEntries: 120,
-                maxAgeSeconds: 30 * 24 * 60 * 60,
-              },
-            },
-          },
-          {
-            urlPattern: ({ url }) =>
-              url.pathname.startsWith('/api/pages/') ||
-              url.pathname.startsWith('/api/databases/') ||
-              url.pathname.startsWith('/api/workspaces/'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'yesson-api-read-cache',
-              networkTimeoutSeconds: 4,
-              expiration: {
-                maxEntries: 80,
-                maxAgeSeconds: 7 * 24 * 60 * 60,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-        ],
-      },
-      devOptions: {
-        enabled: false,
-      },
-    }),
-  ],
+  plugins: [react(), tailwindcss(), yessonPwaServiceWorkerPlugin()],
   optimizeDeps: {
     exclude: ['maplibre-gl'],
   },

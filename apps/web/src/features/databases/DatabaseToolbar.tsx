@@ -287,7 +287,7 @@ export function DatabaseToolbar({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? 1000;
-      setCompactTabs(mode !== 'full-page' && width < 640);
+      setCompactTabs(width < 640);
     });
     ro.observe(el);
     return () => ro.disconnect();

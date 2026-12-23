@@ -56,6 +56,8 @@ function formatRelativeEdited(iso?: string): string {
 }
 
 export interface TopBarProps {
+  isMobile?: boolean;
+  onOpenMobileSidebar?: (() => void) | undefined;
   sidebarCollapsed: boolean;
   onExpandSidebar: () => void;
   onHoverSidebarTrigger: (open: boolean) => void;
@@ -164,6 +166,8 @@ export interface TopBarProps {
 }
 
 export function TopBar({
+  isMobile = false,
+  onOpenMobileSidebar,
   sidebarCollapsed,
   onExpandSidebar,
   onHoverSidebarTrigger,
@@ -298,22 +302,36 @@ export function TopBar({
           isTyping ? 'opacity-15 hover:opacity-100' : 'opacity-100'
         }`}
       >
-        {sidebarCollapsed && (
+        {isMobile ? (
           <IconButton
-            data-testid="sidebar-open-btn"
-            aria-label="Open sidebar"
-            title="Open sidebar (Ctrl+\)"
-            onMouseEnter={() => onHoverSidebarTrigger(true)}
+            data-testid="mobile-sidebar-open-btn"
+            aria-label="Open navigation menu"
+            title="Open menu"
             onClick={(e) => {
               e.stopPropagation();
-              onExpandSidebar();
+              onOpenMobileSidebar?.();
             }}
           >
-            <Menu size={16} />
+            <Menu size={18} />
           </IconButton>
+        ) : (
+          sidebarCollapsed && (
+            <IconButton
+              data-testid="sidebar-open-btn"
+              aria-label="Open sidebar"
+              title="Open sidebar (Ctrl+\)"
+              onMouseEnter={() => onHoverSidebarTrigger(true)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onExpandSidebar();
+              }}
+            >
+              <Menu size={16} />
+            </IconButton>
+          )
         )}
 
-        <div className="mr-0.5 flex shrink-0 items-center gap-0.5">
+        <div className="mr-0.5 hidden sm:flex shrink-0 items-center gap-0.5">
           <IconButton
             data-testid="nav-back-btn"
             aria-label="Go back"
@@ -652,14 +670,16 @@ export function TopBar({
             </Popover>
 
             {/* Copy link */}
-            <IconButton
-              data-testid="topbar-copy-link-btn"
-              aria-label="Copy link"
-              title="Copy link"
-              onClick={onCopyLink}
-            >
-              <Link2 size={15} className="opacity-75" />
-            </IconButton>
+            {!isMobile && (
+              <IconButton
+                data-testid="topbar-copy-link-btn"
+                aria-label="Copy link"
+                title="Copy link"
+                onClick={onCopyLink}
+              >
+                <Link2 size={15} className="opacity-75" />
+              </IconButton>
+            )}
 
             {/* Comments Sidebar button (clean, unobtrusive) */}
             {onToggleComments && (

@@ -2009,6 +2009,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       input: { name: string; type: CollectionViewType },
       linkedBlockId?: string | null,
     ): ClientCollectionView | null => {
+      const newViewId = createUuidV7();
+      const resolvedName =
+        input.name.trim() || input.type[0]!.toUpperCase() + input.type.slice(1);
       let created: ClientCollectionView | null = null;
       mutateViewList(collectionId, linkedBlockId, (views, col) => {
         const defaultGroupProp =
@@ -2018,7 +2021,6 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         const defaultDateProp = col.properties.find((p) => p.type === 'date') ?? null;
         const defaultNumberProp = col.properties.find((p) => p.type === 'number') ?? null;
         const defaultPlaceProp = col.properties.find((p) => p.type === 'place') ?? null;
-        const newViewId = createUuidV7();
         const formSlug = `form-${newViewId.slice(-8)}`;
         const defaultFormQuestions = col.properties
           .filter((p) => !READ_ONLY_PROPERTY_TYPES.has(p.type))
@@ -2033,7 +2035,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           }));
         const view: ClientCollectionView = {
           id: newViewId,
-          name: input.name.trim() || input.type[0]!.toUpperCase() + input.type.slice(1),
+          name: resolvedName,
           type: input.type,
           filter: null,
           sorts: [],
@@ -2092,7 +2094,19 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         created = view;
         return [...views, view];
       });
-      return created;
+      return (
+        created ?? {
+          id: newViewId,
+          name: resolvedName,
+          type: input.type,
+          filter: null,
+          sorts: [],
+          groupBy: null,
+          subGroupBy: null,
+          defaultTemplateId: null,
+          settings: DEFAULT_VIEW_SETTINGS,
+        }
+      );
     },
     [mutateViewList],
   );
@@ -2117,17 +2131,30 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       viewId: string,
       linkedBlockId?: string | null,
     ): ClientCollectionView | null => {
+      const copyId = createUuidV7();
       let created: ClientCollectionView | null = null;
       mutateViewList(collectionId, linkedBlockId, (views) => {
         const idx = views.findIndex((v) => v.id === viewId);
         if (idx === -1) return views;
-        const copy = cloneViewForLinkedBlock(views[idx]!, ' (Copy)');
+        const copy = { ...cloneViewForLinkedBlock(views[idx]!, ' (Copy)'), id: copyId };
         created = copy;
         const next = [...views];
         next.splice(idx + 1, 0, copy);
         return next;
       });
-      return created;
+      return (
+        created ?? {
+          id: copyId,
+          name: 'Copy',
+          type: 'table',
+          filter: null,
+          sorts: [],
+          groupBy: null,
+          subGroupBy: null,
+          defaultTemplateId: null,
+          settings: DEFAULT_VIEW_SETTINGS,
+        }
+      );
     },
     [mutateViewList],
   );

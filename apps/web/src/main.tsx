@@ -20,3 +20,16 @@ createRoot(rootEl).render(
     </ToastProvider>
   </StrictMode>,
 );
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const registerSw = () => {
+    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // Ignore service worker registration errors in unsupported contexts (e.g. Tauri custom protocol)
+    });
+  };
+  if (document.readyState === 'complete') {
+    registerSw();
+  } else {
+    window.addEventListener('load', registerSw, { once: true });
+  }
+}

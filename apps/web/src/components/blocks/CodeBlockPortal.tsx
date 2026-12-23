@@ -20,7 +20,7 @@ import {
   Type,
   WrapText,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
 
@@ -110,22 +110,27 @@ function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
 interface SingleCodeBlockChromeProps {
   editor: Editor;
   blockId: string;
+  hostElement: HTMLElement;
   index: number;
+  revision: number;
   theme: 'light' | 'dark';
   topSlot: HTMLElement;
   bottomSlot: HTMLElement;
   onToast?: ((msg: string) => void) | undefined;
 }
 
-function SingleCodeBlockChrome({
+const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
   editor,
   blockId,
+  hostElement,
   index,
+  revision,
   theme,
   topSlot,
   bottomSlot,
   onToast,
 }: SingleCodeBlockChromeProps) {
+  void revision;
   const [langOpen, setLangOpen] = useState(false);
   const [langSearch, setLangSearch] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -136,7 +141,7 @@ function SingleCodeBlockChrome({
   const langBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const loc = findBlockPosById(editor, 'codeBlock', blockId);
+  const loc = findBlockPosById(editor, 'codeBlock', blockId, hostElement);
   const language = String(loc?.node.attrs['language'] ?? 'plain');
   const wrap = Boolean(loc?.node.attrs['wrap']);
   const caption = String(loc?.node.attrs['caption'] ?? '');
@@ -182,6 +187,7 @@ function SingleCodeBlockChrome({
       {createPortal(
         <div
           data-testid={`code-block-toolbar-${index}`}
+          data-menu-open={langOpen || moreOpen ? 'true' : undefined}
           className="yesson-code-toolbar flex items-center justify-between gap-2 px-2.5 py-1.5"
         >
           {/* Top-left searchable 65+ language picker */}
@@ -443,7 +449,7 @@ function SingleCodeBlockChrome({
       )}
     </>
   );
-}
+});
 
 export interface CodeBlockPortalsProps {
   editor: Editor;
@@ -451,12 +457,49 @@ export interface CodeBlockPortalsProps {
   onToast?: ((msg: string) => void) | undefined;
 }
 
-export function CodeBlockPortals({ editor, theme, onToast }: CodeBlockPortalsProps) {
-  const { hosts } = useBlockPortalHosts(editor, 'data-code-portal-id');
+const EAGER_CODE_PORTAL_LIMIT = 8;
+
+export const CodeBlockPortals = memo(function CodeBlockPortals({
+  editor,
+  theme,
+  onToast,
+}: CodeBlockPortalsProps) {
+  const { hosts, revision } = useBlockPortalHosts(editor, 'data-code-portal-id');
+  const [activePortalId, setActivePortalId] = useState<string | null>(null);
+  const lazyMode = hosts.length > EAGER_CODE_PORTAL_LIMIT;
+
+  useEffect(() => {
+    if (!lazyMode || editor.isDestroyed) {
+      setActivePortalId(null);
+      return;
+    }
+    const root = editor.view.dom;
+    const activateFromEvent = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      const hostEl = target?.closest?.<HTMLElement>('[data-code-portal-id]');
+      const portalId = hostEl?.getAttribute('data-code-portal-id') ?? null;
+      if (portalId) {
+        setActivePortalId((prev) => (prev === portalId ? prev : portalId));
+      }
+    };
+    root.addEventListener('pointerover', activateFromEvent, { passive: true });
+    root.addEventListener('focusin', activateFromEvent, { passive: true });
+    return () => {
+      root.removeEventListener('pointerover', activateFromEvent);
+      root.removeEventListener('focusin', activateFromEvent);
+    };
+  }, [editor, lazyMode]);
 
   return (
     <>
       {hosts.map((host, idx) => {
+        if (lazyMode) {
+          const isMermaid = host.element.getAttribute('data-language') === 'mermaid';
+          const hasCaption = host.element.hasAttribute('data-caption');
+          if (!isMermaid && !hasCaption && host.portalId !== activePortalId) {
+            return null;
+          }
+        }
         const topSlot = host.element.querySelector<HTMLElement>('.yesson-code-chrome-top');
         const bottomSlot = host.element.querySelector<HTMLElement>('.yesson-code-chrome-bottom');
         if (!topSlot || !bottomSlot) return null;
@@ -465,7 +508,9 @@ export function CodeBlockPortals({ editor, theme, onToast }: CodeBlockPortalsPro
             key={host.portalId}
             editor={editor}
             blockId={host.blockId}
+            hostElement={host.element}
             index={idx}
+            revision={revision}
             theme={theme}
             topSlot={topSlot}
             bottomSlot={bottomSlot}
@@ -475,4 +520,4 @@ export function CodeBlockPortals({ editor, theme, onToast }: CodeBlockPortalsPro
       })}
     </>
   );
-}
+});

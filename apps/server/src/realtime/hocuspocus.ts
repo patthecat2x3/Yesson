@@ -354,14 +354,27 @@ export function createPostgresPersistenceExtension(
         await inflight.catch(() => {});
       }
       const fullState = Y.encodeStateAsUpdate(data.document);
-      try {
-        await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState);
-      } catch (err: unknown) {
-        // Ignore stale debounced writes if the backing block/workspace was permanently deleted
-        if (typeof err === 'object' && err !== null && (err as { code?: string }).code === '23503') {
-          return;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState);
+          break;
+        } catch (err: unknown) {
+          const code =
+            typeof err === 'object' && err !== null ? (err as { code?: string }).code : undefined;
+          // Ignore stale debounced writes if the backing block/workspace was permanently deleted
+          if (code === '23503') {
+            return;
+          }
+          // Retry once on transient Postgres deadlock (40P01); ignore if workspace is being torn down
+          if (code === '40P01') {
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 50));
+              continue;
+            }
+            return;
+          }
+          throw err;
         }
-        throw err;
       }
       if (onAfterStoreDocument) {
         await onAfterStoreDocument(parsed.workspaceId, parsed.resourceId);

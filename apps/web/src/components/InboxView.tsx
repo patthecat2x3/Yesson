@@ -139,7 +139,7 @@ export function InboxView({
       {/* Left Pane: Master Notification List */}
       <section
         aria-label="Inbox notifications"
-        className="flex w-[360px] max-w-[44vw] shrink-0 flex-col border-r"
+        className="flex w-full md:w-[360px] md:max-w-[44vw] shrink-0 flex-col md:border-r"
         style={{
           borderColor: 'var(--yesson-border)',
           backgroundColor: 'var(--yesson-bg-subtle)',

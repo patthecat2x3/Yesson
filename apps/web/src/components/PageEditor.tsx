@@ -36,7 +36,7 @@ import {
 } from '@yesson/editor';
 import { useToast } from '@yesson/ui';
 import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 import { loadLastUsedColor, saveLastUsedColor } from '../lib/shortcuts';
 import {
@@ -82,7 +82,9 @@ import {
 } from './MentionPopover';
 import { PageChrome } from './PageChrome';
 import { PageHistoryDrawer } from './PageHistoryDrawer';
+import { MobileEditorToolbar } from './MobileEditorToolbar';
 import { SelectionToolbar } from './SelectionToolbar';
+import { useResponsiveViewport } from '../hooks/useResponsiveViewport';
 import { orderSlashItemsByCategory, SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
 import { ButtonBlockPortals } from './ButtonBlockPortals';
@@ -587,6 +589,10 @@ export function PageEditor({
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null);
   const [columnDividers, setColumnDividers] = useState<ColumnDividerHandle[]>([]);
   const [resizingDividerIdx, setResizingDividerIdx] = useState<number | null>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
+  const viewport = useResponsiveViewport();
+  const isMobileRef = useRef(viewport.isMobile);
+  isMobileRef.current = viewport.isMobile;
 
   // Real internal /link_to_page picker & click-to-edit @date/@remind popover
   const [linkToPagePicker, setLinkToPagePicker] = useState<{
@@ -963,13 +969,25 @@ export function PageEditor({
     setEditor(instance);
     syncUiFromEditor(instance);
 
+    const handleFocus = () => {
+      if (isMobileRef.current) setEditorFocused(true);
+    };
+    const handleBlur = () => {
+      setEditorFocused((prev) => (prev ? false : prev));
+    };
+    instance.on('focus', handleFocus);
+    instance.on('blur', handleBlur);
+
     return () => {
+      instance.off('focus', handleFocus);
+      instance.off('blur', handleBlur);
       delete window.__YESSON_EDITOR_BENCH__;
       instance.destroy();
       if (ownsYdoc) {
         ydoc.destroy();
       }
       setEditor(null);
+      setEditorFocused(false);
     };
   }, [awareness, externalYdoc, presenceUser, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
 
@@ -1015,9 +1033,9 @@ export function PageEditor({
     };
   }, [highlightBlockUuid, jumpBlockNonce, editor]);
 
-  // Live word / character counts & current Canonical Markdown snapshot
-  const docStats = useMemo(() => {
-    if (!editor) {
+  // Live word / character counts (fast-path for normal pages; debounced on 250+ block pages to preserve 60 FPS)
+  const computeDocStats = useCallback(() => {
+    if (!editor || editor.isDestroyed) {
       return { words: 0, chars: pageTitle.length, blocks: 0 };
     }
     const bodyText = editor.state.doc.textBetween(0, editor.state.doc.content.size, ' ', ' ').trim();
@@ -1028,8 +1046,55 @@ export function PageEditor({
       chars: bodyText.length,
       blocks: editor.state.doc.childCount,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, editor?.state.doc, pageTitle]);
+  }, [editor, pageTitle]);
+
+  const lastReportedStatsRef = useRef<{ words: number; chars: number; blocks: number } | null>(null);
+  const statsTimerRef = useRef<number | null>(null);
+  const onStatsChangeRef = useRef(onStatsChange);
+  onStatsChangeRef.current = onStatsChange;
+
+  const scheduleStatsReport = useCallback(
+    (immediate = false) => {
+      if (!onStatsChangeRef.current) return;
+      const emit = () => {
+        statsTimerRef.current = null;
+        const next = computeDocStats();
+        const prev = lastReportedStatsRef.current;
+        if (prev && prev.words === next.words && prev.chars === next.chars && prev.blocks === next.blocks) {
+          return;
+        }
+        lastReportedStatsRef.current = next;
+        onStatsChangeRef.current?.(next);
+      };
+
+      if (statsTimerRef.current !== null) {
+        window.clearTimeout(statsTimerRef.current);
+        statsTimerRef.current = null;
+      }
+
+      const blockCount = editor && !editor.isDestroyed ? editor.state.doc.childCount : 0;
+      if (immediate && blockCount <= 250) {
+        emit();
+      } else {
+        statsTimerRef.current = window.setTimeout(emit, blockCount > 250 ? 500 : 120);
+      }
+    },
+    [computeDocStats, editor],
+  );
+
+  useEffect(() => {
+    scheduleStatsReport(true);
+    if (!editor || editor.isDestroyed) return;
+    const onUpdate = () => scheduleStatsReport(false);
+    editor.on('update', onUpdate);
+    return () => {
+      editor.off('update', onUpdate);
+      if (statsTimerRef.current !== null) {
+        window.clearTimeout(statsTimerRef.current);
+        statsTimerRef.current = null;
+      }
+    };
+  }, [editor, scheduleStatsReport]);
 
   const getCurrentMarkdown = useCallback((): string => {
     if (!editor) return '';
@@ -1973,13 +2038,9 @@ export function PageEditor({
   };
 
   useEffect(() => {
-    onStatsChange?.(docStats);
-  }, [docStats, onStatsChange]);
-
-  useEffect(() => {
     if (!editorHandleRef) return;
     editorHandleRef.current = {
-      getStats: () => docStats,
+      getStats: () => computeDocStats(),
       openHistory: () => setHistoryOpen(true),
       exportMarkdown: handleExportMarkdown,
       exportHtml: handleExportHtml,
@@ -2183,7 +2244,7 @@ export function PageEditor({
     };
   }, [
     actionMenu,
-    docStats,
+    computeDocStats,
     editingMention,
     editor,
     editorHandleRef,
@@ -2231,10 +2292,10 @@ export function PageEditor({
     editor!.state.doc.textContent.trim().length === 0;
 
   const contentColumnClass = compact
-    ? 'mx-auto w-full max-w-full px-8'
+    ? 'mx-auto w-full max-w-full px-4 sm:px-8'
     : pageSettings.fullWidth
-      ? 'mx-auto w-full max-w-full px-12 md:px-20'
-      : 'mx-auto w-full max-w-[708px] px-6 sm:px-0';
+      ? 'mx-auto w-full max-w-full px-4 sm:px-10 md:px-20'
+      : 'mx-auto w-full max-w-[708px] px-4 sm:px-6 md:px-0';
 
   return (
     <div
@@ -2290,7 +2351,7 @@ export function PageEditor({
               }
             }}
             placeholder="New page"
-            className="yesson-title-input mb-2 block w-full resize-none overflow-hidden bg-transparent text-[40px] font-bold leading-[1.2] tracking-[-0.02em] outline-none disabled:opacity-80"
+            className="yesson-title-input mb-2 block w-full resize-none overflow-hidden bg-transparent text-[28px] sm:text-[40px] font-bold leading-[1.2] tracking-[-0.02em] outline-none disabled:opacity-80"
           />
         </PageChrome>
       )}
@@ -2725,6 +2786,16 @@ export function PageEditor({
         </div>
       )}
       </div>
+
+      {/* Floating Mobile Editor Formatting Bar Above Virtual Keyboard (`<= 768px`) */}
+      {editor && viewport.isMobile && editorFocused && !effectiveReadOnly && (
+        <MobileEditorToolbar
+          editor={editor}
+          keyboardInset={viewport.keyboardInset}
+          bottomNavVisible={!viewport.isKeyboardOpen}
+          onDismiss={() => setEditorFocused(false)}
+        />
+      )}
 
       {/* Floating 2026 Stacked Selection Toolbar */}
       {editor && selectionPos && (canEdit || canComment) && (

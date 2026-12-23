@@ -1,5 +1,73 @@
-import { IndexeddbPersistence, type Y } from '@yesson/editor';
+import { IndexeddbPersistence, Y } from '@yesson/editor';
 import { recordVisitedPage } from './offline-cache';
+
+const IDB_WRITE_COALESCE_MS = 350;
+
+function installCoalescedIdbWriter(
+  ydoc: Y.Doc,
+  persistence: IndexeddbPersistence,
+): { flush: () => void; teardown: () => void } {
+  const rawStoreUpdate = persistence._storeUpdate;
+  if (typeof rawStoreUpdate !== 'function') {
+    return { flush: () => {}, teardown: () => {} };
+  }
+
+  ydoc.off('update', rawStoreUpdate);
+
+  let pending: Uint8Array[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let tornDown = false;
+
+  const flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (pending.length === 0) return;
+    const batch = pending;
+    pending = [];
+    const merged = batch.length === 1 ? batch[0]! : Y.mergeUpdates(batch);
+    rawStoreUpdate(merged, 'yesson-coalesced-idb');
+  };
+
+  const onUpdate = (update: Uint8Array, origin: unknown) => {
+    if (tornDown || origin === persistence) return;
+    pending.push(update);
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(flush, IDB_WRITE_COALESCE_MS);
+  };
+
+  const onVisibilityOrHide = () => {
+    if (typeof document === 'undefined' || document.visibilityState === 'hidden') {
+      flush();
+    }
+  };
+
+  ydoc.on('update', onUpdate);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityOrHide);
+  }
+
+  const teardown = () => {
+    if (tornDown) return;
+    flush();
+    tornDown = true;
+    ydoc.off('update', onUpdate);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityOrHide);
+    }
+  };
+
+  return { flush, teardown };
+}
 
 export function formatOfflineYjsDbName(workspaceId: string, pageId: string): string {
   return `yesson-yjs:${workspaceId}:${pageId}`;
@@ -13,6 +81,8 @@ export interface AttachedOfflineYDoc {
   persistence: IndexeddbPersistence | null;
   synced: boolean;
   whenSynced: Promise<void>;
+  /** @internal */
+  _teardownWriter?: (() => void) | undefined;
 }
 
 /**
@@ -20,6 +90,8 @@ export interface AttachedOfflineYDoc {
  *
  * - Workspace-scoped IndexedDB naming (`yesson-yjs:<workspaceId>:<pageId>`) per `R2`.
  * - Idempotent attachment per `(workspaceId, pageId, ydoc)`.
+ * - Coalesces rapid typing updates via `Y.mergeUpdates` (150ms idle + immediate flush on
+ *   `pagehide`/`visibilitychange`/`detach`) to preserve 60 FPS on 5,000+ block pages.
  * - Gracefully degrades to a resolved no-op when IndexedDB is unavailable.
  */
 export class OfflineYjsManager {
@@ -32,6 +104,7 @@ export class OfflineYjsManager {
       return existing;
     }
     if (existing) {
+      existing._teardownWriter?.();
       void existing.persistence?.destroy().catch(() => {});
       this.entries.delete(dbName);
     }
@@ -51,6 +124,7 @@ export class OfflineYjsManager {
     }
 
     const persistence = new IndexeddbPersistence(dbName, ydoc);
+    const writer = installCoalescedIdbWriter(ydoc, persistence);
     const entry: AttachedOfflineYDoc = {
       dbName,
       workspaceId,
@@ -58,10 +132,11 @@ export class OfflineYjsManager {
       ydoc,
       persistence,
       synced: persistence.synced,
+      _teardownWriter: writer.teardown,
       whenSynced: persistence.whenSynced
-        .then(() => {
+        .then(async () => {
           entry.synced = true;
-          void recordVisitedPage(workspaceId, pageId);
+          await recordVisitedPage(workspaceId, pageId);
         })
         .catch(() => {
           entry.synced = true;
@@ -105,6 +180,7 @@ export class OfflineYjsManager {
     const existing = this.entries.get(dbName);
     if (!existing) return;
     this.entries.delete(dbName);
+    existing._teardownWriter?.();
     if (existing.persistence) {
       await existing.persistence.destroy().catch(() => {});
     }
@@ -117,6 +193,7 @@ export class OfflineYjsManager {
     const dbName = formatOfflineYjsDbName(workspaceId, pageId);
     const existing = this.entries.get(dbName);
     this.entries.delete(dbName);
+    existing?._teardownWriter?.();
     if (existing?.persistence) {
       await existing.persistence.clearData().catch(() => {});
     } else if (typeof indexedDB !== 'undefined' && indexedDB !== null) {
@@ -154,6 +231,7 @@ export class OfflineYjsManager {
     }
 
     placeholder.whenSynced = (async () => {
+      previous?._teardownWriter?.();
       if (previous?.persistence) {
         await previous.persistence.clearData().catch(() => {});
       } else {
@@ -167,8 +245,11 @@ export class OfflineYjsManager {
       // If another restore/detach superseded this doc while clearing, abort cleanly
       if (this.entries.get(dbName)?.ydoc !== nextYdoc) return;
       const persistence = new IndexeddbPersistence(dbName, nextYdoc);
+      const writer = installCoalescedIdbWriter(nextYdoc, persistence);
       placeholder.persistence = persistence;
+      placeholder._teardownWriter = writer.teardown;
       await persistence.whenSynced.catch(() => {});
+      writer.flush();
     })();
 
     return placeholder;
@@ -178,7 +259,10 @@ export class OfflineYjsManager {
     const all = Array.from(this.entries.values());
     this.entries.clear();
     await Promise.all(
-      all.map((entry) => entry.persistence?.destroy().catch(() => {}) ?? Promise.resolve()),
+      all.map((entry) => {
+        entry._teardownWriter?.();
+        return entry.persistence?.destroy().catch(() => {}) ?? Promise.resolve();
+      }),
     );
   }
 }

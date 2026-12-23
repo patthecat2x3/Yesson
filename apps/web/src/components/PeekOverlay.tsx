@@ -93,8 +93,8 @@ export function PeekOverlay({
       data-testid="peek-backdrop"
       className={
         isCenter
-          ? 'fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-6 dark:bg-black/55'
-          : 'fixed inset-y-0 right-0 z-40 flex pointer-events-none'
+          ? 'fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-0 sm:p-6 dark:bg-black/55'
+          : 'fixed inset-y-0 right-0 z-40 flex max-w-full pointer-events-none'
       }
       onClick={isCenter ? onClose : undefined}
     >
@@ -104,11 +104,11 @@ export function PeekOverlay({
         aria-label={`${mode === 'side' ? 'Side' : 'Center'} peek: ${page.title || 'Untitled'}`}
         className={
           isCenter
-            ? 'relative flex h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border pointer-events-auto'
-            : 'relative flex h-full flex-col border-l pointer-events-auto'
+            ? 'relative flex h-full sm:h-[86vh] w-full max-w-4xl flex-col overflow-hidden sm:rounded-xl border pointer-events-auto'
+            : 'relative flex h-full max-w-[100vw] flex-col border-l pointer-events-auto'
         }
         style={{
-          width: isCenter ? undefined : width,
+          width: isCenter ? undefined : `min(${width}px, 100vw)`,
           backgroundColor: 'var(--yesson-bg)',
           borderColor: 'var(--yesson-border)',
           boxShadow: 'var(--yesson-shadow-modal)',

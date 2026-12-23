@@ -43,9 +43,13 @@ import { WikiVerificationPopover } from './components/WikiVerificationPopover';
 import { PublicPageView } from './components/PublicPageView';
 import { BulkExportModal } from './components/BulkExportModal';
 import { DesktopTabBar } from './components/DesktopTabBar';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { ServerPickerModal } from './components/ServerPickerModal';
 import { useDesktopTabs } from './hooks/useDesktopTabs';
+import { usePwaInstallPrompt } from './hooks/usePwaInstallPrompt';
+import { useResponsiveViewport } from './hooks/useResponsiveViewport';
 import { parseYessonDeepLink } from './lib/deep-link';
 import {
   DEFAULT_DESKTOP_CONFIG,
@@ -388,7 +392,17 @@ export function App() {
   const peekMode = nav.current.peekMode;
 
   const { pushToast } = useToast();
+  const viewport = useResponsiveViewport();
+  const pwaInstall = usePwaInstallPrompt();
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const [hoverPeekOpen, setHoverPeekOpen] = useState(false);
+
+  useEffect(() => {
+    if (!viewport.isMobile && mobileSidebarOpen) {
+      setMobileSidebarOpen(false);
+    }
+  }, [viewport.isMobile, mobileSidebarOpen]);
   const [splitView, setSplitView] = useState(false);
   const [splitRatio, setSplitRatio] = useState(50);
   const [splitResizing, setSplitResizing] = useState(false);
@@ -550,7 +564,7 @@ export function App() {
         getOfflinePins(activeWorkspaceId),
       ]);
       if (cancelled) return;
-      setOfflinePins(pins);
+      setOfflinePins((prev) => (prev.length === 0 && pins.length === 0 ? prev : pins));
       if (cachedNav && cachedNav.pages.length > 0) {
         setWorkspaces((prev) => (cachedNav.workspaces.length > 0 ? cachedNav.workspaces : prev));
         setTeamspaces((prev) => (cachedNav.teamspaces.length > 0 ? cachedNav.teamspaces : prev));
@@ -572,18 +586,31 @@ export function App() {
     };
   }, [activeWorkspaceId, initialBootstrap.isExplicitRemoteWs]);
 
-  // Persist sidebar navigation tree metadata to IndexedDB for instant offline browsing
+  // Persist sidebar navigation tree metadata to IndexedDB on idle for instant offline browsing
   useEffect(() => {
     if (!navTreeHydrated) return;
+    let idleId: number | null = null;
     const timer = window.setTimeout(() => {
-      void saveNavTreeCache({
-        workspaceId: activeWorkspaceId,
-        workspaces,
-        teamspaces,
-        pages,
-      });
-    }, 250);
-    return () => window.clearTimeout(timer);
+      const write = () => {
+        void saveNavTreeCache({
+          workspaceId: activeWorkspaceId,
+          workspaces,
+          teamspaces,
+          pages,
+        });
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(write, { timeout: 1200 });
+      } else {
+        write();
+      }
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
   }, [activeWorkspaceId, navTreeHydrated, pages, teamspaces, workspaces]);
 
   // Pre-hydrate pinned offline pages (and sub-pages) into y-indexeddb on workspace load
@@ -966,11 +993,15 @@ export function App() {
   }, []);
 
   const docMutateTimerRef = useRef<number | null>(null);
+  const docMutateIdleRef = useRef<number | null>(null);
   const pendingDocMutateRef = useRef<{ pageId: string; title: string } | null>(null);
   useEffect(() => {
     return () => {
       if (docMutateTimerRef.current !== null) {
         window.clearTimeout(docMutateTimerRef.current);
+      }
+      if (docMutateIdleRef.current !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(docMutateIdleRef.current);
       }
     };
   }, []);
@@ -3310,13 +3341,19 @@ export function App() {
           };
           if (docMutateTimerRef.current !== null) {
             window.clearTimeout(docMutateTimerRef.current);
+            docMutateTimerRef.current = null;
+          }
+          if (docMutateIdleRef.current !== null && typeof window.cancelIdleCallback === 'function') {
+            window.cancelIdleCallback(docMutateIdleRef.current);
+            docMutateIdleRef.current = null;
           }
           docMutateTimerRef.current = window.setTimeout(() => {
             docMutateTimerRef.current = null;
-            const pending = pendingDocMutateRef.current;
-            pendingDocMutateRef.current = null;
-            if (!pending) return;
             const flush = () => {
+              docMutateIdleRef.current = null;
+              const pending = pendingDocMutateRef.current;
+              pendingDocMutateRef.current = null;
+              if (!pending) return;
               bumpLinkIndex();
               recordPageActivity(
                 pending.pageId,
@@ -3326,11 +3363,11 @@ export function App() {
               );
             };
             if (typeof window.requestIdleCallback === 'function') {
-              window.requestIdleCallback(flush, { timeout: 1000 });
+              docMutateIdleRef.current = window.requestIdleCallback(flush, { timeout: 1000 });
             } else {
               flush();
             }
-          }, 600);
+          }, 800);
         }}
         permissionLevel={permissionLevel}
         suggestingMode={suggestingMode}
@@ -3719,7 +3756,25 @@ export function App() {
       className="flex h-screen w-screen flex-col overflow-hidden"
       data-theme={resolvedTheme}
       data-theme-preference={prefs.theme}
+      data-viewport-mode={viewport.isMobile ? 'mobile' : 'desktop'}
       onPointerMove={isTyping ? () => setIsTyping(false) : undefined}
+      onTouchStart={(e) => {
+        if (!viewport.isMobile || mobileSidebarOpen) return;
+        const t = e.touches[0];
+        if (t && t.clientX <= 28) {
+          edgeSwipeStartRef.current = { x: t.clientX, y: t.clientY };
+        }
+      }}
+      onTouchEnd={(e) => {
+        const start = edgeSwipeStartRef.current;
+        edgeSwipeStartRef.current = null;
+        if (!start || !viewport.isMobile) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        if (t.clientX - start.x > 56 && Math.abs(t.clientY - start.y) < 48) {
+          setMobileSidebarOpen(true);
+        }
+      }}
     >
       {isDesktop && (
         <DesktopTabBar
@@ -3821,11 +3876,16 @@ export function App() {
         onTeamspaceModalOpenChange={setTeamspaceModalOpen}
         inboxUnreadCount={inboxUnreadCount}
         offlineAvailablePageIds={effectiveOfflinePageIds}
+        isMobile={viewport.isMobile}
+        mobileDrawerOpen={mobileSidebarOpen}
+        onMobileDrawerOpenChange={setMobileSidebarOpen}
       />
 
       {/* Main Column: Top Bar + Page / Primary View Canvas */}
       <div className="flex flex-1 min-w-0 flex-col">
         <TopBar
+          isMobile={viewport.isMobile}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           sidebarCollapsed={prefs.sidebarCollapsed}
           onExpandSidebar={() => {
             updatePreferences({ sidebarCollapsed: false });
@@ -3957,7 +4017,9 @@ export function App() {
         <div
           ref={mainScrollRef}
           data-testid="main-scroll-container"
-          className="flex-1 min-h-0 overflow-y-auto"
+          className={`flex-1 min-h-0 overflow-y-auto ${
+            viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
+          }`}
         >
           {activeView === 'home' ? (
             <HomeView
@@ -4292,6 +4354,47 @@ export function App() {
 
       {/* Keyboard Shortcuts Reference Modal (?) */}
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {/* Mobile Bottom Quick-Nav Bar (`<= 768px`: Home, Search, Inbox, New Page) */}
+      {viewport.isMobile && !viewport.isKeyboardOpen && (
+        <MobileBottomNav
+          activeView={activeView}
+          inboxUnreadCount={inboxUnreadCount}
+          onSelectHome={() => {
+            setMobileSidebarOpen(false);
+            nav.navigate({ view: 'home' });
+          }}
+          onOpenSearch={() => {
+            setMobileSidebarOpen(false);
+            setSearchOpen(true);
+          }}
+          onSelectInbox={() => {
+            setMobileSidebarOpen(false);
+            nav.navigate({ view: 'inbox' });
+          }}
+          onCreatePage={() => {
+            setMobileSidebarOpen(false);
+            handleCreatePage(null, { section: 'private' });
+          }}
+        />
+      )}
+
+      {/* Subtle Dismissible PWA Install Prompt Banner */}
+      {pwaInstall.shouldShowBanner && (
+        <PwaInstallBanner
+          canPromptInstall={pwaInstall.canPromptInstall}
+          isIosInstallHint={pwaInstall.isIosInstallHint}
+          isMobile={viewport.isMobile}
+          onInstall={() => {
+            void pwaInstall.promptInstall().then((outcome) => {
+              if (outcome === 'accepted') {
+                pushToast({ message: 'Yesson installed for offline app access' });
+              }
+            });
+          }}
+          onDismiss={pwaInstall.dismissBanner}
+        />
+      )}
 
       {/* Desktop Self-Hosted Server Picker & Quick Capture Modals (P-M10-01) */}
       {isDesktop && (
