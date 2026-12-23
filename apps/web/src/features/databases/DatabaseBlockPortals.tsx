@@ -21,6 +21,7 @@ export interface DatabaseBlockPortalsProps {
   workspaceId?: string;
   apiBaseUrl?: string;
   permissionLevel?: ClientPermissionLevel;
+  isOffline?: boolean | undefined;
   activePeekRowId?: string | null;
   onClosePeek?: (() => void) | undefined;
   onExpandFullPage?: ((collectionId: string) => void) | undefined;
@@ -45,6 +46,7 @@ export function DatabaseBlockPortals({
   workspaceId = '',
   apiBaseUrl = '',
   permissionLevel = 'full_access',
+  isOffline = false,
   activePeekRowId = null,
   onClosePeek,
   onExpandFullPage,
@@ -142,6 +144,7 @@ export function DatabaseBlockPortals({
             people={people}
             startOfWeek={startOfWeek}
             permissionLevel={permissionLevel}
+            isOffline={isOffline}
             activePeekRowId={activePeekRowId}
             onClosePeek={onClosePeek}
             onExpandFullPage={onExpandFullPage}

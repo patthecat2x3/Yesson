@@ -202,6 +202,8 @@ export interface PageEditorProps {
   historyOpenControlled?: boolean | undefined;
   onHistoryOpenChange?: ((open: boolean) => void) | undefined;
   verificationSlot?: React.ReactNode;
+  isOffline?: boolean | undefined;
+  deferEmptyContentSeed?: boolean | undefined;
 }
 
 
@@ -432,6 +434,8 @@ export function PageEditor({
   historyOpenControlled,
   onHistoryOpenChange,
   verificationSlot,
+  isOffline = false,
+  deferEmptyContentSeed = false,
 }: PageEditorProps) {
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
@@ -445,6 +449,8 @@ export function PageEditor({
   const knownSuggestionIdsRef = useRef<Set<string>>(new Set());
   const onSuggestionActionRef = useRef(onSuggestionAction);
   onSuggestionActionRef.current = onSuggestionAction;
+  const deferEmptyContentSeedRef = useRef(deferEmptyContentSeed);
+  deferEmptyContentSeedRef.current = deferEmptyContentSeed;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
@@ -875,7 +881,8 @@ export function PageEditor({
 
     const ownsYdoc = !externalYdoc;
     const ydoc = externalYdoc ?? new Y.Doc();
-    const hasInitialContent = ydoc.getXmlFragment('prosemirror').length > 0;
+    const hasInitialContent =
+      deferEmptyContentSeedRef.current || ydoc.getXmlFragment('prosemirror').length > 0;
 
     const instance = new Editor({
       element: el,
@@ -2358,6 +2365,7 @@ export function PageEditor({
             workspaceId={workspaceId ?? ''}
             apiBaseUrl={apiBaseUrl}
             isLocked={effectiveReadOnly}
+            isOffline={isOffline}
             canComment={canComment}
             propertyCommentCounts={commentThreads.reduce<Record<string, number>>((acc, t) => {
               if (t.anchorType === 'property' && t.propertyId && t.status === 'open') {
@@ -2637,6 +2645,7 @@ export function PageEditor({
           workspaceId={workspaceId ?? ''}
           apiBaseUrl={apiBaseUrl}
           permissionLevel={permissionLevel}
+          isOffline={isOffline}
           activePeekRowId={activePeekRowId}
           onClosePeek={onClosePeek}
           onExpandFullPage={onExpandFullPageDatabase}

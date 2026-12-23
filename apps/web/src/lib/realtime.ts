@@ -14,9 +14,54 @@ import {
   type Y,
 } from '@yesson/editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getDerivedWsUrl } from './server-config';
+import { readNavigatorOnline } from '../hooks/useNetworkStatus';
+import { isIndexedDbOrigin } from './offline-yjs';
+import { getDerivedWsUrl, normalizeWsUrl } from './server-config';
+
+export type OfflineSyncBadgeState = 'synced' | 'offline' | 'syncing';
+
+export interface OfflineSyncStatusInput {
+  isOnline: boolean;
+  canConnectRemote: boolean;
+  wsConnected: boolean;
+  wsSynced: boolean;
+  pendingLocalUpdates: number;
+  reconnecting?: boolean;
+}
+
+/**
+ * Pure helper computing the top-bar Offline / Syncing badge state from
+ * browser connectivity, Hocuspocus WS connection/sync state, and queued local edits.
+ */
+export function computeOfflineSyncBadgeState(
+  input: OfflineSyncStatusInput,
+): OfflineSyncBadgeState {
+  if (!input.isOnline) {
+    return 'offline';
+  }
+  if (input.canConnectRemote) {
+    if (!input.wsConnected || !input.wsSynced || input.pendingLocalUpdates > 0 || input.reconnecting) {
+      return 'syncing';
+    }
+    return 'synced';
+  }
+  if (input.reconnecting || input.pendingLocalUpdates > 0) {
+    return 'syncing';
+  }
+  return 'synced';
+}
 
 export function getRealtimeWsUrl(): string | null {
+  if (typeof window !== 'undefined') {
+    try {
+      const param = new URLSearchParams(window.location.search).get('wsUrl');
+      if (param) {
+        return normalizeWsUrl(param);
+      }
+    } catch {
+      // Ignore malformed query param
+    }
+  }
   return getDerivedWsUrl();
 }
 
@@ -27,18 +72,24 @@ export interface UsePageRealtimeOptions {
   presenceUser: PresenceUser;
   token?: string;
   wsUrl?: string | null;
+  isOnline?: boolean;
 }
 
 export interface PageRealtimeState {
   awareness: Awareness;
   collaborators: CollaboratorPresence[];
   connected: boolean;
+  wsSynced: boolean;
+  canConnectRemote: boolean;
+  pendingLocalUpdates: number;
+  syncState: OfflineSyncBadgeState;
 }
 
 /**
  * Connects a page's `Y.Doc` and `Awareness` to Hocuspocus when `VITE_WS_URL`
- * (or `wsUrl`) is configured, and falls back seamlessly to a local `Awareness`
- * instance when running in standalone frontend mode.
+ * (or desktop server config / `?wsUrl=`) is configured, handles offline queueing
+ * and immediate reconnect CRDT merge on network restoration, and falls back
+ * seamlessly to a local `Awareness` instance in standalone frontend mode.
  */
 export function usePageRealtime({
   workspaceId,
@@ -47,23 +98,82 @@ export function usePageRealtime({
   presenceUser,
   token,
   wsUrl,
+  isOnline: isOnlineProp,
 }: UsePageRealtimeOptions): PageRealtimeState {
+  const isOnline = isOnlineProp ?? readNavigatorOnline();
   const resolvedWsUrl = wsUrl !== undefined ? wsUrl : getRealtimeWsUrl();
   const canConnectRemote =
     Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
 
   const localAwareness = useMemo(() => new Awareness(ydoc), [ydoc]);
   const [activeAwareness, setActiveAwareness] = useState<Awareness>(localAwareness);
-  const [collaborators, setCollaborators] = useState<CollaboratorPresence[]>([]);
   const [connected, setConnected] = useState(false);
+  const [wsSynced, setWsSynced] = useState(false);
+  const [collaborators, setCollaborators] = useState<CollaboratorPresence[]>([]);
+  const [pendingLocalUpdates, setPendingLocalUpdates] = useState(0);
+  const [standaloneSyncing, setStandaloneSyncing] = useState(false);
+
+  const providerRef = useRef<HocuspocusProvider | null>(null);
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
+  const connectedRef = useRef(connected);
+  connectedRef.current = connected;
+  const prevOnlineRef = useRef(isOnline);
+  const pendingLocalUpdatesRef = useRef(pendingLocalUpdates);
+  pendingLocalUpdatesRef.current = pendingLocalUpdates;
 
   useEffect(() => {
     setActiveAwareness(localAwareness);
   }, [localAwareness]);
 
+  // Reset per-page counters when switching pages
   useEffect(() => {
-    if (!canConnectRemote || !resolvedWsUrl) {
+    setPendingLocalUpdates(0);
+    setWsSynced(false);
+    setStandaloneSyncing(false);
+  }, [workspaceId, pageId]);
+
+  // Track local Y.Doc mutations queued while offline / disconnected from Hocuspocus
+  useEffect(() => {
+    const handleUpdate = (_update: Uint8Array, origin: unknown) => {
+      if (isIndexedDbOrigin(origin)) return;
+      if (providerRef.current && origin === providerRef.current) return;
+      if (!isOnlineRef.current || (canConnectRemote && !connectedRef.current)) {
+        setPendingLocalUpdates((n) => n + 1);
+      }
+    };
+    ydoc.on('update', handleUpdate);
+    return () => {
+      ydoc.off('update', handleUpdate);
+    };
+  }, [canConnectRemote, ydoc]);
+
+  // Standalone offline -> online brief syncing flush indicator
+  useEffect(() => {
+    const wasOnline = prevOnlineRef.current;
+    prevOnlineRef.current = isOnline;
+    if (!isOnline) {
+      setStandaloneSyncing(false);
+      return undefined;
+    }
+    if (!wasOnline && isOnline && !canConnectRemote) {
+      if (pendingLocalUpdatesRef.current > 0) {
+        setStandaloneSyncing(true);
+        const timer = window.setTimeout(() => {
+          setPendingLocalUpdates(0);
+          setStandaloneSyncing(false);
+        }, 450);
+        return () => window.clearTimeout(timer);
+      }
+    }
+    return undefined;
+  }, [canConnectRemote, isOnline]);
+
+  useEffect(() => {
+    if (!canConnectRemote || !resolvedWsUrl || !isOnline) {
+      providerRef.current = null;
       setConnected(false);
+      setWsSynced(false);
       return;
     }
 
@@ -72,24 +182,35 @@ export function usePageRealtime({
       url: resolvedWsUrl,
       name: roomName,
       document: ydoc,
-      ...(token ? { token } : {}),
+      connect: true,
+      token: token ?? 'cookie-session',
       onConnect() {
         setConnected(true);
       },
+      onSynced({ state }) {
+        if (state) {
+          setWsSynced(true);
+          setPendingLocalUpdates(0);
+        }
+      },
       onDisconnect() {
         setConnected(false);
+        setWsSynced(false);
       },
     });
 
+    providerRef.current = provider;
     const providerAwareness = provider.awareness ?? localAwareness;
     setActiveAwareness(providerAwareness);
 
     return () => {
+      providerRef.current = null;
       provider.destroy();
       setConnected(false);
+      setWsSynced(false);
       setActiveAwareness(localAwareness);
     };
-  }, [canConnectRemote, localAwareness, pageId, resolvedWsUrl, token, workspaceId, ydoc]);
+  }, [canConnectRemote, isOnline, localAwareness, pageId, resolvedWsUrl, token, workspaceId, ydoc]);
 
   useEffect(() => {
     activeAwareness.setLocalStateField('user', {
@@ -116,10 +237,23 @@ export function usePageRealtime({
     presenceUser.name,
   ]);
 
+  const syncState = computeOfflineSyncBadgeState({
+    isOnline,
+    canConnectRemote,
+    wsConnected: connected,
+    wsSynced,
+    pendingLocalUpdates,
+    reconnecting: standaloneSyncing,
+  });
+
   return {
     awareness: activeAwareness,
     collaborators,
     connected,
+    wsSynced,
+    canConnectRemote,
+    pendingLocalUpdates,
+    syncState,
   };
 }
 
@@ -128,6 +262,7 @@ export interface UseDatabaseRealtimeOptions {
   collectionId: string;
   token?: string;
   wsUrl?: string | null;
+  isOnline?: boolean;
   onEvent: (event: DatabaseRoomEvent) => void;
 }
 
@@ -140,11 +275,12 @@ export function useDatabaseRealtime({
   collectionId,
   token,
   wsUrl,
+  isOnline = true,
   onEvent,
 }: UseDatabaseRealtimeOptions): { connected: boolean } {
   const resolvedWsUrl = wsUrl !== undefined ? wsUrl : getRealtimeWsUrl();
   const canConnectRemote =
-    Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(collectionId);
+    Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(collectionId) && isOnline;
   const [connected, setConnected] = useState(false);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
@@ -159,7 +295,7 @@ export function useDatabaseRealtime({
     const provider = new HocuspocusProvider({
       url: resolvedWsUrl,
       name: roomName,
-      ...(token ? { token } : {}),
+      token: token ?? 'cookie-session',
       onConnect() {
         setConnected(true);
       },

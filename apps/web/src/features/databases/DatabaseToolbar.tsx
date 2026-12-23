@@ -40,6 +40,7 @@ import {
   Star,
   Table2,
   Trash2,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react';
@@ -197,6 +198,7 @@ export interface DatabaseToolbarProps {
   onOpenCsvMerge?: (() => void) | undefined;
   onExportCsv?: ((scope: 'view' | 'full') => void) | undefined;
   exportDisabled?: boolean | undefined;
+  isOffline?: boolean | undefined;
 }
 
 export function DatabaseToolbar({
@@ -245,6 +247,7 @@ export function DatabaseToolbar({
   onOpenCsvMerge,
   onExportCsv,
   exportDisabled = false,
+  isOffline = false,
 }: DatabaseToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [compactTabs, setCompactTabs] = useState(false);
@@ -593,9 +596,9 @@ export function DatabaseToolbar({
                 ref={addViewBtnRef}
                 type="button"
                 data-testid="db-add-view-btn"
-                disabled={collection.isLocked}
+                disabled={collection.isLocked || isOffline}
                 aria-label="Add view"
-                title="Add a view"
+                title={isOffline ? 'Adding views requires an online connection' : 'Add a view'}
                 onClick={() => setAddViewOpen((v) => !v)}
                 className={`mb-0.5 ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-opacity yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${
                   addViewOpen
@@ -869,9 +872,10 @@ export function DatabaseToolbar({
             <button
               type="button"
               data-testid="db-automations-btn"
-              title="Automations"
+              disabled={isOffline}
+              title={isOffline ? 'Automations require an online connection' : 'Automations'}
               onClick={onOpenAutomations}
-              className="inline-flex h-7 items-center gap-0.5 rounded-[5px] px-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+              className="inline-flex h-7 items-center gap-0.5 rounded-[5px] px-1.5 text-xs transition-colors yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-40"
               style={{
                 color: automationCount > 0 ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
               }}
@@ -1004,13 +1008,27 @@ export function DatabaseToolbar({
             onCopyViewLink={handleCopyViewLink}
           />
 
+          {/* Read-only offline badge */}
+          {isOffline && (
+            <span
+              data-testid="db-toolbar-offline-pill"
+              title="Database views are read-only while offline"
+              className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] bg-amber-500/12 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+            >
+              <WifiOff className="h-3 w-3 shrink-0" />
+              <span>Read-only</span>
+            </span>
+          )}
+
           {/* Blue Split New | ⌄ Button (#2383E2) */}
           <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-[6px] text-white">
             <button
               type="button"
               data-testid="db-new-row-btn"
+              disabled={isOffline}
+              title={isOffline ? 'Creating rows is disabled while offline' : 'New row'}
               onClick={onAddRow}
-              className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer"
+              className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
               style={{ backgroundColor: 'var(--yesson-accent)' }}
             >
               New
@@ -1019,9 +1037,11 @@ export function DatabaseToolbar({
               ref={templateBtnRef}
               type="button"
               data-testid="db-new-template-dropdown-btn"
+              disabled={isOffline}
               aria-label="New from template"
+              title={isOffline ? 'Database templates require an online connection' : 'New from template'}
               onClick={() => setTemplatesOpen((v) => !v)}
-              className="flex items-center border-l border-white/25 px-1.5 transition-colors cursor-pointer"
+              className="flex items-center border-l border-white/25 px-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
               style={{ backgroundColor: 'var(--yesson-accent)' }}
             >
               <ChevronDown className="h-3.5 w-3.5" />

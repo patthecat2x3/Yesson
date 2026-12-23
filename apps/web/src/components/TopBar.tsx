@@ -12,6 +12,7 @@ import {
   ArrowRight,
   ChevronDown,
   Clock,
+  CloudDownload,
   FileDiff,
   Globe,
   Link2,
@@ -19,8 +20,10 @@ import {
   Menu,
   MessageSquare,
   MoreHorizontal,
+  RefreshCw,
   Star,
   Users,
+  WifiOff,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
@@ -39,6 +42,7 @@ import { PageMenu } from './PageMenu';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { type ShareInvitePayload, ShareMenu } from './ShareMenu';
 import type { LocalPublishedPageRecord } from '../lib/publish';
+import type { OfflineSyncBadgeState } from '../lib/realtime';
 
 function formatRelativeEdited(iso?: string): string {
   if (!iso) return 'Edited just now';
@@ -149,6 +153,14 @@ export interface TopBarProps {
     | undefined;
   onUnpublish?: (() => void) | undefined;
   onOpenPublicSlug?: ((slug: string) => void) | undefined;
+  offlineSyncState?: OfflineSyncBadgeState | undefined;
+  pendingOfflineEdits?: number | undefined;
+  pinnedOfflineCount?: number | undefined;
+  isAvailableOffline?: boolean | undefined;
+  includeSubpagesOffline?: boolean | undefined;
+  activePageSubpageCount?: number | undefined;
+  onToggleAvailableOffline?: (() => void) | undefined;
+  onToggleIncludeSubpagesOffline?: (() => void) | undefined;
 }
 
 export function TopBar({
@@ -223,14 +235,24 @@ export function TopBar({
   onPublishUpdate,
   onUnpublish,
   onOpenPublicSlug,
+  offlineSyncState = 'synced',
+  pendingOfflineEdits = 0,
+  pinnedOfflineCount = 0,
+  isAvailableOffline = false,
+  includeSubpagesOffline = false,
+  activePageSubpageCount = 0,
+  onToggleAvailableOffline,
+  onToggleIncludeSubpagesOffline,
 }: TopBarProps) {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [offlinePopoverOpen, setOfflinePopoverOpen] = useState(false);
 
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shareTriggerRef = useRef<HTMLButtonElement | null>(null);
   const accessPillRef = useRef<HTMLButtonElement | null>(null);
   const shareAnchorRef = useRef<HTMLElement | null>(null);
+  const offlineBadgeRef = useRef<HTMLButtonElement | null>(null);
 
   const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, 3);
 
@@ -460,12 +482,94 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right Cluster: Edited <relative>, Share, Copy link, Comments, Star, Unified Updates & History, ... */}
+      {/* Right Cluster: Offline/Syncing badge, Edited <relative>, Share, Copy link, Comments, Star, Unified Updates & History, ... */}
       <div
         className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-300 ${
           isTyping ? 'opacity-15 hover:opacity-100' : 'opacity-100'
         }`}
       >
+        {offlineSyncState !== 'synced' && (
+          <>
+            <button
+              ref={offlineBadgeRef}
+              type="button"
+              data-testid="topbar-offline-badge"
+              data-sync-state={offlineSyncState}
+              data-pending-edits={String(pendingOfflineEdits)}
+              title={
+                offlineSyncState === 'offline'
+                  ? 'Offline — page edits are saved locally and will sync on reconnect'
+                  : 'Syncing offline changes…'
+              }
+              onClick={() => setOfflinePopoverOpen((v) => !v)}
+              className={`mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                offlineSyncState === 'offline'
+                  ? 'bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300'
+                  : 'bg-blue-500/12 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300'
+              }`}
+            >
+              {offlineSyncState === 'offline' ? (
+                <>
+                  <WifiOff size={12} className="shrink-0" />
+                  <span>Offline</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw size={12} className="shrink-0 animate-spin" />
+                  <span>Syncing…</span>
+                </>
+              )}
+            </button>
+            <Popover
+              open={offlinePopoverOpen}
+              onOpenChange={setOfflinePopoverOpen}
+              anchorRef={offlineBadgeRef}
+              side="bottom"
+              align="end"
+              sideOffset={6}
+              data-testid="topbar-offline-popover"
+              ariaLabel="Offline sync status"
+              className="w-[272px] p-3 text-xs"
+            >
+              <div className="flex items-center gap-2 font-medium">
+                {offlineSyncState === 'offline' ? (
+                  <WifiOff size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <RefreshCw size={14} className="shrink-0 animate-spin text-blue-600 dark:text-blue-400" />
+                )}
+                <span>
+                  {offlineSyncState === 'offline' ? 'Working offline' : 'Syncing local changes'}
+                </span>
+              </div>
+              <p
+                className="mt-1.5 text-[11.5px] leading-relaxed"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                {offlineSyncState === 'offline'
+                  ? 'Page edits are saved locally in IndexedDB and merge conflict-free when you reconnect. Database views are read-only while offline.'
+                  : 'Reconnecting and merging queued local edits automatically via Yjs CRDT.'}
+              </p>
+              <div
+                className="mt-2.5 flex items-center justify-between border-t pt-2 text-[11px]"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text-muted)',
+                }}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <CloudDownload size={12} />
+                  {pinnedOfflineCount} pinned offline
+                </span>
+                {pendingOfflineEdits > 0 && (
+                  <span className="font-medium text-amber-700 dark:text-amber-300">
+                    {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'} queued
+                  </span>
+                )}
+              </div>
+            </Popover>
+          </>
+        )}
+
         {activeView === 'page' && (
           <>
             {collaborators.length > 0 && onJumpToCollaborator && (
@@ -668,6 +772,11 @@ export function TopBar({
                   ? () => onAnalyticsOpenChange?.(true)
                   : undefined
               }
+              isAvailableOffline={isAvailableOffline}
+              includeSubpagesOffline={includeSubpagesOffline}
+              subpageCount={activePageSubpageCount}
+              onToggleAvailableOffline={onToggleAvailableOffline}
+              onToggleIncludeSubpagesOffline={onToggleIncludeSubpagesOffline}
             />
           </>
         )}

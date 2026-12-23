@@ -27,6 +27,13 @@ export function parseLocationFromUrl(
 
 export function serializeLocationToUrl(loc: NavLocation, defaultPageId: string): string {
   const params = new URLSearchParams();
+  if (typeof window !== 'undefined') {
+    const existing = new URLSearchParams(window.location.search);
+    const ws = existing.get('ws');
+    const wsUrl = existing.get('wsUrl');
+    if (ws) params.set('ws', ws);
+    if (wsUrl) params.set('wsUrl', wsUrl);
+  }
   if (loc.view === 'graph') {
     if (loc.peekPageId && (loc.peekMode === 'side' || loc.peekMode === 'center')) {
       params.set('peek', loc.peekPageId);

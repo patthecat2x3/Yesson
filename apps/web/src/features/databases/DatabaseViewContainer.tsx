@@ -3,8 +3,9 @@ import type {
   EffectiveSecurityPolicy,
   PropertyType,
 } from '@yesson/contracts';
-import { Database, Link2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useToast } from '@yesson/ui';
+import { Database, Link2, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDatabaseRealtime } from '../../lib/realtime';
 import type { ClientPermissionLevel } from '../../types/collaboration';
 import type { WorkspacePerson } from '../../types/inbox';
@@ -46,6 +47,7 @@ export interface DatabaseViewContainerProps {
   people: readonly WorkspacePerson[];
   startOfWeek?: 'monday' | 'sunday';
   permissionLevel?: ClientPermissionLevel;
+  isOffline?: boolean | undefined;
   activePeekRowId?: string | null;
   onClosePeek?: (() => void) | undefined;
   onExpandFullPage?: ((collectionId: string) => void) | undefined;
@@ -71,6 +73,7 @@ export function DatabaseViewContainer({
   people,
   startOfWeek = 'monday',
   permissionLevel = 'full_access',
+  isOffline = false,
   activePeekRowId = null,
   onClosePeek,
   onExpandFullPage,
@@ -80,7 +83,16 @@ export function DatabaseViewContainer({
   securityPolicy,
 }: DatabaseViewContainerProps) {
   const store = useDatabaseStore();
+  const { pushToast } = useToast();
   const isLinked = mode === 'linked';
+
+  const blockIfOffline = useCallback((): boolean => {
+    if (!isOffline) return false;
+    pushToast({
+      message: 'Read-only offline — reconnect to edit database rows or schema.',
+    });
+    return true;
+  }, [isOffline, pushToast]);
 
   // Ensure inline collections exist if created via raw slash command
   useEffect(() => {
@@ -95,6 +107,7 @@ export function DatabaseViewContainer({
   useDatabaseRealtime({
     workspaceId,
     collectionId,
+    isOnline: !isOffline,
     onEvent: store.applyRemoteDatabaseEvent,
   });
   const views = useMemo(
@@ -134,6 +147,23 @@ export function DatabaseViewContainer({
     if (views.length === 0) return null;
     return views.find((v) => v.id === activeViewId) ?? views[0]!;
   }, [activeViewId, views]);
+
+  // Cache recently viewed database slice in IndexedDB whenever online & viewed/changed
+  const { cacheCollectionSlice } = store;
+  useEffect(() => {
+    if (!collection || isOffline) return;
+    const timer = window.setTimeout(() => {
+      cacheCollectionSlice(workspaceId || 'ws-default', collection.id, activeView?.id ?? null);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [activeView?.id, cacheCollectionSlice, collection, isOffline, workspaceId]);
+
+  const effectiveCollection = useMemo(() => {
+    if (!collection) return undefined;
+    return isOffline ? { ...collection, isLocked: true } : collection;
+  }, [collection, isOffline]);
+
+  const cachedAtIso = collection ? store.cachedAtByCollection[collection.id] : undefined;
 
   const evaluatedRows = useMemo(() => {
     if (!collection) return [];
@@ -212,7 +242,7 @@ export function DatabaseViewContainer({
     );
   }
 
-  if (!collection || !activeView) {
+  if (!collection || !effectiveCollection || !activeView) {
     return null;
   }
 
@@ -231,6 +261,66 @@ export function DatabaseViewContainer({
     onOpenRowPage?.(targetCollectionId, rowId, title || 'Untitled', activeView.settings.openPagesIn);
   };
 
+  const guardedUpdateRow = (
+    targetColId: string,
+    rowId: string,
+    patch: Parameters<typeof store.updateRow>[2],
+  ) => {
+    if (blockIfOffline()) return;
+    store.updateRow(targetColId, rowId, patch);
+  };
+
+  const guardedAddRow = (
+    targetColId: string,
+    input: Parameters<typeof store.addRow>[1],
+  ) => {
+    if (blockIfOffline()) return null;
+    return store.addRow(targetColId, input);
+  };
+
+  const guardedDuplicateRow = (targetColId: string, rowId: string) => {
+    if (blockIfOffline()) return null;
+    return store.duplicateRow(targetColId, rowId);
+  };
+
+  const guardedDeleteRow = (targetColId: string, rowId: string) => {
+    if (blockIfOffline()) return;
+    store.deleteRow(targetColId, rowId);
+  };
+
+  const guardedDeleteRows = (targetColId: string, rowIds: readonly string[]) => {
+    if (blockIfOffline()) return;
+    store.deleteRows(targetColId, rowIds);
+  };
+
+  const guardedReorderRows = (targetColId: string, fromId: string, toId: string) => {
+    if (blockIfOffline()) return;
+    store.reorderRows(targetColId, fromId, toId);
+  };
+
+  const guardedAddSubItem = (targetColId: string, parentRowId: string) => {
+    if (blockIfOffline()) return null;
+    return store.addSubItem(targetColId, parentRowId);
+  };
+
+  const guardedAddProperty = (
+    targetColId: string,
+    input: Parameters<typeof store.addProperty>[1],
+  ) => {
+    if (blockIfOffline()) return null;
+    return store.addProperty(targetColId, input);
+  };
+
+  const guardedAddSelectOption = (
+    targetColId: string,
+    propId: string,
+    name: string,
+    color?: Parameters<typeof store.addSelectOption>[3],
+  ) => {
+    if (blockIfOffline()) return null;
+    return store.addSelectOption(targetColId, propId, name, color);
+  };
+
   return (
     <div
       data-testid={
@@ -242,6 +332,7 @@ export function DatabaseViewContainer({
       }
       data-db-mode={mode}
       data-collection-id={collection.id}
+      data-offline-readonly={isOffline ? 'true' : 'false'}
       className={
         mode === 'full-page'
           ? 'flex h-full min-h-0 flex-col'
@@ -252,43 +343,74 @@ export function DatabaseViewContainer({
         color: 'var(--yesson-text)',
       }}
     >
+      {isOffline && (
+        <div
+          data-testid="db-offline-readonly-banner"
+          role="status"
+          className="mb-2 flex items-center justify-between gap-2 rounded-[7px] border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <span className="flex items-center gap-2">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              <strong>Offline · Read-only database snapshot</strong> — browsing, filtering, sorting,
+              and searching work offline. Editing rows or schema is disabled until you reconnect.
+            </span>
+          </span>
+          {cachedAtIso && (
+            <span className="shrink-0 text-[11px] opacity-75">
+              Cached {new Date(cachedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
+      )}
+
       <DatabaseToolbar
-        collection={collection}
+        collection={effectiveCollection}
         allCollections={store.collections}
         views={views}
         activeView={activeView}
         mode={mode}
         isLinked={isLinked}
+        isOffline={isOffline}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSelectView={(id) => setActiveViewId(id)}
         onCreateView={(type: CollectionViewType, name: string) => {
+          if (blockIfOffline()) return;
           const created = store.createView(collection.id, { type, name }, scopeLinkedId);
           if (created) setActiveViewId(created.id);
         }}
-        onRenameView={(viewId, name) =>
-          store.updateView(collection.id, viewId, (v) => ({ ...v, name }), scopeLinkedId)
-        }
+        onRenameView={(viewId, name) => {
+          if (blockIfOffline()) return;
+          store.updateView(collection.id, viewId, (v) => ({ ...v, name }), scopeLinkedId);
+        }}
         onDuplicateView={(viewId) => {
+          if (blockIfOffline()) return;
           const copy = store.duplicateView(collection.id, viewId, scopeLinkedId);
           if (copy) setActiveViewId(copy.id);
         }}
-        onDeleteView={(viewId) => store.deleteView(collection.id, viewId, scopeLinkedId)}
-        onReorderViews={(fromIdx, toIdx) =>
-          store.reorderViews(collection.id, fromIdx, toIdx, scopeLinkedId)
-        }
+        onDeleteView={(viewId) => {
+          if (blockIfOffline()) return;
+          store.deleteView(collection.id, viewId, scopeLinkedId);
+        }}
+        onReorderViews={(fromIdx, toIdx) => {
+          if (blockIfOffline()) return;
+          store.reorderViews(collection.id, fromIdx, toIdx, scopeLinkedId);
+        }}
         onUpdateView={(updater) =>
           store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
         }
         onOpenAdvancedFilter={() => setFilterModalOpen(true)}
-        onAddRow={() =>
+        onAddRow={() => {
+          if (blockIfOffline()) return;
           store.addRow(collection.id, {
             title: '',
             viewId: activeView.id,
             linkedBlockId: scopeLinkedId,
-          })
-        }
+          });
+        }}
         onAddRowFromTemplate={(templateId) => {
+          if (blockIfOffline()) return;
           const created = store.addRow(collection.id, {
             templateId,
             viewId: activeView.id,
@@ -303,41 +425,68 @@ export function DatabaseViewContainer({
             );
           }
         }}
-        onOpenNewTemplate={() => setTemplateModalState({ mode: 'create' })}
-        onEditTemplate={(templateId) => setTemplateModalState({ mode: 'edit', templateId })}
-        onDuplicateTemplate={(templateId) => store.duplicateTemplate(collection.id, templateId)}
-        onDeleteTemplate={(templateId) => store.deleteTemplate(collection.id, templateId)}
-        onSetDefaultTemplate={(templateId, scope) =>
+        onOpenNewTemplate={() => {
+          if (blockIfOffline()) return;
+          setTemplateModalState({ mode: 'create' });
+        }}
+        onEditTemplate={(templateId) => {
+          if (blockIfOffline()) return;
+          setTemplateModalState({ mode: 'edit', templateId });
+        }}
+        onDuplicateTemplate={(templateId) => {
+          if (blockIfOffline()) return;
+          store.duplicateTemplate(collection.id, templateId);
+        }}
+        onDeleteTemplate={(templateId) => {
+          if (blockIfOffline()) return;
+          store.deleteTemplate(collection.id, templateId);
+        }}
+        onSetDefaultTemplate={(templateId, scope) => {
+          if (blockIfOffline()) return;
           store.setDefaultTemplate(
             collection.id,
             templateId,
             scope === 'view' ? { viewId: activeView.id, linkedBlockId: scopeLinkedId } : undefined,
-          )
-        }
-        onAddProperty={(name: string, type: PropertyType) =>
-          store.addProperty(collection.id, { name, type })
-        }
-        onUpdateProperty={(propertyId, patch) =>
-          store.updateProperty(collection.id, propertyId, patch)
-        }
-        onDuplicateProperty={(propertyId) => store.duplicateProperty(collection.id, propertyId)}
-        onDeleteProperty={(propertyId) => store.deleteProperty(collection.id, propertyId)}
-        onAddSelectOption={(propertyId, name, color) =>
-          store.addSelectOption(collection.id, propertyId, name, color)
-        }
-        onUpdateSelectOption={(propertyId, optionId, patch) =>
-          store.updateSelectOption(collection.id, propertyId, optionId, patch)
-        }
-        onDeleteSelectOption={(propertyId, optionId) =>
-          store.deleteSelectOption(collection.id, propertyId, optionId)
-        }
-        onEditFormula={(prop, anchorEl) =>
-          setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-        }
-        onToggleLock={() =>
-          store.updateCollection(collection.id, { isLocked: !collection.isLocked })
-        }
+          );
+        }}
+        onAddProperty={(name: string, type: PropertyType) => {
+          if (blockIfOffline()) return;
+          store.addProperty(collection.id, { name, type });
+        }}
+        onUpdateProperty={(propertyId, patch) => {
+          if (blockIfOffline()) return;
+          store.updateProperty(collection.id, propertyId, patch);
+        }}
+        onDuplicateProperty={(propertyId) => {
+          if (blockIfOffline()) return;
+          store.duplicateProperty(collection.id, propertyId);
+        }}
+        onDeleteProperty={(propertyId) => {
+          if (blockIfOffline()) return;
+          store.deleteProperty(collection.id, propertyId);
+        }}
+        onAddSelectOption={(propertyId, name, color) => {
+          if (blockIfOffline()) return;
+          store.addSelectOption(collection.id, propertyId, name, color);
+        }}
+        onUpdateSelectOption={(propertyId, optionId, patch) => {
+          if (blockIfOffline()) return;
+          store.updateSelectOption(collection.id, propertyId, optionId, patch);
+        }}
+        onDeleteSelectOption={(propertyId, optionId) => {
+          if (blockIfOffline()) return;
+          store.deleteSelectOption(collection.id, propertyId, optionId);
+        }}
+        onEditFormula={(prop, anchorEl) => {
+          if (blockIfOffline()) return;
+          setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+        }}
+        onToggleLock={() => {
+          if (blockIfOffline()) return;
+          store.updateCollection(collection.id, { isLocked: !collection.isLocked });
+        }}
         onToggleSubItems={() => {
+          if (blockIfOffline()) return;
           if (collection.subItemsConfig?.enabled) {
             store.disableSubItems(collection.id);
           } else {
@@ -345,18 +494,27 @@ export function DatabaseViewContainer({
           }
         }}
         onToggleDependencies={() => {
+          if (blockIfOffline()) return;
           if (collection.dependenciesConfig?.enabled) {
             store.disableDependencies(collection.id);
           } else {
             store.enableDependencies(collection.id);
           }
         }}
-        onChangeDependencyShiftMode={(shiftMode) =>
-          store.updateDependenciesConfig(collection.id, { shift_mode: shiftMode })
-        }
-        onOpenPageLayoutBuilder={() => setLayoutBuilderOpen(true)}
-        onOpenAutomations={() => setAutomationsOpen(true)}
+        onChangeDependencyShiftMode={(shiftMode) => {
+          if (blockIfOffline()) return;
+          store.updateDependenciesConfig(collection.id, { shift_mode: shiftMode });
+        }}
+        onOpenPageLayoutBuilder={() => {
+          if (blockIfOffline()) return;
+          setLayoutBuilderOpen(true);
+        }}
+        onOpenAutomations={() => {
+          if (blockIfOffline()) return;
+          setAutomationsOpen(true);
+        }}
         onToggleTasksDatabase={() => {
+          if (blockIfOffline()) return;
           if (collection.tasksConfig?.enabled) {
             store.disableTasksDatabase(collection.id);
           } else {
@@ -364,7 +522,7 @@ export function DatabaseViewContainer({
           }
         }}
         onRenameCollection={
-          mode !== 'linked'
+          mode !== 'linked' && !isOffline
             ? (title) => store.updateCollection(collection.id, { title })
             : undefined
         }
@@ -374,11 +532,22 @@ export function DatabaseViewContainer({
             : undefined
         }
         onCreateNewDataSource={() => {
+          if (blockIfOffline()) return;
           const created = store.createCollection({ title: 'New Database', isInline: false });
           onOpenImportedDatabase?.(created.id, created.title);
         }}
-        onOpenCsvImport={() => setCsvImportOpen(true)}
-        onOpenCsvMerge={!isLinked ? () => setCsvMergeOpen(true) : undefined}
+        onOpenCsvImport={() => {
+          if (blockIfOffline()) return;
+          setCsvImportOpen(true);
+        }}
+        onOpenCsvMerge={
+          !isLinked
+            ? () => {
+                if (blockIfOffline()) return;
+                setCsvMergeOpen(true);
+              }
+            : undefined
+        }
         exportDisabled={Boolean(securityPolicy?.disable_export)}
         onExportCsv={(scope) => {
           if (securityPolicy?.disable_export) {
@@ -405,7 +574,7 @@ export function DatabaseViewContainer({
       {/* Active View Body */}
       {activeView.type === 'board' ? (
         <BoardView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
@@ -414,33 +583,35 @@ export function DatabaseViewContainer({
           startOfWeek={startOfWeek}
           workspaceId={workspaceId}
           apiBaseUrl={apiBaseUrl}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: '',
               properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
-          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
-          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
-          onReorderRows={(fromId, toId) => store.reorderRows(collection.id, fromId, toId)}
+          onDuplicateRow={(rowId) => guardedDuplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => guardedDeleteRow(collection.id, rowId)}
+          onReorderRows={(fromId, toId) => guardedReorderRows(collection.id, fromId, toId)}
           onAddSelectOption={(propId, name, color) =>
-            store.addSelectOption(collection.id, propId, name, color)
+            guardedAddSelectOption(collection.id, propId, name, color)
           }
-          onReorderSelectOptions={(propId, fromIdx, toIdx) =>
-            store.reorderSelectOptions(collection.id, propId, fromIdx, toIdx)
-          }
+          onReorderSelectOptions={(propId, fromIdx, toIdx) => {
+            if (blockIfOffline()) return;
+            store.reorderSelectOptions(collection.id, propId, fromIdx, toIdx);
+          }}
           onOpenRow={handleOpenRow}
           onOpenRelatedRow={handleOpenRelatedRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       ) : activeView.type === 'list' ? (
         <ListView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
@@ -449,31 +620,32 @@ export function DatabaseViewContainer({
           startOfWeek={startOfWeek}
           workspaceId={workspaceId}
           apiBaseUrl={apiBaseUrl}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: '',
               properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
-          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
-          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
-          onReorderRows={(fromId, toId) => store.reorderRows(collection.id, fromId, toId)}
-          onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
+          onDuplicateRow={(rowId) => guardedDuplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => guardedDeleteRow(collection.id, rowId)}
+          onReorderRows={(fromId, toId) => guardedReorderRows(collection.id, fromId, toId)}
+          onAddSubItem={(parentRowId) => guardedAddSubItem(collection.id, parentRowId)}
           onAddSelectOption={(propId, name, color) =>
-            store.addSelectOption(collection.id, propId, name, color)
+            guardedAddSelectOption(collection.id, propId, name, color)
           }
           onOpenRow={handleOpenRow}
           onOpenRelatedRow={handleOpenRelatedRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       ) : activeView.type === 'gallery' ? (
         <GalleryView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
@@ -482,38 +654,39 @@ export function DatabaseViewContainer({
           startOfWeek={startOfWeek}
           workspaceId={workspaceId}
           apiBaseUrl={apiBaseUrl}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: '',
               properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
-          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
-          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
+          onDuplicateRow={(rowId) => guardedDuplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => guardedDeleteRow(collection.id, rowId)}
           onAddSelectOption={(propId, name, color) =>
-            store.addSelectOption(collection.id, propId, name, color)
+            guardedAddSelectOption(collection.id, propId, name, color)
           }
           onOpenRow={handleOpenRow}
           onOpenRelatedRow={handleOpenRelatedRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       ) : activeView.type === 'calendar' ? (
         <CalendarView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
           startOfWeek={startOfWeek}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: '',
               properties: initialProps ?? {},
               viewId: activeView.id,
@@ -527,39 +700,41 @@ export function DatabaseViewContainer({
         />
       ) : activeView.type === 'timeline' ? (
         <TimelineView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
           people={people}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: '',
               properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
-          onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
+          onAddSubItem={(parentRowId) => guardedAddSubItem(collection.id, parentRowId)}
           onAddSelectOption={(propId, name, color) =>
-            store.addSelectOption(collection.id, propId, name, color)
+            guardedAddSelectOption(collection.id, propId, name, color)
           }
-          onUpdateShiftMode={(shiftMode) =>
-            store.updateDependenciesConfig(collection.id, { shift_mode: shiftMode })
-          }
+          onUpdateShiftMode={(shiftMode) => {
+            if (blockIfOffline()) return;
+            store.updateDependenciesConfig(collection.id, { shift_mode: shiftMode });
+          }}
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       ) : activeView.type === 'chart' ? (
         <ChartView
-          collection={collection}
+          collection={effectiveCollection}
           view={activeView}
           rows={filteredAndSortedRows}
           onUpdateView={(updater) =>
@@ -569,7 +744,7 @@ export function DatabaseViewContainer({
         />
       ) : activeView.type === 'feed' ? (
         <FeedView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
@@ -578,9 +753,9 @@ export function DatabaseViewContainer({
           startOfWeek={startOfWeek}
           workspaceId={workspaceId}
           apiBaseUrl={apiBaseUrl}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initial) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: initial.title,
               ...(initial.contentSnippet !== undefined
                 ? { contentSnippet: initial.contentSnippet }
@@ -592,27 +767,28 @@ export function DatabaseViewContainer({
               linkedBlockId: scopeLinkedId,
             })
           }
-          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
-          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
+          onDuplicateRow={(rowId) => guardedDuplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => guardedDeleteRow(collection.id, rowId)}
           onAddSelectOption={(propId, name, color) =>
-            store.addSelectOption(collection.id, propId, name, color)
+            guardedAddSelectOption(collection.id, propId, name, color)
           }
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
           onOpenRelatedRow={handleOpenRelatedRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       ) : activeView.type === 'map' ? (
         <MapView
-          collection={collection}
+          collection={effectiveCollection}
           view={activeView}
           rows={filteredAndSortedRows}
           onAddPlaceProperty={() => {
-            const created = store.addProperty(collection.id, { name: 'Location', type: 'place' });
+            const created = guardedAddProperty(collection.id, { name: 'Location', type: 'place' });
             if (created) {
               store.updateView(
                 collection.id,
@@ -638,16 +814,16 @@ export function DatabaseViewContainer({
         />
       ) : activeView.type === 'form' ? (
         <FormView
-          collection={collection}
+          collection={effectiveCollection}
           view={activeView}
           workspaceId={workspaceId}
           apiBaseUrl={apiBaseUrl}
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
-          onAddProperty={(name, type) => store.addProperty(collection.id, { name, type })}
+          onAddProperty={(name, type) => guardedAddProperty(collection.id, { name, type })}
           onSubmitFormRow={({ title, properties }) => {
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title,
               properties,
               viewId: activeView.id,
@@ -662,7 +838,7 @@ export function DatabaseViewContainer({
         />
       ) : activeView.type === 'dashboard' ? (
         <DashboardView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           rows={filteredAndSortedRows}
@@ -676,56 +852,58 @@ export function DatabaseViewContainer({
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
-          onUpdateRow={(targetColId, rowId, patch) => store.updateRow(targetColId, rowId, patch)}
+          onUpdateRow={(targetColId, rowId, patch) => guardedUpdateRow(targetColId, rowId, patch)}
           onAddRow={(targetColId, initialProps) =>
-            store.addRow(targetColId, {
+            guardedAddRow(targetColId, {
               title: '',
               properties: initialProps ?? {},
               viewId: targetColId === collection.id ? activeView.id : null,
               linkedBlockId: targetColId === collection.id ? scopeLinkedId : null,
             })
           }
-          onDuplicateRow={(targetColId, rowId) => store.duplicateRow(targetColId, rowId)}
-          onDeleteRow={(targetColId, rowId) => store.deleteRow(targetColId, rowId)}
-          onReorderRows={(targetColId, fromId, toId) => store.reorderRows(targetColId, fromId, toId)}
+          onDuplicateRow={(targetColId, rowId) => guardedDuplicateRow(targetColId, rowId)}
+          onDeleteRow={(targetColId, rowId) => guardedDeleteRow(targetColId, rowId)}
+          onReorderRows={(targetColId, fromId, toId) => guardedReorderRows(targetColId, fromId, toId)}
           onAddPropertyQuick={(targetColId) => {
             const target = store.getCollection(targetColId);
             if (!target) return;
-            store.addProperty(targetColId, {
+            guardedAddProperty(targetColId, {
               name: `Property ${target.properties.length + 1}`,
               type: 'text',
             });
           }}
           onAddProperty={(targetColId, name, type, insertAtIndex) =>
-            store.addProperty(targetColId, {
+            guardedAddProperty(targetColId, {
               name,
               type,
               ...(insertAtIndex !== undefined ? { insertAtIndex } : {}),
             })
           }
           onAddSelectOption={(targetColId, propId, name, color) =>
-            store.addSelectOption(targetColId, propId, name, color)
+            guardedAddSelectOption(targetColId, propId, name, color)
           }
-          onReorderSelectOptions={(targetColId, propId, fromIdx, toIdx) =>
-            store.reorderSelectOptions(targetColId, propId, fromIdx, toIdx)
-          }
+          onReorderSelectOptions={(targetColId, propId, fromIdx, toIdx) => {
+            if (blockIfOffline()) return;
+            store.reorderSelectOptions(targetColId, propId, fromIdx, toIdx);
+          }}
           onOpenRow={handleOpenRow}
           onOpenRelatedRow={handleOpenRelatedRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       ) : activeView.type === 'custom' ? (
         <CustomView
-          collection={collection}
+          collection={effectiveCollection}
           view={activeView}
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
-          permissionLevel={permissionLevel}
+          permissionLevel={isOffline ? 'can_view' : permissionLevel}
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onOpenRow={(rowId) => {
             const row = collection.rows.find((r) => r.id === rowId);
             if (!row) return;
@@ -734,7 +912,7 @@ export function DatabaseViewContainer({
         />
       ) : (
         <TableView
-          collection={collection}
+          collection={effectiveCollection}
           allCollections={store.collections}
           view={activeView}
           mode={mode}
@@ -746,53 +924,65 @@ export function DatabaseViewContainer({
           apiBaseUrl={apiBaseUrl}
           activePeekRowId={activePeekRowId}
           onClosePeek={onClosePeek}
-          onUpdateRow={(rowId, patch) => store.updateRow(collection.id, rowId, patch)}
+          onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
-            store.addRow(collection.id, {
+            guardedAddRow(collection.id, {
               title: '',
               properties: initialProps ?? {},
               viewId: activeView.id,
               linkedBlockId: scopeLinkedId,
             })
           }
-          onDuplicateRow={(rowId) => store.duplicateRow(collection.id, rowId)}
-          onDeleteRow={(rowId) => store.deleteRow(collection.id, rowId)}
-          onDeleteRows={(rowIds) => store.deleteRows(collection.id, rowIds)}
-          onReorderRows={(fromId, toId) => store.reorderRows(collection.id, fromId, toId)}
-          onAddSubItem={(parentRowId) => store.addSubItem(collection.id, parentRowId)}
+          onDuplicateRow={(rowId) => guardedDuplicateRow(collection.id, rowId)}
+          onDeleteRow={(rowId) => guardedDeleteRow(collection.id, rowId)}
+          onDeleteRows={(rowIds) => guardedDeleteRows(collection.id, rowIds)}
+          onReorderRows={(fromId, toId) => guardedReorderRows(collection.id, fromId, toId)}
+          onAddSubItem={(parentRowId) => guardedAddSubItem(collection.id, parentRowId)}
           onAddPropertyQuick={() => {
-            store.addProperty(collection.id, {
+            guardedAddProperty(collection.id, {
               name: `Property ${collection.properties.length + 1}`,
               type: 'text',
             });
           }}
           onAddProperty={(name, type, insertAtIndex) =>
-            store.addProperty(collection.id, {
+            guardedAddProperty(collection.id, {
               name,
               type,
               ...(insertAtIndex !== undefined ? { insertAtIndex } : {}),
             })
           }
-          onUpdateProperty={(propId, patch) => store.updateProperty(collection.id, propId, patch)}
-          onDuplicateProperty={(propId) => store.duplicateProperty(collection.id, propId)}
-          onDeleteProperty={(propId) => store.deleteProperty(collection.id, propId)}
+          onUpdateProperty={(propId, patch) => {
+            if (blockIfOffline()) return;
+            store.updateProperty(collection.id, propId, patch);
+          }}
+          onDuplicateProperty={(propId) => {
+            if (blockIfOffline()) return;
+            store.duplicateProperty(collection.id, propId);
+          }}
+          onDeleteProperty={(propId) => {
+            if (blockIfOffline()) return;
+            store.deleteProperty(collection.id, propId);
+          }}
           onAddSelectOption={(propId, name, color) =>
-            store.addSelectOption(collection.id, propId, name, color)
+            guardedAddSelectOption(collection.id, propId, name, color)
           }
-          onUpdateSelectOption={(propId, optId, patch) =>
-            store.updateSelectOption(collection.id, propId, optId, patch)
-          }
-          onDeleteSelectOption={(propId, optId) =>
-            store.deleteSelectOption(collection.id, propId, optId)
-          }
+          onUpdateSelectOption={(propId, optId, patch) => {
+            if (blockIfOffline()) return;
+            store.updateSelectOption(collection.id, propId, optId, patch);
+          }}
+          onDeleteSelectOption={(propId, optId) => {
+            if (blockIfOffline()) return;
+            store.deleteSelectOption(collection.id, propId, optId);
+          }}
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }
           onOpenRow={handleOpenRow}
           onOpenRelatedRow={handleOpenRelatedRow}
-          onEditFormula={(prop, anchorEl) =>
-            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null })
-          }
+          onEditFormula={(prop, anchorEl) => {
+            if (blockIfOffline()) return;
+            setFormulaEditTarget({ propertyId: prop.id, anchorEl: anchorEl ?? null });
+          }}
         />
       )}
 

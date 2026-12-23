@@ -22,6 +22,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsUpDown,
+  CloudDownload,
   Copy,
   FolderInput,
   Globe,
@@ -125,6 +126,7 @@ export interface PageTreeSidebarProps {
   teamspaceModalOpen: boolean;
   onTeamspaceModalOpenChange: (open: boolean) => void;
   inboxUnreadCount?: number;
+  offlineAvailablePageIds?: ReadonlySet<string> | undefined;
 }
 
 function getDescendantIds(
@@ -186,6 +188,7 @@ export function PageTreeSidebar({
   teamspaceModalOpen,
   onTeamspaceModalOpenChange,
   inboxUnreadCount = 0,
+  offlineAvailablePageIds,
 }: PageTreeSidebarProps) {
   const { pushToast } = useToast();
 
@@ -595,6 +598,16 @@ export function PageTreeSidebar({
             >
               {page.title || 'New page'}
             </span>
+
+            {offlineAvailablePageIds?.has(page.id) && (
+              <span
+                data-testid={`tree-offline-badge-${page.id}`}
+                title="Available offline"
+                className="shrink-0 opacity-55"
+              >
+                <CloudDownload size={11} aria-label="Available offline" />
+              </span>
+            )}
 
             {page.isLocked && (
               <Lock size={11} className="shrink-0 opacity-45" aria-label="Locked" />

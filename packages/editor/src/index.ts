@@ -5,6 +5,7 @@ export type { JSONContent } from '@tiptap/core';
 export type { StarterKitOptions } from '@tiptap/starter-kit';
 export { TextSelection } from '@tiptap/pm/state';
 export * as Y from 'yjs';
+export { IndexeddbPersistence } from 'y-indexeddb';
 export { Awareness } from 'y-protocols/awareness';
 export { yCursorPlugin, yCursorPluginKey, ySyncPluginKey } from 'y-prosemirror';
 export { isUuidV7 } from '@yesson/contracts';

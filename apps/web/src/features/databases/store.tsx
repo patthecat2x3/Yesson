@@ -38,10 +38,15 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import {
+  loadAllCachedDatabaseSlices,
+  saveDatabaseSliceCache,
+} from '../../lib/offline-cache';
 import {
   type ClientCollection,
   type ClientCollectionView,
@@ -822,6 +827,13 @@ export interface DatabaseStoreContextValue {
     templateId: SystemTemplateId,
     actorName?: string,
   ) => ClientTemplateInstallBundle;
+  // Offline Read-Only Database View Cache (P-M10-02)
+  cachedAtByCollection: Readonly<Record<string, string>>;
+  cacheCollectionSlice: (
+    workspaceId: string,
+    collectionId: string,
+    activeViewId?: string | null,
+  ) => void;
 }
 
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
@@ -837,6 +849,60 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   });
   const collectionsRef = useRef(collections);
   collectionsRef.current = collections;
+  const cachedAtRef = useRef<Record<string, string>>({});
+  const [cachedAtByCollection, setCachedAtByCollection] = useState<Record<string, string>>({});
+
+  // Hydrate recently viewed database view slices from IndexedDB for instant offline cold-boot browsing
+  useEffect(() => {
+    let cancelled = false;
+    void loadAllCachedDatabaseSlices().then((slices) => {
+      if (cancelled || slices.length === 0) return;
+      setCollections((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const slice of slices) {
+          if (slice.collection && slice.collectionId && !next[slice.collectionId]) {
+            next[slice.collectionId] = slice.collection;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+      setCachedAtByCollection((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const slice of slices) {
+          if (!next[slice.collectionId]) {
+            next[slice.collectionId] = slice.cachedAt;
+            cachedAtRef.current[slice.collectionId] = slice.cachedAt;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const cacheCollectionSlice = useCallback(
+    (workspaceId: string, collectionId: string, activeViewId: string | null = null) => {
+      const col = collectionsRef.current[collectionId];
+      if (!col) return;
+      void saveDatabaseSliceCache(workspaceId || 'ws-default', col, activeViewId).then((saved) => {
+        const hadTimestamp = Boolean(cachedAtRef.current[collectionId]);
+        cachedAtRef.current[collectionId] = saved.cachedAt;
+        // Only trigger React state once per collection so periodic cache refreshes never re-render views
+        if (!hadTimestamp) {
+          setCachedAtByCollection((prev) =>
+            prev[collectionId] ? prev : { ...prev, [collectionId]: saved.cachedAt },
+          );
+        }
+      });
+    },
+    [],
+  );
 
   const getCollection = useCallback(
     (collectionId: string) => collections[collectionId],
@@ -3450,6 +3516,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       enableTasksDatabase,
       disableTasksDatabase,
       installSystemTemplate,
+      cachedAtByCollection,
+      cacheCollectionSlice,
     }),
     [
       collections,
@@ -3506,6 +3574,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       enableTasksDatabase,
       disableTasksDatabase,
       installSystemTemplate,
+      cachedAtByCollection,
+      cacheCollectionSlice,
     ],
   );
 

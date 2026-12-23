@@ -89,6 +89,11 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
   debounce?: number;
   maxDebounce?: number;
   port?: number;
+  /**
+   * Optional hook invoked right after `persistence.storeDocument` commits to PostgreSQL
+   * (used to trigger `ProjectionsWorker.processPendingEvents` within <500ms per ADR-0003).
+   */
+  onAfterStoreDocument?: (workspaceId: string, blockId: string) => void | Promise<void>;
 }
 
 export interface HocuspocusRoomAuthContext {
@@ -147,7 +152,12 @@ export async function authenticateHocuspocusRoom(
   }
 
   // 2. Resolve from Hocuspocus token (`actor:<uuidv7>` in non-strict mode, or raw session cookie/token)
-  if (!actorId && typeof data.token === 'string' && data.token.length > 0) {
+  if (
+    !actorId &&
+    typeof data.token === 'string' &&
+    data.token.length > 0 &&
+    data.token !== 'cookie-session'
+  ) {
     if (data.token.startsWith('actor:')) {
       if (!options.requireAuth) {
         const candidate = data.token.slice('actor:'.length).trim();
@@ -263,6 +273,7 @@ export function createAclAuthExtension(
  */
 export function createPostgresPersistenceExtension(
   persistence: YjsPersistenceService,
+  onAfterStoreDocument?: (workspaceId: string, blockId: string) => void | Promise<void>,
 ): Extension {
   // Per-document serializing coalescer: guarantees at most 1 in-flight `appendUpdate`
   // DB query per room even under 25+ concurrent editors while preserving immediate
@@ -343,7 +354,18 @@ export function createPostgresPersistenceExtension(
         await inflight.catch(() => {});
       }
       const fullState = Y.encodeStateAsUpdate(data.document);
-      await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState);
+      try {
+        await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState);
+      } catch (err: unknown) {
+        // Ignore stale debounced writes if the backing block/workspace was permanently deleted
+        if (typeof err === 'object' && err !== null && (err as { code?: string }).code === '23503') {
+          return;
+        }
+        throw err;
+      }
+      if (onAfterStoreDocument) {
+        await onAfterStoreDocument(parsed.workspaceId, parsed.resourceId);
+      }
     },
   };
 }
@@ -532,7 +554,9 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
     );
   }
   if (persistence) {
-    extensions.push(createPostgresPersistenceExtension(persistence));
+    extensions.push(
+      createPostgresPersistenceExtension(persistence, options.onAfterStoreDocument),
+    );
   }
 
   return new Hocuspocus({

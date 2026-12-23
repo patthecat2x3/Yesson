@@ -12,6 +12,7 @@ import {
   BadgeCheck,
   BarChart2,
   ClipboardCopy,
+  CloudDownload,
   Columns2,
   Copy,
   Download,
@@ -79,6 +80,11 @@ export interface PageMenuProps {
   isVerified?: boolean | undefined;
   onOpenVerify?: (() => void) | undefined;
   onOpenAnalytics?: (() => void) | undefined;
+  isAvailableOffline?: boolean | undefined;
+  includeSubpagesOffline?: boolean | undefined;
+  subpageCount?: number | undefined;
+  onToggleAvailableOffline?: (() => void) | undefined;
+  onToggleIncludeSubpagesOffline?: (() => void) | undefined;
 }
 
 const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
@@ -148,6 +154,11 @@ export function PageMenu({
   isVerified = false,
   onOpenVerify,
   onOpenAnalytics,
+  isAvailableOffline = false,
+  includeSubpagesOffline = false,
+  subpageCount = 0,
+  onToggleAvailableOffline,
+  onToggleIncludeSubpagesOffline,
 }: PageMenuProps) {
   const exportDisabled = Boolean(securityPolicy?.disable_export);
   const crossWorkspaceDuplicateDisabled = Boolean(
@@ -658,6 +669,70 @@ export function PageMenu({
               />
             </div>
           )}
+
+          {onToggleAvailableOffline &&
+            matches('Available offline', 'offline download sync pin subpages cache') && (
+              <>
+                <div
+                  role="menuitem"
+                  tabIndex={0}
+                  data-testid="page-toggle-available-offline"
+                  data-offline-pinned={isAvailableOffline ? 'true' : 'false'}
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+                  style={{
+                    color: isAvailableOffline ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                  }}
+                  onClick={() => onToggleAvailableOffline()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onToggleAvailableOffline();
+                    }
+                  }}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+                    <CloudDownload size={14} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">Available offline</span>
+                  <span onClick={(e) => e.stopPropagation()}>
+                    <Switch
+                      checked={isAvailableOffline}
+                      ariaLabel="Available offline"
+                      onCheckedChange={() => onToggleAvailableOffline()}
+                    />
+                  </span>
+                </div>
+
+                {isAvailableOffline && onToggleIncludeSubpagesOffline && (
+                  <div
+                    role="menuitem"
+                    tabIndex={0}
+                    data-testid="page-toggle-offline-subpages"
+                    data-include-subpages={includeSubpagesOffline ? 'true' : 'false'}
+                    className="ml-4 flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-left text-[12px] transition-colors yesson-hover cursor-pointer select-none"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                    onClick={() => onToggleIncludeSubpagesOffline()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onToggleIncludeSubpagesOffline();
+                      }
+                    }}
+                  >
+                    <span className="min-w-0 flex-1 truncate">
+                      Include sub-pages{subpageCount > 0 ? ` (${subpageCount})` : ''}
+                    </span>
+                    <span onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={includeSubpagesOffline}
+                        ariaLabel="Include sub-pages offline"
+                        onCheckedChange={() => onToggleIncludeSubpagesOffline()}
+                      />
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
         </div>
 
         <DropdownMenuSeparator />

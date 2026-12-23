@@ -81,6 +81,19 @@ import {
   loadSharedFormFromStorage,
 } from './features/databases/views/FormView';
 import { useNavigationHistory } from './hooks/useNavigationHistory';
+import { useNetworkStatus } from './hooks/useNetworkStatus';
+import {
+  countPageDescendants,
+  getOfflinePins,
+  loadNavTreeCache,
+  type OfflinePagePin,
+  removeOfflinePin,
+  resolveEffectiveOfflinePageIds,
+  saveDatabaseSliceCache,
+  saveNavTreeCache,
+  setOfflinePin,
+} from './lib/offline-cache';
+import { OfflineYjsManager } from './lib/offline-yjs';
 
 const CACHED_YESSON_SCHEMA = createYessonSchema();
 import { useUserPreferences } from './hooks/useUserPreferences';
@@ -227,6 +240,8 @@ function collectSubtreeIds(pages: readonly WorkspacePageRecord[], rootId: string
 
 export function App() {
   const dbStore = useDatabaseStore();
+  const networkStatus = useNetworkStatus();
+  const isOffline = !networkStatus.isOnline;
   const {
     prefs,
     resolvedTheme,
@@ -235,10 +250,76 @@ export function App() {
     toggleSidebarCollapsed,
   } = useUserPreferences();
 
-  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(INITIAL_WORKSPACES);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(DEFAULT_WORKSPACE_ID);
-  const [teamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(INITIAL_TEAMSPACES);
-  const [pages, setPages] = useState<WorkspacePageRecord[]>(INITIAL_PAGES);
+  const initialBootstrap = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return {
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        defaultPageId: 'page-1',
+        workspaces: INITIAL_WORKSPACES,
+        teamspaces: INITIAL_TEAMSPACES,
+        pages: INITIAL_PAGES,
+        isExplicitRemoteWs: false,
+      };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const urlWs = params.get('ws');
+    const urlPage = params.get('p');
+    if (urlWs && isUuidV7(urlWs)) {
+      const targetPageId = urlPage && urlPage.trim().length > 0 ? urlPage.trim() : createUuidV7();
+      const nowIso = new Date().toISOString();
+      return {
+        workspaceId: urlWs,
+        defaultPageId: targetPageId,
+        workspaces: [{ id: urlWs, name: 'Yesson Workspace', icon: '✦' }],
+        teamspaces: [
+          {
+            id: 'ts-general',
+            workspaceId: urlWs,
+            name: 'General',
+            icon: '🏛️',
+            description: 'Default workspace teamspace',
+            visibility: 'open' as const,
+            archivedAt: null,
+          },
+        ],
+        pages: [
+          {
+            id: targetPageId,
+            workspaceId: urlWs,
+            section: 'private' as const,
+            teamspaceId: null,
+            title: 'Untitled Page',
+            icon: null,
+            cover: null,
+            parentId: null,
+            sortOrder: 1000,
+            settings: { ...DEFAULT_PAGE_SETTINGS },
+            isLocked: false,
+            deletedAt: null,
+            createdBy: 'person-alex',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+        ],
+        isExplicitRemoteWs: true,
+      };
+    }
+    return {
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      defaultPageId: 'page-1',
+      workspaces: INITIAL_WORKSPACES,
+      teamspaces: INITIAL_TEAMSPACES,
+      pages: INITIAL_PAGES,
+      isExplicitRemoteWs: false,
+    };
+  }, []);
+
+  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(initialBootstrap.workspaces);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(initialBootstrap.workspaceId);
+  const [teamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(initialBootstrap.teamspaces);
+  const [pages, setPages] = useState<WorkspacePageRecord[]>(initialBootstrap.pages);
+  const [navTreeHydrated, setNavTreeHydrated] = useState(false);
+  const [offlinePins, setOfflinePins] = useState<OfflinePagePin[]>([]);
   const [securityPoliciesByWorkspace, setSecurityPoliciesByWorkspace] = useState<
     Record<string, WorkspaceSecurityPolicy>
   >({});
@@ -300,7 +381,7 @@ export function App() {
     };
   }, []);
 
-  const nav = useNavigationHistory('page-1');
+  const nav = useNavigationHistory(initialBootstrap.defaultPageId);
   const activeView = nav.current.view;
   const activePageId = nav.current.pageId;
   const peekPageId = nav.current.peekPageId;
@@ -417,8 +498,11 @@ export function App() {
   const [statusLoading, setStatusLoading] = useState(false);
 
   const ydocsRef = useRef<Map<string, Y.Doc>>(new Map());
+  const offlineYjsRef = useRef<OfflineYjsManager>(new OfflineYjsManager());
   const pagePlainTextCacheRef = useRef<Map<string, string>>(new Map());
   const syncedRegistry = useMemo(() => new SyncedBlockRegistry(), []);
+  const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+  activeWorkspaceIdRef.current = activeWorkspaceId;
 
   // Scroll & focus state preservation across Peek <-> Full Page transitions
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
@@ -432,8 +516,10 @@ export function App() {
 
   useEffect(() => {
     const docsMap = ydocsRef.current;
+    const offlineMgr = offlineYjsRef.current;
     return () => {
       syncedRegistry.destroy();
+      void offlineMgr.destroyAll();
       for (const doc of docsMap.values()) {
         doc.destroy();
       }
@@ -450,8 +536,82 @@ export function App() {
       });
       ydocsRef.current.set(pageId, doc);
     }
+    offlineYjsRef.current.attach(activeWorkspaceIdRef.current, pageId, doc);
     return doc;
   }, []);
+
+  // Hydrate cached sidebar tree metadata & offline pins from IndexedDB on boot / workspace switch
+  useEffect(() => {
+    let cancelled = false;
+    setNavTreeHydrated(false);
+    void (async () => {
+      const [cachedNav, pins] = await Promise.all([
+        loadNavTreeCache(activeWorkspaceId),
+        getOfflinePins(activeWorkspaceId),
+      ]);
+      if (cancelled) return;
+      setOfflinePins(pins);
+      if (cachedNav && cachedNav.pages.length > 0) {
+        setWorkspaces((prev) => (cachedNav.workspaces.length > 0 ? cachedNav.workspaces : prev));
+        setTeamspaces((prev) => (cachedNav.teamspaces.length > 0 ? cachedNav.teamspaces : prev));
+        setPages((prev) => {
+          // Ensure any explicitly requested URL page remains present alongside cached tree
+          const byId = new Map(cachedNav.pages.map((p) => [p.id, p]));
+          for (const p of prev) {
+            if (initialBootstrap.isExplicitRemoteWs && !byId.has(p.id)) {
+              byId.set(p.id, p);
+            }
+          }
+          return Array.from(byId.values());
+        });
+      }
+      setNavTreeHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, initialBootstrap.isExplicitRemoteWs]);
+
+  // Persist sidebar navigation tree metadata to IndexedDB for instant offline browsing
+  useEffect(() => {
+    if (!navTreeHydrated) return;
+    const timer = window.setTimeout(() => {
+      void saveNavTreeCache({
+        workspaceId: activeWorkspaceId,
+        workspaces,
+        teamspaces,
+        pages,
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [activeWorkspaceId, navTreeHydrated, pages, teamspaces, workspaces]);
+
+  // Pre-hydrate pinned offline pages (and sub-pages) into y-indexeddb on workspace load
+  const effectiveOfflinePageIds = useMemo(
+    () => resolveEffectiveOfflinePageIds(pages, offlinePins),
+    [offlinePins, pages],
+  );
+
+  useEffect(() => {
+    if (effectiveOfflinePageIds.size === 0) return;
+    void offlineYjsRef.current.persistPageSubtree(
+      activeWorkspaceId,
+      Array.from(effectiveOfflinePageIds),
+      getYDocForPage,
+    );
+  }, [activeWorkspaceId, effectiveOfflinePageIds, getYDocForPage]);
+
+  // Notify cleanly when returning online after being offline
+  const prevOnlineStateRef = useRef(networkStatus.isOnline);
+  useEffect(() => {
+    const wasOnline = prevOnlineStateRef.current;
+    prevOnlineStateRef.current = networkStatus.isOnline;
+    if (!wasOnline && networkStatus.isOnline) {
+      pushToast({
+        message: 'Back online — syncing queued local edits.',
+      });
+    }
+  }, [networkStatus.isOnline, pushToast]);
 
   const loadStatus = useCallback(async () => {
     setStatusLoading(true);
@@ -1480,6 +1640,7 @@ export function App() {
           doc.destroy();
           ydocsRef.current.delete(id);
         }
+        void offlineYjsRef.current.clearAndDetach(activeWorkspaceIdRef.current, id);
         pagePlainTextCacheRef.current.delete(id);
       }
       return prev.filter((p) => !subtree.has(p.id));
@@ -1543,6 +1704,7 @@ export function App() {
       Y.applyUpdate(restoredDoc, snapshot.yjsUpdate);
       currentDoc.destroy();
       ydocsRef.current.set(pageId, restoredDoc);
+      offlineYjsRef.current.replaceDoc(activeWorkspaceIdRef.current, pageId, restoredDoc);
       pagePlainTextCacheRef.current.delete(pageId);
 
       updatePageRecord(pageId, (p) => ({ ...p, title: snapshot.title }), { reindexLinks: true });
@@ -1626,11 +1788,88 @@ export function App() {
     pageId: activePage.id,
     ydoc: activePageYDoc,
     presenceUser: localPresenceUser,
+    isOnline: networkStatus.isOnline,
   });
   const useCollaborativeAwareness =
     pageRealtime.connected ||
     pageRealtime.collaborators.length > 0 ||
     Boolean(getRealtimeWsUrl());
+
+  const activePageOfflinePin = useMemo(
+    () => offlinePins.find((pin) => pin.pageId === activePage.id) ?? null,
+    [activePage.id, offlinePins],
+  );
+  const activePageSubpageCount = useMemo(
+    () => countPageDescendants(activePages, activePage.id),
+    [activePage.id, activePages],
+  );
+
+  const handleToggleAvailableOffline = useCallback(
+    (pageId: string) => {
+      const existing = offlinePins.find((p) => p.pageId === pageId);
+      if (existing) {
+        setOfflinePins((prev) => prev.filter((p) => p.pageId !== pageId));
+        void removeOfflinePin(activeWorkspaceId, pageId);
+        pushToast({
+          message: 'Removed from offline pages',
+        });
+        return;
+      }
+
+      void (async () => {
+        const pin = await setOfflinePin(activeWorkspaceId, pageId, false);
+        setOfflinePins((prev) => [...prev.filter((p) => p.pageId !== pageId), pin]);
+        await offlineYjsRef.current.ensureSynced(activeWorkspaceId, pageId, getYDocForPage(pageId));
+        const targetPage = pages.find((p) => p.id === pageId);
+        if (targetPage?.databaseCollectionId) {
+          const col = dbStore.getCollection(targetPage.databaseCollectionId);
+          if (col) {
+            await saveDatabaseSliceCache(activeWorkspaceId, col);
+          }
+        }
+        pushToast({
+          message: 'Available offline — saved in IndexedDB for offline editing.',
+        });
+      })();
+    },
+    [activeWorkspaceId, dbStore, getYDocForPage, offlinePins, pages, pushToast],
+  );
+
+  const handleToggleIncludeSubpagesOffline = useCallback(
+    (pageId: string) => {
+      const existing = offlinePins.find((p) => p.pageId === pageId);
+      const nextInclude = !(existing?.includeSubpages ?? false);
+      void (async () => {
+        const pin = await setOfflinePin(activeWorkspaceId, pageId, nextInclude);
+        setOfflinePins((prev) => [...prev.filter((p) => p.pageId !== pageId), pin]);
+        if (nextInclude) {
+          const subtreeIds = Array.from(collectSubtreeIds(activePages, pageId));
+          await offlineYjsRef.current.persistPageSubtree(
+            activeWorkspaceId,
+            subtreeIds,
+            getYDocForPage,
+          );
+          for (const id of subtreeIds) {
+            const sub = activePages.find((p) => p.id === id);
+            if (sub?.databaseCollectionId) {
+              const col = dbStore.getCollection(sub.databaseCollectionId);
+              if (col) {
+                await saveDatabaseSliceCache(activeWorkspaceId, col);
+              }
+            }
+          }
+          pushToast({
+            message: `Sub-pages saved offline (${subtreeIds.length} ${subtreeIds.length === 1 ? 'page' : 'pages'} cached).`,
+          });
+        } else {
+          pushToast({
+            message: 'Sub-pages excluded from offline pin',
+          });
+        }
+      })();
+    },
+    [activePages, activeWorkspaceId, dbStore, getYDocForPage, offlinePins, pushToast],
+  );
 
   const handleJumpToCollaborator = useCallback(
     (collaborator: CollaboratorPresence) => {
@@ -2956,6 +3195,7 @@ export function App() {
             people={DEFAULT_WORKSPACE_PEOPLE}
             startOfWeek={prefs.startOfWeek}
             permissionLevel={permissionLevel}
+            isOffline={isOffline}
             activePeekRowId={peekPage?.databaseRowMeta?.rowId ?? null}
             onClosePeek={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
             onOpenRowPage={handleOpenDatabaseRowPage}
@@ -3038,6 +3278,11 @@ export function App() {
         }
         jumpBlockNonce={isPrimary ? jumpBlockNonce : 0}
         ydoc={getYDocForPage(page.id)}
+        isOffline={isOffline}
+        deferEmptyContentSeed={
+          pageRealtime.canConnectRemote ||
+          !(offlineYjsRef.current.get(activeWorkspaceId, page.id)?.synced)
+        }
         awareness={
           isPrimary && page.id === activePage.id && useCollaborativeAwareness
             ? pageRealtime.awareness
@@ -3575,6 +3820,7 @@ export function App() {
         teamspaceModalOpen={teamspaceModalOpen}
         onTeamspaceModalOpenChange={setTeamspaceModalOpen}
         inboxUnreadCount={inboxUnreadCount}
+        offlineAvailablePageIds={effectiveOfflinePageIds}
       />
 
       {/* Main Column: Top Bar + Page / Primary View Canvas */}
@@ -3698,6 +3944,14 @@ export function App() {
           }
           analyticsOpen={analyticsPopoverOpen}
           onAnalyticsOpenChange={setAnalyticsPopoverOpen}
+          offlineSyncState={pageRealtime.syncState}
+          pendingOfflineEdits={pageRealtime.pendingLocalUpdates}
+          pinnedOfflineCount={effectiveOfflinePageIds.size}
+          isAvailableOffline={Boolean(activePageOfflinePin)}
+          includeSubpagesOffline={Boolean(activePageOfflinePin?.includeSubpages)}
+          activePageSubpageCount={activePageSubpageCount}
+          onToggleAvailableOffline={() => handleToggleAvailableOffline(activePage.id)}
+          onToggleIncludeSubpagesOffline={() => handleToggleIncludeSubpagesOffline(activePage.id)}
         />
 
         <div

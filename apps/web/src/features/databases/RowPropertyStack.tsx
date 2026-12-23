@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Pin,
   Plus,
+  WifiOff,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../../lib/link-graph';
@@ -49,6 +50,7 @@ export interface RowPropertyStackProps {
   workspaceId?: string;
   apiBaseUrl?: string;
   isLocked?: boolean;
+  isOffline?: boolean | undefined;
   canComment?: boolean | undefined;
   propertyCommentCounts?: Record<string, number> | undefined;
   onCommentProperty?: ((propertyId: string, propertyName: string) => void) | undefined;
@@ -65,6 +67,7 @@ export function RowPropertyStack({
   workspaceId = '',
   apiBaseUrl = '',
   isLocked = false,
+  isOffline = false,
   canComment = true,
   propertyCommentCounts,
   onCommentProperty,
@@ -101,6 +104,7 @@ export function RowPropertyStack({
 
   if (!collection || !evalRow) return null;
 
+  const effectiveLocked = isLocked || isOffline;
   const nonPrimaryProps = collection.properties.filter((p) => !p.isPrimary);
 
   const visibleProps = nonPrimaryProps.filter((prop) => {
@@ -143,7 +147,7 @@ export function RowPropertyStack({
             }}
             type="button"
             data-testid={`row-prop-label-${slug}`}
-            disabled={isLocked || collection.isLocked}
+            disabled={effectiveLocked || collection.isLocked}
             onClick={() => setOpenPropMenuId((cur) => (cur === prop.id ? null : prop.id))}
             className="min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left font-medium transition-colors yesson-hover cursor-pointer disabled:cursor-default"
             style={{ color: 'var(--yesson-text-muted)' }}
@@ -151,7 +155,7 @@ export function RowPropertyStack({
             {prop.name}
           </button>
 
-          {!isLocked && (
+          {!effectiveLocked && (
             <button
               ref={(el) => {
                 visBtnRefs.current[prop.id] = el;
@@ -179,9 +183,9 @@ export function RowPropertyStack({
             startOfWeek={startOfWeek}
             workspaceId={workspaceId}
             apiBaseUrl={apiBaseUrl}
-            readOnly={isLocked}
+            readOnly={effectiveLocked}
             onUpdateRow={(patch) => {
-              if (!isLocked) store.updateRow(collection.id, rowId, patch);
+              if (!effectiveLocked) store.updateRow(collection.id, rowId, patch);
             }}
             onAddSelectOption={(propId, name, color) =>
               store.addSelectOption(collection.id, propId, name, color)
@@ -252,16 +256,27 @@ export function RowPropertyStack({
         <span>
           {collection.icon} {collection.title}
         </span>
-        {!isLocked && !collection.isLocked && (
-          <button
-            type="button"
-            data-testid="row-customize-layout-btn"
-            onClick={() => setLayoutModalOpen(true)}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+        {isOffline ? (
+          <span
+            data-testid="row-props-offline-readonly"
+            className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/12 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300"
           >
-            <LayoutPanelTop className="h-3 w-3" />
-            <span>Customize layout</span>
-          </button>
+            <WifiOff className="h-3 w-3 shrink-0" />
+            <span>Properties read-only offline</span>
+          </span>
+        ) : (
+          !effectiveLocked &&
+          !collection.isLocked && (
+            <button
+              type="button"
+              data-testid="row-customize-layout-btn"
+              onClick={() => setLayoutModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+            >
+              <LayoutPanelTop className="h-3 w-3" />
+              <span>Customize layout</span>
+            </button>
+          )
         )}
       </div>
 
@@ -300,8 +315,9 @@ export function RowPropertyStack({
                   startOfWeek={startOfWeek}
                   workspaceId={workspaceId}
                   apiBaseUrl={apiBaseUrl}
+                  readOnly={effectiveLocked}
                   onUpdateRow={(patch) => {
-                    if (!isLocked) store.updateRow(collection.id, rowId, patch);
+                    if (!effectiveLocked) store.updateRow(collection.id, rowId, patch);
                   }}
                   onAddSelectOption={(propId, name, color) =>
                     store.addSelectOption(collection.id, propId, name, color)

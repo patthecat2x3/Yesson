@@ -101,6 +101,7 @@ import {
   type RealtimeBundle,
   type RealtimeDatabaseBroadcaster,
 } from './realtime/hocuspocus.js';
+import { ProjectionsWorker } from './modules/projections/worker.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -448,6 +449,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     let databaseBroadcaster = options.databaseBroadcaster;
     if (config.enableHocuspocus) {
+      const projectionsWorker = new ProjectionsWorker(db);
       realtimeBundle = createRealtimeBundle({
         db,
         permissionsService,
@@ -456,6 +458,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
         valkeyPrefix: config.valkeyPrefix,
         port: config.hocuspocusPort,
+        onAfterStoreDocument: async (workspaceId) => {
+          try {
+            await projectionsWorker.processPendingEvents(workspaceId);
+          } catch (err) {
+            app.log.error({ err, workspaceId }, 'ProjectionsWorker post-store projection failed');
+          }
+        },
       });
       await realtimeBundle.broadcaster.start();
       await realtimeBundle.server.listen();
