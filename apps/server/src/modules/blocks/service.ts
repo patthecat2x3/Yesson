@@ -21,6 +21,11 @@ import {
 import { type Kysely, type Transaction, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { BlockRow, Database, WorkspaceRow } from '../../db/types.js';
+import {
+  collectCollectionIndexedPropertyIds,
+  dropPropertyExpressionIndexes,
+  ensureCollectionPropertyExpressionIndexes,
+} from '../databases/indexes.js';
 import { HttpError } from './errors.js';
 
 function toIso(value: Date | string): string {
@@ -516,7 +521,7 @@ export class BlocksService {
     workspaceId: string,
     actorId: string | null = null,
   ): Promise<Block> {
-    const row = await this.db.transaction().execute(async (trx) => {
+    const trashed = await this.db.transaction().execute(async (trx) => {
       const existing = await trx
         .selectFrom('block')
         .selectAll()
@@ -544,6 +549,11 @@ export class BlocksService {
       `.execute(trx);
 
       const affectedIds = subtree.rows.map((r) => r.id);
+      const indexedPropIds = await collectCollectionIndexedPropertyIds(
+        trx,
+        workspaceId,
+        affectedIds,
+      );
 
       const updated = await trx
         .selectFrom('block')
@@ -564,10 +574,12 @@ export class BlocksService {
         actorId,
       );
 
-      return updated;
+      return { updated, indexedPropIds };
     });
 
-    return serializeBlock(row);
+    await dropPropertyExpressionIndexes(this.db, trashed.indexedPropIds);
+
+    return serializeBlock(trashed.updated);
   }
 
   async restoreBlock(
@@ -575,7 +587,7 @@ export class BlocksService {
     workspaceId: string,
     actorId: string | null = null,
   ): Promise<Block> {
-    const row = await this.db.transaction().execute(async (trx) => {
+    const restored = await this.db.transaction().execute(async (trx) => {
       const existing = await trx
         .selectFrom('block')
         .selectAll()
@@ -587,7 +599,7 @@ export class BlocksService {
         throw new HttpError(404, 'not_found', `Block ${blockId} not found`);
       }
       if (existing.deleted_at === null) {
-        return existing;
+        return { updated: existing, restoredBlockIds: [] as string[] };
       }
 
       const deletedAtCutoff = existing.deleted_at;
@@ -640,6 +652,8 @@ export class BlocksService {
         .returningAll()
         .executeTakeFirstOrThrow();
 
+      const restoredBlockIds = restoredSubtree.rows.map((r) => r.id);
+
       await appendOutboxEvent(
         trx,
         workspaceId,
@@ -647,15 +661,21 @@ export class BlocksService {
         {
           block_id: blockId,
           parent_id: updated.parent_id,
-          restored_block_ids: restoredSubtree.rows.map((r) => r.id),
+          restored_block_ids: restoredBlockIds,
         },
         actorId,
       );
 
-      return updated;
+      return { updated, restoredBlockIds };
     });
 
-    return serializeBlock(row);
+    await ensureCollectionPropertyExpressionIndexes(
+      this.db,
+      workspaceId,
+      restored.restoredBlockIds,
+    );
+
+    return serializeBlock(restored.updated);
   }
 
   async permanentDeleteBlock(
@@ -663,7 +683,7 @@ export class BlocksService {
     workspaceId: string,
     actorId: string | null = null,
   ): Promise<PermanentDeleteResponse> {
-    await this.db.transaction().execute(async (trx) => {
+    const indexedPropIds = await this.db.transaction().execute(async (trx) => {
       const existing = await trx
         .selectFrom('block')
         .select(['id'])
@@ -687,6 +707,7 @@ export class BlocksService {
       `.execute(trx);
 
       const deletedIds = subtree.rows.map((r) => r.id);
+      const propIds = await collectCollectionIndexedPropertyIds(trx, workspaceId, deletedIds);
 
       await trx
         .deleteFrom('block')
@@ -704,7 +725,11 @@ export class BlocksService {
         },
         actorId,
       );
+
+      return propIds;
     });
+
+    await dropPropertyExpressionIndexes(this.db, indexedPropIds);
 
     return { deleted: true, id: blockId };
   }

@@ -127,12 +127,14 @@ export function resetServerConfigCache(): void {
 
 /**
  * Root base URL for endpoints mounted directly on the server root (`/health`, `/v1/meta`, `/internal/*`).
- * In browser dev mode without a configured desktop server, falls back to Vite's `/api` proxy.
+ * In browser dev mode without a configured desktop server, uses same-origin root (`''`)
+ * which Vite proxies directly to the API server without rewriting route prefixes.
  */
 export function getServerRootUrl(): string {
   const configured = getConfiguredServerOrigin();
   if (configured) return configured;
-  return getEnvVar('VITE_API_BASE_URL') ?? '/api';
+  const envUrl = getEnvVar('VITE_API_BASE_URL');
+  return envUrl ? envUrl.replace(/\/+$/, '').replace(/\/api$/, '') : '';
 }
 
 /**
@@ -141,7 +143,10 @@ export function getServerRootUrl(): string {
 export function getApiBaseUrl(): string {
   const configured = getConfiguredServerOrigin();
   if (configured) return `${configured}/api`;
-  return getEnvVar('VITE_API_BASE_URL') ?? '/api';
+  const envUrl = getEnvVar('VITE_API_BASE_URL');
+  if (!envUrl) return '/api';
+  const normalized = envUrl.replace(/\/+$/, '');
+  return normalized.endsWith('/api') ? normalized : `${normalized}/api`;
 }
 
 /**

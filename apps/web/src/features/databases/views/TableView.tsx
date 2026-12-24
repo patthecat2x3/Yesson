@@ -50,6 +50,8 @@ export interface TableViewProps {
   apiBaseUrl?: string;
   activePeekRowId?: string | null;
   onClosePeek?: (() => void) | undefined;
+  pendingFocusRow?: { rowId: string; nonce: number } | null;
+  onConsumePendingFocusRow?: (() => void) | undefined;
   onUpdateRow: (
     rowId: string,
     patch: { title?: string; properties?: Record<string, unknown> },
@@ -546,6 +548,8 @@ export function TableView({
   apiBaseUrl = '',
   activePeekRowId = null,
   onClosePeek,
+  pendingFocusRow = null,
+  onConsumePendingFocusRow,
   onUpdateRow,
   onAddRow,
   onDuplicateRow,
@@ -570,6 +574,7 @@ export function TableView({
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
   const [cellEditRequest, setCellEditRequest] = useState<{
     row: number;
+    rowId?: string;
     col: number;
     nonce: number;
     initialChar?: string;
@@ -654,6 +659,31 @@ export function TableView({
 
   const scrollToIndexRef = useRef<((index: number) => void) | null>(null);
   const rowHeight = view.settings.wrapCells ? 52 : 36;
+
+  // Focus and activate title editing for a freshly created row (BUG-010)
+  useEffect(() => {
+    if (!pendingFocusRow) return;
+    const titleColIdx = Math.max(
+      0,
+      visibleProperties.findIndex((p) => p.isPrimary || p.type === 'title'),
+    );
+    const flatIdx = hierarchyRows.findIndex((hr) => hr.evalRow.row.id === pendingFocusRow.rowId);
+    const existsInRows =
+      flatIdx >= 0 || rows.some((er) => er.row.id === pendingFocusRow.rowId);
+    if (!existsInRows) return;
+
+    if (flatIdx >= 0) {
+      scrollToIndexRef.current?.(flatIdx);
+      setFocusedCell({ row: flatIdx, col: titleColIdx });
+    }
+    setCellEditRequest({
+      row: Math.max(0, flatIdx),
+      rowId: pendingFocusRow.rowId,
+      col: titleColIdx,
+      nonce: pendingFocusRow.nonce,
+    });
+    onConsumePendingFocusRow?.();
+  }, [pendingFocusRow, hierarchyRows, rows, visibleProperties, onConsumePendingFocusRow]);
 
   // Memoized footer calculations
   const footerCalcs = useMemo(() => {
@@ -1054,7 +1084,11 @@ export function TableView({
     reactKey?: string,
   ) => {
     const isRowFocused = focusedCell?.row === rowIndex;
-    const isRowEditReq = cellEditRequest?.row === rowIndex;
+    const isRowEditReq =
+      cellEditRequest !== null &&
+      (cellEditRequest.rowId
+        ? cellEditRequest.rowId === evalRow.row.id
+        : cellEditRequest.row === rowIndex);
     return (
       <TableDataRow
         key={reactKey ?? evalRow.row.id}

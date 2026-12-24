@@ -1027,7 +1027,10 @@ export function DatabaseToolbar({
               data-testid="db-new-row-btn"
               disabled={isOffline}
               title={isOffline ? 'Creating rows is disabled while offline' : 'New row'}
-              onClick={onAddRow}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onAddRow();
+              }}
               className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
               style={{ backgroundColor: 'var(--yesson-accent)' }}
             >

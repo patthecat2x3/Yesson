@@ -181,6 +181,23 @@ self.addEventListener('fetch', (event) => {
   };
 }
 
+const DEFAULT_API_PROXY_TARGET =
+  process.env['YESSON_API_PROXY_TARGET'] ?? 'http://127.0.0.1:3001';
+
+export function createDevProxyConfig(target = DEFAULT_API_PROXY_TARGET) {
+  const forward = { target, changeOrigin: true };
+  return {
+    '/api': forward,
+    '/health': forward,
+    '/v1': forward,
+    '/internal': forward,
+    '/oauth': forward,
+    '/scim': forward,
+    '/docs': forward,
+    '/openapi.json': forward,
+  };
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), yessonPwaServiceWorkerPlugin()],
   optimizeDeps: {
@@ -188,12 +205,6 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:3001',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      },
-    },
+    proxy: createDevProxyConfig(),
   },
 });

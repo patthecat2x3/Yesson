@@ -19,6 +19,7 @@ import {
   compareDocumentStructure,
   createYessonExtensions,
   createYessonSchema,
+  defaultSyncedBlockRegistry,
   docToMarkdown,
   Editor,
   getSlashMenuState,
@@ -328,6 +329,7 @@ async function main(): Promise<void> {
   console.log(JSON.stringify(summary, null, 2));
 
   await win.happyDOM.close();
+  defaultSyncedBlockRegistry.destroy();
 
   // Enforce hard MS-00 budgets
   const failures: string[] = [];
@@ -358,6 +360,7 @@ async function main(): Promise<void> {
   }
 
   console.log('\nSPIKE 1 PASS: All MS-00 editor & Yjs budgets met.');
+  process.exit(0);
 }
 
 main().catch((err) => {

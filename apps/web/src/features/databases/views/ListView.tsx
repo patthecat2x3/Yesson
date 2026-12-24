@@ -11,7 +11,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { buildSubItemTree } from '../hierarchy';
 import { PropertyEditor } from '../PropertyEditor';
@@ -34,6 +34,8 @@ export interface ListViewProps {
   startOfWeek?: 'monday' | 'sunday';
   workspaceId?: string;
   apiBaseUrl?: string;
+  pendingFocusRow?: { rowId: string; nonce: number } | null;
+  onConsumePendingFocusRow?: (() => void) | undefined;
   onUpdateRow: (
     rowId: string,
     patch: { title?: string; properties?: Record<string, unknown> },
@@ -63,6 +65,8 @@ export function ListView({
   startOfWeek = 'monday',
   workspaceId = '',
   apiBaseUrl = '',
+  pendingFocusRow = null,
+  onConsumePendingFocusRow,
   onUpdateRow,
   onAddRow,
   onDuplicateRow,
@@ -83,6 +87,15 @@ export function ListView({
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const rowMenuRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const subItemsEnabled = Boolean(collection.subItemsConfig?.enabled);
+
+  useEffect(() => {
+    if (!pendingFocusRow) return;
+    const matched = rows.find((er) => er.row.id === pendingFocusRow.rowId);
+    if (!matched) return;
+    setTitleDraft(matched.row.title);
+    setEditingRowId(matched.row.id);
+    onConsumePendingFocusRow?.();
+  }, [pendingFocusRow, rows, onConsumePendingFocusRow]);
 
   const hierarchyRows = useMemo(() => {
     const expanded = new Set<string>();

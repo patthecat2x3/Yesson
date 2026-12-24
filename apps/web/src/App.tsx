@@ -4017,9 +4017,9 @@ export function App() {
         <div
           ref={mainScrollRef}
           data-testid="main-scroll-container"
-          className={`flex-1 min-h-0 overflow-y-auto ${
+          className={`flex-1 min-h-0 overflow-y-auto transition-[padding] duration-150 ${
             viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
-          }`}
+          } ${commentsOpen && !viewport.isMobile ? 'pr-[360px]' : ''}`}
         >
           {activeView === 'home' ? (
             <HomeView

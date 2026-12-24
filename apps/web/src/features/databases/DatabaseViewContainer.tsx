@@ -128,6 +128,10 @@ export function DatabaseViewContainer({
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [csvMergeOpen, setCsvMergeOpen] = useState(false);
   const [layoutBuilderOpen, setLayoutBuilderOpen] = useState(false);
+  const [pendingFocusRow, setPendingFocusRow] = useState<{
+    rowId: string;
+    nonce: number;
+  } | null>(null);
   const [automationsOpen, setAutomationsOpen] = useState(false);
 
   // Expose scale-test hook for automated 100k-row Table virtualization E2E verification
@@ -403,11 +407,14 @@ export function DatabaseViewContainer({
         onOpenAdvancedFilter={() => setFilterModalOpen(true)}
         onAddRow={() => {
           if (blockIfOffline()) return;
-          store.addRow(collection.id, {
+          const created = store.addRow(collection.id, {
             title: '',
             viewId: activeView.id,
             linkedBlockId: scopeLinkedId,
           });
+          if (created) {
+            setPendingFocusRow({ rowId: created.id, nonce: Date.now() });
+          }
         }}
         onAddRowFromTemplate={(templateId) => {
           if (blockIfOffline()) return;
@@ -620,6 +627,8 @@ export function DatabaseViewContainer({
           startOfWeek={startOfWeek}
           workspaceId={workspaceId}
           apiBaseUrl={apiBaseUrl}
+          pendingFocusRow={pendingFocusRow}
+          onConsumePendingFocusRow={() => setPendingFocusRow(null)}
           onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
             guardedAddRow(collection.id, {
@@ -924,6 +933,8 @@ export function DatabaseViewContainer({
           apiBaseUrl={apiBaseUrl}
           activePeekRowId={activePeekRowId}
           onClosePeek={onClosePeek}
+          pendingFocusRow={pendingFocusRow}
+          onConsumePendingFocusRow={() => setPendingFocusRow(null)}
           onUpdateRow={(rowId, patch) => guardedUpdateRow(collection.id, rowId, patch)}
           onAddRow={(initialProps) =>
             guardedAddRow(collection.id, {

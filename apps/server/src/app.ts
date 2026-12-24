@@ -49,6 +49,7 @@ import { registerRetentionRoutes } from './modules/retention/routes.js';
 import { RetentionService, TrashRetentionScheduler } from './modules/retention/service.js';
 import type { PublicFormRateLimitOptions } from './modules/databases/forms.js';
 import { RecurringTemplateScheduler } from './modules/databases/recurring-templates.js';
+import { cleanupOrphanPropertyExpressionIndexes } from './modules/databases/indexes.js';
 import { registerDatabaseRoutes } from './modules/databases/routes.js';
 import { DatabasesService } from './modules/databases/service.js';
 import { AutomationService, AutomationWorkerScheduler } from './modules/automation/engine.js';
@@ -659,6 +660,21 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         },
       );
       trashRetentionScheduler.start();
+    }
+
+    if (config.nodeEnv !== 'test') {
+      void cleanupOrphanPropertyExpressionIndexes(db)
+        .then(({ dropped }) => {
+          if (dropped.length > 0) {
+            app.log.info(
+              { droppedCount: dropped.length },
+              'Cleaned up orphan property expression indexes on startup',
+            );
+          }
+        })
+        .catch((err) => {
+          app.log.warn({ err }, 'Startup orphan property expression index cleanup failed');
+        });
     }
   } else {
     registerAuthContextHook(app, options.authAdapter ?? null, { requireAuth: config.requireAuth });

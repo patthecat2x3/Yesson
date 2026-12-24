@@ -7,6 +7,10 @@ import {
 import { type Kysely, sql } from 'kysely';
 import type { Database, WorkspaceRetentionPolicyRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import {
+  collectCollectionIndexedPropertyIds,
+  dropPropertyExpressionIndexes,
+} from '../databases/indexes.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -170,9 +174,22 @@ export class RetentionService {
       const cutoff = new Date(now.getTime() - policy.trash_retention_days * DAY_MS);
       lastCutoffIso = cutoff.toISOString();
 
-      const purgedInWs = await this.db.transaction().execute(async (trx) => {
+      const { purgedCount, indexedPropIds } = await this.db.transaction().execute(async (trx) => {
         const lockKey = `yesson:retention:${policy.workspace_id}`;
         await sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`.execute(trx);
+
+        const expiring = await sql<{ id: string }>`
+          SELECT id FROM block
+          WHERE workspace_id = ${policy.workspace_id}::uuid
+            AND deleted_at IS NOT NULL
+            AND deleted_at <= ${cutoff}
+        `.execute(trx);
+
+        const propIds = await collectCollectionIndexedPropertyIds(
+          trx,
+          policy.workspace_id,
+          expiring.rows.map((r) => r.id),
+        );
 
         // Delete top-level expired trashed blocks (children cascade via FK or are also expired)
         const deleted = await sql<{ id: string }>`
@@ -214,10 +231,11 @@ export class RetentionService {
             .execute();
         }
 
-        return deletedIds.length;
+        return { purgedCount: deletedIds.length, indexedPropIds: propIds };
       });
 
-      totalPurged += purgedInWs;
+      await dropPropertyExpressionIndexes(this.db, indexedPropIds);
+      totalPurged += purgedCount;
     }
 
     return {

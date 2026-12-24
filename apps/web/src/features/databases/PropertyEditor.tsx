@@ -546,9 +546,13 @@ function PropertyEditorInteractive({
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
                 onUpdateRow({ title: draft });
                 setEditing(false);
               } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
                 setEditing(false);
               }
             }}

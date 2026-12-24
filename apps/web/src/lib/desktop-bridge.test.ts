@@ -51,8 +51,13 @@ describe('server-config (self-hosted URL resolution)', () => {
 
   it('resolves root, /api, and derived WS URLs dynamically with zero hardcoded cloud defaults', () => {
     expect(getConfiguredServerOrigin()).toBeNull();
-    expect(getServerRootUrl()).toBe('/api');
+    expect(getServerRootUrl()).toBe('');
     expect(getApiBaseUrl()).toBe('/api');
+    expect(`${getServerRootUrl()}/health`).toBe('/health');
+    expect(`${getServerRootUrl()}/v1/meta`).toBe('/v1/meta');
+    expect(`${getServerRootUrl()}/internal/inbox`).toBe('/internal/inbox');
+    expect(`${getApiBaseUrl()}/integrations`).toBe('/api/integrations');
+    expect(`${getApiBaseUrl()}/import/jobs`).toBe('/api/import/jobs');
     expect(getDerivedWsUrl()).toBeNull();
     expect(formatServerDisplayLabel(null)).toBe('Local');
 
@@ -76,6 +81,8 @@ describe('server-config (self-hosted URL resolution)', () => {
     // Clearing returns cleanly to local fallback
     setConfiguredServerOrigin(null);
     expect(getConfiguredServerOrigin()).toBeNull();
+    expect(getServerRootUrl()).toBe('');
+    expect(getApiBaseUrl()).toBe('/api');
     expect(getDerivedWsUrl()).toBeNull();
   });
 });

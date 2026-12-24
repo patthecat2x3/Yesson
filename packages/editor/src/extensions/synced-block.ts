@@ -41,12 +41,19 @@ export class SyncedBlockRegistry {
 
   constructor(channelName = 'yesson-synced-blocks') {
     this.channelName = channelName;
-    this.initChannel();
+    // Lazily initialize BroadcastChannel on first subscribe/publish so importing
+    // @yesson/editor in Node.js never leaves a referenced MessagePort pinning the event loop (BUG-011).
   }
 
   private initChannel(): void {
     if (this.channel || typeof BroadcastChannel === 'undefined') return;
-    this.channel = new BroadcastChannel(this.channelName);
+    const channel = new BroadcastChannel(this.channelName);
+    // In Node.js, unref() ensures an idle cross-tab BroadcastChannel never blocks process exit.
+    const maybeNodeChannel = channel as BroadcastChannel & { unref?: () => void };
+    if (typeof maybeNodeChannel.unref === 'function') {
+      maybeNodeChannel.unref();
+    }
+    this.channel = channel;
     this.channel.onmessage = (event: MessageEvent) => {
       if (this.closed) return;
       const msg = event.data as
@@ -116,8 +123,8 @@ export class SyncedBlockRegistry {
     // Recover cleanly if React StrictMode remounts an editor after an unmount destroy()
     if (this.closed) {
       this.closed = false;
-      this.initChannel();
     }
+    this.initChannel();
     const entry = this.getOrCreateGroup(syncGroupId);
     entry.subscribers.add(subscriber);
     return () => {
@@ -184,6 +191,7 @@ export class SyncedBlockRegistry {
     }
 
     if (capturedUpdate) {
+      this.initChannel();
       this.safePostMessage({
         type: 'update',
         syncGroupId,
@@ -202,6 +210,7 @@ export class SyncedBlockRegistry {
         sub.onUnsyncAll();
       }
     }
+    this.initChannel();
     this.safePostMessage({
       type: 'unsync-all',
       syncGroupId,

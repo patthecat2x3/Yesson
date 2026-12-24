@@ -98,6 +98,12 @@ import {
   type PublicFormRateLimiter,
   submitFormResponse as submitFormResponseImpl,
 } from './forms.js';
+import {
+  dropPropertyExpressionIndex,
+  dropPropertyExpressionIndexes,
+  ensurePropertyExpressionIndex,
+  isIndexedPropertyType,
+} from './indexes.js';
 import { executeDatabaseQuery } from './query-engine.js';
 import { evaluateFormulasForRows, validateFormulaPropertyConfig } from './formulas.js';
 import {
@@ -425,57 +431,6 @@ async function allocateUniqueIdNumber(
     throw new HttpError(500, 'internal_error', 'Failed to allocate unique_id sequence value');
   }
   return Number(raw);
-}
-
-/**
- * Applies ADR-0007 typed partial expression B-Tree indexes for hot sort/range property types
- * (`number`, `date`, `status`) using strictly validated UUID identifiers.
- */
-async function ensurePropertyExpressionIndex(
-  db: Kysely<Database>,
-  propertyId: string,
-  propertyType: PropertyType,
-): Promise<void> {
-  const compactId = propertyId.replace(/-/g, '').toLowerCase();
-  if (!/^[0-9a-f]{32}$/.test(compactId)) {
-    return;
-  }
-
-  const indexName = `idx_block_prop_${compactId}`;
-  if (propertyType === 'number') {
-    await sql.raw(`
-      CREATE INDEX IF NOT EXISTS ${indexName}
-      ON block (
-        workspace_id,
-        parent_id,
-        ((CASE WHEN jsonb_typeof(properties->'${propertyId}') = 'number' THEN (properties->>'${propertyId}')::double precision ELSE NULL END)),
-        id ASC
-      )
-      WHERE type = 'row' AND deleted_at IS NULL
-    `).execute(db);
-  } else if (propertyType === 'date') {
-    await sql.raw(`
-      CREATE INDEX IF NOT EXISTS ${indexName}
-      ON block (
-        workspace_id,
-        parent_id,
-        (properties->'${propertyId}'->>'start'),
-        id ASC
-      )
-      WHERE type = 'row' AND deleted_at IS NULL
-    `).execute(db);
-  } else if (propertyType === 'status') {
-    await sql.raw(`
-      CREATE INDEX IF NOT EXISTS ${indexName}
-      ON block (
-        workspace_id,
-        parent_id,
-        (properties->>'${propertyId}'),
-        id ASC
-      )
-      WHERE type = 'row' AND deleted_at IS NULL
-    `).execute(db);
-  }
 }
 
 export interface AutomationEventContext {
@@ -962,9 +917,17 @@ export class DatabasesService {
     collectionId: string,
     actorId: string | null = null,
   ): Promise<DeleteDatabaseResourceResponse> {
-    return this.db.transaction().execute(async (trx) => {
+    const { response, indexedPropertyIds } = await this.db.transaction().execute(async (trx) => {
       const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
       const now = new Date();
+
+      const indexedProps = await trx
+        .selectFrom('property_def')
+        .select(['id'])
+        .where('workspace_id', '=', workspaceId)
+        .where('collection_id', '=', collectionId)
+        .where('type', 'in', ['number', 'date', 'status'])
+        .execute();
 
       // Soft-delete container block and all child rows
       await trx
@@ -985,8 +948,15 @@ export class DatabasesService {
         actorId,
       );
 
-      return { deleted: true, id: collectionId };
+      return {
+        response: { deleted: true as const, id: collectionId },
+        indexedPropertyIds: indexedProps.map((p) => p.id),
+      };
     });
+
+    await dropPropertyExpressionIndexes(this.db, indexedPropertyIds);
+
+    return response;
   }
 
   // -------------------------------------------------------------------------
@@ -1354,7 +1324,7 @@ export class DatabasesService {
     propertyId: string,
     input: ChangePropertyTypeRequest,
   ): Promise<ChangePropertyTypeResponse> {
-    const result = await this.db.transaction().execute(async (trx) => {
+    const txOutcome = await this.db.transaction().execute(async (trx) => {
       const { collection } = await this.getCollectionWithBlock(
         trx,
         input.workspace_id,
@@ -1528,16 +1498,23 @@ export class DatabasesService {
       );
 
       return {
-        property: serializePropertyDef(updated),
-        migrated_rows: migratedRows,
+        result: {
+          property: serializePropertyDef(updated),
+          migrated_rows: migratedRows,
+        },
+        fromType,
       };
     });
 
-    if (input.type === 'number' || input.type === 'date' || input.type === 'status') {
+    if (isIndexedPropertyType(txOutcome.fromType) && txOutcome.fromType !== input.type) {
+      await dropPropertyExpressionIndex(this.db, propertyId);
+    }
+
+    if (isIndexedPropertyType(input.type)) {
       await ensurePropertyExpressionIndex(this.db, propertyId, input.type);
     }
 
-    return result;
+    return txOutcome.result;
   }
 
   async deleteProperty(
@@ -1546,7 +1523,7 @@ export class DatabasesService {
     propertyId: string,
     actorId: string | null = null,
   ): Promise<DeleteDatabaseResourceResponse> {
-    return this.db.transaction().execute(async (trx) => {
+    const { response, deletedType } = await this.db.transaction().execute(async (trx) => {
       const { collection } = await this.getCollectionWithBlock(trx, workspaceId, collectionId);
       if (collection.is_locked) {
         throw new HttpError(423, 'locked', 'Database schema is locked');
@@ -1596,8 +1573,17 @@ export class DatabasesService {
         actorId,
       );
 
-      return { deleted: true, id: propertyId };
+      return {
+        response: { deleted: true as const, id: propertyId },
+        deletedType: existing.type,
+      };
     });
+
+    if (isIndexedPropertyType(deletedType)) {
+      await dropPropertyExpressionIndex(this.db, propertyId);
+    }
+
+    return response;
   }
 
   // -------------------------------------------------------------------------
