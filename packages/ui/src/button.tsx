@@ -28,7 +28,7 @@ export function Button({
   };
 
   const variantClasses: Record<ButtonVariant, string> = {
-    primary: 'text-white font-medium hover:brightness-95 active:brightness-90',
+    primary: 'font-medium hover:brightness-95 active:brightness-90',
     secondary: 'border font-medium yesson-hover',
     subtle: 'font-medium yesson-hover',
     ghost: 'bg-transparent font-normal yesson-hover',
@@ -37,12 +37,12 @@ export function Button({
 
   const variantStyles: Record<ButtonVariant, CSSProperties> = {
     primary: {
-      backgroundColor: 'var(--yesson-accent)',
-      color: '#ffffff',
+      backgroundColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+      color: 'var(--yesson-accent-fg, #ffffff)',
     },
     secondary: {
       backgroundColor: 'var(--yesson-bg-elevated)',
-      borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
+      borderColor: 'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
       color: 'var(--yesson-text)',
     },
     subtle: {
@@ -53,15 +53,15 @@ export function Button({
       color: 'var(--yesson-text)',
     },
     destructive: {
-      backgroundColor: 'var(--yesson-danger-bg, rgba(235, 87, 87, 0.12))',
-      color: 'var(--yesson-danger, #eb5757)',
+      backgroundColor: 'var(--yesson-danger-bg, rgba(201, 55, 55, 0.12))',
+      color: 'var(--yesson-danger, #c93737)',
     },
   };
 
   return (
     <Comp
       className={cn(
-        'inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2383e2] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
+        'inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
         sizeClasses[size],
         variantClasses[variant],
         className,
@@ -91,13 +91,13 @@ export function IconButton({
 
   const computedStyle: CSSProperties = active
     ? {
-        backgroundColor: 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))',
+        backgroundColor: 'var(--yesson-accent-subtle, rgba(24, 104, 183, 0.14))',
         color: 'var(--yesson-accent)',
         ...style,
       }
     : variant === 'destructive'
       ? {
-          color: 'var(--yesson-danger, #eb5757)',
+          color: 'var(--yesson-danger, #c93737)',
           ...style,
         }
       : variant === 'subtle'
@@ -115,7 +115,7 @@ export function IconButton({
     <button
       type="button"
       className={cn(
-        'inline-flex items-center justify-center rounded-[5px] transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35 select-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2383e2]',
+        'inline-flex items-center justify-center rounded-[5px] transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
         !active && 'yesson-hover',
         sizeClass,
         className,
@@ -134,7 +134,7 @@ export function Kbd({ className, style, ...props }: HTMLAttributes<HTMLElement>)
         className,
       )}
       style={{
-        borderColor: 'var(--yesson-border)',
+        borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
         color: 'var(--yesson-text-muted)',
         ...style,
       }}

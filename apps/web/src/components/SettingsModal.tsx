@@ -7,11 +7,13 @@ import type {
 } from '@yesson/contracts';
 import {
   Button,
+  computeRovingIndex,
   Kbd,
   pushEscapeHandler,
   Select,
   Switch,
   type ThemePreference,
+  useFocusTrap,
 } from '@yesson/ui';
 import {
   BarChart3,
@@ -199,6 +201,10 @@ export function SettingsModal({
   onUpdateDesktopShortcuts,
 }: SettingsModalProps) {
   const escapeId = useId();
+  const headingId = `settings-modal-heading-${escapeId}`;
+  const panelId = `settings-modal-panel-${escapeId}`;
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+  const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const viewport = useResponsiveViewport();
   const isStackedNav = viewport.isMobile; // <= 768px: top horizontal pill nav
   const isCompactForm = viewport.viewportWidth <= MUTUAL_EXCLUSION_BREAKPOINT_PX; // <= 960px: fluid single-column forms
@@ -235,6 +241,14 @@ export function SettingsModal({
   onRefreshStatusRef.current = onRefreshStatus;
   const workspaceNameRef = useRef(activeWorkspace.name);
   workspaceNameRef.current = activeWorkspace.name;
+
+  useFocusTrap({
+    active: open,
+    containerRef: dialogPanelRef,
+    trapTab: true,
+    autoFocus: true,
+    returnFocus: true,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -442,18 +456,38 @@ export function SettingsModal({
 
   const activeNavLabel = navEntries.find((e) => e.id === tab)?.label ?? 'Preferences';
 
+  const handleSettingsNavKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    entryId: Exclude<SettingsTab, 'status'>,
+    orientation: 'horizontal' | 'vertical',
+  ) => {
+    const idx = filteredNavEntries.findIndex((item) => item.id === entryId);
+    const nextIdx = computeRovingIndex(idx, filteredNavEntries.length, e.key, orientation);
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const target = filteredNavEntries[nextIdx];
+    if (!target) return;
+    if (target.id === 'workspace') {
+      setWsNameDraft(activeWorkspace.name);
+    }
+    setTab(target.id);
+    navBtnRefs.current[target.id]?.focus();
+  };
+
   return (
     <div
       data-testid="settings-modal"
       data-settings-layout={isStackedNav ? 'stacked' : isCompactForm ? 'compact' : 'wide'}
       role="dialog"
       aria-modal="true"
-      aria-label="Settings"
+      aria-labelledby={headingId}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className={`flex overflow-hidden rounded-xl border ${
+        ref={dialogPanelRef}
+        tabIndex={-1}
+        className={`flex overflow-hidden rounded-xl border outline-none ${
           isStackedNav
             ? 'h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col'
             : 'h-[622px] max-h-[88vh] w-full max-w-[min(776px,94vw)] flex-row'
@@ -476,7 +510,9 @@ export function SettingsModal({
             }}
           >
             <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1.5">
-              <h2 className="text-sm font-semibold truncate">{activeNavLabel}</h2>
+              <h2 id={headingId} className="text-sm font-semibold truncate">
+                {activeNavLabel}
+              </h2>
               <button
                 type="button"
                 data-testid="close-settings-modal"
@@ -495,9 +531,10 @@ export function SettingsModal({
                   backgroundColor: 'var(--yesson-bg)',
                 }}
               >
-                <Search size={12} className="shrink-0 opacity-55" />
+                <Search size={12} className="shrink-0 opacity-65" aria-hidden="true" />
                 <input
                   type="text"
+                  aria-label="Search settings"
                   data-testid="settings-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -509,7 +546,7 @@ export function SettingsModal({
                     type="button"
                     aria-label="Clear settings search"
                     onClick={() => setSearchQuery('')}
-                    className="opacity-55 hover:opacity-100 cursor-pointer"
+                    className="opacity-65 hover:opacity-100 cursor-pointer"
                   >
                     <X size={11} />
                   </button>
@@ -534,20 +571,27 @@ export function SettingsModal({
                   return (
                     <button
                       key={item.id}
+                      ref={(el) => {
+                        navBtnRefs.current[item.id] = el;
+                      }}
                       type="button"
+                      tabIndex={active ? 0 : -1}
+                      aria-controls={panelId}
                       data-testid={item.testId}
                       aria-current={active ? 'page' : undefined}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-left transition-colors cursor-pointer ${
-                        active ? 'font-medium' : 'border-transparent opacity-80 yesson-hover'
+                        active ? 'font-medium' : 'border-transparent yesson-hover'
                       }`}
                       style={
                         active
                           ? {
                               borderColor: 'var(--yesson-border-strong)',
                               backgroundColor: 'var(--yesson-bg)',
+                              color: 'var(--yesson-text)',
                             }
-                          : undefined
+                          : { color: 'var(--yesson-text-muted)' }
                       }
+                      onKeyDown={(e) => handleSettingsNavKeyDown(e, item.id, 'horizontal')}
                       onClick={() => {
                         if (item.id === 'workspace') {
                           setWsNameDraft(activeWorkspace.name);
@@ -565,6 +609,7 @@ export function SettingsModal({
           </div>
         ) : (
           <aside
+            aria-label="Settings categories"
             className={`flex shrink-0 flex-col border-r text-xs ${
               isCompactForm ? 'w-[188px]' : 'w-[220px]'
             }`}
@@ -581,9 +626,10 @@ export function SettingsModal({
                   backgroundColor: 'var(--yesson-bg)',
                 }}
               >
-                <Search size={12} className="shrink-0 opacity-55" />
+                <Search size={12} className="shrink-0 opacity-65" aria-hidden="true" />
                 <input
                   type="text"
+                  aria-label="Search settings"
                   data-testid="settings-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -595,7 +641,7 @@ export function SettingsModal({
                     type="button"
                     aria-label="Clear settings search"
                     onClick={() => setSearchQuery('')}
-                    className="opacity-55 hover:opacity-100 cursor-pointer"
+                    className="opacity-65 hover:opacity-100 cursor-pointer"
                   >
                     <X size={11} />
                   </button>
@@ -629,17 +675,26 @@ export function SettingsModal({
                         return (
                           <button
                             key={item.id}
+                            ref={(el) => {
+                              navBtnRefs.current[item.id] = el;
+                            }}
                             type="button"
+                            tabIndex={active ? 0 : -1}
+                            aria-controls={panelId}
                             data-testid={item.testId}
                             aria-current={active ? 'page' : undefined}
                             className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                              active ? 'font-medium' : 'opacity-80 yesson-hover'
+                              active ? 'font-medium' : 'yesson-hover'
                             }`}
                             style={
                               active
-                                ? { backgroundColor: 'var(--yesson-bg-active)' }
-                                : undefined
+                                ? {
+                                    backgroundColor: 'var(--yesson-bg-active)',
+                                    color: 'var(--yesson-text)',
+                                  }
+                                : { color: 'var(--yesson-text)' }
                             }
+                            onKeyDown={(e) => handleSettingsNavKeyDown(e, item.id, 'vertical')}
                             onClick={() => {
                               if (item.id === 'workspace') {
                                 setWsNameDraft(activeWorkspace.name);
@@ -662,6 +717,7 @@ export function SettingsModal({
 
         {/* Right Settings Content Pane */}
         <div
+          id={panelId}
           className="flex flex-1 flex-col min-w-0 min-h-0"
           style={{ backgroundColor: 'var(--yesson-bg)' }}
         >
@@ -670,7 +726,9 @@ export function SettingsModal({
               className="flex shrink-0 items-center justify-between border-b px-5 lg:px-6 py-3.5"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
-              <h2 className="text-sm font-semibold truncate">{activeNavLabel}</h2>
+              <h2 id={headingId} className="text-sm font-semibold truncate">
+                {activeNavLabel}
+              </h2>
               <button
                 type="button"
                 data-testid="close-settings-modal"

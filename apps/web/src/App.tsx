@@ -3882,6 +3882,9 @@ export function App() {
         }
       }}
     >
+      <a href="#yesson-main-content" className="yesson-skip-link">
+        Skip to main content
+      </a>
       {isDesktop && (
         <DesktopTabBar
           tabs={desktopTabList}
@@ -4118,6 +4121,7 @@ export function App() {
         />
 
         <div
+          id="yesson-main-content"
           ref={mainScrollRef}
           data-testid="main-scroll-container"
           className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden transition-[padding] duration-150 ${
@@ -4187,7 +4191,7 @@ export function App() {
               onOpenPeek={handleOpenPageInPeek}
             />
           ) : activeView === 'graph' ? (
-            <div className="h-full w-full">
+            <main aria-label="Knowledge graph" className="h-full w-full">
               <GraphView
                 mode="global"
                 pages={activePages}
@@ -4199,9 +4203,10 @@ export function App() {
                 onOpenPagePeek={(id) => handleOpenPageInPeek(id, 'side')}
                 initialStressPreset={initialGraphStressPreset}
               />
-            </div>
+            </main>
           ) : splitView ? (
-            <div
+            <main
+              aria-label="Split page editor"
               ref={splitContainerRef}
               data-testid="split-view-container"
               className={`flex h-full min-h-0 w-full overflow-hidden ${
@@ -4227,7 +4232,7 @@ export function App() {
                   aria-label="Resize split view"
                   onPointerDown={handleStartSplitResize}
                   className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
-                    splitResizing ? 'bg-[#2383e2]/70' : 'hover:bg-[#2383e2]/40'
+                    splitResizing ? 'bg-[#1868b7]/70' : 'hover:bg-[#1868b7]/40'
                   }`}
                   style={{ backgroundColor: splitResizing ? undefined : 'var(--yesson-border)' }}
                 />
@@ -4241,9 +4246,9 @@ export function App() {
               >
                 {renderPageEditor(secondaryPage, 'secondary')}
               </div>
-            </div>
+            </main>
           ) : localGraphOpen ? (
-            <div className="relative flex h-full min-h-0">
+            <main aria-label="Page editor and local graph" className="relative flex h-full min-h-0">
               <div className="min-w-0 flex-1 overflow-y-auto">
                 {renderPageEditor(activePage, 'primary')}
               </div>
@@ -4272,9 +4277,9 @@ export function App() {
                   }}
                 />
               </div>
-            </div>
+            </main>
           ) : (
-            renderPageEditor(activePage, 'primary')
+            <main aria-label="Page editor">{renderPageEditor(activePage, 'primary')}</main>
           )}
         </div>
       </div>

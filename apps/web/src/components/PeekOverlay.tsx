@@ -4,6 +4,7 @@ import {
   DropdownMenuSeparator,
   IconButton,
   type PeekMode,
+  useFocusTrap,
 } from '@yesson/ui';
 import {
   Check,
@@ -21,7 +22,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import type { WorkspacePageRecord } from '../types/page';
 import { PageIconDisplay } from './PageIconDisplay';
 
@@ -65,10 +66,25 @@ export function PeekOverlay({
   scrollContainerRef,
   children,
 }: PeekOverlayProps) {
+  const peekId = useId();
+  const titleId = `peek-title-${peekId}`;
+  const moreMenuId = `peek-more-menu-${peekId}`;
+  const containerRef = useRef<HTMLElement | null>(null);
   const [resizing, setResizing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const isCenter = mode === 'center';
+  const isSideOverlay = !isCenter && layoutMode === 'overlay';
+
+  useFocusTrap({
+    active: true,
+    containerRef,
+    trapTab: isCenter || isSideOverlay,
+    autoFocus: isCenter || isSideOverlay,
+    returnFocus: true,
+  });
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -89,9 +105,6 @@ export function PeekOverlay({
     window.addEventListener('pointerup', onUp);
   };
 
-  const isCenter = mode === 'center';
-  const isSideOverlay = !isCenter && layoutMode === 'overlay';
-
   return (
     <div
       data-testid="peek-backdrop"
@@ -106,14 +119,18 @@ export function PeekOverlay({
       onClick={isCenter || isSideOverlay ? onClose : undefined}
     >
       <section
+        ref={containerRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal={isCenter || isSideOverlay ? 'true' : undefined}
+        aria-labelledby={titleId}
         data-testid="peek-container"
         data-peek-mode={mode}
         data-panel-layout={isCenter ? 'overlay' : layoutMode}
-        aria-label={`${mode === 'side' ? 'Side' : 'Center'} peek: ${page.title || 'Untitled'}`}
         className={
           isCenter
-            ? 'relative flex h-full sm:h-[86vh] w-full max-w-4xl flex-col overflow-hidden sm:rounded-xl border pointer-events-auto'
-            : 'relative flex h-full max-w-[100vw] flex-col border-l pointer-events-auto'
+            ? 'relative flex h-full sm:h-[86vh] w-full max-w-4xl flex-col overflow-hidden sm:rounded-xl border pointer-events-auto outline-none'
+            : 'relative flex h-full max-w-[100vw] flex-col border-l pointer-events-auto outline-none'
         }
         style={{
           width: isCenter ? undefined : `min(${width}px, 100vw)`,
@@ -128,11 +145,24 @@ export function PeekOverlay({
           <div
             data-testid="peek-resize-handle"
             role="separator"
+            tabIndex={0}
             aria-orientation="vertical"
             aria-label="Resize side peek"
+            aria-valuemin={360}
+            aria-valuemax={840}
+            aria-valuenow={Math.round(width)}
             onPointerDown={startResize}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                onResizeWidth(width + 24);
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                onResizeWidth(width - 24);
+              }
+            }}
             className={`absolute left-0 top-0 bottom-0 z-20 w-1.5 cursor-col-resize transition-colors ${
-              resizing ? 'bg-[#2383e2]/60' : 'hover:bg-[#2383e2]/35'
+              resizing ? 'bg-[#1868b7]/60' : 'hover:bg-[#1868b7]/35'
             }`}
           />
         )}
@@ -171,6 +201,7 @@ export function PeekOverlay({
             <IconButton
               data-testid="peek-mode-side"
               active={mode === 'side'}
+              aria-pressed={mode === 'side'}
               title="Side peek"
               aria-label="Side peek"
               onMouseDown={(e) => e.preventDefault()}
@@ -182,6 +213,7 @@ export function PeekOverlay({
             <IconButton
               data-testid="peek-mode-center"
               active={mode === 'center'}
+              aria-pressed={mode === 'center'}
               title="Center peek"
               aria-label="Center peek"
               onMouseDown={(e) => e.preventDefault()}
@@ -190,9 +222,11 @@ export function PeekOverlay({
               <Square size={14} />
             </IconButton>
 
-            <div className="ml-2 flex min-w-0 items-center gap-1.5 opacity-75">
+            <div className="ml-2 flex min-w-0 items-center gap-1.5">
               <PageIconDisplay icon={page.icon} size="sm" />
-              <span className="truncate font-medium">{page.title || 'Untitled'}</span>
+              <span id={titleId} className="truncate font-medium">
+                {page.title || 'Untitled'}
+              </span>
             </div>
           </div>
 
@@ -250,11 +284,15 @@ export function PeekOverlay({
                   data-testid="peek-more-btn"
                   title="Page actions"
                   aria-label="Page actions"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  aria-controls={moreOpen ? moreMenuId : undefined}
                   onClick={() => setMoreOpen((v) => !v)}
                 >
                   <MoreHorizontal size={15} />
                 </IconButton>
                 <DropdownMenu
+                  id={moreMenuId}
                   open={moreOpen}
                   onOpenChange={setMoreOpen}
                   anchorRef={moreBtnRef}

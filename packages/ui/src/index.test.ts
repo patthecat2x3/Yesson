@@ -3,6 +3,7 @@ import {
   clampPeekWidth,
   clampSidebarWidth,
   computeAnchoredPosition,
+  computeRovingIndex,
   computeTruncatedBreadcrumbs,
   hasActiveOverlay,
   PEEK_WIDTH_DEFAULT,
@@ -102,5 +103,20 @@ describe('@yesson/ui shell helpers', () => {
     expect(hasActiveOverlay()).toBe(true);
     popA();
     expect(hasActiveOverlay()).toBe(false);
+  });
+
+  it('computes roving tabindex wrap-around for vertical, horizontal, and Home/End navigation', () => {
+    expect(computeRovingIndex(0, 4, 'ArrowDown', 'vertical')).toBe(1);
+    expect(computeRovingIndex(3, 4, 'ArrowDown', 'vertical')).toBe(0);
+    expect(computeRovingIndex(0, 4, 'ArrowUp', 'vertical')).toBe(3);
+    expect(computeRovingIndex(1, 4, 'Home', 'vertical')).toBe(0);
+    expect(computeRovingIndex(1, 4, 'End', 'vertical')).toBe(3);
+    expect(computeRovingIndex(0, 4, 'ArrowRight', 'vertical')).toBeNull();
+
+    expect(computeRovingIndex(0, 3, 'ArrowRight', 'horizontal')).toBe(1);
+    expect(computeRovingIndex(0, 3, 'ArrowLeft', 'horizontal')).toBe(2);
+    expect(computeRovingIndex(0, 3, 'ArrowDown', 'horizontal')).toBeNull();
+
+    expect(computeRovingIndex(0, 0, 'ArrowDown', 'vertical')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import {
   Button,
+  computeRovingIndex,
   Dialog,
   DropdownMenu,
   DropdownMenuItem,
@@ -13,6 +14,7 @@ import {
   pushEscapeHandler,
   registerPortalLineage,
   Select,
+  useFocusTrap,
   useToast,
 } from '@yesson/ui';
 import {
@@ -230,12 +232,30 @@ export function PageTreeSidebar({
   const activeSwitcherAnchorRef = useRef<HTMLElement | null>(null);
   const activeMoreAnchorRef = useRef<HTMLElement | null>(null);
 
+  const sidebarId = useId();
+  const favoritesListId = `${sidebarId}-favorites`;
+  const teamspacesListId = `${sidebarId}-teamspaces`;
+  const sharedListId = `${sidebarId}-shared`;
+  const privateListId = `${sidebarId}-private`;
+  const switcherPopoverId = `${sidebarId}-switcher`;
+  const moreMenuId = `${sidebarId}-more-menu`;
+  const pageMenuDomId = `${sidebarId}-page-menu`;
+  const teamspaceMenuDomId = `${sidebarId}-ts-menu`;
+  const trashTitleId = `${sidebarId}-trash-title`;
+  const moveModalTitleId = `${sidebarId}-move-title`;
+  const teamspaceModalTitleId = `${sidebarId}-teamspace-title`;
+  const mobileDrawerTitleId = `${sidebarId}-mobile-drawer-title`;
+  const mobileDrawerRef = useRef<HTMLElement | null>(null);
+  const sidebarNavRef = useRef<HTMLDivElement | null>(null);
+  const [focusedTreePageId, setFocusedTreePageId] = useState<string>(activePageId);
+
   const [trashQuery, setTrashQuery] = useState('');
   const [trashEditedBy, setTrashEditedBy] = useState('');
   const [trashInFilter, setTrashInFilter] = useState('');
   const [trashTeamspaceFilter, setTrashTeamspaceFilter] = useState('');
   const trashPopoverId = useId();
   const trashPopoverRef = useRef<HTMLDivElement | null>(null);
+  const trashClosedOutsideRef = useRef(false);
   const [moveQuery, setMoveQuery] = useState('');
   const [resizing, setResizing] = useState(false);
 
@@ -243,6 +263,23 @@ export function PageTreeSidebar({
   const mobileDrawerId = useId();
   const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [drawerSwipeOffset, setDrawerSwipeOffset] = useState(0);
+
+  useFocusTrap({
+    active: isMobile && mobileDrawerOpen,
+    containerRef: mobileDrawerRef,
+    trapTab: true,
+    autoFocus: true,
+    returnFocus: true,
+  });
+
+  useFocusTrap({
+    active: trashOpen,
+    containerRef: trashPopoverRef,
+    trapTab: true,
+    autoFocus: true,
+    returnFocus: true,
+    skipReturnFocusRef: trashClosedOutsideRef,
+  });
 
   const closeMobileDrawerIfOpen = () => {
     if (isMobile && mobileDrawerOpen) {
@@ -598,11 +635,13 @@ export function PageTreeSidebar({
             <button
               type="button"
               data-testid={`tree-toggle-${page.id}`}
-              aria-label={isExpanded ? 'Collapse' : 'Expand'}
+              aria-label={isExpanded ? `Collapse ${page.title || 'New page'}` : `Expand ${page.title || 'New page'}`}
+              aria-expanded={hasChildren ? isExpanded : undefined}
+              aria-controls={hasChildren && isExpanded ? `tree-children-${page.id}` : undefined}
               className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] yesson-hover cursor-pointer transition-opacity ${
                 hasChildren
-                  ? 'opacity-55 hover:opacity-100'
-                  : 'opacity-0 group-hover:opacity-45 hover:opacity-90'
+                  ? 'opacity-65 hover:opacity-100'
+                  : 'opacity-0 group-hover:opacity-55 focus:opacity-100 hover:opacity-90'
               }`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -612,30 +651,90 @@ export function PageTreeSidebar({
               {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             </button>
 
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              <PageIconDisplay icon={page.icon} size="sm" />
-            </span>
-
-            <span
-              className="min-w-0 flex-1 truncate"
-              style={{ opacity: isActive ? 1 : 0.88 }}
-              title={page.title || 'New page'}
+            <button
+              type="button"
+              data-tree-item-id={page.id}
+              tabIndex={
+                focusedTreePageId === page.id ||
+                (!activePages.some((p) => p.id === focusedTreePageId) && isActive)
+                  ? 0
+                  : -1
+              }
+              aria-current={isActive ? 'page' : undefined}
+              className="flex min-w-0 flex-1 items-center gap-1 text-left bg-transparent border-0 p-0 cursor-pointer"
+              onFocus={() => setFocusedTreePageId(page.id)}
+              onKeyDown={(e) => {
+                const container = sidebarNavRef.current;
+                if (!container) return;
+                const treeButtons = Array.from(
+                  container.querySelectorAll<HTMLButtonElement>('button[data-tree-item-id]'),
+                );
+                const curIdx = treeButtons.indexOf(e.currentTarget);
+                if (e.key === 'ArrowRight') {
+                  if (hasChildren && !isExpanded) {
+                    e.preventDefault();
+                    toggleExpand(page.id);
+                  } else if (hasChildren && isExpanded && curIdx >= 0 && treeButtons[curIdx + 1]) {
+                    e.preventDefault();
+                    const nextBtn = treeButtons[curIdx + 1]!;
+                    const nextId = nextBtn.getAttribute('data-tree-item-id');
+                    if (nextId) setFocusedTreePageId(nextId);
+                    nextBtn.focus();
+                  }
+                  return;
+                }
+                if (e.key === 'ArrowLeft') {
+                  if (hasChildren && isExpanded) {
+                    e.preventDefault();
+                    toggleExpand(page.id);
+                  } else if (page.parentId) {
+                    const parentBtn = container.querySelector<HTMLButtonElement>(
+                      `button[data-tree-item-id="${page.parentId}"]`,
+                    );
+                    if (parentBtn) {
+                      e.preventDefault();
+                      setFocusedTreePageId(page.parentId);
+                      parentBtn.focus();
+                    }
+                  }
+                  return;
+                }
+                const nextIdx = computeRovingIndex(curIdx, treeButtons.length, e.key, 'vertical');
+                if (nextIdx !== null) {
+                  e.preventDefault();
+                  const nextBtn = treeButtons[nextIdx];
+                  if (nextBtn) {
+                    const nextId = nextBtn.getAttribute('data-tree-item-id');
+                    if (nextId) setFocusedTreePageId(nextId);
+                    nextBtn.focus();
+                  }
+                }
+              }}
             >
-              {page.title || 'New page'}
-            </span>
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                <PageIconDisplay icon={page.icon} size="sm" />
+              </span>
+
+              <span
+                className="min-w-0 flex-1 truncate"
+                title={page.title || 'New page'}
+              >
+                {page.title || 'New page'}
+              </span>
+            </button>
 
             {offlineAvailablePageIds?.has(page.id) && (
               <span
                 data-testid={`tree-offline-badge-${page.id}`}
                 title="Available offline"
-                className="shrink-0 opacity-55"
+                className="shrink-0 opacity-65"
               >
                 <CloudDownload size={11} aria-label="Available offline" />
               </span>
             )}
 
             {page.isLocked && (
-              <Lock size={11} className="shrink-0 opacity-45" aria-label="Locked" />
+              <Lock size={11} className="shrink-0 opacity-55" aria-label="Locked" />
             )}
 
             {/* Hover-only More (...) and Create Child (+) */}
@@ -646,8 +745,12 @@ export function PageTreeSidebar({
               <button
                 type="button"
                 data-testid={`tree-more-${page.id}`}
+                aria-label={`Page actions for ${page.title || 'New page'}`}
+                aria-haspopup="menu"
+                aria-expanded={menuPageId === page.id}
+                aria-controls={menuPageId === page.id ? pageMenuDomId : undefined}
                 title="Page actions"
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-70 hover:opacity-100 cursor-pointer"
+                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
                 onClick={(e) => {
                   pageMenuAnchorRef.current = e.currentTarget;
                   setMenuPageId((prev) => (prev === page.id ? null : page.id));
@@ -658,8 +761,9 @@ export function PageTreeSidebar({
               <button
                 type="button"
                 data-testid={`tree-add-child-${page.id}`}
+                aria-label={`Add a page inside ${page.title || 'New page'}`}
                 title="Add a page inside"
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-70 hover:opacity-100 cursor-pointer"
+                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
                 onClick={() => {
                   setExpanded((prev) => ({ ...prev, [page.id]: true }));
                   onCreatePage(page.id, {
@@ -674,7 +778,7 @@ export function PageTreeSidebar({
           </div>
 
           {hasChildren && isExpanded && (
-            <div data-testid={`tree-children-${page.id}`}>
+            <div id={`tree-children-${page.id}`} data-testid={`tree-children-${page.id}`}>
               {renderTreeNodes(childrenMap, page.id, depth + 1)}
             </div>
           )}
@@ -720,15 +824,18 @@ export function PageTreeSidebar({
 
   useEffect(() => {
     if (!trashOpen) return;
+    trashClosedOutsideRef.current = false;
     const unregisterLineage = registerPortalLineage(trashPopoverId, null);
-    const unregisterEscape = pushEscapeHandler(`trash-popover-${trashPopoverId}`, () =>
-      onTrashOpenChange(false),
-    );
+    const unregisterEscape = pushEscapeHandler(`trash-popover-${trashPopoverId}`, () => {
+      trashClosedOutsideRef.current = false;
+      onTrashOpenChange(false);
+    });
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
       if (trashPopoverRef.current?.contains(target)) return;
       if (isTargetInsidePortalTree(target, trashPopoverId)) return;
+      trashClosedOutsideRef.current = true;
       onTrashOpenChange(false);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -800,8 +907,11 @@ export function PageTreeSidebar({
               {inboxUnreadCount > 0 && (
                 <span
                   data-testid={isFloatingPeek ? undefined : 'sidebar-inbox-badge'}
-                  className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold text-white"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   {inboxUnreadCount}
                 </span>
@@ -888,7 +998,11 @@ export function PageTreeSidebar({
       </div>
 
       {/* Scrollable Sentence-Case Collapsible Sections: Favorites, Teamspaces, Shared, Private */}
-      <div className="flex-1 overflow-y-auto px-2 py-1 space-y-3">
+      <nav
+        ref={isFloatingPeek ? undefined : sidebarNavRef}
+        aria-label="Workspace pages"
+        className="flex-1 overflow-y-auto px-2 py-1 space-y-3"
+      >
         {/* Favorites */}
         {favoritePages.length > 0 && (
           <section data-testid={isFloatingPeek ? undefined : 'favorites-section'}>
@@ -896,6 +1010,8 @@ export function PageTreeSidebar({
               <button
                 type="button"
                 data-testid={isFloatingPeek ? undefined : 'section-toggle-favorites'}
+                aria-expanded={favoritesOpen}
+                aria-controls={favoritesOpen ? favoritesListId : undefined}
                 className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
                 onClick={() => setFavoritesOpen((v) => !v)}
@@ -904,7 +1020,7 @@ export function PageTreeSidebar({
               </button>
             </div>
             {favoritesOpen && (
-              <div className="space-y-0.5">
+              <div id={favoritesListId} className="space-y-0.5">
                 {favoritePages.map((fav) => {
                   const isActive = activeView === 'page' && fav.id === activePageId;
                   return (
@@ -956,6 +1072,8 @@ export function PageTreeSidebar({
             <button
               type="button"
               data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
+              aria-expanded={teamspacesOpen}
+              aria-controls={teamspacesOpen ? teamspacesListId : undefined}
               className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
               onClick={() => setTeamspacesOpen((v) => !v)}
@@ -965,8 +1083,9 @@ export function PageTreeSidebar({
             <button
               type="button"
               data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
+              aria-label="New teamspace"
               title="New teamspace"
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-75 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+              className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
               style={{ color: 'var(--yesson-text-muted)' }}
               onClick={openCreateTeamspaceModal}
             >
@@ -974,7 +1093,7 @@ export function PageTreeSidebar({
             </button>
           </div>
           {teamspacesOpen && (
-            <div className="space-y-0.5">
+            <div id={teamspacesListId} className="space-y-0.5">
               {workspaceTeamspaces.map((ts) => {
                 const tsPages = teamspacePagesMap.get(ts.id) ?? [];
                 const tsOpen = expandedTeamspaces[ts.id] ?? true;
@@ -1035,8 +1154,12 @@ export function PageTreeSidebar({
                         <button
                           type="button"
                           data-testid={isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`}
+                          aria-label={`Manage ${ts.name}`}
+                          aria-haspopup="menu"
+                          aria-expanded={teamspaceMenuId === ts.id}
+                          aria-controls={teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined}
                           title={`Manage ${ts.name}`}
-                          className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-70 hover:opacity-100 cursor-pointer"
+                          className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
                           onClick={(e) => {
                             teamspaceMenuAnchorRef.current = e.currentTarget;
                             setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
@@ -1047,8 +1170,9 @@ export function PageTreeSidebar({
                         <button
                           type="button"
                           data-testid={isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`}
+                          aria-label={`Add page to ${ts.name}`}
                           title={`Add page to ${ts.name}`}
-                          className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-70 hover:opacity-100 cursor-pointer"
+                          className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
                           onClick={() =>
                             onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
                           }
@@ -1070,6 +1194,7 @@ export function PageTreeSidebar({
                   <button
                     type="button"
                     data-testid="toggle-archived-teamspaces"
+                    aria-expanded={showArchivedTeamspaces}
                     className="flex w-full items-center gap-1 rounded px-2 py-1 text-[11.5px] yesson-hover cursor-pointer"
                     style={{ color: 'var(--yesson-text-muted)' }}
                     onClick={() => setShowArchivedTeamspaces((v) => !v)}
@@ -1117,25 +1242,27 @@ export function PageTreeSidebar({
           data-testid={isFloatingPeek ? undefined : 'shared-section'}
         >
           <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
-            <button
-              type="button"
-              data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={() => setSharedOpen((v) => !v)}
-            >
+              <button
+                type="button"
+                data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
+                aria-expanded={sharedOpen}
+                aria-controls={sharedOpen && sharedPages.length > 0 ? sharedListId : undefined}
+                className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onClick={() => setSharedOpen((v) => !v)}
+              >
               <span>Shared</span>
             </button>
           </div>
           {sharedOpen && sharedPages.length > 0 && (
-            <div className="space-y-0.5">{renderTreeNodes(sharedChildrenByParent, null, 0)}</div>
+            <div id={sharedListId} className="space-y-0.5">{renderTreeNodes(sharedChildrenByParent, null, 0)}</div>
           )}
         </section>
 
         {/* Private */}
         <section
           className={`group/section rounded-[6px] transition-colors ${
-            dropSectionZone === 'private' ? 'ring-2 ring-[#2383e2] bg-[#2383e2]/10' : ''
+            dropSectionZone === 'private' ? 'ring-2 ring-[#1868b7] bg-[#1868b7]/10' : ''
           }`}
           data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}
           onDragOver={(e) => {
@@ -1156,6 +1283,8 @@ export function PageTreeSidebar({
             <button
               type="button"
               data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
+              aria-expanded={privateOpen}
+              aria-controls={privateOpen ? privateListId : undefined}
               className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
               onClick={() => setPrivateOpen((v) => !v)}
@@ -1165,8 +1294,9 @@ export function PageTreeSidebar({
             <button
               type="button"
               data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
+              aria-label="Add a private page"
               title="Add a private page"
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-75 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+              className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
               style={{ color: 'var(--yesson-text-muted)' }}
               onClick={() => onCreatePage(null, { section: 'private' })}
             >
@@ -1174,10 +1304,10 @@ export function PageTreeSidebar({
             </button>
           </div>
           {privateOpen && (
-            <div className="space-y-0.5">{renderTreeNodes(privateChildrenByParent, null, 0)}</div>
+            <div id={privateListId} className="space-y-0.5">{renderTreeNodes(privateChildrenByParent, null, 0)}</div>
           )}
         </section>
-      </div>
+      </nav>
 
       {/* 2026 Bottom Footer: Workspace Switcher on left; circular ? Help + 4-dot More menu on right */}
       <div
@@ -1189,6 +1319,9 @@ export function PageTreeSidebar({
           ref={isFloatingPeek ? peekSwitcherBtnRef : switcherBtnRef}
           type="button"
           data-testid={isFloatingPeek ? 'hover-peek-workspace-switcher' : 'workspace-switcher-btn'}
+          aria-haspopup="dialog"
+          aria-expanded={switcherOpen}
+          aria-controls={switcherOpen ? switcherPopoverId : undefined}
           className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-1.5 text-left text-[13px] font-medium yesson-hover cursor-pointer"
           onClick={(e) => {
             activeSwitcherAnchorRef.current = e.currentTarget;
@@ -1222,6 +1355,9 @@ export function PageTreeSidebar({
             ref={isFloatingPeek ? peekMoreBtnRef : moreBtnRef}
             data-testid={isFloatingPeek ? 'hover-peek-more-btn' : 'sidebar-more-btn'}
             aria-label="Settings, Templates and Trash"
+            aria-haspopup="menu"
+            aria-expanded={moreMenuOpen}
+            aria-controls={moreMenuOpen ? moreMenuId : undefined}
             title="Settings, Templates & Trash"
             active={moreMenuOpen}
             onClick={(e) => {
@@ -1254,11 +1390,13 @@ export function PageTreeSidebar({
           onClick={() => onMobileDrawerOpenChange?.(false)}
         >
           <aside
+            ref={mobileDrawerRef}
+            tabIndex={-1}
             data-testid="mobile-sidebar-drawer"
             role="dialog"
             aria-modal="true"
-            aria-label="Workspace navigation"
-            className="relative flex h-full w-[min(84vw,300px)] flex-col overflow-hidden border-r shadow-2xl transition-transform duration-200 ease-out"
+            aria-labelledby={mobileDrawerTitleId}
+            className="relative flex h-full w-[min(84vw,300px)] flex-col overflow-hidden border-r shadow-2xl transition-transform duration-200 ease-out outline-none"
             style={{
               backgroundColor: 'var(--yesson-bg-subtle)',
               borderColor: 'var(--yesson-border)',
@@ -1287,6 +1425,9 @@ export function PageTreeSidebar({
               drawerTouchStartRef.current = null;
             }}
           >
+            <h2 id={mobileDrawerTitleId} className="sr-only">
+              Workspace navigation
+            </h2>
             {sidebarContent(false)}
           </aside>
         </div>
@@ -1295,6 +1436,7 @@ export function PageTreeSidebar({
       {/* Docked Collapsible & Resizable Desktop Sidebar */}
       {!isMobile && (
       <aside
+        aria-label="Workspace sidebar"
         data-testid="page-tree-sidebar"
         data-collapsed={sidebarCollapsed ? 'true' : 'false'}
         className={`relative shrink-0 overflow-hidden ${
@@ -1318,11 +1460,24 @@ export function PageTreeSidebar({
           <div
             data-testid="sidebar-resize-handle"
             role="separator"
+            tabIndex={0}
             aria-orientation="vertical"
             aria-label="Resize sidebar"
+            aria-valuemin={220}
+            aria-valuemax={420}
+            aria-valuenow={Math.round(sidebarWidth)}
             onPointerDown={startResize}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                onResizeSidebar(sidebarWidth + 16);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                onResizeSidebar(sidebarWidth - 16);
+              }
+            }}
             className={`absolute right-0 top-0 bottom-0 z-20 w-1.5 cursor-col-resize transition-colors ${
-              resizing ? 'bg-[#2383e2]/60' : 'hover:bg-[#2383e2]/35'
+              resizing ? 'bg-[#1868b7]/60' : 'hover:bg-[#1868b7]/35'
             }`}
           />
         )}
@@ -1362,12 +1517,15 @@ export function PageTreeSidebar({
 
       {/* Portal: Workspace Switcher Popover (Zero AI / Zero Billing) */}
       <Popover
+        id={switcherPopoverId}
         open={switcherOpen}
         onOpenChange={setSwitcherOpen}
         anchorRef={activeSwitcherAnchorRef}
         side="top"
         align="start"
         sideOffset={8}
+        autoFocus={true}
+        returnFocus={true}
         data-testid="workspace-switcher-popover"
         ariaLabel="Workspaces"
         className="w-64 p-2 space-y-2"
@@ -1471,6 +1629,7 @@ export function PageTreeSidebar({
 
       {/* Portal: 4-dot More Menu (Settings, Templates, Trash) */}
       <DropdownMenu
+        id={moreMenuId}
         open={moreMenuOpen}
         onOpenChange={setMoreMenuOpen}
         anchorRef={activeMoreAnchorRef}
@@ -1533,6 +1692,7 @@ export function PageTreeSidebar({
 
       {/* Portal: Per-page Row Context Menu */}
       <DropdownMenu
+        id={pageMenuDomId}
         open={menuPage !== null}
         onOpenChange={(open) => {
           if (!open) setMenuPageId(null);
@@ -1616,6 +1776,7 @@ export function PageTreeSidebar({
 
       {/* Portal: Per-teamspace Context Menu */}
       <DropdownMenu
+        id={teamspaceMenuDomId}
         open={menuTeamspace !== null}
         onOpenChange={(open) => {
           if (!open) setTeamspaceMenuId(null);
@@ -1659,13 +1820,14 @@ export function PageTreeSidebar({
           if (!open) onOpenMoveModal(null);
         }}
         title="Move page"
+        ariaLabelledBy={moveModalTitleId}
         data-testid="move-to-modal"
         className="p-4 space-y-3"
       >
         {moveSourcePage && (
           <>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">
+              <h3 id={moveModalTitleId} className="text-sm font-semibold">
                 Move &ldquo;{moveSourcePage.title || 'New page'}&rdquo; to…
               </h3>
               <IconButton size="sm" onClick={() => onOpenMoveModal(null)} aria-label="Close">
@@ -1674,9 +1836,10 @@ export function PageTreeSidebar({
             </div>
 
             <div className="relative">
-              <Search size={14} className="absolute left-2.5 top-2 opacity-50" />
+              <Search size={14} className="absolute left-2.5 top-2 opacity-60" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Search destination page"
                 data-testid="move-to-search"
                 value={moveQuery}
                 onChange={(e) => setMoveQuery(e.target.value)}
@@ -1756,11 +1919,13 @@ export function PageTreeSidebar({
           <PortalParentContext.Provider value={trashPopoverId}>
             <div
               ref={trashPopoverRef}
+              tabIndex={-1}
               role="dialog"
-              aria-label="Trash"
+              aria-modal="true"
+              aria-labelledby={trashTitleId}
               data-yesson-portal-id={trashPopoverId}
               data-testid="trash-modal"
-              className="fixed bottom-3 left-3 z-50 flex h-[361px] w-[414px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-64px)] flex-col overflow-hidden rounded-[var(--yesson-radius-popover)] border"
+              className="fixed bottom-3 left-3 z-50 flex h-[361px] w-[414px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-64px)] flex-col overflow-hidden rounded-[var(--yesson-radius-popover)] border outline-none"
               style={{
                 backgroundColor: 'var(--yesson-bg-elevated)',
                 borderColor: 'var(--yesson-border)',
@@ -1768,15 +1933,19 @@ export function PageTreeSidebar({
               }}
               onClick={(e) => e.stopPropagation()}
             >
+              <h2 id={trashTitleId} className="sr-only">
+                Trash
+              </h2>
               {/* Search Header */}
               <div
                 className="flex shrink-0 items-center gap-1.5 border-b px-2.5 py-2"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <div className="relative flex-1">
-                  <Search size={13} className="pointer-events-none absolute left-2 top-1.5 opacity-50" />
+                  <Search size={13} className="pointer-events-none absolute left-2 top-1.5 opacity-60" aria-hidden="true" />
                   <input
                     type="text"
+                    aria-label="Search pages in Trash"
                     data-testid="trash-search-input"
                     value={trashQuery}
                     onChange={(e) => setTrashQuery(e.target.value)}
@@ -1927,12 +2096,13 @@ export function PageTreeSidebar({
         open={teamspaceModalOpen}
         onOpenChange={onTeamspaceModalOpenChange}
         title={editingTeamspaceId ? 'Edit teamspace' : 'Create teamspace'}
+        ariaLabelledBy={teamspaceModalTitleId}
         data-testid="teamspace-modal"
         className="p-4"
       >
         <form onSubmit={handleSubmitTeamspace} className="space-y-3 text-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">
+            <h3 id={teamspaceModalTitleId} className="text-sm font-semibold">
               {editingTeamspaceId ? 'Teamspace Settings' : 'Create a Teamspace'}
             </h3>
             <IconButton
@@ -1946,20 +2116,26 @@ export function PageTreeSidebar({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+            <label
+              htmlFor={`${sidebarId}-ts-name`}
+              className="block text-[11px] font-medium"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Icon &amp; Name
             </label>
             <div className="flex items-center gap-2">
               <input
                 type="text"
+                aria-label="Teamspace icon"
                 data-testid="teamspace-icon-input"
                 value={tsIcon}
                 onChange={(e) => setTsIcon(e.target.value)}
-                className="w-12 rounded-[6px] border bg-transparent px-2 py-1.5 text-center text-sm outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+                className="w-12 rounded-[6px] border bg-transparent px-2 py-1.5 text-center text-sm outline-none focus:border-[var(--yesson-accent)]"
+                style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
                 maxLength={8}
               />
               <input
+                id={`${sidebarId}-ts-name`}
                 type="text"
                 data-testid="teamspace-name-input"
                 value={tsName}
@@ -1967,8 +2143,8 @@ export function PageTreeSidebar({
                 placeholder="e.g. Engineering, Design, Operations…"
                 autoFocus
                 required
-                className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+                className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)]"
+                style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
               />
             </div>
             <div className="flex items-center gap-1 pt-1">
@@ -1976,8 +2152,9 @@ export function PageTreeSidebar({
                 <button
                   key={emoji}
                   type="button"
+                  aria-label={`Choose icon ${emoji}`}
                   className={`rounded px-1.5 py-0.5 text-xs yesson-hover cursor-pointer ${
-                    tsIcon === emoji ? 'ring-1 ring-[#2383e2] bg-[#2383e2]/15' : ''
+                    tsIcon === emoji ? 'ring-1 ring-[var(--yesson-accent)] bg-[var(--yesson-accent-subtle)]' : ''
                   }`}
                   onClick={() => setTsIcon(emoji)}
                 >
@@ -1988,10 +2165,15 @@ export function PageTreeSidebar({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+            <label
+              htmlFor={`${sidebarId}-ts-desc`}
+              className="block text-[11px] font-medium"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Description
             </label>
             <input
+              id={`${sidebarId}-ts-desc`}
               type="text"
               data-testid="teamspace-description-input"
               value={tsDescription}

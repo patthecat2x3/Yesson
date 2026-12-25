@@ -1,5 +1,5 @@
 import { type EffectiveSecurityPolicy, PublishSlugSchema } from '@yesson/contracts';
-import { Select, type SelectOption, Switch } from '@yesson/ui';
+import { computeRovingIndex, Select, type SelectOption, Switch } from '@yesson/ui';
 import {
   Building2,
   Check,
@@ -13,7 +13,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 import {
   type ClientGeneralAccessMode,
@@ -147,6 +147,14 @@ export function ShareMenu({
   onUnpublish,
   onOpenPublicSlug,
 }: ShareMenuProps) {
+  const baseId = useId();
+  const shareTabId = `${baseId}-tab-share`;
+  const publishTabId = `${baseId}-tab-publish`;
+  const sharePanelId = `${baseId}-panel-share`;
+  const publishPanelId = `${baseId}-panel-publish`;
+  const suggestionsId = `${baseId}-suggestions`;
+  const shareTabRef = useRef<HTMLButtonElement | null>(null);
+  const publishTabRef = useRef<HTMLButtonElement | null>(null);
   const [activeTab, setActiveTab] = useState<'share' | 'publish'>('share');
   const [slugDraft, setSlugDraft] = useState(publishState?.slug ?? '');
   const [slugError, setSlugError] = useState<string | null>(null);
@@ -348,35 +356,67 @@ export function ShareMenu({
       >
         <div role="tablist" aria-label="Share or Publish" className="flex items-center gap-4">
           <button
+            ref={shareTabRef}
+            id={shareTabId}
             type="button"
             role="tab"
+            tabIndex={activeTab === 'share' ? 0 : -1}
             aria-selected={activeTab === 'share'}
+            aria-controls={sharePanelId}
             data-testid="share-tab-share"
             onClick={() => setActiveTab('share')}
+            onKeyDown={(e) => {
+              const next = computeRovingIndex(0, 2, e.key, 'horizontal');
+              if (next === null) return;
+              e.preventDefault();
+              if (next === 1) {
+                setActiveTab('publish');
+                publishTabRef.current?.focus();
+              } else {
+                setActiveTab('share');
+                shareTabRef.current?.focus();
+              }
+            }}
             className={`border-b-2 pb-2 text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'share' ? '' : 'border-transparent opacity-60 hover:opacity-100'
+              activeTab === 'share' ? '' : 'border-transparent hover:opacity-100'
             }`}
             style={
               activeTab === 'share'
                 ? { borderColor: 'var(--yesson-text)', color: 'var(--yesson-text)' }
-                : undefined
+                : { color: 'var(--yesson-text-muted)' }
             }
           >
             Share
           </button>
           <button
+            ref={publishTabRef}
+            id={publishTabId}
             type="button"
             role="tab"
+            tabIndex={activeTab === 'publish' ? 0 : -1}
             aria-selected={activeTab === 'publish'}
+            aria-controls={publishPanelId}
             data-testid="share-tab-publish"
             onClick={() => setActiveTab('publish')}
+            onKeyDown={(e) => {
+              const next = computeRovingIndex(1, 2, e.key, 'horizontal');
+              if (next === null) return;
+              e.preventDefault();
+              if (next === 0) {
+                setActiveTab('share');
+                shareTabRef.current?.focus();
+              } else {
+                setActiveTab('publish');
+                publishTabRef.current?.focus();
+              }
+            }}
             className={`border-b-2 pb-2 text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === 'publish' ? '' : 'border-transparent opacity-60 hover:opacity-100'
+              activeTab === 'publish' ? '' : 'border-transparent hover:opacity-100'
             }`}
             style={
               activeTab === 'publish'
                 ? { borderColor: 'var(--yesson-text)', color: 'var(--yesson-text)' }
-                : undefined
+                : { color: 'var(--yesson-text-muted)' }
             }
           >
             Publish
@@ -386,7 +426,7 @@ export function ShareMenu({
         {shareState.restrictAccess && activeTab === 'share' && (
           <span
             data-testid="share-restricted-pill"
-            className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0"
+            className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 shrink-0"
           >
             <ShieldAlert size={11} />
             Restricted
@@ -395,7 +435,13 @@ export function ShareMenu({
       </div>
 
       {activeTab === 'publish' ? (
-        <div data-testid="share-publish-pane" className="p-3.5 space-y-3 text-[12px]">
+        <div
+          id={publishPanelId}
+          role="tabpanel"
+          aria-labelledby={publishTabId}
+          data-testid="share-publish-pane"
+          className="p-3.5 space-y-3 text-[12px]"
+        >
           <div className="flex items-start gap-2.5">
             <div
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
@@ -431,7 +477,11 @@ export function ShareMenu({
                 data-testid="publish-toggle-btn"
                 disabled={!canShare}
                 onClick={() => onPublishUpdate?.({ is_published: true })}
-                className="w-full rounded-md bg-[#2383e2] px-3 py-2 text-[12.5px] font-medium text-white hover:bg-[#1a73cc] disabled:opacity-50 cursor-pointer"
+                className="w-full rounded-md px-3 py-2 text-[12.5px] font-medium hover:brightness-95 disabled:opacity-50 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Publish to web
               </button>
@@ -449,6 +499,7 @@ export function ShareMenu({
                   <input
                     type="text"
                     readOnly
+                    aria-label="Published public URL"
                     data-testid="publish-url-input"
                     value={publicUrl}
                     className="min-w-[140px] flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
@@ -472,7 +523,11 @@ export function ShareMenu({
                     type="button"
                     data-testid="publish-open-site-btn"
                     onClick={() => publishState?.slug && onOpenPublicSlug?.(publishState.slug)}
-                    className="flex items-center gap-1 rounded-md bg-[#2383e2] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#1a73cc] cursor-pointer"
+                    className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium hover:brightness-95 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--yesson-accent-bg)',
+                      color: 'var(--yesson-accent-fg)',
+                    }}
                   >
                     <ExternalLink size={12} />
                     View
@@ -481,9 +536,10 @@ export function ShareMenu({
 
                 {/* Custom Slug Editor */}
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
-                  <span className="text-[11px] font-mono opacity-60 shrink-0">/public/</span>
+                  <span className="text-[11px] font-mono shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>/public/</span>
                   <input
                     type="text"
+                    aria-label="Custom public URL slug"
                     data-testid="publish-slug-input"
                     value={slugDraft}
                     disabled={!canShare}
@@ -507,7 +563,7 @@ export function ShareMenu({
                   </button>
                 </div>
                 {slugError && (
-                  <p data-testid="publish-slug-error" className="text-[11px] text-red-500">
+                  <p data-testid="publish-slug-error" className="text-[11px]" style={{ color: 'var(--yesson-danger)' }}>
                     {slugError}
                   </p>
                 )}
@@ -684,7 +740,12 @@ export function ShareMenu({
           )}
         </div>
       ) : (
-        <div className="p-3.5 space-y-3">
+        <div
+          id={sharePanelId}
+          role="tabpanel"
+          aria-labelledby={shareTabId}
+          className="p-3.5 space-y-3"
+        >
           {/* Header */}
           <div className="min-w-0">
             <div className="font-semibold text-[13px] truncate">
@@ -707,12 +768,26 @@ export function ShareMenu({
               <div className="relative flex-1 min-w-[150px]">
                 <input
                   type="text"
+                  role="combobox"
+                  aria-label="Invite people, groups, or guests by email"
+                  aria-expanded={suggestionsOpen && canShare && suggestions.length > 0}
+                  aria-autocomplete="list"
+                  aria-controls={
+                    suggestionsOpen && canShare && suggestions.length > 0
+                      ? suggestionsId
+                      : undefined
+                  }
+                  aria-activedescendant={
+                    suggestionsOpen && canShare && suggestions[highlightedIdx]
+                      ? `${suggestionsId}-opt-${highlightedIdx}`
+                      : undefined
+                  }
                   data-testid="share-invite-input"
                   disabled={!canShare}
                   value={query}
                   placeholder="Email, member name, or group..."
-                  className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2] disabled:opacity-50"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+                  className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)] disabled:opacity-50"
+                  style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
                   onFocus={() => setSuggestionsOpen(true)}
                   onChange={(e) => {
                     setQuery(e.target.value);
@@ -756,8 +831,10 @@ export function ShareMenu({
 
                 {suggestionsOpen && canShare && suggestions.length > 0 && (
                   <div
+                    id={suggestionsId}
                     data-testid="share-invite-suggestions"
                     role="listbox"
+                    aria-label="Invite suggestions"
                     className="absolute left-0 right-0 top-full mt-1 z-50 max-h-44 overflow-y-auto rounded-lg border py-1"
                     style={{
                       backgroundColor: 'var(--yesson-bg-elevated)',
@@ -869,15 +946,22 @@ export function ShareMenu({
                 data-testid="share-invite-submit"
                 disabled={!canShare}
                 onClick={() => commitInvite(selectedSuggestion)}
-                className="h-7 rounded-md px-3 text-xs font-medium text-white disabled:opacity-50 cursor-pointer shrink-0"
-                style={{ backgroundColor: 'var(--yesson-accent)' }}
+                className="h-7 rounded-md px-3 text-xs font-medium hover:brightness-95 disabled:opacity-50 cursor-pointer shrink-0"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Invite
               </button>
             </div>
 
             {inviteError && (
-              <div data-testid="share-invite-error" className="text-[11px] text-rose-500">
+              <div
+                data-testid="share-invite-error"
+                className="text-[11px]"
+                style={{ color: 'var(--yesson-danger)' }}
+              >
                 {inviteError}
               </div>
             )}
@@ -901,6 +985,7 @@ export function ShareMenu({
               <label className="inline-flex items-center cursor-pointer shrink-0">
                 <input
                   type="checkbox"
+                  aria-label="Restrict access"
                   data-testid="share-restrict-toggle"
                   disabled={!canShare}
                   checked={shareState.restrictAccess}

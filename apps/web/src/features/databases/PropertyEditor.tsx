@@ -210,11 +210,12 @@ export function PropertyEditor(props: PropertyEditorProps) {
       <label className="inline-flex cursor-pointer items-center">
         <input
           type="checkbox"
+          aria-label={property.name}
           data-testid={`cell-checkbox-${evalRow.row.id}-${property.id}`}
           checked={Boolean(value)}
           disabled={readOnly}
           onChange={(e) => onUpdateRow({ properties: { [property.id]: e.target.checked } })}
-          className="h-4 w-4 cursor-pointer rounded accent-[#2383e2]"
+          className="h-4 w-4 cursor-pointer rounded accent-[var(--yesson-accent-bg)]"
         />
       </label>
     );
@@ -537,6 +538,7 @@ function PropertyEditorInteractive({
         {editing && !readOnly ? (
           <input
             autoFocus
+            aria-label={property.name}
             data-testid={`cell-input-${evalRow.row.id}-${property.id}`}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -2002,6 +2004,7 @@ function PropertyEditorInteractive({
     return (
       <input
         autoFocus
+        aria-label={property.name}
         data-testid={`cell-input-${evalRow.row.id}-${property.id}`}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}

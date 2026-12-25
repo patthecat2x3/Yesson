@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -11,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useFocusTrap } from './focus.js';
 import {
   computeAnchoredPosition,
   isTargetInsidePortalTree,
@@ -26,6 +28,7 @@ export interface PopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<HTMLElement | null>;
+  id?: string | undefined;
   side?: OverlaySide | undefined;
   align?: OverlayAlign | undefined;
   sideOffset?: number | undefined;
@@ -35,6 +38,16 @@ export interface PopoverProps {
   'data-testid'?: string | undefined;
   role?: string | undefined;
   ariaLabel?: string | undefined;
+  ariaLabelledBy?: string | undefined;
+  ariaModal?: boolean | undefined;
+  /** Enforce Tab/Shift+Tab focus containment inside the popover (default false). */
+  trapFocus?: boolean | undefined;
+  /** Move initial focus inside the popover on open (default false unless trapFocus is true). */
+  autoFocus?: boolean | undefined;
+  /** Return focus to anchorRef on Escape/programmatic close (default true). */
+  returnFocus?: boolean | undefined;
+  initialFocusRef?: RefObject<HTMLElement | null> | undefined;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement> | undefined;
   /** Disable outside-click close (rare, e.g. when managed externally). */
   dismissOnOutsideClick?: boolean | undefined;
   /** Disable Escape close. */
@@ -51,6 +64,7 @@ function PopoverContent({
   open,
   onOpenChange,
   anchorRef,
+  id,
   side = 'bottom',
   align = 'start',
   sideOffset = 6,
@@ -60,6 +74,13 @@ function PopoverContent({
   'data-testid': testId,
   role = 'dialog',
   ariaLabel,
+  ariaLabelledBy,
+  ariaModal,
+  trapFocus = false,
+  autoFocus,
+  returnFocus = true,
+  initialFocusRef,
+  onKeyDown,
   dismissOnOutsideClick = true,
   dismissOnEscape = true,
   children,
@@ -67,6 +88,7 @@ function PopoverContent({
   const portalId = useId();
   const parentPortalId = useContext(PortalParentContext);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const closedByOutsidePointerRef = useRef(false);
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number; ready: boolean }>({
@@ -74,6 +96,17 @@ function PopoverContent({
     left: -9999,
     maxHeight: 600,
     ready: false,
+  });
+
+  useFocusTrap({
+    active: open,
+    containerRef: contentRef,
+    initialFocusRef,
+    trapTab: trapFocus,
+    autoFocus: autoFocus ?? trapFocus,
+    returnFocus,
+    returnFocusRef: anchorRef,
+    skipReturnFocusRef: closedByOutsidePointerRef,
   });
 
   const updatePosition = useCallback(() => {
@@ -107,6 +140,7 @@ function PopoverContent({
       setCoords((prev) => (prev.ready ? { ...prev, ready: false } : prev));
       return;
     }
+    closedByOutsidePointerRef.current = false;
     updatePosition();
     const raf = window.requestAnimationFrame(updatePosition);
     return () => window.cancelAnimationFrame(raf);
@@ -116,7 +150,10 @@ function PopoverContent({
     if (!open) return;
     const unregisterLineage = registerPortalLineage(portalId, parentPortalId);
     const unregisterEscape = dismissOnEscape
-      ? pushEscapeHandler(portalId, () => onOpenChangeRef.current(false))
+      ? pushEscapeHandler(portalId, () => {
+          closedByOutsidePointerRef.current = false;
+          onOpenChangeRef.current(false);
+        })
       : undefined;
 
     const onScrollOrResize = () => updatePosition();
@@ -130,6 +167,7 @@ function PopoverContent({
       if (anchorRef.current && anchorRef.current.contains(target)) return;
       if (contentRef.current && contentRef.current.contains(target)) return;
       if (isTargetInsidePortalTree(target, portalId)) return;
+      closedByOutsidePointerRef.current = true;
       onOpenChangeRef.current(false);
     };
 
@@ -159,10 +197,15 @@ function PopoverContent({
     <PortalParentContext.Provider value={portalId}>
       <div
         ref={contentRef}
+        id={id}
+        tabIndex={-1}
         data-yesson-portal-id={portalId}
         data-testid={testId}
         role={role}
-        aria-label={ariaLabel}
+        aria-modal={ariaModal ? 'true' : undefined}
+        aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabelledBy ? undefined : ariaLabel}
+        onKeyDown={onKeyDown}
         onClick={(e) => e.stopPropagation()}
         className={cn(
           'fixed z-50 rounded-[10px] border text-xs outline-none',

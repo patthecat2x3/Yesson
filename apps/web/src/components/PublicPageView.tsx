@@ -15,7 +15,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   type LocalPublishedPageRecord,
   duplicatePublicPageApi,
@@ -62,6 +62,7 @@ export function PublicPageView({
   onDuplicateLocally,
   onExitPublicView,
 }: PublicPageViewProps) {
+  const searchPopoverId = useId();
   const [viewedPageId, setViewedPageId] = useState<string | null>(initialPageId);
   const [serverData, setServerData] = useState<PublicPageViewResponse | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -402,6 +403,9 @@ export function PublicPageView({
               <button
                 type="button"
                 data-testid="public-search-btn"
+                aria-haspopup="dialog"
+                aria-expanded={searchOpen}
+                aria-controls={searchOpen ? searchPopoverId : undefined}
                 onClick={() => setSearchOpen((v) => !v)}
                 className="flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] yesson-hover cursor-pointer"
                 style={{ borderColor: 'var(--yesson-border)' }}
@@ -412,6 +416,9 @@ export function PublicPageView({
 
               {searchOpen && (
                 <div
+                  id={searchPopoverId}
+                  role="dialog"
+                  aria-label="Search published pages"
                   data-testid="public-search-popover"
                   className="absolute right-0 top-9 z-30 w-80 rounded-lg border p-2.5 shadow-lg space-y-2"
                   style={{
@@ -420,9 +427,10 @@ export function PublicPageView({
                   }}
                 >
                   <div className="flex items-center gap-1.5 rounded-md border px-2 py-1" style={{ borderColor: 'var(--yesson-border)' }}>
-                    <Search size={13} className="opacity-60" />
+                    <Search size={13} className="opacity-65" aria-hidden="true" />
                     <input
                       type="text"
+                      aria-label="Search published pages"
                       autoFocus
                       data-testid="public-search-input"
                       value={searchQuery}
@@ -432,8 +440,9 @@ export function PublicPageView({
                     />
                     <button
                       type="button"
+                      aria-label="Close search"
                       onClick={() => setSearchOpen(false)}
-                      className="opacity-60 hover:opacity-100 cursor-pointer"
+                      className="opacity-70 hover:opacity-100 cursor-pointer"
                     >
                       <X size={13} />
                     </button>
@@ -609,6 +618,7 @@ export function PublicPageView({
                 <div className="flex gap-2">
                   <input
                     type="text"
+                    aria-label="Add a comment"
                     value={commentInput}
                     onChange={(e) => setCommentInput(e.target.value)}
                     placeholder="Add a comment..."

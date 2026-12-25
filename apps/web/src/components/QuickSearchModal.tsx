@@ -1,5 +1,5 @@
 import type { SearchSort } from '@yesson/contracts';
-import { type PeekMode, pushEscapeHandler, Select } from '@yesson/ui';
+import { type PeekMode, pushEscapeHandler, Select, useFocusTrap } from '@yesson/ui';
 import {
   ArrowDownUp,
   Calendar,
@@ -179,6 +179,9 @@ export function QuickSearchModal({
 }: QuickSearchModalProps) {
   const dbStore = useDatabaseStore();
   const escapeId = useId();
+  const titleId = `quick-search-title-${escapeId}`;
+  const resultsId = `quick-search-results-${escapeId}`;
+  const filterBarId = `quick-search-filters-${escapeId}`;
   const [query, setQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [titleOnly, setTitleOnly] = useState(false);
@@ -190,15 +193,24 @@ export function QuickSearchModal({
   const [sort, setSort] = useState<SearchSort>('relevance');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  useFocusTrap({
+    active: open,
+    containerRef: dialogRef,
+    initialFocusRef: inputRef,
+    trapTab: true,
+    autoFocus: true,
+    returnFocus: true,
+  });
+
   useEffect(() => {
     if (!open) return;
     setSelectedIndex(0);
-    requestAnimationFrame(() => inputRef.current?.focus());
     return pushEscapeHandler(`quick-search-${escapeId}`, () => onCloseRef.current());
   }, [open, escapeId]);
 
@@ -541,30 +553,34 @@ export function QuickSearchModal({
     setSort('relevance');
   };
 
+  const activeOptionId =
+    flatItems.length > 0 && flatItems[selectedIndex]
+      ? `${resultsId}-opt-${selectedIndex}`
+      : undefined;
+
   const renderResultRow = (item: SearchResultEntry, globalIdx: number) => {
     const isSelected = globalIdx === selectedIndex;
+    const optionId = `${resultsId}-opt-${globalIdx}`;
 
     if (item.kind === 'action') {
       return (
         <div
           key={item.key}
+          id={optionId}
           ref={(el) => {
             itemRefs.current[globalIdx] = el;
           }}
           role="option"
           aria-selected={isSelected}
           data-testid={`quick-search-action-${item.actionId}`}
-          className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors ${
+          className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors cursor-pointer ${
             isSelected ? 'yesson-active' : 'yesson-hover'
           }`}
           style={isSelected ? { backgroundColor: 'var(--yesson-accent-subtle)' } : undefined}
           onMouseEnter={() => setSelectedIndex(globalIdx)}
+          onClick={() => executeItem(item, false)}
         >
-          <button
-            type="button"
-            className="flex flex-1 items-center gap-2.5 text-left min-w-0 cursor-pointer"
-            onClick={() => executeItem(item, false)}
-          >
+          <div className="flex flex-1 items-center gap-2.5 text-left min-w-0">
             <span
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
               style={{
@@ -585,7 +601,7 @@ export function QuickSearchModal({
                 {item.subtitle}
               </div>
             </div>
-          </button>
+          </div>
         </div>
       );
     }
@@ -594,23 +610,21 @@ export function QuickSearchModal({
       return (
         <div
           key={item.key}
+          id={optionId}
           ref={(el) => {
             itemRefs.current[globalIdx] = el;
           }}
           role="option"
           aria-selected={isSelected}
           data-testid={`quick-search-row-${item.rowId}`}
-          className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors ${
+          className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors cursor-pointer ${
             isSelected ? 'yesson-active' : 'yesson-hover'
           }`}
           style={isSelected ? { backgroundColor: 'var(--yesson-accent-subtle)' } : undefined}
           onMouseEnter={() => setSelectedIndex(globalIdx)}
+          onClick={() => executeItem(item, false)}
         >
-          <button
-            type="button"
-            className="flex flex-1 items-start gap-2.5 text-left min-w-0 cursor-pointer"
-            onClick={() => executeItem(item, false)}
-          >
+          <div className="flex flex-1 items-start gap-2.5 text-left min-w-0">
             <span className="mt-0.5 shrink-0 opacity-75">
               <Database size={14} />
             </span>
@@ -635,16 +649,18 @@ export function QuickSearchModal({
                 </p>
               )}
             </div>
-          </button>
-          <button
-            type="button"
-            title="Open in Side Peek"
-            className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 yesson-hover transition-opacity cursor-pointer"
-            onClick={() => executeItem(item, true)}
+          </div>
+          <span
+            title="Open in Side Peek (Shift+Enter)"
+            className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 yesson-hover transition-opacity cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              executeItem(item, true);
+            }}
           >
             <PanelRight size={12} />
             Peek
-          </button>
+          </span>
         </div>
       );
     }
@@ -653,23 +669,21 @@ export function QuickSearchModal({
     return (
       <div
         key={item.key}
+        id={optionId}
         ref={(el) => {
           itemRefs.current[globalIdx] = el;
         }}
         role="option"
         aria-selected={isSelected}
         data-testid={`quick-search-item-${item.page.id}`}
-        className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors ${
+        className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors cursor-pointer ${
           isSelected ? 'yesson-active' : 'yesson-hover'
         }`}
         style={isSelected ? { backgroundColor: 'var(--yesson-accent-subtle)' } : undefined}
         onMouseEnter={() => setSelectedIndex(globalIdx)}
+        onClick={() => executeItem(item, false)}
       >
-        <button
-          type="button"
-          className="flex flex-1 items-start gap-2.5 text-left min-w-0 cursor-pointer"
-          onClick={() => executeItem(item, false)}
-        >
+        <div className="flex flex-1 items-start gap-2.5 text-left min-w-0">
           <span className="mt-0.5 shrink-0">
             <PageIconDisplay icon={item.page.icon} size="sm" />
           </span>
@@ -696,16 +710,18 @@ export function QuickSearchModal({
               </p>
             )}
           </div>
-        </button>
-        <button
-          type="button"
-          title="Open in Side Peek"
-          className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 yesson-hover transition-opacity cursor-pointer"
-          onClick={() => executeItem(item, true)}
+        </div>
+        <span
+          title="Open in Side Peek (Shift+Enter)"
+          className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 yesson-hover transition-opacity cursor-pointer"
+          onClick={(e) => {
+            e.stopPropagation();
+            executeItem(item, true);
+          }}
         >
           <PanelRight size={12} />
           Peek
-        </button>
+        </span>
       </div>
     );
   };
@@ -720,9 +736,12 @@ export function QuickSearchModal({
       onKeyDown={handleKeyDown}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
-        aria-label="Quick search"
-        className="w-full max-w-2xl overflow-hidden rounded-xl border"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="w-full max-w-2xl overflow-hidden rounded-xl border outline-none"
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
@@ -730,15 +749,24 @@ export function QuickSearchModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        <h2 id={titleId} className="sr-only">
+          Quick search
+        </h2>
         {/* Search Input Header (Zero AI Q&A — R1) */}
         <div
           className="flex items-center gap-2 border-b px-3.5 py-2.5"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <Search size={16} className="shrink-0 opacity-60" />
+          <Search size={16} className="shrink-0 opacity-60" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-label="Search pages, database rows, or actions"
+            aria-expanded={true}
+            aria-autocomplete="list"
+            aria-controls={resultsId}
+            aria-activedescendant={activeOptionId}
             data-testid="quick-search-input"
             value={query}
             onChange={(e) => {
@@ -762,6 +790,7 @@ export function QuickSearchModal({
             type="button"
             data-testid="quick-search-toggle-filters"
             aria-expanded={showFilters}
+            aria-controls={showFilters ? filterBarId : undefined}
             className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer ${
               showFilters || activeFilterCount > 0 ? '' : 'yesson-hover'
             }`}
@@ -792,6 +821,7 @@ export function QuickSearchModal({
         {/* Collapsible Notion-Style Filter Bar (hidden until Filters toggle is clicked) */}
         {showFilters && (
           <div
+            id={filterBarId}
             data-testid="quick-search-filter-bar"
             className="flex flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-[11px]"
             style={{
@@ -927,27 +957,38 @@ export function QuickSearchModal({
 
         {/* Grouped Results List: Today / Older / Actions */}
         <div
+          id={resultsId}
           data-testid="quick-search-results"
           role="listbox"
+          aria-label="Search results"
           className="max-h-96 overflow-y-auto p-2 space-y-2 text-xs"
         >
           {flatItems.length === 0 ? (
-            <p
+            <div
+              role="option"
+              aria-disabled="true"
+              aria-selected={false}
               data-testid="quick-search-empty"
               className="py-10 text-center"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
               No matching pages or database rows found.
-            </p>
+            </div>
           ) : (
             <>
               {todayItems.length > 0 && (
-                <div className="space-y-0.5">
+                <div
+                  role="group"
+                  aria-labelledby={`${resultsId}-group-today`}
+                  className="space-y-0.5"
+                >
                   <div
+                    id={`${resultsId}-group-today`}
+                    role="presentation"
                     className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    <Clock size={11} />
+                    <Clock size={11} aria-hidden="true" />
                     Today
                   </div>
                   {todayItems.map((item) => {
@@ -958,8 +999,14 @@ export function QuickSearchModal({
               )}
 
               {olderItems.length > 0 && (
-                <div className="space-y-0.5">
+                <div
+                  role="group"
+                  aria-labelledby={`${resultsId}-group-older`}
+                  className="space-y-0.5"
+                >
                   <div
+                    id={`${resultsId}-group-older`}
+                    role="presentation"
                     className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
@@ -973,8 +1020,14 @@ export function QuickSearchModal({
               )}
 
               {actionItems.length > 0 && (
-                <div className="space-y-0.5">
+                <div
+                  role="group"
+                  aria-labelledby={`${resultsId}-group-actions`}
+                  className="space-y-0.5"
+                >
                   <div
+                    id={`${resultsId}-group-actions`}
+                    role="presentation"
                     className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >

@@ -25,7 +25,7 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   type ClientGeneralAccessMode,
   type ClientShareSubjectType,
@@ -248,6 +248,10 @@ export function TopBar({
   onToggleAvailableOffline,
   onToggleIncludeSubpagesOffline,
 }: TopBarProps) {
+  const topBarId = useId();
+  const sharePopoverId = `${topBarId}-share-popover`;
+  const overflowMenuId = `${topBarId}-breadcrumb-overflow`;
+  const offlinePopoverId = `${topBarId}-offline-popover`;
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [offlinePopoverOpen, setOfflinePopoverOpen] = useState(false);
@@ -299,7 +303,7 @@ export function TopBar({
       {/* Left Cluster: Sidebar Reveal + Back/Forward + Truncated Breadcrumbs + Access/Lock Pill */}
       <div
         className={`flex min-w-0 flex-1 items-center gap-1 overflow-hidden transition-opacity duration-300 ${
-          isTyping ? 'opacity-15 hover:opacity-100' : 'opacity-100'
+          isTyping ? 'opacity-15 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
         }`}
       >
         {isMobile ? (
@@ -398,19 +402,26 @@ export function TopBar({
                     ref={overflowTriggerRef}
                     type="button"
                     data-testid="breadcrumb-overflow-trigger"
+                    aria-label="Show hidden ancestor pages"
+                    aria-haspopup="dialog"
+                    aria-expanded={overflowOpen}
+                    aria-controls={overflowOpen ? overflowMenuId : undefined}
                     title="Show hidden ancestor pages"
-                    className="flex h-6 items-center justify-center rounded-[5px] px-1.5 opacity-70 yesson-hover hover:opacity-100 cursor-pointer"
+                    className="flex h-6 items-center justify-center rounded-[5px] px-1.5 opacity-75 yesson-hover hover:opacity-100 cursor-pointer"
                     onClick={() => setOverflowOpen((v) => !v)}
                   >
                     <MoreHorizontal size={14} />
                   </button>
                   <Popover
+                    id={overflowMenuId}
                     open={overflowOpen}
                     onOpenChange={setOverflowOpen}
                     anchorRef={overflowTriggerRef}
                     side="bottom"
                     align="start"
                     sideOffset={4}
+                    autoFocus={true}
+                    returnFocus={true}
                     data-testid="breadcrumb-overflow-menu"
                     ariaLabel="Parent pages"
                     className="w-56 p-1"
@@ -481,6 +492,9 @@ export function TopBar({
                 ref={accessPillRef}
                 type="button"
                 data-testid="topbar-access-pill"
+                aria-haspopup="dialog"
+                aria-expanded={shareOpen}
+                aria-controls={shareOpen ? sharePopoverId : undefined}
                 title="Page access settings"
                 onClick={() => {
                   shareAnchorRef.current = accessPillRef.current;
@@ -503,7 +517,7 @@ export function TopBar({
       {/* Right Cluster: Offline/Syncing badge, Edited <relative>, Share, Copy link, Comments, Star, Unified Updates & History, ... */}
       <div
         className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-300 ${
-          isTyping ? 'opacity-15 hover:opacity-100' : 'opacity-100'
+          isTyping ? 'opacity-15 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
         }`}
       >
         {offlineSyncState !== 'synced' && (
@@ -514,6 +528,9 @@ export function TopBar({
               data-testid="topbar-offline-badge"
               data-sync-state={offlineSyncState}
               data-pending-edits={String(pendingOfflineEdits)}
+              aria-haspopup="dialog"
+              aria-expanded={offlinePopoverOpen}
+              aria-controls={offlinePopoverOpen ? offlinePopoverId : undefined}
               title={
                 offlineSyncState === 'offline'
                   ? 'Offline — page edits are saved locally and will sync on reconnect'
@@ -522,8 +539,8 @@ export function TopBar({
               onClick={() => setOfflinePopoverOpen((v) => !v)}
               className={`mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] font-medium transition-colors cursor-pointer ${
                 offlineSyncState === 'offline'
-                  ? 'bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300'
-                  : 'bg-blue-500/12 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300'
+                  ? 'bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300'
+                  : 'bg-blue-500/12 text-blue-800 hover:bg-blue-500/20 dark:text-blue-300'
               }`}
             >
               {offlineSyncState === 'offline' ? (
@@ -539,6 +556,7 @@ export function TopBar({
               )}
             </button>
             <Popover
+              id={offlinePopoverId}
               open={offlinePopoverOpen}
               onOpenChange={setOfflinePopoverOpen}
               anchorRef={offlineBadgeRef}
@@ -626,6 +644,9 @@ export function TopBar({
               ref={shareTriggerRef}
               type="button"
               data-testid="topbar-share-btn"
+              aria-haspopup="dialog"
+              aria-expanded={shareOpen}
+              aria-controls={shareOpen ? sharePopoverId : undefined}
               className="flex h-7 shrink-0 items-center rounded-[5px] px-1.5 sm:px-2 text-[13px] sm:text-[13.5px] font-normal yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text)' }}
               onClick={() => {
@@ -637,6 +658,7 @@ export function TopBar({
             </button>
 
             <Popover
+              id={sharePopoverId}
               open={shareOpen && Boolean(shareState)}
               onOpenChange={setShareOpen}
               anchorRef={shareAnchorRef}
@@ -644,6 +666,10 @@ export function TopBar({
               align="end"
               sideOffset={6}
               ariaLabel="Share page"
+              ariaModal={true}
+              trapFocus={true}
+              autoFocus={true}
+              returnFocus={true}
               className="p-0"
             >
               {shareState && (

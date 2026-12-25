@@ -156,8 +156,11 @@ export function InboxView({
               {unreadCount > 0 && (
                 <span
                   data-testid="inbox-unread-badge"
-                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   {unreadCount}
                 </span>
@@ -209,12 +212,12 @@ export function InboxView({
                 data-testid={`inbox-filter-${tab.id}`}
                 aria-pressed={filter === tab.id}
                 className={`shrink-0 rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
-                  filter === tab.id ? 'yesson-active font-semibold' : 'opacity-70 hover:opacity-100'
+                  filter === tab.id ? 'yesson-active font-semibold' : 'yesson-hover'
                 }`}
                 style={
                   filter === tab.id
                     ? { color: 'var(--yesson-accent)', backgroundColor: 'var(--yesson-accent-subtle)' }
-                    : undefined
+                    : { color: 'var(--yesson-text-muted)' }
                 }
                 onClick={() => setFilter(tab.id)}
               >
@@ -351,6 +354,7 @@ export function InboxView({
                       <button
                         type="button"
                         data-testid={`inbox-toggle-read-${notif.id}`}
+                        aria-label={notif.isRead ? 'Mark as unread' : 'Mark as read'}
                         title={notif.isRead ? 'Mark as unread' : 'Mark as read'}
                         className="rounded p-1 yesson-hover cursor-pointer"
                         onClick={(e) => {
@@ -363,6 +367,7 @@ export function InboxView({
                       <button
                         type="button"
                         data-testid={`inbox-toggle-archive-${notif.id}`}
+                        aria-label={notif.isArchived ? 'Unarchive notification' : 'Archive notification'}
                         title={notif.isArchived ? 'Unarchive' : 'Archive'}
                         className="rounded p-1 yesson-hover cursor-pointer"
                         onClick={(e) => {

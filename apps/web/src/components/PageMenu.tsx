@@ -33,7 +33,7 @@ import {
   Unlock,
   Upload,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type {
   InlineCommentsDisplayMode,
   PageFont,
@@ -164,6 +164,7 @@ export function PageMenu({
   const crossWorkspaceDuplicateDisabled = Boolean(
     securityPolicy?.disable_duplicate_to_other_workspaces,
   );
+  const menuId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -196,6 +197,9 @@ export function PageMenu({
         ref={triggerRef}
         data-testid="page-menu-trigger"
         aria-label="Page actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         title="Page actions"
         active={open}
         onClick={() => {
@@ -214,6 +218,7 @@ export function PageMenu({
       </IconButton>
 
       <Popover
+        id={menuId}
         open={open}
         onOpenChange={(next) => {
           if (!next) closeMenu();
@@ -223,6 +228,8 @@ export function PageMenu({
         side="bottom"
         align="end"
         sideOffset={6}
+        autoFocus={true}
+        returnFocus={true}
         data-testid="page-menu-popover"
         ariaLabel="Page menu"
         className="w-[264px] overflow-y-auto p-1.5"
@@ -236,9 +243,10 @@ export function PageMenu({
               backgroundColor: 'var(--yesson-bg)',
             }}
           >
-            <Search size={12.5} className="shrink-0 opacity-50" />
+            <Search size={12.5} className="shrink-0 opacity-60" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Search page actions"
               data-testid="page-menu-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

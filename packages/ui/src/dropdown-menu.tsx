@@ -1,19 +1,75 @@
 import {
   type ButtonHTMLAttributes,
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
+import { computeRovingIndex } from './focus.js';
 import type { OverlayAlign, OverlaySide } from './overlay.js';
 import { Popover } from './popover.js';
 import { cn } from './utils.js';
+
+function getEnabledMenuItems(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not([disabled]):not([aria-disabled="true"])',
+    ),
+  );
+}
+
+function applyRovingTabIndex(items: readonly HTMLElement[], activeIndex: number): void {
+  items.forEach((item, idx) => {
+    item.tabIndex = idx === activeIndex ? 0 : -1;
+  });
+}
+
+function handleMenuRovingKeyDown(
+  event: KeyboardEvent<HTMLDivElement>,
+  container: HTMLElement | null,
+  onClose?: () => void,
+  closeOnArrowLeft = false,
+): void {
+  if (event.key === 'Tab') {
+    onClose?.();
+    return;
+  }
+  if (closeOnArrowLeft && event.key === 'ArrowLeft') {
+    event.preventDefault();
+    event.stopPropagation();
+    onClose?.();
+    return;
+  }
+
+  const items = getEnabledMenuItems(container);
+  if (items.length === 0) return;
+
+  const activeEl = document.activeElement as HTMLElement | null;
+  const currentIdx = activeEl ? items.indexOf(activeEl) : -1;
+  const nextIdx = computeRovingIndex(
+    currentIdx === -1 ? 0 : currentIdx,
+    items.length,
+    event.key,
+    'vertical',
+  );
+  if (nextIdx === null) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  applyRovingTabIndex(items, nextIdx);
+  items[nextIdx]?.focus();
+}
 
 export interface DropdownMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<HTMLElement | null>;
+  id?: string | undefined;
   side?: OverlaySide | undefined;
   align?: OverlayAlign | undefined;
   sideOffset?: number | undefined;
@@ -28,6 +84,7 @@ export function DropdownMenu({
   open,
   onOpenChange,
   anchorRef,
+  id,
   side = 'bottom',
   align = 'start',
   sideOffset = 4,
@@ -37,8 +94,23 @@ export function DropdownMenu({
   ariaLabel = 'Menu',
   children,
 }: DropdownMenuProps) {
+  const menuListRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const raf = window.requestAnimationFrame(() => {
+      const items = getEnabledMenuItems(menuListRef.current);
+      if (items.length > 0) {
+        applyRovingTabIndex(items, 0);
+        items[0]?.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
   return (
     <Popover
+      id={id}
       open={open}
       onOpenChange={onOpenChange}
       anchorRef={anchorRef}
@@ -47,11 +119,14 @@ export function DropdownMenu({
       sideOffset={sideOffset}
       role="menu"
       ariaLabel={ariaLabel}
+      autoFocus={false}
+      returnFocus={true}
       data-testid={testId}
       className={cn('min-w-[200px] overflow-y-auto p-1', className)}
       style={style}
+      onKeyDown={(e) => handleMenuRovingKeyDown(e, menuListRef.current, () => onOpenChange(false))}
     >
-      {children}
+      <div ref={menuListRef}>{children}</div>
     </Popover>
   );
 }
@@ -80,18 +155,18 @@ export function DropdownMenuItem({
       type="button"
       role="menuitem"
       className={cn(
-        'flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-40 select-none',
+        'flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-40 select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
         !destructive && !active && 'yesson-hover',
         className,
       )}
       style={{
         color: destructive
-          ? 'var(--yesson-danger, #eb5757)'
+          ? 'var(--yesson-danger, #c93737)'
           : active
             ? 'var(--yesson-accent)'
             : 'var(--yesson-text)',
         backgroundColor: active
-          ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+          ? 'var(--yesson-accent-subtle, rgba(24, 104, 183, 0.14))'
           : undefined,
         ...style,
       }}
@@ -157,6 +232,7 @@ export function DropdownMenuSub({
   onOpenChange,
   children,
 }: DropdownMenuSubProps) {
+  const subMenuId = useId();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
   const setOpen = (next: boolean) => {
@@ -164,6 +240,7 @@ export function DropdownMenuSub({
     onOpenChange?.(next);
   };
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const subContentRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
 
   const cancelClose = () => {
@@ -176,6 +253,29 @@ export function DropdownMenuSub({
   const scheduleClose = () => {
     cancelClose();
     closeTimerRef.current = window.setTimeout(() => setOpen(false), 120);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const raf = window.requestAnimationFrame(() => {
+      const items = getEnabledMenuItems(subContentRef.current);
+      if (items.length > 0) {
+        applyRovingTabIndex(items, 0);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
+  const openAndFocusFirst = () => {
+    cancelClose();
+    setOpen(true);
+    window.requestAnimationFrame(() => {
+      const items = getEnabledMenuItems(subContentRef.current);
+      if (items.length > 0) {
+        applyRovingTabIndex(items, 0);
+        items[0]?.focus();
+      }
+    });
   };
 
   return (
@@ -192,8 +292,9 @@ export function DropdownMenuSub({
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? subMenuId : undefined}
         data-testid={triggerTestId}
-        className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+        className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]"
         style={{
           color: 'var(--yesson-text)',
           backgroundColor: open ? 'var(--yesson-bg-hover)' : undefined,
@@ -202,13 +303,21 @@ export function DropdownMenuSub({
           e.stopPropagation();
           setOpen(!open);
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            openAndFocusFirst();
+          }
+        }}
       >
         {icon && <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">{icon}</span>}
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        <span className="ml-auto text-[11px] opacity-55">›</span>
+        <span className="ml-auto text-[11px] opacity-65" aria-hidden="true">›</span>
       </button>
 
       <Popover
+        id={subMenuId}
         open={open}
         onOpenChange={setOpen}
         anchorRef={triggerRef}
@@ -216,10 +325,16 @@ export function DropdownMenuSub({
         align="start"
         sideOffset={4}
         role="menu"
+        ariaLabel={typeof label === 'string' ? label : 'Submenu'}
+        autoFocus={false}
+        returnFocus={true}
         data-testid={contentTestId}
         className={cn('min-w-[216px] overflow-y-auto p-1', contentClassName)}
+        onKeyDown={(e) =>
+          handleMenuRovingKeyDown(e, subContentRef.current, () => setOpen(false), true)
+        }
       >
-        <div onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
+        <div ref={subContentRef} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
           {children}
         </div>
       </Popover>

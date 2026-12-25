@@ -32,6 +32,7 @@
     "git:sync-vault": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/git-run.ps1 -Phase SyncVault"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.22.0",
     "@playwright/test": "^1.51.1",
     "@types/node": "^22.13.10",

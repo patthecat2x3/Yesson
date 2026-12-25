@@ -32,6 +32,14 @@ export {
 } from './overlay.js';
 
 export {
+  computeRovingIndex,
+  getFocusableElements,
+  type RovingOrientation,
+  useFocusTrap,
+  type UseFocusTrapOptions,
+} from './focus.js';
+
+export {
   Button,
   type ButtonProps,
   type ButtonSize,

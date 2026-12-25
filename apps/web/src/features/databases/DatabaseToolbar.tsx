@@ -383,6 +383,7 @@ export function DatabaseToolbar({
         {collection.icon && <span className="text-base">{collection.icon}</span>}
         {onRenameCollection ? (
           <input
+            aria-label="Database title"
             data-testid="database-title-input"
             value={collection.title}
             disabled={collection.isLocked}
@@ -532,6 +533,7 @@ export function DatabaseToolbar({
                     {isRenaming ? (
                       <input
                         autoFocus
+                        aria-label="Rename view"
                         value={renameDraft}
                         onChange={(e) => setRenameDraft(e.target.value)}
                         onBlur={() => {
@@ -744,6 +746,8 @@ export function DatabaseToolbar({
           <button
             type="button"
             data-testid="db-filter-btn"
+            aria-label="Filter database"
+            aria-expanded={filterBarOpen}
             title="Filter"
             onClick={() => setFilterBarOpen((v) => !v)}
             className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
@@ -760,6 +764,9 @@ export function DatabaseToolbar({
             ref={sortBtnRef}
             type="button"
             data-testid="db-sort-btn"
+            aria-label="Sort database"
+            aria-haspopup="dialog"
+            aria-expanded={sortOpen}
             title="Sort"
             onClick={() => setSortOpen((v) => !v)}
             className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
@@ -875,6 +882,7 @@ export function DatabaseToolbar({
             <button
               type="button"
               data-testid="db-automations-btn"
+              aria-label="Database automations"
               disabled={isOffline}
               title={isOffline ? 'Automations require an online connection' : 'Automations'}
               onClick={onOpenAutomations}
@@ -897,10 +905,11 @@ export function DatabaseToolbar({
                 backgroundColor: 'var(--yesson-bg)',
               }}
             >
-              <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+              <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} aria-hidden="true" />
               <input
                 ref={searchInputRef}
                 autoFocus
+                aria-label="Search database rows"
                 data-testid="db-search-input"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
@@ -932,6 +941,7 @@ export function DatabaseToolbar({
             <button
               type="button"
               data-testid="db-search-btn"
+              aria-label="Search database"
               title="Search"
               onClick={() => setSearchOpen(true)}
               className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
@@ -946,6 +956,7 @@ export function DatabaseToolbar({
             <button
               type="button"
               data-testid="db-expand-fullpage-btn"
+              aria-label="Open database as full page"
               title="Open as full page"
               onClick={onExpandFullPage}
               className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
@@ -960,6 +971,9 @@ export function DatabaseToolbar({
             ref={settingsBtnRef}
             type="button"
             data-testid="db-settings-btn"
+            aria-label="View settings"
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
             title="View settings"
             onClick={() => {
               setSettingsInitialPane('root');
@@ -1023,8 +1037,8 @@ export function DatabaseToolbar({
             </span>
           )}
 
-          {/* Blue Split New | ⌄ Button (#2383E2) */}
-          <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-[6px] text-white">
+          {/* Accent Split New | ⌄ Button (WCAG AA contrast) */}
+          <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-[6px]">
             <button
               type="button"
               data-testid="db-new-row-btn"
@@ -1035,7 +1049,10 @@ export function DatabaseToolbar({
                 onAddRow();
               }}
               className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               New
             </button>
@@ -1045,10 +1062,15 @@ export function DatabaseToolbar({
               data-testid="db-new-template-dropdown-btn"
               disabled={isOffline}
               aria-label="New from template"
+              aria-haspopup="dialog"
+              aria-expanded={templatesOpen}
               title={isOffline ? 'Database templates require an online connection' : 'New from template'}
               onClick={() => setTemplatesOpen((v) => !v)}
               className="flex items-center border-l border-white/25 px-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>

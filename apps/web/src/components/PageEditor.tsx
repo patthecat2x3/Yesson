@@ -895,6 +895,12 @@ export function PageEditor({
 
     const instance = new Editor({
       element: el,
+      editorProps: {
+        attributes: {
+          'aria-label': 'Page content',
+          'aria-multiline': 'true',
+        },
+      },
       extensions: createYessonExtensions({
         ydoc,
         awareness,
@@ -2387,6 +2393,7 @@ export function PageEditor({
           <textarea
             ref={titleRef}
             rows={1}
+            aria-label="Page title"
             data-testid="page-title-input"
             value={pageTitle}
             disabled={effectiveReadOnly}
