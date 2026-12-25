@@ -8,6 +8,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      'dist-consumer/**',
       '**/build/**',
       '**/node_modules/**',
       '**/.turbo/**',
@@ -21,7 +22,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['infra/scripts/**/*.{js,mjs,cjs}'],
+    files: ['infra/scripts/**/*.{js,mjs,cjs}', 'infra/consumer/**/*.{js,mjs,cjs}'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',

@@ -15,6 +15,7 @@ import { useDatabaseStore } from '../features/databases/store';
 import { getPageVerification, recordPageView, unverifyPage, verifyPage } from '../lib/governance';
 import {
   getOfflinePins,
+  loadDatabaseSlicesForWorkspace,
   loadNavTreeCache,
   type OfflinePagePin,
   saveNavTreeCache,
@@ -38,6 +39,8 @@ import {
   LOCAL_INITIAL_WORKSPACES,
   WorkspaceDataAdapter,
   blockToWorkspacePageRecord,
+  isExplicitLocalModeRequested,
+  readStoredActiveWorkspaceId,
   writeStoredActiveWorkspaceId,
 } from '../lib/workspace-adapter';
 import { DEFAULT_PAGE_SETTINGS, iconToShortString, type WorkspacePageRecord } from '../types/page';
@@ -211,18 +214,54 @@ export function useWorkspaceStore({
     }
   }, []);
 
-  // Full-stack adapter probe & real UUIDv7 workspace hydration on boot
-  useEffect(() => {
-    let cancelled = false;
-    const epoch = ++hydrationEpochRef.current;
-
-    void (async () => {
+  const reloadWorkspaceAdapter = useCallback(
+    async (options?: { preserveActivePage?: boolean }) => {
+      const epoch = ++hydrationEpochRef.current;
       const nextAdapter = await WorkspaceDataAdapter.create();
-      if (cancelled || epoch !== hydrationEpochRef.current) return;
+      if (epoch !== hydrationEpochRef.current) return;
       adapterRef.current = nextAdapter;
       setAdapter(nextAdapter);
 
       if (nextAdapter.mode !== 'server-api') {
+        const savedWsId =
+          !initialBootstrap.isExplicitRemoteWs && !isExplicitLocalModeRequested()
+            ? readStoredActiveWorkspaceId()
+            : null;
+        if (savedWsId) {
+          const [cachedNav, cachedSlices] = await Promise.all([
+            loadNavTreeCache(savedWsId),
+            loadDatabaseSlicesForWorkspace(savedWsId),
+          ]);
+          if (epoch !== hydrationEpochRef.current) return;
+          if (cachedNav && cachedNav.pages.length > 0) {
+            if (cachedNav.workspaces.length > 0) setWorkspaces(cachedNav.workspaces);
+            setActiveWorkspaceId(savedWsId);
+            activeWorkspaceIdRef.current = savedWsId;
+            if (cachedNav.teamspaces.length > 0) setTeamspaces(cachedNav.teamspaces);
+            setPages(cachedNav.pages);
+            dbStore.setServerSyncContext({
+              workspaceId: savedWsId,
+              adapter: nextAdapter,
+            });
+            if (cachedSlices.length > 0) {
+              dbStore.hydrateServerCollections(
+                cachedSlices.map((s) => s.collection),
+                { replaceWorkspace: true },
+              );
+            }
+            const firstCachedPage =
+              cachedNav.pages.find((p) => p.deletedAt === null) ?? cachedNav.pages[0]!;
+            if (!options?.preserveActivePage && firstCachedPage) {
+              onNavigateRef.current(
+                { view: 'page', pageId: firstCachedPage.id, peekPageId: null, peekMode: 'full' },
+                { replace: true },
+              );
+            }
+            setNavTreeHydrated(true);
+            setServerHydrated(true);
+            return;
+          }
+        }
         dbStore.setServerSyncContext({
           workspaceId: activeWorkspaceIdRef.current,
           adapter: nextAdapter,
@@ -236,7 +275,7 @@ export function useWorkspaceStore({
           urlWorkspaceId: initialBootstrap.urlWorkspaceId,
           urlPageId: initialBootstrap.urlPageId,
         });
-        if (cancelled || epoch !== hydrationEpochRef.current) return;
+        if (epoch !== hydrationEpochRef.current) return;
 
         setWorkspaces(boot.workspaces);
         setActiveWorkspaceId(boot.activeWorkspaceId);
@@ -251,22 +290,35 @@ export function useWorkspaceStore({
         });
         dbStore.hydrateServerCollections(boot.collections, { replaceWorkspace: true });
 
-        onNavigateRef.current(
-          { view: 'page', pageId: boot.initialPageId, peekPageId: null, peekMode: 'full' },
-          { replace: true },
-        );
+        if (!options?.preserveActivePage) {
+          onNavigateRef.current(
+            { view: 'page', pageId: boot.initialPageId, peekPageId: null, peekMode: 'full' },
+            { replace: true },
+          );
+        }
         setNavTreeHydrated(true);
         setServerHydrated(true);
         void loadStatus();
       } catch {
-        if (!cancelled) {
+        if (epoch === hydrationEpochRef.current) {
           setServerHydrated(true);
         }
       }
-    })();
+    },
+    [
+      dbStore,
+      initialBootstrap.isExplicitRemoteWs,
+      initialBootstrap.urlPageId,
+      initialBootstrap.urlWorkspaceId,
+      loadStatus,
+    ],
+  );
 
+  // Full-stack adapter probe & real UUIDv7 workspace hydration on boot
+  useEffect(() => {
+    void reloadWorkspaceAdapter();
     return () => {
-      cancelled = true;
+      hydrationEpochRef.current += 1;
     };
     // Run once on initial mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -363,9 +415,12 @@ export function useWorkspaceStore({
             dbStore.hydrateServerCollections(snap.collections);
           })
           .catch(() => {});
+      } else if (!isExplicitLocalModeRequested()) {
+        // Offline-booted client reconnected: probe server and upgrade to server-api for CRDT resync
+        void reloadWorkspaceAdapter({ preserveActivePage: isUuidV7(wsId) });
       }
     }
-  }, [dbStore, isOnline, pushToast, workspaces]);
+  }, [dbStore, isOnline, pushToast, reloadWorkspaceAdapter, workspaces]);
 
   // Workspace security policy hydration
   const activeWorkspaceSecurityPolicy = useMemo<WorkspaceSecurityPolicy>(
@@ -828,6 +883,7 @@ export function useWorkspaceStore({
     setStatusError,
     statusLoading,
     loadStatus,
+    reloadWorkspaceAdapter,
     handleSelectWorkspace,
     handleCreateWorkspace,
     handleRenameWorkspace,

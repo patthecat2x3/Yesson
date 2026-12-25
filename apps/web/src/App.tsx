@@ -73,6 +73,7 @@ export function App() {
 
   const pagesCtrl = usePagesController({
     adapterRef: workspace.adapterRef,
+    adapterMode: workspace.adapterMode,
     isOnline: networkStatus.isOnline,
     workspaces: workspace.workspaces,
     activeWorkspaceId: workspace.activeWorkspaceId,
@@ -115,6 +116,7 @@ export function App() {
     workspaceNotifications: collab.workspaceNotifications,
     setNotifications: collab.setNotifications,
     loadStatus: workspace.loadStatus,
+    reloadWorkspaceAdapter: workspace.reloadWorkspaceAdapter,
     setHealth: workspace.setHealth,
     setMeta: workspace.setMeta,
     setStatusError: workspace.setStatusError,

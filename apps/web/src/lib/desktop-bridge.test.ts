@@ -66,6 +66,14 @@ describe('server-config (self-hosted URL resolution)', () => {
     expect(getDerivedWsUrl()).toBe('ws://127.0.0.1:1234');
     expect(formatServerDisplayLabel('http://127.0.0.1:3001')).toBe('127.0.0.1:3001');
 
+    // LAN IP self-hosted server on :3001 also derives :1234 for Hocuspocus
+    setConfiguredServerOrigin('http://192.168.1.14:3001');
+    expect(getDerivedWsUrl()).toBe('ws://192.168.1.14:1234');
+
+    // LAN HTTPS reverse proxy on :8443 derives wss://.../ws
+    setConfiguredServerOrigin('https://192.168.1.14:8443');
+    expect(getDerivedWsUrl()).toBe('wss://192.168.1.14:8443/ws');
+
     // HTTPS VPS reverse proxy derives wss://.../ws
     setConfiguredServerOrigin('https://yesson.selfhosted.org');
     expect(getServerRootUrl()).toBe('https://yesson.selfhosted.org');

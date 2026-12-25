@@ -16,7 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readNavigatorOnline } from '../hooks/useNetworkStatus';
 import { isIndexedDbOrigin } from './offline-yjs';
-import { getDerivedWsUrl, normalizeWsUrl } from './server-config';
+import { getDerivedWsUrl, getSameOriginWsUrl, normalizeWsUrl } from './server-config';
 
 export type OfflineSyncBadgeState = 'synced' | 'offline' | 'syncing';
 
@@ -54,7 +54,7 @@ export function computeOfflineSyncBadgeState(input: OfflineSyncStatusInput): Off
   return 'synced';
 }
 
-export function getRealtimeWsUrl(): string | null {
+export function getRealtimeWsUrl(options?: { allowSameOriginFallback?: boolean }): string | null {
   if (typeof window !== 'undefined') {
     try {
       const param = new URLSearchParams(window.location.search).get('wsUrl');
@@ -65,7 +65,12 @@ export function getRealtimeWsUrl(): string | null {
       // Ignore malformed query param
     }
   }
-  return getDerivedWsUrl();
+  const derived = getDerivedWsUrl();
+  if (derived) return derived;
+  if (options?.allowSameOriginFallback) {
+    return getSameOriginWsUrl();
+  }
+  return null;
 }
 
 export interface UsePageRealtimeOptions {
@@ -76,6 +81,7 @@ export interface UsePageRealtimeOptions {
   token?: string;
   wsUrl?: string | null;
   isOnline?: boolean;
+  allowSameOriginWs?: boolean;
 }
 
 export interface PageRealtimeState {
@@ -102,9 +108,11 @@ export function usePageRealtime({
   token,
   wsUrl,
   isOnline: isOnlineProp,
+  allowSameOriginWs = false,
 }: UsePageRealtimeOptions): PageRealtimeState {
   const isOnline = isOnlineProp ?? readNavigatorOnline();
-  const resolvedWsUrl = wsUrl !== undefined ? wsUrl : getRealtimeWsUrl();
+  const resolvedWsUrl =
+    wsUrl !== undefined ? wsUrl : getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs });
   const canConnectRemote = Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
 
   const localAwareness = useMemo(() => new Awareness(ydoc), [ydoc]);
@@ -265,6 +273,7 @@ export interface UseDatabaseRealtimeOptions {
   token?: string;
   wsUrl?: string | null;
   isOnline?: boolean;
+  allowSameOriginWs?: boolean;
   onEvent: (event: DatabaseRoomEvent) => void;
 }
 
@@ -278,9 +287,11 @@ export function useDatabaseRealtime({
   token,
   wsUrl,
   isOnline = true,
+  allowSameOriginWs = false,
   onEvent,
 }: UseDatabaseRealtimeOptions): { connected: boolean } {
-  const resolvedWsUrl = wsUrl !== undefined ? wsUrl : getRealtimeWsUrl();
+  const resolvedWsUrl =
+    wsUrl !== undefined ? wsUrl : getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs });
   const canConnectRemote =
     Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(collectionId) && isOnline;
   const [connected, setConnected] = useState(false);

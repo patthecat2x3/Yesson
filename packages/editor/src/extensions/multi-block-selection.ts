@@ -253,7 +253,9 @@ export const MultiBlockSelectionExtension = Extension.create({
       Escape: () => {
         const current = getMultiBlockSelectionState(this.editor.state);
         if (current.selectedBlockIds.length > 0) {
-          return this.editor.commands.clearBlockSelection();
+          this.editor.commands.clearBlockSelection();
+          this.editor.commands.blur();
+          return true;
         }
         const currentBlockId = getCurrentBlockId(this.editor.state);
         if (currentBlockId) {

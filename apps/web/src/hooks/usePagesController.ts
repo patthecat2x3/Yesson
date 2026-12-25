@@ -41,7 +41,11 @@ import {
 } from '../lib/publish';
 import { getRealtimeWsUrl, usePageRealtime } from '../lib/realtime';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
-import { DEFAULT_LOCAL_WORKSPACE_ID, type WorkspaceDataAdapter } from '../lib/workspace-adapter';
+import {
+  type AdapterMode,
+  DEFAULT_LOCAL_WORKSPACE_ID,
+  type WorkspaceDataAdapter,
+} from '../lib/workspace-adapter';
 import type { ClientPageActivityCategory } from '../types/collaboration';
 import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from '../types/inbox';
 import {
@@ -84,6 +88,7 @@ export function collectSubtreeIds(
 
 export interface UsePagesControllerOptions {
   adapterRef: React.RefObject<WorkspaceDataAdapter>;
+  adapterMode: AdapterMode;
   isOnline: boolean;
   workspaces: readonly WorkspaceRecord[];
   activeWorkspaceId: string;
@@ -116,6 +121,7 @@ export interface UsePagesControllerOptions {
 
 export function usePagesController({
   adapterRef,
+  adapterMode,
   isOnline,
   workspaces,
   activeWorkspaceId,
@@ -1390,15 +1396,19 @@ export function usePagesController({
   }, []);
 
   const activePageYDoc = getYDocForPage(activePage.id);
+  const allowSameOriginWs = adapterMode === 'server-api';
   const pageRealtime = usePageRealtime({
     workspaceId: activeWorkspaceId,
     pageId: activePage.id,
     ydoc: activePageYDoc,
     presenceUser: localPresenceUser,
     isOnline,
+    allowSameOriginWs,
   });
   const useCollaborativeAwareness =
-    pageRealtime.connected || pageRealtime.collaborators.length > 0 || Boolean(getRealtimeWsUrl());
+    pageRealtime.connected ||
+    pageRealtime.collaborators.length > 0 ||
+    Boolean(getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs }));
 
   const activePageOfflinePin = useMemo(
     () => offlinePins.find((pin) => pin.pageId === activePage.id) ?? null,

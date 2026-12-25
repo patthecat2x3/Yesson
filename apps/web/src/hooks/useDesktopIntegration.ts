@@ -41,6 +41,7 @@ export interface UseDesktopIntegrationOptions {
   workspaceNotifications: readonly LocalInboxNotification[];
   setNotifications: React.Dispatch<React.SetStateAction<LocalInboxNotification[]>>;
   loadStatus: () => Promise<void>;
+  reloadWorkspaceAdapter: (options?: { preserveActivePage?: boolean }) => Promise<void>;
   setHealth: React.Dispatch<React.SetStateAction<HealthResponse | null>>;
   setMeta: React.Dispatch<React.SetStateAction<MetaResponse | null>>;
   setStatusError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -64,6 +65,7 @@ export function useDesktopIntegration({
   workspaceNotifications,
   setNotifications,
   loadStatus,
+  reloadWorkspaceAdapter,
   setHealth,
   setMeta,
   setStatusError,
@@ -166,13 +168,15 @@ export function useDesktopIntegration({
       setConfiguredServerOrigin(saved.activeServerUrl, saved.activeWsUrl);
       if (saved.activeServerUrl) {
         void loadStatus();
+        void reloadWorkspaceAdapter();
       } else {
         setHealth(null);
         setMeta(null);
         setStatusError(null);
+        void reloadWorkspaceAdapter();
       }
     },
-    [loadStatus, setHealth, setMeta, setStatusError],
+    [loadStatus, reloadWorkspaceAdapter, setHealth, setMeta, setStatusError],
   );
 
   const handleUpdateDesktopShortcuts = useCallback(
@@ -311,6 +315,7 @@ export function useDesktopIntegration({
         setServerPickerOpen(true);
       } else if (cfg.activeServerUrl) {
         void loadStatus();
+        void reloadWorkspaceAdapter();
       }
 
       const pendingLink = await desktopTakePendingDeepLink();
@@ -345,7 +350,7 @@ export function useDesktopIntegration({
       cancelled = true;
       for (const unsub of unsubs) unsub();
     };
-  }, [isDesktop, loadStatus, setSearchOpen]);
+  }, [isDesktop, loadStatus, reloadWorkspaceAdapter, setSearchOpen]);
 
   // Desktop-only tab keyboard shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+T, Ctrl+1..9)
   useEffect(() => {

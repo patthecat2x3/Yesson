@@ -39,5 +39,21 @@ export default defineConfig({
         deviceScaleFactor: 1,
       },
     },
+    {
+      name: 'firefox-smoke',
+      testMatch: /ms12-cross-browser-smoke\.spec\.ts/,
+      use: {
+        ...devices['Desktop Firefox'],
+        deviceScaleFactor: 1,
+      },
+    },
+    {
+      name: 'webkit-smoke',
+      testMatch: /ms12-cross-browser-smoke\.spec\.ts/,
+      use: {
+        ...devices['Desktop Safari'],
+        deviceScaleFactor: 1,
+      },
+    },
   ],
 });

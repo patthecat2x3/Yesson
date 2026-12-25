@@ -152,17 +152,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install pinned Playwright Chromium
-        run: pnpm exec playwright install chromium
+      - name: Install pinned Playwright browsers (Chromium, Firefox, WebKit)
+        run: pnpm exec playwright install chromium firefox webkit
 
       - name: Run MS-11 Responsive, DPI, WCAG 2.1 AA & Visual Regression Suite
-        run: pnpm exec playwright test e2e/p-m11-01-responsive-dpi.spec.ts e2e/ms11-responsive-dpi-a11y.spec.ts
+        run: pnpm exec playwright test e2e/p-m11-01-responsive-dpi.spec.ts e2e/ms11-responsive-dpi-a11y.spec.ts --project=chromium
+
+      - name: Run Multi-Browser Smoke Suite (Chromium, Firefox, WebKit)
+        run: pnpm test:cross-browser
 
       - name: Run Remaining Functional Playwright E2E Suite
-        run: pnpm exec playwright test --grep-invert "P-M11-01|P-M11-02|P-M11-03|BUG-004|P-M07-06"
+        run: pnpm exec playwright test --project=chromium --grep-invert "P-M11-01|P-M11-02|P-M11-03|BUG-004|P-M07-06|P-M12-03"
 
       - name: Run Serialized Performance-Sensitive E2E Gates
-        run: pnpm exec playwright test e2e/editor-5k-perf.spec.ts e2e/ms07-visual-and-perf-parity.spec.ts --workers=1
+        run: pnpm exec playwright test e2e/editor-5k-perf.spec.ts e2e/ms07-visual-and-perf-parity.spec.ts --project=chromium --workers=1
 
       - name: Upload Playwright report & visual diff artifacts on failure
         if: failure()

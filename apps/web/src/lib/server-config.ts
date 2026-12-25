@@ -168,7 +168,7 @@ export function getApiBaseUrl(): string {
  * Derives the Hocuspocus realtime WebSocket URL from:
  * 1. Explicit desktop profile `wsUrl`
  * 2. `VITE_WS_URL` environment variable
- * 3. Configured self-hosted server origin (`ws:`/`wss:` on port 1234 for local dev `:3001`, else `/ws`)
+ * 3. Configured self-hosted server origin (`ws:`/`wss:` on port 1234 when server runs on default `:3001`, else `/ws`)
  */
 export function getDerivedWsUrl(): string | null {
   const explicit = getConfiguredWsUrl();
@@ -183,10 +183,7 @@ export function getDerivedWsUrl(): string | null {
   try {
     const parsed = new URL(configured);
     const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
-    const isLocalDefaultApi =
-      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
-      parsed.port === '3001';
-    if (isLocalDefaultApi) {
+    if (parsed.port === '3001') {
       return `${wsProtocol}//${parsed.hostname}:1234`;
     }
     const basePath = parsed.pathname.replace(/\/+$/, '');
@@ -194,6 +191,19 @@ export function getDerivedWsUrl(): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Derives the same-origin `/ws` WebSocket endpoint when the web/PWA client is served
+ * through a single-origin reverse proxy or LAN gateway (excluding Vite dev `:5173`).
+ */
+export function getSameOriginWsUrl(): string | null {
+  if (typeof window === 'undefined' || !window.location?.host) return null;
+  const proto = window.location.protocol;
+  if (proto !== 'http:' && proto !== 'https:') return null;
+  if (window.location.port === '5173') return null;
+  const wsProtocol = proto === 'https:' ? 'wss:' : 'ws:';
+  return `${wsProtocol}//${window.location.host}/ws`;
 }
 
 export function formatServerDisplayLabel(origin: string | null): string {
