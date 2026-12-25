@@ -31,10 +31,7 @@ const DEFAULT_CAPABILITIES: IntegrationCapabilities = {
   read_user_info: 'none',
 };
 
-export function ConnectionsSettingsPanel({
-  workspaceId,
-  actorId,
-}: ConnectionsSettingsPanelProps) {
+export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSettingsPanelProps) {
   const [integrations, setIntegrations] = useState<IntegrationApp[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -180,8 +177,8 @@ export function ConnectionsSettingsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p style={{ color: 'var(--yesson-text-muted)' }}>
           Manage <code>/v1/*</code> public REST API integrations and OAuth 2.1 + PKCE apps. Grant
-          access to individual pages or databases from any page&apos;s{' '}
-          <strong>Connections</strong> menu.
+          access to individual pages or databases from any page&apos;s <strong>Connections</strong>{' '}
+          menu.
         </p>
         <Button
           data-testid="connections-new-btn"
@@ -360,7 +357,10 @@ export function ConnectionsSettingsPanel({
                   ['insert_comments', 'Insert comments'],
                 ] as const
               ).map(([capKey, label]) => (
-                <label key={capKey} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                <label
+                  key={capKey}
+                  className="flex items-center gap-1.5 text-[11px] cursor-pointer"
+                >
                   <input
                     type="checkbox"
                     checked={capabilities[capKey]}
@@ -514,7 +514,10 @@ export function ConnectionsSettingsPanel({
 
               {/* Active OAuth Grants */}
               {app.active_grants && app.active_grants.length > 0 && (
-                <div className="border-t pt-2 space-y-1" style={{ borderColor: 'var(--yesson-border)' }}>
+                <div
+                  className="border-t pt-2 space-y-1"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
                   <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
                     Active OAuth Grants ({app.active_grants.length})
                   </div>

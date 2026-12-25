@@ -183,13 +183,7 @@ export function parseFormula(source: string, options: ParseOptions = {}): ParseR
     ) {
       const opTok = advance();
       const operator: BinaryOperator =
-        opTok.kind === 'lt'
-          ? '<'
-          : opTok.kind === 'lte'
-            ? '<='
-            : opTok.kind === 'gt'
-              ? '>'
-              : '>=';
+        opTok.kind === 'lt' ? '<' : opTok.kind === 'lte' ? '<=' : opTok.kind === 'gt' ? '>' : '>=';
       const right = parseAdditive();
       left = {
         kind: 'BinaryExpr',
@@ -283,7 +277,9 @@ export function parseFormula(source: string, options: ParseOptions = {}): ParseR
     return left;
   };
 
-  const parseArgumentList = (openSpan: Token['span']): { args: AstNode[]; endSpan: Token['span'] } => {
+  const parseArgumentList = (
+    openSpan: Token['span'],
+  ): { args: AstNode[]; endSpan: Token['span'] } => {
     const args: AstNode[] = [];
     if (peek().kind === 'rparen') {
       const closeTok = advance();

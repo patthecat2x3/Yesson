@@ -70,7 +70,12 @@ export function resolveEmbedProvider(rawUrl: string): ResolvedEmbed | null {
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
 
   // YouTube
-  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com') {
+  if (
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtu.be' ||
+    host === 'youtube-nocookie.com'
+  ) {
     let videoId: string | null = null;
     if (host === 'youtu.be') {
       videoId = parsed.pathname.split('/').filter(Boolean)[0] ?? null;
@@ -159,9 +164,7 @@ export function resolveEmbedProvider(rawUrl: string): ResolvedEmbed | null {
     parsed.pathname.startsWith('/maps')
   ) {
     const query =
-      parsed.searchParams.get('q') ??
-      /^\/maps\/place\/([^/]+)/.exec(parsed.pathname)?.[1] ??
-      '';
+      parsed.searchParams.get('q') ?? /^\/maps\/place\/([^/]+)/.exec(parsed.pathname)?.[1] ?? '';
     const embedUrl = parsed.pathname.startsWith('/maps/embed')
       ? parsed.toString()
       : query
@@ -191,7 +194,10 @@ export function resolveEmbedProvider(rawUrl: string): ResolvedEmbed | null {
   }
 
   // Loom
-  if (host === 'loom.com' && (parsed.pathname.startsWith('/share/') || parsed.pathname.startsWith('/embed/'))) {
+  if (
+    host === 'loom.com' &&
+    (parsed.pathname.startsWith('/share/') || parsed.pathname.startsWith('/embed/'))
+  ) {
     const shareId = parsed.pathname.split('/').filter(Boolean)[1];
     if (shareId) {
       return {
@@ -207,7 +213,10 @@ export function resolveEmbedProvider(rawUrl: string): ResolvedEmbed | null {
   // CodePen
   if (host === 'codepen.io') {
     const parts = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length >= 3 && (parts[1] === 'pen' || parts[1] === 'embed' || parts[1] === 'details')) {
+    if (
+      parts.length >= 3 &&
+      (parts[1] === 'pen' || parts[1] === 'embed' || parts[1] === 'details')
+    ) {
       return {
         provider: 'codepen',
         embedUrl: `https://codepen.io/${encodeURIComponent(parts[0]!)}/embed/${encodeURIComponent(parts[2]!)}?default-tab=result`,
@@ -375,7 +384,10 @@ export const EmbedBlockNode = Node.create({
               embedUrl: attrs.embedUrl ?? resolved?.embedUrl ?? '',
               provider: attrs.provider ?? resolved?.provider ?? 'generic',
               title: attrs.title ?? resolved?.title ?? '',
-              height: Math.min(1200, Math.max(200, Math.round(attrs.height ?? resolved?.height ?? 420))),
+              height: Math.min(
+                1200,
+                Math.max(200, Math.round(attrs.height ?? resolved?.height ?? 420)),
+              ),
               aspectRatio: attrs.aspectRatio ?? resolved?.aspectRatio ?? '16 / 9',
               caption: attrs.caption ?? '',
             },
@@ -387,8 +399,7 @@ export const EmbedBlockNode = Node.create({
         ({ state, dispatch }) => {
           const node = state.doc.nodeAt(pos);
           if (!node || node.type.name !== this.name) return false;
-          const resolved =
-            attrs.url !== undefined ? resolveEmbedProvider(attrs.url) : null;
+          const resolved = attrs.url !== undefined ? resolveEmbedProvider(attrs.url) : null;
           const nextAttrs = {
             ...node.attrs,
             ...attrs,

@@ -2,10 +2,7 @@
 import { Editor } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
 import { describe, expect, it } from 'vitest';
-import {
-  createYessonExtensions,
-  extractSuggestionsFromDoc,
-} from './index.js';
+import { createYessonExtensions, extractSuggestionsFromDoc } from './index.js';
 
 function createTestEditor(initialText: string): Editor {
   return new Editor({

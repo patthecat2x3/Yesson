@@ -113,13 +113,7 @@ export function registerAutomationRoutes(
     const parsedRuleId = parseOrThrow(uuidV7Schema, ruleId);
     const body = parseOrThrow(UpdateAutomationRuleRequestSchema, request.body);
 
-    await requireCollectionAccess(
-      request,
-      body.workspace_id,
-      collectionId,
-      'edit',
-      body.actor_id,
-    );
+    await requireCollectionAccess(request, body.workspace_id, collectionId, 'edit', body.actor_id);
 
     const updated = await automationService.updateRule(collectionId, parsedRuleId, body);
     return reply.status(200).send(AutomationRuleSchema.parse(updated));

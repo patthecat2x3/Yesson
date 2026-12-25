@@ -142,13 +142,7 @@ describe('P-M10-03: PWA Manifest, Mobile Icons & Responsive Breakpoints', () => 
   });
 
   it('sets Tauri desktop minWidth/minHeight to 480x500 for 50% Windows Snap support', () => {
-    const tauriConfPath = path.resolve(
-      WEB_ROOT,
-      '..',
-      'desktop',
-      'src-tauri',
-      'tauri.conf.json',
-    );
+    const tauriConfPath = path.resolve(WEB_ROOT, '..', 'desktop', 'src-tauri', 'tauri.conf.json');
     const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8')) as {
       app: { windows: Array<{ minWidth: number; minHeight: number }> };
     };

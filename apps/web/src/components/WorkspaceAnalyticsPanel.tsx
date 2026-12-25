@@ -1,14 +1,7 @@
 import { isUuidV7, type WorkspaceAnalyticsResponse } from '@yesson/contracts';
 import { BadgeCheck, BarChart3, Clock, Eye, FileText, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getWorkspaceAnalytics } from '../lib/governance';
 
 export interface WorkspaceAnalyticsPanelProps {
@@ -61,13 +54,7 @@ export function WorkspaceAnalyticsPanel({
   const [loading, setLoading] = useState(false);
 
   const fallback = useMemo(
-    () =>
-      buildFallbackWorkspaceAnalytics(
-        workspaceId,
-        days,
-        localPageCount,
-        localVerifiedCount,
-      ),
+    () => buildFallbackWorkspaceAnalytics(workspaceId, days, localPageCount, localVerifiedCount),
     [workspaceId, days, localPageCount, localVerifiedCount],
   );
 
@@ -129,7 +116,9 @@ export function WorkspaceAnalyticsPanel({
               data-testid={`workspace-analytics-range-${windowDays}d`}
               onClick={() => setDays(windowDays)}
               className={`rounded px-2 py-0.5 cursor-pointer ${
-                days === windowDays ? 'bg-[#2383e2] text-white font-semibold' : 'opacity-75 hover:opacity-100'
+                days === windowDays
+                  ? 'bg-[#2383e2] text-white font-semibold'
+                  : 'opacity-75 hover:opacity-100'
               }`}
             >
               {windowDays}d
@@ -142,9 +131,15 @@ export function WorkspaceAnalyticsPanel({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div
           className="rounded-lg border p-3"
-          style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
         >
-          <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+          <div
+            className="flex items-center gap-1 text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <Eye size={12} />
             <span>Total views</span>
           </div>
@@ -155,9 +150,15 @@ export function WorkspaceAnalyticsPanel({
 
         <div
           className="rounded-lg border p-3"
-          style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
         >
-          <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+          <div
+            className="flex items-center gap-1 text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <Users size={12} />
             <span>Unique viewers</span>
           </div>
@@ -168,9 +169,15 @@ export function WorkspaceAnalyticsPanel({
 
         <div
           className="rounded-lg border p-3"
-          style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
         >
-          <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+          <div
+            className="flex items-center gap-1 text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <BadgeCheck size={12} className="text-emerald-500" />
             <span>Verified pages</span>
           </div>
@@ -186,9 +193,15 @@ export function WorkspaceAnalyticsPanel({
 
         <div
           className="rounded-lg border p-3"
-          style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
         >
-          <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+          <div
+            className="flex items-center gap-1 text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <FileText size={12} />
             <span>Active pages</span>
           </div>
@@ -206,7 +219,10 @@ export function WorkspaceAnalyticsPanel({
         <div className="font-medium text-[12px]">Views &amp; edits trend ({days} days)</div>
         <div className="h-[150px] w-full">
           {loading ? (
-            <div className="flex h-full items-center justify-center" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="flex h-full items-center justify-center"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Loading workspace analytics...
             </div>
           ) : (

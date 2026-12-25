@@ -127,7 +127,9 @@ export function DesktopTabBar({
                   onCloseTab(tab.id);
                 }}
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] yesson-hover transition-opacity cursor-pointer ${
-                  isActive ? 'opacity-65 hover:opacity-100' : 'opacity-0 group-hover:opacity-65 hover:opacity-100'
+                  isActive
+                    ? 'opacity-65 hover:opacity-100'
+                    : 'opacity-0 group-hover:opacity-65 hover:opacity-100'
                 }`}
               >
                 <X size={11} />
@@ -167,11 +169,7 @@ export function DesktopTabBar({
         <span
           className="h-2 w-2 shrink-0 rounded-full"
           style={{
-            backgroundColor: serverOrigin
-              ? serverConnected
-                ? '#22c55e'
-                : '#f59e0b'
-              : '#9ca3af',
+            backgroundColor: serverOrigin ? (serverConnected ? '#22c55e' : '#f59e0b') : '#9ca3af',
           }}
         />
         <Server size={12} className="shrink-0 opacity-75" />

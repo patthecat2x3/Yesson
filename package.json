@@ -16,6 +16,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:visual": "playwright test e2e/ms11-responsive-dpi-a11y.spec.ts",
+    "check:licenses": "node infra/scripts/check-licenses.mjs",
+    "check:secrets": "node infra/scripts/check-secrets.mjs",
     "bench:editor": "tsx benchmarks/editor-5k.ts",
     "bench:postgres": "tsx benchmarks/postgres-100k.ts",
     "bench:graph": "tsx benchmarks/graph-10k.ts",
@@ -34,7 +37,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.22.0",
-    "@playwright/test": "^1.51.1",
+    "@playwright/test": "1.66.0",
     "@types/node": "^22.13.10",
     "@types/pg": "^8.23.1",
     "eslint": "^9.22.0",

@@ -31,7 +31,10 @@ declare module '@tiptap/core' {
       setTableRowColor: (
         tablePos: number,
         rowIndex: number,
-        options: { backgroundColor?: NotionBackgroundColor | null; textColor?: NotionColorHue | null },
+        options: {
+          backgroundColor?: NotionBackgroundColor | null;
+          textColor?: NotionColorHue | null;
+        },
       ) => ReturnType;
       addTableColumn: (tablePos: number, atIndex?: number) => ReturnType;
       deleteTableColumn: (tablePos: number, colIndex: number) => ReturnType;
@@ -41,12 +44,18 @@ declare module '@tiptap/core' {
       setTableColumnColor: (
         tablePos: number,
         colIndex: number,
-        options: { backgroundColor?: NotionBackgroundColor | null; textColor?: NotionColorHue | null },
+        options: {
+          backgroundColor?: NotionBackgroundColor | null;
+          textColor?: NotionColorHue | null;
+        },
       ) => ReturnType;
       setTableColumnWidth: (tablePos: number, colIndex: number, widthPx: number) => ReturnType;
       setTableCellColor: (
         cellPos: number,
-        options: { backgroundColor?: NotionBackgroundColor | null; textColor?: NotionColorHue | null },
+        options: {
+          backgroundColor?: NotionBackgroundColor | null;
+          textColor?: NotionColorHue | null;
+        },
       ) => ReturnType;
     };
   }
@@ -154,7 +163,12 @@ function createEmptyCell(schema: ProseMirrorNode['type']['schema']): ProseMirror
   ]);
 }
 
-function getCellTextPos(tablePos: number, tableNode: ProseMirrorNode, rowIndex: number, colIndex: number): number | null {
+function getCellTextPos(
+  tablePos: number,
+  tableNode: ProseMirrorNode,
+  rowIndex: number,
+  colIndex: number,
+): number | null {
   if (rowIndex < 0 || rowIndex >= tableNode.childCount) return null;
   let pos = tablePos + 1;
   for (let r = 0; r < tableNode.childCount; r += 1) {
@@ -323,7 +337,10 @@ export const SimpleTableNode = Node.create({
           if (mutation.target === colgroup || colgroup.contains(mutation.target)) {
             return true;
           }
-          if (mutation.type === 'attributes' && (mutation.target === dom || mutation.target === table)) {
+          if (
+            mutation.type === 'attributes' &&
+            (mutation.target === dom || mutation.target === table)
+          ) {
             return true;
           }
           return false;
@@ -383,7 +400,10 @@ export const SimpleTableNode = Node.create({
           const targetPos = getCellTextPos(tablePos, updatedTable, rowCount, 0);
           if (targetPos !== null) {
             const tr = this.editor.state.tr.setSelection(
-              TextSelection.create(this.editor.state.doc, Math.min(targetPos, this.editor.state.doc.content.size)),
+              TextSelection.create(
+                this.editor.state.doc,
+                Math.min(targetPos, this.editor.state.doc.content.size),
+              ),
             );
             this.editor.view.dispatch(tr.scrollIntoView());
           }
@@ -624,10 +644,13 @@ export const SimpleTableNode = Node.create({
                 const nextAttrs: Record<string, unknown> = { ...cell.attrs };
                 if (options.backgroundColor !== undefined) {
                   nextAttrs['backgroundColor'] =
-                    options.backgroundColor === 'default_background' ? null : options.backgroundColor;
+                    options.backgroundColor === 'default_background'
+                      ? null
+                      : options.backgroundColor;
                 }
                 if (options.textColor !== undefined) {
-                  nextAttrs['textColor'] = options.textColor === 'default' ? null : options.textColor;
+                  nextAttrs['textColor'] =
+                    options.textColor === 'default' ? null : options.textColor;
                 }
                 nextCells.push(cell.type.create(nextAttrs, cell.content, cell.marks));
               });
@@ -758,7 +781,9 @@ export const SimpleTableNode = Node.create({
             for (let i = 0; i < row.childCount; i += 1) {
               const cell = row.child(i);
               if (i === colIndex) {
-                cells.push(cell.type.create(cell.attrs, [paraType.create({ blockId: createUuidV7() })]));
+                cells.push(
+                  cell.type.create(cell.attrs, [paraType.create({ blockId: createUuidV7() })]),
+                );
               } else {
                 cells.push(cell);
               }
@@ -832,10 +857,13 @@ export const SimpleTableNode = Node.create({
                 const nextAttrs: Record<string, unknown> = { ...cell.attrs };
                 if (options.backgroundColor !== undefined) {
                   nextAttrs['backgroundColor'] =
-                    options.backgroundColor === 'default_background' ? null : options.backgroundColor;
+                    options.backgroundColor === 'default_background'
+                      ? null
+                      : options.backgroundColor;
                 }
                 if (options.textColor !== undefined) {
-                  nextAttrs['textColor'] = options.textColor === 'default' ? null : options.textColor;
+                  nextAttrs['textColor'] =
+                    options.textColor === 'default' ? null : options.textColor;
                 }
                 cells.push(cell.type.create(nextAttrs, cell.content, cell.marks));
               } else {

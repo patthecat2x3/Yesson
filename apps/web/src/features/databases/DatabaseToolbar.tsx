@@ -359,7 +359,10 @@ export function DatabaseToolbar({
       return `${prop?.name ?? 'Property'}: ${opLabel}`;
     }
     let valLabel = '';
-    if (prop && (prop.type === 'select' || prop.type === 'status' || prop.type === 'multi_select')) {
+    if (
+      prop &&
+      (prop.type === 'select' || prop.type === 'status' || prop.type === 'multi_select')
+    ) {
       const opt = getSelectOptions(prop).find((o) => o.id === cond.value || o.name === cond.value);
       valLabel = opt?.name ?? String(cond.value ?? '');
     } else if (typeof cond.value === 'boolean') {
@@ -373,7 +376,7 @@ export function DatabaseToolbar({
   };
 
   const menuTargetView = viewMenuTargetId
-    ? views.find((v) => v.id === viewMenuTargetId) ?? null
+    ? (views.find((v) => v.id === viewMenuTargetId) ?? null)
     : null;
 
   return (
@@ -502,98 +505,98 @@ export function DatabaseToolbar({
                 data-testid="db-view-tabs"
                 className="flex min-w-0 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden"
               >
-              {views.map((v, idx) => {
-                const isActive = v.id === activeView.id;
-                const isRenaming = renamingViewId === v.id;
-                return (
-                  <div
-                    key={v.id}
-                    ref={(el) => {
-                      viewTabRefs.current[v.id] = el;
-                    }}
-                    draggable={!collection.isLocked}
-                    onDragStart={() => setDragTabIdx(idx)}
-                    onDragOver={(e) => {
-                      if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
-                    }}
-                    onDrop={() => {
-                      if (dragTabIdx !== null && dragTabIdx !== idx) {
-                        onReorderViews(dragTabIdx, idx);
-                      }
-                      setDragTabIdx(null);
-                    }}
-                    onDragEnd={() => setDragTabIdx(null)}
-                    className="relative flex shrink-0 items-center"
-                    style={{
-                      borderBottom: isActive
-                        ? '2px solid var(--yesson-text)'
-                        : '2px solid transparent',
-                    }}
-                  >
-                    {isRenaming ? (
-                      <input
-                        autoFocus
-                        aria-label="Rename view"
-                        value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        onBlur={() => {
-                          if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
-                          setRenamingViewId(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
+                {views.map((v, idx) => {
+                  const isActive = v.id === activeView.id;
+                  const isRenaming = renamingViewId === v.id;
+                  return (
+                    <div
+                      key={v.id}
+                      ref={(el) => {
+                        viewTabRefs.current[v.id] = el;
+                      }}
+                      draggable={!collection.isLocked}
+                      onDragStart={() => setDragTabIdx(idx)}
+                      onDragOver={(e) => {
+                        if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
+                      }}
+                      onDrop={() => {
+                        if (dragTabIdx !== null && dragTabIdx !== idx) {
+                          onReorderViews(dragTabIdx, idx);
+                        }
+                        setDragTabIdx(null);
+                      }}
+                      onDragEnd={() => setDragTabIdx(null)}
+                      className="relative flex shrink-0 items-center"
+                      style={{
+                        borderBottom: isActive
+                          ? '2px solid var(--yesson-text)'
+                          : '2px solid transparent',
+                      }}
+                    >
+                      {isRenaming ? (
+                        <input
+                          autoFocus
+                          aria-label="Rename view"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => {
                             if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
                             setRenamingViewId(null);
-                          } else if (e.key === 'Escape') {
-                            setRenamingViewId(null);
-                          }
-                        }}
-                        className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
-                        style={{
-                          backgroundColor: 'var(--yesson-bg)',
-                          borderColor: 'var(--yesson-accent)',
-                          color: 'var(--yesson-text)',
-                        }}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        data-testid={`db-view-tab-${v.type}`}
-                        onClick={() => {
-                          if (isActive) {
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
+                              setRenamingViewId(null);
+                            } else if (e.key === 'Escape') {
+                              setRenamingViewId(null);
+                            }
+                          }}
+                          className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg)',
+                            borderColor: 'var(--yesson-accent)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`db-view-tab-${v.type}`}
+                          onClick={() => {
+                            if (isActive) {
+                              setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
+                            } else {
+                              onSelectView(v.id);
+                            }
+                          }}
+                          className="flex items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+                          style={{
+                            color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                            fontWeight: isActive ? 500 : 400,
+                          }}
+                        >
+                          {getViewIcon(v.type)}
+                          <span className="max-w-[140px] truncate">{v.name}</span>
+                        </button>
+                      )}
+                      {isActive && !isRenaming && (
+                        <button
+                          type="button"
+                          data-testid="db-view-tab-menu-btn"
+                          aria-label="View options"
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
-                          } else {
-                            onSelectView(v.id);
-                          }
-                        }}
-                        className="flex items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
-                        style={{
-                          color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-                          fontWeight: isActive ? 500 : 400,
-                        }}
-                      >
-                        {getViewIcon(v.type)}
-                        <span className="max-w-[140px] truncate">{v.name}</span>
-                      </button>
-                    )}
-                    {isActive && !isRenaming && (
-                      <button
-                        type="button"
-                        data-testid="db-view-tab-menu-btn"
-                        aria-label="View options"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
-                        }}
-                        className="rounded p-0.5 yesson-hover cursor-pointer"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        <ChevronDown className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+                          }}
+                          className="rounded p-0.5 yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <ChevronDown className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Hover-revealed + Add View button pinned outside scroll strip so it never clips/overlaps */}
@@ -696,7 +699,10 @@ export function DatabaseToolbar({
             ariaLabel="Add view"
             className="w-[min(348px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5"
           >
-            <div className="mb-2 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="mb-2 text-[11px] font-semibold"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Add view
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
@@ -752,7 +758,10 @@ export function DatabaseToolbar({
             onClick={() => setFilterBarOpen((v) => !v)}
             className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
             style={{
-              color: filterCount > 0 || filterBarOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+              color:
+                filterCount > 0 || filterBarOpen
+                  ? 'var(--yesson-accent)'
+                  : 'var(--yesson-text-muted)',
             }}
           >
             <Filter className="h-3.5 w-3.5" />
@@ -771,7 +780,8 @@ export function DatabaseToolbar({
             onClick={() => setSortOpen((v) => !v)}
             className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
             style={{
-              color: sortCount > 0 || sortOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+              color:
+                sortCount > 0 || sortOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
             }}
           >
             <ArrowUpDown className="h-3.5 w-3.5" />
@@ -830,7 +840,9 @@ export function DatabaseToolbar({
                         onUpdateView((prev) => ({
                           ...prev,
                           sorts: prev.sorts.map((item, i) =>
-                            i === idx ? { ...item, direction: dir as DatabaseSort['direction'] } : item,
+                            i === idx
+                              ? { ...item, direction: dir as DatabaseSort['direction'] }
+                              : item,
                           ),
                         }))
                       }
@@ -892,7 +904,9 @@ export function DatabaseToolbar({
               }}
             >
               <Zap className="h-3.5 w-3.5" />
-              {automationCount > 0 && <span className="text-[11px] font-medium">{automationCount}</span>}
+              {automationCount > 0 && (
+                <span className="text-[11px] font-medium">{automationCount}</span>
+              )}
             </button>
           )}
 
@@ -905,7 +919,11 @@ export function DatabaseToolbar({
                 backgroundColor: 'var(--yesson-bg)',
               }}
             >
-              <Search className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} aria-hidden="true" />
+              <Search
+                className="h-3 w-3 shrink-0"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                aria-hidden="true"
+              />
               <input
                 ref={searchInputRef}
                 autoFocus
@@ -1064,7 +1082,9 @@ export function DatabaseToolbar({
               aria-label="New from template"
               aria-haspopup="dialog"
               aria-expanded={templatesOpen}
-              title={isOffline ? 'Database templates require an online connection' : 'New from template'}
+              title={
+                isOffline ? 'Database templates require an online connection' : 'New from template'
+              }
               onClick={() => setTemplatesOpen((v) => !v)}
               className="flex items-center border-l border-white/25 px-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
               style={{
@@ -1089,7 +1109,10 @@ export function DatabaseToolbar({
             ariaLabel="Database templates"
             className="w-[min(264px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-1.5"
           >
-            <div className="mb-1 px-2 py-0.5 text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="mb-1 px-2 py-0.5 text-[11px] font-medium"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Templates for {collection.title}
             </div>
             <div className="max-h-56 space-y-0.5 overflow-y-auto">
@@ -1291,7 +1314,9 @@ export function DatabaseToolbar({
                     onValueChange={(pid) =>
                       onUpdateView((prev) => ({
                         ...prev,
-                        sorts: prev.sorts.map((s, i) => (i === idx ? { ...s, property_id: pid } : s)),
+                        sorts: prev.sorts.map((s, i) =>
+                          i === idx ? { ...s, property_id: pid } : s,
+                        ),
                       }))
                     }
                     options={collection.properties.map((p) => ({ value: p.id, label: p.name }))}
@@ -1421,7 +1446,9 @@ export function DatabaseToolbar({
                                   }}
                                 >
                                   <span>{o.name}</span>
-                                  {active && <span style={{ color: 'var(--yesson-accent)' }}>✓</span>}
+                                  {active && (
+                                    <span style={{ color: 'var(--yesson-accent)' }}>✓</span>
+                                  )}
                                 </button>
                               );
                             })}
@@ -1430,7 +1457,9 @@ export function DatabaseToolbar({
                           <Select
                             ariaLabel="Checkbox filter value"
                             value={cond.value ? 'true' : 'false'}
-                            onValueChange={(v) => handleUpdateCondition(idx, { value: v === 'true' })}
+                            onValueChange={(v) =>
+                              handleUpdateCondition(idx, { value: v === 'true' })
+                            }
                             options={[
                               { value: 'true', label: 'Checked' },
                               { value: 'false', label: 'Unchecked' },
@@ -1441,7 +1470,13 @@ export function DatabaseToolbar({
                           <input
                             autoFocus
                             data-testid={`db-filter-pill-input-${idx}`}
-                            type={prop?.type === 'number' ? 'number' : prop?.type === 'date' ? 'date' : 'text'}
+                            type={
+                              prop?.type === 'number'
+                                ? 'number'
+                                : prop?.type === 'date'
+                                  ? 'date'
+                                  : 'text'
+                            }
                             value={String(cond.value ?? '')}
                             onChange={(e) =>
                               handleUpdateCondition(idx, {
@@ -1462,7 +1497,10 @@ export function DatabaseToolbar({
                         )}
                       </>
                     )}
-                    <div className="flex items-center justify-between border-t pt-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
+                    <div
+                      className="flex items-center justify-between border-t pt-1.5"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
                       <button
                         type="button"
                         onClick={() => handleRemoveCondition(idx)}

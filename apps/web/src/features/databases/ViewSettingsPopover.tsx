@@ -103,7 +103,8 @@ export interface ViewSettingsPopoverProps {
     patch: { name?: string; color?: PropertyOptionColor },
   ) => void;
   onDeleteSelectOption: (propertyId: string, optionId: string) => void;
-  onEditFormula?: ((property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void) | undefined;
+  onEditFormula?:
+    ((property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void) | undefined;
   onToggleLock: () => void;
   onToggleSubItems?: (() => void) | undefined;
   onToggleDependencies?: (() => void) | undefined;
@@ -201,7 +202,9 @@ export function ViewSettingsPopover({
   }, [open, initialPane, activeView.name]);
 
   const hiddenSet = new Set(activeView.settings.hiddenProperties);
-  const shownCount = collection.properties.filter((p) => p.isPrimary || !hiddenSet.has(p.id)).length;
+  const shownCount = collection.properties.filter(
+    (p) => p.isPrimary || !hiddenSet.has(p.id),
+  ).length;
   const groupableProps = collection.properties.filter((p) =>
     ['status', 'select', 'person', 'checkbox', 'relation', 'date'].includes(p.type),
   );
@@ -213,7 +216,7 @@ export function ViewSettingsPopover({
     : 'None';
   const conditionalRules = activeView.settings.conditionalColors ?? [];
   const editingProp = editingPropId
-    ? collection.properties.find((p) => p.id === editingPropId) ?? null
+    ? (collection.properties.find((p) => p.id === editingPropId) ?? null)
     : null;
 
   const commitViewName = () => {
@@ -256,7 +259,10 @@ export function ViewSettingsPopover({
       {pane === 'root' && (
         <div className="space-y-0.5">
           <div className="mb-1.5 px-1">
-            <div className="mb-1 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="mb-1 text-[11px] font-semibold"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               View settings
             </div>
             <input
@@ -287,7 +293,10 @@ export function ViewSettingsPopover({
               <LayoutPanelTop className="h-3.5 w-3.5 opacity-70" />
               Layout
             </span>
-            <span className="flex items-center gap-1 text-[11px] capitalize" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px] capitalize"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {activeView.type}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -303,7 +312,10 @@ export function ViewSettingsPopover({
               <Eye className="h-3.5 w-3.5 opacity-70" />
               Property visibility
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {shownCount} shown
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -322,7 +334,10 @@ export function ViewSettingsPopover({
               <Filter className="h-3.5 w-3.5 opacity-70" />
               Filter
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {filterCount > 0 ? `${filterCount} active` : 'None'}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -341,7 +356,10 @@ export function ViewSettingsPopover({
               <ArrowUpDown className="h-3.5 w-3.5 opacity-70" />
               Sort
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {sortCount > 0 ? `${sortCount} active` : 'None'}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -357,7 +375,10 @@ export function ViewSettingsPopover({
               <Layers className="h-3.5 w-3.5 opacity-70" />
               Group
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {groupedPropName}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -373,7 +394,10 @@ export function ViewSettingsPopover({
               <Palette className="h-3.5 w-3.5 opacity-70" />
               Conditional color
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {conditionalRules.length > 0 ? `${conditionalRules.length}` : 'Off'}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -392,7 +416,11 @@ export function ViewSettingsPopover({
             className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
           >
             <span className="flex items-center gap-2">
-              {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Link2 className="h-3.5 w-3.5 opacity-70" />}
+              {copiedLink ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5 opacity-70" />
+              )}
               {copiedLink ? 'Link copied' : 'Copy link to view'}
             </span>
           </button>
@@ -407,7 +435,10 @@ export function ViewSettingsPopover({
               <Database className="h-3.5 w-3.5 opacity-70" />
               Data source settings
             </span>
-            <span className="flex items-center gap-1 text-[11px] truncate max-w-[100px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px] truncate max-w-[100px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {collection.title || 'Database'}
               <ChevronRight className="h-3.5 w-3.5 shrink-0" />
             </span>
@@ -423,7 +454,10 @@ export function ViewSettingsPopover({
               <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
               Edit properties
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {collection.properties.length}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -443,7 +477,10 @@ export function ViewSettingsPopover({
                 <Zap className="h-3.5 w-3.5 opacity-70" />
                 Automations
               </span>
-              <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              <span
+                className="flex items-center gap-1 text-[11px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 {(collection.automations ?? []).length}
                 <ChevronRight className="h-3.5 w-3.5" />
               </span>
@@ -487,7 +524,10 @@ export function ViewSettingsPopover({
           {(onOpenCsvImport || onOpenCsvMerge || onExportCsv) && (
             <>
               <div className="my-1 h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
-              <div className="px-2 py-0.5 text-[10px] font-semibold uppercase" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="px-2 py-0.5 text-[10px] font-semibold uppercase"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 CSV Import / Export
               </div>
               {onOpenCsvImport && (
@@ -659,7 +699,10 @@ export function ViewSettingsPopover({
           </div>
 
           {(activeView.type === 'gallery' || activeView.type === 'board') && (
-            <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-2 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="flex items-center justify-between gap-2 px-1 text-xs">
                 <span>Card preview</span>
                 <Select
@@ -719,7 +762,10 @@ export function ViewSettingsPopover({
           )}
 
           {activeView.type === 'calendar' && (
-            <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-2 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               {dateProps.length > 0 && (
                 <div className="flex items-center justify-between gap-2 px-1 text-xs">
                   <span>Show calendar by</span>
@@ -754,7 +800,10 @@ export function ViewSettingsPopover({
           )}
 
           {activeView.type === 'timeline' && (
-            <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-2 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="flex items-center justify-between px-1 text-xs">
                 <span>Show table</span>
                 <Switch
@@ -772,7 +821,10 @@ export function ViewSettingsPopover({
           )}
 
           {activeView.type === 'feed' && (
-            <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-2 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="flex items-center justify-between px-1 text-xs">
                 <span>Show author</span>
                 <Switch
@@ -879,7 +931,8 @@ export function ViewSettingsPopover({
           <div className="max-h-60 space-y-0.5 overflow-y-auto">
             {collection.properties
               .filter(
-                (p) => !propSearch.trim() || p.name.toLowerCase().includes(propSearch.toLowerCase()),
+                (p) =>
+                  !propSearch.trim() || p.name.toLowerCase().includes(propSearch.toLowerCase()),
               )
               .map((p) => {
                 const isHidden = hiddenSet.has(p.id);
@@ -905,10 +958,16 @@ export function ViewSettingsPopover({
                           })
                         }
                         className="rounded p-1 yesson-hover cursor-pointer"
-                        style={{ color: isHidden ? 'var(--yesson-text-faint)' : 'var(--yesson-text)' }}
+                        style={{
+                          color: isHidden ? 'var(--yesson-text-faint)' : 'var(--yesson-text)',
+                        }}
                         aria-label={isHidden ? `Show ${p.name}` : `Hide ${p.name}`}
                       >
-                        {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        {isHidden ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
                       </button>
                     ) : (
                       <span className="text-[10px]" style={{ color: 'var(--yesson-text-faint)' }}>
@@ -1128,8 +1187,8 @@ export function ViewSettingsPopover({
                               ...prev,
                               settings: {
                                 ...prev.settings,
-                                conditionalColors: (prev.settings.conditionalColors ?? []).map((r) =>
-                                  r.id === rule.id ? { ...r, value: e.target.value } : r,
+                                conditionalColors: (prev.settings.conditionalColors ?? []).map(
+                                  (r) => (r.id === rule.id ? { ...r, value: e.target.value } : r),
                                 ),
                               },
                             }))
@@ -1155,14 +1214,16 @@ export function ViewSettingsPopover({
                               ...prev,
                               settings: {
                                 ...prev.settings,
-                                conditionalColors: (prev.settings.conditionalColors ?? []).map((r) =>
-                                  r.id === rule.id ? { ...r, color: c } : r,
+                                conditionalColors: (prev.settings.conditionalColors ?? []).map(
+                                  (r) => (r.id === rule.id ? { ...r, color: c } : r),
                                 ),
                               },
                             }))
                           }
                           className={`h-4 w-4 rounded-full cursor-pointer ${OPTION_COLOR_CLASSES[c].dot} ${
-                            rule.color === c ? 'ring-2 ring-[#2383e2]' : 'opacity-70 hover:opacity-100'
+                            rule.color === c
+                              ? 'ring-2 ring-[#2383e2]'
+                              : 'opacity-70 hover:opacity-100'
                           }`}
                         />
                       ))}
@@ -1217,7 +1278,10 @@ export function ViewSettingsPopover({
                 className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
               >
                 <span className="truncate font-medium">{p.name}</span>
-                <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="flex items-center gap-1 text-[11px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   {PROPERTY_TYPE_LABELS[p.type]}
                   <ChevronRight className="h-3 w-3" />
                 </span>
@@ -1278,7 +1342,10 @@ export function ViewSettingsPopover({
           {renderBackHeader('Data source settings')}
           <div
             className="rounded-[8px] border p-2.5 space-y-1"
-            style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
           >
             <div className="flex items-center gap-1.5 text-xs font-semibold">
               <span>{collection.icon || '▦'}</span>
@@ -1376,7 +1443,10 @@ export function ViewSettingsPopover({
             </button>
           )}
 
-          <div className="flex items-center justify-between gap-2 px-1 pt-1 border-t text-xs" style={{ borderColor: 'var(--yesson-border)' }}>
+          <div
+            className="flex items-center justify-between gap-2 px-1 pt-1 border-t text-xs"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
             <span>Load limit</span>
             <Select
               data-testid="db-load-limit-select"

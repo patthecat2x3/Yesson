@@ -193,140 +193,135 @@ describe('P-M04-04 / TC-M04 / ISS-02 — 50 Simultaneous Yjs Co-Editors 30-Secon
     }
   }, 40_000);
 
-  it(
-    'converges 50 simultaneous Yjs editors across 2 Valkey-linked Hocuspocus replicas over 30s with identical SHA-256 hash and 0 lost operations',
-    async () => {
-      expect(bundleA.valkeyEnabled).toBe(true);
-      expect(bundleB.valkeyEnabled).toBe(true);
+  it('converges 50 simultaneous Yjs editors across 2 Valkey-linked Hocuspocus replicas over 30s with identical SHA-256 hash and 0 lost operations', async () => {
+    expect(bundleA.valkeyEnabled).toBe(true);
+    expect(bundleB.valkeyEnabled).toBe(true);
 
-      const roomName = formatPageRoomName(workspaceId, pageId);
-      const clients: Array<{
-        index: number;
-        port: number;
-        ydoc: Y.Doc;
-        websocket: HocuspocusProviderWebsocket;
-        provider: HocuspocusProvider;
-      }> = [];
+    const roomName = formatPageRoomName(workspaceId, pageId);
+    const clients: Array<{
+      index: number;
+      port: number;
+      ydoc: Y.Doc;
+      websocket: HocuspocusProviderWebsocket;
+      provider: HocuspocusProvider;
+    }> = [];
 
-      // Split 50 editors evenly across Replica A (25) and Replica B (25)
-      for (let i = 0; i < EDITOR_COUNT; i++) {
-        const port = i % 2 === 0 ? portA : portB;
-        const ydoc = new Y.Doc();
-        const websocket = new HocuspocusProviderWebsocket({
-          url: `ws://127.0.0.1:${port}`,
-          WebSocketPolyfill: WebSocket,
-        });
-        const provider = new HocuspocusProvider({
-          websocketProvider: websocket,
-          name: roomName,
-          document: ydoc,
-          token: `actor:${editorUserIds[i]!}`,
-        });
-        clients.push({ index: i, port, ydoc, websocket, provider });
-      }
+    // Split 50 editors evenly across Replica A (25) and Replica B (25)
+    for (let i = 0; i < EDITOR_COUNT; i++) {
+      const port = i % 2 === 0 ? portA : portB;
+      const ydoc = new Y.Doc();
+      const websocket = new HocuspocusProviderWebsocket({
+        url: `ws://127.0.0.1:${port}`,
+        WebSocketPolyfill: WebSocket,
+      });
+      const provider = new HocuspocusProvider({
+        websocketProvider: websocket,
+        name: roomName,
+        document: ydoc,
+        token: `actor:${editorUserIds[i]!}`,
+      });
+      clients.push({ index: i, port, ydoc, websocket, provider });
+    }
 
-      const generatedOpKeys: string[] = [];
-      const timers: ReturnType<typeof setInterval>[] = [];
+    const generatedOpKeys: string[] = [];
+    const timers: ReturnType<typeof setInterval>[] = [];
 
-      try {
-        // 1. Wait until all 50 clients are connected & synced
-        await waitForCondition(
-          () => clients.every((c) => c.provider.isSynced),
-          30_000,
-          50,
-          `all ${EDITOR_COUNT} editors initial sync`,
-        );
+    try {
+      // 1. Wait until all 50 clients are connected & synced
+      await waitForCondition(
+        () => clients.every((c) => c.provider.isSynced),
+        30_000,
+        50,
+        `all ${EDITOR_COUNT} editors initial sync`,
+      );
 
-        // 2. Sustained 30-second concurrent editing across all 50 editors
-        const startedAt = Date.now();
-        const deadline = startedAt + LOAD_DURATION_MS;
-        const seqByEditor = new Array<number>(EDITOR_COUNT).fill(0);
+      // 2. Sustained 30-second concurrent editing across all 50 editors
+      const startedAt = Date.now();
+      const deadline = startedAt + LOAD_DURATION_MS;
+      const seqByEditor = new Array<number>(EDITOR_COUNT).fill(0);
 
-        for (const client of clients) {
-          const intervalMs = 420 + (client.index % 5) * 35;
-          const timer = setInterval(() => {
-            if (Date.now() >= deadline) return;
-            const seq = ++seqByEditor[client.index]!;
-            const opKey = `e${String(client.index).padStart(2, '0')}-${String(seq).padStart(4, '0')}`;
-            generatedOpKeys.push(opKey);
+      for (const client of clients) {
+        const intervalMs = 420 + (client.index % 5) * 35;
+        const timer = setInterval(() => {
+          if (Date.now() >= deadline) return;
+          const seq = ++seqByEditor[client.index]!;
+          const opKey = `e${String(client.index).padStart(2, '0')}-${String(seq).padStart(4, '0')}`;
+          generatedOpKeys.push(opKey);
 
-            client.ydoc.transact(() => {
-              const text = client.ydoc.getText('content');
-              // Mix appends and mid-document insertions to stress CRDT interleaving
-              const pos =
-                seq % 3 === 0 ? Math.floor(text.length / 2) : text.length;
-              text.insert(pos, `[${opKey}]`);
-              client.ydoc.getArray<string>('opSequence').push([opKey]);
-              client.ydoc.getMap<string>('opLog').set(opKey, `ok:${seq}`);
+          client.ydoc.transact(() => {
+            const text = client.ydoc.getText('content');
+            // Mix appends and mid-document insertions to stress CRDT interleaving
+            const pos = seq % 3 === 0 ? Math.floor(text.length / 2) : text.length;
+            text.insert(pos, `[${opKey}]`);
+            client.ydoc.getArray<string>('opSequence').push([opKey]);
+            client.ydoc.getMap<string>('opLog').set(opKey, `ok:${seq}`);
+          });
+
+          if (seq % 4 === 0) {
+            client.provider.awareness?.setLocalStateField('user', {
+              id: editorUserIds[client.index]!,
+              name: `Load Editor ${client.index}`,
+              color: '#2383e2',
             });
-
-            if (seq % 4 === 0) {
-              client.provider.awareness?.setLocalStateField('user', {
-                id: editorUserIds[client.index]!,
-                name: `Load Editor ${client.index}`,
-                color: '#2383e2',
-              });
-            }
-          }, intervalMs);
-          timers.push(timer);
-        }
-
-        // Wait for the full 30-second load window
-        await new Promise((r) => setTimeout(r, LOAD_DURATION_MS + 150));
-        for (const t of timers) clearInterval(t);
-        timers.length = 0;
-
-        const expectedOpCount = generatedOpKeys.length;
-        expect(expectedOpCount).toBeGreaterThanOrEqual(EDITOR_COUNT * 20);
-
-        // 3. Wait for all 50 clients to receive every single operation
-        await waitForCondition(
-          () => clients.every((c) => c.ydoc.getMap<string>('opLog').size === expectedOpCount),
-          30_000,
-          100,
-          `all ${EDITOR_COUNT} editors to converge on ${expectedOpCount} operations`,
-        );
-
-        // 4. Verify identical SHA-256 final state hash across all 50 clients AND both servers
-        const referenceHash = hashDocumentState(clients[0]!.ydoc);
-        for (const client of clients) {
-          const clientHash = hashDocumentState(client.ydoc);
-          expect(clientHash, `Editor ${client.index} hash mismatch`).toBe(referenceHash);
-        }
-
-        const serverADoc = bundleA.server.documents.get(roomName);
-        const serverBDoc = bundleB.server.documents.get(roomName);
-        expect(serverADoc).toBeDefined();
-        expect(serverBDoc).toBeDefined();
-        expect(hashDocumentState(serverADoc!)).toBe(referenceHash);
-        expect(hashDocumentState(serverBDoc!)).toBe(referenceHash);
-
-        // 5. Verify 0 lost operations across Y.Map, Y.Array, and exact Y.Text character conservation
-        const finalMap = clients[0]!.ydoc.getMap<string>('opLog');
-        const finalSeqSet = new Set(clients[0]!.ydoc.getArray<string>('opSequence').toArray());
-        const finalText = clients[0]!.ydoc.getText('content').toString();
-        const expectedChars = generatedOpKeys.reduce((sum, key) => sum + key.length + 2, 0);
-        let lostOps = 0;
-        for (const key of generatedOpKeys) {
-          if (!finalMap.has(key) || !finalSeqSet.has(key)) {
-            lostOps++;
           }
-        }
-        expect(lostOps, `Zero lost operations across ${EDITOR_COUNT} simultaneous editors`).toBe(0);
-        expect(finalMap.size).toBe(expectedOpCount);
-        expect(finalSeqSet.size).toBe(expectedOpCount);
-        expect(finalText.length, 'Exact Y.Text character conservation across mid-doc edits').toBe(
-          expectedChars,
-        );
-      } finally {
-        for (const t of timers) clearInterval(t);
-        for (const c of clients) {
-          c.provider.destroy();
-          c.websocket.destroy();
-          c.ydoc.destroy();
+        }, intervalMs);
+        timers.push(timer);
+      }
+
+      // Wait for the full 30-second load window
+      await new Promise((r) => setTimeout(r, LOAD_DURATION_MS + 150));
+      for (const t of timers) clearInterval(t);
+      timers.length = 0;
+
+      const expectedOpCount = generatedOpKeys.length;
+      expect(expectedOpCount).toBeGreaterThanOrEqual(EDITOR_COUNT * 20);
+
+      // 3. Wait for all 50 clients to receive every single operation
+      await waitForCondition(
+        () => clients.every((c) => c.ydoc.getMap<string>('opLog').size === expectedOpCount),
+        30_000,
+        100,
+        `all ${EDITOR_COUNT} editors to converge on ${expectedOpCount} operations`,
+      );
+
+      // 4. Verify identical SHA-256 final state hash across all 50 clients AND both servers
+      const referenceHash = hashDocumentState(clients[0]!.ydoc);
+      for (const client of clients) {
+        const clientHash = hashDocumentState(client.ydoc);
+        expect(clientHash, `Editor ${client.index} hash mismatch`).toBe(referenceHash);
+      }
+
+      const serverADoc = bundleA.server.documents.get(roomName);
+      const serverBDoc = bundleB.server.documents.get(roomName);
+      expect(serverADoc).toBeDefined();
+      expect(serverBDoc).toBeDefined();
+      expect(hashDocumentState(serverADoc!)).toBe(referenceHash);
+      expect(hashDocumentState(serverBDoc!)).toBe(referenceHash);
+
+      // 5. Verify 0 lost operations across Y.Map, Y.Array, and exact Y.Text character conservation
+      const finalMap = clients[0]!.ydoc.getMap<string>('opLog');
+      const finalSeqSet = new Set(clients[0]!.ydoc.getArray<string>('opSequence').toArray());
+      const finalText = clients[0]!.ydoc.getText('content').toString();
+      const expectedChars = generatedOpKeys.reduce((sum, key) => sum + key.length + 2, 0);
+      let lostOps = 0;
+      for (const key of generatedOpKeys) {
+        if (!finalMap.has(key) || !finalSeqSet.has(key)) {
+          lostOps++;
         }
       }
-    },
-    120_000,
-  );
+      expect(lostOps, `Zero lost operations across ${EDITOR_COUNT} simultaneous editors`).toBe(0);
+      expect(finalMap.size).toBe(expectedOpCount);
+      expect(finalSeqSet.size).toBe(expectedOpCount);
+      expect(finalText.length, 'Exact Y.Text character conservation across mid-doc edits').toBe(
+        expectedChars,
+      );
+    } finally {
+      for (const t of timers) clearInterval(t);
+      for (const c of clients) {
+        c.provider.destroy();
+        c.websocket.destroy();
+        c.ydoc.destroy();
+      }
+    }
+  }, 120_000);
 });

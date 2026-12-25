@@ -43,9 +43,7 @@ describe('server-config (self-hosted URL resolution)', () => {
     expect(normalizeWsUrl('')).toBeNull();
     expect(normalizeWsUrl(null)).toBeNull();
     expect(normalizeWsUrl('ws://127.0.0.1:1234/')).toBe('ws://127.0.0.1:1234');
-    expect(normalizeWsUrl('wss://notes.my-vps.example/ws/')).toBe(
-      'wss://notes.my-vps.example/ws',
-    );
+    expect(normalizeWsUrl('wss://notes.my-vps.example/ws/')).toBe('wss://notes.my-vps.example/ws');
     expect(() => normalizeWsUrl('https://notes.my-vps.example')).toThrow();
   });
 
@@ -140,13 +138,13 @@ describe('deep-link (yesson:// URI parser & builder)', () => {
       kind: 'search',
       query: 'roadmap',
     });
-    expect(
-      parseYessonDeepLink('yesson://quick-capture?title=Meeting&body=Action%20items'),
-    ).toEqual({
-      kind: 'quick-capture',
-      title: 'Meeting',
-      body: 'Action items',
-    });
+    expect(parseYessonDeepLink('yesson://quick-capture?title=Meeting&body=Action%20items')).toEqual(
+      {
+        kind: 'quick-capture',
+        title: 'Meeting',
+        body: 'Action items',
+      },
+    );
   });
 
   it('rejects non-yesson schemes and unknown routes and builds canonical links', () => {

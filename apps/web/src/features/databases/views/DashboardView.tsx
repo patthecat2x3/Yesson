@@ -144,7 +144,11 @@ function extractNumericValue(er: EvaluatedRow, prop: ClientPropertyDef | null): 
     const n = Number(raw.replace(/,/g, '').trim());
     return Number.isFinite(n) ? n : null;
   }
-  if (typeof raw === 'object' && 'value' in raw && typeof (raw as { value?: unknown }).value === 'number') {
+  if (
+    typeof raw === 'object' &&
+    'value' in raw &&
+    typeof (raw as { value?: unknown }).value === 'number'
+  ) {
     return (raw as { value: number }).value;
   }
   return null;
@@ -171,9 +175,10 @@ export function computeKpiMetric(
   const targetProp =
     (kpi.property_id ? properties.find((p) => p.id === kpi.property_id) : null) ??
     (kpi.aggregation === 'percent_checked'
-      ? properties.find((p) => p.type === 'checkbox') ?? null
-      : properties.find((p) => p.type === 'number' || p.type === 'formula' || p.type === 'rollup') ??
-        null);
+      ? (properties.find((p) => p.type === 'checkbox') ?? null)
+      : (properties.find(
+          (p) => p.type === 'number' || p.type === 'formula' || p.type === 'rollup',
+        ) ?? null));
 
   let rawValue = 0;
   let coreText = '0';
@@ -333,9 +338,7 @@ export function DashboardView({
     () => collection.properties.filter((p) => p.type !== 'button'),
     [collection.properties],
   );
-  const [draftFilterPropId, setDraftFilterPropId] = useState<string>(
-    filterableProps[0]?.id ?? '',
-  );
+  const [draftFilterPropId, setDraftFilterPropId] = useState<string>(filterableProps[0]?.id ?? '');
   const activeDraftProp =
     filterableProps.find((p) => p.id === draftFilterPropId) ?? filterableProps[0] ?? null;
   const availableOps = activeDraftProp ? getOperatorsForPropertyType(activeDraftProp.type) : [];
@@ -509,11 +512,7 @@ export function DashboardView({
     });
   };
 
-  const handleResizeWidget = (
-    widget: DashboardWidget,
-    deltaCol: number,
-    deltaRow: number,
-  ) => {
+  const handleResizeWidget = (widget: DashboardWidget, deltaCol: number, deltaRow: number) => {
     if (collection.isLocked) return;
     const minCol = widget.kind === 'kpi' ? 2 : 4;
     const nextCol = Math.max(minCol, Math.min(12, widget.colSpan + deltaCol));
@@ -682,7 +681,11 @@ export function DashboardView({
 
               <select
                 data-testid="dashboard-filter-operator-select"
-                value={availableOps.includes(draftFilterOp) ? draftFilterOp : (availableOps[0] ?? 'equals')}
+                value={
+                  availableOps.includes(draftFilterOp)
+                    ? draftFilterOp
+                    : (availableOps[0] ?? 'equals')
+                }
                 onChange={(e) => setDraftFilterOp(e.target.value as FilterOperator)}
                 className="rounded-[6px] border px-2 py-1.5 text-xs"
                 style={{
@@ -698,8 +701,9 @@ export function DashboardView({
                 ))}
               </select>
 
-              {draftFilterOp !== 'is_empty' && draftFilterOp !== 'is_not_empty' && (
-                activeDraftProp &&
+              {draftFilterOp !== 'is_empty' &&
+                draftFilterOp !== 'is_not_empty' &&
+                (activeDraftProp &&
                 (activeDraftProp.type === 'status' ||
                   activeDraftProp.type === 'select' ||
                   activeDraftProp.type === 'multi_select') ? (
@@ -750,8 +754,7 @@ export function DashboardView({
                       color: 'var(--yesson-text)',
                     }}
                   />
-                )
-              )}
+                ))}
 
               <button
                 type="button"
@@ -798,7 +801,10 @@ export function DashboardView({
             ariaLabel="Add dashboard widget"
             className="w-[260px] p-2"
           >
-            <div className="mb-1.5 px-2 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="mb-1.5 px-2 text-[11px] font-semibold"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Add widget
             </div>
             <button
@@ -1286,12 +1292,18 @@ function KpiWidgetBody({
   properties: readonly ClientPropertyDef[];
 }) {
   const result = useMemo(() => computeKpiMetric(rows, properties, kpi), [rows, properties, kpi]);
-  const accent = OPTION_COLOR_CLASSES[kpi.accent_color ?? 'default'] ?? OPTION_COLOR_CLASSES.default;
+  const accent =
+    OPTION_COLOR_CLASSES[kpi.accent_color ?? 'default'] ?? OPTION_COLOR_CLASSES.default;
   const targetProp = kpi.property_id ? properties.find((p) => p.id === kpi.property_id) : null;
 
   return (
-    <div className={`flex h-full flex-col justify-between rounded-[8px] border p-3 ${accent.bg} ${accent.border}`}>
-      <div className="flex items-center justify-between text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+    <div
+      className={`flex h-full flex-col justify-between rounded-[8px] border p-3 ${accent.bg} ${accent.border}`}
+    >
+      <div
+        className="flex items-center justify-between text-[11px] font-medium"
+        style={{ color: 'var(--yesson-text-muted)' }}
+      >
         <span>
           {KPI_AGGREGATION_LABELS[kpi.aggregation]}
           {targetProp ? ` · ${targetProp.name}` : ''}
@@ -1456,7 +1468,7 @@ function DashboardEmbeddedViewBody({
     Boolean(widget.linked_view.source_collection_id) &&
     widget.linked_view.source_collection_id !== currentCollection.id;
   const targetCollection = isExternal
-    ? allCollections[widget.linked_view.source_collection_id!] ?? currentCollection
+    ? (allCollections[widget.linked_view.source_collection_id!] ?? currentCollection)
     : currentCollection;
 
   const targetProperties = useMemo(
@@ -1537,7 +1549,10 @@ function DashboardEmbeddedViewBody({
   };
 
   return (
-    <div data-testid={`dashboard-embedded-${widget.linked_view.view_type}-${widget.id}`} className="max-h-[340px] overflow-auto">
+    <div
+      data-testid={`dashboard-embedded-${widget.linked_view.view_type}-${widget.id}`}
+      className="max-h-[340px] overflow-auto"
+    >
       {widget.linked_view.view_type === 'board' ? (
         <BoardView
           collection={targetCollection}
@@ -1551,10 +1566,14 @@ function DashboardEmbeddedViewBody({
           apiBaseUrl={apiBaseUrl}
           onUpdateRow={(rowId, patch) => onUpdateRow(targetCollection.id, rowId, patch)}
           onAddRow={(initialProps) => onAddRow(targetCollection.id, initialProps)}
-          onDuplicateRow={onDuplicateRow ? (rowId) => onDuplicateRow(targetCollection.id, rowId) : undefined}
+          onDuplicateRow={
+            onDuplicateRow ? (rowId) => onDuplicateRow(targetCollection.id, rowId) : undefined
+          }
           onDeleteRow={onDeleteRow ? (rowId) => onDeleteRow(targetCollection.id, rowId) : undefined}
           onReorderRows={
-            onReorderRows ? (fromId, toId) => onReorderRows(targetCollection.id, fromId, toId) : undefined
+            onReorderRows
+              ? (fromId, toId) => onReorderRows(targetCollection.id, fromId, toId)
+              : undefined
           }
           onAddSelectOption={(propId, name, color) =>
             onAddSelectOption(targetCollection.id, propId, name, color)
@@ -1581,10 +1600,14 @@ function DashboardEmbeddedViewBody({
           apiBaseUrl={apiBaseUrl}
           onUpdateRow={(rowId, patch) => onUpdateRow(targetCollection.id, rowId, patch)}
           onAddRow={(initialProps) => onAddRow(targetCollection.id, initialProps)}
-          onDuplicateRow={onDuplicateRow ? (rowId) => onDuplicateRow(targetCollection.id, rowId) : undefined}
+          onDuplicateRow={
+            onDuplicateRow ? (rowId) => onDuplicateRow(targetCollection.id, rowId) : undefined
+          }
           onDeleteRow={onDeleteRow ? (rowId) => onDeleteRow(targetCollection.id, rowId) : undefined}
           onReorderRows={
-            onReorderRows ? (fromId, toId) => onReorderRows(targetCollection.id, fromId, toId) : undefined
+            onReorderRows
+              ? (fromId, toId) => onReorderRows(targetCollection.id, fromId, toId)
+              : undefined
           }
           onAddSelectOption={(propId, name, color) =>
             onAddSelectOption(targetCollection.id, propId, name, color)
@@ -1623,10 +1646,14 @@ function DashboardEmbeddedViewBody({
           onClosePeek={onClosePeek}
           onUpdateRow={(rowId, patch) => onUpdateRow(targetCollection.id, rowId, patch)}
           onAddRow={(initialProps) => onAddRow(targetCollection.id, initialProps)}
-          onDuplicateRow={onDuplicateRow ? (rowId) => onDuplicateRow(targetCollection.id, rowId) : undefined}
+          onDuplicateRow={
+            onDuplicateRow ? (rowId) => onDuplicateRow(targetCollection.id, rowId) : undefined
+          }
           onDeleteRow={onDeleteRow ? (rowId) => onDeleteRow(targetCollection.id, rowId) : undefined}
           onReorderRows={
-            onReorderRows ? (fromId, toId) => onReorderRows(targetCollection.id, fromId, toId) : undefined
+            onReorderRows
+              ? (fromId, toId) => onReorderRows(targetCollection.id, fromId, toId)
+              : undefined
           }
           onAddPropertyQuick={() => onAddPropertyQuick?.(targetCollection.id)}
           onAddProperty={

@@ -176,7 +176,8 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G021: evaluates ifs() multi-branch conditionals', () => {
-      const expr = 'ifs(prop("Score") >= 90, "A", prop("Score") >= 80, "B", prop("Score") >= 70, "C", "F")';
+      const expr =
+        'ifs(prop("Score") >= 90, "A", prop("Score") >= 80, "B", prop("Score") >= 70, "C", "F")';
       expect(evalVal(expr, { Score: 95 })).toBe('A');
       expect(evalVal(expr, { Score: 82 })).toBe('B');
       expect(evalVal(expr, { Score: 70 })).toBe('C');
@@ -216,7 +217,9 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G026: let() binds local variable cleanly', () => {
-      expect(evalVal('let(tax, prop("Price") * 0.1, prop("Price") + tax)', { Price: 100 })).toBe(110);
+      expect(evalVal('let(tax, prop("Price") * 0.1, prop("Price") + tax)', { Price: 100 })).toBe(
+        110,
+      );
     });
 
     it('G027: lets() binds sequential variables where later bindings reference earlier ones', () => {
@@ -435,7 +438,9 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
 
     it('G055: unstyle() strips all styles when called with 1 arg, or specific styles when named', () => {
       expect(evalVal('"Bold".style("b", "red").unstyle()')).toBe('Bold');
-      const partial = evalVal('"Bold".style("b", "i", "red").unstyle("b", "red")') as FormulaRichText;
+      const partial = evalVal(
+        '"Bold".style("b", "i", "red").unstyle("b", "red")',
+      ) as FormulaRichText;
       expect(partial.kind).toBe('rich_text');
       expect(partial.segments[0]!.style).toEqual({ italic: true });
     });
@@ -443,9 +448,7 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     it('G056: link() creates a rich_text hyperlink segment', () => {
       const res = evalVal('link("Yesson Docs", "https://yesson.dev")') as FormulaRichText;
       expect(res.kind).toBe('rich_text');
-      expect(res.segments).toEqual([
-        { text: 'Yesson Docs', style: { url: 'https://yesson.dev' } },
-      ]);
+      expect(res.segments).toEqual([{ text: 'Yesson Docs', style: { url: 'https://yesson.dev' } }]);
     });
 
     it('G057: length() and lower() work transparently on rich_text', () => {
@@ -497,17 +500,29 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G062: dateBetween() computes signed truncated differences across units', () => {
-      expect(evalVal('dateBetween(parseDate("2026-06-15"), parseDate("2026-06-01"), "days")')).toBe(14);
-      expect(evalVal('dateBetween(parseDate("2026-06-01"), parseDate("2026-06-15"), "days")')).toBe(-14);
-      expect(evalVal('dateBetween(parseDate("2028-06-15"), parseDate("2026-06-15"), "years")')).toBe(2);
-      expect(evalVal('dateBetween(parseDate("2026-06-15"), parseDate("2026-01-15"), "months")')).toBe(5);
+      expect(evalVal('dateBetween(parseDate("2026-06-15"), parseDate("2026-06-01"), "days")')).toBe(
+        14,
+      );
+      expect(evalVal('dateBetween(parseDate("2026-06-01"), parseDate("2026-06-15"), "days")')).toBe(
+        -14,
+      );
       expect(
-        evalVal('dateBetween(parseDate("2026-06-15T18:00:00Z"), parseDate("2026-06-15T14:30:00Z"), "hours")'),
+        evalVal('dateBetween(parseDate("2028-06-15"), parseDate("2026-06-15"), "years")'),
+      ).toBe(2);
+      expect(
+        evalVal('dateBetween(parseDate("2026-06-15"), parseDate("2026-01-15"), "months")'),
+      ).toBe(5);
+      expect(
+        evalVal(
+          'dateBetween(parseDate("2026-06-15T18:00:00Z"), parseDate("2026-06-15T14:30:00Z"), "hours")',
+        ),
       ).toBe(3);
     });
 
     it('G063: dateRange(), dateStart(), dateEnd() handle date ranges', () => {
-      const rng = evalVal('dateRange(parseDate("2026-06-01"), parseDate("2026-06-10"))') as FormulaDate;
+      const rng = evalVal(
+        'dateRange(parseDate("2026-06-01"), parseDate("2026-06-10"))',
+      ) as FormulaDate;
       expect(rng.kind).toBe('date');
       expect(rng.start).toBe('2026-06-01');
       expect(rng.end).toBe('2026-06-10');
@@ -516,7 +531,11 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
       const e = evalVal('dateEnd(prop("Range"))', { Range: dRange }) as FormulaDate;
       expect(s.start).toBe('2026-06-01');
       expect(e.start).toBe('2026-06-10');
-      expect(evalVal('dateBetween(dateEnd(prop("Range")), dateStart(prop("Range")), "days")', { Range: dRange })).toBe(9);
+      expect(
+        evalVal('dateBetween(dateEnd(prop("Range")), dateStart(prop("Range")), "days")', {
+          Range: dRange,
+        }),
+      ).toBe(9);
     });
 
     it('G064: dateEnd() falls back to start when date has no end', () => {
@@ -525,7 +544,9 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G065: dateAdd() on a date range shifts both start and end', () => {
-      const shifted = evalVal('dateAdd(prop("Range"), 5, "days")', { Range: dRange }) as FormulaDate;
+      const shifted = evalVal('dateAdd(prop("Range"), 5, "days")', {
+        Range: dRange,
+      }) as FormulaDate;
       expect(shifted.start).toBe('2026-06-06');
       expect(shifted.end).toBe('2026-06-15');
     });
@@ -538,7 +559,9 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G067: formatDate() formats tokens and escaped literals', () => {
-      expect(evalVal('formatDate(prop("D"), "YYYY-MM-DD HH:mm")', { D: d1 })).toBe('2026-06-15 14:30');
+      expect(evalVal('formatDate(prop("D"), "YYYY-MM-DD HH:mm")', { D: d1 })).toBe(
+        '2026-06-15 14:30',
+      );
       expect(evalVal('formatDate(prop("D"), "MMMM D, YYYY [at] h:mm A")', { D: d1 })).toBe(
         'June 15, 2026 at 2:30 PM',
       );
@@ -547,7 +570,11 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
 
     it('G068: formatDate() respects timezone context', () => {
       expect(
-        evalVal('formatDate(prop("D"), "YYYY-MM-DD HH:mm")', { D: d1 }, { timezone: 'Asia/Ho_Chi_Minh' }),
+        evalVal(
+          'formatDate(prop("D"), "YYYY-MM-DD HH:mm")',
+          { D: d1 },
+          { timezone: 'Asia/Ho_Chi_Minh' },
+        ),
       ).toBe('2026-06-15 21:30');
     });
 
@@ -578,9 +605,24 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
   // =========================================================================
   describe('Lists, Dot-Chaining & Relation Traversals', () => {
     const tasks: FormulaPage[] = [
-      { kind: 'page', id: 't1', title: 'Spec', properties: { Done: true, Hours: 4, Priority: 'High' } },
-      { kind: 'page', id: 't2', title: 'Build', properties: { Done: true, Hours: 8, Priority: 'High' } },
-      { kind: 'page', id: 't3', title: 'QA', properties: { Done: false, Hours: 3, Priority: 'Low' } },
+      {
+        kind: 'page',
+        id: 't1',
+        title: 'Spec',
+        properties: { Done: true, Hours: 4, Priority: 'High' },
+      },
+      {
+        kind: 'page',
+        id: 't2',
+        title: 'Build',
+        properties: { Done: true, Hours: 8, Priority: 'High' },
+      },
+      {
+        kind: 'page',
+        id: 't3',
+        title: 'QA',
+        properties: { Done: false, Hours: 3, Priority: 'Low' },
+      },
     ];
 
     it('G071: at() supports positive and negative indexing', () => {
@@ -616,7 +658,9 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G076: filter() and map() with current and index', () => {
-      expect(evalVal('[1, -2, 3, -4, 5].filter(current > 0).map(current * 10)')).toEqual([10, 30, 50]);
+      expect(evalVal('[1, -2, 3, -4, 5].filter(current > 0).map(current * 10)')).toEqual([
+        10, 30, 50,
+      ]);
       expect(evalVal('["a", "b", "c"].map(format(index) + ":" + current)')).toEqual([
         '0:a',
         '1:b',
@@ -645,9 +689,12 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
 
     it('G080: relation traversal computes completed task hours via chained filter/map/sum', () => {
       expect(
-        evalVal('prop("Tasks").filter(current.prop("Done") == true).map(current.prop("Hours")).sum()', {
-          Tasks: tasks,
-        }),
+        evalVal(
+          'prop("Tasks").filter(current.prop("Done") == true).map(current.prop("Hours")).sum()',
+          {
+            Tasks: tasks,
+          },
+        ),
       ).toBe(12);
     });
 
@@ -660,17 +707,22 @@ describe('Notion Formula 2.0 Golden Test Suite', () => {
     });
 
     it('G082: person member access (name, email, id)', () => {
-      const owner: FormulaPerson = { kind: 'person', id: 'u-1', name: 'Khoi', email: 'k@yesson.dev' };
-      expect(evalVal('prop("Owner").name + " <" + prop("Owner").email + ">"', { Owner: owner })).toBe(
-        'Khoi <k@yesson.dev>',
-      );
+      const owner: FormulaPerson = {
+        kind: 'person',
+        id: 'u-1',
+        name: 'Khoi',
+        email: 'k@yesson.dev',
+      };
+      expect(
+        evalVal('prop("Owner").name + " <" + prop("Owner").email + ">"', { Owner: owner }),
+      ).toBe('Khoi <k@yesson.dev>');
     });
 
     it('G083: list length() and empty() via dot-chaining', () => {
       expect(evalVal('prop("Tasks").length()', { Tasks: tasks })).toBe(3);
-      expect(evalVal('prop("Tasks").filter(current.prop("Hours") > 100).empty()', { Tasks: tasks })).toBe(
-        true,
-      );
+      expect(
+        evalVal('prop("Tasks").filter(current.prop("Hours") > 100).empty()', { Tasks: tasks }),
+      ).toBe(true);
     });
   });
 

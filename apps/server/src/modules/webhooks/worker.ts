@@ -8,11 +8,7 @@ import { type Kysely, type Transaction, sql } from 'kysely';
 import type { Database, EventOutboxRow } from '../../db/types.js';
 import { computeWebhookSignature } from '../automation/webhook.js';
 import { HttpError } from '../blocks/errors.js';
-import {
-  type DnsResolver,
-  type FetchLike,
-  validateExternalUrl,
-} from '../media/ssrf.js';
+import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
 import type { PermissionsService } from '../permissions/service.js';
 import { decryptWebhookSecret } from './crypto.js';
 
@@ -457,16 +453,28 @@ export class WebhookWorker {
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');
         if (!location) {
-          throw new HttpError(502, 'service_unavailable', 'Webhook redirect missing Location header');
+          throw new HttpError(
+            502,
+            'service_unavailable',
+            'Webhook redirect missing Location header',
+          );
         }
         if (hop === this.maxRedirects) {
-          throw new HttpError(502, 'service_unavailable', 'Webhook exceeded maximum redirect limit');
+          throw new HttpError(
+            502,
+            'service_unavailable',
+            'Webhook exceeded maximum redirect limit',
+          );
         }
         let nextUrl: URL;
         try {
           nextUrl = new URL(location, validated);
         } catch {
-          throw new HttpError(502, 'service_unavailable', 'Webhook redirect target is not a valid URL');
+          throw new HttpError(
+            502,
+            'service_unavailable',
+            'Webhook redirect target is not a valid URL',
+          );
         }
         currentUrl = nextUrl.toString();
         continue;
@@ -507,9 +515,7 @@ export class WebhookWorker {
 
     // Claim due deliveries safely with FOR UPDATE SKIP LOCKED
     const dueRows = await this.db.transaction().execute(async (trx) => {
-      const wsFilter = workspaceId
-        ? sql`AND d.workspace_id = ${workspaceId}::uuid`
-        : sql``;
+      const wsFilter = workspaceId ? sql`AND d.workspace_id = ${workspaceId}::uuid` : sql``;
 
       const selected = await sql<{
         id: string;

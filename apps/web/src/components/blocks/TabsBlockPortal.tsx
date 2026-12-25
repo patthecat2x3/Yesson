@@ -55,8 +55,9 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
   });
 
   const requestedActive = String(loc.node.attrs['activeTabId'] ?? '');
-  const activeTabId =
-    tabs.some((t) => t.tabId === requestedActive) ? requestedActive : (tabs[0]?.tabId ?? '');
+  const activeTabId = tabs.some((t) => t.tabId === requestedActive)
+    ? requestedActive
+    : (tabs[0]?.tabId ?? '');
 
   const getLatestPos = () => findBlockPosById(editor, 'tabsBlock', blockId)?.pos ?? null;
 
@@ -316,11 +317,7 @@ export interface TabsBlockPortalsProps {
 }
 
 export function TabsBlockPortals({ editor }: TabsBlockPortalsProps) {
-  const { hosts } = useBlockPortalHosts(
-    editor,
-    'data-tabs-portal-id',
-    '.yesson-tabs-header-slot',
-  );
+  const { hosts } = useBlockPortalHosts(editor, 'data-tabs-portal-id', '.yesson-tabs-header-slot');
 
   return (
     <>

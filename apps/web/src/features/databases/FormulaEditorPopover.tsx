@@ -21,11 +21,27 @@ export interface FormulaEditorPopoverProps {
 }
 
 const FORMULA_FUNCTIONS = [
-  { label: 'if()', hint: 'if(condition, then, else)', code: 'if(prop("Done"), "Complete", "Open")' },
-  { label: 'style()', hint: 'style(text, ...styles)', code: 'style(format(prop("Points")), "b", "green")' },
+  {
+    label: 'if()',
+    hint: 'if(condition, then, else)',
+    code: 'if(prop("Done"), "Complete", "Open")',
+  },
+  {
+    label: 'style()',
+    hint: 'style(text, ...styles)',
+    code: 'style(format(prop("Points")), "b", "green")',
+  },
   { label: 'round()', hint: 'round(number)', code: 'round(prop("Points") * 1.5)' },
-  { label: 'concat()', hint: 'concat(a, b, ...)', code: 'concat(prop("Name"), " (", format(prop("Points")), ")")' },
-  { label: 'dateBetween()', hint: 'dateBetween(d1, d2, unit)', code: 'dateBetween(prop("Due Date"), today(), "days")' },
+  {
+    label: 'concat()',
+    hint: 'concat(a, b, ...)',
+    code: 'concat(prop("Name"), " (", format(prop("Points")), ")")',
+  },
+  {
+    label: 'dateBetween()',
+    hint: 'dateBetween(d1, d2, unit)',
+    code: 'dateBetween(prop("Due Date"), today(), "days")',
+  },
   { label: 'empty()', hint: 'empty(value)', code: 'empty(prop("Due Date"))' },
 ] as const;
 

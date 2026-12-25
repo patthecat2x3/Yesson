@@ -185,13 +185,9 @@ export class ProjectionsWorker {
   async processPendingEvents(workspaceId?: string): Promise<ProcessEventsResult> {
     const workspaceIds = workspaceId
       ? [workspaceId]
-      : (
-          await this.db
-            .selectFrom('workspace')
-            .select(['id'])
-            .orderBy('id', 'asc')
-            .execute()
-        ).map((w) => w.id);
+      : (await this.db.selectFrom('workspace').select(['id']).orderBy('id', 'asc').execute()).map(
+          (w) => w.id,
+        );
 
     let eventsProcessed = 0;
     let pagesProjected = 0;
@@ -232,9 +228,7 @@ export class ProjectionsWorker {
             maxSeq = seqBig;
           }
 
-          if (
-            !(PROJECTABLE_EVENT_TYPES as readonly string[]).includes(ev.event_type)
-          ) {
+          if (!(PROJECTABLE_EVENT_TYPES as readonly string[]).includes(ev.event_type)) {
             continue;
           }
 
@@ -314,13 +308,9 @@ export class ProjectionsWorker {
   async rebuildAll(workspaceId?: string): Promise<RebuildProjectionsResult> {
     const workspaceIds = workspaceId
       ? [workspaceId]
-      : (
-          await this.db
-            .selectFrom('workspace')
-            .select(['id'])
-            .orderBy('id', 'asc')
-            .execute()
-        ).map((w) => w.id);
+      : (await this.db.selectFrom('workspace').select(['id']).orderBy('id', 'asc').execute()).map(
+          (w) => w.id,
+        );
 
     let pagesProcessed = 0;
     let projectionsWritten = 0;

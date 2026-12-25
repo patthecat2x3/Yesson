@@ -43,10 +43,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  loadAllCachedDatabaseSlices,
-  saveDatabaseSliceCache,
-} from '../../lib/offline-cache';
+import { loadAllCachedDatabaseSlices, saveDatabaseSliceCache } from '../../lib/offline-cache';
 import {
   type ClientCollection,
   type ClientCollectionView,
@@ -584,7 +581,9 @@ function cloneViewForLinkedBlock(
     ...source,
     id: createUuidV7(),
     name: nameSuffix ? `${source.name}${nameSuffix}` : source.name,
-    filter: source.filter ? (JSON.parse(JSON.stringify(source.filter)) as ClientCollectionView['filter']) : null,
+    filter: source.filter
+      ? (JSON.parse(JSON.stringify(source.filter)) as ClientCollectionView['filter'])
+      : null,
     sorts: [...source.sorts],
     groupBy: source.groupBy ? { ...source.groupBy } : null,
     subGroupBy: source.subGroupBy ? { ...source.subGroupBy } : null,
@@ -603,7 +602,11 @@ export interface DatabaseStoreContextValue {
   collections: Record<string, ClientCollection>;
   collectionList: ClientCollection[];
   getCollection: (collectionId: string) => ClientCollection | undefined;
-  ensureCollection: (options: { id: string; title?: string; isInline?: boolean }) => ClientCollection;
+  ensureCollection: (options: {
+    id: string;
+    title?: string;
+    isInline?: boolean;
+  }) => ClientCollection;
   createCollection: (options?: {
     id?: string;
     title?: string;
@@ -684,7 +687,11 @@ export interface DatabaseStoreContextValue {
   // Sub-Items, Dependencies & Page Layouts (P-M06-02)
   enableSubItems: (collectionId: string) => SubItemsConfig | null;
   disableSubItems: (collectionId: string) => void;
-  addSubItem: (collectionId: string, parentRowId: string, title?: string) => ClientDatabaseRow | null;
+  addSubItem: (
+    collectionId: string,
+    parentRowId: string,
+    title?: string,
+  ) => ClientDatabaseRow | null;
   enableDependencies: (
     collectionId: string,
     shiftMode?: DependencyShiftMode,
@@ -710,18 +717,30 @@ export interface DatabaseStoreContextValue {
   updateAutomationRule: (
     collectionId: string,
     ruleId: string,
-    patch: Partial<Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>>,
+    patch: Partial<
+      Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>
+    >,
   ) => void;
   deleteAutomationRule: (collectionId: string, ruleId: string) => void;
   runButtonProperty: (
     collectionId: string,
     rowId: string,
     propertyId: string,
-  ) => { status: 'succeeded' | 'failed'; createdPageIds: string[]; openPageId: string | null; message: string };
+  ) => {
+    status: 'succeeded' | 'failed';
+    createdPageIds: string[];
+    openPageId: string | null;
+    message: string;
+  };
   executeClientButtonActions: (
     actions: readonly ButtonAction[],
     context: { collectionId?: string | null; rowId?: string | null },
-  ) => { status: 'succeeded' | 'failed'; createdPageIds: string[]; openPageId: string | null; message: string };
+  ) => {
+    status: 'succeeded' | 'failed';
+    createdPageIds: string[];
+    openPageId: string | null;
+    message: string;
+  };
   duplicateTemplate: (collectionId: string, templateId: string) => ClientDatabaseTemplate | null;
   deleteTemplate: (collectionId: string, templateId: string) => void;
   setDefaultTemplate: (
@@ -1082,9 +1101,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
             ...(patch.coverPosition !== undefined
               ? { coverPosition: Math.max(0, Math.min(100, patch.coverPosition)) }
               : {}),
-            ...(patch.contentSnippet !== undefined
-              ? { contentSnippet: patch.contentSnippet }
-              : {}),
+            ...(patch.contentSnippet !== undefined ? { contentSnippet: patch.contentSnippet } : {}),
             properties: nextProps,
             updatedAt: now,
           };
@@ -1108,7 +1125,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               const reversePropId = cfg.synced_property_id;
               const prevIds = new Set(
                 Array.isArray(prevProps[propId])
-                  ? (prevProps[propId] as unknown[]).filter((x): x is string => typeof x === 'string')
+                  ? (prevProps[propId] as unknown[]).filter(
+                      (x): x is string => typeof x === 'string',
+                    )
                   : [],
               );
               const nextIds = new Set(
@@ -1302,30 +1321,27 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const reorderRows = useCallback(
-    (collectionId: string, fromRowId: string, toRowId: string) => {
-      if (fromRowId === toRowId) return;
-      setCollections((prev) => {
-        const col = prev[collectionId];
-        if (!col) return prev;
-        const fromIdx = col.rows.findIndex((r) => r.id === fromRowId);
-        const toIdx = col.rows.findIndex((r) => r.id === toRowId);
-        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
-        const nextRows = [...col.rows];
-        const [moved] = nextRows.splice(fromIdx, 1);
-        if (!moved) return prev;
-        nextRows.splice(toIdx, 0, moved);
-        return {
-          ...prev,
-          [collectionId]: {
-            ...col,
-            rows: nextRows,
-          },
-        };
-      });
-    },
-    [],
-  );
+  const reorderRows = useCallback((collectionId: string, fromRowId: string, toRowId: string) => {
+    if (fromRowId === toRowId) return;
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col) return prev;
+      const fromIdx = col.rows.findIndex((r) => r.id === fromRowId);
+      const toIdx = col.rows.findIndex((r) => r.id === toRowId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+      const nextRows = [...col.rows];
+      const [moved] = nextRows.splice(fromIdx, 1);
+      if (!moved) return prev;
+      nextRows.splice(toIdx, 0, moved);
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          rows: nextRows,
+        },
+      };
+    });
+  }, []);
 
   const setRowPropertyVisibility = useCallback(
     (collectionId: string, propertyId: string, visibility: RowPropertyVisibility) => {
@@ -1637,7 +1653,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         const nextType = patch.type && !target.isPrimary ? patch.type : target.type;
         const typeChanged = nextType !== target.type;
 
-        let nextConfig = patch.config ? { ...target.config, ...patch.config } : { ...target.config };
+        let nextConfig = patch.config
+          ? { ...target.config, ...patch.config }
+          : { ...target.config };
         if (typeChanged) {
           if (nextType === 'status' && !nextConfig['groups']) {
             const defaults = createDefaultStatusConfig();
@@ -1646,7 +1664,10 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               ...defaults,
               options: existingOpts.length > 0 ? existingOpts : defaults.options,
             } as unknown as Record<string, unknown>;
-          } else if ((nextType === 'select' || nextType === 'multi_select') && !nextConfig['options']) {
+          } else if (
+            (nextType === 'select' || nextType === 'multi_select') &&
+            !nextConfig['options']
+          ) {
             nextConfig = { options: getSelectOptions(target) };
           } else if (nextType === 'number' && !nextConfig['format']) {
             nextConfig = { format: 'number', display: 'plain' };
@@ -1668,7 +1689,10 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                 const parsed = Number(raw);
                 coerced = Number.isFinite(parsed) ? parsed : null;
               } else if (
-                (nextType === 'text' || nextType === 'url' || nextType === 'email' || nextType === 'phone') &&
+                (nextType === 'text' ||
+                  nextType === 'url' ||
+                  nextType === 'email' ||
+                  nextType === 'phone') &&
                 typeof raw !== 'string'
               ) {
                 coerced = typeof raw === 'number' || typeof raw === 'boolean' ? String(raw) : '';
@@ -1943,7 +1967,12 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
             properties: col.properties.map((p) => {
               if (p.id !== propertyId) return p;
               const opts = [...getSelectOptions(p)];
-              if (fromIndex < 0 || toIndex < 0 || fromIndex >= opts.length || toIndex >= opts.length) {
+              if (
+                fromIndex < 0 ||
+                toIndex < 0 ||
+                fromIndex >= opts.length ||
+                toIndex >= opts.length
+              ) {
                 return p;
               }
               const [moved] = opts.splice(fromIndex, 1);
@@ -2010,8 +2039,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       linkedBlockId?: string | null,
     ): ClientCollectionView | null => {
       const newViewId = createUuidV7();
-      const resolvedName =
-        input.name.trim() || input.type[0]!.toUpperCase() + input.type.slice(1);
+      const resolvedName = input.name.trim() || input.type[0]!.toUpperCase() + input.type.slice(1);
       let created: ClientCollectionView | null = null;
       mutateViewList(collectionId, linkedBlockId, (views, col) => {
         const defaultGroupProp =
@@ -2053,7 +2081,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           defaultTemplateId: null,
           settings: {
             ...DEFAULT_VIEW_SETTINGS,
-            cardPreview: input.type === 'gallery' ? 'page_cover' : DEFAULT_VIEW_SETTINGS.cardPreview,
+            cardPreview:
+              input.type === 'gallery' ? 'page_cover' : DEFAULT_VIEW_SETTINGS.cardPreview,
             calendarDatePropertyId: defaultDateProp?.id ?? null,
             timelineDatePropertyId: defaultDateProp?.id ?? null,
             timelineScale: 'day',
@@ -2170,12 +2199,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const reorderViews = useCallback(
-    (
-      collectionId: string,
-      fromIndex: number,
-      toIndex: number,
-      linkedBlockId?: string | null,
-    ) => {
+    (collectionId: string, fromIndex: number, toIndex: number, linkedBlockId?: string | null) => {
       mutateViewList(collectionId, linkedBlockId, (views) => {
         if (
           fromIndex < 0 ||
@@ -2373,10 +2397,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const mergeCsvIntoCollection = useCallback(
-    (
-      collectionId: string,
-      input: { csv: string; columnMappings?: CsvMergeColumnMapping[] },
-    ) => {
+    (collectionId: string, input: { csv: string; columnMappings?: CsvMergeColumnMapping[] }) => {
       const col = collectionsRef.current[collectionId];
       if (!col || col.isLocked) return null;
 
@@ -2461,7 +2482,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         const rawType: PropertyType =
           m.type && m.type !== 'title' && !PROTECTED_CSV_MERGE_TYPES.has(m.type)
             ? m.type
-            : autoPlan[m.source_index]?.target_property_type ?? 'text';
+            : (autoPlan[m.source_index]?.target_property_type ?? 'text');
         const safeType: PropertyType =
           rawType === 'title' || PROTECTED_CSV_MERGE_TYPES.has(rawType) ? 'text' : rawType;
 
@@ -2653,7 +2674,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           [col.id]: {
             ...col,
             ...(typeof payload['title'] === 'string' ? { title: payload['title'] } : {}),
-            ...(typeof payload['is_locked'] === 'boolean' ? { isLocked: payload['is_locked'] } : {}),
+            ...(typeof payload['is_locked'] === 'boolean'
+              ? { isLocked: payload['is_locked'] }
+              : {}),
           },
         };
       }
@@ -2736,7 +2759,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
             name: typeof rawProp.name === 'string' ? rawProp.name : existing.name,
             type: rawProp.type ?? existing.type,
             config: rawProp.config ?? existing.config,
-            isVisible: typeof rawProp.is_visible === 'boolean' ? rawProp.is_visible : existing.isVisible,
+            isVisible:
+              typeof rawProp.is_visible === 'boolean' ? rawProp.is_visible : existing.isVisible,
           };
           const nextProps = [...col.properties];
           nextProps[existingIdx] = nextProp;
@@ -3094,28 +3118,25 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const updatePageLayout = useCallback(
-    (collectionId: string, layout: PageLayoutConfig | null) => {
-      setCollections((prev) => {
-        const col = prev[collectionId];
-        if (!col || col.isLocked) return prev;
-        const normalized: PageLayoutConfig | null = layout
-          ? {
-              ...layout,
-              pinned_property_ids: layout.pinned_property_ids.slice(0, 4),
-            }
-          : null;
-        return {
-          ...prev,
-          [collectionId]: {
-            ...col,
-            pageLayout: normalized,
-          },
-        };
-      });
-    },
-    [],
-  );
+  const updatePageLayout = useCallback((collectionId: string, layout: PageLayoutConfig | null) => {
+    setCollections((prev) => {
+      const col = prev[collectionId];
+      if (!col || col.isLocked) return prev;
+      const normalized: PageLayoutConfig | null = layout
+        ? {
+            ...layout,
+            pinned_property_ids: layout.pinned_property_ids.slice(0, 4),
+          }
+        : null;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...col,
+          pageLayout: normalized,
+        },
+      };
+    });
+  }, []);
 
   const addAutomationRule = useCallback(
     (
@@ -3164,7 +3185,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     (
       collectionId: string,
       ruleId: string,
-      patch: Partial<Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>>,
+      patch: Partial<
+        Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>
+      >,
     ) => {
       setCollections((prev) => {
         const col = prev[collectionId];
@@ -3202,14 +3225,22 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     (
       actions: readonly ButtonAction[],
       context: { collectionId?: string | null; rowId?: string | null },
-    ): { status: 'succeeded' | 'failed'; createdPageIds: string[]; openPageId: string | null; message: string } => {
+    ): {
+      status: 'succeeded' | 'failed';
+      createdPageIds: string[];
+      openPageId: string | null;
+      message: string;
+    } => {
       const createdPageIds: string[] = [];
       let openPageId: string | null = null;
       const steps: AutomationStepResult[] = [];
       const startedAt = new Date().toISOString();
 
       const resolveSpecValue = (
-        spec: { mode: 'static'; value?: unknown } | { mode: 'dynamic'; token: string } | { mode: 'formula'; expression: string },
+        spec:
+          | { mode: 'static'; value?: unknown }
+          | { mode: 'dynamic'; token: string }
+          | { mode: 'formula'; expression: string },
         targetProp: ClientPropertyDef | undefined,
       ): unknown => {
         if (spec.mode === 'static') return spec.value;
@@ -3298,13 +3329,12 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               operator?: string;
               value?: unknown;
             } | null;
-            const filterPropDef =
-              filterObj?.property
-                ? (col.properties.find((p) => p.id === filterObj.property) ??
-                  col.properties.find(
-                    (p) => p.name.toLowerCase() === String(filterObj.property).toLowerCase(),
-                  ))
-                : undefined;
+            const filterPropDef = filterObj?.property
+              ? (col.properties.find((p) => p.id === filterObj.property) ??
+                col.properties.find(
+                  (p) => p.name.toLowerCase() === String(filterObj.property).toLowerCase(),
+                ))
+              : undefined;
 
             let count = 0;
             for (const row of col.rows) {
@@ -3313,11 +3343,17 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                   ? row.title
                   : row.properties[filterPropDef?.id ?? filterObj.property];
                 const strVal = rawVal === null || rawVal === undefined ? '' : String(rawVal);
-                const cmpVal = filterObj.value === null || filterObj.value === undefined ? '' : String(filterObj.value);
+                const cmpVal =
+                  filterObj.value === null || filterObj.value === undefined
+                    ? ''
+                    : String(filterObj.value);
                 let matched = true;
-                if (filterObj.operator === 'equals') matched = strVal.toLowerCase() === cmpVal.toLowerCase();
-                else if (filterObj.operator === 'not_equals') matched = strVal.toLowerCase() !== cmpVal.toLowerCase();
-                else if (filterObj.operator === 'contains') matched = strVal.toLowerCase().includes(cmpVal.toLowerCase());
+                if (filterObj.operator === 'equals')
+                  matched = strVal.toLowerCase() === cmpVal.toLowerCase();
+                else if (filterObj.operator === 'not_equals')
+                  matched = strVal.toLowerCase() !== cmpVal.toLowerCase();
+                else if (filterObj.operator === 'contains')
+                  matched = strVal.toLowerCase().includes(cmpVal.toLowerCase());
                 else if (filterObj.operator === 'is_empty') matched = strVal.trim().length === 0;
                 else if (filterObj.operator === 'is_not_empty') matched = strVal.trim().length > 0;
                 if (!matched) continue;
@@ -3412,7 +3448,12 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       const col = collectionsRef.current[collectionId];
       const prop = col?.properties.find((p) => p.id === propertyId && p.type === 'button');
       if (!col || !prop) {
-        return { status: 'failed' as const, createdPageIds: [], openPageId: null, message: 'Button property not found' };
+        return {
+          status: 'failed' as const,
+          createdPageIds: [],
+          openPageId: null,
+          message: 'Button property not found',
+        };
       }
       const parsed = ButtonPropertyConfigSchema.safeParse(prop.config ?? {});
       const actions = parsed.success ? parsed.data.actions : [];
@@ -3422,10 +3463,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const enableTasksDatabase = useCallback(
-    (
-      collectionId: string,
-      config?: Partial<TasksDatabaseConfig>,
-    ): TasksDatabaseConfig | null => {
+    (collectionId: string, config?: Partial<TasksDatabaseConfig>): TasksDatabaseConfig | null => {
       const col = collectionsRef.current[collectionId];
       if (!col || col.isLocked) return null;
       const detected = autoDetectTasksConfig(col);

@@ -13,9 +13,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'comment.created',
 ] as const;
 
-export const WebhookEventTypeSchema = z
-  .enum(WEBHOOK_EVENT_TYPES)
-  .openapi('WebhookEventType');
+export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES).openapi('WebhookEventType');
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
 export const WebhookDeliveryStatusSchema = z

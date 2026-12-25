@@ -107,7 +107,10 @@ function buildJsonBlocks(items: readonly ButtonInsertBlockItem[]): JSONContent[]
   });
 }
 
-function findButtonBlockPos(editor: Editor, blockId: string): { pos: number; nodeSize: number } | null {
+function findButtonBlockPos(
+  editor: Editor,
+  blockId: string,
+): { pos: number; nodeSize: number } | null {
   let found: { pos: number; nodeSize: number } | null = null;
   editor.state.doc.descendants((node, pos) => {
     if (node.type.name === 'buttonBlock' && String(node.attrs['blockId'] ?? '') === blockId) {
@@ -356,17 +359,18 @@ export function ButtonBlockPortals({
     <>
       {portals.map((portal) =>
         createPortal(
-          <div
-            key={portal.portalId}
-            className="group/btn my-1.5 inline-flex items-center gap-1.5"
-          >
+          <div key={portal.portalId} className="group/btn my-1.5 inline-flex items-center gap-1.5">
             <button
               type="button"
               data-testid={`editor-button-block-${portal.blockId}`}
               onClick={() => runActionsFromIndex(portal, portal.actions, 0)}
               className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/40"
             >
-              {portal.icon ? <span>{portal.icon}</span> : <Zap className="h-3.5 w-3.5 text-amber-500" />}
+              {portal.icon ? (
+                <span>{portal.icon}</span>
+              ) : (
+                <Zap className="h-3.5 w-3.5 text-amber-500" />
+              )}
               <span>{flashByBlock[portal.portalId] ?? portal.label}</span>
             </button>
             <button
@@ -545,9 +549,7 @@ export function ButtonBlockPortals({
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          setDraftActions((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        onClick={() => setDraftActions((prev) => prev.filter((_, i) => i !== idx))}
                         className="rounded p-0.5 hover:text-red-500 cursor-pointer"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >

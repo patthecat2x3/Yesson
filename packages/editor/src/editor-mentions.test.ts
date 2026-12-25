@@ -15,7 +15,10 @@ function createTestEditor(initialText = ''): Editor {
     element: el,
     extensions: createYessonExtensions(),
     content: initialText
-      ? { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: initialText }] }] }
+      ? {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: initialText }] }],
+        }
       : { type: 'doc', content: [{ type: 'paragraph' }] },
   });
 }

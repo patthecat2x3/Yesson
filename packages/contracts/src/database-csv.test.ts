@@ -99,17 +99,20 @@ describe('CSV automatic property type inference', () => {
 describe('CSV merge planning & export formatting', () => {
   it('matches existing properties, creates new ones, and protects relation/formula/rollup columns', () => {
     const parsed = parseCsv(
-      [
-        'Name,Points,Project,Score,Extra Note',
-        'Row 1,10,Proj A,100,Hello',
-      ].join('\n'),
+      ['Name,Points,Project,Score,Extra Note', 'Row 1,10,Proj A,100,Hello'].join('\n'),
     );
 
     const plan = planCsvMerge(parsed, [
       { id: 'p-title', name: 'Name', type: 'title', is_primary: true, config: {} },
       { id: 'p-points', name: 'Points', type: 'number', is_primary: false, config: {} },
       { id: 'p-rel', name: 'Project', type: 'relation', is_primary: false, config: {} },
-      { id: 'p-formula', name: 'Score', type: 'formula', is_primary: false, config: { expression: 'prop("Points")*10' } },
+      {
+        id: 'p-formula',
+        name: 'Score',
+        type: 'formula',
+        is_primary: false,
+        config: { expression: 'prop("Points")*10' },
+      },
     ]);
 
     expect(plan[0]).toMatchObject({ action: 'match', target_property_id: 'p-title' });
@@ -118,7 +121,11 @@ describe('CSV merge planning & export formatting', () => {
     expect(plan[2]!.protected_reason).toContain('relation');
     expect(plan[3]).toMatchObject({ action: 'skip', target_property_id: 'p-formula' });
     expect(plan[3]!.protected_reason).toContain('formula');
-    expect(plan[4]).toMatchObject({ action: 'create', target_property_name: 'Extra Note', target_property_type: 'text' });
+    expect(plan[4]).toMatchObject({
+      action: 'create',
+      target_property_name: 'Extra Note',
+      target_property_type: 'text',
+    });
   });
 
   it('formats formula, rollup, status, select, date, relation, and rich_text values for CSV export', () => {
@@ -144,9 +151,9 @@ describe('CSV merge planning & export formatting', () => {
       ),
     ).toBe('Priority: P0');
 
-    expect(
-      formatPropertyValueForCsv(0.75, { type: 'number', config: { format: 'percent' } }),
-    ).toBe('75%');
+    expect(formatPropertyValueForCsv(0.75, { type: 'number', config: { format: 'percent' } })).toBe(
+      '75%',
+    );
 
     expect(
       formatPropertyValueForCsv(
@@ -159,7 +166,12 @@ describe('CSV merge planning & export formatting', () => {
       formatPropertyValueForCsv(
         ['row-1', 'row-2'],
         { type: 'relation', config: {} },
-        { relationTitles: new Map([['row-1', 'Alpha'], ['row-2', 'Beta']]) },
+        {
+          relationTitles: new Map([
+            ['row-1', 'Alpha'],
+            ['row-2', 'Beta'],
+          ]),
+        },
       ),
     ).toBe('Alpha, Beta');
 

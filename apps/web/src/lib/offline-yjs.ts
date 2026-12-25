@@ -151,7 +151,11 @@ export class OfflineYjsManager {
     return this.entries.get(formatOfflineYjsDbName(workspaceId, pageId)) ?? null;
   }
 
-  async ensureSynced(workspaceId: string, pageId: string, ydoc: Y.Doc): Promise<AttachedOfflineYDoc> {
+  async ensureSynced(
+    workspaceId: string,
+    pageId: string,
+    ydoc: Y.Doc,
+  ): Promise<AttachedOfflineYDoc> {
     const entry = this.attach(workspaceId, pageId, ydoc);
     await entry.whenSynced;
     return entry;

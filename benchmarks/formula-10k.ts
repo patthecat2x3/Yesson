@@ -28,7 +28,12 @@ for (let i = 0; i < ROW_COUNT; i++) {
     hasTime: false,
   };
   const tasks: FormulaPage[] = [
-    { kind: 'page', id: `t-${i}-1`, title: 'Design', properties: { Done: true, Hours: (i % 5) + 1 } },
+    {
+      kind: 'page',
+      id: `t-${i}-1`,
+      title: 'Design',
+      properties: { Done: true, Hours: (i % 5) + 1 },
+    },
     {
       kind: 'page',
       id: `t-${i}-2`,
@@ -65,7 +70,9 @@ const scenarios = [
   },
 ];
 
-console.log(`=== Yesson Formula 2.0 10k-Row Batch Benchmark (${ROW_COUNT} rows × ${ITERATIONS} runs) ===`);
+console.log(
+  `=== Yesson Formula 2.0 10k-Row Batch Benchmark (${ROW_COUNT} rows × ${ITERATIONS} runs) ===`,
+);
 
 let allPassed = true;
 

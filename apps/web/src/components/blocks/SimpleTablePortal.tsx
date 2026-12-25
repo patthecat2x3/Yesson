@@ -1,8 +1,4 @@
-import {
-  type Editor,
-  NOTION_COLOR_PALETTE,
-  type NotionBackgroundColor,
-} from '@yesson/editor';
+import { type Editor, NOTION_COLOR_PALETTE, type NotionBackgroundColor } from '@yesson/editor';
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -208,7 +204,11 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
     window.addEventListener('pointerup', onUp);
   };
 
-  const handleColumnResize = (colIdx: number, startWidth: number, e: React.PointerEvent<HTMLDivElement>) => {
+  const handleColumnResize = (
+    colIdx: number,
+    startWidth: number,
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
@@ -220,7 +220,9 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        const cols = wrapEl.querySelectorAll<HTMLTableColElement>('table[data-type="simple-table"] > colgroup > col');
+        const cols = wrapEl.querySelectorAll<HTMLTableColElement>(
+          'table[data-type="simple-table"] > colgroup > col',
+        );
         const colEl = cols[colIdx];
         if (colEl) colEl.style.width = `${latestWidth}px`;
       });
@@ -368,7 +370,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<ArrowDown className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && rowMenuIdx !== null) editor.commands.addTableRow(pos, rowMenuIdx + 1);
+            if (pos !== null && rowMenuIdx !== null)
+              editor.commands.addTableRow(pos, rowMenuIdx + 1);
             setRowMenuIdx(null);
           }}
         >
@@ -378,7 +381,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<CopyPlus className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && rowMenuIdx !== null) editor.commands.duplicateTableRow(pos, rowMenuIdx);
+            if (pos !== null && rowMenuIdx !== null)
+              editor.commands.duplicateTableRow(pos, rowMenuIdx);
             setRowMenuIdx(null);
           }}
         >
@@ -452,7 +456,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<Trash2 className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && rowMenuIdx !== null) editor.commands.deleteTableRow(pos, rowMenuIdx);
+            if (pos !== null && rowMenuIdx !== null)
+              editor.commands.deleteTableRow(pos, rowMenuIdx);
             setRowMenuIdx(null);
           }}
         >
@@ -501,7 +506,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<ArrowLeft className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && colMenuIdx !== null) editor.commands.addTableColumn(pos, colMenuIdx);
+            if (pos !== null && colMenuIdx !== null)
+              editor.commands.addTableColumn(pos, colMenuIdx);
             setColMenuIdx(null);
           }}
         >
@@ -511,7 +517,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<ArrowRight className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && colMenuIdx !== null) editor.commands.addTableColumn(pos, colMenuIdx + 1);
+            if (pos !== null && colMenuIdx !== null)
+              editor.commands.addTableColumn(pos, colMenuIdx + 1);
             setColMenuIdx(null);
           }}
         >
@@ -521,7 +528,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<CopyPlus className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && colMenuIdx !== null) editor.commands.duplicateTableColumn(pos, colMenuIdx);
+            if (pos !== null && colMenuIdx !== null)
+              editor.commands.duplicateTableColumn(pos, colMenuIdx);
             setColMenuIdx(null);
           }}
         >
@@ -531,7 +539,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<Eraser className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && colMenuIdx !== null) editor.commands.clearTableColumn(pos, colMenuIdx);
+            if (pos !== null && colMenuIdx !== null)
+              editor.commands.clearTableColumn(pos, colMenuIdx);
             setColMenuIdx(null);
           }}
         >
@@ -595,7 +604,8 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           icon={<Trash2 className="h-3.5 w-3.5" />}
           onClick={() => {
             const pos = getLatestPos();
-            if (pos !== null && colMenuIdx !== null) editor.commands.deleteTableColumn(pos, colMenuIdx);
+            if (pos !== null && colMenuIdx !== null)
+              editor.commands.deleteTableColumn(pos, colMenuIdx);
             setColMenuIdx(null);
           }}
         >

@@ -377,11 +377,13 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
         else dom.removeAttribute('data-source-page-id');
 
         const textColor = n.attrs['blockTextColor'] as string | null | undefined;
-        if (textColor && textColor !== 'default') dom.setAttribute('data-block-text-color', textColor);
+        if (textColor && textColor !== 'default')
+          dom.setAttribute('data-block-text-color', textColor);
         else dom.removeAttribute('data-block-text-color');
 
         const bgColor = n.attrs['blockBackgroundColor'] as string | null | undefined;
-        if (bgColor && bgColor !== 'default_background') dom.setAttribute('data-block-bg-color', bgColor);
+        if (bgColor && bgColor !== 'default_background')
+          dom.setAttribute('data-block-bg-color', bgColor);
         else dom.removeAttribute('data-block-bg-color');
       };
 
@@ -416,8 +418,7 @@ export const SyncedBlockNode = Node.create<{ registry: SyncedBlockRegistry }>({
         ({ commands }) => {
           const syncGroupId = options.syncGroupId ?? createUuidV7();
           const isOriginal = options.isOriginal ?? !options.syncGroupId;
-          const existingContent =
-            options.initialContent ??
+          const existingContent = options.initialContent ??
             registry.getContent(syncGroupId) ?? [
               {
                 type: 'paragraph',

@@ -28,18 +28,12 @@ import {
   normalizeNotionUuid,
 } from './auth.js';
 import { NotionApiError, sendNotionError } from './errors.js';
-import {
-  topLevelBlockRowToNotionBlock,
-  yjsElementToNotionBlock,
-} from './mappers/blocks.js';
+import { topLevelBlockRowToNotionBlock, yjsElementToNotionBlock } from './mappers/blocks.js';
 import {
   serializeCollectionToNotionDataSource,
   serializeCollectionToNotionDatabase,
 } from './mappers/databases.js';
-import {
-  notionIconCoverToYesson,
-  serializeYessonPageToNotion,
-} from './mappers/pages.js';
+import { notionIconCoverToYesson, serializeYessonPageToNotion } from './mappers/pages.js';
 import {
   buildPropertyItemResponse,
   extractTitleFromNotionPropertyValue,
@@ -107,7 +101,10 @@ function parsePaginationQuery(raw: unknown): { start_cursor?: string; page_size:
     }
     pageSize = parsed;
   }
-  return { ...(startCursor !== undefined ? { start_cursor: startCursor } : {}), page_size: pageSize };
+  return {
+    ...(startCursor !== undefined ? { start_cursor: startCursor } : {}),
+    page_size: pageSize,
+  };
 }
 
 function findTitlePropertyValue(properties: Record<string, unknown>): unknown {
@@ -168,10 +165,7 @@ async function loadParentCollectionForRow(
   return { collection: col, detail };
 }
 
-export function registerPublicApiRoutes(
-  app: FastifyInstance,
-  deps: PublicApiDeps,
-): void {
+export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDeps): void {
   app.register(async (v1) => {
     v1.setErrorHandler((err, request, reply) => sendNotionError(reply, request, err));
 
@@ -391,7 +385,11 @@ export function registerPublicApiRoutes(
           );
         }
 
-        const freshRow = await deps.databasesService.getRow(auth.workspaceId, col.id, createdRow.id);
+        const freshRow = await deps.databasesService.getRow(
+          auth.workspaceId,
+          col.id,
+          createdRow.id,
+        );
         return reply.status(200).send(
           serializeYessonPageToNotion(freshRow, {
             baseUrl: deps.baseUrl,
@@ -627,11 +625,7 @@ export function registerPublicApiRoutes(
         }
       }
 
-      if (
-        nextTitle !== undefined ||
-        nextIconCover !== undefined ||
-        body.is_locked !== undefined
-      ) {
+      if (nextTitle !== undefined || nextIconCover !== undefined || body.is_locked !== undefined) {
         await deps.blocksService.updatePage(pageId, {
           workspace_id: auth.workspaceId,
           ...(nextTitle !== undefined ? { title: nextTitle } : {}),
@@ -907,9 +901,7 @@ export function registerPublicApiRoutes(
           .selectAll()
           .where('id', '=', target.pageId)
           .executeTakeFirstOrThrow();
-        return reply
-          .status(200)
-          .send(topLevelBlockRowToNotionBlock(freshRow, false, version));
+        return reply.status(200).send(topLevelBlockRowToNotionBlock(freshRow, false, version));
       }
 
       const updated = await updateInnerYjsBlock(
@@ -948,9 +940,7 @@ export function registerPublicApiRoutes(
           .selectAll()
           .where('id', '=', target.pageId)
           .executeTakeFirstOrThrow();
-        return reply
-          .status(200)
-          .send(topLevelBlockRowToNotionBlock(freshRow, false, version));
+        return reply.status(200).send(topLevelBlockRowToNotionBlock(freshRow, false, version));
       }
 
       const deleted = await deleteInnerYjsBlock(
@@ -1556,8 +1546,7 @@ export function registerPublicApiRoutes(
 
       const body = NotionSearchRequestSchema.parse(request.body ?? {});
       const offset = decodeOffsetCursor(body.start_cursor);
-      const sort =
-        body.sort?.direction === 'ascending' ? 'edited_asc' : 'edited_desc';
+      const sort = body.sort?.direction === 'ascending' ? 'edited_asc' : 'edited_desc';
 
       // Search strictly with `actorId: auth.botUserId, enforceAcl: true` so ZERO unauthorized objects leak
       const searchRes = await deps.searchAdapter.search(
@@ -1774,12 +1763,14 @@ export function registerPublicApiRoutes(
           true,
         );
 
-        return reply.status(200).send(
-          serializeCommentMessageToNotion(
-            { id: thread.id, page_id: thread.page_id, block_id: thread.block_id },
-            msg,
-          ),
-        );
+        return reply
+          .status(200)
+          .send(
+            serializeCommentMessageToNotion(
+              { id: thread.id, page_id: thread.page_id, block_id: thread.block_id },
+              msg,
+            ),
+          );
       }
 
       const pageId = normalizeNotionUuid(body.parent!.page_id, 'parent.page_id');
@@ -1843,7 +1834,11 @@ export function registerPublicApiRoutes(
         const q = (request.query ?? {}) as Record<string, unknown>;
         const rawCenter = typeof q['center_id'] === 'string' ? q['center_id'] : '';
         if (!rawCenter) {
-          throw new NotionApiError(400, 'validation_error', 'center_id query parameter is required');
+          throw new NotionApiError(
+            400,
+            'validation_error',
+            'center_id query parameter is required',
+          );
         }
         const centerId = normalizeNotionUuid(rawCenter, 'center_id');
         await assertPageAcl(deps.permissionsService, auth, centerId, 'read', 'page');
@@ -1852,12 +1847,17 @@ export function registerPublicApiRoutes(
         if (q['depth'] !== undefined && q['depth'] !== '') {
           const parsed = Number(q['depth']);
           if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3) {
-            throw new NotionApiError(400, 'validation_error', 'depth must be an integer between 1 and 3');
+            throw new NotionApiError(
+              400,
+              'validation_error',
+              'depth must be an integer between 1 and 3',
+            );
           }
           depth = parsed;
         }
 
-        const rawDir = typeof q['direction'] === 'string' ? q['direction'].trim().toLowerCase() : 'both';
+        const rawDir =
+          typeof q['direction'] === 'string' ? q['direction'].trim().toLowerCase() : 'both';
         let direction: 'both' | 'incoming' | 'outgoing' = 'both';
         if (rawDir === 'in' || rawDir === 'incoming') {
           direction = 'incoming';

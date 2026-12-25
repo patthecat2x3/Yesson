@@ -140,9 +140,15 @@ describe('P-M02-03: Backlinks Engine, Link Projections & Permission-Filtered /ap
   it('synchronizes link table for [[wikilinks]], @page mentions, Link-to-Page, and Synced Blocks, and updates live titles on rename', async () => {
     const targetPage = await createBlock({ title: 'Architecture Spec', teamspaceId: teamspaceEng });
     const sourceWiki = await createBlock({ title: 'Roadmap', teamspaceId: teamspaceEng });
-    const sourceMention = await createBlock({ title: 'Weekly Notes', teamspaceId: teamspaceDesign });
+    const sourceMention = await createBlock({
+      title: 'Weekly Notes',
+      teamspaceId: teamspaceDesign,
+    });
     const sourceSynced = await createBlock({ title: 'Runbook Copy', teamspaceId: teamspaceEng });
-    const orphanPage = await createBlock({ title: 'Standalone Scratchpad', teamspaceId: teamspaceDesign });
+    const orphanPage = await createBlock({
+      title: 'Standalone Scratchpad',
+      teamspaceId: teamspaceDesign,
+    });
 
     // 1. sourceWiki has [[wikilink]] mention + linkToPage block pointing to targetPage
     const wikiDoc = new Y.Doc();

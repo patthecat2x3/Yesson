@@ -6,11 +6,7 @@ import {
   type ServerProbeResult,
   desktopTestServer,
 } from '../lib/desktop-bridge';
-import {
-  type ServerProfile,
-  normalizeServerUrl,
-  normalizeWsUrl,
-} from '../lib/server-config';
+import { type ServerProfile, normalizeServerUrl, normalizeWsUrl } from '../lib/server-config';
 
 export interface ServerPickerModalProps {
   open: boolean;
@@ -272,10 +268,7 @@ export function ServerPickerModal({
         {/* New / Edit Server Form */}
         <div className="space-y-3">
           <div>
-            <label
-              htmlFor="yesson-server-url"
-              className="mb-1 block text-[12px] font-medium"
-            >
+            <label htmlFor="yesson-server-url" className="mb-1 block text-[12px] font-medium">
               Self-Hosted Server URL
             </label>
             <div className="flex gap-2">
@@ -309,10 +302,7 @@ export function ServerPickerModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label
-                htmlFor="yesson-server-name"
-                className="mb-1 block text-[12px] font-medium"
-              >
+              <label htmlFor="yesson-server-name" className="mb-1 block text-[12px] font-medium">
                 Instance Label <span className="opacity-55">(optional)</span>
               </label>
               <input
@@ -326,10 +316,7 @@ export function ServerPickerModal({
               />
             </div>
             <div>
-              <label
-                htmlFor="yesson-server-ws"
-                className="mb-1 block text-[12px] font-medium"
-              >
+              <label htmlFor="yesson-server-ws" className="mb-1 block text-[12px] font-medium">
                 Realtime WS URL <span className="opacity-55">(optional)</span>
               </label>
               <input

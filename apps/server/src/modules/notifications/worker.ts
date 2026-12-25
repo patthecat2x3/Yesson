@@ -256,7 +256,12 @@ export class NotificationWorker {
             const recipient = asString(payload['user_id']);
             const snippet = asString(payload['body']) ?? `You were mentioned on "${pageTitle}"`;
             if (recipient) {
-              await emitNotification(recipient, 'mention', `Mentioned you on "${pageTitle}"`, snippet);
+              await emitNotification(
+                recipient,
+                'mention',
+                `Mentioned you on "${pageTitle}"`,
+                snippet,
+              );
             }
           } else if (
             ev.event_type === 'block.updated' ||

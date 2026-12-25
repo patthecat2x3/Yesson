@@ -199,7 +199,9 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
     await page.getByTestId('filter-combinator-root-1').selectOption('and');
 
     const nestedProp0 = page.getByTestId('filter-prop-root-1-0');
-    const prioVal = await nestedProp0.locator('option', { hasText: 'Priority' }).getAttribute('value');
+    const prioVal = await nestedProp0
+      .locator('option', { hasText: 'Priority' })
+      .getAttribute('value');
     await nestedProp0.selectOption(prioVal!);
     const highOptVal = await page
       .getByTestId('filter-val-root-1-0')

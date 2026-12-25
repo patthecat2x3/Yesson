@@ -80,16 +80,15 @@ export function parseYessonDeepLink(rawUrl: string): YessonDeepLinkTarget | null
       const pageId = rest[0] ?? parsed.searchParams.get('p') ?? parsed.searchParams.get('id');
       if (!pageId) return null;
       const blockId =
-        parsed.searchParams.get('block')?.trim() ||
-        extractBlockIdFromHash(parsed.hash) ||
-        null;
+        parsed.searchParams.get('block')?.trim() || extractBlockIdFromHash(parsed.hash) || null;
       return { kind: 'page', pageId, blockId, openInNewTab };
     }
     case 'block':
     case 'blocks': {
       const blockId = rest[0] ?? parsed.searchParams.get('id');
       if (!blockId) return null;
-      const pageId = parsed.searchParams.get('page')?.trim() || parsed.searchParams.get('p')?.trim() || null;
+      const pageId =
+        parsed.searchParams.get('page')?.trim() || parsed.searchParams.get('p')?.trim() || null;
       return { kind: 'block', blockId, pageId, openInNewTab };
     }
     case 'database':

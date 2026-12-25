@@ -1,4 +1,9 @@
-import type { Document, onChangePayload, onLoadDocumentPayload, onStoreDocumentPayload } from '@hocuspocus/server';
+import type {
+  Document,
+  onChangePayload,
+  onLoadDocumentPayload,
+  onStoreDocumentPayload,
+} from '@hocuspocus/server';
 import {
   BlockListResponseSchema,
   BlockSchema,
@@ -238,9 +243,9 @@ describe('P-M01-01: Block Data Model, Yjs/Hocuspocus Persistence & Projections W
       method: 'GET',
       url: `/internal/pages/${pageA.id}/children?workspace_id=${workspaceId}`,
     });
-    expect(BlockListResponseSchema.parse(childrenAfterRestore.json()).results.map((b) => b.id)).toEqual([
-      childA1.id,
-    ]);
+    expect(
+      BlockListResponseSchema.parse(childrenAfterRestore.json()).results.map((b) => b.id),
+    ).toEqual([childA1.id]);
 
     // Permanent delete Page C
     const deleteRes = await app.inject({

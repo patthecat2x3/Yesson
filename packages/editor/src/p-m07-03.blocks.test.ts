@@ -39,16 +39,17 @@ function installHappyDomGlobals(win: Window): void {
   g['getComputedStyle'] = win.getComputedStyle.bind(win);
 }
 
-function createEditor(content: JSONContent, syncedBlockRegistry?: SyncedBlockRegistry): {
+function createEditor(
+  content: JSONContent,
+  syncedBlockRegistry?: SyncedBlockRegistry,
+): {
   editor: Editor;
   mountEl: HTMLElement;
 } {
   const mountEl = domWindow.document.createElement('div') as unknown as HTMLElement;
   const editor = new Editor({
     element: mountEl,
-    extensions: createYessonExtensions(
-      syncedBlockRegistry ? { syncedBlockRegistry } : {},
-    ),
+    extensions: createYessonExtensions(syncedBlockRegistry ? { syncedBlockRegistry } : {}),
     content,
   });
   return { editor, mountEl };
@@ -137,9 +138,7 @@ describe('P-M07-03 — Interactive Block NodeViews, /tabs (FIX-PG-43) & Sandboxe
     try {
       const calloutId = editor.state.doc.child(0).attrs['blockId'] as string;
       // Put cursor inside callout paragraph and set background via BlockColorExtension
-      editor.view.dispatch(
-        editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3)),
-      );
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3)));
       expect(editor.commands.setBlockBackgroundColor('green_background')).toBe(true);
       expect(editor.state.doc.child(0).attrs['color']).toBe('green');
       expect(editor.state.doc.child(0).attrs['blockBackgroundColor']).toBeNull();

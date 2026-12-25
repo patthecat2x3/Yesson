@@ -6,11 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
-import {
-  BlobAssetService,
-  buildSafeServeHeaders,
-  parseByteRangeHeader,
-} from './blobs.js';
+import { BlobAssetService, buildSafeServeHeaders, parseByteRangeHeader } from './blobs.js';
 import { type UnfurlOptions, unfurlUrl } from './unfurl.js';
 
 export interface MediaRoutesOptions {
@@ -19,15 +15,17 @@ export interface MediaRoutesOptions {
   unfurlOptions?: UnfurlOptions;
 }
 
-export function registerMediaRoutes(
-  app: FastifyInstance,
-  options: MediaRoutesOptions,
-): void {
+export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOptions): void {
   // 1. SSRF-hardened URL Unfurler (works with or without Postgres)
   app.post('/internal/unfurl', async (request, reply) => {
     const parsed = UnfurlRequestSchema.safeParse(request.body);
     if (!parsed.success) {
-      throw new HttpError(400, 'validation_error', 'Invalid unfurl request', parsed.error.flatten());
+      throw new HttpError(
+        400,
+        'validation_error',
+        'Invalid unfurl request',
+        parsed.error.flatten(),
+      );
     }
     const metadata = await unfurlUrl(parsed.data.url, options.unfurlOptions);
     return reply.status(200).send(metadata);

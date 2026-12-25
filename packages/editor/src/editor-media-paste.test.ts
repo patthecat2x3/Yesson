@@ -14,7 +14,9 @@ import {
   type UploadedMediaAsset,
 } from './index.js';
 
-function createTestEditor(options: { onUploadFile?: (file: File) => Promise<UploadedMediaAsset> } = {}) {
+function createTestEditor(
+  options: { onUploadFile?: (file: File) => Promise<UploadedMediaAsset> } = {},
+) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const editor = new Editor({
@@ -151,7 +153,9 @@ describe('P-M01-04: Media Blocks, Embeds & Smart Paste Conversion', () => {
       expect(html).toContain('Open original');
       expect(html).toContain('data-type="bookmark-block"');
       expect(html).toContain('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
-      expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-presentation"');
+      expect(html).toContain(
+        'sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-presentation"',
+      );
     } finally {
       cleanup();
     }
@@ -252,7 +256,12 @@ describe('P-M01-04: Media Blocks, Embeds & Smart Paste Conversion', () => {
       </div>
     `;
     const webBlocks = parseHtmlToBlocks(webHtml);
-    expect(webBlocks.map((b) => b.type)).toEqual(['heading', 'paragraph', 'simpleTable', 'imageBlock']);
+    expect(webBlocks.map((b) => b.type)).toEqual([
+      'heading',
+      'paragraph',
+      'simpleTable',
+      'imageBlock',
+    ]);
     expect(JSON.stringify(webBlocks)).not.toContain('pwned');
 
     const notionHtml = `
@@ -306,7 +315,8 @@ describe('P-M01-04: Media Blocks, Embeds & Smart Paste Conversion', () => {
     expect(tsvTable?.content).toHaveLength(3);
 
     // Normal prose with commas should NOT be treated as CSV
-    const prose = 'Hello world, this is a normal sentence with several words in it.\nAnd here is a second sentence, also written as normal prose for humans.';
+    const prose =
+      'Hello world, this is a normal sentence with several words in it.\nAnd here is a second sentence, also written as normal prose for humans.';
     expect(parseCsvToSimpleTable(prose)).toBeNull();
   });
 
@@ -334,7 +344,9 @@ describe('P-M01-04: Media Blocks, Embeds & Smart Paste Conversion', () => {
         preventDefault: vi.fn(),
       } as unknown as ClipboardEvent;
 
-      const handled = editor.view.someProp('handlePaste', (fn) => fn(editor.view, pasteEvent, null as never));
+      const handled = editor.view.someProp('handlePaste', (fn) =>
+        fn(editor.view, pasteEvent, null as never),
+      );
       expect(handled).toBe(true);
       expect(onUploadFile).toHaveBeenCalledTimes(1);
 

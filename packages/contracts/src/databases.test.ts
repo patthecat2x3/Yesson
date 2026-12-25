@@ -48,12 +48,25 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
   });
 
   it('validates and coerces Title, Text, Number (formats/bar/ring), and Checkbox', () => {
-    const titleProp: PropertyDefLike = { id: createUuidV7(), name: 'Name', type: 'title', config: {} };
-    expect(validateAndCoercePropertyValue(titleProp, 'Launch Plan')).toEqual({ ok: true, value: 'Launch Plan' });
+    const titleProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Name',
+      type: 'title',
+      config: {},
+    };
+    expect(validateAndCoercePropertyValue(titleProp, 'Launch Plan')).toEqual({
+      ok: true,
+      value: 'Launch Plan',
+    });
     expect(validateAndCoercePropertyValue(titleProp, null)).toEqual({ ok: true, value: '' });
     expect(validateAndCoercePropertyValue(titleProp, 123).ok).toBe(false);
 
-    const textProp: PropertyDefLike = { id: createUuidV7(), name: 'Notes', type: 'text', config: {} };
+    const textProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Notes',
+      type: 'text',
+      config: {},
+    };
     expect(validateAndCoercePropertyValue(textProp, 'Hello')).toEqual({ ok: true, value: 'Hello' });
     expect(validateAndCoercePropertyValue(textProp, 42)).toEqual({ ok: true, value: '42' });
 
@@ -66,14 +79,24 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
     });
     expect(numConfig).toMatchObject({ format: 'currency', currency_code: 'USD', display: 'ring' });
 
-    const numProp: PropertyDefLike = { id: createUuidV7(), name: 'Score', type: 'number', config: numConfig };
+    const numProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Score',
+      type: 'number',
+      config: numConfig,
+    };
     expect(validateAndCoercePropertyValue(numProp, '1,234.5')).toEqual({ ok: true, value: 1234.5 });
     expect(validateAndCoercePropertyValue(numProp, '75%')).toEqual({ ok: true, value: 0.75 });
     expect(validateAndCoercePropertyValue(numProp, '')).toEqual({ ok: true, value: null });
     expect(validateAndCoercePropertyValue(numProp, 'abc').ok).toBe(false);
     expect(validateAndCoercePropertyValue(numProp, Number.POSITIVE_INFINITY).ok).toBe(false);
 
-    const cbProp: PropertyDefLike = { id: createUuidV7(), name: 'Done', type: 'checkbox', config: {} };
+    const cbProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Done',
+      type: 'checkbox',
+      config: {},
+    };
     expect(validateAndCoercePropertyValue(cbProp, true)).toEqual({ ok: true, value: true });
     expect(validateAndCoercePropertyValue(cbProp, 'yes')).toEqual({ ok: true, value: true });
     expect(validateAndCoercePropertyValue(cbProp, '0')).toEqual({ ok: true, value: false });
@@ -91,8 +114,14 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
       type: 'select',
       config: normalizePropertyConfig('select', { options: [optA, optB] }),
     };
-    expect(validateAndCoercePropertyValue(selectProp, 'high')).toEqual({ ok: true, value: 'opt-a' });
-    expect(validateAndCoercePropertyValue(selectProp, 'opt-b')).toEqual({ ok: true, value: 'opt-b' });
+    expect(validateAndCoercePropertyValue(selectProp, 'high')).toEqual({
+      ok: true,
+      value: 'opt-a',
+    });
+    expect(validateAndCoercePropertyValue(selectProp, 'opt-b')).toEqual({
+      ok: true,
+      value: 'opt-b',
+    });
     expect(validateAndCoercePropertyValue(selectProp, 'Unknown').ok).toBe(false);
 
     const multiProp: PropertyDefLike = {
@@ -165,7 +194,12 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
 
     const userId = createUuidV7();
     const groupId = createUuidV7();
-    const personProp: PropertyDefLike = { id: createUuidV7(), name: 'Owner', type: 'person', config: {} };
+    const personProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Owner',
+      type: 'person',
+      config: {},
+    };
     expect(
       validateAndCoercePropertyValue(personProp, [
         userId,
@@ -179,7 +213,12 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
       ],
     });
 
-    const filesProp: PropertyDefLike = { id: createUuidV7(), name: 'Attachments', type: 'files', config: {} };
+    const filesProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Attachments',
+      type: 'files',
+      config: {},
+    };
     const blobId = createUuidV7();
     expect(
       validateAndCoercePropertyValue(filesProp, [
@@ -193,28 +232,48 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
       ]).ok,
     ).toBe(false);
 
-    const urlProp: PropertyDefLike = { id: createUuidV7(), name: 'Website', type: 'url', config: {} };
+    const urlProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Website',
+      type: 'url',
+      config: {},
+    };
     expect(validateAndCoercePropertyValue(urlProp, 'https://yesson.dev')).toEqual({
       ok: true,
       value: 'https://yesson.dev',
     });
     expect(validateAndCoercePropertyValue(urlProp, 'javascript:alert(1)').ok).toBe(false);
 
-    const emailProp: PropertyDefLike = { id: createUuidV7(), name: 'Email', type: 'email', config: {} };
+    const emailProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Email',
+      type: 'email',
+      config: {},
+    };
     expect(validateAndCoercePropertyValue(emailProp, '  Alice@Example.COM ')).toEqual({
       ok: true,
       value: 'alice@example.com',
     });
     expect(validateAndCoercePropertyValue(emailProp, 'not-an-email').ok).toBe(false);
 
-    const phoneProp: PropertyDefLike = { id: createUuidV7(), name: 'Phone', type: 'phone', config: {} };
+    const phoneProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Phone',
+      type: 'phone',
+      config: {},
+    };
     expect(validateAndCoercePropertyValue(phoneProp, '+1 (555) 234-5678 ext 42')).toEqual({
       ok: true,
       value: '+1 (555) 234-5678 ext 42',
     });
     expect(validateAndCoercePropertyValue(phoneProp, 'abc').ok).toBe(false);
 
-    const placeProp: PropertyDefLike = { id: createUuidV7(), name: 'Location', type: 'place', config: {} };
+    const placeProp: PropertyDefLike = {
+      id: createUuidV7(),
+      name: 'Location',
+      type: 'place',
+      config: {},
+    };
     expect(
       validateAndCoercePropertyValue(placeProp, {
         name: 'Saigon Hi-Tech Park',
@@ -239,7 +298,11 @@ describe('P-M03-01 Database Property Contracts, Validators & Coercers', () => {
     };
     expect(validateAndCoercePropertyValue(uidProp, { prefix: 'YES', number: 1 }).ok).toBe(false);
     expect(
-      validateAndCoercePropertyValue(uidProp, { prefix: 'YES', number: 42 }, { allowReadOnly: true }),
+      validateAndCoercePropertyValue(
+        uidProp,
+        { prefix: 'YES', number: 42 },
+        { allowReadOnly: true },
+      ),
     ).toEqual({ ok: true, value: { prefix: 'YES', number: 42 } });
     expect(formatUniqueId({ prefix: 'YES', number: 42 })).toBe('YES-42');
     expect(formatUniqueId({ prefix: null, number: 7 })).toBe('7');

@@ -188,7 +188,10 @@ export function ListView({
           {evalRow.row.icon ? (
             <span className="shrink-0 text-sm">{evalRow.row.icon}</span>
           ) : (
-            <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--yesson-text-muted)' }} />
+            <FileText
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            />
           )}
 
           {isEditing ? (
@@ -217,9 +220,7 @@ export function ListView({
               }}
             />
           ) : (
-            <span className="truncate text-sm font-medium">
-              {evalRow.row.title || 'Untitled'}
-            </span>
+            <span className="truncate text-sm font-medium">{evalRow.row.title || 'Untitled'}</span>
           )}
 
           {!isEditing && (
@@ -281,7 +282,9 @@ export function ListView({
             }}
             type="button"
             aria-label="Row actions"
-            onClick={() => setRowMenuId((prev) => (prev === evalRow.row.id ? null : evalRow.row.id))}
+            onClick={() =>
+              setRowMenuId((prev) => (prev === evalRow.row.id ? null : evalRow.row.id))
+            }
             className="rounded p-1 opacity-0 transition-opacity yesson-hover group-hover/listrow:opacity-100 focus:opacity-100 cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
@@ -319,11 +322,16 @@ export function ListView({
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
                   </button>
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}
+                  >
                     <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
                     {bucket.label}
                   </span>
-                  <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  <span
+                    className="font-mono text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
                     {bucket.rows.length}
                   </span>
                 </div>
@@ -350,7 +358,10 @@ export function ListView({
           })}
         </div>
       ) : hierarchyRows.length === 0 ? (
-        <div className="px-4 py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+        <div
+          className="px-4 py-8 text-center text-xs"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
           No matching pages.
         </div>
       ) : (

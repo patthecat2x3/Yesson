@@ -1,10 +1,7 @@
-import type {
-  NotionBlockTree,
-  NotionPageLike,
-  NotionRichTextLike,
-} from './api-client.js';
+import type { NotionBlockTree, NotionPageLike, NotionRichTextLike } from './api-client.js';
 
-const BLOCK_ID_ANCHOR_RE = /\s+\^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})\s*$/i;
+const BLOCK_ID_ANCHOR_RE =
+  /\s+\^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})\s*$/i;
 
 export function parseBlockIdAnchor(line: string): { text: string; blockId: string | null } {
   const match = BLOCK_ID_ANCHOR_RE.exec(line);
@@ -455,9 +452,7 @@ export function buildBlockPatchPayload(
   if (blockType === 'code') {
     const raw = edit.text ?? edit.markdown;
     if (raw !== undefined) {
-      const stripped = raw
-        .replace(/^```[^\n]*\n?/, '')
-        .replace(/\n?```\s*$/, '');
+      const stripped = raw.replace(/^```[^\n]*\n?/, '').replace(/\n?```\s*$/, '');
       inner['rich_text'] = [{ type: 'text', text: { content: stripped } }];
     }
     return { [blockType]: inner };

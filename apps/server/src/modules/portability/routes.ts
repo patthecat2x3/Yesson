@@ -64,7 +64,9 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
-        ...(options.retryBaseDelayMs !== undefined ? { retryBaseDelayMs: options.retryBaseDelayMs } : {}),
+        ...(options.retryBaseDelayMs !== undefined
+          ? { retryBaseDelayMs: options.retryBaseDelayMs }
+          : {}),
       });
       return reply.status(201).send(completed);
     }
@@ -89,7 +91,9 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
-        ...(options.retryBaseDelayMs !== undefined ? { retryBaseDelayMs: options.retryBaseDelayMs } : {}),
+        ...(options.retryBaseDelayMs !== undefined
+          ? { retryBaseDelayMs: options.retryBaseDelayMs }
+          : {}),
       })
       .catch((err) => {
         app.log.error({ err, jobId: job.id }, 'Background Notion API import failed');
@@ -125,14 +129,17 @@ export function registerPortabilityRoutes(
   });
 
   // 3. List import jobs in a workspace
-  app.get<{ Querystring: { workspace_id?: string } }>('/api/import/jobs', async (request, reply) => {
-    const workspaceId = request.query.workspace_id;
-    if (!workspaceId) {
-      throw new HttpError(400, 'validation_error', 'workspace_id query parameter is required');
-    }
-    const items = await service.listImportJobs(workspaceId);
-    return reply.status(200).send({ items });
-  });
+  app.get<{ Querystring: { workspace_id?: string } }>(
+    '/api/import/jobs',
+    async (request, reply) => {
+      const workspaceId = request.query.workspace_id;
+      if (!workspaceId) {
+        throw new HttpError(400, 'validation_error', 'workspace_id query parameter is required');
+      }
+      const items = await service.listImportJobs(workspaceId);
+      return reply.status(200).send({ items });
+    },
+  );
 
   // 4. Get single import job status, live progress & Parity Report
   app.get<{ Params: { id: string }; Querystring: { workspace_id?: string } }>(
@@ -171,7 +178,9 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
-        ...(options.retryBaseDelayMs !== undefined ? { retryBaseDelayMs: options.retryBaseDelayMs } : {}),
+        ...(options.retryBaseDelayMs !== undefined
+          ? { retryBaseDelayMs: options.retryBaseDelayMs }
+          : {}),
       });
       return reply.status(200).send(resumed);
     }
@@ -186,7 +195,9 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
-        ...(options.retryBaseDelayMs !== undefined ? { retryBaseDelayMs: options.retryBaseDelayMs } : {}),
+        ...(options.retryBaseDelayMs !== undefined
+          ? { retryBaseDelayMs: options.retryBaseDelayMs }
+          : {}),
       })
       .catch((err) => {
         app.log.error({ err, jobId: request.params.id }, 'Background resume failed');
@@ -206,7 +217,11 @@ export function registerPortabilityRoutes(
     }
     const job = await service.getImportJob(workspaceId, request.params.id);
     if (!job.parity_report) {
-      throw new HttpError(409, 'conflict', 'Parity report is not available until the import completes');
+      throw new HttpError(
+        409,
+        'conflict',
+        'Parity report is not available until the import completes',
+      );
     }
 
     const format = (request.query.format ?? 'json').toLowerCase();
@@ -370,7 +385,11 @@ export function registerPortabilityRoutes(
         }
         const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
         if (!wsParsed.success) {
-          throw new HttpError(400, 'validation_error', 'Valid workspace_id query parameter is required');
+          throw new HttpError(
+            400,
+            'validation_error',
+            'Valid workspace_id query parameter is required',
+          );
         }
         const actorId = resolveRequestActorId(request, request.query.actor_id);
         const items = await options.bulkExportService.listExportJobs(wsParsed.data, actorId);
@@ -387,10 +406,18 @@ export function registerPortabilityRoutes(
         const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
         const idParsed = uuidV7Schema.safeParse(request.params.id);
         if (!wsParsed.success || !idParsed.success) {
-          throw new HttpError(400, 'validation_error', 'Valid workspace_id and job id are required');
+          throw new HttpError(
+            400,
+            'validation_error',
+            'Valid workspace_id and job id are required',
+          );
         }
         const actorId = resolveRequestActorId(request, request.query.actor_id);
-        const job = await options.bulkExportService.getExportJob(wsParsed.data, idParsed.data, actorId);
+        const job = await options.bulkExportService.getExportJob(
+          wsParsed.data,
+          idParsed.data,
+          actorId,
+        );
         return reply.status(200).send(job);
       },
     );
@@ -404,7 +431,11 @@ export function registerPortabilityRoutes(
         const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
         const idParsed = uuidV7Schema.safeParse(request.params.id);
         if (!wsParsed.success || !idParsed.success) {
-          throw new HttpError(400, 'validation_error', 'Valid workspace_id and job id are required');
+          throw new HttpError(
+            400,
+            'validation_error',
+            'Valid workspace_id and job id are required',
+          );
         }
         const actorId = resolveRequestActorId(request, request.query.actor_id);
         const archive = await options.bulkExportService.openExportArchive(
@@ -419,9 +450,7 @@ export function registerPortabilityRoutes(
         if (archive.byteSize !== null) {
           reply.header('Content-Length', String(archive.byteSize));
         }
-        const nodeStream = Readable.fromWeb(
-          archive.stream as unknown as NodeWebReadableStream,
-        );
+        const nodeStream = Readable.fromWeb(archive.stream as unknown as NodeWebReadableStream);
         return reply.status(200).send(nodeStream);
       },
     );

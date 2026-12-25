@@ -94,7 +94,9 @@ async function measureQuery(
 }
 
 async function seedDataset(db: Kysely<BenchDatabase>): Promise<{ targetRelId: string }> {
-  console.log(`Creating isolated schema bench_m00_03 and seeding ${ROW_COUNT.toLocaleString()} rows...`);
+  console.log(
+    `Creating isolated schema bench_m00_03 and seeding ${ROW_COUNT.toLocaleString()} rows...`,
+  );
   const t0 = performance.now();
 
   await sql`DROP SCHEMA IF EXISTS bench_m00_03 CASCADE`.execute(db);
@@ -191,12 +193,16 @@ async function seedDataset(db: Kysely<BenchDatabase>): Promise<{ targetRelId: st
   await sql`ANALYZE bench_m00_03.block`.execute(db);
   await sql`ANALYZE bench_m00_03.relation_edge`.execute(db);
 
-  console.log(`Seed + baseline indexes ready in ${((performance.now() - t0) / 1000).toFixed(2)}s.\n`);
+  console.log(
+    `Seed + baseline indexes ready in ${((performance.now() - t0) / 1000).toFixed(2)}s.\n`,
+  );
   return { targetRelId };
 }
 
 async function applyOptimizedIndexes(db: Kysely<BenchDatabase>): Promise<void> {
-  console.log('Applying Phase B optimized indexes (typed partial expression B-Trees + relation_edge index)...');
+  console.log(
+    'Applying Phase B optimized indexes (typed partial expression B-Trees + relation_edge index)...',
+  );
   const t0 = performance.now();
 
   // Typed partial expression indexes for hot sort/range/filter properties
@@ -294,7 +300,9 @@ async function runSuite(
         .limit(50)
         .offset(0)
         .execute(),
-      baseFilter().select(sql<number>`count(*)::int`.as('cnt')).executeTakeFirstOrThrow(),
+      baseFilter()
+        .select(sql<number>`count(*)::int`.as('cnt'))
+        .executeTakeFirstOrThrow(),
     ]);
 
     return { rows: rows.length, total: countRow.cnt };
@@ -320,7 +328,9 @@ async function runSuite(
         .limit(50)
         .offset(100)
         .execute(),
-      baseFilter().select(sql<number>`count(*)::int`.as('cnt')).executeTakeFirstOrThrow(),
+      baseFilter()
+        .select(sql<number>`count(*)::int`.as('cnt'))
+        .executeTakeFirstOrThrow(),
     ]);
 
     return { rows: rows.length, total: countRow.cnt };
@@ -362,7 +372,9 @@ async function runSuite(
         .limit(50)
         .offset(0)
         .execute(),
-      baseFilter().select(sql<number>`count(*)::int`.as('cnt')).executeTakeFirstOrThrow(),
+      baseFilter()
+        .select(sql<number>`count(*)::int`.as('cnt'))
+        .executeTakeFirstOrThrow(),
     ]);
 
     return { rows: rows.length, total: countRow.cnt };

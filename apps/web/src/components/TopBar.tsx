@@ -368,9 +368,7 @@ export function TopBar({
                   overflow.length === 0 && tail.length === 0 && idx === head.length - 1;
                 return (
                   <div key={item.id} className="flex min-w-0 items-center gap-0.5">
-                    {idx > 0 && (
-                      <span className="shrink-0 px-0.5 opacity-35">/</span>
-                    )}
+                    {idx > 0 && <span className="shrink-0 px-0.5 opacity-35">/</span>}
                     <button
                       type="button"
                       data-testid={`breadcrumb-item-${item.id}`}
@@ -571,7 +569,10 @@ export function TopBar({
                 {offlineSyncState === 'offline' ? (
                   <WifiOff size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
                 ) : (
-                  <RefreshCw size={14} className="shrink-0 animate-spin text-blue-600 dark:text-blue-400" />
+                  <RefreshCw
+                    size={14}
+                    className="shrink-0 animate-spin text-blue-600 dark:text-blue-400"
+                  />
                 )}
                 <span>
                   {offlineSyncState === 'offline' ? 'Working offline' : 'Syncing local changes'}
@@ -598,7 +599,8 @@ export function TopBar({
                 </span>
                 {pendingOfflineEdits > 0 && (
                   <span className="font-medium text-amber-700 dark:text-amber-300">
-                    {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'} queued
+                    {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'}{' '}
+                    queued
                   </span>
                 )}
               </div>
@@ -816,9 +818,7 @@ export function TopBar({
               isVerified={isPageVerified}
               onOpenVerify={onOpenVerifyPage}
               onOpenAnalytics={
-                workspaceId && activePageId
-                  ? () => onAnalyticsOpenChange?.(true)
-                  : undefined
+                workspaceId && activePageId ? () => onAnalyticsOpenChange?.(true) : undefined
               }
               isAvailableOffline={isAvailableOffline}
               includeSubpagesOffline={includeSubpagesOffline}

@@ -456,8 +456,7 @@ export function TimelineView({
   }, [cfg.pxPerDay, cfg.stepDays, cfg.windowDays, scale, timelineOrigin]);
 
   const todayLeftPx =
-    ((today.getTime() - timelineOrigin.getTime()) / MS_PER_DAY) * cfg.pxPerDay +
-    cfg.pxPerDay * 0.5;
+    ((today.getTime() - timelineOrigin.getTime()) / MS_PER_DAY) * cfg.pxPerDay + cfg.pxPerDay * 0.5;
 
   const scrollToToday = () => {
     setWindowOffsetDays(0);
@@ -491,7 +490,10 @@ export function TimelineView({
         }
       }
       const startDays = (start.getTime() - timelineOrigin.getTime()) / MS_PER_DAY;
-      const durationDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / MS_PER_DAY) + 1);
+      const durationDays = Math.max(
+        1,
+        Math.round((end.getTime() - start.getTime()) / MS_PER_DAY) + 1,
+      );
       map.set(er.row.id, {
         left: startDays * cfg.pxPerDay,
         width: Math.max(28, durationDays * cfg.pxPerDay),
@@ -575,7 +577,10 @@ export function TimelineView({
 
         <div className="flex items-center gap-2">
           {collection.dependenciesConfig?.enabled && onUpdateShiftMode && (
-            <div className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="inline-flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               <GitBranch className="h-3 w-3" style={{ color: 'var(--yesson-accent)' }} />
               <Select
                 data-testid="timeline-shift-mode-select"
@@ -585,7 +590,10 @@ export function TimelineView({
                 onValueChange={(val) => onUpdateShiftMode(val as DependencyShiftMode)}
                 options={[
                   { value: 'shift_only_when_overlapping', label: 'Shift only when overlapping' },
-                  { value: 'shift_and_maintain_time', label: 'Shift and maintain time between items' },
+                  {
+                    value: 'shift_and_maintain_time',
+                    label: 'Shift and maintain time between items',
+                  },
                   { value: 'do_not_shift', label: 'Do not automatically shift' },
                 ]}
                 className="h-7"
@@ -594,7 +602,10 @@ export function TimelineView({
           )}
 
           {dateProps.length > 0 && (
-            <div className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="inline-flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               <CalendarIcon className="h-3 w-3" />
               <Select
                 data-testid="timeline-date-prop-select"
@@ -689,7 +700,10 @@ export function TimelineView({
                     <span className={`rounded-full px-2 py-0.5 text-[11px] ${cls.bg} ${cls.text}`}>
                       {item.label}
                     </span>
-                    <span className="font-mono text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    <span
+                      className="font-mono text-[10px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
                       {item.count}
                     </span>
                   </div>
@@ -1110,7 +1124,13 @@ export function TimelineView({
                             e.stopPropagation();
                             const x = geom.left + geom.width;
                             const y = laneIdx * ROW_HEIGHT + ROW_HEIGHT / 2;
-                            setDepDrag({ fromRowId: er.row.id, fromX: x, fromY: y, curX: x, curY: y });
+                            setDepDrag({
+                              fromRowId: er.row.id,
+                              fromX: x,
+                              fromY: y,
+                              curX: x,
+                              curY: y,
+                            });
                           }}
                           className="absolute -right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white opacity-0 transition group-hover/bar:opacity-100 cursor-crosshair"
                           style={{ backgroundColor: 'var(--yesson-accent)' }}

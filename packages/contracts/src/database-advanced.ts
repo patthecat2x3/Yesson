@@ -260,9 +260,7 @@ export function computeDependencyDateShifts(params: {
   }
 
   const prevStartDate = previousRange?.start ? parseYmdUtc(previousRange.start) : null;
-  const prevEndDate = previousRange?.end
-    ? parseYmdUtc(previousRange.end)
-    : prevStartDate;
+  const prevEndDate = previousRange?.end ? parseYmdUtc(previousRange.end) : prevStartDate;
 
   const rowMap = new Map<string, DependencyGraphRow>(rows.map((r) => [r.id, r]));
   const workingRanges = new Map<string, { start: Date; end: Date }>();

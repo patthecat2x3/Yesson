@@ -130,9 +130,12 @@ export async function getEffectiveSecurityPolicy(
   actorId?: string,
 ): Promise<EffectiveSecurityPolicy> {
   const qs = teamspaceId ? `?teamspace_id=${encodeURIComponent(teamspaceId)}` : '';
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/effective-policy${qs}`, {
-    headers: actorHeaders(actorId),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/security/effective-policy${qs}`,
+    {
+      headers: actorHeaders(actorId),
+    },
+  );
   return parseJsonOrThrow<EffectiveSecurityPolicy>(res);
 }
 
@@ -166,11 +169,14 @@ export async function updateSsoProvider(
   patch: UpdateSsoProviderRequest,
   actorId?: string,
 ): Promise<SsoProvider> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`, {
-    method: 'PATCH',
-    headers: actorHeaders(actorId),
-    body: JSON.stringify(patch),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`,
+    {
+      method: 'PATCH',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify(patch),
+    },
+  );
   return parseJsonOrThrow<SsoProvider>(res);
 }
 
@@ -179,10 +185,13 @@ export async function deleteSsoProvider(
   providerId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`, {
-    method: 'DELETE',
-    headers: actorHeaders(actorId),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`,
+    {
+      method: 'DELETE',
+      headers: actorHeaders(actorId),
+    },
+  );
   await parseJsonOrThrow<{ deleted: true }>(res);
 }
 

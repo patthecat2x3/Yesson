@@ -26,7 +26,16 @@ export interface NotionRichText {
     expression: string;
   };
   mention?: {
-    type: 'user' | 'page' | 'database' | 'date' | 'link_preview' | 'link_mention' | 'custom_emoji' | 'agent' | string;
+    type:
+      | 'user'
+      | 'page'
+      | 'database'
+      | 'date'
+      | 'link_preview'
+      | 'link_mention'
+      | 'custom_emoji'
+      | 'agent'
+      | string;
     user?: { id: string; name?: string; person?: { email?: string } };
     page?: { id: string };
     database?: { id: string };
@@ -140,7 +149,12 @@ export interface NotionPropertyValue {
   multi_select?: Array<{ id?: string; name: string; color?: string }>;
   status?: { id?: string; name: string; color?: string } | null;
   date?: { start: string; end?: string | null; time_zone?: string | null } | null;
-  people?: Array<{ id: string; name?: string; person?: { email?: string }; avatar_url?: string | null }>;
+  people?: Array<{
+    id: string;
+    name?: string;
+    person?: { email?: string };
+    avatar_url?: string | null;
+  }>;
   files?: NotionFileObject[];
   checkbox?: boolean;
   url?: string | null;
@@ -227,7 +241,9 @@ export function getNotionAiBlockSkipReason(block: NotionBlock): string | null {
         : '';
     if (
       subType &&
-      (NOTION_AI_BLOCK_TYPES.has(subType) || subType.includes('ai') || subType.includes('meeting_notes'))
+      (NOTION_AI_BLOCK_TYPES.has(subType) ||
+        subType.includes('ai') ||
+        subType.includes('meeting_notes'))
     ) {
       return `Skipped unsupported Notion-AI block subtype "${subType}" per R1 (Zero-AI policy)`;
     }

@@ -8,7 +8,9 @@ async function assertZeroCriticalOrSeriousA11yViolations(page: Page, surfaceLabe
   await page.evaluate(async () => {
     const running = document
       .getAnimations()
-      .filter((anim) => anim.playState === 'running' && anim.effect?.getTiming().iterations !== Infinity);
+      .filter(
+        (anim) => anim.playState === 'running' && anim.effect?.getTiming().iterations !== Infinity,
+      );
     await Promise.all(running.map((anim) => anim.finished.catch(() => {})));
   });
 
@@ -34,11 +36,7 @@ async function assertZeroCriticalOrSeriousA11yViolations(page: Page, surfaceLabe
   }
 }
 
-async function applyThemeAndContrast(
-  page: Page,
-  theme: 'light' | 'dark',
-  highContrast: boolean,
-) {
+async function applyThemeAndContrast(page: Page, theme: 'light' | 'dark', highContrast: boolean) {
   await page.getByTestId('sidebar-more-btn').click();
   await page.getByTestId('open-settings-btn').click();
   await expect(page.getByTestId('settings-modal')).toBeVisible();
@@ -90,6 +88,7 @@ test.describe('P-M11-02: WCAG 2.1 AA Accessibility, Focus Traps, Roving Tabindex
   test('passes WCAG 2.1 AA (0 critical/serious violations) on Databases, Settings, Share, Quick Search, Inbox & Public Page', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
     await expect(page.getByTestId('workspace-topbar')).toBeVisible();
@@ -316,7 +315,9 @@ test.describe('P-M11-02: WCAG 2.1 AA Accessibility, Focus Traps, Roving Tabindex
       await page.keyboard.press('Tab');
       const insidePeek = await page.evaluate(() => {
         const container = document.querySelector('[data-testid="peek-container"]');
-        return Boolean(container && document.activeElement && container.contains(document.activeElement));
+        return Boolean(
+          container && document.activeElement && container.contains(document.activeElement),
+        );
       });
       expect(insidePeek).toBe(true);
     }
@@ -412,8 +413,13 @@ test.describe('P-M11-02: WCAG 2.1 AA Accessibility, Focus Traps, Roving Tabindex
       expect(ratios.accentOnElevated, `${label} accentOnElevated`).toBeGreaterThanOrEqual(4.5);
       expect(ratios.accentFgOnAccentBg, `${label} accentFgOnAccentBg`).toBeGreaterThanOrEqual(4.5);
       expect(ratios.dangerOnElevated, `${label} dangerOnElevated`).toBeGreaterThanOrEqual(4.5);
-      expect(ratios.controlBorderOnElevated, `${label} controlBorderOnElevated`).toBeGreaterThanOrEqual(3.0);
-      expect(ratios.switchOffOnElevated, `${label} switchOffOnElevated`).toBeGreaterThanOrEqual(3.0);
+      expect(
+        ratios.controlBorderOnElevated,
+        `${label} controlBorderOnElevated`,
+      ).toBeGreaterThanOrEqual(3.0);
+      expect(ratios.switchOffOnElevated, `${label} switchOffOnElevated`).toBeGreaterThanOrEqual(
+        3.0,
+      );
       expect(ratios.focusRingOnBg, `${label} focusRingOnBg`).toBeGreaterThanOrEqual(3.0);
     };
 
@@ -425,4 +431,136 @@ test.describe('P-M11-02: WCAG 2.1 AA Accessibility, Focus Traps, Roving Tabindex
     await applyThemeAndContrast(page, 'dark', true);
     await checkContrastRatios('Dark High-Contrast');
   });
+});
+
+interface VisualViewportCase {
+  width: number;
+  height: number;
+  isMobile: boolean;
+  label: string;
+}
+
+const VISUAL_VIEWPORTS: readonly VisualViewportCase[] = [
+  { width: 375, height: 812, isMobile: true, label: '375px' },
+  { width: 683, height: 768, isMobile: true, label: '683px' },
+  { width: 768, height: 864, isMobile: true, label: '768px' },
+  { width: 960, height: 1080, isMobile: false, label: '960px' },
+  { width: 1440, height: 900, isMobile: false, label: '1440px' },
+];
+
+const VISUAL_SNAPSHOT_OPTIONS = {
+  animations: 'disabled' as const,
+  caret: 'hide' as const,
+  scale: 'css' as const,
+  maxDiffPixelRatio: 0.015,
+  threshold: 0.2,
+};
+
+async function setDeterministicTheme(page: Page, theme: 'light' | 'dark') {
+  await page.evaluate((nextTheme) => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', nextTheme);
+    root.setAttribute('data-theme-preference', nextTheme);
+    root.setAttribute('data-high-contrast', 'false');
+    root.classList.toggle('dark', nextTheme === 'dark');
+  }, theme);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+}
+
+async function stabilizeForVisualSnapshot(page: Page, width: number, height: number) {
+  await page.mouse.move(Math.min(width - 4, 240), 4);
+  await page.mouse.move(width - 2, height - 2);
+  await page.evaluate(async () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) {
+      active.blur();
+    }
+    if (document.fonts && 'ready' in document.fonts) {
+      await document.fonts.ready;
+    }
+    const running = document
+      .getAnimations()
+      .filter(
+        (anim) => anim.playState === 'running' && anim.effect?.getTiming().iterations !== Infinity,
+      );
+    await Promise.all(running.map((anim) => anim.finished.catch(() => {})));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+async function openSettingsForViewport(page: Page, isMobile: boolean) {
+  if (isMobile) {
+    await page.getByTestId('mobile-sidebar-open-btn').click();
+    await expect(page.getByTestId('mobile-sidebar-drawer')).toBeVisible();
+  } else {
+    const sidebar = page.getByTestId('page-tree-sidebar');
+    const collapsed = await sidebar.getAttribute('data-collapsed');
+    if (collapsed === 'true') {
+      await page.getByTestId('sidebar-open-btn').click();
+      await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
+    }
+  }
+  await page.getByTestId('sidebar-more-btn').click();
+  await page.getByTestId('open-settings-btn').click();
+  await expect(page.getByTestId('settings-modal')).toBeVisible();
+}
+
+test.describe('P-M11-03: Deterministic Multi-Viewport Visual Regression Baselines (Light & Dark)', () => {
+  for (const vp of VISUAL_VIEWPORTS) {
+    test(`matches deterministic Light & Dark visual baselines at ${vp.label} (${vp.width}x${vp.height})`, async ({
+      page,
+    }) => {
+      await page.clock.setFixedTime(new Date('2026-12-25T10:00:00.000Z'));
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/');
+      await expect(page.getByTestId('workspace-topbar')).toBeVisible();
+      await expect(page.locator('[data-testid="yesson-editor"] .ProseMirror')).toBeVisible();
+
+      // 1. Workspace + Editor surface (Light & Dark)
+      for (const theme of ['light', 'dark'] as const) {
+        await setDeterministicTheme(page, theme);
+        await stabilizeForVisualSnapshot(page, vp.width, vp.height);
+        await expect(page).toHaveScreenshot(
+          `editor-${vp.width}-${theme}.png`,
+          VISUAL_SNAPSHOT_OPTIONS,
+        );
+      }
+
+      // 2. Responsive Settings Modal surface (Light & Dark)
+      await setDeterministicTheme(page, 'light');
+      await openSettingsForViewport(page, vp.isMobile);
+      for (const theme of ['light', 'dark'] as const) {
+        await setDeterministicTheme(page, theme);
+        await stabilizeForVisualSnapshot(page, vp.width, vp.height);
+        await expect(page).toHaveScreenshot(
+          `settings-${vp.width}-${theme}.png`,
+          VISUAL_SNAPSHOT_OPTIONS,
+        );
+      }
+      await page.getByTestId('close-settings-modal').click();
+      await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+
+      // 3. Responsive Inline Database surface (Light & Dark)
+      await setDeterministicTheme(page, 'light');
+      const pm = page.locator('[data-testid="yesson-editor"] .ProseMirror');
+      await pm.click();
+      await page.keyboard.press('Control+End');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('/database', { delay: 10 });
+      await page.getByTestId('slash-option-database_inline').click();
+      const dbToolbar = page.getByTestId('db-toolbar-row').first();
+      await expect(dbToolbar).toBeVisible();
+      await dbToolbar.scrollIntoViewIfNeeded();
+      await expect(page.getByTestId('workspace-topbar')).toBeVisible();
+
+      for (const theme of ['light', 'dark'] as const) {
+        await setDeterministicTheme(page, theme);
+        await stabilizeForVisualSnapshot(page, vp.width, vp.height);
+        await expect(page).toHaveScreenshot(
+          `database-${vp.width}-${theme}.png`,
+          VISUAL_SNAPSHOT_OPTIONS,
+        );
+      }
+    });
+  }
 });

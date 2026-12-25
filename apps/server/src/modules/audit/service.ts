@@ -165,10 +165,7 @@ export class AuditLogService {
     return q;
   }
 
-  async queryAuditEvents(
-    workspaceId: string,
-    query: AuditLogQuery,
-  ): Promise<AuditLogListResponse> {
+  async queryAuditEvents(workspaceId: string, query: AuditLogQuery): Promise<AuditLogListResponse> {
     const limit = query.limit ?? 50;
 
     const base = this.buildFilteredQuery(workspaceId, query);

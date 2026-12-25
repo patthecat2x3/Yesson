@@ -129,7 +129,10 @@ export const FormViewConfigSchema = z
     accept_responses: z.boolean().optional().default(true),
     share_slug: z
       .string()
-      .regex(/^[a-zA-Z0-9_-]{3,80}$/, 'share_slug must be 3-80 alphanumeric, dash, or underscore characters')
+      .regex(
+        /^[a-zA-Z0-9_-]{3,80}$/,
+        'share_slug must be 3-80 alphanumeric, dash, or underscore characters',
+      )
       .optional(),
     questions: z.array(FormQuestionSchema).optional().default([]),
   })

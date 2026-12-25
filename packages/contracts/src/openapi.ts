@@ -1239,7 +1239,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'post',
     path: '/api/databases/{id}/query',
-    summary: 'Execute dynamic indexed database query (filters, sorts, groups, cursor pagination, rollups, aggregations)',
+    summary:
+      'Execute dynamic indexed database query (filters, sorts, groups, cursor pagination, rollups, aggregations)',
     tags: ['Databases'],
     request: {
       body: { content: { 'application/json': { schema: DatabaseQueryRequestSchema } } },
@@ -1784,7 +1785,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'post',
     path: '/api/databases/{id}/chart',
-    summary: 'Compute server-side Chart View aggregations (X/Y grouping, stacked series, date bucketing, sorting)',
+    summary:
+      'Compute server-side Chart View aggregations (X/Y grouping, stacked series, date bucketing, sorting)',
     tags: ['Databases'],
     request: {
       body: { content: { 'application/json': { schema: ChartAggregateRequestSchema } } },
@@ -1813,7 +1815,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'post',
     path: '/api/forms/{slug}/submit',
-    summary: 'Submit a Form View response to create a validated database row (rate-limited for public forms)',
+    summary:
+      'Submit a Form View response to create a validated database row (rate-limited for public forms)',
     tags: ['Databases'],
     request: {
       body: { content: { 'application/json': { schema: FormSubmitRequestSchema } } },
@@ -1861,7 +1864,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'post',
     path: '/api/databases/{id}/dependencies',
-    summary: '1-click enable or disable Dependencies (paired Blocking/Blocked by self-relation & shift mode)',
+    summary:
+      '1-click enable or disable Dependencies (paired Blocking/Blocked by self-relation & shift mode)',
     tags: ['Databases'],
     request: {
       body: { content: { 'application/json': { schema: EnableDependenciesRequestSchema } } },
@@ -1893,7 +1897,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'put',
     path: '/api/databases/{id}/page-layout',
-    summary: 'Save customizable row Page Layout (up to 4 pinned properties, sections/tabs, side panel modules)',
+    summary:
+      'Save customizable row Page Layout (up to 4 pinned properties, sections/tabs, side panel modules)',
     tags: ['Databases'],
     request: {
       body: { content: { 'application/json': { schema: UpdatePageLayoutRequestSchema } } },
@@ -2266,7 +2271,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionCreatePageRequestSchema } } },
     },
     responses: {
-      200: { description: 'Created page', content: { 'application/json': { schema: NotionPageSchema } } },
+      200: {
+        description: 'Created page',
+        content: { 'application/json': { schema: NotionPageSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2275,7 +2283,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve a page (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Page object', content: { 'application/json': { schema: NotionPageSchema } } },
+      200: {
+        description: 'Page object',
+        content: { 'application/json': { schema: NotionPageSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2287,7 +2298,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionUpdatePageRequestSchema } } },
     },
     responses: {
-      200: { description: 'Updated page', content: { 'application/json': { schema: NotionPageSchema } } },
+      200: {
+        description: 'Updated page',
+        content: { 'application/json': { schema: NotionPageSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2296,7 +2310,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve a page property item (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Property item or paginated list', content: { 'application/json': { schema: z.record(z.unknown()) } } },
+      200: {
+        description: 'Property item or paginated list',
+        content: { 'application/json': { schema: z.record(z.unknown()) } },
+      },
     },
   });
   registry.registerPath({
@@ -2308,7 +2325,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionMovePageRequestSchema } } },
     },
     responses: {
-      200: { description: 'Moved page', content: { 'application/json': { schema: NotionPageSchema } } },
+      200: {
+        description: 'Moved page',
+        content: { 'application/json': { schema: NotionPageSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2317,7 +2337,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Delete/trash a page (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Trashed page', content: { 'application/json': { schema: NotionPageSchema } } },
+      200: {
+        description: 'Trashed page',
+        content: { 'application/json': { schema: NotionPageSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2326,7 +2349,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve a block (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Block object', content: { 'application/json': { schema: NotionBlockSchema } } },
+      200: {
+        description: 'Block object',
+        content: { 'application/json': { schema: NotionBlockSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2335,7 +2361,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Update a block (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Updated block', content: { 'application/json': { schema: NotionBlockSchema } } },
+      200: {
+        description: 'Updated block',
+        content: { 'application/json': { schema: NotionBlockSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2344,7 +2373,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Delete/trash a block (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Deleted block', content: { 'application/json': { schema: NotionBlockSchema } } },
+      200: {
+        description: 'Deleted block',
+        content: { 'application/json': { schema: NotionBlockSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2353,7 +2385,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve block children with cursor pagination (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Block children list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Block children list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2365,7 +2400,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionAppendBlockChildrenRequestSchema } } },
     },
     responses: {
-      200: { description: 'Appended blocks list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Appended blocks list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2377,7 +2415,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionCreateDatabaseRequestSchema } } },
     },
     responses: {
-      200: { description: 'Created database', content: { 'application/json': { schema: NotionDatabaseSchema } } },
+      200: {
+        description: 'Created database',
+        content: { 'application/json': { schema: NotionDatabaseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2386,7 +2427,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve a database (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Database object', content: { 'application/json': { schema: NotionDatabaseSchema } } },
+      200: {
+        description: 'Database object',
+        content: { 'application/json': { schema: NotionDatabaseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2398,7 +2442,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionUpdateDatabaseRequestSchema } } },
     },
     responses: {
-      200: { description: 'Updated database', content: { 'application/json': { schema: NotionDatabaseSchema } } },
+      200: {
+        description: 'Updated database',
+        content: { 'application/json': { schema: NotionDatabaseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2410,7 +2457,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionQueryDatabaseRequestSchema } } },
     },
     responses: {
-      200: { description: 'Paginated rows list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Paginated rows list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2461,7 +2511,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionQueryDatabaseRequestSchema } } },
     },
     responses: {
-      200: { description: 'Paginated rows list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Paginated rows list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2473,7 +2526,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionSearchRequestSchema } } },
     },
     responses: {
-      200: { description: 'Paginated search results', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Paginated search results',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2482,7 +2538,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'List unresolved comments on a block/page (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Paginated comments list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Paginated comments list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2494,7 +2553,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       body: { content: { 'application/json': { schema: NotionCreateCommentRequestSchema } } },
     },
     responses: {
-      200: { description: 'Created comment', content: { 'application/json': { schema: NotionCommentSchema } } },
+      200: {
+        description: 'Created comment',
+        content: { 'application/json': { schema: NotionCommentSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2503,7 +2565,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve authenticated bot user (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Bot user object', content: { 'application/json': { schema: NotionUserSchema } } },
+      200: {
+        description: 'Bot user object',
+        content: { 'application/json': { schema: NotionUserSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2512,7 +2577,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'List workspace users (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'Paginated users list', content: { 'application/json': { schema: NotionListResponseSchema } } },
+      200: {
+        description: 'Paginated users list',
+        content: { 'application/json': { schema: NotionListResponseSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2521,7 +2589,10 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Retrieve a specific user (Notion API compatible)',
     tags: ['Public API v1'],
     responses: {
-      200: { description: 'User object', content: { 'application/json': { schema: NotionUserSchema } } },
+      200: {
+        description: 'User object',
+        content: { 'application/json': { schema: NotionUserSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -2676,7 +2747,9 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     summary: 'Update workspace security policy, domain controls, and SSO enforcement settings',
     tags: ['Security & SSO'],
     request: {
-      body: { content: { 'application/json': { schema: UpdateWorkspaceSecurityPolicyRequestSchema } } },
+      body: {
+        content: { 'application/json': { schema: UpdateWorkspaceSecurityPolicyRequestSchema } },
+      },
     },
     responses: {
       200: {
@@ -3248,7 +3321,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'post',
     path: '/api/public/{slug}/duplicate',
-    summary: 'Duplicate a published page (and published sub-pages) as a template into a target workspace',
+    summary:
+      'Duplicate a published page (and published sub-pages) as a template into a target workspace',
     tags: ['Publish'],
     request: {
       body: {
@@ -3301,7 +3375,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.registerPath({
     method: 'post',
     path: '/api/export/jobs',
-    summary: 'Create an async bulk workspace or subtree export job (Markdown/CSV, HTML, or Bulk PDF ZIP)',
+    summary:
+      'Create an async bulk workspace or subtree export job (Markdown/CSV, HTML, or Bulk PDF ZIP)',
     tags: ['Portability'],
     request: {
       body: {

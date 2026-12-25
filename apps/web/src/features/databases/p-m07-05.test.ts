@@ -31,7 +31,14 @@ const PROPS: ClientPropertyDef[] = [
   },
   { id: 'p-points', name: 'Points', type: 'number', config: {}, isPrimary: false, isVisible: true },
   { id: 'p-done', name: 'Done', type: 'checkbox', config: {}, isPrimary: false, isVisible: true },
-  { id: 'p-formula', name: 'Double', type: 'formula', config: { expression: 'prop("Points") * 2' }, isPrimary: false, isVisible: true },
+  {
+    id: 'p-formula',
+    name: 'Double',
+    type: 'formula',
+    config: { expression: 'prop("Points") * 2' },
+    isPrimary: false,
+    isVisible: true,
+  },
   { id: 'p-hidden', name: 'Secret', type: 'text', config: {}, isPrimary: false, isVisible: false },
 ];
 
@@ -225,11 +232,19 @@ describe('P-M07-05 Dashboard KPI Engine & Custom View Sandboxed Bridge', () => {
     ).toMatchObject({ allowed: false, code: 'FORBIDDEN' });
 
     expect(
-      canCustomViewWrite({ allowWrites: true, permissionLevel: 'can_edit_content', isLocked: true }),
+      canCustomViewWrite({
+        allowWrites: true,
+        permissionLevel: 'can_edit_content',
+        isLocked: true,
+      }),
     ).toMatchObject({ allowed: false, code: 'LOCKED' });
 
     expect(
-      canCustomViewWrite({ allowWrites: true, permissionLevel: 'can_edit_content', isLocked: false }),
+      canCustomViewWrite({
+        allowWrites: true,
+        permissionLevel: 'can_edit_content',
+        isLocked: false,
+      }),
     ).toEqual({ allowed: true });
 
     // Sanitizer drops read-only formula fields and unknown keys

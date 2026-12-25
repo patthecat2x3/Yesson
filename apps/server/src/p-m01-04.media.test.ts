@@ -191,7 +191,10 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
   });
 
   it('serves streaming HTTP Range requests (206/416) and ETag 304 caching', async () => {
-    const mediaBytes = Buffer.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz', 'utf8');
+    const mediaBytes = Buffer.from(
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz',
+      'utf8',
+    );
     const uploadRes = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=clip.mp4`,
@@ -269,7 +272,10 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     expect(htmlServe.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
     expect(htmlServe.headers['x-content-type-options']).toBe('nosniff');
 
-    const xssSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>', 'utf8');
+    const xssSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
+      'utf8',
+    );
     const svgUp = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=icon.svg`,

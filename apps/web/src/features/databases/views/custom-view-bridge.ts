@@ -21,11 +21,7 @@ export const CUSTOM_VIEW_BRIDGE_VERSION = '1.0' as const;
 
 export type BridgeMethod = 'getSchema' | 'getRows' | 'openRow' | 'updateRow';
 export type BridgeErrorCode =
-  | 'FORBIDDEN'
-  | 'LOCKED'
-  | 'NOT_FOUND'
-  | 'INVALID_PARAMS'
-  | 'UNKNOWN_METHOD';
+  'FORBIDDEN' | 'LOCKED' | 'NOT_FOUND' | 'INVALID_PARAMS' | 'UNKNOWN_METHOD';
 
 export interface BridgePropertySchema {
   id: string;
@@ -191,9 +187,7 @@ export function serializeBridgeRows(
 ): BridgeRowPayload[] {
   const visibleIds = new Set(visibleProperties.map((p) => p.id));
   const computedPropIds = new Set(
-    visibleProperties
-      .filter((p) => p.type === 'formula' || p.type === 'rollup')
-      .map((p) => p.id),
+    visibleProperties.filter((p) => p.type === 'formula' || p.type === 'rollup').map((p) => p.id),
   );
 
   return rows.map((er) => {
@@ -340,7 +334,10 @@ html, body {
     return trimmed.replace(/<head([^>]*)>/i, `<head$1>${baseStyles}${bridgeBootstrap}`);
   }
   if (/<html[^>]*>/i.test(trimmed)) {
-    return trimmed.replace(/<html([^>]*)>/i, `<html$1><head>${baseStyles}${bridgeBootstrap}</head>`);
+    return trimmed.replace(
+      /<html([^>]*)>/i,
+      `<html$1><head>${baseStyles}${bridgeBootstrap}</head>`,
+    );
   }
   return `<!DOCTYPE html>
 <html lang="en">

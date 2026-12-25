@@ -339,9 +339,7 @@ export function locateYjsBlockById(
         };
       }
 
-      const nextParent: NotionParent = ownId
-        ? { type: 'block_id', block_id: ownId }
-        : parentNotion;
+      const nextParent: NotionParent = ownId ? { type: 'block_id', block_id: ownId } : parentNotion;
       const deeper = walk(node, nextParent);
       if (deeper) return deeper;
     }

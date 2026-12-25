@@ -1,18 +1,7 @@
 import { pushEscapeHandler } from '@yesson/ui';
-import {
-  Bell,
-  BellOff,
-  Edit3,
-  FileDiff,
-  MessageSquare,
-  Shield,
-  X,
-} from 'lucide-react';
+import { Bell, BellOff, Edit3, FileDiff, MessageSquare, Shield, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type {
-  ClientPageActivityCategory,
-  ClientPageActivityItem,
-} from '../types/collaboration';
+import type { ClientPageActivityCategory, ClientPageActivityItem } from '../types/collaboration';
 
 function formatActivityTime(iso: string): string {
   const d = new Date(iso);
@@ -54,8 +43,7 @@ export function UpdatesDrawer({
     return pushEscapeHandler(`updates-drawer-${escapeId}`, () => onCloseRef.current());
   }, [escapeId]);
 
-  const visible =
-    filter === 'all' ? activities : activities.filter((a) => a.category === filter);
+  const visible = filter === 'all' ? activities : activities.filter((a) => a.category === filter);
 
   const isOverlay = layoutMode === 'overlay';
 
@@ -77,7 +65,11 @@ export function UpdatesDrawer({
         className="flex items-center justify-between gap-2 border-b px-4 pt-2.5"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
-        <div role="tablist" aria-label="Page updates and history" className="flex items-center gap-4">
+        <div
+          role="tablist"
+          aria-label="Page updates and history"
+          className="flex items-center gap-4"
+        >
           <button
             type="button"
             role="tab"

@@ -110,7 +110,10 @@ export function AddPropertyPopover({
       ariaLabel="Add property"
       className="w-[260px] p-1.5 overflow-y-auto"
     >
-      <div className="space-y-1.5 px-1 pb-1.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+      <div
+        className="space-y-1.5 px-1 pb-1.5 border-b"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
         <input
           autoFocus
           data-testid="add-property-name-input"
@@ -176,7 +179,10 @@ export function AddPropertyPopover({
           </div>
         ))}
         {filteredGroups.length === 0 && (
-          <div className="px-2 py-4 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+          <div
+            className="px-2 py-4 text-center text-xs"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             No matching property types
           </div>
         )}

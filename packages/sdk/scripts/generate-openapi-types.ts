@@ -30,8 +30,7 @@ async function main(): Promise<void> {
 }
 
 const isDirect =
-  process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === path.resolve(__filename);
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(__filename);
 
 if (isDirect) {
   main().catch((err) => {

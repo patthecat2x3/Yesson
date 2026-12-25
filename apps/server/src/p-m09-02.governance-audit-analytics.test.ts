@@ -459,7 +459,11 @@ describe('P-M09-02: Private Teamspaces, Wiki Verification, Immutable Audit Log, 
       headers: { 'x-actor-id': ownerId },
     });
     expect(proc1.statusCode).toBe(200);
-    const p1Body = proc1.json() as { expired_count: number; notifications_created: number; block_ids: string[] };
+    const p1Body = proc1.json() as {
+      expired_count: number;
+      notifications_created: number;
+      block_ids: string[];
+    };
     expect(p1Body.expired_count).toBe(1);
     expect(p1Body.notifications_created).toBe(1);
     expect(p1Body.block_ids).toContain(publicWikiPageId);
@@ -628,7 +632,14 @@ describe('P-M09-02: Private Teamspaces, Wiki Verification, Immutable Audit Log, 
     });
     expect(allAuditRes.statusCode).toBe(200);
     const allEvents = (
-      allAuditRes.json() as { results: Array<{ id: string; event_type: string; category: string; target_id: string | null }> }
+      allAuditRes.json() as {
+        results: Array<{
+          id: string;
+          event_type: string;
+          category: string;
+          target_id: string | null;
+        }>;
+      }
     ).results;
     const types = new Set(allEvents.map((e) => e.event_type));
     expect(types.has('auth.login_succeeded')).toBe(true);
@@ -879,8 +890,8 @@ describe('P-M09-02: Private Teamspaces, Wiki Verification, Immutable Audit Log, 
       headers: { 'x-actor-id': ownerId },
     });
     expect(auditAfterPurge.statusCode).toBe(200);
-    expect((auditAfterPurge.json() as { results: unknown[] }).results.length).toBeGreaterThanOrEqual(
-      1,
-    );
+    expect(
+      (auditAfterPurge.json() as { results: unknown[] }).results.length,
+    ).toBeGreaterThanOrEqual(1);
   });
 });

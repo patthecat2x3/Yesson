@@ -199,7 +199,10 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
     const guestParentRoot = await createPage(CANARY_PARENT_FOR_GUEST);
     const guestSharedPage = await createPage('Guest Deliverable', guestParentRoot.id);
     const guestSharedChild = await createPage('Guest Deliverable Appendix', guestSharedPage.id);
-    const guestRestrictedChild = await createPage('CANARY_GUEST_RESTRICTED_4466', guestSharedPage.id);
+    const guestRestrictedChild = await createPage(
+      'CANARY_GUEST_RESTRICTED_4466',
+      guestSharedPage.id,
+    );
 
     // Pin HubRoot to Private + explicit 5-level rules via Share Menu & Permissions APIs
     const privateRes = await app.inject({
@@ -231,7 +234,12 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
     await inviteViaShare(hubRoot.id, { group_id: engGroup.id, level: 'can_edit' });
 
     // Enable restrict_access on RestrictedVault, InternalOnlyRoot, GuestParentRoot, GuestRestrictedChild
-    for (const block of [restrictedVault, internalOnlyRoot, guestParentRoot, guestRestrictedChild]) {
+    for (const block of [
+      restrictedVault,
+      internalOnlyRoot,
+      guestParentRoot,
+      guestRestrictedChild,
+    ]) {
       const r = await app.inject({
         method: 'PATCH',
         url: `/api/permissions/blocks/${block.id}/restrict-access`,
@@ -314,7 +322,11 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
           method: 'POST',
           url: `/api/databases/${dealsDb.id}/rows`,
           headers: { cookie: owner.cookie },
-          payload: { workspace_id: workspaceId, title: 'Open Deal', properties: { [amountProp.id]: 100 } },
+          payload: {
+            workspace_id: workspaceId,
+            title: 'Open Deal',
+            properties: { [amountProp.id]: 100 },
+          },
         })
       ).json(),
     );
@@ -340,7 +352,11 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
           method: 'POST',
           url: '/api/databases',
           headers: { cookie: owner.cookie },
-          payload: { workspace_id: workspaceId, parent_id: hubRoot.id, title: 'Accounts Matrix DB' },
+          payload: {
+            workspace_id: workspaceId,
+            parent_id: hubRoot.id,
+            title: 'Accounts Matrix DB',
+          },
         })
       ).json(),
     );
@@ -366,7 +382,11 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
           workspace_id: workspaceId,
           name: 'Total Amount',
           type: 'rollup',
-          config: { relation_property_id: relProp.id, rollup_property_id: amountProp.id, function: 'sum' },
+          config: {
+            relation_property_id: relProp.id,
+            rollup_property_id: amountProp.id,
+            function: 'sum',
+          },
         },
       })
     ).json() as { id: string };
@@ -472,7 +492,11 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
         method: 'POST',
         url: `/api/databases/${accountsDb.id}/properties`,
         headers: { cookie: actor.cookie },
-        payload: { workspace_id: workspaceId, name: `Prop_${actor.userId.slice(-8)}`, type: 'text' },
+        payload: {
+          workspace_id: workspaceId,
+          name: `Prop_${actor.userId.slice(-8)}`,
+          type: 'text',
+        },
       });
       if (!canEdit && propRes.statusCode < 400) unauthorizedWrites++;
       expect(propRes.statusCode, `${actor.label} add property`).toBe(

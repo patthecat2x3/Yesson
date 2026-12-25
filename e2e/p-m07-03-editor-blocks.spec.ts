@@ -91,9 +91,7 @@ test.describe('P-M07-03 — Inline Block NodeViews, /tabs (FIX-PG-43) & Sandboxe
     await page.getByTestId('media-empty-placeholder-imageBlock').click();
     await expect(page.getByTestId('media-source-popover-imageBlock')).toBeVisible();
     await page.getByTestId('media-tab-embed').click();
-    await page
-      .getByTestId('media-embed-url-input')
-      .fill('https://example.com/yesson-preview.png');
+    await page.getByTestId('media-embed-url-input').fill('https://example.com/yesson-preview.png');
     await page.getByTestId('media-embed-submit-btn').click();
     await expect(page.getByTestId('image-resize-handle-right')).toBeAttached();
 
@@ -268,14 +266,16 @@ test.describe('P-M07-03 — Inline Block NodeViews, /tabs (FIX-PG-43) & Sandboxe
     );
     const probe = await page.evaluate(
       () =>
-        (window as unknown as {
-          __sandboxProbe: {
-            parentBlocked: boolean;
-            cookieBlocked: boolean;
-            storageBlocked: boolean;
-            origin: string;
-          };
-        }).__sandboxProbe,
+        (
+          window as unknown as {
+            __sandboxProbe: {
+              parentBlocked: boolean;
+              cookieBlocked: boolean;
+              storageBlocked: boolean;
+              origin: string;
+            };
+          }
+        ).__sandboxProbe,
     );
     expect(probe.parentBlocked).toBe(true);
     expect(probe.cookieBlocked).toBe(true);

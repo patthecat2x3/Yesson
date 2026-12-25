@@ -11,7 +11,12 @@ const VIEWPORT_MATRIX: readonly MatrixViewport[] = [
   { width: 375, height: 812, expectedTier: 'mobile', label: '375x812 (phone)' },
   { width: 683, height: 768, expectedTier: 'mobile', label: '683x768 (1366x768 50% snap)' },
   { width: 768, height: 864, expectedTier: 'mobile', label: '768x864 (1920x1080@125% 50% snap)' },
-  { width: 960, height: 1080, expectedTier: 'compactDesktop', label: '960x1080 (1920x1080 50% snap)' },
+  {
+    width: 960,
+    height: 1080,
+    expectedTier: 'compactDesktop',
+    label: '960x1080 (1920x1080 50% snap)',
+  },
   { width: 1280, height: 720, expectedTier: 'wideDesktop', label: '1280x720 (HD)' },
   { width: 1440, height: 900, expectedTier: 'wideDesktop', label: '1440x900 (laptop)' },
   { width: 1920, height: 1080, expectedTier: 'wideDesktop', label: '1920x1080 (FHD)' },
@@ -80,7 +85,11 @@ async function assertNoOverlappingInteractiveRects(
       .map((el) => ({ el, rect: getClippedRect(el) }))
       .filter(({ el, rect }) => {
         const style = window.getComputedStyle(el);
-        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          Number(style.opacity) === 0
+        ) {
           return false;
         }
         return rect.width > 1 && rect.height > 1;
@@ -96,8 +105,16 @@ async function assertNoOverlappingInteractiveRects(
         const overlapY = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
         if (overlapX > 2 && overlapY > 2) {
           found.push({
-            a: a.getAttribute('data-testid') || a.getAttribute('aria-label') || a.textContent?.trim() || a.tagName,
-            b: b.getAttribute('data-testid') || b.getAttribute('aria-label') || b.textContent?.trim() || b.tagName,
+            a:
+              a.getAttribute('data-testid') ||
+              a.getAttribute('aria-label') ||
+              a.textContent?.trim() ||
+              a.tagName,
+            b:
+              b.getAttribute('data-testid') ||
+              b.getAttribute('aria-label') ||
+              b.textContent?.trim() ||
+              b.tagName,
             overlapX: Math.round(overlapX),
             overlapY: Math.round(overlapY),
           });
@@ -195,7 +212,10 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
       await expect(templatesModal).toBeVisible();
       const expectedTemplatesLayout =
         vp.width <= 768 ? 'stacked' : vp.width <= 960 ? 'compact' : 'wide';
-      await expect(templatesModal).toHaveAttribute('data-templates-layout', expectedTemplatesLayout);
+      await expect(templatesModal).toHaveAttribute(
+        'data-templates-layout',
+        expectedTemplatesLayout,
+      );
       await assertNoHorizontalOverflow(page, `${vp.label} TemplatesModal`);
       await page.getByTestId('templates-modal-close').click();
       await expect(templatesModal).toHaveCount(0);
@@ -307,7 +327,10 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
         await page.keyboard.press('Enter');
         await page.keyboard.type('Aligned body paragraph under zoom');
 
-        for (const locator of [pm.locator('h1').first(), pm.locator('p', { hasText: 'Aligned body paragraph' }).first()]) {
+        for (const locator of [
+          pm.locator('h1').first(),
+          pm.locator('p', { hasText: 'Aligned body paragraph' }).first(),
+        ]) {
           await expect(locator).toBeVisible();
           const blockBox = await locator.boundingBox();
           expect(blockBox).not.toBeNull();
@@ -323,7 +346,9 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
           expect(gutterBox!.x + gutterBox!.width).toBeLessThanOrEqual(blockBox!.x + 2);
           // Gutter vertically overlaps the first line of the block
           expect(gutterBox!.y).toBeGreaterThanOrEqual(blockBox!.y - 4);
-          expect(gutterBox!.y + gutterBox!.height).toBeLessThanOrEqual(blockBox!.y + blockBox!.height + 6);
+          expect(gutterBox!.y + gutterBox!.height).toBeLessThanOrEqual(
+            blockBox!.y + blockBox!.height + 6,
+          );
         }
 
         await assertNoHorizontalOverflow(page, dpiCase.label);
@@ -337,9 +362,10 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
     page,
   }) => {
     await page.addInitScript(() => {
-      (window as unknown as { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ = {
-        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-      };
+      (window as unknown as { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ =
+        {
+          metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        };
     });
 
     for (const width of [480, 683, 960]) {

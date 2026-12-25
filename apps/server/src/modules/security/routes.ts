@@ -32,7 +32,9 @@ import type { SsoService } from './sso-service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -54,7 +56,10 @@ async function handleScimRoute(
   request: FastifyRequest,
   reply: FastifyReply,
   scimService: ScimService,
-  handler: (auth: { workspaceId: string; tokenId: string }) => Promise<{ status: number; body?: unknown }>,
+  handler: (auth: {
+    workspaceId: string;
+    tokenId: string;
+  }) => Promise<{ status: number; body?: unknown }>,
 ): Promise<FastifyReply> {
   try {
     const auth = await scimService.authenticateBearer(request.headers.authorization);
@@ -92,18 +97,14 @@ export function registerSecurityRoutes(
 ): void {
   // Content-type parsers for SCIM (`application/scim+json`) and SAML HTTP-POST (`application/x-www-form-urlencoded`)
   if (!app.hasContentTypeParser('application/scim+json')) {
-    app.addContentTypeParser(
-      'application/scim+json',
-      { parseAs: 'string' },
-      (_req, body, done) => {
-        try {
-          const text = typeof body === 'string' ? body : body.toString('utf8');
-          done(null, text.trim() ? JSON.parse(text) : {});
-        } catch (err) {
-          done(err as Error, undefined);
-        }
-      },
-    );
+    app.addContentTypeParser('application/scim+json', { parseAs: 'string' }, (_req, body, done) => {
+      try {
+        const text = typeof body === 'string' ? body : body.toString('utf8');
+        done(null, text.trim() ? JSON.parse(text) : {});
+      } catch (err) {
+        done(err as Error, undefined);
+      }
+    });
   }
 
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
@@ -168,9 +169,7 @@ export function registerSecurityRoutes(
       const query = request.query as Record<string, unknown>;
       const rawTs = query?.['teamspace_id'];
       const teamspaceId =
-        typeof rawTs === 'string' && rawTs.length > 0
-          ? parseOrThrow(uuidV7Schema, rawTs)
-          : null;
+        typeof rawTs === 'string' && rawTs.length > 0 ? parseOrThrow(uuidV7Schema, rawTs) : null;
       const effective = await policyService.resolveEffectivePolicy(workspaceId, teamspaceId);
       return reply.status(200).send(EffectiveSecurityPolicySchema.parse(effective));
     });
@@ -261,9 +260,7 @@ export function registerSecurityRoutes(
       );
       await policyService.assertWorkspaceAdmin(workspaceId, actorId);
       const results = await scimService.listTokens(workspaceId);
-      return reply
-        .status(200)
-        .send(ScimTokenListResponseSchema.parse({ object: 'list', results }));
+      return reply.status(200).send(ScimTokenListResponseSchema.parse({ object: 'list', results }));
     });
 
     app.post(`${prefix}/:workspaceId/scim/tokens`, async (request, reply) => {
@@ -318,7 +315,8 @@ export function registerSecurityRoutes(
       (request.params as Record<string, unknown>)['providerId'],
     );
     const query = request.query as Record<string, unknown>;
-    const redirectTo = typeof query?.['redirect_to'] === 'string' ? query['redirect_to'] : undefined;
+    const redirectTo =
+      typeof query?.['redirect_to'] === 'string' ? query['redirect_to'] : undefined;
     const result = await ssoService.initiate(
       providerId,
       redirectTo ? { redirect_to: redirectTo } : {},
@@ -398,7 +396,11 @@ export function registerSecurityRoutes(
     const state = typeof query['state'] === 'string' ? query['state'] : '';
 
     if (!code || !state) {
-      throw new HttpError(400, 'validation_error', 'OIDC callback requires code and state parameters');
+      throw new HttpError(
+        400,
+        'validation_error',
+        'OIDC callback requires code and state parameters',
+      );
     }
 
     const result = await ssoService.handleOidcCallback(providerId, { code, state });

@@ -204,7 +204,8 @@ export async function runCli(
         concurrency,
       });
 
-      const ok = result.failed === 0 && (!verify || dryRun || result.verified === result.totalScanned);
+      const ok =
+        result.failed === 0 && (!verify || dryRun || result.verified === result.totalScanned);
       return {
         exitCode: ok ? 0 : 1,
         output: JSON.stringify({

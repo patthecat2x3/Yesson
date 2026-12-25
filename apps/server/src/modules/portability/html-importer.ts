@@ -75,9 +75,7 @@ function parseAttributes(rawAttrStr: string): Record<string, string> {
  * Lightweight, zero-dependency HTML5 tree parser for standalone HTML imports.
  */
 export function parseHtmlTree(html: string): HtmlNode {
-  const cleaned = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<!DOCTYPE[^>]*>/gi, '');
+  const cleaned = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
 
   const root: HtmlNode = { kind: 'element', tag: 'document', attrs: {}, children: [] };
   const stack: HtmlNode[] = [root];
@@ -287,7 +285,14 @@ export async function buildYDocFromHtml(
         continue;
       }
 
-      if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
+      if (
+        tag === 'h1' ||
+        tag === 'h2' ||
+        tag === 'h3' ||
+        tag === 'h4' ||
+        tag === 'h5' ||
+        tag === 'h6'
+      ) {
         const level = Math.min(4, Number(tag.slice(1)));
         const el = new Y.XmlElement('heading');
         target.insert(target.length, [el]);
@@ -328,7 +333,9 @@ export async function buildYDocFromHtml(
         const classAttr = (codeChild?.attrs?.['class'] ?? node.attrs?.['class'] ?? '').trim();
         const langMatch = /language-([a-zA-Z0-9_+-]+)/.exec(classAttr);
         const language = langMatch?.[1] ?? 'plain text';
-        const rawCode = getTextContent(codeChild ?? node).replace(/^\n/, '').replace(/\n$/, '');
+        const rawCode = getTextContent(codeChild ?? node)
+          .replace(/^\n/, '')
+          .replace(/\n$/, '');
 
         const el = new Y.XmlElement('codeBlock');
         target.insert(target.length, [el]);
@@ -404,8 +411,7 @@ export async function buildYDocFromHtml(
           if (isTaskList) {
             const cb = findFirstElement(li, 'input');
             const isChecked =
-              cb?.attrs !== undefined &&
-              ('checked' in cb.attrs && cb.attrs['checked'] !== 'false');
+              cb?.attrs !== undefined && 'checked' in cb.attrs && cb.attrs['checked'] !== 'false';
             itemEl.setAttribute('checked', isChecked ? 'true' : 'false');
           }
 

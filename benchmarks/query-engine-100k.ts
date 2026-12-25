@@ -89,7 +89,14 @@ export async function cleanupStaleBenchWorkspaces(
 async function measure(
   name: string,
   fn: () => Promise<{ rows: number; total: number | null }>,
-): Promise<{ name: string; p50: number; p95: number; p99: number; rows: number; total: number | null }> {
+): Promise<{
+  name: string;
+  p50: number;
+  p95: number;
+  p99: number;
+  rows: number;
+  total: number | null;
+}> {
   let last: { rows: number; total: number | null } = { rows: 0, total: null };
   for (let i = 0; i < WARMUP_RUNS; i += 1) {
     last = await fn();
@@ -120,7 +127,14 @@ export async function runQueryBenchmark(options?: {
 }): Promise<{
   seedSeconds: number;
   staleCleaned: { workspacesRemoved: number; indexesDropped: number };
-  results: Array<{ name: string; p50: number; p95: number; p99: number; rows: number; total: number | null }>;
+  results: Array<{
+    name: string;
+    p50: number;
+    p95: number;
+    p99: number;
+    rows: number;
+    total: number | null;
+  }>;
 }> {
   const databaseUrl = options?.databaseUrl ?? DATABASE_URL;
   const rowCount = options?.rowCount ?? ROW_COUNT;
@@ -232,7 +246,11 @@ export async function runQueryBenchmark(options?: {
         {
           name: 'Project',
           type: 'relation',
-          config: { target_collection_id: projectsCol.id, relation_type: 'single_property', limit: 1 },
+          config: {
+            target_collection_id: projectsCol.id,
+            relation_type: 'single_property',
+            limit: 1,
+          },
         },
       ],
       default_view_name: 'Table',
@@ -386,22 +404,25 @@ export async function runQueryBenchmark(options?: {
     });
 
     // Q2: Relation filter + status exclusion + date sort + batched rollups
-    const q2 = await runMeasure('Q2: Relation filter + status != Done + date sort + rollups', async () => {
-      const res = await service.queryCollection(tasksCol.id, {
-        workspace_id: workspaceId,
-        filter: {
-          and: [
-            { property_id: projectRelId, operator: 'contains', value: relTargetId },
-            { property_id: statusId, operator: 'status_group_does_not_equal', value: 'complete' },
-          ],
-        },
-        sorts: [{ property_id: dueId, direction: 'ascending' }],
-        page_size: 50,
-        include_total: true,
-        timezone: 'UTC',
-      });
-      return { rows: res.results.length, total: res.total };
-    });
+    const q2 = await runMeasure(
+      'Q2: Relation filter + status != Done + date sort + rollups',
+      async () => {
+        const res = await service.queryCollection(tasksCol.id, {
+          workspace_id: workspaceId,
+          filter: {
+            and: [
+              { property_id: projectRelId, operator: 'contains', value: relTargetId },
+              { property_id: statusId, operator: 'status_group_does_not_equal', value: 'complete' },
+            ],
+          },
+          sorts: [{ property_id: dueId, direction: 'ascending' }],
+          page_size: 50,
+          include_total: true,
+          timezone: 'UTC',
+        });
+        return { rows: res.results.length, total: res.total };
+      },
+    );
 
     // Q3: Deep keyset cursor seek on indexed numeric sort (Score DESC)
     let deepCursor: string | null = null;
@@ -419,40 +440,46 @@ export async function runQueryBenchmark(options?: {
       if (!deepCursor) break;
     }
 
-    const q3 = await runMeasure('Q3: Deep keyset cursor pagination (depth 2,000, Score DESC)', async () => {
-      const res = await service.queryCollection(tasksCol.id, {
-        workspace_id: workspaceId,
-        sorts: [{ property_id: scoreId, direction: 'descending' }],
-        page_size: 50,
-        cursor: deepCursor,
-        include_total: false,
-        timezone: 'UTC',
-      });
-      return { rows: res.results.length, total: res.total };
-    });
+    const q3 = await runMeasure(
+      'Q3: Deep keyset cursor pagination (depth 2,000, Score DESC)',
+      async () => {
+        const res = await service.queryCollection(tasksCol.id, {
+          workspace_id: workspaceId,
+          sorts: [{ property_id: scoreId, direction: 'descending' }],
+          page_size: 50,
+          cursor: deepCursor,
+          include_total: false,
+          timezone: 'UTC',
+        });
+        return { rows: res.results.length, total: res.total };
+      },
+    );
 
     // Q4: Filtered column summary aggregations (sum, avg, median, min, max, percent_checked)
-    const q4 = await runMeasure('Q4: Filtered summary aggregations (sum/avg/median/date_range)', async () => {
-      const res = await service.queryCollection(tasksCol.id, {
-        workspace_id: workspaceId,
-        filter: {
-          and: [
-            { property_id: statusId, operator: 'equals', value: statusInProgress },
-            { property_id: tagsId, operator: 'contains', value: 't_core' },
-          ],
-        },
-        sorts: [{ property_id: scoreId, direction: 'descending' }],
-        aggregations: {
-          [scoreId]: 'median',
-          [urgentId]: 'percent_checked',
-          [dueId]: 'date_range',
-        },
-        page_size: 50,
-        include_total: true,
-        timezone: 'UTC',
-      });
-      return { rows: res.results.length, total: res.total };
-    });
+    const q4 = await runMeasure(
+      'Q4: Filtered summary aggregations (sum/avg/median/date_range)',
+      async () => {
+        const res = await service.queryCollection(tasksCol.id, {
+          workspace_id: workspaceId,
+          filter: {
+            and: [
+              { property_id: statusId, operator: 'equals', value: statusInProgress },
+              { property_id: tagsId, operator: 'contains', value: 't_core' },
+            ],
+          },
+          sorts: [{ property_id: scoreId, direction: 'descending' }],
+          aggregations: {
+            [scoreId]: 'median',
+            [urgentId]: 'percent_checked',
+            [dueId]: 'date_range',
+          },
+          page_size: 50,
+          include_total: true,
+          timezone: 'UTC',
+        });
+        return { rows: res.results.length, total: res.total };
+      },
+    );
 
     const results = [q1, q2, q3, q4];
     console.table(results);
@@ -465,7 +492,9 @@ export async function runQueryBenchmark(options?: {
       console.error(`FAIL: ${failed.length} workloads exceeded ${P95_BUDGET_MS} ms P95 budget.`);
       process.exitCode = 1;
     } else {
-      console.log(`PASS: All 4 workloads at ${rowCount.toLocaleString()} rows are well under ${P95_BUDGET_MS} ms P95!`);
+      console.log(
+        `PASS: All 4 workloads at ${rowCount.toLocaleString()} rows are well under ${P95_BUDGET_MS} ms P95!`,
+      );
     }
 
     return { seedSeconds, staleCleaned, results };

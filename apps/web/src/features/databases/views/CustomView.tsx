@@ -192,7 +192,9 @@ export function CustomView({
       const req = event.data;
       const cur = stateRef.current;
 
-      const reply = (payload: Omit<BridgeResponseMessage, 'source' | 'version' | 'channelId' | 'requestId'>) => {
+      const reply = (
+        payload: Omit<BridgeResponseMessage, 'source' | 'version' | 'channelId' | 'requestId'>,
+      ) => {
         const response: BridgeResponseMessage = {
           source: 'yesson-host',
           version: CUSTOM_VIEW_BRIDGE_VERSION,

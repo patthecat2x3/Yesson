@@ -1,10 +1,6 @@
 import crypto from 'node:crypto';
 import { HttpError } from '../blocks/errors.js';
-import {
-  type DnsResolver,
-  type FetchLike,
-  validateExternalUrl,
-} from '../media/ssrf.js';
+import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
 
 export interface WebhookDeliveryOptions {
   resolveDns?: DnsResolver;
@@ -66,8 +62,7 @@ export async function sendSignedWebhook(
   input: SendSignedWebhookInput,
   options: WebhookDeliveryOptions = {},
 ): Promise<SendSignedWebhookResult> {
-  const fetchImpl: FetchLike =
-    options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
+  const fetchImpl: FetchLike = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxRedirects = options.maxRedirects ?? 3;
 
@@ -141,7 +136,11 @@ export async function sendSignedWebhook(
       try {
         nextUrl = new URL(location, validated);
       } catch {
-        throw new HttpError(502, 'service_unavailable', 'Webhook redirect target is not a valid URL');
+        throw new HttpError(
+          502,
+          'service_unavailable',
+          'Webhook redirect target is not a valid URL',
+        );
       }
       currentUrl = nextUrl.toString();
       continue;

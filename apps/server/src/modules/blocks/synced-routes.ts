@@ -41,10 +41,7 @@ function resolveWorkspaceId(request: FastifyRequest): string {
  * Persists shared Yjs sub-doc state in Postgres (`yjs_doc`) when configured, with a
  * clean workspace-scoped in-memory fallback when running without a database.
  */
-export function registerSyncedBlockRoutes(
-  app: FastifyInstance,
-  db: Kysely<Database> | null,
-): void {
+export function registerSyncedBlockRoutes(app: FastifyInstance, db: Kysely<Database> | null): void {
   const persistence = db ? new YjsPersistenceService(db) : null;
   const memoryStore = new Map<string, SyncedMemoryRecord>();
   const unsyncedGroups = new Set<string>();

@@ -1,4 +1,9 @@
-import type { BacklinksDisplayMode, GraphDirection, GraphNodeType, LinkKind } from '@yesson/contracts';
+import type {
+  BacklinksDisplayMode,
+  GraphDirection,
+  GraphNodeType,
+  LinkKind,
+} from '@yesson/contracts';
 import { Y } from '@yesson/editor';
 import { iconToShortString, type WorkspacePageRecord } from '../types/page';
 
@@ -539,10 +544,7 @@ export function buildFilteredGraphData(
  * Generates a deterministic large-scale graph (e.g. 10,000 nodes / 50,000 edges)
  * for stress testing and WebGL FPS verification.
  */
-export function generateSyntheticGraphData(
-  nodeCount: number,
-  edgeCount: number,
-): ClientGraphData {
+export function generateSyntheticGraphData(nodeCount: number, edgeCount: number): ClientGraphData {
   const types: GraphNodeType[] = ['page', 'page', 'page', 'database', 'row'];
   const kinds: LinkKind[] = ['wikilink', 'mention', 'relation', 'synced_block'];
   const teamspaces = ['ts-general', 'ts-eng', 'ts-product', null];

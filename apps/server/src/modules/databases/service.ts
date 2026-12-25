@@ -132,11 +132,19 @@ function toNullableIso(value: Date | string | null): string | null {
   return value === null ? null : toIso(value);
 }
 
-function parseConfigOrThrow(type: PropertyType, rawConfig: Record<string, unknown> | undefined): Record<string, unknown> {
+function parseConfigOrThrow(
+  type: PropertyType,
+  rawConfig: Record<string, unknown> | undefined,
+): Record<string, unknown> {
   try {
     return normalizePropertyConfig(type, rawConfig);
   } catch (err) {
-    if (err && typeof err === 'object' && 'issues' in err && Array.isArray((err as { issues: unknown }).issues)) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'issues' in err &&
+      Array.isArray((err as { issues: unknown }).issues)
+    ) {
       throw new HttpError(400, 'validation_error', `Invalid config for property type "${type}"`, {
         issues: (err as { issues: unknown[] }).issues,
       });
@@ -285,9 +293,7 @@ function hydrateRowProperties(
         stored[def.id] = toIso(blockRow.created_at);
         break;
       case 'created_by':
-        stored[def.id] = blockRow.created_by
-          ? { id: blockRow.created_by, kind: 'user' }
-          : null;
+        stored[def.id] = blockRow.created_by ? { id: blockRow.created_by, kind: 'user' } : null;
         break;
       case 'last_edited_time':
         stored[def.id] = toIso(blockRow.updated_at);
@@ -519,7 +525,11 @@ export class DatabasesService {
       .executeTakeFirst();
 
     if (!block) {
-      throw new HttpError(404, 'not_found', `Database container block for ${collectionId} not found`);
+      throw new HttpError(
+        404,
+        'not_found',
+        `Database container block for ${collectionId} not found`,
+      );
     }
 
     return { collection, block };
@@ -654,7 +664,11 @@ export class DatabasesService {
         const normalizedConfig = parseConfigOrThrow(propInput.type, propInput.config);
         if (propInput.type === 'relation') {
           const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
-          await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
+          await validateRelationTargetCollection(
+            trx,
+            input.workspace_id,
+            relCfg.target_collection_id,
+          );
         }
         if (propInput.type === 'rollup') {
           const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
@@ -713,7 +727,11 @@ export class DatabasesService {
             .execute();
         }
 
-        if (propInput.type === 'number' || propInput.type === 'date' || propInput.type === 'status') {
+        if (
+          propInput.type === 'number' ||
+          propInput.type === 'date' ||
+          propInput.type === 'status'
+        ) {
           indexedPropsToBuild.push({ id: propId, type: propInput.type });
         }
       }
@@ -798,7 +816,11 @@ export class DatabasesService {
   }
 
   async getCollection(workspaceId: string, collectionId: string): Promise<CollectionDetail> {
-    const { collection, block } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
+    const { collection, block } = await this.getCollectionWithBlock(
+      this.db,
+      workspaceId,
+      collectionId,
+    );
 
     const [properties, views, templates] = await Promise.all([
       this.db
@@ -869,7 +891,9 @@ export class DatabasesService {
         .set({
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+          ...(input.icon_cover !== undefined
+            ? { icon_cover: JSON.stringify(input.icon_cover) }
+            : {}),
           ...(input.is_inline !== undefined ? { is_inline: input.is_inline } : {}),
           ...(input.is_locked !== undefined ? { is_locked: input.is_locked } : {}),
           ...(input.default_template_id !== undefined
@@ -882,12 +906,18 @@ export class DatabasesService {
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      if (input.title !== undefined || input.icon_cover !== undefined || input.is_locked !== undefined) {
+      if (
+        input.title !== undefined ||
+        input.icon_cover !== undefined ||
+        input.is_locked !== undefined
+      ) {
         await trx
           .updateTable('block')
           .set({
             ...(input.title !== undefined ? { title: input.title } : {}),
-            ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+            ...(input.icon_cover !== undefined
+              ? { icon_cover: JSON.stringify(input.icon_cover) }
+              : {}),
             ...(input.is_locked !== undefined ? { is_locked: input.is_locked } : {}),
             updated_by: input.actor_id ?? null,
             updated_at: now,
@@ -986,14 +1016,22 @@ export class DatabasesService {
         .execute();
 
       if (existingProps.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) {
-        throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
+        throw new HttpError(
+          409,
+          'conflict',
+          `Property "${input.name}" already exists in collection`,
+        );
       }
 
       const propertyId = createUuidV7();
 
       if (input.type === 'relation') {
         const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
-        await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
+        await validateRelationTargetCollection(
+          trx,
+          input.workspace_id,
+          relCfg.target_collection_id,
+        );
       } else if (input.type === 'rollup') {
         const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
         await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
@@ -1153,7 +1191,11 @@ export class DatabasesService {
           (p) => p.id !== propertyId && p.name.toLowerCase() === input.name!.toLowerCase(),
         )
       ) {
-        throw new HttpError(409, 'conflict', `Property "${input.name}" already exists in collection`);
+        throw new HttpError(
+          409,
+          'conflict',
+          `Property "${input.name}" already exists in collection`,
+        );
       }
 
       let nextConfig =
@@ -1243,7 +1285,12 @@ export class DatabasesService {
               synced_property_id: null,
               synced_property_name: null,
             };
-          } else if (wasDual && isNowDual && prevRelCfg.data.synced_property_id && !nextRelCfg.synced_property_id) {
+          } else if (
+            wasDual &&
+            isNowDual &&
+            prevRelCfg.data.synced_property_id &&
+            !nextRelCfg.synced_property_id
+          ) {
             // Preserve existing synced link metadata when caller updates e.g. `limit`
             nextConfig = {
               ...nextRelCfg,
@@ -1347,7 +1394,11 @@ export class DatabasesService {
       }
 
       if (existing.is_primary) {
-        throw new HttpError(400, 'validation_error', 'Cannot change the type of the primary title property');
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Cannot change the type of the primary title property',
+        );
       }
 
       let normalizedConfig = parseConfigOrThrow(input.type, input.config);
@@ -1377,7 +1428,11 @@ export class DatabasesService {
 
       if (input.type === 'relation') {
         const relCfg = RelationPropertyConfigSchema.parse(normalizedConfig);
-        await validateRelationTargetCollection(trx, input.workspace_id, relCfg.target_collection_id);
+        await validateRelationTargetCollection(
+          trx,
+          input.workspace_id,
+          relCfg.target_collection_id,
+        );
       } else if (input.type === 'rollup') {
         const rollupCfg = RollupPropertyConfigSchema.parse(normalizedConfig);
         await validateRollupConfig(trx, input.workspace_id, collectionId, rollupCfg);
@@ -1613,7 +1668,11 @@ export class DatabasesService {
 
       const primaryTitleProp = propertyDefs.find((p) => p.is_primary);
       if (!primaryTitleProp) {
-        throw new HttpError(500, 'internal_error', 'Collection is missing its primary title property');
+        throw new HttpError(
+          500,
+          'internal_error',
+          'Collection is missing its primary title property',
+        );
       }
 
       const byId = new Map(propertyDefs.map((p) => [p.id, p]));
@@ -1632,7 +1691,8 @@ export class DatabasesService {
             .where('workspace_id', '=', input.workspace_id)
             .where('collection_id', '=', collectionId)
             .executeTakeFirst();
-          resolvedTemplateId = viewRow?.default_template_id ?? collection.default_template_id ?? null;
+          resolvedTemplateId =
+            viewRow?.default_template_id ?? collection.default_template_id ?? null;
         } else {
           resolvedTemplateId = collection.default_template_id ?? null;
         }
@@ -1922,12 +1982,8 @@ export class DatabasesService {
 
     const readableSubquery =
       this.permissionsService && options.enforceAcl
-        ? (
-            await this.permissionsService.getReadableBlocksSql(
-              workspaceId,
-              options.actorId ?? null,
-            )
-          ).subquery
+        ? (await this.permissionsService.getReadableBlocksSql(workspaceId, options.actorId ?? null))
+            .subquery
         : undefined;
 
     let rowsQuery = this.db
@@ -2032,7 +2088,11 @@ export class DatabasesService {
         .executeTakeFirst();
 
       if (!existingRow) {
-        throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
+        throw new HttpError(
+          404,
+          'not_found',
+          `Row ${rowId} not found in collection ${collectionId}`,
+        );
       }
 
       if (existingRow.is_locked && input.is_locked !== false) {
@@ -2100,7 +2160,9 @@ export class DatabasesService {
         .set({
           title: finalTitle,
           properties: JSON.stringify(mergedProps),
-          ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+          ...(input.icon_cover !== undefined
+            ? { icon_cover: JSON.stringify(input.icon_cover) }
+            : {}),
           ...(input.page_settings !== undefined
             ? { page_settings: JSON.stringify(input.page_settings) }
             : {}),
@@ -2239,7 +2301,11 @@ export class DatabasesService {
         .executeTakeFirst();
 
       if (!existingRow) {
-        throw new HttpError(404, 'not_found', `Row ${rowId} not found in collection ${collectionId}`);
+        throw new HttpError(
+          404,
+          'not_found',
+          `Row ${rowId} not found in collection ${collectionId}`,
+        );
       }
       if (existingRow.is_locked) {
         throw new HttpError(423, 'locked', 'Row page is locked');
@@ -2294,11 +2360,7 @@ export class DatabasesService {
         .orderBy('id', 'asc')
         .execute();
 
-      const sortKey = computeOrderSortKey(
-        existingViews,
-        input.before_view_id,
-        input.after_view_id,
-      );
+      const sortKey = computeOrderSortKey(existingViews, input.before_view_id, input.after_view_id);
 
       const { settings: validatedSettings, dashboardConfig } = normalizeAndValidateViewSettings(
         input.type,
@@ -2399,8 +2461,7 @@ export class DatabasesService {
         (input.type !== undefined && (effectiveType === 'dashboard' || effectiveType === 'custom'))
       ) {
         const rawNextSettings =
-          input.view_settings ??
-          ((existing.view_settings ?? {}) as Record<string, unknown>);
+          input.view_settings ?? ((existing.view_settings ?? {}) as Record<string, unknown>);
         const validated = normalizeAndValidateViewSettings(effectiveType, rawNextSettings);
         validatedViewSettings = validated.settings;
 
@@ -2713,7 +2774,9 @@ export class DatabasesService {
           .updateTable('block')
           .set({
             ...(input.name !== undefined ? { title: input.name } : {}),
-            ...(input.icon_cover !== undefined ? { icon_cover: JSON.stringify(input.icon_cover) } : {}),
+            ...(input.icon_cover !== undefined
+              ? { icon_cover: JSON.stringify(input.icon_cover) }
+              : {}),
             updated_at: new Date(),
           })
           .where('id', '=', existing.block_id)
@@ -2721,9 +2784,7 @@ export class DatabasesService {
           .execute();
       }
 
-      let recurrencePatch:
-        | { recurrence: string | null; next_run_at: Date | null }
-        | undefined;
+      let recurrencePatch: { recurrence: string | null; next_run_at: Date | null } | undefined;
       if (input.recurrence !== undefined) {
         if (input.recurrence === null) {
           recurrencePatch = { recurrence: null, next_run_at: null };
@@ -3306,7 +3367,11 @@ export class DatabasesService {
         ? DependenciesConfigSchema.safeParse(collection.dependencies_config)
         : null;
       if (!existingParsed?.success) {
-        throw new HttpError(400, 'validation_error', 'Dependencies are not enabled on this collection');
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Dependencies are not enabled on this collection',
+        );
       }
 
       const nextConfig: DependenciesConfig = {
@@ -3624,7 +3689,12 @@ export class DatabasesService {
         ? rawAssignees
             .map((v) => {
               if (typeof v === 'string' && v.length > 0) return v;
-              if (v && typeof v === 'object' && 'id' in v && typeof (v as { id?: unknown }).id === 'string') {
+              if (
+                v &&
+                typeof v === 'object' &&
+                'id' in v &&
+                typeof (v as { id?: unknown }).id === 'string'
+              ) {
                 return (v as { id: string }).id;
               }
               return null;
@@ -3663,11 +3733,7 @@ export class DatabasesService {
       if (statusFilter === 'active' && statusGroup === 'complete') {
         continue;
       }
-      if (
-        statusFilter !== 'all' &&
-        statusFilter !== 'active' &&
-        statusGroup !== statusFilter
-      ) {
+      if (statusFilter !== 'all' && statusFilter !== 'active' && statusGroup !== statusFilter) {
         continue;
       }
 
@@ -3685,9 +3751,7 @@ export class DatabasesService {
       }
 
       const isOverdue =
-        dueDate !== null &&
-        dueDate.slice(0, 10) < todayIso &&
-        statusGroup !== 'complete';
+        dueDate !== null && dueDate.slice(0, 10) < todayIso && statusGroup !== 'complete';
 
       taskCountByCollection.set(col.id, (taskCountByCollection.get(col.id) ?? 0) + 1);
 
@@ -3871,11 +3935,7 @@ export class DatabasesService {
       .executeTakeFirst();
 
     if (yjsRow && yjsRow.snapshot.length > 0) {
-      const stampedSnapshot = stampDynamicMentionsInYjsSnapshot(
-        yjsRow.snapshot,
-        runAt,
-        timezone,
-      );
+      const stampedSnapshot = stampDynamicMentionsInYjsSnapshot(yjsRow.snapshot, runAt, timezone);
       await this.db
         .updateTable('yjs_doc')
         .set({

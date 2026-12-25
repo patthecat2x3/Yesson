@@ -7,13 +7,7 @@ import {
   type MediaAlignment,
   type UploadedMediaAsset,
 } from '@yesson/editor';
-import {
-  Dialog,
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  Popover,
-} from '@yesson/ui';
+import { Dialog, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Popover } from '@yesson/ui';
 import {
   AlignCenter,
   AlignLeft,
@@ -78,7 +72,11 @@ const MEDIA_PLACEHOLDER_META: Record<
   videoBlock: { label: 'Add a video', supportsUpload: true, accept: 'video/*' },
   audioBlock: { label: 'Add audio', supportsUpload: true, accept: 'audio/*' },
   fileBlock: { label: 'Upload or embed a file', supportsUpload: true, accept: '*/*' },
-  pdfBlock: { label: 'Embed or upload a PDF', supportsUpload: true, accept: 'application/pdf,.pdf' },
+  pdfBlock: {
+    label: 'Embed or upload a PDF',
+    supportsUpload: true,
+    accept: 'application/pdf,.pdf',
+  },
   bookmarkBlock: { label: 'Create a web bookmark', supportsUpload: false, accept: '' },
   embedBlock: { label: 'Embed a link', supportsUpload: false, accept: '' },
 };
@@ -191,7 +189,12 @@ function SingleMediaBlockView({
       } else if (kind === 'videoBlock') {
         editor.commands.updateVideoBlock(pos, { src: url, assetId, provider: 'upload' });
       } else if (kind === 'audioBlock') {
-        editor.commands.updateAudioBlock(pos, { src: url, assetId, title: filename, provider: 'upload' });
+        editor.commands.updateAudioBlock(pos, {
+          src: url,
+          assetId,
+          title: filename,
+          provider: 'upload',
+        });
       } else if (kind === 'fileBlock') {
         editor.commands.updateFileBlock(pos, { src: url, assetId, filename, mimeType, byteSize });
       } else if (kind === 'pdfBlock') {
@@ -264,7 +267,8 @@ function SingleMediaBlockView({
     else if (kind === 'audioBlock') editor.commands.updateAudioBlock(pos, { caption: nextCaption });
     else if (kind === 'fileBlock') editor.commands.updateFileBlock(pos, { caption: nextCaption });
     else if (kind === 'pdfBlock') editor.commands.updatePdfBlock(pos, { caption: nextCaption });
-    else if (kind === 'bookmarkBlock') editor.commands.updateBookmarkBlock(pos, { caption: nextCaption });
+    else if (kind === 'bookmarkBlock')
+      editor.commands.updateBookmarkBlock(pos, { caption: nextCaption });
     else if (kind === 'embedBlock') editor.commands.updateEmbedBlock(pos, { caption: nextCaption });
   };
 
@@ -279,7 +283,8 @@ function SingleMediaBlockView({
 
     const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startX) * (side === 'right' ? 1 : -1);
-      const deltaPct = (dx / Math.max(200, containerW)) * 100 * (attrs['alignment'] === 'center' ? 2 : 1);
+      const deltaPct =
+        (dx / Math.max(200, containerW)) * 100 * (attrs['alignment'] === 'center' ? 2 : 1);
       const minPct = kind === 'videoBlock' ? 25 : 15;
       latestPct = Math.max(minPct, Math.min(100, Math.round(startW + deltaPct)));
       if (rafId !== null) return;
@@ -364,7 +369,9 @@ function SingleMediaBlockView({
             <span>{meta.label}</span>
           </button>
         ) : (
-          <div className={`relative flex w-full flex-col ${kind === 'imageBlock' ? alignJustify : ''}`}>
+          <div
+            className={`relative flex w-full flex-col ${kind === 'imageBlock' ? alignJustify : ''}`}
+          >
             {/* Hover-only top-right floating action pill */}
             <div
               data-testid={`media-action-pill-${kind}`}
@@ -389,7 +396,8 @@ function SingleMediaBlockView({
               {kind === 'imageBlock' && (
                 <>
                   {(['left', 'center', 'right'] as const).map((al) => {
-                    const Icon = al === 'left' ? AlignLeft : al === 'right' ? AlignRight : AlignCenter;
+                    const Icon =
+                      al === 'left' ? AlignLeft : al === 'right' ? AlignRight : AlignCenter;
                     return (
                       <button
                         key={al}
@@ -397,7 +405,8 @@ function SingleMediaBlockView({
                         title={`Align ${al}`}
                         onClick={() => {
                           const pos = getLatestPos();
-                          if (pos !== null) editor.commands.updateImageBlock(pos, { alignment: al });
+                          if (pos !== null)
+                            editor.commands.updateImageBlock(pos, { alignment: al });
                         }}
                         className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
                         style={
@@ -505,10 +514,7 @@ function SingleMediaBlockView({
 
             {/* Rendered Media Body */}
             {kind === 'imageBlock' && (
-              <div
-                className="relative max-w-full"
-                style={{ width: `${widthPct}%` }}
-              >
+              <div className="relative max-w-full" style={{ width: `${widthPct}%` }}>
                 <img
                   src={primarySrc}
                   alt={String(attrs['alt'] ?? '')}
@@ -571,7 +577,9 @@ function SingleMediaBlockView({
             {kind === 'fileBlock' && (
               <div className="yesson-file-card w-full">
                 <Paperclip className="h-4 w-4 shrink-0 opacity-65" />
-                <span className="yesson-file-name">{String(attrs['filename'] ?? 'Untitled file')}</span>
+                <span className="yesson-file-name">
+                  {String(attrs['filename'] ?? 'Untitled file')}
+                </span>
                 <span className="yesson-file-size">
                   {formatByteSize(Number(attrs['byteSize'] ?? 0))}
                 </span>
@@ -855,7 +863,8 @@ export function MediaBlockPortals({
   return (
     <>
       {hosts.map((host) => {
-        const kind = (host.element.getAttribute('data-media-kind') as MediaKind | null) ?? 'imageBlock';
+        const kind =
+          (host.element.getAttribute('data-media-kind') as MediaKind | null) ?? 'imageBlock';
         return (
           <SingleMediaBlockView
             key={host.portalId}

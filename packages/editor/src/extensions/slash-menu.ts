@@ -840,7 +840,11 @@ export const SlashMenuExtension = Extension.create({
         () =>
         ({ state, tr, dispatch }) => {
           if (dispatch) {
-            dispatch(tr.setMeta(slashMenuPluginKey, { openAt: state.selection.from } satisfies SlashPluginMeta));
+            dispatch(
+              tr.setMeta(slashMenuPluginKey, {
+                openAt: state.selection.from,
+              } satisfies SlashPluginMeta),
+            );
           }
           return true;
         },
@@ -1051,13 +1055,17 @@ export const SlashMenuExtension = Extension.create({
           handleDOMEvents: {
             focus(view) {
               view.dispatch(
-                view.state.tr.setMeta(slashMenuPluginKey, { focused: true } satisfies SlashPluginMeta),
+                view.state.tr.setMeta(slashMenuPluginKey, {
+                  focused: true,
+                } satisfies SlashPluginMeta),
               );
               return false;
             },
             blur(view) {
               view.dispatch(
-                view.state.tr.setMeta(slashMenuPluginKey, { focused: false } satisfies SlashPluginMeta),
+                view.state.tr.setMeta(slashMenuPluginKey, {
+                  focused: false,
+                } satisfies SlashPluginMeta),
               );
               return false;
             },

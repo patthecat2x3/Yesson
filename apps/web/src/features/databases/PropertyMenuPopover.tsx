@@ -1,8 +1,4 @@
-import type {
-  PropertyOptionColor,
-  PropertyType,
-  SummaryCalculation,
-} from '@yesson/contracts';
+import type { PropertyOptionColor, PropertyType, SummaryCalculation } from '@yesson/contracts';
 import { Popover, Select, Switch } from '@yesson/ui';
 import {
   ArrowDownAZ,
@@ -155,12 +151,34 @@ export function PropertyMenuPopover({
 
   const availableCalcs: Array<SummaryCalculation | 'none'> =
     property.type === 'number'
-      ? ['none', 'count_all', 'count_values', 'count_empty', 'sum', 'average', 'median', 'min', 'max', 'range']
+      ? [
+          'none',
+          'count_all',
+          'count_values',
+          'count_empty',
+          'sum',
+          'average',
+          'median',
+          'min',
+          'max',
+          'range',
+        ]
       : property.type === 'checkbox'
         ? ['none', 'count_all', 'checked', 'unchecked', 'percent_checked']
-        : property.type === 'date' || property.type === 'created_time' || property.type === 'last_edited_time'
+        : property.type === 'date' ||
+            property.type === 'created_time' ||
+            property.type === 'last_edited_time'
           ? ['none', 'count_all', 'count_empty', 'earliest_date', 'latest_date', 'date_range']
-          : ['none', 'count_all', 'count_values', 'count_unique', 'count_empty', 'count_not_empty', 'percent_empty', 'percent_not_empty'];
+          : [
+              'none',
+              'count_all',
+              'count_values',
+              'count_unique',
+              'count_empty',
+              'count_not_empty',
+              'percent_empty',
+              'percent_not_empty',
+            ];
 
   return (
     <Popover
@@ -209,7 +227,10 @@ export function PropertyMenuPopover({
               <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
               Edit property
             </span>
-            <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <span
+              className="flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               {PROPERTY_TYPE_LABELS[property.type]}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
@@ -291,7 +312,10 @@ export function PropertyMenuPopover({
                   <Calculator className="h-3.5 w-3.5 opacity-70" />
                   Calculate
                 </span>
-                <span className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="flex items-center gap-1 text-[11px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   {CALCULATION_LABELS[columnContext.calculation]}
                   <ChevronRight className="h-3.5 w-3.5" />
                 </span>
@@ -409,7 +433,10 @@ export function PropertyMenuPopover({
                     backgroundColor: 'var(--yesson-danger-bg)',
                   }}
                 >
-                  <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-danger)' }}>
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-danger)' }}
+                  >
                     Delete "{property.name}"?
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -489,7 +516,10 @@ export function PropertyMenuPopover({
           {/* Type switcher */}
           {!property.isPrimary && (
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Type
               </div>
               <Select
@@ -510,7 +540,10 @@ export function PropertyMenuPopover({
           {property.type === 'number' && (
             <div className="space-y-2">
               <div className="space-y-1">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Number format
                 </div>
                 <Select
@@ -532,7 +565,10 @@ export function PropertyMenuPopover({
                 />
               </div>
               <div className="space-y-1">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Show as
                 </div>
                 <div className="grid grid-cols-3 gap-1">
@@ -547,7 +583,9 @@ export function PropertyMenuPopover({
                         borderColor:
                           numCfg.display === disp ? 'var(--yesson-accent)' : 'var(--yesson-border)',
                         backgroundColor:
-                          numCfg.display === disp ? 'var(--yesson-accent-subtle)' : 'var(--yesson-bg)',
+                          numCfg.display === disp
+                            ? 'var(--yesson-accent-subtle)'
+                            : 'var(--yesson-bg)',
                         color:
                           numCfg.display === disp ? 'var(--yesson-accent)' : 'var(--yesson-text)',
                       }}
@@ -559,7 +597,10 @@ export function PropertyMenuPopover({
               </div>
               {numCfg.display !== 'plain' && (
                 <div className="space-y-1">
-                  <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
                     Divide by
                   </div>
                   <input
@@ -587,7 +628,10 @@ export function PropertyMenuPopover({
           {/* Relation target */}
           {property.type === 'relation' && (
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Related to
               </div>
               <Select
@@ -611,7 +655,10 @@ export function PropertyMenuPopover({
             property.type === 'multi_select' ||
             property.type === 'status') && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Options ({options.length})
               </div>
               <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5">
@@ -681,7 +728,9 @@ export function PropertyMenuPopover({
                             aria-label={`Color ${c}`}
                             onClick={() => onUpdateSelectOption(opt.id, { color: c })}
                             className={`h-3.5 w-3.5 rounded-full cursor-pointer ${OPTION_COLOR_CLASSES[c].dot} ${
-                              opt.color === c ? 'ring-2 ring-offset-1 ring-[#2383e2]' : 'opacity-70 hover:opacity-100'
+                              opt.color === c
+                                ? 'ring-2 ring-offset-1 ring-[#2383e2]'
+                                : 'opacity-70 hover:opacity-100'
                             }`}
                           />
                         ))}

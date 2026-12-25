@@ -46,7 +46,10 @@ export function readZipEntries(zipBuffer: Buffer): ZipEntry[] {
   let cursor = centralDirOffset;
 
   for (let idx = 0; idx < totalEntries; idx += 1) {
-    if (cursor + 46 > zipBuffer.length || zipBuffer.readUInt32LE(cursor) !== CENTRAL_DIR_SIGNATURE) {
+    if (
+      cursor + 46 > zipBuffer.length ||
+      zipBuffer.readUInt32LE(cursor) !== CENTRAL_DIR_SIGNATURE
+    ) {
       throw new Error(`Invalid ZIP central directory entry at index ${idx}`);
     }
 
@@ -89,9 +92,7 @@ export function readZipEntries(zipBuffer: Buffer): ZipEntry[] {
     } else if (compressionMethod === 8) {
       data = inflateRawSync(compressedSlice);
     } else {
-      throw new Error(
-        `Unsupported ZIP compression method ${compressionMethod} for "${safeName}"`,
-      );
+      throw new Error(`Unsupported ZIP compression method ${compressionMethod} for "${safeName}"`);
     }
 
     entries.push({ name: safeName, isDirectory: false, data });
@@ -125,14 +126,18 @@ function crc32(buf: Buffer): number {
  * Minimal zero-dependency ZIP archive writer (Deflate compression) used for
  * deterministic Notion export fixture tests and portability round-trips.
  */
-export function buildZipBuffer(files: ReadonlyArray<{ name: string; content: string | Buffer }>): Buffer {
+export function buildZipBuffer(
+  files: ReadonlyArray<{ name: string; content: string | Buffer }>,
+): Buffer {
   const localParts: Buffer[] = [];
   const centralParts: Buffer[] = [];
   let offset = 0;
 
   for (const file of files) {
     const nameBuf = Buffer.from(file.name.replace(/\\/g, '/'), 'utf8');
-    const rawData = Buffer.isBuffer(file.content) ? file.content : Buffer.from(file.content, 'utf8');
+    const rawData = Buffer.isBuffer(file.content)
+      ? file.content
+      : Buffer.from(file.content, 'utf8');
     const compressed = deflateRawSync(rawData);
     const checksum = crc32(rawData);
 

@@ -141,7 +141,10 @@ export function evaluateCollectionRows(
   for (const fp of formulaProps) {
     const expr = String(fp.config['expression'] ?? '').trim();
     if (expr) {
-      compiledFormulas.set(fp.id, compileFormula(expr, { properties: schemaMap, strictProperties: false }));
+      compiledFormulas.set(
+        fp.id,
+        compileFormula(expr, { properties: schemaMap, strictProperties: false }),
+      );
     }
   }
 
@@ -200,10 +203,7 @@ export function evaluateCollectionRows(
   });
 }
 
-export function getEffectivePropertyValue(
-  evalRow: EvaluatedRow,
-  prop: ClientPropertyDef,
-): unknown {
+export function getEffectivePropertyValue(evalRow: EvaluatedRow, prop: ClientPropertyDef): unknown {
   if (prop.type === 'formula' || prop.type === 'rollup') {
     return evalRow.computed[prop.id] ?? null;
   }
@@ -328,7 +328,8 @@ function evaluateCondition(
     const opt = opts.find((o) => o.id === rawVal || o.name === rawVal);
     const target = String(cond.value ?? '');
     const matched =
-      String(rawVal ?? '') === target || (opt ? opt.name.toLowerCase() === target.toLowerCase() : false);
+      String(rawVal ?? '') === target ||
+      (opt ? opt.name.toLowerCase() === target.toLowerCase() : false);
     return op === 'equals' ? matched : op === 'does_not_equal' ? !matched : matched;
   }
 
@@ -349,7 +350,9 @@ function evaluateCondition(
 
   // Text / Title / URL / Email / Phone / Place / Formula string
   const actualText =
-    prop.type === 'formula' ? formatFormulaDisplayValue(rawVal).toLowerCase() : String(rawVal ?? '').toLowerCase();
+    prop.type === 'formula'
+      ? formatFormulaDisplayValue(rawVal).toLowerCase()
+      : String(rawVal ?? '').toLowerCase();
   const targetText = String(cond.value ?? '').toLowerCase();
   switch (op) {
     case 'equals':
@@ -377,10 +380,14 @@ export function evaluateFilterTree(
 ): boolean {
   if (!filter) return true;
   if (isAndFilter(filter)) {
-    return filter.and.every((child) => evaluateFilterTree(evalRow, child, properties, currentActorId));
+    return filter.and.every((child) =>
+      evaluateFilterTree(evalRow, child, properties, currentActorId),
+    );
   }
   if (isOrFilter(filter)) {
-    return filter.or.some((child) => evaluateFilterTree(evalRow, child, properties, currentActorId));
+    return filter.or.some((child) =>
+      evaluateFilterTree(evalRow, child, properties, currentActorId),
+    );
   }
   return evaluateCondition(evalRow, filter, properties, currentActorId);
 }
@@ -413,7 +420,11 @@ export function sortEvaluatedRows(
         cmp = Number(va) - Number(vb);
       } else if (prop.type === 'checkbox') {
         cmp = Number(Boolean(va)) - Number(Boolean(vb));
-      } else if (prop.type === 'date' || prop.type === 'created_time' || prop.type === 'last_edited_time') {
+      } else if (
+        prop.type === 'date' ||
+        prop.type === 'created_time' ||
+        prop.type === 'last_edited_time'
+      ) {
         cmp = (extractDateString(va) ?? '').localeCompare(extractDateString(vb) ?? '');
       } else {
         const sa = prop.type === 'formula' ? formatFormulaDisplayValue(va) : String(va ?? '');
@@ -490,7 +501,13 @@ function buildSingleLevelGroups(
     }
   } else if (prop.type === 'checkbox') {
     buckets.set('true', { key: 'true', label: 'Checked', color: 'green', value: true, rows: [] });
-    buckets.set('false', { key: 'false', label: 'Unchecked', color: 'gray', value: false, rows: [] });
+    buckets.set('false', {
+      key: 'false',
+      label: 'Unchecked',
+      color: 'gray',
+      value: false,
+      rows: [],
+    });
   }
 
   const ungrouped: ClientGroupBucket = {
@@ -526,8 +543,7 @@ function buildSingleLevelGroups(
 
     const key = Array.isArray(raw) ? String(raw[0] ?? '__empty__') : String(raw);
     if (!buckets.has(key)) {
-      const label =
-        prop.type === 'formula' ? formatFormulaDisplayValue(raw) : key;
+      const label = prop.type === 'formula' ? formatFormulaDisplayValue(raw) : key;
       buckets.set(key, {
         key,
         label,
@@ -601,7 +617,9 @@ export function computeSummaryFromValues(
     case 'unchecked':
       return values.filter((v) => v !== true).length;
     case 'percent_checked':
-      return total === 0 ? '0%' : `${Math.round((values.filter((v) => v === true).length / total) * 100)}%`;
+      return total === 0
+        ? '0%'
+        : `${Math.round((values.filter((v) => v === true).length / total) * 100)}%`;
     case 'sum':
     case 'average':
     case 'median':
@@ -616,7 +634,8 @@ export function computeSummaryFromValues(
       const sorted = [...nums].sort((a, b) => a - b);
       if (calc === 'min') return sorted[0]!;
       if (calc === 'max') return sorted[sorted.length - 1]!;
-      if (calc === 'range') return Math.round((sorted[sorted.length - 1]! - sorted[0]!) * 100) / 100;
+      if (calc === 'range')
+        return Math.round((sorted[sorted.length - 1]! - sorted[0]!) * 100) / 100;
       const mid = Math.floor(sorted.length / 2);
       const med = sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
       return Math.round(med * 100) / 100;

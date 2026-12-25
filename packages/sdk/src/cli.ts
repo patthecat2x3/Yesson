@@ -9,11 +9,7 @@ import {
   type NotionApiVersion,
 } from '@yesson/contracts';
 import { startStdioMcpServer, type StdioMcpOptions } from '@yesson/mcp';
-import {
-  createBlobStoreFromUri,
-  migrateBlobs,
-  redactBlobStoreUri,
-} from '@yesson/storage';
+import { createBlobStoreFromUri, migrateBlobs, redactBlobStoreUri } from '@yesson/storage';
 import { YessonClient, YessonSdkError, type SdkFetchLike } from './client.js';
 import {
   clearCliConfig,
@@ -76,7 +72,9 @@ function parseOptionalIntFlag(
   if (raw === undefined) return {};
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    return { error: `Error: ${flag} must be an integer between ${min} and ${max}, received "${raw}"` };
+    return {
+      error: `Error: ${flag} must be an integer between ${min} and ${max}, received "${raw}"`,
+    };
   }
   return { value: parsed };
 }
@@ -103,8 +101,7 @@ async function resolveConnection(
     env['YESSON_API_URL'] ??
     saved.baseUrl ??
     'http://localhost:3001';
-  const token =
-    getFlagValue(args, '--token') ?? env['YESSON_API_TOKEN'] ?? saved.token;
+  const token = getFlagValue(args, '--token') ?? env['YESSON_API_TOKEN'] ?? saved.token;
   const versionRaw =
     getFlagValue(args, '--version') ?? env['YESSON_NOTION_VERSION'] ?? saved.notionVersion;
   const notionVersion: NotionApiVersion =
@@ -118,10 +115,7 @@ async function resolveConnection(
   };
 }
 
-function defaultDelegateServerCli(
-  argv: string[],
-  env: NodeJS.ProcessEnv,
-): Promise<SdkCliResult> {
+function defaultDelegateServerCli(argv: string[], env: NodeJS.ProcessEnv): Promise<SdkCliResult> {
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(currentDir, '../../..');
   const pnpmCmd = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
@@ -295,8 +289,7 @@ export async function runSdkCli(
   // -------------------------------------------------------------------------
   if (group === 'search') {
     const searchArgs = command !== undefined ? [command, ...rest] : [];
-    const query =
-      searchArgs[0] && !searchArgs[0].startsWith('--') ? searchArgs[0] : undefined;
+    const query = searchArgs[0] && !searchArgs[0].startsWith('--') ? searchArgs[0] : undefined;
     const typeFilter = getFlagValue(searchArgs, '--type');
     if (
       typeFilter !== undefined &&
@@ -315,7 +308,10 @@ export async function runSdkCli(
 
     const conn = await resolveConnection(searchArgs, env);
     if (!conn.token) {
-      return { exitCode: 1, output: 'Error: not authenticated. Run `yesson auth login` or set YESSON_API_TOKEN.' };
+      return {
+        exitCode: 1,
+        output: 'Error: not authenticated. Run `yesson auth login` or set YESSON_API_TOKEN.',
+      };
     }
 
     try {
@@ -327,9 +323,7 @@ export async function runSdkCli(
       });
       const res = await client.search({
         ...(query !== undefined ? { query } : {}),
-        ...(typeFilter !== undefined
-          ? { filter: { property: 'object', value: typeFilter } }
-          : {}),
+        ...(typeFilter !== undefined ? { filter: { property: 'object', value: typeFilter } } : {}),
         ...(pageSizeParsed.value !== undefined ? { page_size: pageSizeParsed.value } : {}),
         ...(startCursor !== undefined ? { start_cursor: startCursor } : {}),
       });
@@ -345,7 +339,10 @@ export async function runSdkCli(
   if (group === 'page') {
     const conn = await resolveConnection(rest, env);
     if (!conn.token) {
-      return { exitCode: 1, output: 'Error: not authenticated. Run `yesson auth login` or set YESSON_API_TOKEN.' };
+      return {
+        exitCode: 1,
+        output: 'Error: not authenticated. Run `yesson auth login` or set YESSON_API_TOKEN.',
+      };
     }
     const client = new YessonClient({
       baseUrl: conn.baseUrl,
@@ -383,7 +380,8 @@ export async function runSdkCli(
         if (!parent) {
           return {
             exitCode: 1,
-            output: 'Error: page create requires one of --parent-page <id>, --parent-db <id>, or --workspace',
+            output:
+              'Error: page create requires one of --parent-page <id>, --parent-db <id>, or --workspace',
           };
         }
 
@@ -468,7 +466,10 @@ export async function runSdkCli(
             : null);
 
         if (!children || !Array.isArray(children) || children.length === 0) {
-          return { exitCode: 1, output: 'Error: page append requires --text <text> or --blocks <json>' };
+          return {
+            exitCode: 1,
+            output: 'Error: page append requires --text <text> or --blocks <json>',
+          };
         }
 
         const appended = await client.blocks.children.append(pageId, { children });
@@ -477,7 +478,8 @@ export async function runSdkCli(
 
       return {
         exitCode: 1,
-        output: 'Error: unknown page subcommand. Expected: get, create, update, delete, children, append',
+        output:
+          'Error: unknown page subcommand. Expected: get, create, update, delete, children, append',
       };
     } catch (err) {
       return formatSdkError(err);
@@ -490,7 +492,10 @@ export async function runSdkCli(
   if (group === 'db') {
     const conn = await resolveConnection(rest, env);
     if (!conn.token) {
-      return { exitCode: 1, output: 'Error: not authenticated. Run `yesson auth login` or set YESSON_API_TOKEN.' };
+      return {
+        exitCode: 1,
+        output: 'Error: not authenticated. Run `yesson auth login` or set YESSON_API_TOKEN.',
+      };
     }
     const client = new YessonClient({
       baseUrl: conn.baseUrl,

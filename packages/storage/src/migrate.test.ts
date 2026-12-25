@@ -130,7 +130,8 @@ function createMockGDriveFetch() {
   };
 
   const fetchFn: typeof fetch = async (input, init) => {
-    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const urlStr =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(urlStr);
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -338,7 +339,11 @@ describe('@yesson/storage — migrateBlobs across local-fs, s3, and gdrive', () 
 
     const localSrc = new LocalFsBlobStore({ rootDir: srcDir });
     const { client: s3Client } = createMockS3Client();
-    const s3Store = new S3BlobStore({ bucket: 'yesson-blobs', region: 'us-east-1', client: s3Client });
+    const s3Store = new S3BlobStore({
+      bucket: 'yesson-blobs',
+      region: 'us-east-1',
+      client: s3Client,
+    });
     const { fetchFn } = createMockGDriveFetch();
     const gdriveStore = new GDriveBlobStore({
       folderId: 'yesson-folder',
@@ -349,7 +354,11 @@ describe('@yesson/storage — migrateBlobs across local-fs, s3, and gdrive', () 
 
     const payloads = [
       { content: 'alpha-document-image-bytes', type: 'image/png', name: 'alpha.png' },
-      { content: 'beta-pdf-attachment-bytes-0123456789', type: 'application/pdf', name: 'beta.pdf' },
+      {
+        content: 'beta-pdf-attachment-bytes-0123456789',
+        type: 'application/pdf',
+        name: 'beta.pdf',
+      },
       { content: 'gamma-markdown-attachment', type: 'text/markdown', name: 'gamma.md' },
     ];
 

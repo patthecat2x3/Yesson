@@ -190,9 +190,7 @@ function parseYamlFrontmatter(markdown: string): { frontmatter: PageFrontmatter;
       currentListKey = key;
     } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
       const inner = rawVal.slice(1, -1).trim();
-      fm[key] = inner
-        ? inner.split(',').map((s) => parseYamlScalar(s.trim()))
-        : [];
+      fm[key] = inner ? inner.split(',').map((s) => parseYamlScalar(s.trim())) : [];
     } else {
       fm[key] = parseYamlScalar(rawVal);
     }
@@ -206,10 +204,7 @@ function parseYamlScalar(raw: string): string | number | boolean {
   if (raw === 'true') return true;
   if (raw === 'false') return false;
   if (/^-?\d+(?:\.\d+)?$/.test(raw)) return Number(raw);
-  if (
-    (raw.startsWith('"') && raw.endsWith('"')) ||
-    (raw.startsWith("'") && raw.endsWith("'"))
-  ) {
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
     try {
       if (raw.startsWith('"')) return JSON.parse(raw) as string;
       return raw.slice(1, -1);
@@ -285,7 +280,10 @@ function serializeInline(nodes: JSONContent[] | undefined): string {
     .join('');
 }
 
-function applyMarkToInline(nodes: JSONContent[], mark: { type: string; attrs?: Record<string, unknown> }): JSONContent[] {
+function applyMarkToInline(
+  nodes: JSONContent[],
+  mark: { type: string; attrs?: Record<string, unknown> },
+): JSONContent[] {
   return nodes.map((n) => {
     if (n.type !== 'text') return n;
     const existing = n.marks ?? [];
@@ -518,13 +516,12 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
       const rawChildren = node.content ?? [];
       const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
       const summary = hasSummaryNode
-        ? serializeInline(rawChildren[0]?.content) || String(node.attrs?.['summary'] ?? `Toggle Heading ${level}`)
+        ? serializeInline(rawChildren[0]?.content) ||
+          String(node.attrs?.['summary'] ?? `Toggle Heading ${level}`)
         : String(node.attrs?.['summary'] ?? `Toggle Heading ${level}`);
       const open = Boolean(node.attrs?.['open']);
       const children = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
-      const innerMd = children
-        .map((c) => serializeBlock(c, includeBlockIds))
-        .join('\n\n');
+      const innerMd = children.map((c) => serializeBlock(c, includeBlockIds)).join('\n\n');
       const header = formatAttrs({ level, open, summary });
       return `:::toggle-heading ${header}\n${innerMd}\n:::`;
     }
@@ -601,9 +598,7 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
       const headerColumn = Boolean(node.attrs?.['headerColumn']);
       const fitToWidth = node.attrs?.['fitToWidth'] !== false;
       if (!headerRow || headerColumn || !fitToWidth) {
-        lines.push(
-          `<!-- yesson:table ${formatAttrs({ headerRow, headerColumn, fitToWidth })} -->`,
-        );
+        lines.push(`<!-- yesson:table ${formatAttrs({ headerRow, headerColumn, fitToWidth })} -->`);
       }
       lines.push(padRow(serializedRows[0] ?? []));
       lines.push(`| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`);
@@ -704,10 +699,7 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
  * Serializes a Yesson ProseMirror/Tiptap JSON document to Canonical Markdown
  * (CommonMark + GFM + optional YAML frontmatter + [[wikilinks]] + ^block-id + custom block fences).
  */
-export function docToMarkdown(
-  doc: JSONContent,
-  options: MarkdownSerializeOptions = {},
-): string {
+export function docToMarkdown(doc: JSONContent, options: MarkdownSerializeOptions = {}): string {
   const includeBlockIds = options.includeBlockIds ?? false;
   const blocks = doc.content ?? [];
   const body = blocks.map((b) => serializeBlock(b, includeBlockIds)).join('\n\n');
@@ -785,7 +777,8 @@ function parseBlocks(lines: string[]): JSONContent[] {
         ? Math.max(160, Math.min(1200, Math.round(rawHeight)))
         : 360;
       const rawMode = attrs['viewMode'];
-      const viewMode = rawMode === 'code' || rawMode === 'split' || rawMode === 'preview' ? rawMode : 'preview';
+      const viewMode =
+        rawMode === 'code' || rawMode === 'split' || rawMode === 'preview' ? rawMode : 'preview';
       content.push({
         type: 'htmlBlock',
         attrs: {
@@ -951,7 +944,11 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(cur)) {
+          if (
+            /^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(
+              cur,
+            )
+          ) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -965,9 +962,9 @@ function parseBlocks(lines: string[]): JSONContent[] {
         const innerBlocks = parseBlocks(innerLines);
         const summaryRaw = attrs['summary'] ?? 'Toggle Heading';
         const parsedSummaryInline = parseInline(summaryRaw);
-        const plainSummary = parsedSummaryInline
-          .map((n) => (n.type === 'text' ? (n.text ?? '') : ''))
-          .join('') || summaryRaw;
+        const plainSummary =
+          parsedSummaryInline.map((n) => (n.type === 'text' ? (n.text ?? '') : '')).join('') ||
+          summaryRaw;
         content.push({
           type: 'toggleHeading',
           attrs: {
@@ -998,7 +995,11 @@ function parseBlocks(lines: string[]): JSONContent[] {
             i += 1;
             while (i < lines.length && depth > 0) {
               const inner = lines[i] ?? '';
-              if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(inner)) {
+              if (
+                /^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(
+                  inner,
+                )
+              ) {
                 depth += 1;
                 tabLines.push(inner);
               } else if (inner.trim() === ':::') {
@@ -1047,7 +1048,11 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(cur)) {
+          if (
+            /^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(
+              cur,
+            )
+          ) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -1080,7 +1085,11 @@ function parseBlocks(lines: string[]): JSONContent[] {
         i += 1;
         while (i < lines.length && depth > 0) {
           const cur = lines[i] ?? '';
-          if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(cur)) {
+          if (
+            /^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(
+              cur,
+            )
+          ) {
             depth += 1;
             innerLines.push(cur);
           } else if (cur.trim() === ':::') {
@@ -1112,7 +1121,11 @@ function parseBlocks(lines: string[]): JSONContent[] {
             i += 1;
             while (i < lines.length && depth > 0) {
               const inner = lines[i] ?? '';
-              if (/^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(inner)) {
+              if (
+                /^:::(toggle-heading|columns|column|synced|nested-block|nested-children|tabs|tab\b)/.test(
+                  inner,
+                )
+              ) {
                 depth += 1;
                 colLines.push(inner);
               } else if (inner.trim() === ':::') {
@@ -1192,9 +1205,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
 
     // Callout block (> [!callout|icon|color] text) OR Obsidian callout (> [!note] text)
     const calloutMatch = /^> \[!callout\|([^|]+)\|([^\]]+)\]\s?(.*)$/.exec(line);
-    const obsidianCalloutMatch = !calloutMatch
-      ? /^> \[!([a-zA-Z]+)\]\s?(.*)$/.exec(line)
-      : null;
+    const obsidianCalloutMatch = !calloutMatch ? /^> \[!([a-zA-Z]+)\]\s?(.*)$/.exec(line) : null;
     if (calloutMatch || obsidianCalloutMatch) {
       let icon = '💡';
       let color = 'default';
@@ -1266,10 +1277,7 @@ function parseBlocks(lines: string[]): JSONContent[] {
     }
     const tableStartLine = lines[i] ?? '';
     const tableSepLine = lines[i + 1] ?? '';
-    if (
-      tableStartLine.trim().startsWith('|') &&
-      /^\s*\|[\s:|-]+\|\s*$/.test(tableSepLine)
-    ) {
+    if (tableStartLine.trim().startsWith('|') && /^\s*\|[\s:|-]+\|\s*$/.test(tableSepLine)) {
       const parseTableRow = (rowLine: string): string[] => {
         const trimmed = rowLine.trim().replace(/^\|/, '').replace(/\|$/, '');
         const cells: string[] = [];

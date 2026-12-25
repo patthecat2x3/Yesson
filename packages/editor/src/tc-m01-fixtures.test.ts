@@ -143,8 +143,23 @@ function build52FixturePages(): FixturePage[] {
           h(2, 'Quick Navigation'),
           ordered(['Design Docs', 'Architecture', 'QA Hub']),
           bullets(['Active Milestone', 'Backlog']),
-          { type: 'childPage', attrs: { blockId: createUuidV7(), pageId: createUuidV7(), icon: '📘', title: 'Design Spec' } },
-          { type: 'linkToPage', attrs: { blockId: createUuidV7(), targetPageId: createUuidV7(), title: 'Architecture Hub' } },
+          {
+            type: 'childPage',
+            attrs: {
+              blockId: createUuidV7(),
+              pageId: createUuidV7(),
+              icon: '📘',
+              title: 'Design Spec',
+            },
+          },
+          {
+            type: 'linkToPage',
+            attrs: {
+              blockId: createUuidV7(),
+              targetPageId: createUuidV7(),
+              title: 'Architecture Hub',
+            },
+          },
         ],
       },
     },
@@ -220,7 +235,10 @@ function build52FixturePages(): FixturePage[] {
               { type: 'text', text: ' across tiers.' },
             ],
           },
-          { type: 'blockEquation', attrs: { blockId: createUuidV7(), latex: '\\sum_{i=1}^{k} w_i x_i' } },
+          {
+            type: 'blockEquation',
+            attrs: { blockId: createUuidV7(), latex: '\\sum_{i=1}^{k} w_i x_i' },
+          },
           table([
             ['Tier', 'Base', 'Multiplier'],
             ['T1', '10', '1.0'],
@@ -253,8 +271,25 @@ function build52FixturePages(): FixturePage[] {
         type: 'doc',
         content: [
           h(1, 'External Integrations'),
-          { type: 'embedBlock', attrs: { blockId: createUuidV7(), url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', provider: 'youtube', height: 420 } },
-          { type: 'bookmarkBlock', attrs: { blockId: createUuidV7(), url: 'https://yesson.dev', title: 'Yesson Docs', description: 'Open workspace platform', siteName: 'Yesson' } },
+          {
+            type: 'embedBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+              provider: 'youtube',
+              height: 420,
+            },
+          },
+          {
+            type: 'bookmarkBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              url: 'https://yesson.dev',
+              title: 'Yesson Docs',
+              description: 'Open workspace platform',
+              siteName: 'Yesson',
+            },
+          },
         ],
       },
     },
@@ -282,9 +317,27 @@ function build52FixturePages(): FixturePage[] {
         content: [
           h(1, 'Visual QA Notes'),
           ordered(['Open landing view', 'Verify header contrast']),
-          { type: 'imageBlock', attrs: { blockId: createUuidV7(), src: '/api/internal/blobs/img-1.png', caption: 'Header screenshot', alignment: 'center', width: null } },
+          {
+            type: 'imageBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: '/api/internal/blobs/img-1.png',
+              caption: 'Header screenshot',
+              alignment: 'center',
+              width: null,
+            },
+          },
           ordered(['Inspect mobile breakpoint', 'Confirm dark mode'], 3),
-          { type: 'imageBlock', attrs: { blockId: createUuidV7(), src: '/api/internal/blobs/img-2.png', caption: 'Dark mode check', alignment: 'left', width: 480 } },
+          {
+            type: 'imageBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: '/api/internal/blobs/img-2.png',
+              caption: 'Dark mode check',
+              alignment: 'left',
+              width: 480,
+            },
+          },
         ],
       },
     },
@@ -297,8 +350,24 @@ function build52FixturePages(): FixturePage[] {
           h(1, 'Archived Reference'),
           divider(),
           bullets(['Specification v1.0', 'Signed parity checklist']),
-          { type: 'fileBlock', attrs: { blockId: createUuidV7(), src: '/api/internal/blobs/spec.pdf', filename: 'spec.pdf', mimeType: 'application/pdf', byteSize: 40960 } },
-          { type: 'pdfBlock', attrs: { blockId: createUuidV7(), src: '/api/internal/blobs/spec.pdf', filename: 'spec.pdf' } },
+          {
+            type: 'fileBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: '/api/internal/blobs/spec.pdf',
+              filename: 'spec.pdf',
+              mimeType: 'application/pdf',
+              byteSize: 40960,
+            },
+          },
+          {
+            type: 'pdfBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: '/api/internal/blobs/spec.pdf',
+              filename: 'spec.pdf',
+            },
+          },
         ],
       },
     },
@@ -346,8 +415,21 @@ function build52FixturePages(): FixturePage[] {
             type: 'columnList',
             attrs: { blockId: createUuidV7() },
             content: [
-              { type: 'column', attrs: { blockId: createUuidV7(), width: 35 }, content: [callout('💡', 'yellow', 'Left column note')] },
-              { type: 'column', attrs: { blockId: createUuidV7(), width: 65 }, content: [todos([['Column task A', true], ['Column task B', false]])] },
+              {
+                type: 'column',
+                attrs: { blockId: createUuidV7(), width: 35 },
+                content: [callout('💡', 'yellow', 'Left column note')],
+              },
+              {
+                type: 'column',
+                attrs: { blockId: createUuidV7(), width: 65 },
+                content: [
+                  todos([
+                    ['Column task A', true],
+                    ['Column task B', false],
+                  ]),
+                ],
+              },
             ],
           },
         ],
@@ -396,7 +478,10 @@ function build52FixturePages(): FixturePage[] {
                 },
                 content: [
                   callout('📊', 'green', 'Panel 1 metrics summary'),
-                  table([['Metric', 'Value'], ['Latency', '12ms']]),
+                  table([
+                    ['Metric', 'Value'],
+                    ['Latency', '12ms'],
+                  ]),
                 ],
               },
               {
@@ -501,12 +586,60 @@ function build52FixturePages(): FixturePage[] {
         type: 'doc',
         content: [
           h(1, 'Media Gallery'),
-          { type: 'imageBlock', attrs: { blockId: createUuidV7(), src: 'https://cdn.example.com/a.png', caption: 'Diagram', alignment: 'center', width: null } },
-          { type: 'videoBlock', attrs: { blockId: createUuidV7(), src: 'https://cdn.example.com/demo.mp4', caption: 'Demo', provider: 'upload' } },
-          { type: 'audioBlock', attrs: { blockId: createUuidV7(), src: 'https://cdn.example.com/clip.mp3', caption: 'Voice note' } },
-          { type: 'pdfBlock', attrs: { blockId: createUuidV7(), src: 'https://cdn.example.com/doc.pdf', filename: 'doc.pdf' } },
-          { type: 'bookmarkBlock', attrs: { blockId: createUuidV7(), url: 'https://example.org', title: 'Example', description: 'Bookmark', siteName: 'Example' } },
-          { type: 'embedBlock', attrs: { blockId: createUuidV7(), url: 'https://codepen.io/team/pen/abc', provider: 'codepen', height: 360 } },
+          {
+            type: 'imageBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: 'https://cdn.example.com/a.png',
+              caption: 'Diagram',
+              alignment: 'center',
+              width: null,
+            },
+          },
+          {
+            type: 'videoBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: 'https://cdn.example.com/demo.mp4',
+              caption: 'Demo',
+              provider: 'upload',
+            },
+          },
+          {
+            type: 'audioBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: 'https://cdn.example.com/clip.mp3',
+              caption: 'Voice note',
+            },
+          },
+          {
+            type: 'pdfBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              src: 'https://cdn.example.com/doc.pdf',
+              filename: 'doc.pdf',
+            },
+          },
+          {
+            type: 'bookmarkBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              url: 'https://example.org',
+              title: 'Example',
+              description: 'Bookmark',
+              siteName: 'Example',
+            },
+          },
+          {
+            type: 'embedBlock',
+            attrs: {
+              blockId: createUuidV7(),
+              url: 'https://codepen.io/team/pen/abc',
+              provider: 'codepen',
+              height: 360,
+            },
+          },
         ],
       },
     },
@@ -521,7 +654,10 @@ function build52FixturePages(): FixturePage[] {
           h(1, 'Section One'),
           h(2, 'Section Two'),
           divider(),
-          { type: 'linkToPage', attrs: { blockId: createUuidV7(), targetPageId: createUuidV7(), title: 'Sibling Page' } },
+          {
+            type: 'linkToPage',
+            attrs: { blockId: createUuidV7(), targetPageId: createUuidV7(), title: 'Sibling Page' },
+          },
         ],
       },
     },
@@ -545,7 +681,10 @@ function build52FixturePages(): FixturePage[] {
         content: [
           h(1, 'Projects & Tasks Hub'),
           p('Linked database views container stub for MS-03.'),
-          table([['Task', 'Status'], ['Ship MS-01', 'Done']]),
+          table([
+            ['Task', 'Status'],
+            ['Ship MS-01', 'Done'],
+          ]),
         ],
       },
     },
@@ -582,7 +721,10 @@ describe('TC-M01 — Canonical Markdown Codec, HTML Export & 52 Notion Page Fixt
       const md = docToMarkdown(fixture.doc);
       const reparsed = markdownToDoc(md);
       const report = compareDocumentStructure(fixture.doc, reparsed);
-      expect(report.accuracyPercent, `${fixture.id} (${fixture.title}) mismatch at ${report.mismatches.join(',')}`).toBe(100);
+      expect(
+        report.accuracyPercent,
+        `${fixture.id} (${fixture.title}) mismatch at ${report.mismatches.join(',')}`,
+      ).toBe(100);
 
       // 3. Export standalone HTML5
       const exported = docToStandaloneHtml(fixture.doc, { title: fixture.title });

@@ -107,10 +107,7 @@ export function getConfiguredWsUrl(): string | null {
   }
 }
 
-export function setConfiguredServerOrigin(
-  origin: string | null,
-  wsUrl?: string | null,
-): void {
+export function setConfiguredServerOrigin(origin: string | null, wsUrl?: string | null): void {
   const normalizedOrigin = origin && origin.trim().length > 0 ? normalizeServerUrl(origin) : null;
   const normalizedWs = normalizeWsUrl(wsUrl);
   memoryServerOrigin = normalizedOrigin;

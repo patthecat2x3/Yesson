@@ -75,8 +75,7 @@ export function serializeYessonPageToNotion(
 ): NotionPage {
   const inTrash = block.deleted_at !== null || block.archived_at !== null;
   const createdById = block.created_by ?? block.workspace_id;
-  const updatedById =
-    'updated_by' in block && block.updated_by ? block.updated_by : createdById;
+  const updatedById = 'updated_by' in block && block.updated_by ? block.updated_by : createdById;
 
   let parent: NotionParent;
   if (options.parentCollection) {

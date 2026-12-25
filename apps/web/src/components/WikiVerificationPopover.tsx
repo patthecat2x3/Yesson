@@ -115,17 +115,9 @@ export function WikiVerificationPopover({
               : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
         }`}
       >
-        {isExpired ? (
-          <ShieldAlert size={13} />
-        ) : (
-          <BadgeCheck size={13} />
-        )}
+        {isExpired ? <ShieldAlert size={13} /> : <BadgeCheck size={13} />}
         <span>
-          {!verification
-            ? 'Verify page'
-            : isExpired
-              ? 'Verification expired'
-              : 'Verified'}
+          {!verification ? 'Verify page' : isExpired ? 'Verification expired' : 'Verified'}
         </span>
         {verification && (
           <span className="opacity-75 font-normal">

@@ -236,7 +236,10 @@ export class BetterAuthAdapter implements AuthAdapter {
       if (setCookieHeaders.length > 0) {
         sessionHeaders.set(
           'cookie',
-          setCookieHeaders.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; '),
+          setCookieHeaders
+            .map((c) => c.split(';')[0] ?? '')
+            .filter(Boolean)
+            .join('; '),
         );
       }
       const sessionInfo = await this.getSession(sessionHeaders);
@@ -261,7 +264,11 @@ export class BetterAuthAdapter implements AuthAdapter {
       if (statusCode === 422 || msg.toLowerCase().includes('exist')) {
         throw new HttpError(409, 'conflict', msg);
       }
-      throw new HttpError(statusCode >= 400 && statusCode < 500 ? statusCode : 400, 'validation_error', msg);
+      throw new HttpError(
+        statusCode >= 400 && statusCode < 500 ? statusCode : 400,
+        'validation_error',
+        msg,
+      );
     }
   }
 
@@ -281,7 +288,10 @@ export class BetterAuthAdapter implements AuthAdapter {
       if (setCookieHeaders.length > 0) {
         sessionHeaders.set(
           'cookie',
-          setCookieHeaders.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; '),
+          setCookieHeaders
+            .map((c) => c.split(';')[0] ?? '')
+            .filter(Boolean)
+            .join('; '),
         );
       }
       const sessionInfo = await this.getSession(sessionHeaders);

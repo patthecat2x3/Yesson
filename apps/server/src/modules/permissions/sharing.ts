@@ -254,14 +254,20 @@ export class SharingService {
     const userIds = subjectRules
       .filter((r) => r.subject_type === 'user' || r.subject_type === 'guest')
       .map((r) => r.subject_id);
-    const groupIds = subjectRules.filter((r) => r.subject_type === 'group').map((r) => r.subject_id);
+    const groupIds = subjectRules
+      .filter((r) => r.subject_type === 'group')
+      .map((r) => r.subject_id);
     const teamspaceIds = subjectRules
       .filter((r) => r.subject_type === 'teamspace')
       .map((r) => r.subject_id);
 
     const [users, groups, teamspaces] = await Promise.all([
       userIds.length > 0
-        ? this.db.selectFrom('user').select(['id', 'name', 'email']).where('id', 'in', userIds).execute()
+        ? this.db
+            .selectFrom('user')
+            .select(['id', 'name', 'email'])
+            .where('id', 'in', userIds)
+            .execute()
         : Promise.resolve([]),
       groupIds.length > 0
         ? this.db

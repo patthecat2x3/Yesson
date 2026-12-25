@@ -1,15 +1,8 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import {
-  YessonApiClientError,
-  type YessonPublicApiClient,
-} from './api-client.js';
-import {
-  buildBlockPatchPayload,
-  markdownToNotionBlocks,
-  renderPageMarkdown,
-} from './markdown.js';
+import { YessonApiClientError, type YessonPublicApiClient } from './api-client.js';
+import { buildBlockPatchPayload, markdownToNotionBlocks, renderPageMarkdown } from './markdown.js';
 
 export const MCP_SERVER_NAME = 'yesson-mcp';
 export const MCP_SERVER_VERSION = '0.1.0';
@@ -257,7 +250,8 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
   server.registerTool(
     'append_content',
     {
-      description: 'Append Markdown blocks as children of a page or block (optionally after a specific ^block-id).',
+      description:
+        'Append Markdown blocks as children of a page or block (optionally after a specific ^block-id).',
       inputSchema: {
         block_id: z.string().min(1).describe('Target page or block UUID'),
         markdown: z.string().min(1).describe('Markdown content to convert and append'),
@@ -300,7 +294,8 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
   server.registerTool(
     'query_database',
     {
-      description: 'Query rows of a connected database/data source with optional Notion filter and sort JSON.',
+      description:
+        'Query rows of a connected database/data source with optional Notion filter and sort JSON.',
       inputSchema: {
         database_id: z.string().min(1).describe('Database or data_source UUID'),
         filter: z.record(z.unknown()).optional(),
@@ -332,7 +327,8 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
   server.registerTool(
     'create_row',
     {
-      description: 'Create a new row page in a connected database with Notion-formatted property values.',
+      description:
+        'Create a new row page in a connected database with Notion-formatted property values.',
       inputSchema: {
         database_id: z.string().min(1).describe('Target database UUID'),
         properties: z.record(z.unknown()).describe('Notion-formatted property values'),

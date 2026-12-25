@@ -24,7 +24,10 @@ const TINY_PNG = Buffer.from(
   'base64',
 );
 
-function buildSimpleYDoc(lines: string[], extraBlockBuilder?: (frag: Y.XmlFragment) => void): Buffer {
+function buildSimpleYDoc(
+  lines: string[],
+  extraBlockBuilder?: (frag: Y.XmlFragment) => void,
+): Buffer {
   const ydoc = new Y.Doc();
   const frag = ydoc.getXmlFragment('prosemirror');
   for (const line of lines) {
@@ -393,7 +396,9 @@ describe('P-M09-03: Publish to Web, Bulk Workspace Exports (Markdown/CSV, HTML &
     const childSnap = buildSimpleYDoc([
       'Step 1: Install pnpm and run migrations. UniqueKeywordAlpha.',
     ]);
-    const restrictedSnap = buildSimpleYDoc(['Confidential compensation table UniqueKeywordSecret.']);
+    const restrictedSnap = buildSimpleYDoc([
+      'Confidential compensation table UniqueKeywordSecret.',
+    ]);
     const siblingSnap = buildSimpleYDoc(['Unpublished sibling draft UniqueKeywordSibling.']);
 
     await db
@@ -476,10 +481,7 @@ describe('P-M09-03: Publish to Web, Bulk Workspace Exports (Markdown/CSV, HTML &
   afterAll(async () => {
     await app.close();
     await db.deleteFrom('workspace').where('id', 'in', [workspaceId, targetWorkspaceId]).execute();
-    await db
-      .deleteFrom('user')
-      .where('id', 'in', [ownerId, memberId, externalUserId])
-      .execute();
+    await db.deleteFrom('user').where('id', 'in', [ownerId, memberId, externalUserId]).execute();
     await db.destroy();
     await rm(tmpBlobDir, { recursive: true, force: true }).catch(() => {});
   });
@@ -500,7 +502,11 @@ describe('P-M09-03: Publish to Web, Bulk Workspace Exports (Markdown/CSV, HTML &
       },
     });
     expect(pubRes.statusCode).toBe(200);
-    const published = pubRes.json() as { slug: string; public_url: string; allow_search_indexing: boolean };
+    const published = pubRes.json() as {
+      slug: string;
+      public_url: string;
+      allow_search_indexing: boolean;
+    };
     expect(published.slug).toBe(uniqueSlug);
     expect(published.public_url).toBe(`/public/${uniqueSlug}`);
     expect(published.allow_search_indexing).toBe(false);
@@ -625,9 +631,9 @@ describe('P-M09-03: Publish to Web, Bulk Workspace Exports (Markdown/CSV, HTML &
       url: `/api/public/${uniqueSlug}/search?q=UniqueKeywordAlpha`,
     });
     expect(hitAlpha.statusCode).toBe(200);
-    expect((hitAlpha.json() as { hits: Array<{ block_id: string }> }).hits.map((h) => h.block_id)).toEqual([
-      publicChildPageId,
-    ]);
+    expect(
+      (hitAlpha.json() as { hits: Array<{ block_id: string }> }).hits.map((h) => h.block_id),
+    ).toEqual([publicChildPageId]);
 
     const hitSecret = await app.inject({
       method: 'GET',
@@ -690,7 +696,9 @@ describe('P-M09-03: Publish to Web, Bulk Workspace Exports (Markdown/CSV, HTML &
       headers: { 'x-actor-id': ownerId },
       payload: { workspace_id: workspaceId, expires_at: null },
     });
-    expect((await app.inject({ method: 'GET', url: `/api/public/${uniqueSlug}` })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/api/public/${uniqueSlug}` })).statusCode).toBe(
+      200,
+    );
 
     // Enable workspace `disable_public_page_sharing` -> immediately cuts off live slug (404) & blocks PUT publish (403)
     const toggleOn = await app.inject({
@@ -892,7 +900,12 @@ describe('P-M09-03: Publish to Web, Bulk Workspace Exports (Markdown/CSV, HTML &
       method: 'POST',
       url: '/api/export/jobs',
       headers: { 'x-actor-id': ownerId },
-      payload: { workspace_id: workspaceId, scope: 'workspace', format: 'markdown_csv', wait: true },
+      payload: {
+        workspace_id: workspaceId,
+        scope: 'workspace',
+        format: 'markdown_csv',
+        wait: true,
+      },
     });
     expect(blockedJob.statusCode).toBe(403);
     await app.inject({

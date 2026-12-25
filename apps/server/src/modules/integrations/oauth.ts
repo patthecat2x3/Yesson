@@ -30,9 +30,7 @@ function parseJsonStringArray(raw: unknown): string[] {
   if (typeof raw === 'string') {
     try {
       const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed)
-        ? parsed.filter((v): v is string => typeof v === 'string')
-        : [];
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
     } catch {
       return [];
     }
@@ -90,7 +88,11 @@ export class OAuthService {
       .executeTakeFirst();
 
     if (!client || !verifySecretHash(clientSecret, client.client_secret_hash)) {
-      throw new HttpError(401, 'unauthorized', 'invalid_client: Invalid client_id or client_secret');
+      throw new HttpError(
+        401,
+        'unauthorized',
+        'invalid_client: Invalid client_id or client_secret',
+      );
     }
 
     return client;
@@ -121,7 +123,11 @@ export class OAuthService {
       .executeTakeFirst();
 
     if (!client) {
-      throw new HttpError(400, 'validation_error', `invalid_client: Unknown OAuth client "${input.client_id}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `invalid_client: Unknown OAuth client "${input.client_id}"`,
+      );
     }
 
     const allowedUris = parseJsonStringArray(client.redirect_uris);
@@ -140,7 +146,11 @@ export class OAuthService {
       .executeTakeFirst();
 
     if (!app || !app.is_active) {
-      throw new HttpError(400, 'validation_error', 'invalid_client: Integration app is inactive or missing');
+      throw new HttpError(
+        400,
+        'validation_error',
+        'invalid_client: Integration app is inactive or missing',
+      );
     }
 
     // Verify user has `share` permission on every selected page
@@ -264,7 +274,11 @@ export class OAuthService {
     }
 
     if (!verifyPkceS256(input.code_verifier, codeRow.code_challenge)) {
-      throw new HttpError(400, 'validation_error', 'invalid_grant: PKCE code_verifier verification failed');
+      throw new HttpError(
+        400,
+        'validation_error',
+        'invalid_grant: PKCE code_verifier verification failed',
+      );
     }
 
     const app = await this.db
@@ -412,7 +426,11 @@ export class OAuthService {
       !tokenRow.oauth_grant_id ||
       (tokenRow.expires_at && new Date(tokenRow.expires_at).getTime() <= Date.now())
     ) {
-      throw new HttpError(400, 'validation_error', 'invalid_grant: Invalid or expired refresh token');
+      throw new HttpError(
+        400,
+        'validation_error',
+        'invalid_grant: Invalid or expired refresh token',
+      );
     }
 
     const grant = await this.db
@@ -422,7 +440,11 @@ export class OAuthService {
       .executeTakeFirst();
 
     if (!grant || grant.revoked_at !== null) {
-      throw new HttpError(400, 'validation_error', 'invalid_grant: Associated OAuth grant has been revoked');
+      throw new HttpError(
+        400,
+        'validation_error',
+        'invalid_grant: Associated OAuth grant has been revoked',
+      );
     }
 
     const [app, workspace, ownerUser] = await Promise.all([

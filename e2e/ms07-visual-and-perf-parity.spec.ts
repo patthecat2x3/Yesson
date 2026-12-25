@@ -135,7 +135,9 @@ test.describe('P-M07-06 — MS-07 Closeout Gate: Shell Parity, CDP RAM/CPU Profi
     await expect(page.getByTestId('pref-high-contrast')).toBeVisible();
     await expect(page.getByTestId('pref-enter-adds-newline')).toBeVisible();
     const settingsText = (await settingsModal.textContent()) ?? '';
-    expect(settingsText).not.toMatch(/Billing|Upgrade|Server Status|Notion AI|zero artificial limits/i);
+    expect(settingsText).not.toMatch(
+      /Billing|Upgrade|Server Status|Notion AI|zero artificial limits/i,
+    );
 
     // Collapsible System Diagnostics inside Workspace -> General
     await page.getByTestId('settings-tab-workspace').click();
@@ -225,8 +227,7 @@ test.describe('P-M07-06 — MS-07 Closeout Gate: Shell Parity, CDP RAM/CPU Profi
     await cdp.send('HeapProfiler.collectGarbage');
     await page.waitForTimeout(100);
     const { metrics: perfMetrics } = await cdp.send('Performance.getMetrics');
-    const jsHeapBytes =
-      perfMetrics.find((m) => m.name === 'JSHeapUsedSize')?.value ?? 0;
+    const jsHeapBytes = perfMetrics.find((m) => m.name === 'JSHeapUsedSize')?.value ?? 0;
     const jsHeapMB = Number((jsHeapBytes / (1024 * 1024)).toFixed(2));
     console.log(`[ms07-cdp-heap] 50 switches JSHeapUsedSize=${jsHeapMB} MB (budget < 180 MB)`);
     expect(jsHeapMB).toBeGreaterThan(0);

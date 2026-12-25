@@ -89,11 +89,7 @@ export function TemplatesModal({
         <aside
           data-testid={isStacked ? 'templates-mobile-nav' : 'templates-sidebar-nav'}
           className={`flex shrink-0 flex-col ${
-            isStacked
-              ? 'w-full border-b'
-              : isCompact
-                ? 'w-[240px] border-r'
-                : 'w-[310px] border-r'
+            isStacked ? 'w-full border-b' : isCompact ? 'w-[240px] border-r' : 'w-[310px] border-r'
           }`}
           style={{
             borderColor: 'var(--yesson-border)',
@@ -156,9 +152,7 @@ export function TemplatesModal({
                     category === tab.id ? 'text-white' : 'yesson-hover opacity-75'
                   }`}
                   style={
-                    category === tab.id
-                      ? { backgroundColor: 'var(--yesson-accent)' }
-                      : undefined
+                    category === tab.id ? { backgroundColor: 'var(--yesson-accent)' } : undefined
                   }
                 >
                   {tab.label}
@@ -176,11 +170,7 @@ export function TemplatesModal({
           >
             {filtered.length === 0 ? (
               <div
-                className={
-                  isStacked
-                    ? 'py-2 px-3 text-xs'
-                    : 'py-10 text-center text-xs'
-                }
+                className={isStacked ? 'py-2 px-3 text-xs' : 'py-10 text-center text-xs'}
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 No templates match &ldquo;{query}&rdquo;.
@@ -277,7 +267,9 @@ export function TemplatesModal({
               Select a template to preview its structure.
             </div>
           ) : (
-            <div className={`flex-1 overflow-y-auto overflow-x-hidden space-y-5 ${isCompact ? 'p-4' : 'p-6'}`}>
+            <div
+              className={`flex-1 overflow-y-auto overflow-x-hidden space-y-5 ${isCompact ? 'p-4' : 'p-6'}`}
+            >
               {/* Preview Header */}
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-3.5 min-w-0">

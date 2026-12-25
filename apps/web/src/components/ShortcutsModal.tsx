@@ -103,11 +103,17 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
             const items = filtered.filter((item) => item.category === category);
             if (items.length === 0) return null;
             return (
-              <section key={category} data-testid={`shortcuts-category-${category.toLowerCase().replace(/\s+/g, '-')}`}>
+              <section
+                key={category}
+                data-testid={`shortcuts-category-${category.toLowerCase().replace(/\s+/g, '-')}`}
+              >
                 <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider opacity-55">
                   {category}
                 </h3>
-                <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--yesson-border)' }}>
+                <div
+                  className="divide-y rounded-lg border"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
                   {items.map((item) => (
                     <div
                       key={item.id}

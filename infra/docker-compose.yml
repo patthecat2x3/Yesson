@@ -8,11 +8,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-yesson_dev_password_change_me}
       POSTGRES_DB: ${POSTGRES_DB:-yesson_dev}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - yesson_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yesson} -d ${POSTGRES_DB:-yesson_dev}"]
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-yesson} -d ${POSTGRES_DB:-yesson_dev}']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -22,13 +22,13 @@ services:
     image: valkey/valkey:8-alpine
     container_name: yesson-valkey
     restart: unless-stopped
-    command: ["valkey-server", "--appendonly", "yes"]
+    command: ['valkey-server', '--appendonly', 'yes']
     ports:
-      - "${VALKEY_PORT:-6379}:6379"
+      - '${VALKEY_PORT:-6379}:6379'
     volumes:
       - yesson_valkey_data:/data
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ['CMD', 'valkey-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -37,16 +37,17 @@ services:
   seaweedfs:
     image: chrislusf/seaweedfs:latest
     container_name: yesson-seaweedfs
-    profiles: ["seaweedfs"]
+    profiles: ['seaweedfs']
     restart: unless-stopped
-    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-master.volumeSizeLimitMB=1024"]
+    command: ['server', '-dir=/data', '-s3', '-s3.port=8333', '-master.volumeSizeLimitMB=1024']
     ports:
-      - "8333:8333"
-      - "9333:9333"
+      - '8333:8333'
+      - '9333:9333'
     volumes:
       - yesson_seaweedfs_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null 2>&1 || exit 1"]
+      test:
+        ['CMD-SHELL', 'wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null 2>&1 || exit 1']
       interval: 10s
       timeout: 5s
       retries: 10

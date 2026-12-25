@@ -123,7 +123,11 @@ test.describe('P-M10-03: Responsive PWA / Mobile Layout (375px–768px) & Deskto
     await expect(editor.locator('strong')).toContainText('Mobile bold note');
 
     // Zero AI / billing labels in mobile bar or bottom nav (R1)
-    const barText = ((await mobileBar.innerText()) + ' ' + (await page.getByTestId('mobile-bottom-nav').innerText())).toLowerCase();
+    const barText = (
+      (await mobileBar.innerText()) +
+      ' ' +
+      (await page.getByTestId('mobile-bottom-nav').innerText())
+    ).toLowerCase();
     expect(barText).not.toMatch(/\b(ask ai|upgrade|pricing|billing|pro plan)\b/);
 
     // Dismiss mobile formatting bar cleanly via Done button

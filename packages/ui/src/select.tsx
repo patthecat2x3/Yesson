@@ -147,7 +147,8 @@ export function Select<T extends string = string>({
         )}
         style={{
           backgroundColor: 'var(--yesson-bg)',
-          borderColor: 'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
+          borderColor:
+            'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
           color: 'var(--yesson-text)',
         }}
       >
@@ -228,7 +229,10 @@ export function Select<T extends string = string>({
                 <span className="min-w-0">
                   <span className="block truncate">{opt.label}</span>
                   {opt.description && (
-                    <span className="block text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    <span
+                      className="block text-[11px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
                       {opt.description}
                     </span>
                   )}

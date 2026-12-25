@@ -156,7 +156,9 @@ describe('@yesson/mcp Markdown <-> Notion Blocks + ^block-id Codec', () => {
       'code',
     ]);
 
-    const h2 = notionBlocks[0]?.['heading_2'] as { rich_text: Array<{ text: { content: string } }> };
+    const h2 = notionBlocks[0]?.['heading_2'] as {
+      rich_text: Array<{ text: { content: string } }>;
+    };
     expect(h2.rich_text[0]?.text.content).toBe('Section Two');
 
     const todoPatch = buildBlockPatchPayload('to_do', {

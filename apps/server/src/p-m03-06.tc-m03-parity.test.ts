@@ -514,12 +514,36 @@ describe.skipIf(!pgAvailable)(
           workspace_id: workspaceId,
           title: 'FIX-DB-03 Quantitative Log',
           properties: [
-            { name: 'Market', type: 'select', config: { options: [{ id: 'm1', name: '🚀 US', color: 'blue' }] } },
-            { name: 'Strategy', type: 'select', config: { options: [{ id: 's1', name: '📈 Trend', color: 'green' }] } },
-            { name: 'Session', type: 'select', config: { options: [{ id: 'se1', name: 'AM', color: 'yellow' }] } },
-            { name: 'Setup', type: 'select', config: { options: [{ id: 'su1', name: 'Breakout', color: 'purple' }] } },
-            { name: 'Outcome', type: 'select', config: { options: [{ id: 'o1', name: 'Win', color: 'green' }] } },
-            { name: 'Grade', type: 'select', config: { options: [{ id: 'g1', name: 'A+', color: 'blue' }] } },
+            {
+              name: 'Market',
+              type: 'select',
+              config: { options: [{ id: 'm1', name: '🚀 US', color: 'blue' }] },
+            },
+            {
+              name: 'Strategy',
+              type: 'select',
+              config: { options: [{ id: 's1', name: '📈 Trend', color: 'green' }] },
+            },
+            {
+              name: 'Session',
+              type: 'select',
+              config: { options: [{ id: 'se1', name: 'AM', color: 'yellow' }] },
+            },
+            {
+              name: 'Setup',
+              type: 'select',
+              config: { options: [{ id: 'su1', name: 'Breakout', color: 'purple' }] },
+            },
+            {
+              name: 'Outcome',
+              type: 'select',
+              config: { options: [{ id: 'o1', name: 'Win', color: 'green' }] },
+            },
+            {
+              name: 'Grade',
+              type: 'select',
+              config: { options: [{ id: 'g1', name: 'A+', color: 'blue' }] },
+            },
             { name: 'Entry', type: 'number', config: { format: 'dollar', display: 'plain' } },
             { name: 'Exit', type: 'number', config: { format: 'dollar', display: 'plain' } },
             { name: 'Fees', type: 'number', config: { format: 'dollar', display: 'plain' } },
@@ -543,7 +567,11 @@ describe.skipIf(!pgAvailable)(
         payload: {
           workspace_id: workspaceId,
           title: 'Entry #1',
-          properties: { [p3('Net PnL')]: 250, [p3('Return %')]: 0.12, [p3('Log Date')]: { start: '2026-12-01' } },
+          properties: {
+            [p3('Net PnL')]: 250,
+            [p3('Return %')]: 0.12,
+            [p3('Log Date')]: { start: '2026-12-01' },
+          },
         },
       });
       await app.inject({
@@ -552,7 +580,11 @@ describe.skipIf(!pgAvailable)(
         payload: {
           workspace_id: workspaceId,
           title: 'Entry #2',
-          properties: { [p3('Net PnL')]: 750, [p3('Return %')]: 0.28, [p3('Log Date')]: { start: '2026-12-05' } },
+          properties: {
+            [p3('Net PnL')]: 750,
+            [p3('Return %')]: 0.28,
+            [p3('Log Date')]: { start: '2026-12-05' },
+          },
         },
       });
 
@@ -609,7 +641,9 @@ describe.skipIf(!pgAvailable)(
           actor_id: actorAlice,
           properties: {
             [p4('Tags')]: ['t_guide', 't_ref'],
-            [p4('Attachments')]: [{ kind: 'external', name: 'spec.pdf', url: 'https://example.com/spec.pdf' }],
+            [p4('Attachments')]: [
+              { kind: 'external', name: 'spec.pdf', url: 'https://example.com/spec.pdf' },
+            ],
           },
         },
       });

@@ -6,9 +6,5 @@
     "outDir": "dist"
   },
   "include": ["src/**/*.ts"],
-  "references": [
-    { "path": "../contracts" },
-    { "path": "../storage" },
-    { "path": "../../apps/mcp" }
-  ]
+  "references": [{ "path": "../contracts" }, { "path": "../storage" }, { "path": "../../apps/mcp" }]
 }

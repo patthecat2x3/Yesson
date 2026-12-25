@@ -53,8 +53,9 @@ function buildInitialLayout(collection: ClientCollection): PageLayoutConfig {
         enabled: true,
         relation_property_id: rel.id,
         target_collection_id:
-          typeof (rel.config as { target_collection_id?: unknown }).target_collection_id === 'string'
-            ? ((rel.config as { target_collection_id: string }).target_collection_id)
+          typeof (rel.config as { target_collection_id?: unknown }).target_collection_id ===
+          'string'
+            ? (rel.config as { target_collection_id: string }).target_collection_id
             : collection.id,
       })),
     ],
@@ -69,7 +70,10 @@ export function PageLayoutBuilderModal({
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => pushEscapeHandler(`page-layout-modal-${escapeId}`, () => onCloseRef.current()), [escapeId]);
+  useEffect(
+    () => pushEscapeHandler(`page-layout-modal-${escapeId}`, () => onCloseRef.current()),
+    [escapeId],
+  );
   const [layout, setLayout] = useState<PageLayoutConfig>(() => buildInitialLayout(collection));
   const [newSectionTitle, setNewSectionTitle] = useState('');
 

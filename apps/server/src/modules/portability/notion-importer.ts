@@ -40,10 +40,7 @@ import {
   extractRichTextPlain,
   normalizeNotionId,
 } from './notion-types.js';
-import {
-  appendNotionBlocksToYjs,
-  rewriteYDocDeferredReferences,
-} from './yjs-builder.js';
+import { appendNotionBlocksToYjs, rewriteYDocDeferredReferences } from './yjs-builder.js';
 
 export interface ImportCursorState {
   searchDone: boolean;
@@ -638,7 +635,9 @@ export class PortabilityImportService {
       ...(options.apiBaseUrl ? { baseUrl: options.apiBaseUrl } : {}),
       ...(options.notionVersion ? { notionVersion: options.notionVersion } : {}),
       ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
-      ...(options.retryBaseDelayMs !== undefined ? { retryBaseDelayMs: options.retryBaseDelayMs } : {}),
+      ...(options.retryBaseDelayMs !== undefined
+        ? { retryBaseDelayMs: options.retryBaseDelayMs }
+        : {}),
       onRateLimitRetry: () => {
         stats.rate_limit_retries += 1;
       },
@@ -750,7 +749,12 @@ export class PortabilityImportService {
           external_id: urlKey,
           yesson_id: null,
         });
-        return { url: rawUrl, blobId: null, filename: fileObj.name ?? fallbackName, rehosted: false };
+        return {
+          url: rawUrl,
+          blobId: null,
+          filename: fileObj.name ?? fallbackName,
+          rehosted: false,
+        };
       }
     };
 
@@ -776,14 +780,20 @@ export class PortabilityImportService {
               if (item.in_trash || item.archived) continue;
               const normId = normalizeNotionId(item.id);
               if (item.object === 'database' || item.object === 'data_source') {
-                if (!cursorState.discoveredDatabases.some((d) => normalizeNotionId(d.id) === normId)) {
+                if (
+                  !cursorState.discoveredDatabases.some((d) => normalizeNotionId(d.id) === normId)
+                ) {
                   cursorState.discoveredDatabases.push(item as NotionDatabase);
                 }
               } else if (item.object === 'page') {
                 const p = item as NotionPage;
                 // Exclude database rows here — they are imported cleanly via queryDatabase
                 if (p.parent?.type !== 'database_id' && p.parent?.type !== 'data_source_id') {
-                  if (!cursorState.discoveredPages.some((existing) => normalizeNotionId(existing.id) === normId)) {
+                  if (
+                    !cursorState.discoveredPages.some(
+                      (existing) => normalizeNotionId(existing.id) === normId,
+                    )
+                  ) {
                     cursorState.discoveredPages.push(p);
                   }
                 }
@@ -824,7 +834,10 @@ export class PortabilityImportService {
           }
           let filesOnPage = 0;
           if (notionPage.cover) {
-            const rehostedCover = await rehostNotionFile(notionPage.cover, `cover-${extId.slice(0, 8)}`);
+            const rehostedCover = await rehostNotionFile(
+              notionPage.cover,
+              `cover-${extId.slice(0, 8)}`,
+            );
             if (rehostedCover.url) {
               iconCover['cover'] = rehostedCover.url;
               if (rehostedCover.rehosted) filesOnPage += 1;
@@ -937,11 +950,17 @@ export class PortabilityImportService {
           for (const [propKey, propSchema] of Object.entries(notionDb.properties ?? {})) {
             const propName = propSchema.name || propKey;
             const extPropKey = `${extDbId}:${propSchema.id || propName}`;
-            const propMap = await this.getOrCreateIdMap(jobId, workspaceId, extPropKey, 'property', {
-              collectionId: colMap.yessonId,
-              name: propName,
-              notionType: propSchema.type,
-            });
+            const propMap = await this.getOrCreateIdMap(
+              jobId,
+              workspaceId,
+              extPropKey,
+              'property',
+              {
+                collectionId: colMap.yessonId,
+                name: propName,
+                notionType: propSchema.type,
+              },
+            );
             idMap.set(`property:${extPropKey}`, propMap.yessonId);
             // Also index by name for rollup/formula lookups
             idMap.set(`property_name:${extDbId}:${propName.toLowerCase()}`, propMap.yessonId);
@@ -978,14 +997,20 @@ export class PortabilityImportService {
                     extDatabaseId: extDbId,
                     extTargetDatabaseId: normalizeNotionId(targetDbRaw),
                     relationType:
-                      propSchema.relation.type === 'dual_property' || propSchema.relation.dual_property
+                      propSchema.relation.type === 'dual_property' ||
+                      propSchema.relation.dual_property
                         ? 'dual_property'
                         : 'single_property',
                     ...(propSchema.relation.dual_property?.synced_property_id
-                      ? { extSyncedPropertyId: propSchema.relation.dual_property.synced_property_id }
+                      ? {
+                          extSyncedPropertyId: propSchema.relation.dual_property.synced_property_id,
+                        }
                       : {}),
                     ...(propSchema.relation.dual_property?.synced_property_name
-                      ? { extSyncedPropertyName: propSchema.relation.dual_property.synced_property_name }
+                      ? {
+                          extSyncedPropertyName:
+                            propSchema.relation.dual_property.synced_property_name,
+                        }
                       : {}),
                   });
                 }
@@ -1187,7 +1212,8 @@ export class PortabilityImportService {
                     if (propVal.place) rowProps[def.id] = propVal.place;
                     break;
                   case 'files': {
-                    const outFiles: Array<{ name: string; url: string; blob_id?: string | null }> = [];
+                    const outFiles: Array<{ name: string; url: string; blob_id?: string | null }> =
+                      [];
                     for (const f of propVal.files ?? []) {
                       const rehosted = await rehostNotionFile(f, f.name ?? 'file.bin');
                       if (rehosted.rehosted) filesOnRow += 1;
@@ -1274,7 +1300,11 @@ export class PortabilityImportService {
           cursorState.rowQueryCursors[extDbId] = queryRes.next_cursor;
           hasMore = queryRes.has_more && queryRes.next_cursor !== null;
           stats.percent = 45;
-          await checkpoint('pass1_rows', 'running', `db:${extDbId}:cursor:${queryRes.next_cursor ?? 'end'}`);
+          await checkpoint(
+            'pass1_rows',
+            'running',
+            `db:${extDbId}:cursor:${queryRes.next_cursor ?? 'end'}`,
+          );
         }
 
         cursorState.rowsImportedDbIds.push(extDbId);
@@ -1416,13 +1446,19 @@ export class PortabilityImportService {
               const title = titleByYessonId.get(yessonId);
               return title !== undefined ? { yessonId, title } : { yessonId };
             },
-            resolveCollection: (extId) => idMap.get(`collection:${normalizeNotionId(extId)}`) ?? null,
+            resolveCollection: (extId) =>
+              idMap.get(`collection:${normalizeNotionId(extId)}`) ?? null,
             resolveSyncedGroup: (originExtId) =>
               cursorState.syncedOrigins[normalizeNotionId(originExtId)] ?? null,
           });
 
           if (res.changed) {
-            await this.saveYjsDocAndProjections(workspaceId, summary.yesson_id, summary.title, ydoc);
+            await this.saveYjsDocAndProjections(
+              workspaceId,
+              summary.yesson_id,
+              summary.title,
+              ydoc,
+            );
           }
           stats.links_resolved += res.linksResolved;
           stats.synced_blocks_resolved += res.syncedBlocksResolved;
@@ -1520,7 +1556,9 @@ export class PortabilityImportService {
                 sort_key: edgeSortKey,
               })
               .onConflict((oc) =>
-                oc.columns(['workspace_id', 'property_id', 'source_row_id', 'target_row_id']).doNothing(),
+                oc
+                  .columns(['workspace_id', 'property_id', 'source_row_id', 'target_row_id'])
+                  .doNothing(),
               )
               .execute();
 
@@ -1561,7 +1599,9 @@ export class PortabilityImportService {
                   sort_key: edgeSortKey,
                 })
                 .onConflict((oc) =>
-                  oc.columns(['workspace_id', 'property_id', 'source_row_id', 'target_row_id']).doNothing(),
+                  oc
+                    .columns(['workspace_id', 'property_id', 'source_row_id', 'target_row_id'])
+                    .doNothing(),
                 )
                 .execute();
 
@@ -1583,7 +1623,9 @@ export class PortabilityImportService {
           if (!row) continue;
           const propsObj = { ...parseJsonObject<Record<string, unknown>>(row.properties, {}) };
           for (const [propId, targets] of byProp.entries()) {
-            const existingArr = Array.isArray(propsObj[propId]) ? (propsObj[propId] as string[]) : [];
+            const existingArr = Array.isArray(propsObj[propId])
+              ? (propsObj[propId] as string[])
+              : [];
             const merged = Array.from(new Set([...existingArr, ...targets]));
             propsObj[propId] = merged;
           }
@@ -1774,7 +1816,9 @@ export class PortabilityImportService {
                 notion_value: notionVal,
                 yesson_value: yessonFormatted,
                 matched,
-                error: matched ? null : `Expected "${notionVal ?? 'empty'}", got "${yessonFormatted ?? 'empty'}"`,
+                error: matched
+                  ? null
+                  : `Expected "${notionVal ?? 'empty'}", got "${yessonFormatted ?? 'empty'}"`,
               });
             }
           }

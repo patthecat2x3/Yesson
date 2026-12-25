@@ -83,8 +83,14 @@ function loadStoredPreferences(): UserPreferences {
         typeof parsed.peekWidth === 'number'
           ? clampPeekWidth(parsed.peekWidth)
           : defaults.peekWidth,
-      language: typeof parsed.language === 'string' && parsed.language ? parsed.language : defaults.language,
-      timezone: typeof parsed.timezone === 'string' && parsed.timezone ? parsed.timezone : defaults.timezone,
+      language:
+        typeof parsed.language === 'string' && parsed.language
+          ? parsed.language
+          : defaults.language,
+      timezone:
+        typeof parsed.timezone === 'string' && parsed.timezone
+          ? parsed.timezone
+          : defaults.timezone,
       startOfWeek:
         parsed.startOfWeek === 'sunday' || parsed.startOfWeek === 'monday'
           ? parsed.startOfWeek
@@ -143,8 +149,7 @@ export function useUserPreferences() {
         patch.sidebarWidth !== undefined
           ? clampSidebarWidth(patch.sidebarWidth)
           : prev.sidebarWidth,
-      peekWidth:
-        patch.peekWidth !== undefined ? clampPeekWidth(patch.peekWidth) : prev.peekWidth,
+      peekWidth: patch.peekWidth !== undefined ? clampPeekWidth(patch.peekWidth) : prev.peekWidth,
     }));
   }, []);
 

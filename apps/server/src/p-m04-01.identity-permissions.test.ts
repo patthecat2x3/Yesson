@@ -1011,7 +1011,11 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
           method: 'POST',
           url: '/internal/pages',
           headers: { cookie: owner.cookie },
-          payload: { workspace_id: workspaceId, parent_id: sharedPage.id, title: 'Deliverable Appendix' },
+          payload: {
+            workspace_id: workspaceId,
+            parent_id: sharedPage.id,
+            title: 'Deliverable Appendix',
+          },
         })
       ).json(),
     );
@@ -1021,7 +1025,11 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
           method: 'POST',
           url: '/internal/pages',
           headers: { cookie: owner.cookie },
-          payload: { workspace_id: workspaceId, parent_id: sharedPage.id, title: 'Internal Margin Notes' },
+          payload: {
+            workspace_id: workspaceId,
+            parent_id: sharedPage.id,
+            title: 'Internal Margin Notes',
+          },
         })
       ).json(),
     );

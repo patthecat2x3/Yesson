@@ -20,12 +20,7 @@ export interface LocalReminder {
 }
 
 export type LocalNotificationKind =
-  | 'reminder'
-  | 'mention'
-  | 'comment_reply'
-  | 'suggestion'
-  | 'page_update'
-  | 'verification_expired';
+  'reminder' | 'mention' | 'comment_reply' | 'suggestion' | 'page_update' | 'verification_expired';
 export type LocalInboxFilter = 'unread' | 'all' | 'mentions' | 'comments' | 'archived';
 
 export interface LocalInboxNotification {

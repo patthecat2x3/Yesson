@@ -157,7 +157,9 @@ describe('@yesson/editor — P-M01-02 Block Editor Core', () => {
               {
                 type: 'taskItem',
                 attrs: { checked: false },
-                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Unchecked task' }] }],
+                content: [
+                  { type: 'paragraph', content: [{ type: 'text', text: 'Unchecked task' }] },
+                ],
               },
               {
                 type: 'taskItem',
@@ -211,7 +213,12 @@ describe('@yesson/editor — P-M01-02 Block Editor Core', () => {
           },
           {
             type: 'linkToPage',
-            attrs: { targetPageId: createUuidV7(), title: 'Roadmap', icon: '↗', targetType: 'page' },
+            attrs: {
+              targetPageId: createUuidV7(),
+              title: 'Roadmap',
+              icon: '↗',
+              targetType: 'page',
+            },
           },
         ],
       });
@@ -230,9 +237,13 @@ describe('@yesson/editor — P-M01-02 Block Editor Core', () => {
       expect(mountEl.querySelectorAll('h1, h2, h3, h4').length).toBe(4);
       expect(mountEl.querySelectorAll('details[data-type="toggle-heading"]').length).toBe(3);
       expect(mountEl.querySelectorAll('li[data-type="task-item"]').length).toBe(2);
-      expect(mountEl.querySelectorAll('li[data-type="task-item"][data-checked="true"]').length).toBe(1);
+      expect(
+        mountEl.querySelectorAll('li[data-type="task-item"][data-checked="true"]').length,
+      ).toBe(1);
       expect(mountEl.querySelectorAll('blockquote[data-size="large"]').length).toBe(1);
-      expect(mountEl.querySelectorAll('div[data-type="callout"][data-color="purple"]').length).toBe(1);
+      expect(mountEl.querySelectorAll('div[data-type="callout"][data-color="purple"]').length).toBe(
+        1,
+      );
       expect(mountEl.querySelectorAll('hr').length).toBe(1);
       expect(mountEl.querySelectorAll('div[data-type="child-page"]').length).toBe(1);
       expect(mountEl.querySelectorAll('div[data-type="link-to-page"]').length).toBe(1);
@@ -265,7 +276,9 @@ describe('@yesson/editor — P-M01-02 Block Editor Core', () => {
       expect(editor.isActive('underline')).toBe(true);
       expect(editor.isActive('strike')).toBe(true);
       expect(editor.isActive('link', { href: 'https://yesson.dev' })).toBe(true);
-      expect(mountEl.querySelector('span[data-text-color="blue"][data-bg-color="yellow_background"]')).not.toBeNull();
+      expect(
+        mountEl.querySelector('span[data-text-color="blue"][data-bg-color="yellow_background"]'),
+      ).not.toBeNull();
 
       // Inline code mark on its own span
       editor.commands.setTextSelection({ from: 9, to: 13 });
@@ -320,12 +333,16 @@ describe('@yesson/editor — P-M01-02 Block Editor Core', () => {
 
     try {
       // Peer A types local text
-      editorA.view.dispatch(editorA.state.tr.insertText(' Alpha', editorA.state.doc.content.size - 1));
+      editorA.view.dispatch(
+        editorA.state.tr.insertText(' Alpha', editorA.state.doc.content.size - 1),
+      );
       expect(editorA.state.doc.textContent).toContain('Alpha');
       expect(editorB.state.doc.textContent).toContain('Alpha');
 
       // Peer B concurrently appends its own edit
-      editorB.view.dispatch(editorB.state.tr.insertText(' Beta', editorB.state.doc.content.size - 1));
+      editorB.view.dispatch(
+        editorB.state.tr.insertText(' Beta', editorB.state.doc.content.size - 1),
+      );
       expect(editorA.state.doc.textContent).toContain('Beta');
 
       // Peer A undoes: should undo ONLY Peer A's ' Alpha', keeping Peer B's ' Beta'
@@ -371,7 +388,10 @@ describe('@yesson/editor — P-M01-02 Block Editor Core', () => {
       editor.commands.setContent({
         type: 'doc',
         content: [
-          { type: 'paragraph', content: [{ type: 'text', text: 'Notion parity and notion speed.' }] },
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Notion parity and notion speed.' }],
+          },
           { type: 'paragraph', content: [{ type: 'text', text: 'Another NOTION reference.' }] },
         ],
       });

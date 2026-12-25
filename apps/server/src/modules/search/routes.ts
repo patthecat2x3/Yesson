@@ -6,7 +6,9 @@ import type { SearchAdapter } from './adapter.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -37,11 +39,16 @@ export function registerSearchRoutes(app: FastifyInstance, adapter: SearchAdapte
       workspace_id: q['workspace_id'],
       query: typeof q['query'] === 'string' ? q['query'] : typeof q['q'] === 'string' ? q['q'] : '',
       title_only: q['title_only'] === 'true' || q['title_only'] === true,
-      created_by: typeof q['created_by'] === 'string' && q['created_by'].length > 0 ? q['created_by'] : null,
-      in_page_id: typeof q['in_page_id'] === 'string' && q['in_page_id'].length > 0 ? q['in_page_id'] : null,
+      created_by:
+        typeof q['created_by'] === 'string' && q['created_by'].length > 0 ? q['created_by'] : null,
+      in_page_id:
+        typeof q['in_page_id'] === 'string' && q['in_page_id'].length > 0 ? q['in_page_id'] : null,
       teamspace_id:
-        typeof q['teamspace_id'] === 'string' && q['teamspace_id'].length > 0 ? q['teamspace_id'] : null,
-      date_from: typeof q['date_from'] === 'string' && q['date_from'].length > 0 ? q['date_from'] : null,
+        typeof q['teamspace_id'] === 'string' && q['teamspace_id'].length > 0
+          ? q['teamspace_id']
+          : null,
+      date_from:
+        typeof q['date_from'] === 'string' && q['date_from'].length > 0 ? q['date_from'] : null,
       date_to: typeof q['date_to'] === 'string' && q['date_to'].length > 0 ? q['date_to'] : null,
       sort: typeof q['sort'] === 'string' && q['sort'].length > 0 ? q['sort'] : 'relevance',
       limit: q['limit'] !== undefined ? Number(q['limit']) : 20,

@@ -39,9 +39,7 @@ function isDedicatedBearerRoute(url: string): boolean {
 
 function isPublicRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
-  return PUBLIC_ROUTE_PREFIXES.some(
-    (prefix) => pathOnly === prefix || pathOnly.startsWith(prefix),
-  );
+  return PUBLIC_ROUTE_PREFIXES.some((prefix) => pathOnly === prefix || pathOnly.startsWith(prefix));
 }
 
 /**
@@ -127,9 +125,6 @@ export function resolveRequestActorId(
  * pages, and membered workspaces fail closed unless a matching `public_link`
  * rule exists.
  */
-export function shouldEnforceAcl(
-  _request: FastifyRequest,
-  _actorId: string | null,
-): boolean {
+export function shouldEnforceAcl(_request: FastifyRequest, _actorId: string | null): boolean {
   return true;
 }

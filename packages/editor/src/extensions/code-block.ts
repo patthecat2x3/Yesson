@@ -149,10 +149,7 @@ function collectHighlightDecorations(
   return cursor;
 }
 
-function buildDecorationsForSingleCodeBlock(
-  node: ProseMirrorNode,
-  pos: number,
-): Decoration[] {
+function buildDecorationsForSingleCodeBlock(node: ProseMirrorNode, pos: number): Decoration[] {
   const decos: Decoration[] = [];
   if (node.type.name !== 'codeBlock') return decos;
   const rawLang = String(node.attrs['language'] ?? 'plain').toLowerCase();
@@ -407,8 +404,16 @@ export const CodeBlockNode = Node.create({
         const textBefore = state.doc.textBetween(blockStart, $from.pos, '\n');
         const lastNewline = textBefore.lastIndexOf('\n');
         const lineStart = blockStart + lastNewline + 1;
-        const linePrefix = state.doc.textBetween(lineStart, Math.min(lineStart + 2, $from.end()), '');
-        const removeLen = linePrefix.startsWith('  ') ? 2 : linePrefix.startsWith(' ') || linePrefix.startsWith('\t') ? 1 : 0;
+        const linePrefix = state.doc.textBetween(
+          lineStart,
+          Math.min(lineStart + 2, $from.end()),
+          '',
+        );
+        const removeLen = linePrefix.startsWith('  ')
+          ? 2
+          : linePrefix.startsWith(' ') || linePrefix.startsWith('\t')
+            ? 1
+            : 0;
         if (removeLen > 0) {
           view.dispatch(state.tr.delete(lineStart, lineStart + removeLen));
         }

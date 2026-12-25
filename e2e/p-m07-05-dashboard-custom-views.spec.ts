@@ -50,16 +50,23 @@ test.describe('P-M07-05 — Dashboard View & Sandboxed Custom View with ACL-Scop
     await expect(dashboard.locator('[data-widget-kind="kpi"]')).toHaveCount(2);
 
     // Resize the first KPI widget wider (+2 cols: 4 -> 6)
-    const firstKpiId = (await kpiWidget.getAttribute('data-testid'))!.replace('dashboard-widget-', '');
+    const firstKpiId = (await kpiWidget.getAttribute('data-testid'))!.replace(
+      'dashboard-widget-',
+      '',
+    );
     expect(await kpiWidget.getAttribute('data-col-span')).toBe('4');
     await kpiWidget.getByTestId(`dashboard-widget-expand-${firstKpiId}`).click();
     await expect(kpiWidget).toHaveAttribute('data-col-span', '6');
 
     // Add a new row via the embedded Table widget -> KPI and row count badge live-update from 3 -> 4!
-    const addRowBtn = tableWidget.locator('[data-testid="table-add-row-btn"], button:has-text("New")').first();
+    const addRowBtn = tableWidget
+      .locator('[data-testid="table-add-row-btn"], button:has-text("New")')
+      .first();
     await addRowBtn.click();
     await expect(kpiValue).toHaveText('4');
-    await expect(dashboard.getByTestId('dashboard-row-count-badge')).toContainText('4 matching rows');
+    await expect(dashboard.getByTestId('dashboard-row-count-badge')).toContainText(
+      '4 matching rows',
+    );
 
     // Apply a shared dashboard filter bar condition cascading across all widgets
     await dashboard.getByTestId('dashboard-add-filter-btn').click();

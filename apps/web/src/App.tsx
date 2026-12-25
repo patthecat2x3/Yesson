@@ -49,10 +49,7 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { ServerPickerModal } from './components/ServerPickerModal';
 import { useDesktopTabs } from './hooks/useDesktopTabs';
 import { usePwaInstallPrompt } from './hooks/usePwaInstallPrompt';
-import {
-  shouldAutoOverlayRightPanel,
-  useResponsiveViewport,
-} from './hooks/useResponsiveViewport';
+import { shouldAutoOverlayRightPanel, useResponsiveViewport } from './hooks/useResponsiveViewport';
 import { parseYessonDeepLink } from './lib/deep-link';
 import {
   DEFAULT_DESKTOP_CONFIG,
@@ -116,12 +113,7 @@ import {
   resolveClientEffectiveSecurityPolicy,
   updateTeamspaceSecurityPolicy,
 } from './lib/security';
-import {
-  getPageVerification,
-  recordPageView,
-  unverifyPage,
-  verifyPage,
-} from './lib/governance';
+import { getPageVerification, recordPageView, unverifyPage, verifyPage } from './lib/governance';
 import {
   type ClientGeneralAccessMode,
   type ClientShareConfigMap,
@@ -133,11 +125,7 @@ import {
   resolvePageShareState,
   upsertShareRuleInConfig,
 } from './lib/sharing';
-import {
-  isContentEditableElement,
-  isTextInputElement,
-  matchShortcutEvent,
-} from './lib/shortcuts';
+import { isContentEditableElement, isTextInputElement, matchShortcutEvent } from './lib/shortcuts';
 import {
   canCommentWithLevel,
   type ClientCommentAttachment,
@@ -249,13 +237,8 @@ export function App() {
   const dbStore = useDatabaseStore();
   const networkStatus = useNetworkStatus();
   const isOffline = !networkStatus.isOnline;
-  const {
-    prefs,
-    resolvedTheme,
-    updatePreferences,
-    toggleThemeQuick,
-    toggleSidebarCollapsed,
-  } = useUserPreferences();
+  const { prefs, resolvedTheme, updatePreferences, toggleThemeQuick, toggleSidebarCollapsed } =
+    useUserPreferences();
 
   const initialBootstrap = useMemo(() => {
     if (typeof window === 'undefined') {
@@ -419,42 +402,30 @@ export function App() {
   const commentsOpen = activeRightDrawer === 'comments';
   const updatesOpen = activeRightDrawer === 'updates';
   const historyOpen = activeRightDrawer === 'history';
-  const setLocalGraphOpen = useCallback(
-    (next: boolean | ((prev: boolean) => boolean)) => {
-      setActiveRightDrawer((cur) => {
-        const resolved = typeof next === 'function' ? next(cur === 'local-graph') : next;
-        return resolved ? 'local-graph' : cur === 'local-graph' ? 'none' : cur;
-      });
-    },
-    [],
-  );
-  const setCommentsOpen = useCallback(
-    (next: boolean | ((prev: boolean) => boolean)) => {
-      setActiveRightDrawer((cur) => {
-        const resolved = typeof next === 'function' ? next(cur === 'comments') : next;
-        return resolved ? 'comments' : cur === 'comments' ? 'none' : cur;
-      });
-    },
-    [],
-  );
-  const setUpdatesOpen = useCallback(
-    (next: boolean | ((prev: boolean) => boolean)) => {
-      setActiveRightDrawer((cur) => {
-        const resolved = typeof next === 'function' ? next(cur === 'updates') : next;
-        return resolved ? 'updates' : cur === 'updates' ? 'none' : cur;
-      });
-    },
-    [],
-  );
-  const setHistoryOpen = useCallback(
-    (next: boolean | ((prev: boolean) => boolean)) => {
-      setActiveRightDrawer((cur) => {
-        const resolved = typeof next === 'function' ? next(cur === 'history') : next;
-        return resolved ? 'history' : cur === 'history' ? 'none' : cur;
-      });
-    },
-    [],
-  );
+  const setLocalGraphOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActiveRightDrawer((cur) => {
+      const resolved = typeof next === 'function' ? next(cur === 'local-graph') : next;
+      return resolved ? 'local-graph' : cur === 'local-graph' ? 'none' : cur;
+    });
+  }, []);
+  const setCommentsOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActiveRightDrawer((cur) => {
+      const resolved = typeof next === 'function' ? next(cur === 'comments') : next;
+      return resolved ? 'comments' : cur === 'comments' ? 'none' : cur;
+    });
+  }, []);
+  const setUpdatesOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActiveRightDrawer((cur) => {
+      const resolved = typeof next === 'function' ? next(cur === 'updates') : next;
+      return resolved ? 'updates' : cur === 'updates' ? 'none' : cur;
+    });
+  }, []);
+  const setHistoryOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActiveRightDrawer((cur) => {
+      const resolved = typeof next === 'function' ? next(cur === 'history') : next;
+      return resolved ? 'history' : cur === 'history' ? 'none' : cur;
+    });
+  }, []);
 
   // Enforce mutual exclusion with PageTreeSidebar whenever shrinking to <= 960px
   useEffect(() => {
@@ -785,9 +756,7 @@ export function App() {
         if (due.length === 0) return prev;
 
         setNotifications((prevNotifs) => {
-          const existingReminderIds = new Set(
-            prevNotifs.map((n) => n.reminderId).filter(Boolean),
-          );
+          const existingReminderIds = new Set(prevNotifs.map((n) => n.reminderId).filter(Boolean));
           const fresh: LocalInboxNotification[] = [];
           for (const rem of due) {
             if (existingReminderIds.has(rem.id)) continue;
@@ -837,23 +806,20 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [reminders]);
 
-  const getPagePlainText = useCallback(
-    (pageId: string): string => {
-      const cached = pagePlainTextCacheRef.current.get(pageId);
-      if (cached !== undefined) return cached;
-      const doc = ydocsRef.current.get(pageId);
-      if (!doc) return '';
-      try {
-        const pmDoc = readProseMirrorDocFromYDoc(doc, CACHED_YESSON_SCHEMA);
-        const text = pmDoc.textBetween(0, pmDoc.content.size, ' ', ' ').trim();
-        pagePlainTextCacheRef.current.set(pageId, text);
-        return text;
-      } catch {
-        return '';
-      }
-    },
-    [],
-  );
+  const getPagePlainText = useCallback((pageId: string): string => {
+    const cached = pagePlainTextCacheRef.current.get(pageId);
+    if (cached !== undefined) return cached;
+    const doc = ydocsRef.current.get(pageId);
+    if (!doc) return '';
+    try {
+      const pmDoc = readProseMirrorDocFromYDoc(doc, CACHED_YESSON_SCHEMA);
+      const text = pmDoc.textBetween(0, pmDoc.content.size, ' ', ' ').trim();
+      pagePlainTextCacheRef.current.set(pageId, text);
+      return text;
+    } catch {
+      return '';
+    }
+  }, []);
 
   const handleScheduleReminder = useCallback(
     (input: {
@@ -962,20 +928,16 @@ export function App() {
     [workspaceNotifications],
   );
 
-  const activeWorkspace =
-    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
 
   const workspacePages = useMemo(
-    () =>
-      pages.filter((p) => (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === activeWorkspaceId),
+    () => pages.filter((p) => (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === activeWorkspaceId),
     [pages, activeWorkspaceId],
   );
 
   const activePages = useMemo(
     () =>
-      workspacePages
-        .filter((p) => p.deletedAt === null)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
+      workspacePages.filter((p) => p.deletedAt === null).sort((a, b) => a.sortOrder - b.sortOrder),
     [workspacePages],
   );
 
@@ -1412,9 +1374,7 @@ export function App() {
         members?: ReadonlyArray<{ userId: string; name: string; role: 'owner' | 'member' }>;
       },
     ) => {
-      setTeamspaces((prev) =>
-        prev.map((ts) => (ts.id === teamspaceId ? { ...ts, ...patch } : ts)),
-      );
+      setTeamspaces((prev) => prev.map((ts) => (ts.id === teamspaceId ? { ...ts, ...patch } : ts)));
     },
     [],
   );
@@ -1724,7 +1684,8 @@ export function App() {
         );
         if (subtree.has(activePageId)) {
           const fallback = next.find(
-            (p) => (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === activeWorkspaceId && p.deletedAt === null,
+            (p) =>
+              (p.workspaceId ?? DEFAULT_WORKSPACE_ID) === activeWorkspaceId && p.deletedAt === null,
           );
           if (fallback) {
             nav.navigate({ view: 'page', pageId: fallback.id, peekPageId: null, peekMode: 'full' });
@@ -1926,9 +1887,7 @@ export function App() {
     isOnline: networkStatus.isOnline,
   });
   const useCollaborativeAwareness =
-    pageRealtime.connected ||
-    pageRealtime.collaborators.length > 0 ||
-    Boolean(getRealtimeWsUrl());
+    pageRealtime.connected || pageRealtime.collaborators.length > 0 || Boolean(getRealtimeWsUrl());
 
   const activePageOfflinePin = useMemo(
     () => offlinePins.find((pin) => pin.pageId === activePage.id) ?? null,
@@ -2021,7 +1980,7 @@ export function App() {
   );
   const peekPage =
     peekPageId && (peekMode === 'side' || peekMode === 'center')
-      ? activePages.find((p) => p.id === peekPageId) ?? null
+      ? (activePages.find((p) => p.id === peekPageId) ?? null)
       : null;
   const secondaryPage =
     activePages.find((p) => p.id === secondaryPageId && p.id !== activePage.id) ??
@@ -2150,12 +2109,10 @@ export function App() {
       });
       if (payload.body.trim().length > 0) {
         const ydoc = getYDocForPage(newPageId);
-        const paragraphs: JSONContent[] = payload.body
-          .split(/\r?\n/)
-          .map((line) => ({
-            type: 'paragraph',
-            ...(line.length > 0 ? { content: [{ type: 'text', text: line }] } : {}),
-          }));
+        const paragraphs: JSONContent[] = payload.body.split(/\r?\n/).map((line) => ({
+          type: 'paragraph',
+          ...(line.length > 0 ? { content: [{ type: 'text', text: line }] } : {}),
+        }));
         populateYDocFromJson(ydoc, CACHED_YESSON_SCHEMA, {
           type: 'doc',
           content: paragraphs,
@@ -2441,22 +2398,22 @@ export function App() {
 
       const hasOpenModal = Boolean(
         shortcutsOpen ||
-          teamspaceModalOpen ||
-          settingsOpen ||
-          templatesOpen ||
-          moveModalPageId !== null ||
-          trashOpen ||
-          searchOpen ||
-          serverPickerOpen ||
-          quickCaptureOpen ||
-          commentsOpen ||
-          updatesOpen ||
-          historyOpen ||
-          hasActiveOverlay(),
+        teamspaceModalOpen ||
+        settingsOpen ||
+        templatesOpen ||
+        moveModalPageId !== null ||
+        trashOpen ||
+        searchOpen ||
+        serverPickerOpen ||
+        quickCaptureOpen ||
+        commentsOpen ||
+        updatesOpen ||
+        historyOpen ||
+        hasActiveOverlay(),
       );
 
       const activeEditorHandle = peekPageId
-        ? peekEditorHandleRef.current ?? primaryEditorHandleRef.current
+        ? (peekEditorHandleRef.current ?? primaryEditorHandleRef.current)
         : primaryEditorHandleRef.current;
 
       const hasOpenMenu = Boolean(activeEditorHandle?.hasOpenMenu());
@@ -2728,9 +2685,7 @@ export function App() {
 
   const handleExpandDatabaseFullPage = useCallback(
     (collectionId: string) => {
-      const existing = pages.find(
-        (p) => p.databaseCollectionId === collectionId && !p.deletedAt,
-      );
+      const existing = pages.find((p) => p.databaseCollectionId === collectionId && !p.deletedAt);
       if (existing) {
         nav.navigate({ view: 'page', pageId: existing.id, peekPageId: null, peekMode: 'full' });
         return;
@@ -2876,12 +2831,7 @@ export function App() {
   );
 
   const recordPageActivity = useCallback(
-    (
-      pageId: string,
-      category: ClientPageActivityCategory,
-      eventType: string,
-      summary: string,
-    ) => {
+    (pageId: string, category: ClientPageActivityCategory, eventType: string, summary: string) => {
       const item: ClientPageActivityItem = {
         id: createUuidV7(),
         pageId,
@@ -3018,7 +2968,12 @@ export function App() {
         ),
       }));
 
-      recordPageActivity(pageId, 'comment', 'comment.replied', `Replied to comment: ${body.slice(0, 120)}`);
+      recordPageActivity(
+        pageId,
+        'comment',
+        'comment.replied',
+        `Replied to comment: ${body.slice(0, 120)}`,
+      );
       pushCollaborationNotification(
         mentions.length > 0 ? 'mention' : 'comment_reply',
         mentions.length > 0
@@ -3053,13 +3008,12 @@ export function App() {
                   nextUsers.length === 0
                     ? m.reactions.filter((r) => r.emoji !== emoji)
                     : m.reactions.map((r) =>
-                        r.emoji === emoji ? { ...r, userIds: nextUsers, count: nextUsers.length } : r,
+                        r.emoji === emoji
+                          ? { ...r, userIds: nextUsers, count: nextUsers.length }
+                          : r,
                       );
               } else {
-                nextReactions = [
-                  ...m.reactions,
-                  { emoji, userIds: [currentUser.id], count: 1 },
-                ];
+                nextReactions = [...m.reactions, { emoji, userIds: [currentUser.id], count: 1 }];
               }
               return { ...m, reactions: nextReactions };
             }),
@@ -3157,7 +3111,13 @@ export function App() {
         );
       }
     },
-    [activePage.id, activePage.title, followedPageIds, pushCollaborationNotification, recordPageActivity],
+    [
+      activePage.id,
+      activePage.title,
+      followedPageIds,
+      pushCollaborationNotification,
+      recordPageActivity,
+    ],
   );
 
   const activeCommentsPageId = pendingCommentTarget?.pageId ?? peekPage?.id ?? activePage.id;
@@ -3199,11 +3159,7 @@ export function App() {
   );
 
   const handleShareUpdateEntryLevel = useCallback(
-    (
-      subjectType: ClientShareSubjectType,
-      subjectId: string,
-      level: ClientPermissionLevel,
-    ) => {
+    (subjectType: ClientShareSubjectType, subjectId: string, level: ClientPermissionLevel) => {
       const existingEntry = activePageShareState.entries.find(
         (e) => e.subjectType === subjectType && e.subjectId === subjectId,
       );
@@ -3307,10 +3263,7 @@ export function App() {
     [activePage.id, currentUser, recordPageActivity],
   );
 
-  const renderPageEditor = (
-    page: WorkspacePageRecord,
-    role: 'primary' | 'secondary' | 'peek',
-  ) => {
+  const renderPageEditor = (page: WorkspacePageRecord, role: 'primary' | 'secondary' | 'peek') => {
     const pageTeamspace = page.teamspaceId
       ? teamspaces.find((t) => t.id === page.teamspaceId)
       : undefined;
@@ -3375,9 +3328,7 @@ export function App() {
           updatePageRecord(page.id, (p) => ({ ...p, settings: { ...p.settings, ...patch } }))
         }
         isLocked={page.isLocked}
-        onToggleLock={() =>
-          updatePageRecord(page.id, (p) => ({ ...p, isLocked: !p.isLocked }))
-        }
+        onToggleLock={() => updatePageRecord(page.id, (p) => ({ ...p, isLocked: !p.isLocked }))}
         snapshots={snapshotsByPage[page.id] ?? []}
         onSaveSnapshot={(md) => handleSaveSnapshot(page.id, md)}
         onRestoreSnapshot={(snap) => handleRestoreSnapshot(page.id, snap)}
@@ -3416,7 +3367,7 @@ export function App() {
         isOffline={isOffline}
         deferEmptyContentSeed={
           pageRealtime.canConnectRemote ||
-          !(offlineYjsRef.current.get(activeWorkspaceId, page.id)?.synced)
+          !offlineYjsRef.current.get(activeWorkspaceId, page.id)?.synced
         }
         awareness={
           isPrimary && page.id === activePage.id && useCollaborativeAwareness
@@ -3447,7 +3398,10 @@ export function App() {
             window.clearTimeout(docMutateTimerRef.current);
             docMutateTimerRef.current = null;
           }
-          if (docMutateIdleRef.current !== null && typeof window.cancelIdleCallback === 'function') {
+          if (
+            docMutateIdleRef.current !== null &&
+            typeof window.cancelIdleCallback === 'function'
+          ) {
             window.cancelIdleCallback(docMutateIdleRef.current);
             docMutateIdleRef.current = null;
           }
@@ -3551,9 +3505,7 @@ export function App() {
         editorHandleRef={
           isPrimary ? primaryEditorHandleRef : isPeek ? peekEditorHandleRef : undefined
         }
-        scrollContainerRef={
-          isPrimary ? mainScrollRef : isPeek ? peekScrollRef : undefined
-        }
+        scrollContainerRef={isPrimary ? mainScrollRef : isPeek ? peekScrollRef : undefined}
         initialViewState={
           isPrimary && pendingViewState?.pageId === page.id ? pendingViewState.state : null
         }
@@ -3646,7 +3598,7 @@ export function App() {
           allow_search_indexing:
             patch.allow_search_indexing ?? existing?.allow_search_indexing ?? false,
           expires_at:
-            patch.expires_at === undefined ? existing?.expires_at ?? null : patch.expires_at,
+            patch.expires_at === undefined ? (existing?.expires_at ?? null) : patch.expires_at,
           header_config: {
             show_icon: patch.header_config?.show_icon ?? existing?.header_config.show_icon ?? true,
             show_breadcrumbs:
@@ -3665,7 +3617,9 @@ export function App() {
       });
 
       if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId)) {
-        void publishOrUpdatePageApi(activeWorkspaceId, pageId, patch, currentUser.id).catch(() => {});
+        void publishOrUpdatePageApi(activeWorkspaceId, pageId, patch, currentUser.id).catch(
+          () => {},
+        );
       }
       pushToast({ message: 'Publish settings saved' });
     },
@@ -3939,614 +3893,621 @@ export function App() {
           }
         }}
       >
-      {/* Collapsible, Resizable Sidebar with Hover-Peek */}
-      <PageTreeSidebar
-        workspaces={workspaces}
-        activeWorkspaceId={activeWorkspaceId}
-        onSelectWorkspace={handleSelectWorkspace}
-        onCreateWorkspace={handleCreateWorkspace}
-        teamspaces={teamspaces}
-        pages={pages}
-        activeView={activeView}
-        activePageId={activePage.id}
-        sidebarWidth={prefs.sidebarWidth}
-        sidebarCollapsed={prefs.sidebarCollapsed}
-        hoverPeekOpen={hoverPeekOpen}
-        onHoverPeekChange={setHoverPeekOpen}
-        onResizeSidebar={(w) => updatePreferences({ sidebarWidth: w })}
-        onToggleCollapse={handleToggleSidebarCollapsed}
-        onSelectPrimaryView={(v: ShellPrimaryView) => nav.navigate({ view: v })}
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenSettings={() => {
-          setSettingsInitialTab('preferences');
-          setSettingsOpen(true);
-        }}
-        onOpenTemplates={() => setTemplatesOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
-        onOpenPageInPeek={handleOpenPageInPeek}
-        onOpenPageInBackgroundTab={isDesktop ? handleOpenPageInBackgroundTab : undefined}
-        onCreatePage={(parentId, opts) => handleCreatePage(parentId, opts)}
-        onToggleFavorite={handleToggleFavorite}
-        onDuplicatePage={handleDuplicatePage}
-        onMovePage={handleMovePage}
-        onTrashPage={handleTrashPage}
-        onRestorePage={handleRestorePage}
-        onPermanentDeletePage={handlePermanentDeletePage}
-        onCreateTeamspace={handleCreateTeamspace}
-        onUpdateTeamspace={handleUpdateTeamspace}
-        onArchiveTeamspace={handleArchiveTeamspace}
-        onRestoreTeamspace={handleRestoreTeamspace}
-        moveModalPageId={moveModalPageId}
-        onOpenMoveModal={setMoveModalPageId}
-        trashOpen={trashOpen}
-        onTrashOpenChange={setTrashOpen}
-        teamspaceModalOpen={teamspaceModalOpen}
-        onTeamspaceModalOpenChange={setTeamspaceModalOpen}
-        inboxUnreadCount={inboxUnreadCount}
-        offlineAvailablePageIds={effectiveOfflinePageIds}
-        isMobile={viewport.isMobile}
-        mobileDrawerOpen={mobileSidebarOpen}
-        onMobileDrawerOpenChange={handleMobileSidebarOpenChange}
-      />
-
-      {/* Main Column: Top Bar + Page / Primary View Canvas */}
-      <div className="flex flex-1 min-w-0 flex-col">
-        <TopBar
-          isMobile={viewport.isMobile}
-          onOpenMobileSidebar={() => handleMobileSidebarOpenChange(true)}
-          sidebarCollapsed={prefs.sidebarCollapsed}
-          onExpandSidebar={handleExpandSidebarFromTopBar}
-          onHoverSidebarTrigger={setHoverPeekOpen}
-          canGoBack={nav.canGoBack}
-          canGoForward={nav.canGoForward}
-          onGoBack={nav.goBack}
-          onGoForward={nav.goForward}
+        {/* Collapsible, Resizable Sidebar with Hover-Peek */}
+        <PageTreeSidebar
+          workspaces={workspaces}
+          activeWorkspaceId={activeWorkspaceId}
+          onSelectWorkspace={handleSelectWorkspace}
+          onCreateWorkspace={handleCreateWorkspace}
+          teamspaces={teamspaces}
+          pages={pages}
           activeView={activeView}
-          breadcrumbs={activeBreadcrumbs}
-          onNavigateBreadcrumb={(id) => nav.navigate({ view: 'page', pageId: id })}
-          onOpenPageInBackgroundTab={isDesktop ? handleOpenPageInBackgroundTab : undefined}
-          activePageTitle={activePage.title}
-          activePageUpdatedAt={activePage.updatedAt}
-          workspaceId={activeWorkspaceId}
           activePageId={activePage.id}
-          canManageConnections={permissionLevel === 'full_access' || permissionLevel === 'can_edit'}
-          onOpenConnectionsSettings={() => {
-            setSettingsInitialTab('connections');
+          sidebarWidth={prefs.sidebarWidth}
+          sidebarCollapsed={prefs.sidebarCollapsed}
+          hoverPeekOpen={hoverPeekOpen}
+          onHoverPeekChange={setHoverPeekOpen}
+          onResizeSidebar={(w) => updatePreferences({ sidebarWidth: w })}
+          onToggleCollapse={handleToggleSidebarCollapsed}
+          onSelectPrimaryView={(v: ShellPrimaryView) => nav.navigate({ view: v })}
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenSettings={() => {
+            setSettingsInitialTab('preferences');
             setSettingsOpen(true);
           }}
-          pageSettings={activePage.settings}
-          isLocked={activePage.isLocked}
-          docStats={activeDocStats}
-          onChangeSettings={(patch) =>
-            updatePageRecord(activePage.id, (p) => ({
-              ...p,
-              settings: { ...p.settings, ...patch },
-            }))
-          }
-          onToggleLock={() =>
-            updatePageRecord(activePage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
-          }
-          onCopyLink={() => primaryEditorHandleRef.current?.copyLink()}
-          onCopyPageContents={() => primaryEditorHandleRef.current?.copyPageContents()}
-          onDuplicatePage={() => handleDuplicatePage(activePage.id)}
-          onDuplicatePageToWorkspace={
-            workspaces.length > 1
-              ? () => handleDuplicatePageToOtherWorkspace(activePage.id)
-              : undefined
-          }
-          securityPolicy={resolveClientEffectiveSecurityPolicy(
-            activeWorkspaceSecurityPolicy,
-            activePage.teamspaceId ?? null,
-            activePage.teamspaceId
-              ? teamspaces.find((t) => t.id === activePage.teamspaceId)?.securityPolicy
-              : undefined,
-          )}
-          onOpenMoveModal={() => setMoveModalPageId(activePage.id)}
-          onOpenHistory={() => {
-            setHistoryOpen(true);
-          }}
-          onExportMarkdown={() => primaryEditorHandleRef.current?.exportMarkdown()}
-          onExportHtml={() => primaryEditorHandleRef.current?.exportHtml()}
-          onExportPdf={() => void handleExportSinglePdf()}
-          onOpenBulkExport={() =>
-            setBulkExportState({
-              open: true,
-              scope: 'page',
-              rootBlockId: activePage.id,
-              rootPageTitle: activePage.title,
-            })
-          }
-          onOpenImport={() => {
-            setSettingsInitialTab('import');
-            setSettingsOpen(true);
-          }}
-          onDeleteToTrash={() => handleTrashPage(activePage.id)}
-          resolvedTheme={resolvedTheme}
-          onToggleTheme={toggleThemeQuick}
-          splitView={splitView}
-          onToggleSplitView={() => {
-            if (!splitView && secondaryPageId === activePage.id) {
-              const other = activePages.find((p) => p.id !== activePage.id);
-              if (other) setSecondaryPageId(other.id);
-            }
-            setSplitView((v) => !v);
-          }}
-          localGraphOpen={localGraphOpen}
-          onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
-          collaborators={pageRealtime.collaborators}
-          onJumpToCollaborator={handleJumpToCollaborator}
-          currentUser={currentUser}
-          people={DEFAULT_WORKSPACE_PEOPLE}
-          permissionLevel={permissionLevel}
-          suggestingMode={suggestingMode}
-          onToggleSuggestingMode={() => setSuggestingMode((v) => !v)}
-          commentsOpen={commentsOpen}
-          openCommentCount={activePageOpenCommentsCount}
-          onToggleComments={() => setCommentsOpen((v) => !v)}
-          updatesOpen={updatesOpen}
-          onToggleUpdates={() => setUpdatesOpen((v) => !v)}
-          onOpenUnifiedHistoryUpdates={() => {
-            setHistoryOpen((v) => !v);
-          }}
-          isTyping={isTyping}
-          onPointerActivity={() => setIsTyping(false)}
-          shareState={activePageShareState}
-          groups={DEFAULT_WORKSPACE_GROUPS}
-          onShareInvite={handleShareInvite}
-          onShareUpdateEntryLevel={handleShareUpdateEntryLevel}
-          onShareRemoveEntry={handleShareRemoveEntry}
-          onShareUpdateGeneralAccess={handleShareUpdateGeneralAccess}
-          onShareToggleRestrictAccess={handleShareToggleRestrictAccess}
-          publishState={publishedPages[activePage.id] ?? null}
-          onPublishUpdate={(patch) => handlePublishUpdate(activePage.id, patch)}
-          onUnpublish={() => handleUnpublishPage(activePage.id)}
-          onOpenPublicSlug={handleOpenPublicSlug}
-          isPageVerified={Boolean(verificationsByPage[activePage.id])}
-          onOpenVerifyPage={() => setVerifyPopoverOpen(true)}
-          localPageViews={localViewsByPage[activePage.id] ?? 1}
-          localPageEdits={
-            activePageActivities.filter((a) => a.category === 'edit').length
-          }
-          analyticsOpen={analyticsPopoverOpen}
-          onAnalyticsOpenChange={setAnalyticsPopoverOpen}
-          offlineSyncState={pageRealtime.syncState}
-          pendingOfflineEdits={pageRealtime.pendingLocalUpdates}
-          pinnedOfflineCount={effectiveOfflinePageIds.size}
-          isAvailableOffline={Boolean(activePageOfflinePin)}
-          includeSubpagesOffline={Boolean(activePageOfflinePin?.includeSubpages)}
-          activePageSubpageCount={activePageSubpageCount}
-          onToggleAvailableOffline={() => handleToggleAvailableOffline(activePage.id)}
-          onToggleIncludeSubpagesOffline={() => handleToggleIncludeSubpagesOffline(activePage.id)}
+          onOpenTemplates={() => setTemplatesOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onSelectPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+          onOpenPageInPeek={handleOpenPageInPeek}
+          onOpenPageInBackgroundTab={isDesktop ? handleOpenPageInBackgroundTab : undefined}
+          onCreatePage={(parentId, opts) => handleCreatePage(parentId, opts)}
+          onToggleFavorite={handleToggleFavorite}
+          onDuplicatePage={handleDuplicatePage}
+          onMovePage={handleMovePage}
+          onTrashPage={handleTrashPage}
+          onRestorePage={handleRestorePage}
+          onPermanentDeletePage={handlePermanentDeletePage}
+          onCreateTeamspace={handleCreateTeamspace}
+          onUpdateTeamspace={handleUpdateTeamspace}
+          onArchiveTeamspace={handleArchiveTeamspace}
+          onRestoreTeamspace={handleRestoreTeamspace}
+          moveModalPageId={moveModalPageId}
+          onOpenMoveModal={setMoveModalPageId}
+          trashOpen={trashOpen}
+          onTrashOpenChange={setTrashOpen}
+          teamspaceModalOpen={teamspaceModalOpen}
+          onTeamspaceModalOpenChange={setTeamspaceModalOpen}
+          inboxUnreadCount={inboxUnreadCount}
+          offlineAvailablePageIds={effectiveOfflinePageIds}
+          isMobile={viewport.isMobile}
+          mobileDrawerOpen={mobileSidebarOpen}
+          onMobileDrawerOpenChange={handleMobileSidebarOpenChange}
         />
 
-        <div
-          id="yesson-main-content"
-          ref={mainScrollRef}
-          data-testid="main-scroll-container"
-          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden transition-[padding] duration-150 ${
-            viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
-          } ${commentsOpen && !commentsAutoOverlay ? 'pr-[360px]' : ''} ${
-            updatesOpen && !updatesAutoOverlay ? 'pr-[380px]' : ''
-          } ${historyOpen && !historyAutoOverlay ? 'pr-[576px]' : ''}`}
-        >
-          {activeView === 'home' ? (
-            <HomeView
-              pages={activePages}
-              recentVisits={recentVisits}
-              reminders={workspaceReminders}
-              currentUserId={currentUser.id}
-              currentUserName={currentUser.name}
-              timezone={prefs.timezone}
-              homeWidgets={prefs.homeWidgets}
-              onUpdateHomeWidgets={(patch) =>
-                updatePreferences({ homeWidgets: { ...prefs.homeWidgets, ...patch } })
+        {/* Main Column: Top Bar + Page / Primary View Canvas */}
+        <div className="flex flex-1 min-w-0 flex-col">
+          <TopBar
+            isMobile={viewport.isMobile}
+            onOpenMobileSidebar={() => handleMobileSidebarOpenChange(true)}
+            sidebarCollapsed={prefs.sidebarCollapsed}
+            onExpandSidebar={handleExpandSidebarFromTopBar}
+            onHoverSidebarTrigger={setHoverPeekOpen}
+            canGoBack={nav.canGoBack}
+            canGoForward={nav.canGoForward}
+            onGoBack={nav.goBack}
+            onGoForward={nav.goForward}
+            activeView={activeView}
+            breadcrumbs={activeBreadcrumbs}
+            onNavigateBreadcrumb={(id) => nav.navigate({ view: 'page', pageId: id })}
+            onOpenPageInBackgroundTab={isDesktop ? handleOpenPageInBackgroundTab : undefined}
+            activePageTitle={activePage.title}
+            activePageUpdatedAt={activePage.updatedAt}
+            workspaceId={activeWorkspaceId}
+            activePageId={activePage.id}
+            canManageConnections={
+              permissionLevel === 'full_access' || permissionLevel === 'can_edit'
+            }
+            onOpenConnectionsSettings={() => {
+              setSettingsInitialTab('connections');
+              setSettingsOpen(true);
+            }}
+            pageSettings={activePage.settings}
+            isLocked={activePage.isLocked}
+            docStats={activeDocStats}
+            onChangeSettings={(patch) =>
+              updatePageRecord(activePage.id, (p) => ({
+                ...p,
+                settings: { ...p.settings, ...patch },
+              }))
+            }
+            onToggleLock={() =>
+              updatePageRecord(activePage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
+            }
+            onCopyLink={() => primaryEditorHandleRef.current?.copyLink()}
+            onCopyPageContents={() => primaryEditorHandleRef.current?.copyPageContents()}
+            onDuplicatePage={() => handleDuplicatePage(activePage.id)}
+            onDuplicatePageToWorkspace={
+              workspaces.length > 1
+                ? () => handleDuplicatePageToOtherWorkspace(activePage.id)
+                : undefined
+            }
+            securityPolicy={resolveClientEffectiveSecurityPolicy(
+              activeWorkspaceSecurityPolicy,
+              activePage.teamspaceId ?? null,
+              activePage.teamspaceId
+                ? teamspaces.find((t) => t.id === activePage.teamspaceId)?.securityPolicy
+                : undefined,
+            )}
+            onOpenMoveModal={() => setMoveModalPageId(activePage.id)}
+            onOpenHistory={() => {
+              setHistoryOpen(true);
+            }}
+            onExportMarkdown={() => primaryEditorHandleRef.current?.exportMarkdown()}
+            onExportHtml={() => primaryEditorHandleRef.current?.exportHtml()}
+            onExportPdf={() => void handleExportSinglePdf()}
+            onOpenBulkExport={() =>
+              setBulkExportState({
+                open: true,
+                scope: 'page',
+                rootBlockId: activePage.id,
+                rootPageTitle: activePage.title,
+              })
+            }
+            onOpenImport={() => {
+              setSettingsInitialTab('import');
+              setSettingsOpen(true);
+            }}
+            onDeleteToTrash={() => handleTrashPage(activePage.id)}
+            resolvedTheme={resolvedTheme}
+            onToggleTheme={toggleThemeQuick}
+            splitView={splitView}
+            onToggleSplitView={() => {
+              if (!splitView && secondaryPageId === activePage.id) {
+                const other = activePages.find((p) => p.id !== activePage.id);
+                if (other) setSecondaryPageId(other.id);
               }
-              onSelectPage={handleJumpToPageAndBlock}
-              onOpenPeek={handleOpenPageInPeek}
-              onCreatePage={() => handleCreatePage(null)}
-              onOpenSearch={() => setSearchOpen(true)}
-              onOpenTemplates={() => setTemplatesOpen(true)}
-              onOpenDatabaseRow={handleOpenDatabaseRowPage}
-              onDismissReminder={(remId) =>
-                setReminders((prev) =>
-                  prev.map((r) => (r.id === remId ? { ...r, status: 'dismissed' } : r)),
-                )
-              }
-            />
-          ) : activeView === 'inbox' ? (
-            <InboxView
-              notifications={workspaceNotifications}
-              pages={activePages}
-              getPagePlainText={getPagePlainText}
-              onToggleRead={(notifId, isRead) =>
-                setNotifications((prev) =>
-                  prev.map((n) => (n.id === notifId ? { ...n, isRead } : n)),
-                )
-              }
-              onToggleArchive={(notifId, isArchived) =>
-                setNotifications((prev) =>
-                  prev.map((n) => (n.id === notifId ? { ...n, isArchived } : n)),
-                )
-              }
-              onMarkAllRead={() =>
-                setNotifications((prev) =>
-                  prev.map((n) =>
-                    n.workspaceId === activeWorkspaceId && !n.isArchived
-                      ? { ...n, isRead: true }
-                      : n,
-                  ),
-                )
-              }
-              onArchiveAll={() =>
-                setNotifications((prev) =>
-                  prev.map((n) =>
-                    n.workspaceId === activeWorkspaceId && !n.isArchived
-                      ? { ...n, isArchived: true }
-                      : n,
-                  ),
-                )
-              }
-              onJumpToBlock={handleJumpToPageAndBlock}
-              onOpenPeek={handleOpenPageInPeek}
-            />
-          ) : activeView === 'graph' ? (
-            <main aria-label="Knowledge graph" className="h-full w-full">
-              <GraphView
-                mode="global"
+              setSplitView((v) => !v);
+            }}
+            localGraphOpen={localGraphOpen}
+            onToggleLocalGraph={() => setLocalGraphOpen((v) => !v)}
+            collaborators={pageRealtime.collaborators}
+            onJumpToCollaborator={handleJumpToCollaborator}
+            currentUser={currentUser}
+            people={DEFAULT_WORKSPACE_PEOPLE}
+            permissionLevel={permissionLevel}
+            suggestingMode={suggestingMode}
+            onToggleSuggestingMode={() => setSuggestingMode((v) => !v)}
+            commentsOpen={commentsOpen}
+            openCommentCount={activePageOpenCommentsCount}
+            onToggleComments={() => setCommentsOpen((v) => !v)}
+            updatesOpen={updatesOpen}
+            onToggleUpdates={() => setUpdatesOpen((v) => !v)}
+            onOpenUnifiedHistoryUpdates={() => {
+              setHistoryOpen((v) => !v);
+            }}
+            isTyping={isTyping}
+            onPointerActivity={() => setIsTyping(false)}
+            shareState={activePageShareState}
+            groups={DEFAULT_WORKSPACE_GROUPS}
+            onShareInvite={handleShareInvite}
+            onShareUpdateEntryLevel={handleShareUpdateEntryLevel}
+            onShareRemoveEntry={handleShareRemoveEntry}
+            onShareUpdateGeneralAccess={handleShareUpdateGeneralAccess}
+            onShareToggleRestrictAccess={handleShareToggleRestrictAccess}
+            publishState={publishedPages[activePage.id] ?? null}
+            onPublishUpdate={(patch) => handlePublishUpdate(activePage.id, patch)}
+            onUnpublish={() => handleUnpublishPage(activePage.id)}
+            onOpenPublicSlug={handleOpenPublicSlug}
+            isPageVerified={Boolean(verificationsByPage[activePage.id])}
+            onOpenVerifyPage={() => setVerifyPopoverOpen(true)}
+            localPageViews={localViewsByPage[activePage.id] ?? 1}
+            localPageEdits={activePageActivities.filter((a) => a.category === 'edit').length}
+            analyticsOpen={analyticsPopoverOpen}
+            onAnalyticsOpenChange={setAnalyticsPopoverOpen}
+            offlineSyncState={pageRealtime.syncState}
+            pendingOfflineEdits={pageRealtime.pendingLocalUpdates}
+            pinnedOfflineCount={effectiveOfflinePageIds.size}
+            isAvailableOffline={Boolean(activePageOfflinePin)}
+            includeSubpagesOffline={Boolean(activePageOfflinePin?.includeSubpages)}
+            activePageSubpageCount={activePageSubpageCount}
+            onToggleAvailableOffline={() => handleToggleAvailableOffline(activePage.id)}
+            onToggleIncludeSubpagesOffline={() => handleToggleIncludeSubpagesOffline(activePage.id)}
+          />
+
+          <div
+            id="yesson-main-content"
+            ref={mainScrollRef}
+            data-testid="main-scroll-container"
+            className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden transition-[padding] duration-150 ${
+              viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
+            } ${commentsOpen && !commentsAutoOverlay ? 'pr-[360px]' : ''} ${
+              updatesOpen && !updatesAutoOverlay ? 'pr-[380px]' : ''
+            } ${historyOpen && !historyAutoOverlay ? 'pr-[576px]' : ''}`}
+          >
+            {activeView === 'home' ? (
+              <HomeView
                 pages={activePages}
-                links={workspaceLinkIndex.links}
-                snippetsByPage={workspaceLinkIndex.snippetsByPage}
-                teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
-                theme={resolvedTheme}
-                onOpenPage={(id) => nav.navigate({ view: 'page', pageId: id })}
-                onOpenPagePeek={(id) => handleOpenPageInPeek(id, 'side')}
-                initialStressPreset={initialGraphStressPreset}
+                recentVisits={recentVisits}
+                reminders={workspaceReminders}
+                currentUserId={currentUser.id}
+                currentUserName={currentUser.name}
+                timezone={prefs.timezone}
+                homeWidgets={prefs.homeWidgets}
+                onUpdateHomeWidgets={(patch) =>
+                  updatePreferences({ homeWidgets: { ...prefs.homeWidgets, ...patch } })
+                }
+                onSelectPage={handleJumpToPageAndBlock}
+                onOpenPeek={handleOpenPageInPeek}
+                onCreatePage={() => handleCreatePage(null)}
+                onOpenSearch={() => setSearchOpen(true)}
+                onOpenTemplates={() => setTemplatesOpen(true)}
+                onOpenDatabaseRow={handleOpenDatabaseRowPage}
+                onDismissReminder={(remId) =>
+                  setReminders((prev) =>
+                    prev.map((r) => (r.id === remId ? { ...r, status: 'dismissed' } : r)),
+                  )
+                }
               />
-            </main>
-          ) : splitView ? (
-            <main
-              aria-label="Split page editor"
-              ref={splitContainerRef}
-              data-testid="split-view-container"
-              className={`flex h-full min-h-0 w-full overflow-hidden ${
-                viewport.isMobile ? 'flex-col' : 'flex-row'
-              }`}
-            >
-              <div
-                data-testid="split-pane-primary"
-                className="min-w-0 min-h-0 overflow-y-auto overflow-x-hidden"
-                style={
-                  viewport.isMobile
-                    ? { height: '50%', width: '100%' }
-                    : { height: '100%', width: `${splitRatio}%` }
+            ) : activeView === 'inbox' ? (
+              <InboxView
+                notifications={workspaceNotifications}
+                pages={activePages}
+                getPagePlainText={getPagePlainText}
+                onToggleRead={(notifId, isRead) =>
+                  setNotifications((prev) =>
+                    prev.map((n) => (n.id === notifId ? { ...n, isRead } : n)),
+                  )
                 }
-              >
-                {renderPageEditor(activePage, 'primary')}
-              </div>
-              {!viewport.isMobile && (
-                <div
-                  data-testid="split-view-resize-handle"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize split view"
-                  onPointerDown={handleStartSplitResize}
-                  className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
-                    splitResizing ? 'bg-[#1868b7]/70' : 'hover:bg-[#1868b7]/40'
-                  }`}
-                  style={{ backgroundColor: splitResizing ? undefined : 'var(--yesson-border)' }}
-                />
-              )}
-              <div
-                data-testid="split-pane-secondary"
-                className={`min-w-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
-                  viewport.isMobile ? 'border-t' : 'h-full'
-                }`}
-                style={viewport.isMobile ? { borderColor: 'var(--yesson-border)' } : undefined}
-              >
-                {renderPageEditor(secondaryPage, 'secondary')}
-              </div>
-            </main>
-          ) : localGraphOpen ? (
-            <main aria-label="Page editor and local graph" className="relative flex h-full min-h-0">
-              <div className="min-w-0 flex-1 overflow-y-auto">
-                {renderPageEditor(activePage, 'primary')}
-              </div>
-              <div
-                data-panel-layout={localGraphAutoOverlay ? 'overlay' : 'docked'}
-                className={
-                  localGraphAutoOverlay
-                    ? 'fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-40 w-[min(360px,100vw)] max-w-full shadow-2xl'
-                    : 'w-[360px] shrink-0 h-full'
+                onToggleArchive={(notifId, isArchived) =>
+                  setNotifications((prev) =>
+                    prev.map((n) => (n.id === notifId ? { ...n, isArchived } : n)),
+                  )
                 }
-              >
+                onMarkAllRead={() =>
+                  setNotifications((prev) =>
+                    prev.map((n) =>
+                      n.workspaceId === activeWorkspaceId && !n.isArchived
+                        ? { ...n, isRead: true }
+                        : n,
+                    ),
+                  )
+                }
+                onArchiveAll={() =>
+                  setNotifications((prev) =>
+                    prev.map((n) =>
+                      n.workspaceId === activeWorkspaceId && !n.isArchived
+                        ? { ...n, isArchived: true }
+                        : n,
+                    ),
+                  )
+                }
+                onJumpToBlock={handleJumpToPageAndBlock}
+                onOpenPeek={handleOpenPageInPeek}
+              />
+            ) : activeView === 'graph' ? (
+              <main aria-label="Knowledge graph" className="h-full w-full">
                 <GraphView
-                  mode="local"
+                  mode="global"
                   pages={activePages}
                   links={workspaceLinkIndex.links}
                   snippetsByPage={workspaceLinkIndex.snippetsByPage}
                   teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
-                  centerPageId={activePage.id}
                   theme={resolvedTheme}
                   onOpenPage={(id) => nav.navigate({ view: 'page', pageId: id })}
                   onOpenPagePeek={(id) => handleOpenPageInPeek(id, 'side')}
-                  onClose={() => setLocalGraphOpen(false)}
-                  onExpandToGlobal={() => {
-                    setLocalGraphOpen(false);
-                    nav.navigate({ view: 'graph' });
-                  }}
+                  initialStressPreset={initialGraphStressPreset}
                 />
-              </div>
-            </main>
-          ) : (
-            <main aria-label="Page editor">{renderPageEditor(activePage, 'primary')}</main>
-          )}
+              </main>
+            ) : splitView ? (
+              <main
+                aria-label="Split page editor"
+                ref={splitContainerRef}
+                data-testid="split-view-container"
+                className={`flex h-full min-h-0 w-full overflow-hidden ${
+                  viewport.isMobile ? 'flex-col' : 'flex-row'
+                }`}
+              >
+                <div
+                  data-testid="split-pane-primary"
+                  className="min-w-0 min-h-0 overflow-y-auto overflow-x-hidden"
+                  style={
+                    viewport.isMobile
+                      ? { height: '50%', width: '100%' }
+                      : { height: '100%', width: `${splitRatio}%` }
+                  }
+                >
+                  {renderPageEditor(activePage, 'primary')}
+                </div>
+                {!viewport.isMobile && (
+                  <div
+                    data-testid="split-view-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize split view"
+                    onPointerDown={handleStartSplitResize}
+                    className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
+                      splitResizing ? 'bg-[#1868b7]/70' : 'hover:bg-[#1868b7]/40'
+                    }`}
+                    style={{ backgroundColor: splitResizing ? undefined : 'var(--yesson-border)' }}
+                  />
+                )}
+                <div
+                  data-testid="split-pane-secondary"
+                  className={`min-w-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
+                    viewport.isMobile ? 'border-t' : 'h-full'
+                  }`}
+                  style={viewport.isMobile ? { borderColor: 'var(--yesson-border)' } : undefined}
+                >
+                  {renderPageEditor(secondaryPage, 'secondary')}
+                </div>
+              </main>
+            ) : localGraphOpen ? (
+              <main
+                aria-label="Page editor and local graph"
+                className="relative flex h-full min-h-0"
+              >
+                <div className="min-w-0 flex-1 overflow-y-auto">
+                  {renderPageEditor(activePage, 'primary')}
+                </div>
+                <div
+                  data-panel-layout={localGraphAutoOverlay ? 'overlay' : 'docked'}
+                  className={
+                    localGraphAutoOverlay
+                      ? 'fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-40 w-[min(360px,100vw)] max-w-full shadow-2xl'
+                      : 'w-[360px] shrink-0 h-full'
+                  }
+                >
+                  <GraphView
+                    mode="local"
+                    pages={activePages}
+                    links={workspaceLinkIndex.links}
+                    snippetsByPage={workspaceLinkIndex.snippetsByPage}
+                    teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
+                    centerPageId={activePage.id}
+                    theme={resolvedTheme}
+                    onOpenPage={(id) => nav.navigate({ view: 'page', pageId: id })}
+                    onOpenPagePeek={(id) => handleOpenPageInPeek(id, 'side')}
+                    onClose={() => setLocalGraphOpen(false)}
+                    onExpandToGlobal={() => {
+                      setLocalGraphOpen(false);
+                      nav.navigate({ view: 'graph' });
+                    }}
+                  />
+                </div>
+              </main>
+            ) : (
+              <main aria-label="Page editor">{renderPageEditor(activePage, 'primary')}</main>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* URL-Synced Peek Overlay (Side Peek Drawer / Center Peek Modal) */}
-      {peekPage && (peekMode === 'side' || peekMode === 'center') && (
-        <PeekOverlay
-          page={peekPage}
-          mode={peekMode}
-          width={prefs.peekWidth}
-          layoutMode={peekAutoOverlay ? 'overlay' : 'docked'}
-          isFavorite={Boolean(peekPage.settings.isFavorite)}
-          onToggleFavorite={() => handleToggleFavorite(peekPage.id)}
-          onCopyLink={() => {
-            void navigator.clipboard?.writeText(window.location.href);
-            pushToast({ message: 'Link copied' });
-          }}
-          onOpenShare={() => {
-            const trigger = document.querySelector<HTMLButtonElement>('[data-testid="share-menu-trigger"]');
-            if (trigger) {
-              trigger.click();
-            } else {
+        {/* URL-Synced Peek Overlay (Side Peek Drawer / Center Peek Modal) */}
+        {peekPage && (peekMode === 'side' || peekMode === 'center') && (
+          <PeekOverlay
+            page={peekPage}
+            mode={peekMode}
+            width={prefs.peekWidth}
+            layoutMode={peekAutoOverlay ? 'overlay' : 'docked'}
+            isFavorite={Boolean(peekPage.settings.isFavorite)}
+            onToggleFavorite={() => handleToggleFavorite(peekPage.id)}
+            onCopyLink={() => {
               void navigator.clipboard?.writeText(window.location.href);
-              pushToast({ message: 'Share link copied' });
-            }
-          }}
-          onToggleLock={() =>
-            updatePageRecord(peekPage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
-          }
-          onDuplicatePage={() => handleDuplicatePage(peekPage.id)}
-          onDeletePage={() => handleTrashPage(peekPage.id)}
-          onResizeWidth={(w) => updatePreferences({ peekWidth: w })}
-          onChangeMode={handleChangePeekMode}
-          onClose={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
-          scrollContainerRef={peekScrollRef}
-        >
-          {renderPageEditor(peekPage, 'peek')}
-        </PeekOverlay>
-      )}
-
-      {/* Open / Resolved Comments Sidebar Panel (docked strictly below TopBar) */}
-      {commentsOpen && (
-        <CommentsSidebarPanel
-          threads={activePageComments}
-          activeThreadId={activeCommentThreadId}
-          pendingDraft={pendingCommentTarget?.draft ?? null}
-          currentUserId={currentUser.id}
-          canComment={canCommentWithLevel(permissionLevel)}
-          people={DEFAULT_WORKSPACE_PEOPLE}
-          enterAddsNewline={prefs.enterAddsNewline}
-          layoutMode={commentsAutoOverlay ? 'overlay' : 'docked'}
-          onClose={() => {
-            setCommentsOpen(false);
-            setPendingCommentTarget(null);
-            pendingInlineMarkApplierRef.current = null;
-          }}
-          onCancelDraft={() => {
-            setPendingCommentTarget(null);
-            pendingInlineMarkApplierRef.current = null;
-          }}
-          onSubmitDraft={(draft, body, mentions, attachments) =>
-            handleCreateCommentThread(activeCommentsPageId, draft, body, mentions, attachments)
-          }
-          onSelectThread={(tid) => setActiveCommentThreadId(tid)}
-          onReply={(tid, body, mentions, attachments) =>
-            handleAddCommentReply(activeCommentsPageId, tid, body, mentions, attachments)
-          }
-          onEditMessage={(tid, mid, newBody) =>
-            handleEditCommentMessage(activeCommentsPageId, tid, mid, newBody)
-          }
-          onDeleteMessage={(tid, mid) =>
-            handleDeleteCommentMessage(activeCommentsPageId, tid, mid)
-          }
-          onToggleReaction={(tid, mid, emoji) =>
-            handleToggleCommentReaction(activeCommentsPageId, tid, mid, emoji)
-          }
-          onSetStatus={(tid, status) =>
-            handleSetCommentThreadStatus(activeCommentsPageId, tid, status)
-          }
-        />
-      )}
-
-      {/* Per-Page Updates Feed & Follow Drawer (docked strictly below TopBar) */}
-      {updatesOpen && (
-        <UpdatesDrawer
-          pageTitle={activePage.title}
-          isFollowing={isFollowingActivePage}
-          layoutMode={updatesAutoOverlay ? 'overlay' : 'docked'}
-          onToggleFollow={() =>
-            setFollowedPageIds((prev) => ({
-              ...prev,
-              [activePage.id]: !prev[activePage.id],
-            }))
-          }
-          activities={activePageActivities}
-          onSwitchToHistory={() => {
-            setHistoryOpen(true);
-          }}
-          onClose={() => setUpdatesOpen(false)}
-        />
-      )}
-
-      {/* User & Workspace Settings Modal (2026 776x622 4-Group Layout) */}
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialTab={settingsInitialTab}
-        prefs={prefs}
-        onUpdatePrefs={updatePreferences}
-        activeWorkspace={activeWorkspace}
-        teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
-        onRenameWorkspace={handleRenameWorkspace}
-        health={health}
-        meta={meta}
-        statusError={statusError}
-        statusLoading={statusLoading}
-        onRefreshStatus={() => void loadStatus()}
-        currentUser={currentUser}
-        people={DEFAULT_WORKSPACE_PEOPLE}
-        permissionLevel={permissionLevel}
-        onChangeActorAndPermission={handleChangeActorAndPermission}
-        workspaceSecurityPolicy={activeWorkspaceSecurityPolicy}
-        onWorkspaceSecurityPolicyChange={(pol) =>
-          setSecurityPoliciesByWorkspace((prev) => ({ ...prev, [activeWorkspaceId]: pol }))
-        }
-        onUpdateTeamspaceSecurityPolicy={handleUpdateTeamspaceSecurityPolicy}
-        onUpdateTeamspaceGovernance={handleUpdateTeamspace}
-        localPageCount={activePages.length}
-        localVerifiedCount={
-          Object.values(verificationsByPage).filter((v) => v.status === 'verified').length
-        }
-        publishedPages={Object.values(publishedPages)}
-        onOpenPublicSlug={handleOpenPublicSlug}
-        onUnpublishPage={handleUnpublishPage}
-        onOpenWorkspaceExport={() => {
-          setSettingsOpen(false);
-          setBulkExportState({
-            open: true,
-            scope: 'workspace',
-            rootBlockId: null,
-          });
-        }}
-        desktopConfig={isDesktop ? desktopConfig : undefined}
-        onOpenServerPicker={isDesktop ? () => setServerPickerOpen(true) : undefined}
-        onSaveDesktopConfig={isDesktop ? handleApplyDesktopConfig : undefined}
-        onUpdateDesktopShortcuts={isDesktop ? handleUpdateDesktopShortcuts : undefined}
-      />
-
-      {/* Bulk Workspace & Subtree Export Modal (Markdown/CSV, HTML, PDF ZIP) */}
-      <BulkExportModal
-        open={bulkExportState.open}
-        onClose={() => setBulkExportState((prev) => ({ ...prev, open: false }))}
-        workspaceId={activeWorkspaceId}
-        workspaceName={activeWorkspace.name}
-        scope={bulkExportState.scope}
-        rootBlockId={bulkExportState.rootBlockId}
-        {...(bulkExportState.rootPageTitle ? { rootPageTitle: bulkExportState.rootPageTitle } : {})}
-        pageCount={activePages.length}
-        actorId={currentUser.id}
-        exportDisabled={Boolean(
-          resolveClientEffectiveSecurityPolicy(
-            activeWorkspaceSecurityPolicy,
-            activePage.teamspaceId ?? null,
-            activePage.teamspaceId
-              ? teamspaces.find((t) => t.id === activePage.teamspaceId)?.securityPolicy
-              : undefined,
-          ).disable_export,
-        )}
-        onJobCompleted={(job) => {
-          pushToast({
-            message: `Export ready (${job.archive_filename ?? 'archive.zip'})`,
-          });
-        }}
-      />
-
-      {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}
-      <QuickSearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        pages={activePages}
-        teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
-        people={DEFAULT_WORKSPACE_PEOPLE}
-        recentVisits={recentVisits}
-        getPagePlainText={getPagePlainText}
-        onSelectPage={handleJumpToPageAndBlock}
-        onOpenPeek={handleOpenPageInPeek}
-        onOpenDatabaseRow={handleOpenDatabaseRowPage}
-        onCreatePage={() => handleCreatePage(null)}
-        onToggleTheme={toggleThemeQuick}
-        onOpenSettings={() => {
-          setSettingsInitialTab('preferences');
-          setSettingsOpen(true);
-        }}
-        onOpenTrash={() => setTrashOpen(true)}
-      />
-
-      {/* Starter Templates Modal */}
-      <TemplatesModal
-        open={templatesOpen}
-        onClose={() => setTemplatesOpen(false)}
-        onInstallTemplate={handleInstallSystemTemplate}
-      />
-
-      {/* Keyboard Shortcuts Reference Modal (?) */}
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-
-      {/* Mobile Bottom Quick-Nav Bar (`<= 768px`: Home, Search, Inbox, New Page) */}
-      {viewport.isMobile && !viewport.isKeyboardOpen && (
-        <MobileBottomNav
-          activeView={activeView}
-          inboxUnreadCount={inboxUnreadCount}
-          onSelectHome={() => {
-            setMobileSidebarOpen(false);
-            nav.navigate({ view: 'home' });
-          }}
-          onOpenSearch={() => {
-            setMobileSidebarOpen(false);
-            setSearchOpen(true);
-          }}
-          onSelectInbox={() => {
-            setMobileSidebarOpen(false);
-            nav.navigate({ view: 'inbox' });
-          }}
-          onCreatePage={() => {
-            setMobileSidebarOpen(false);
-            handleCreatePage(null, { section: 'private' });
-          }}
-        />
-      )}
-
-      {/* Subtle Dismissible PWA Install Prompt Banner */}
-      {pwaInstall.shouldShowBanner && (
-        <PwaInstallBanner
-          canPromptInstall={pwaInstall.canPromptInstall}
-          isIosInstallHint={pwaInstall.isIosInstallHint}
-          isMobile={viewport.isMobile}
-          onInstall={() => {
-            void pwaInstall.promptInstall().then((outcome) => {
-              if (outcome === 'accepted') {
-                pushToast({ message: 'Yesson installed for offline app access' });
+              pushToast({ message: 'Link copied' });
+            }}
+            onOpenShare={() => {
+              const trigger = document.querySelector<HTMLButtonElement>(
+                '[data-testid="share-menu-trigger"]',
+              );
+              if (trigger) {
+                trigger.click();
+              } else {
+                void navigator.clipboard?.writeText(window.location.href);
+                pushToast({ message: 'Share link copied' });
               }
+            }}
+            onToggleLock={() =>
+              updatePageRecord(peekPage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
+            }
+            onDuplicatePage={() => handleDuplicatePage(peekPage.id)}
+            onDeletePage={() => handleTrashPage(peekPage.id)}
+            onResizeWidth={(w) => updatePreferences({ peekWidth: w })}
+            onChangeMode={handleChangePeekMode}
+            onClose={() => nav.navigate({ peekPageId: null, peekMode: 'full' })}
+            scrollContainerRef={peekScrollRef}
+          >
+            {renderPageEditor(peekPage, 'peek')}
+          </PeekOverlay>
+        )}
+
+        {/* Open / Resolved Comments Sidebar Panel (docked strictly below TopBar) */}
+        {commentsOpen && (
+          <CommentsSidebarPanel
+            threads={activePageComments}
+            activeThreadId={activeCommentThreadId}
+            pendingDraft={pendingCommentTarget?.draft ?? null}
+            currentUserId={currentUser.id}
+            canComment={canCommentWithLevel(permissionLevel)}
+            people={DEFAULT_WORKSPACE_PEOPLE}
+            enterAddsNewline={prefs.enterAddsNewline}
+            layoutMode={commentsAutoOverlay ? 'overlay' : 'docked'}
+            onClose={() => {
+              setCommentsOpen(false);
+              setPendingCommentTarget(null);
+              pendingInlineMarkApplierRef.current = null;
+            }}
+            onCancelDraft={() => {
+              setPendingCommentTarget(null);
+              pendingInlineMarkApplierRef.current = null;
+            }}
+            onSubmitDraft={(draft, body, mentions, attachments) =>
+              handleCreateCommentThread(activeCommentsPageId, draft, body, mentions, attachments)
+            }
+            onSelectThread={(tid) => setActiveCommentThreadId(tid)}
+            onReply={(tid, body, mentions, attachments) =>
+              handleAddCommentReply(activeCommentsPageId, tid, body, mentions, attachments)
+            }
+            onEditMessage={(tid, mid, newBody) =>
+              handleEditCommentMessage(activeCommentsPageId, tid, mid, newBody)
+            }
+            onDeleteMessage={(tid, mid) =>
+              handleDeleteCommentMessage(activeCommentsPageId, tid, mid)
+            }
+            onToggleReaction={(tid, mid, emoji) =>
+              handleToggleCommentReaction(activeCommentsPageId, tid, mid, emoji)
+            }
+            onSetStatus={(tid, status) =>
+              handleSetCommentThreadStatus(activeCommentsPageId, tid, status)
+            }
+          />
+        )}
+
+        {/* Per-Page Updates Feed & Follow Drawer (docked strictly below TopBar) */}
+        {updatesOpen && (
+          <UpdatesDrawer
+            pageTitle={activePage.title}
+            isFollowing={isFollowingActivePage}
+            layoutMode={updatesAutoOverlay ? 'overlay' : 'docked'}
+            onToggleFollow={() =>
+              setFollowedPageIds((prev) => ({
+                ...prev,
+                [activePage.id]: !prev[activePage.id],
+              }))
+            }
+            activities={activePageActivities}
+            onSwitchToHistory={() => {
+              setHistoryOpen(true);
+            }}
+            onClose={() => setUpdatesOpen(false)}
+          />
+        )}
+
+        {/* User & Workspace Settings Modal (2026 776x622 4-Group Layout) */}
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          initialTab={settingsInitialTab}
+          prefs={prefs}
+          onUpdatePrefs={updatePreferences}
+          activeWorkspace={activeWorkspace}
+          teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
+          onRenameWorkspace={handleRenameWorkspace}
+          health={health}
+          meta={meta}
+          statusError={statusError}
+          statusLoading={statusLoading}
+          onRefreshStatus={() => void loadStatus()}
+          currentUser={currentUser}
+          people={DEFAULT_WORKSPACE_PEOPLE}
+          permissionLevel={permissionLevel}
+          onChangeActorAndPermission={handleChangeActorAndPermission}
+          workspaceSecurityPolicy={activeWorkspaceSecurityPolicy}
+          onWorkspaceSecurityPolicyChange={(pol) =>
+            setSecurityPoliciesByWorkspace((prev) => ({ ...prev, [activeWorkspaceId]: pol }))
+          }
+          onUpdateTeamspaceSecurityPolicy={handleUpdateTeamspaceSecurityPolicy}
+          onUpdateTeamspaceGovernance={handleUpdateTeamspace}
+          localPageCount={activePages.length}
+          localVerifiedCount={
+            Object.values(verificationsByPage).filter((v) => v.status === 'verified').length
+          }
+          publishedPages={Object.values(publishedPages)}
+          onOpenPublicSlug={handleOpenPublicSlug}
+          onUnpublishPage={handleUnpublishPage}
+          onOpenWorkspaceExport={() => {
+            setSettingsOpen(false);
+            setBulkExportState({
+              open: true,
+              scope: 'workspace',
+              rootBlockId: null,
             });
           }}
-          onDismiss={pwaInstall.dismissBanner}
+          desktopConfig={isDesktop ? desktopConfig : undefined}
+          onOpenServerPicker={isDesktop ? () => setServerPickerOpen(true) : undefined}
+          onSaveDesktopConfig={isDesktop ? handleApplyDesktopConfig : undefined}
+          onUpdateDesktopShortcuts={isDesktop ? handleUpdateDesktopShortcuts : undefined}
         />
-      )}
 
-      {/* Desktop Self-Hosted Server Picker & Quick Capture Modals (P-M10-01) */}
-      {isDesktop && (
-        <>
-          <ServerPickerModal
-            open={serverPickerOpen}
-            isFirstLaunch={!desktopConfig.onboardingCompleted}
-            config={desktopConfig}
-            onClose={() => setServerPickerOpen(false)}
-            onApplyServer={handleApplyDesktopConfig}
+        {/* Bulk Workspace & Subtree Export Modal (Markdown/CSV, HTML, PDF ZIP) */}
+        <BulkExportModal
+          open={bulkExportState.open}
+          onClose={() => setBulkExportState((prev) => ({ ...prev, open: false }))}
+          workspaceId={activeWorkspaceId}
+          workspaceName={activeWorkspace.name}
+          scope={bulkExportState.scope}
+          rootBlockId={bulkExportState.rootBlockId}
+          {...(bulkExportState.rootPageTitle
+            ? { rootPageTitle: bulkExportState.rootPageTitle }
+            : {})}
+          pageCount={activePages.length}
+          actorId={currentUser.id}
+          exportDisabled={Boolean(
+            resolveClientEffectiveSecurityPolicy(
+              activeWorkspaceSecurityPolicy,
+              activePage.teamspaceId ?? null,
+              activePage.teamspaceId
+                ? teamspaces.find((t) => t.id === activePage.teamspaceId)?.securityPolicy
+                : undefined,
+            ).disable_export,
+          )}
+          onJobCompleted={(job) => {
+            pushToast({
+              message: `Export ready (${job.archive_filename ?? 'archive.zip'})`,
+            });
+          }}
+        />
+
+        {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}
+        <QuickSearchModal
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          pages={activePages}
+          teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
+          people={DEFAULT_WORKSPACE_PEOPLE}
+          recentVisits={recentVisits}
+          getPagePlainText={getPagePlainText}
+          onSelectPage={handleJumpToPageAndBlock}
+          onOpenPeek={handleOpenPageInPeek}
+          onOpenDatabaseRow={handleOpenDatabaseRowPage}
+          onCreatePage={() => handleCreatePage(null)}
+          onToggleTheme={toggleThemeQuick}
+          onOpenSettings={() => {
+            setSettingsInitialTab('preferences');
+            setSettingsOpen(true);
+          }}
+          onOpenTrash={() => setTrashOpen(true)}
+        />
+
+        {/* Starter Templates Modal */}
+        <TemplatesModal
+          open={templatesOpen}
+          onClose={() => setTemplatesOpen(false)}
+          onInstallTemplate={handleInstallSystemTemplate}
+        />
+
+        {/* Keyboard Shortcuts Reference Modal (?) */}
+        <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+        {/* Mobile Bottom Quick-Nav Bar (`<= 768px`: Home, Search, Inbox, New Page) */}
+        {viewport.isMobile && !viewport.isKeyboardOpen && (
+          <MobileBottomNav
+            activeView={activeView}
+            inboxUnreadCount={inboxUnreadCount}
+            onSelectHome={() => {
+              setMobileSidebarOpen(false);
+              nav.navigate({ view: 'home' });
+            }}
+            onOpenSearch={() => {
+              setMobileSidebarOpen(false);
+              setSearchOpen(true);
+            }}
+            onSelectInbox={() => {
+              setMobileSidebarOpen(false);
+              nav.navigate({ view: 'inbox' });
+            }}
+            onCreatePage={() => {
+              setMobileSidebarOpen(false);
+              handleCreatePage(null, { section: 'private' });
+            }}
           />
-          <QuickCaptureModal
-            open={quickCaptureOpen}
-            initialTitle={quickCaptureDraft.title}
-            initialBody={quickCaptureDraft.body}
-            pages={activePages}
-            onClose={() => setQuickCaptureOpen(false)}
-            onCapture={handleQuickCaptureSubmit}
+        )}
+
+        {/* Subtle Dismissible PWA Install Prompt Banner */}
+        {pwaInstall.shouldShowBanner && (
+          <PwaInstallBanner
+            canPromptInstall={pwaInstall.canPromptInstall}
+            isIosInstallHint={pwaInstall.isIosInstallHint}
+            isMobile={viewport.isMobile}
+            onInstall={() => {
+              void pwaInstall.promptInstall().then((outcome) => {
+                if (outcome === 'accepted') {
+                  pushToast({ message: 'Yesson installed for offline app access' });
+                }
+              });
+            }}
+            onDismiss={pwaInstall.dismissBanner}
           />
-        </>
-      )}
+        )}
+
+        {/* Desktop Self-Hosted Server Picker & Quick Capture Modals (P-M10-01) */}
+        {isDesktop && (
+          <>
+            <ServerPickerModal
+              open={serverPickerOpen}
+              isFirstLaunch={!desktopConfig.onboardingCompleted}
+              config={desktopConfig}
+              onClose={() => setServerPickerOpen(false)}
+              onApplyServer={handleApplyDesktopConfig}
+            />
+            <QuickCaptureModal
+              open={quickCaptureOpen}
+              initialTitle={quickCaptureDraft.title}
+              initialBody={quickCaptureDraft.body}
+              pages={activePages}
+              onClose={() => setQuickCaptureOpen(false)}
+              onCapture={handleQuickCaptureSubmit}
+            />
+          </>
+        )}
       </div>
     </div>
   );

@@ -37,8 +37,7 @@ export function serializeUserRowToNotionUser(
     type: 'person',
     name: row.name,
     avatar_url: row.avatar_url,
-    person:
-      options.userInfoCapability === 'with_email' ? { email: row.email } : {},
+    person: options.userInfoCapability === 'with_email' ? { email: row.email } : {},
   };
 }
 

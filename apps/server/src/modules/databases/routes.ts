@@ -56,7 +56,9 @@ import type { DatabasesService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -113,7 +115,12 @@ export function registerDatabaseRoutes(
       const body = parseOrThrow(CreateCollectionRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
       if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+        await permissionsService.assertCan(
+          body.workspace_id,
+          body.parent_id,
+          actorId,
+          'edit_content',
+        );
       }
       const created = await databasesService.createCollection({
         ...body,
@@ -442,7 +449,11 @@ export function registerDatabaseRoutes(
         const lv = rec['linked_view'];
         if (!lv || typeof lv !== 'object') continue;
         const src = (lv as Record<string, unknown>)['source_collection_id'];
-        if (typeof src === 'string' && src !== collectionId && uuidV7Schema.safeParse(src).success) {
+        if (
+          typeof src === 'string' &&
+          src !== collectionId &&
+          uuidV7Schema.safeParse(src).success
+        ) {
           linkedIds.add(src);
         }
       }
@@ -684,7 +695,12 @@ export function registerDatabaseRoutes(
       const body = parseOrThrow(CsvImportRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
       if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+        await permissionsService.assertCan(
+          body.workspace_id,
+          body.parent_id,
+          actorId,
+          'edit_content',
+        );
       }
       const result = await databasesService.importCsv({
         ...body,
@@ -729,7 +745,10 @@ export function registerDatabaseRoutes(
         'read',
       );
       if (securityPolicyService) {
-        const blockId = await databasesService.getCollectionBlockId(body.workspace_id, collectionId);
+        const blockId = await databasesService.getCollectionBlockId(
+          body.workspace_id,
+          collectionId,
+        );
         await securityPolicyService.assertExportAllowed(body.workspace_id, blockId);
       }
       const { filename, csv } = await databasesService.exportCsv(collectionId, body, actorId);

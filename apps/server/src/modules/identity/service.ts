@@ -318,7 +318,13 @@ export class IdentityService {
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      await autoJoinDefaultTeamspaces(trx, input.workspace_id, inserted.user_id, inserted.role, now);
+      await autoJoinDefaultTeamspaces(
+        trx,
+        input.workspace_id,
+        inserted.user_id,
+        inserted.role,
+        now,
+      );
 
       await trx
         .insertInto('event_outbox')
@@ -994,9 +1000,7 @@ export class IdentityService {
     const id = createUuidV7();
     const token = `gst_${crypto.randomBytes(24).toString('base64url')}`;
     const now = new Date();
-    const expiresAt = new Date(
-      now.getTime() + (input.expires_in_days ?? 30) * 24 * 60 * 60 * 1000,
-    );
+    const expiresAt = new Date(now.getTime() + (input.expires_in_days ?? 30) * 24 * 60 * 60 * 1000);
 
     const inserted = await this.db.transaction().execute(async (trx) => {
       const invite = await trx

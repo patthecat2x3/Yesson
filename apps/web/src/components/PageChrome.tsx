@@ -137,10 +137,34 @@ export interface CuratedCoverItem {
 
 /** Curated 100% open gallery (CSS solids, gradients, patterns, and open SVG data-URI art — zero proprietary assets). */
 export const CURATED_COVER_GALLERY: readonly CuratedCoverItem[] = [
-  { id: 'solid-sand', label: 'Warm Sand', category: 'Color & Gradient', type: 'color', value: '#e8dfd5' },
-  { id: 'solid-slate', label: 'Slate Blue', category: 'Color & Gradient', type: 'color', value: '#3b5998' },
-  { id: 'solid-forest', label: 'Forest', category: 'Color & Gradient', type: 'color', value: '#2d6a4f' },
-  { id: 'solid-terracotta', label: 'Terracotta', category: 'Color & Gradient', type: 'color', value: '#c85a32' },
+  {
+    id: 'solid-sand',
+    label: 'Warm Sand',
+    category: 'Color & Gradient',
+    type: 'color',
+    value: '#e8dfd5',
+  },
+  {
+    id: 'solid-slate',
+    label: 'Slate Blue',
+    category: 'Color & Gradient',
+    type: 'color',
+    value: '#3b5998',
+  },
+  {
+    id: 'solid-forest',
+    label: 'Forest',
+    category: 'Color & Gradient',
+    type: 'color',
+    value: '#2d6a4f',
+  },
+  {
+    id: 'solid-terracotta',
+    label: 'Terracotta',
+    category: 'Color & Gradient',
+    type: 'color',
+    value: '#c85a32',
+  },
   {
     id: 'grad-sunrise',
     label: 'Sunrise',
@@ -885,7 +909,11 @@ export function PageChrome({
                         }}
                       >
                         {item.type === 'gallery' ? (
-                          <img src={item.value} alt={item.label} className="h-14 w-full object-cover" />
+                          <img
+                            src={item.value}
+                            alt={item.label}
+                            className="h-14 w-full object-cover"
+                          />
                         ) : (
                           <div className="h-14 w-full" style={{ background: item.value }} />
                         )}

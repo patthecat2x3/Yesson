@@ -92,7 +92,9 @@ export function fnFlat(
 ): FormulaValue {
   const list = asList(listVal);
   const maxDepth =
-    depthVal !== undefined && depthVal !== null ? Math.max(0, Math.trunc(toNumeric(depthVal) ?? 1)) : 1;
+    depthVal !== undefined && depthVal !== null
+      ? Math.max(0, Math.trunc(toNumeric(depthVal) ?? 1))
+      : 1;
   const out: FormulaValue[] = [];
 
   const flatten = (items: readonly FormulaValue[], depth: number): void => {

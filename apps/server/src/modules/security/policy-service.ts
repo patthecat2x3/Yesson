@@ -321,15 +321,10 @@ export class SecurityPolicyService {
     label: string,
   ): never {
     const scopeLabel = source === 'teamspace' ? 'teamspace' : 'workspace';
-    throw new HttpError(
-      403,
-      'forbidden',
-      `${label} is disabled by ${scopeLabel} security policy`,
-      {
-        reason: source === 'teamspace' ? 'teamspace_policy' : 'workspace_policy',
-        toggle,
-      },
-    );
+    throw new HttpError(403, 'forbidden', `${label} is disabled by ${scopeLabel} security policy`, {
+      reason: source === 'teamspace' ? 'teamspace_policy' : 'workspace_policy',
+      toggle,
+    });
   }
 
   async assertPublicSharingAllowed(workspaceId: string, blockId: string | null): Promise<void> {

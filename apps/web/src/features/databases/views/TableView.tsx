@@ -1,8 +1,4 @@
-import type {
-  PropertyOptionColor,
-  PropertyType,
-  SummaryCalculation,
-} from '@yesson/contracts';
+import type { PropertyOptionColor, PropertyType, SummaryCalculation } from '@yesson/contracts';
 import { DropdownMenu, DropdownMenuItem, Popover } from '@yesson/ui';
 import {
   ChevronDown,
@@ -22,11 +18,7 @@ import { AddPropertyPopover } from '../AddPropertyPopover';
 import { buildSubItemTree, type FlattenedHierarchyRow } from '../hierarchy';
 import { PropertyEditor } from '../PropertyEditor';
 import { PropertyMenuPopover } from '../PropertyMenuPopover';
-import {
-  computeColumnCalculation,
-  evaluateFilterTree,
-  groupEvaluatedRows,
-} from '../query-client';
+import { computeColumnCalculation, evaluateFilterTree, groupEvaluatedRows } from '../query-client';
 import {
   CALCULATION_LABELS,
   type ClientCollection,
@@ -63,9 +55,7 @@ export interface TableViewProps {
   onReorderRows?: ((fromRowId: string, toRowId: string) => void) | undefined;
   onAddSubItem?: ((parentRowId: string) => void) | undefined;
   onAddPropertyQuick: () => void;
-  onAddProperty?:
-    | ((name: string, type: PropertyType, insertAtIndex?: number) => void)
-    | undefined;
+  onAddProperty?: ((name: string, type: PropertyType, insertAtIndex?: number) => void) | undefined;
   onUpdateProperty?:
     | ((
         propertyId: string,
@@ -232,7 +222,7 @@ const TableDataRow = memo(function TableDataRow({
   draggingRowId,
 }: TableDataRowProps) {
   const rowId = evalRow.row.id;
-  const rowBg = isSelected ? 'var(--yesson-accent-subtle)' : tintBg ?? 'var(--yesson-bg)';
+  const rowBg = isSelected ? 'var(--yesson-accent-subtle)' : (tintBg ?? 'var(--yesson-bg)');
 
   const handleUpdateThisRow = useCallback(
     (patch: { title?: string; properties?: Record<string, unknown> }) => onUpdateRow(rowId, patch),
@@ -467,11 +457,11 @@ function TableVirtualRows({
       const nextHeight = el.clientHeight || 560;
       const nextScrollTop = el.scrollTop;
       const nextStart = Math.max(0, Math.floor(nextScrollTop / rowHeight) - VIRTUAL_OVERSCAN);
-      const nextPoolSize = Math.max(8, Math.ceil(nextHeight / rowHeight) + VIRTUAL_OVERSCAN * 2 + 2);
-      if (
-        nextStart !== rangeRef.current.start ||
-        nextPoolSize !== rangeRef.current.poolSize
-      ) {
+      const nextPoolSize = Math.max(
+        8,
+        Math.ceil(nextHeight / rowHeight) + VIRTUAL_OVERSCAN * 2 + 2,
+      );
+      if (nextStart !== rangeRef.current.start || nextPoolSize !== rangeRef.current.poolSize) {
         rangeRef.current = { start: nextStart, poolSize: nextPoolSize };
         setViewport({ scrollTop: nextScrollTop, height: nextHeight });
       }
@@ -668,8 +658,7 @@ export function TableView({
       visibleProperties.findIndex((p) => p.isPrimary || p.type === 'title'),
     );
     const flatIdx = hierarchyRows.findIndex((hr) => hr.evalRow.row.id === pendingFocusRow.rowId);
-    const existsInRows =
-      flatIdx >= 0 || rows.some((er) => er.row.id === pendingFocusRow.rowId);
+    const existsInRows = flatIdx >= 0 || rows.some((er) => er.row.id === pendingFocusRow.rowId);
     if (!existsInRows) return;
 
     if (flatIdx >= 0) {
@@ -687,7 +676,10 @@ export function TableView({
 
   // Memoized footer calculations
   const footerCalcs = useMemo(() => {
-    const result: Record<string, { calc: SummaryCalculation | 'none'; value: string | number | null }> = {};
+    const result: Record<
+      string,
+      { calc: SummaryCalculation | 'none'; value: string | number | null }
+    > = {};
     for (const prop of visibleProperties) {
       const calc = view.settings.columnCalculations[prop.id] ?? 'none';
       result[prop.id] = {
@@ -768,7 +760,11 @@ export function TableView({
   const handleCellKeyDownRef = useRef(
     (_e: React.KeyboardEvent<HTMLDivElement>, _rIdx: number, _cIdx: number) => {},
   );
-  const handleCellKeyDown = (e: React.KeyboardEvent<HTMLDivElement>, rIdx: number, cIdx: number) => {
+  const handleCellKeyDown = (
+    e: React.KeyboardEvent<HTMLDivElement>,
+    rIdx: number,
+    cIdx: number,
+  ) => {
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement ||
@@ -797,12 +793,7 @@ export function TableView({
       e.preventDefault();
       setCellEditRequest({ row: curRow, col: curCol, nonce: Date.now() });
       return;
-    } else if (
-      e.key.length === 1 &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey
-    ) {
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       setCellEditRequest({ row: curRow, col: curCol, nonce: Date.now(), initialChar: e.key });
       return;
@@ -826,9 +817,7 @@ export function TableView({
   );
 
   const totalTableWidth =
-    GUTTER_WIDTH +
-    visibleProperties.reduce((acc, p) => acc + getColWidth(p), 0) +
-    44;
+    GUTTER_WIDTH + visibleProperties.reduce((acc, p) => acc + getColWidth(p), 0) + 44;
 
   const allSelected = rows.length > 0 && selectedRowIds.size === rows.length;
   const statusProp =
@@ -891,10 +880,10 @@ export function TableView({
   };
 
   const openMenuProp = openColMenuPropId
-    ? visibleProperties.find((p) => p.id === openColMenuPropId) ?? null
+    ? (visibleProperties.find((p) => p.id === openColMenuPropId) ?? null)
     : null;
   const openCalcProp = openCalcPropId
-    ? visibleProperties.find((p) => p.id === openCalcPropId) ?? null
+    ? (visibleProperties.find((p) => p.id === openCalcPropId) ?? null)
     : null;
 
   const viewport = useResponsiveViewport();
@@ -902,8 +891,7 @@ export function TableView({
 
   const renderStackedCard = (evalRow: EvaluatedRow, depth = 0) => {
     const rowId = evalRow.row.id;
-    const primaryProp =
-      visibleProperties.find((p) => p.isPrimary) ?? visibleProperties[0] ?? null;
+    const primaryProp = visibleProperties.find((p) => p.isPrimary) ?? visibleProperties[0] ?? null;
     const secondaryProps = visibleProperties.filter((p) => p.id !== primaryProp?.id);
 
     return (
@@ -943,12 +931,12 @@ export function TableView({
         </div>
 
         {secondaryProps.length > 0 && (
-          <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+          <div
+            className="space-y-1.5 border-t pt-2"
+            style={{ borderColor: 'var(--yesson-border-subtle)' }}
+          >
             {secondaryProps.map((prop) => (
-              <div
-                key={prop.id}
-                className="flex items-center justify-between gap-3 text-xs"
-              >
+              <div key={prop.id} className="flex items-center justify-between gap-3 text-xs">
                 <span
                   className="w-28 shrink-0 truncate text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
@@ -987,8 +975,13 @@ export function TableView({
         data-layout="stacked"
         className="relative flex flex-col gap-2.5 p-2.5"
       >
-        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-          <span>{rows.length} {rows.length === 1 ? 'item' : 'items'}</span>
+        <div
+          className="flex items-center justify-between text-[11px]"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          <span>
+            {rows.length} {rows.length === 1 ? 'item' : 'items'}
+          </span>
           <button
             type="button"
             data-testid="table-mobile-layout-toggle"
@@ -1027,11 +1020,16 @@ export function TableView({
                     ) : (
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
-                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}
+                    >
                       <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
                       {bucket.label}
                     </span>
-                    <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    <span
+                      className="font-mono text-[11px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
                       {bucket.rows.length}
                     </span>
                   </button>
@@ -1146,7 +1144,9 @@ export function TableView({
     <div
       data-testid="db-table-view"
       data-layout="grid"
-      className={mode === 'full-page' ? 'relative flex min-h-0 flex-1 flex-col' : 'relative flex flex-col'}
+      className={
+        mode === 'full-page' ? 'relative flex min-h-0 flex-1 flex-col' : 'relative flex flex-col'
+      }
     >
       {viewport.isMobile && forceDesktopGrid && (
         <div
@@ -1168,7 +1168,9 @@ export function TableView({
         ref={scrollContainerRef}
         data-testid="db-table-scroll-container"
         style={{ contain: 'layout paint', willChange: 'scroll-position' }}
-        className={mode === 'full-page' ? 'min-h-0 flex-1 overflow-auto' : 'max-h-[520px] overflow-auto'}
+        className={
+          mode === 'full-page' ? 'min-h-0 flex-1 overflow-auto' : 'max-h-[520px] overflow-auto'
+        }
       >
         <div style={{ minWidth: totalTableWidth }}>
           {/* Sticky Header Row */}
@@ -1243,7 +1245,10 @@ export function TableView({
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
                     {prop.type === 'formula' && (
-                      <Sigma className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-color-purple)' }} />
+                      <Sigma
+                        className="h-3 w-3 shrink-0"
+                        style={{ color: 'var(--yesson-color-purple)' }}
+                      />
                     )}
                     <span className="truncate">{prop.name}</span>
                   </button>
@@ -1343,7 +1348,8 @@ export function TableView({
                     ...prev,
                     settings: {
                       ...prev.settings,
-                      frozenColumnCount: prev.settings.frozenColumnCount === targetCount ? 1 : targetCount,
+                      frozenColumnCount:
+                        prev.settings.frozenColumnCount === targetCount ? 1 : targetCount,
                     },
                   }));
                 },
@@ -1408,10 +1414,7 @@ export function TableView({
                 const isCollapsed = Boolean(collapsedGroups[bucket.key]);
                 const colorCls = OPTION_COLOR_CLASSES[bucket.color];
                 return (
-                  <div
-                    key={bucket.key}
-                    data-testid={`table-group-${slugify(bucket.label)}`}
-                  >
+                  <div key={bucket.key} data-testid={`table-group-${slugify(bucket.label)}`}>
                     <div
                       className="flex items-center gap-2 border-b px-3 py-1.5 text-xs font-medium"
                       style={{
@@ -1433,11 +1436,16 @@ export function TableView({
                           <ChevronDown className="h-3.5 w-3.5" />
                         )}
                       </button>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}
+                      >
                         <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
                         {bucket.label}
                       </span>
-                      <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      <span
+                        className="font-mono text-[11px]"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
                         {bucket.rows.length}
                       </span>
                       <button
@@ -1460,7 +1468,10 @@ export function TableView({
               })}
             </div>
           ) : hierarchyRows.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="px-4 py-8 text-center text-xs"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               No matching rows. Click &ldquo;+ New&rdquo; to add a row or adjust your filters.
             </div>
           ) : (
@@ -1571,9 +1582,7 @@ export function TableView({
                     type="button"
                     data-testid={`footer-calc-trigger-${propSlug}`}
                     aria-label={`Calculation for ${prop.name}`}
-                    onClick={() =>
-                      setOpenCalcPropId((prev) => (prev === prop.id ? null : prop.id))
-                    }
+                    onClick={() => setOpenCalcPropId((prev) => (prev === prop.id ? null : prop.id))}
                     className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-opacity yesson-hover cursor-pointer ${
                       entry.calc !== 'none'
                         ? 'opacity-100'
@@ -1614,7 +1623,8 @@ export function TableView({
               className="w-[196px] p-1 max-h-64 overflow-y-auto"
             >
               {getCalculationsForProperty(openCalcProp).map((opt) => {
-                const active = (view.settings.columnCalculations[openCalcProp.id] ?? 'none') === opt;
+                const active =
+                  (view.settings.columnCalculations[openCalcProp.id] ?? 'none') === opt;
                 return (
                   <button
                     key={opt}
@@ -1661,10 +1671,7 @@ export function TableView({
             color: 'var(--yesson-text)',
           }}
         >
-          <span
-            className="px-2 font-medium"
-            style={{ color: 'var(--yesson-accent)' }}
-          >
+          <span className="px-2 font-medium" style={{ color: 'var(--yesson-accent)' }}>
             {selectedRowIds.size} selected
           </span>
           <div className="h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
@@ -1704,7 +1711,9 @@ export function TableView({
                         }}
                         className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
                       >
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}
+                        >
                           {opt.name}
                         </span>
                       </button>

@@ -93,7 +93,11 @@ export function slugifyForPublicUrl(title: string, pageId: string): string {
     .replace(/^-+|-+$/g, '')
     .replace(/-{2,}/g, '-')
     .slice(0, 56);
-  const suffix = pageId.replace(/[^a-z0-9]/gi, '').slice(-6).toLowerCase() || 'page';
+  const suffix =
+    pageId
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(-6)
+      .toLowerCase() || 'page';
   return base.length >= 2 ? `${base}-${suffix}` : `page-${suffix}`;
 }
 
@@ -213,9 +217,12 @@ export async function fetchPublicPageApi(
   const params = new URLSearchParams();
   if (pageId) params.set('page_id', pageId);
   const qs = params.toString();
-  const res = await fetch(`${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`, {
-    headers: actorHeaders(actorId),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
+    {
+      headers: actorHeaders(actorId),
+    },
+  );
   return parseJsonOrThrow<PublicPageViewResponse>(res);
 }
 

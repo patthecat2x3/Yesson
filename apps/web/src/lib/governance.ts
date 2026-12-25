@@ -49,9 +49,12 @@ export async function listTeamspaceMembers(
 ): Promise<TeamspaceMemberDetail[]> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/members?${params.toString()}`, {
-    headers: actorHeaders(actorId),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/teamspaces/${teamspaceId}/members?${params.toString()}`,
+    {
+      headers: actorHeaders(actorId),
+    },
+  );
   const data = await parseJsonOrThrow<{ results: TeamspaceMemberDetail[] }>(res);
   return data.results;
 }
@@ -286,9 +289,12 @@ export async function getWorkspaceAnalytics(
 ): Promise<WorkspaceAnalyticsResponse> {
   const params = new URLSearchParams({ days: String(days) });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/analytics?${params.toString()}`, {
-    headers: actorHeaders(actorId),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/analytics?${params.toString()}`,
+    {
+      headers: actorHeaders(actorId),
+    },
+  );
   return parseJsonOrThrow<WorkspaceAnalyticsResponse>(res);
 }
 

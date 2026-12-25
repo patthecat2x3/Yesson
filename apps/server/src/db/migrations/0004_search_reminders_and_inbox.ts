@@ -75,9 +75,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       col.notNull().references('workspace.id').onDelete('cascade'),
     )
     .addColumn('user_id', 'text', (col) => col.notNull())
-    .addColumn('page_id', 'uuid', (col) =>
-      col.notNull().references('block.id').onDelete('cascade'),
-    )
+    .addColumn('page_id', 'uuid', (col) => col.notNull().references('block.id').onDelete('cascade'))
     .addColumn('block_uuid', 'uuid')
     .addColumn('title', 'text', (col) => col.notNull().defaultTo(''))
     .addColumn('remind_at', 'timestamptz', (col) => col.notNull())

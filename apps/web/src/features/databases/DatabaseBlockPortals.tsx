@@ -115,7 +115,9 @@ export function DatabaseBlockPortals({
     editor.state.doc.descendants((node, pos) => {
       if (
         node.type.name === 'linkedDatabase' &&
-        (linkedBlockId ? node.attrs['linkedBlockId'] === linkedBlockId : !node.attrs['collectionId'])
+        (linkedBlockId
+          ? node.attrs['linkedBlockId'] === linkedBlockId
+          : !node.attrs['collectionId'])
       ) {
         foundPos = pos;
         return false;
@@ -123,10 +125,7 @@ export function DatabaseBlockPortals({
       return true;
     });
     if (foundPos !== null) {
-      editor.commands.updateLinkedDatabase(
-        { collectionId: targetCollectionId, title },
-        foundPos,
-      );
+      editor.commands.updateLinkedDatabase({ collectionId: targetCollectionId, title }, foundPos);
     }
   };
 

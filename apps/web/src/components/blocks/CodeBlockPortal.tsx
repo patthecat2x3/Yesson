@@ -1,14 +1,5 @@
-import {
-  CODE_BLOCK_LANGUAGES,
-  type Editor,
-  type MermaidViewMode,
-} from '@yesson/editor';
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  Popover,
-} from '@yesson/ui';
+import { CODE_BLOCK_LANGUAGES, type Editor, type MermaidViewMode } from '@yesson/editor';
+import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Popover } from '@yesson/ui';
 import {
   Check,
   ChevronDown,
@@ -236,7 +227,11 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                       e.preventDefault();
                       const latest = findBlockPosById(editor, 'codeBlock', blockId);
                       if (latest) {
-                        editor.chain().setCodeBlockLanguage(latest.pos, filteredLanguages[0]).focus(latest.pos + 1).run();
+                        editor
+                          .chain()
+                          .setCodeBlockLanguage(latest.pos, filteredLanguages[0])
+                          .focus(latest.pos + 1)
+                          .run();
                       }
                       setLangOpen(false);
                       setLangSearch('');
@@ -257,7 +252,11 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                     onClick={() => {
                       const latest = findBlockPosById(editor, 'codeBlock', blockId);
                       if (latest) {
-                        editor.chain().setCodeBlockLanguage(latest.pos, lang).focus(latest.pos + 1).run();
+                        editor
+                          .chain()
+                          .setCodeBlockLanguage(latest.pos, lang)
+                          .focus(latest.pos + 1)
+                          .run();
                       }
                       setLangOpen(false);
                       setLangSearch('');
@@ -325,7 +324,11 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               className="inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11px] yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+              {copied ? (
+                <Check className="h-3 w-3 text-emerald-500" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
 

@@ -36,10 +36,7 @@ interface TauriGlobal {
     invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
   };
   event?: {
-    listen: <T>(
-      event: string,
-      handler: (event: { payload: T }) => void,
-    ) => Promise<() => void>;
+    listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
   };
 }
 
@@ -47,7 +44,9 @@ function getTauriGlobal(): TauriGlobal | null {
   if (typeof window === 'undefined') return null;
   const win = window as unknown as {
     __TAURI__?: TauriGlobal;
-    __TAURI_INTERNALS__?: { invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T> };
+    __TAURI_INTERNALS__?: {
+      invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+    };
   };
   if (win.__TAURI__?.core?.invoke) {
     return win.__TAURI__;

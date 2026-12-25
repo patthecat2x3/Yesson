@@ -6,6 +6,7 @@
 ## Governance Laws (`R1–R4`)
 
 ### `R1` — Parity, Zero-Embedded-AI & OSI Licensing
+
 - **Zero embedded AI product UI** (no Notion AI, in-editor AI writer/assistant buttons, AI Q&A search box, AI autofill properties, AI agents, or built-in LLM generation UI).
 - **Approved opt-in retrieval infrastructure (`ISS-03`, `MS-18..MS-20`):** Admin-configured, default-OFF server-side indexing, chunking, embedding, and reranking infrastructure is permitted strictly to serve **external AI clients** via MCP/REST under mandatory server-side ACLs (zero built-in AI UI).
 - **Zero pricing, billing, subscriptions, plan gates, or artificial limits** (blocks, seats, history).
@@ -13,18 +14,22 @@
 - Every Notion parity feature ships with deterministic automated verification against live Notion fixtures.
 
 ### `R2` — Contracts-First & Dual-Store SSoT
+
 - `packages/contracts` (`@yesson/contracts`, Zod schemas + OpenAPI) is the single source of truth shared across `apps/web`, `apps/server`, `apps/mcp`, and future SDKs.
 - Every block, page, database, and row carries a stable **UUIDv7** primary key.
 - Rich-text page bodies live in Yjs (`yjs_doc`); queryable tree metadata and database property values live in PostgreSQL.
 - Every database table is scoped by `workspace_id`.
 
 ### `R3` — Design vs. Architecture Separation & Milestone-Only Law
+
 - Keep `D:\DEV\yesson-vault\01_Design\` strictly free of SQL schemas, library internals, and code snippets.
 - Keep `D:\DEV\yesson-vault\02_Architecture\` focused on executable technical contracts and ADRs.
 - **Zero active "Sprint" planning terminology.** Development is strictly outcome-driven by Milestones (`MS-00` .. `MS-20+`).
 
 ### `R4` — Mandatory Post-Run Hygiene & Automated Git Gate (Zero Routine Subagents)
+
 Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://github.com/HoThanhKhoi/Yesson.git`):
+
 1. **Pre-Flight Start Gate (Step 0 — BEFORE editing any file):**
    - Run `pnpm git:start -- -PromptId <P-MXX-YY>` (executes `infra/scripts/git-run.ps1 -Phase Start`).
    - Hard-fails if not on `main`, if ANY unmerged local branch exists (`git branch --no-merged main`), or if the working tree is dirty (recover via `P-OPS-04` first). Saves rollback checkpoint `refs/checkpoints/pre-<P-MXX-YY>` without creating a stray branch.

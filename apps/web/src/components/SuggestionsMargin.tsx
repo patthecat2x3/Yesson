@@ -95,7 +95,8 @@ export function SuggestionsMargin({
   const handleFocusMark = (suggestionId: string) => {
     const container = editorContainerRef?.current;
     if (!container) return;
-    const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(suggestionId) : suggestionId;
+    const safeId =
+      typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(suggestionId) : suggestionId;
     const markEl = container.querySelector<HTMLElement>(`[data-suggestion-id="${safeId}"]`);
     if (!markEl) return;
     markEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -107,7 +108,8 @@ export function SuggestionsMargin({
 
   if (suggestions.length === 0) return null;
 
-  const hasAlignedCoords = Boolean(editorContainerRef?.current) && Object.keys(positions).length > 0;
+  const hasAlignedCoords =
+    Boolean(editorContainerRef?.current) && Object.keys(positions).length > 0;
 
   return (
     <aside
@@ -163,7 +165,10 @@ export function SuggestionsMargin({
               </div>
 
               {canAcceptReject ? (
-                <div className="flex items-center gap-1.5 pt-0.5" onClick={(e) => e.stopPropagation()}>
+                <div
+                  className="flex items-center gap-1.5 pt-0.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     type="button"
                     data-testid={`suggestion-accept-${s.id}`}

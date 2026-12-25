@@ -121,7 +121,11 @@ async function computeSiblingSortKey(
     const beforeIdx = siblings.findIndex((s) => s.id === beforeBlockId);
     const afterIdx = siblings.findIndex((s) => s.id === afterBlockId);
     if (beforeIdx === -1 || afterIdx === -1) {
-      throw new HttpError(400, 'validation_error', 'Reference sibling block not found under target parent');
+      throw new HttpError(
+        400,
+        'validation_error',
+        'Reference sibling block not found under target parent',
+      );
     }
     const beforeKey = siblings[beforeIdx]!.sort_key;
     const afterKey = siblings[afterIdx]!.sort_key;
@@ -326,11 +330,7 @@ export class BlocksService {
           (input.page_settings !== undefined &&
             Object.keys(input.page_settings).some((k) => k !== 'is_favorite'));
         if (attemptingLockedEdit) {
-          throw new HttpError(
-            423,
-            'locked',
-            `Page ${blockId} is locked; unlock it before editing`,
-          );
+          throw new HttpError(423, 'locked', `Page ${blockId} is locked; unlock it before editing`);
         }
       }
 
@@ -458,7 +458,11 @@ export class BlocksService {
             .where('workspace_id', '=', input.workspace_id)
             .executeTakeFirst();
           if (!ts || ts.archived_at !== null) {
-            throw new HttpError(404, 'not_found', `Active teamspace ${input.teamspace_id} not found`);
+            throw new HttpError(
+              404,
+              'not_found',
+              `Active teamspace ${input.teamspace_id} not found`,
+            );
           }
         }
         nextTeamspaceId = input.teamspace_id;
@@ -771,8 +775,7 @@ export class BlocksService {
           : source.parent_id;
 
       const sortKey = await computeSiblingSortKey(trx, targetWorkspaceId, targetParentId, {
-        beforeBlockId:
-          !isCrossWorkspace && targetParentId === source.parent_id ? source.id : null,
+        beforeBlockId: !isCrossWorkspace && targetParentId === source.parent_id ? source.id : null,
       });
 
       const nextTitle =

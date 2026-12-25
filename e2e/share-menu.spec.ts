@@ -64,11 +64,12 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await page.getByTestId('share-invite-level-option-can_view').click();
     await page.getByTestId('share-invite-submit').click();
     await expect(page.getByTestId('share-entry-guest:contractor@partner.org')).toBeVisible();
-    await expect(page.getByTestId('share-entry-guest:contractor@partner.org')).toContainText('Guest');
-    await expect(page.getByTestId('share-entry-level-guest:contractor@partner.org')).toHaveAttribute(
-      'data-value',
-      'can_view',
+    await expect(page.getByTestId('share-entry-guest:contractor@partner.org')).toContainText(
+      'Guest',
     );
+    await expect(
+      page.getByTestId('share-entry-level-guest:contractor@partner.org'),
+    ).toHaveAttribute('data-value', 'can_view');
 
     // 4. Configure General Access: Private -> Anyone in workspace (Can edit) -> Anyone with link (Can view)
     const generalMode = page.getByTestId('share-general-mode');
@@ -113,7 +114,10 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await expect(page.getByTestId('share-general-inherited-badge')).toContainText(
       'Inherited from Company Engineering Hub',
     );
-    await expect(page.getByTestId('share-general-mode')).toHaveAttribute('data-value', 'public_link');
+    await expect(page.getByTestId('share-general-mode')).toHaveAttribute(
+      'data-value',
+      'public_link',
+    );
 
     // 7. Enable Restrict access toggle -> breaks inheritance cleanly
     const restrictToggle = page.getByTestId('share-restrict-toggle');
@@ -131,7 +135,10 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await restrictToggle.uncheck();
     await expect(page.getByTestId('share-restricted-pill')).toHaveCount(0);
     await expect(page.getByTestId('share-inherited-badge-group-engineering')).toBeVisible();
-    await expect(page.getByTestId('share-general-mode')).toHaveAttribute('data-value', 'public_link');
+    await expect(page.getByTestId('share-general-mode')).toHaveAttribute(
+      'data-value',
+      'public_link',
+    );
 
     // 8. Non-full-access user (can_edit) cannot mutate Share settings
     await page.getByTestId('topbar-share-btn').click();

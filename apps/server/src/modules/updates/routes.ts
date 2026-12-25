@@ -14,7 +14,9 @@ import type { UpdatesService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -29,7 +31,10 @@ function parseOrThrow<T>(
 
 export function registerUpdateRoutes(app: FastifyInstance, updatesService: UpdatesService): void {
   app.get('/api/pages/:pageId/updates', async (request, reply) => {
-    const pageId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['pageId']);
+    const pageId = parseOrThrow(
+      uuidV7Schema,
+      (request.params as Record<string, unknown>)['pageId'],
+    );
     const q = request.query as Record<string, unknown>;
     const workspaceId = parseOrThrow(uuidV7Schema, q['workspace_id']);
     const userId =
@@ -53,7 +58,10 @@ export function registerUpdateRoutes(app: FastifyInstance, updatesService: Updat
   });
 
   app.put('/api/pages/:pageId/follow', async (request, reply) => {
-    const pageId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['pageId']);
+    const pageId = parseOrThrow(
+      uuidV7Schema,
+      (request.params as Record<string, unknown>)['pageId'],
+    );
     const input = parseOrThrow(TogglePageFollowRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, input.user_id);
     const res = await updatesService.setFollow(
@@ -66,7 +74,10 @@ export function registerUpdateRoutes(app: FastifyInstance, updatesService: Updat
   });
 
   app.post('/api/pages/:pageId/suggestions/events', async (request, reply) => {
-    const pageId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['pageId']);
+    const pageId = parseOrThrow(
+      uuidV7Schema,
+      (request.params as Record<string, unknown>)['pageId'],
+    );
     const input = parseOrThrow(RecordSuggestionEventRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, input.author_id);
     const res = await updatesService.recordSuggestionEvent(

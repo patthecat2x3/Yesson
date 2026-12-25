@@ -129,7 +129,11 @@ function extractMemberIds(val: unknown): string[] {
   for (const item of list) {
     if (typeof item === 'string' && isUuidV7(item)) {
       ids.push(item);
-    } else if (item && typeof item === 'object' && typeof (item as { value?: unknown }).value === 'string') {
+    } else if (
+      item &&
+      typeof item === 'object' &&
+      typeof (item as { value?: unknown }).value === 'string'
+    ) {
       const id = (item as { value: string }).value;
       if (isUuidV7(id)) {
         ids.push(id);
@@ -243,7 +247,9 @@ export class ScimService {
     return serializeScimToken(updated);
   }
 
-  async authenticateBearer(authHeader: string | undefined): Promise<{ workspaceId: string; tokenId: string }> {
+  async authenticateBearer(
+    authHeader: string | undefined,
+  ): Promise<{ workspaceId: string; tokenId: string }> {
     if (!authHeader || !authHeader.toLowerCase().startsWith('bearer ')) {
       throw new ScimHttpError(401, 'Missing or malformed SCIM Bearer token');
     }
@@ -660,13 +666,7 @@ export class ScimService {
     const existing = await this.db
       .selectFrom('workspace_member as wm')
       .innerJoin('user as u', 'u.id', 'wm.user_id')
-      .select([
-        'wm.id as member_id',
-        'wm.status',
-        'wm.external_id',
-        'u.email',
-        'u.name',
-      ])
+      .select(['wm.id as member_id', 'wm.status', 'wm.external_id', 'u.email', 'u.name'])
       .where('wm.workspace_id', '=', workspaceId)
       .where('wm.user_id', '=', userId)
       .executeTakeFirst();
@@ -800,10 +800,7 @@ export class ScimService {
         .where('user_id', '=', userId)
         .execute();
 
-      await trx
-        .deleteFrom('workspace_member')
-        .where('id', '=', existing.id)
-        .execute();
+      await trx.deleteFrom('workspace_member').where('id', '=', existing.id).execute();
 
       await trx
         .insertInto('event_outbox')
@@ -823,7 +820,10 @@ export class ScimService {
   // SCIM 2.0 /Groups CRUD (Syncs Workspace Permission Groups)
   // ---------------------------------------------------------------------------
 
-  private async serializeScimGroup(workspaceId: string, groupId: string): Promise<ScimGroup | null> {
+  private async serializeScimGroup(
+    workspaceId: string,
+    groupId: string,
+  ): Promise<ScimGroup | null> {
     const group = await this.db
       .selectFrom('workspace_group')
       .selectAll()
@@ -987,9 +987,7 @@ export class ScimService {
               added_by: null,
               created_at: now,
             })
-            .onConflict((oc) =>
-              oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing(),
-            )
+            .onConflict((oc) => oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing())
             .execute();
         }
       }
@@ -1064,9 +1062,7 @@ export class ScimService {
               added_by: null,
               created_at: now,
             })
-            .onConflict((oc) =>
-              oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing(),
-            )
+            .onConflict((oc) => oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing())
             .execute();
         }
       }
@@ -1113,7 +1109,9 @@ export class ScimService {
         const lowPath = rawPath.toLowerCase();
 
         // Handle members[value eq "<uuid>"] filter path
-        const memberFilterMatch = /^members\[value\s+eq\s+(?:"([^"]+)"|'([^']+)')\]$/i.exec(rawPath);
+        const memberFilterMatch = /^members\[value\s+eq\s+(?:"([^"]+)"|'([^']+)')\]$/i.exec(
+          rawPath,
+        );
         if (memberFilterMatch) {
           const targetUserId = memberFilterMatch[1] ?? memberFilterMatch[2] ?? '';
           if (op.op === 'remove' && isUuidV7(targetUserId)) {
@@ -1162,8 +1160,8 @@ export class ScimService {
                     created_at: now,
                   })
                   .onConflict((oc) =>
-              oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing(),
-            )
+                    oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing(),
+                  )
                   .execute();
               }
             }
@@ -1203,8 +1201,8 @@ export class ScimService {
                     created_at: now,
                   })
                   .onConflict((oc) =>
-              oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing(),
-            )
+                    oc.columns(['workspace_id', 'group_id', 'user_id']).doNothing(),
+                  )
                   .execute();
               }
             }

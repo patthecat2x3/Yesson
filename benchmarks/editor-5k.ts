@@ -231,7 +231,8 @@ async function main(): Promise<void> {
     Y.applyUpdate(ydoc, snapshot1k);
     const pmDoc = readProseMirrorDocFromYDoc(ydoc, schema);
     warmOpen1kHydrateSamples.push(performance.now() - t0);
-    if (pmDoc.childCount !== 1_000) throw new Error(`Expected 1000 blocks, got ${pmDoc.childCount}`);
+    if (pmDoc.childCount !== 1_000)
+      throw new Error(`Expected 1000 blocks, got ${pmDoc.childCount}`);
     ydoc.destroy();
   }
 
@@ -243,7 +244,8 @@ async function main(): Promise<void> {
     Y.applyUpdate(ydoc, snapshot5k);
     const pmDoc = readProseMirrorDocFromYDoc(ydoc, schema);
     warmOpen5kHydrateSamples.push(performance.now() - t0);
-    if (pmDoc.childCount !== 5_000) throw new Error(`Expected 5000 blocks, got ${pmDoc.childCount}`);
+    if (pmDoc.childCount !== 5_000)
+      throw new Error(`Expected 5000 blocks, got ${pmDoc.childCount}`);
     ydoc.destroy();
   }
 

@@ -91,7 +91,9 @@ export async function startHtmlImport(params: {
 
 export async function getImportJob(workspaceId: string, jobId: string): Promise<ImportJob> {
   const qs = new URLSearchParams({ workspace_id: workspaceId });
-  const res = await fetch(`${getApiBaseUrl()}/import/jobs/${encodeURIComponent(jobId)}?${qs.toString()}`);
+  const res = await fetch(
+    `${getApiBaseUrl()}/import/jobs/${encodeURIComponent(jobId)}?${qs.toString()}`,
+  );
   return parseJsonOrThrow<ImportJob>(res);
 }
 
@@ -107,15 +109,18 @@ export async function resumeNotionApiImport(params: {
   jobId: string;
   notionToken: string;
 }): Promise<ImportJob> {
-  const res = await fetch(`${getApiBaseUrl()}/import/jobs/${encodeURIComponent(params.jobId)}/resume`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      workspace_id: params.workspaceId,
-      notion_token: params.notionToken,
-      wait: false,
-    }),
-  });
+  const res = await fetch(
+    `${getApiBaseUrl()}/import/jobs/${encodeURIComponent(params.jobId)}/resume`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workspace_id: params.workspaceId,
+        notion_token: params.notionToken,
+        wait: false,
+      }),
+    },
+  );
   return parseJsonOrThrow<ImportJob>(res);
 }
 

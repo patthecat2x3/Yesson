@@ -98,8 +98,7 @@ export function PageHistoryDrawer({
     return pushEscapeHandler(`history-drawer-${escapeId}`, () => onCloseRef.current());
   }, [escapeId]);
 
-  const selectedSnapshot =
-    snapshots.find((s) => s.id === selectedId) ?? snapshots[0] ?? null;
+  const selectedSnapshot = snapshots.find((s) => s.id === selectedId) ?? snapshots[0] ?? null;
 
   const diffLines = useMemo(() => {
     if (!selectedSnapshot) return [];
@@ -126,7 +125,11 @@ export function PageHistoryDrawer({
         className="flex items-center justify-between border-b px-4 pt-2.5"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
-        <div role="tablist" aria-label="Page updates and history" className="flex items-center gap-4">
+        <div
+          role="tablist"
+          aria-label="Page updates and history"
+          className="flex items-center gap-4"
+        >
           {onSwitchToUpdates && (
             <button
               type="button"
@@ -232,14 +235,19 @@ export function PageHistoryDrawer({
           {selectedSnapshot ? (
             <>
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1 rounded-md border p-0.5 text-[11px]" style={{ borderColor: 'var(--yesson-border)' }}>
+                <div
+                  className="flex items-center gap-1 rounded-md border p-0.5 text-[11px]"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
                   <button
                     type="button"
                     data-testid="history-mode-preview"
                     aria-pressed={viewMode === 'preview'}
                     onClick={() => setViewMode('preview')}
                     className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                      viewMode === 'preview' ? 'yesson-active font-semibold' : 'opacity-65 hover:opacity-100'
+                      viewMode === 'preview'
+                        ? 'yesson-active font-semibold'
+                        : 'opacity-65 hover:opacity-100'
                     }`}
                   >
                     Preview
@@ -250,7 +258,9 @@ export function PageHistoryDrawer({
                     aria-pressed={viewMode === 'diff'}
                     onClick={() => setViewMode('diff')}
                     className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                      viewMode === 'diff' ? 'yesson-active font-semibold' : 'opacity-65 hover:opacity-100'
+                      viewMode === 'diff'
+                        ? 'yesson-active font-semibold'
+                        : 'opacity-65 hover:opacity-100'
                     }`}
                   >
                     Diff

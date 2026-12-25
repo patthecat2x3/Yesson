@@ -11,10 +11,13 @@ import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { WebhooksService } from './service.js';
 import type { WebhookWorker } from './worker.js';
 
+type SafeParseFailure = {
+  success: false;
+  error: { issues: Array<{ path: Array<string | number>; message: string }> };
+};
+
 interface ParseSchemaLike<T> {
-  safeParse: (raw: unknown) =>
-    | { success: true; data: T }
-    | { success: false; error: { issues: Array<{ path: Array<string | number>; message: string }> } };
+  safeParse: (raw: unknown) => { success: true; data: T } | SafeParseFailure;
 }
 
 function parseOrThrow<T>(schema: ParseSchemaLike<T>, raw: unknown): T {
@@ -84,18 +87,15 @@ export function registerWebhookRoutes(
   });
 
   // Rotate webhook signing secret
-  app.post(
-    '/api/integrations/:appId/webhooks/:webhookId/rotate-secret',
-    async (request, reply) => {
-      const p = (request.params ?? {}) as Record<string, unknown>;
-      const b = (request.body ?? {}) as Record<string, unknown>;
-      const appId = requireUuidField(p['appId'], 'appId');
-      const webhookId = requireUuidField(p['webhookId'], 'webhookId');
-      const workspaceId = requireUuidField(b['workspace_id'], 'workspace_id');
-      const rotated = await webhooksService.rotateSecret(workspaceId, appId, webhookId);
-      return reply.status(200).send(rotated);
-    },
-  );
+  app.post('/api/integrations/:appId/webhooks/:webhookId/rotate-secret', async (request, reply) => {
+    const p = (request.params ?? {}) as Record<string, unknown>;
+    const b = (request.body ?? {}) as Record<string, unknown>;
+    const appId = requireUuidField(p['appId'], 'appId');
+    const webhookId = requireUuidField(p['webhookId'], 'webhookId');
+    const workspaceId = requireUuidField(b['workspace_id'], 'workspace_id');
+    const rotated = await webhooksService.rotateSecret(workspaceId, appId, webhookId);
+    return reply.status(200).send(rotated);
+  });
 
   // List delivery logs for a webhook subscription
   app.get('/api/integrations/:appId/webhooks/:webhookId/deliveries', async (request, reply) => {

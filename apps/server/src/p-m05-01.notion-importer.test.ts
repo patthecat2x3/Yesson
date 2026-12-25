@@ -58,7 +58,8 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
   let rateLimits = 0;
 
   const fetchFn: FetchLike = async (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const parsed = new URL(url);
 
     // Simulate Notion 429 rate-limit response on first search call
@@ -103,7 +104,13 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
               properties: {
                 title: {
                   type: 'title',
-                  title: [{ type: 'text', plain_text: 'Engineering Hub', text: { content: 'Engineering Hub' } }],
+                  title: [
+                    {
+                      type: 'text',
+                      plain_text: 'Engineering Hub',
+                      text: { content: 'Engineering Hub' },
+                    },
+                  ],
                 },
               },
             },
@@ -115,7 +122,13 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
               properties: {
                 title: {
                   type: 'title',
-                  title: [{ type: 'text', plain_text: 'Architecture Spec', text: { content: 'Architecture Spec' } }],
+                  title: [
+                    {
+                      type: 'text',
+                      plain_text: 'Architecture Spec',
+                      text: { content: 'Architecture Spec' },
+                    },
+                  ],
                 },
               },
             },
@@ -169,7 +182,12 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             is_inline: false,
             properties: {
               Name: { id: 'title', name: 'Name', type: 'title' },
-              Hours: { id: 'num_hours', name: 'Hours', type: 'number', number: { format: 'number' } },
+              Hours: {
+                id: 'num_hours',
+                name: 'Hours',
+                type: 'number',
+                number: { format: 'number' },
+              },
               Done: { id: 'chk_done', name: 'Done', type: 'checkbox' },
               Attachments: { id: 'files_att', name: 'Attachments', type: 'files' },
               Project: {
@@ -217,7 +235,9 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             properties: {
               Name: {
                 type: 'title',
-                title: [{ type: 'text', plain_text: 'Project Alpha', text: { content: 'Project Alpha' } }],
+                title: [
+                  { type: 'text', plain_text: 'Project Alpha', text: { content: 'Project Alpha' } },
+                ],
               },
               Tasks: {
                 type: 'relation',
@@ -242,7 +262,13 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             properties: {
               Name: {
                 type: 'title',
-                title: [{ type: 'text', plain_text: 'Build Importer', text: { content: 'Build Importer' } }],
+                title: [
+                  {
+                    type: 'text',
+                    plain_text: 'Build Importer',
+                    text: { content: 'Build Importer' },
+                  },
+                ],
               },
               Hours: { type: 'number', number: 6 },
               Done: { type: 'checkbox', checkbox: true },
@@ -273,7 +299,9 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             properties: {
               Name: {
                 type: 'title',
-                title: [{ type: 'text', plain_text: 'Ship Cutover', text: { content: 'Ship Cutover' } }],
+                title: [
+                  { type: 'text', plain_text: 'Ship Cutover', text: { content: 'Ship Cutover' } },
+                ],
               },
               Hours: { type: 'number', number: 4 },
               Done: { type: 'checkbox', checkbox: false },
@@ -302,7 +330,13 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             id: 'b0000001-0000-4000-8000-000000000001',
             type: 'heading_1',
             heading_1: {
-              rich_text: [{ type: 'text', plain_text: 'Welcome to Yesson', text: { content: 'Welcome to Yesson' } }],
+              rich_text: [
+                {
+                  type: 'text',
+                  plain_text: 'Welcome to Yesson',
+                  text: { content: 'Welcome to Yesson' },
+                },
+              ],
             },
           },
           {
@@ -323,7 +357,9 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
                   plain_text: 'direct link',
                   text: {
                     content: 'direct link',
-                    link: { url: `https://www.notion.so/Architecture-Spec-${FX.childPage.replace(/-/g, '')}` },
+                    link: {
+                      url: `https://www.notion.so/Architecture-Spec-${FX.childPage.replace(/-/g, '')}`,
+                    },
                   },
                 },
               ],
@@ -333,7 +369,9 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             object: 'block',
             id: FX.aiSummaryBlock,
             type: 'ai_block',
-            ai_block: { rich_text: [{ type: 'text', plain_text: 'Notion AI summary should be skipped' }] },
+            ai_block: {
+              rich_text: [{ type: 'text', plain_text: 'Notion AI summary should be skipped' }],
+            },
           },
           {
             object: 'block',
@@ -350,7 +388,13 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
               file: {
                 url: 'https://prod-files-secure.s3.us-west-2.amazonaws.com/ws/screenshot.png?X-Amz-Expires=3600',
               },
-              caption: [{ type: 'text', plain_text: 'Architecture diagram', text: { content: 'Architecture diagram' } }],
+              caption: [
+                {
+                  type: 'text',
+                  plain_text: 'Architecture diagram',
+                  text: { content: 'Architecture diagram' },
+                },
+              ],
             },
           },
           {
@@ -376,7 +420,13 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
             type: 'callout',
             callout: {
               icon: { type: 'emoji', emoji: '📌' },
-              rich_text: [{ type: 'text', plain_text: 'Synced release checklist', text: { content: 'Synced release checklist' } }],
+              rich_text: [
+                {
+                  type: 'text',
+                  plain_text: 'Synced release checklist',
+                  text: { content: 'Synced release checklist' },
+                },
+              ],
             },
           },
         ],
@@ -427,14 +477,26 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
               id: FX.comment1,
               parent: { type: 'page_id', page_id: FX.rootPage },
               discussion_id: FX.discussion1,
-              rich_text: [{ type: 'text', plain_text: 'Looks ready for cutover!', text: { content: 'Looks ready for cutover!' } }],
+              rich_text: [
+                {
+                  type: 'text',
+                  plain_text: 'Looks ready for cutover!',
+                  text: { content: 'Looks ready for cutover!' },
+                },
+              ],
             },
             {
               object: 'comment',
               id: FX.comment2,
               parent: { type: 'page_id', page_id: FX.rootPage },
               discussion_id: FX.discussion1,
-              rich_text: [{ type: 'text', plain_text: 'Confirmed zero duplicates.', text: { content: 'Confirmed zero duplicates.' } }],
+              rich_text: [
+                {
+                  type: 'text',
+                  plain_text: 'Confirmed zero duplicates.',
+                  text: { content: 'Confirmed zero duplicates.' },
+                },
+              ],
             },
           ],
         });
@@ -442,7 +504,10 @@ function createRecordedNotionFixtureFetch(options: { inject429Once?: boolean } =
       return jsonResponse({ object: 'list', has_more: false, next_cursor: null, results: [] });
     }
 
-    return jsonResponse({ object: 'error', status: 404, code: 'object_not_found', message: `Not mocked: ${url}` }, 404);
+    return jsonResponse(
+      { object: 'error', status: 404, code: 'object_not_found', message: `Not mocked: ${url}` },
+      404,
+    );
   };
 
   return { fetchFn, rateLimitCount: () => rateLimits };
@@ -482,7 +547,10 @@ describe('P-M05-01: Resumable Notion API & ZIP Importer + Parity Report', () => 
 
   it('imports Notion workspace via API with 429 retry, 2-way relations, rollups, exact Formula 2.0 parity, file re-hosting, AI-block skipping, and comments', async () => {
     const workspaceId = await createTestWorkspace('notion-full');
-    const blobStore = createBlobStore({ driver: 'local-fs', rootDir: path.join(tempBlobDir, 'full') });
+    const blobStore = createBlobStore({
+      driver: 'local-fs',
+      rootDir: path.join(tempBlobDir, 'full'),
+    });
     const fixture = createRecordedNotionFixtureFetch({ inject429Once: true });
 
     const app = await buildServer({
@@ -525,15 +593,18 @@ describe('P-M05-01: Resumable Notion API & ZIP Importer + Parity Report', () => 
       // R1: AI-only blocks skipped cleanly and logged in Parity Report
       expect(job.stats.skipped_ai_blocks).toBe(2);
       expect(job.parity_report.skipped_ai_blocks).toHaveLength(2);
-      expect(job.parity_report.skipped_ai_blocks.map((s: { notion_type: string }) => s.notion_type).sort()).toEqual([
-        'ai_block',
-        'unsupported',
-      ]);
+      expect(
+        job.parity_report.skipped_ai_blocks
+          .map((s: { notion_type: string }) => s.notion_type)
+          .sort(),
+      ).toEqual(['ai_block', 'unsupported']);
 
       // Exact Formula 2.0 parity comparison (2 formulas x 2 task rows = 4 checks, 100% matched)
       expect(job.stats.formulas_checked).toBe(4);
       expect(job.stats.formulas_matched).toBe(4);
-      expect(job.parity_report.formula_checks.every((fc: { matched: boolean }) => fc.matched)).toBe(true);
+      expect(job.parity_report.formula_checks.every((fc: { matched: boolean }) => fc.matched)).toBe(
+        true,
+      );
 
       // 2-way relations & rollups resolved
       expect(job.stats.relations_resolved).toBeGreaterThanOrEqual(2);
@@ -601,7 +672,10 @@ describe('P-M05-01: Resumable Notion API & ZIP Importer + Parity Report', () => 
 
   it('resumes cleanly after simulated mid-Pass-1 and mid-Pass-2 crashes with 0 duplicate pages, DBs, rows, or comments', async () => {
     const workspaceId = await createTestWorkspace('crash-resume');
-    const blobStore = createBlobStore({ driver: 'local-fs', rootDir: path.join(tempBlobDir, 'resume') });
+    const blobStore = createBlobStore({
+      driver: 'local-fs',
+      rootDir: path.join(tempBlobDir, 'resume'),
+    });
     const service = new PortabilityImportService(db, blobStore);
     const fixture = createRecordedNotionFixtureFetch();
 
@@ -696,7 +770,10 @@ describe('P-M05-01: Resumable Notion API & ZIP Importer + Parity Report', () => 
 
   it('imports a standard Notion Markdown & CSV ZIP export offline with re-hosted images and resolved links', async () => {
     const workspaceId = await createTestWorkspace('notion-zip');
-    const blobStore = createBlobStore({ driver: 'local-fs', rootDir: path.join(tempBlobDir, 'zip') });
+    const blobStore = createBlobStore({
+      driver: 'local-fs',
+      rootDir: path.join(tempBlobDir, 'zip'),
+    });
 
     const rootNotionId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     const childNotionId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -715,7 +792,12 @@ describe('P-M05-01: Resumable Notion API & ZIP Importer + Parity Report', () => 
       },
       {
         name: `Team Wiki ${rootNotionId}/Onboarding Guide ${childNotionId}.md`,
-        content: ['# Onboarding Guide', '', '- [x] Clone Yesson repo', '- [ ] Import workspace'].join('\n'),
+        content: [
+          '# Onboarding Guide',
+          '',
+          '- [x] Clone Yesson repo',
+          '- [ ] Import workspace',
+        ].join('\n'),
       },
       {
         name: `Team Wiki ${rootNotionId}/hero.png`,

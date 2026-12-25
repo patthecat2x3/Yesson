@@ -95,9 +95,7 @@ export function CalloutIconPopover({
   const filteredCallout = useMemo(
     () =>
       q
-        ? CALLOUT_EMOJI_CATEGORY.filter(
-            (e) => e.label.includes(q) || e.emoji.includes(q),
-          )
+        ? CALLOUT_EMOJI_CATEGORY.filter((e) => e.label.includes(q) || e.emoji.includes(q))
         : CALLOUT_EMOJI_CATEGORY,
     [q],
   );
@@ -247,10 +245,7 @@ export function CalloutIconPopover({
           ))}
 
           {filteredCallout.length === 0 && filteredGroups.length === 0 && (
-            <div
-              className="py-4 text-center text-xs"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
+            <div className="py-4 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               No matching icons
             </div>
           )}

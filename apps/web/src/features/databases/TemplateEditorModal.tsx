@@ -73,9 +73,9 @@ export function TemplateEditorModal({
 }: TemplateEditorModalProps) {
   const [name, setName] = useState(template?.name ?? '');
   const [icon, setIcon] = useState<string>(template?.icon ?? '📋');
-  const [defaultProperties, setDefaultProperties] = useState<Record<string, unknown>>(
-    () => ({ ...(template?.defaultProperties ?? {}) }),
-  );
+  const [defaultProperties, setDefaultProperties] = useState<Record<string, unknown>>(() => ({
+    ...(template?.defaultProperties ?? {}),
+  }));
   const [setAsCollectionDefault, setSetAsCollectionDefault] = useState(isDefaultForCollection);
   const [repeatEnabled, setRepeatEnabled] = useState<boolean>(
     Boolean(template?.recurrence?.enabled),
@@ -83,15 +83,12 @@ export function TemplateEditorModal({
   const [repeatFreq, setRepeatFreq] = useState<RecurrenceFrequency>(
     template?.recurrence?.frequency ?? 'daily',
   );
-  const [repeatInterval, setRepeatInterval] = useState<number>(
-    template?.recurrence?.interval ?? 1,
-  );
+  const [repeatInterval, setRepeatInterval] = useState<number>(template?.recurrence?.interval ?? 1);
   const [repeatTime, setRepeatTime] = useState<string>(
     template?.recurrence?.time_of_day ?? '09:00',
   );
   const [repeatTimezone, setRepeatTimezone] = useState<string>(
-    template?.recurrence?.timezone ??
-      (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),
+    template?.recurrence?.timezone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),
   );
   const [repeatDaysOfWeek, setRepeatDaysOfWeek] = useState<number[]>(
     template?.recurrence?.days_of_week ?? [1],
@@ -242,7 +239,10 @@ export function TemplateEditorModal({
             </div>
 
             {repeatEnabled && (
-              <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div
+                className="space-y-2 pt-1 border-t"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span style={{ color: 'var(--yesson-text-muted)' }}>Frequency</span>
                   <Select
@@ -377,7 +377,10 @@ export function TemplateEditorModal({
             )}
           </Popover>
 
-          <label className="inline-flex items-center gap-1.5 cursor-pointer" style={{ color: 'var(--yesson-text)' }}>
+          <label
+            className="inline-flex items-center gap-1.5 cursor-pointer"
+            style={{ color: 'var(--yesson-text)' }}
+          >
             <input
               type="checkbox"
               data-testid="template-set-default-checkbox"
@@ -452,7 +455,10 @@ export function TemplateEditorModal({
                 data-testid="template-insert-today"
                 onClick={() => setName((prev) => `${prev ? `${prev} ` : ''}@Today`)}
                 className="rounded border px-1.5 py-0.5 font-mono text-[10px] yesson-hover cursor-pointer"
-                style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                }}
               >
                 @Today
               </button>
@@ -461,7 +467,10 @@ export function TemplateEditorModal({
                 data-testid="template-insert-now"
                 onClick={() => setName((prev) => `${prev ? `${prev} ` : ''}@Now`)}
                 className="rounded border px-1.5 py-0.5 font-mono text-[10px] yesson-hover cursor-pointer"
-                style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                }}
               >
                 @Now
               </button>
@@ -469,17 +478,17 @@ export function TemplateEditorModal({
           </div>
 
           {/* Prefilled Properties Stack */}
-          <div
-            className="space-y-1 border-y py-3"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
+          <div className="space-y-1 border-y py-3" style={{ borderColor: 'var(--yesson-border)' }}>
             {editableProps.map((prop) => (
               <div
                 key={prop.id}
                 data-testid={`template-prop-row-${prop.name.toLowerCase().replace(/\s+/g, '-')}`}
                 className="flex items-center gap-3 rounded-[5px] px-1 py-1 text-xs"
               >
-                <span className="w-36 shrink-0 truncate" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="w-36 shrink-0 truncate"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   {prop.name}
                 </span>
                 <div className="min-w-0 flex-1">

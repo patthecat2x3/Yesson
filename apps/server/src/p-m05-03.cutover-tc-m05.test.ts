@@ -54,7 +54,10 @@ function startLocalS3TestServer() {
         .filter((k) => k.startsWith(prefix))
         .sort();
       const contents = keys
-        .map((k) => `<Contents><Key>${k}</Key><Size>${bucket.get(k)!.body.byteLength}</Size></Contents>`)
+        .map(
+          (k) =>
+            `<Contents><Key>${k}</Key><Size>${bucket.get(k)!.body.byteLength}</Size></Contents>`,
+        )
         .join('');
       const xml =
         `<?xml version="1.0" encoding="UTF-8"?>` +
@@ -158,7 +161,11 @@ describe('P-M05-03 / TC-M05 — Storage Migration CLI & Full Notion Cutover Pari
 
   afterAll(async () => {
     for (const wsId of createdWorkspaces) {
-      await db.deleteFrom('workspace').where('id', '=', wsId).execute().catch(() => undefined);
+      await db
+        .deleteFrom('workspace')
+        .where('id', '=', wsId)
+        .execute()
+        .catch(() => undefined);
     }
     await db.destroy();
     await s3Server.close();
@@ -172,8 +179,16 @@ describe('P-M05-03 / TC-M05 — Storage Migration CLI & Full Notion Cutover Pari
 
     const localStore = new LocalFsBlobStore({ rootDir: srcDir });
     const samples = [
-      { bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]), ct: 'image/png', name: 'hero.png' },
-      { bytes: new TextEncoder().encode('%PDF-1.7 Yesson Cutover Spec'), ct: 'application/pdf', name: 'spec.pdf' },
+      {
+        bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]),
+        ct: 'image/png',
+        name: 'hero.png',
+      },
+      {
+        bytes: new TextEncoder().encode('%PDF-1.7 Yesson Cutover Spec'),
+        ct: 'application/pdf',
+        name: 'spec.pdf',
+      },
     ];
     for (const s of samples) {
       const sha = hashBytesSha256(s.bytes);
@@ -285,7 +300,11 @@ describe('P-M05-03 / TC-M05 — Storage Migration CLI & Full Notion Cutover Pari
                 parent: { type: 'workspace', workspace: true },
                 icon: { type: 'emoji', emoji: '🧭' },
                 properties: {
-                  title: { id: 'title', type: 'title', title: [{ plain_text: 'Studio Portal Hub' }] },
+                  title: {
+                    id: 'title',
+                    type: 'title',
+                    title: [{ plain_text: 'Studio Portal Hub' }],
+                  },
                 },
               },
               {
@@ -306,7 +325,12 @@ describe('P-M05-03 / TC-M05 — Storage Migration CLI & Full Notion Cutover Pari
                       ],
                     },
                   },
-                  Score: { id: 'score', name: 'Score', type: 'number', number: { format: 'number' } },
+                  Score: {
+                    id: 'score',
+                    name: 'Score',
+                    type: 'number',
+                    number: { format: 'number' },
+                  },
                   Weighted: {
                     id: 'weighted',
                     name: 'Weighted',
@@ -331,7 +355,11 @@ describe('P-M05-03 / TC-M05 — Storage Migration CLI & Full Notion Cutover Pari
                 id: 'n-row-bug-1',
                 parent: { type: 'database_id', database_id: 'n-db-defects' },
                 properties: {
-                  Name: { id: 'title', type: 'title', title: [{ plain_text: 'P0 UI Defect Ticket' }] },
+                  Name: {
+                    id: 'title',
+                    type: 'title',
+                    title: [{ plain_text: 'P0 UI Defect Ticket' }],
+                  },
                   Severity: { id: 'sev', type: 'select', select: { name: 'P0' } },
                   Score: { id: 'score', type: 'number', number: 21 },
                   Weighted: {

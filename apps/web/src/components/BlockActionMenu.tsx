@@ -242,14 +242,8 @@ export function BlockActionMenu({
     return () => window.cancelAnimationFrame(raf);
   }, [primaryBlockId]);
 
-  const blockTypeLabel = useMemo(
-    () => getBlockTypeLabel(editor, blockIds),
-    [editor, blockIds],
-  );
-  const counts = useMemo(
-    () => computeSelectedBlockCounts(editor, blockIds),
-    [editor, blockIds],
-  );
+  const blockTypeLabel = useMemo(() => getBlockTypeLabel(editor, blockIds), [editor, blockIds]);
+  const counts = useMemo(() => computeSelectedBlockCounts(editor, blockIds), [editor, blockIds]);
 
   const otherPages = useMemo(() => {
     const base = pages.filter((p) => p.id !== currentPageId);
@@ -380,7 +374,9 @@ export function BlockActionMenu({
                 }}
                 onMouseEnter={(e) => openFlyout('turnInto', e.currentTarget)}
                 onClick={(e) =>
-                  submenu === 'turnInto' ? setSubmenu('none') : openFlyout('turnInto', e.currentTarget)
+                  submenu === 'turnInto'
+                    ? setSubmenu('none')
+                    : openFlyout('turnInto', e.currentTarget)
                 }
               >
                 <span className="flex items-center gap-2">
@@ -468,29 +464,34 @@ export function BlockActionMenu({
                   <MessageSquare size={14} className="opacity-70" />
                   <span>Comment</span>
                 </span>
-                <span className="font-mono text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="font-mono text-[10px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Ctrl+Shift+M
                 </span>
               </button>
             )}
 
-            {canComment && onToggleSuggestingMode && matchesAction('Suggest edits', 'track changes') && (
-              <button
-                type="button"
-                data-testid="block-action-suggest"
-                className={itemCls}
-                onMouseEnter={closeFlyout}
-                onClick={() => {
-                  onToggleSuggestingMode();
-                  onClose();
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <PenLine size={14} className="opacity-70" />
-                  <span>{suggestingMode ? 'Stop suggesting' : 'Suggest edits'}</span>
-                </span>
-              </button>
-            )}
+            {canComment &&
+              onToggleSuggestingMode &&
+              matchesAction('Suggest edits', 'track changes') && (
+                <button
+                  type="button"
+                  data-testid="block-action-suggest"
+                  className={itemCls}
+                  onMouseEnter={closeFlyout}
+                  onClick={() => {
+                    onToggleSuggestingMode();
+                    onClose();
+                  }}
+                >
+                  <span className="flex items-center gap-2">
+                    <PenLine size={14} className="opacity-70" />
+                    <span>{suggestingMode ? 'Stop suggesting' : 'Suggest edits'}</span>
+                  </span>
+                </button>
+              )}
 
             {matchesAction('Copy link to block', 'url anchor') && (
               <button
@@ -525,7 +526,10 @@ export function BlockActionMenu({
                   <Copy size={14} className="opacity-70" />
                   <span>Duplicate</span>
                 </span>
-                <span className="font-mono text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="font-mono text-[10px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Ctrl+D
                 </span>
               </button>
@@ -553,7 +557,10 @@ export function BlockActionMenu({
 
             {/* Inline filtered Turn Into shortcuts when searching */}
             {normSearch && filteredTurnInto.length > 0 && (
-              <div className="mt-1 border-t pt-1" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+              <div
+                className="mt-1 border-t pt-1"
+                style={{ borderColor: 'var(--yesson-border-subtle)' }}
+              >
                 <div
                   className="px-2 py-1 text-[10px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
@@ -610,213 +617,213 @@ export function BlockActionMenu({
             width={flyoutWidth}
             maxHeight={Math.min(320, flyoutPos.maxHeight)}
           >
-              {submenu === 'turnInto' && (
-                <div className="max-h-72 overflow-y-auto space-y-0.5">
-                  {BLOCK_TURN_INTO_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`block-turn-into-${opt.id}`}
-                      className={itemCls}
-                      onClick={() => {
-                        editor.commands.turnBlocksInto(blockIds, opt.id);
-                        onClose();
-                      }}
-                    >
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {submenu === 'moveTo' && (
-                <div className="flex flex-col gap-1.5">
-                  <div
-                    className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
-                    style={{
-                      backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-border)',
+            {submenu === 'turnInto' && (
+              <div className="max-h-72 overflow-y-auto space-y-0.5">
+                {BLOCK_TURN_INTO_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`block-turn-into-${opt.id}`}
+                    className={itemCls}
+                    onClick={() => {
+                      editor.commands.turnBlocksInto(blockIds, opt.id);
+                      onClose();
                     }}
                   >
-                    <Search size={12} className="shrink-0 opacity-50" />
-                    <input
-                      type="text"
-                      data-testid="block-action-move-to-search"
-                      value={moveSearch}
-                      onChange={(e) => setMoveSearch(e.target.value)}
-                      placeholder="Move to page..."
-                      className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-                      autoFocus
-                    />
-                  </div>
-                  <div className="max-h-56 overflow-y-auto space-y-0.5">
-                    {otherPages.length === 0 ? (
-                      <div
-                        className="px-2 py-3 text-center text-xs"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        No matching pages
-                      </div>
-                    ) : (
-                      otherPages.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          data-testid={`move-to-page-${p.id}`}
-                          className={itemCls}
-                          onClick={() => {
-                            onMoveToPage(blockIds, p.id);
-                            onClose();
-                          }}
-                        >
-                          <span className="flex min-w-0 items-center gap-2 truncate">
-                            {p.icon ? (
-                              <span className="text-sm">{p.icon}</span>
-                            ) : (
-                              <FileText size={13} className="shrink-0 opacity-60" />
-                            )}
-                            <span className="truncate">{p.title || 'Untitled'}</span>
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-              {submenu === 'color' && (
-                <div className="p-1 space-y-2.5">
-                  {recentColors.length > 0 && (
-                    <div>
-                      <div
-                        className="mb-1 text-[11px] font-medium"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        Recently used
-                      </div>
-                      <div className="flex items-center gap-1">
-                        {recentColors.map((rc) => {
-                          const entry = NOTION_COLOR_PALETTE.find((c) => c.hue === rc.hue);
-                          if (!entry) return null;
-                          return (
-                            <button
-                              key={`brc-${rc.kind}-${rc.value}`}
-                              type="button"
-                              className="flex h-7 w-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                              style={{
-                                borderColor: 'var(--yesson-border)',
-                                color:
-                                  rc.kind === 'text'
-                                    ? theme === 'dark'
-                                      ? entry.darkText
-                                      : entry.lightText
-                                    : 'var(--yesson-text)',
-                                backgroundColor:
-                                  rc.kind === 'background'
-                                    ? theme === 'dark'
-                                      ? entry.darkBg
-                                      : entry.lightBg
-                                    : 'transparent',
-                              }}
-                              onClick={() => {
-                                if (rc.kind === 'text') {
-                                  editor.commands.setBlocksColor(blockIds, { textColor: rc.hue });
-                                  saveLastUsedColor({ kind: 'text', value: rc.hue });
-                                } else {
-                                  editor.commands.setBlocksColor(blockIds, {
-                                    backgroundColor: rc.value as NotionBackgroundColor,
-                                  });
-                                  saveLastUsedColor({
-                                    kind: 'background',
-                                    value: rc.value as NotionBackgroundColor,
-                                  });
-                                }
-                                onClose();
-                              }}
-                            >
-                              A
-                            </button>
-                          );
-                        })}
-                      </div>
+            {submenu === 'moveTo' && (
+              <div className="flex flex-col gap-1.5">
+                <div
+                  className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg)',
+                    borderColor: 'var(--yesson-border)',
+                  }}
+                >
+                  <Search size={12} className="shrink-0 opacity-50" />
+                  <input
+                    type="text"
+                    data-testid="block-action-move-to-search"
+                    value={moveSearch}
+                    onChange={(e) => setMoveSearch(e.target.value)}
+                    placeholder="Move to page..."
+                    className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+                    autoFocus
+                  />
+                </div>
+                <div className="max-h-56 overflow-y-auto space-y-0.5">
+                  {otherPages.length === 0 ? (
+                    <div
+                      className="px-2 py-3 text-center text-xs"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      No matching pages
                     </div>
+                  ) : (
+                    otherPages.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        data-testid={`move-to-page-${p.id}`}
+                        className={itemCls}
+                        onClick={() => {
+                          onMoveToPage(blockIds, p.id);
+                          onClose();
+                        }}
+                      >
+                        <span className="flex min-w-0 items-center gap-2 truncate">
+                          {p.icon ? (
+                            <span className="text-sm">{p.icon}</span>
+                          ) : (
+                            <FileText size={13} className="shrink-0 opacity-60" />
+                          )}
+                          <span className="truncate">{p.title || 'Untitled'}</span>
+                        </span>
+                      </button>
+                    ))
                   )}
+                </div>
+              </div>
+            )}
 
+            {submenu === 'color' && (
+              <div className="p-1 space-y-2.5">
+                {recentColors.length > 0 && (
                   <div>
                     <div
                       className="mb-1 text-[11px] font-medium"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      Text color
+                      Recently used
                     </div>
-                    <div className="grid grid-cols-5 gap-1">
-                      {NOTION_COLOR_PALETTE.map((entry) => (
-                        <button
-                          key={`btxt-${entry.hue}`}
-                          type="button"
-                          data-testid={`block-text-color-${entry.hue}`}
-                          title={`${entry.label} text`}
-                          className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            color: theme === 'dark' ? entry.darkText : entry.lightText,
-                          }}
-                          onClick={() => {
-                            const hue = entry.hue as NotionColorHue;
-                            editor.commands.setBlocksColor(blockIds, { textColor: hue });
-                            saveLastUsedColor({ kind: 'text', value: hue });
-                            if (hue !== 'default') {
-                              pushRecentColor({ kind: 'text', hue, value: hue });
-                            }
-                            onClose();
-                          }}
-                        >
-                          A
-                        </button>
-                      ))}
+                    <div className="flex items-center gap-1">
+                      {recentColors.map((rc) => {
+                        const entry = NOTION_COLOR_PALETTE.find((c) => c.hue === rc.hue);
+                        if (!entry) return null;
+                        return (
+                          <button
+                            key={`brc-${rc.kind}-${rc.value}`}
+                            type="button"
+                            className="flex h-7 w-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                            style={{
+                              borderColor: 'var(--yesson-border)',
+                              color:
+                                rc.kind === 'text'
+                                  ? theme === 'dark'
+                                    ? entry.darkText
+                                    : entry.lightText
+                                  : 'var(--yesson-text)',
+                              backgroundColor:
+                                rc.kind === 'background'
+                                  ? theme === 'dark'
+                                    ? entry.darkBg
+                                    : entry.lightBg
+                                  : 'transparent',
+                            }}
+                            onClick={() => {
+                              if (rc.kind === 'text') {
+                                editor.commands.setBlocksColor(blockIds, { textColor: rc.hue });
+                                saveLastUsedColor({ kind: 'text', value: rc.hue });
+                              } else {
+                                editor.commands.setBlocksColor(blockIds, {
+                                  backgroundColor: rc.value as NotionBackgroundColor,
+                                });
+                                saveLastUsedColor({
+                                  kind: 'background',
+                                  value: rc.value as NotionBackgroundColor,
+                                });
+                              }
+                              onClose();
+                            }}
+                          >
+                            A
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
+                )}
 
-                  <div>
-                    <div
-                      className="mb-1 text-[11px] font-medium"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      Background
-                    </div>
-                    <div className="grid grid-cols-5 gap-1">
-                      {NOTION_COLOR_PALETTE.map((entry) => (
-                        <button
-                          key={`bbg-${entry.backgroundKey}`}
-                          type="button"
-                          data-testid={`block-bg-color-${entry.backgroundKey}`}
-                          title={`${entry.label} background`}
-                          className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
-                          }}
-                          onClick={() => {
-                            const bg = entry.backgroundKey as NotionBackgroundColor;
-                            editor.commands.setBlocksColor(blockIds, { backgroundColor: bg });
-                            saveLastUsedColor({ kind: 'background', value: bg });
-                            if (bg !== 'default_background') {
-                              pushRecentColor({
-                                kind: 'background',
-                                hue: entry.hue as NotionColorHue,
-                                value: bg,
-                              });
-                            }
-                            onClose();
-                          }}
-                        >
-                          A
-                        </button>
-                      ))}
-                    </div>
+                <div>
+                  <div
+                    className="mb-1 text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Text color
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {NOTION_COLOR_PALETTE.map((entry) => (
+                      <button
+                        key={`btxt-${entry.hue}`}
+                        type="button"
+                        data-testid={`block-text-color-${entry.hue}`}
+                        title={`${entry.label} text`}
+                        className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                        style={{
+                          borderColor: 'var(--yesson-border)',
+                          color: theme === 'dark' ? entry.darkText : entry.lightText,
+                        }}
+                        onClick={() => {
+                          const hue = entry.hue as NotionColorHue;
+                          editor.commands.setBlocksColor(blockIds, { textColor: hue });
+                          saveLastUsedColor({ kind: 'text', value: hue });
+                          if (hue !== 'default') {
+                            pushRecentColor({ kind: 'text', hue, value: hue });
+                          }
+                          onClose();
+                        }}
+                      >
+                        A
+                      </button>
+                    ))}
                   </div>
                 </div>
-              )}
+
+                <div>
+                  <div
+                    className="mb-1 text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Background
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {NOTION_COLOR_PALETTE.map((entry) => (
+                      <button
+                        key={`bbg-${entry.backgroundKey}`}
+                        type="button"
+                        data-testid={`block-bg-color-${entry.backgroundKey}`}
+                        title={`${entry.label} background`}
+                        className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                        style={{
+                          borderColor: 'var(--yesson-border)',
+                          backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
+                        }}
+                        onClick={() => {
+                          const bg = entry.backgroundKey as NotionBackgroundColor;
+                          editor.commands.setBlocksColor(blockIds, { backgroundColor: bg });
+                          saveLastUsedColor({ kind: 'background', value: bg });
+                          if (bg !== 'default_background') {
+                            pushRecentColor({
+                              kind: 'background',
+                              hue: entry.hue as NotionColorHue,
+                              value: bg,
+                            });
+                          }
+                          onClose();
+                        }}
+                      >
+                        A
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </BlockActionFlyoutPortal>
         )}
       </Popover>

@@ -71,13 +71,7 @@ function stripBlockIdsFromFragment(fragment: Fragment, typeSet: ReadonlySet<stri
 
     if (typeSet.has(node.type.name) && node.attrs['blockId'] != null) {
       changed = true;
-      nodes.push(
-        node.type.create(
-          { ...node.attrs, blockId: null },
-          nextChildContent,
-          node.marks,
-        ),
-      );
+      nodes.push(node.type.create({ ...node.attrs, blockId: null }, nextChildContent, node.marks));
     } else if (nextChildContent !== node.content) {
       nodes.push(node.copy(nextChildContent));
     } else {
@@ -189,7 +183,11 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
               tr.steps.every((step) => {
                 const json = step.toJSON() as {
                   stepType?: string;
-                  slice?: { openStart?: number; openEnd?: number; content?: Array<{ type?: string }> };
+                  slice?: {
+                    openStart?: number;
+                    openEnd?: number;
+                    content?: Array<{ type?: string }>;
+                  };
                 };
                 if (json.stepType !== 'replace') {
                   return false;

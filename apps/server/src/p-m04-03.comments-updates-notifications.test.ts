@@ -85,16 +85,29 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
       .insertInto('user')
       .values([
         { id: ownerId, email: `owner-${ownerId.slice(0, 8)}@yesson.test`, name: 'Alex Owner' },
-        { id: commenterId, email: `commenter-${commenterId.slice(0, 8)}@yesson.test`, name: 'Linh Commenter' },
+        {
+          id: commenterId,
+          email: `commenter-${commenterId.slice(0, 8)}@yesson.test`,
+          name: 'Linh Commenter',
+        },
         { id: viewerId, email: `viewer-${viewerId.slice(0, 8)}@yesson.test`, name: 'View Only' },
-        { id: outsiderId, email: `outsider-${outsiderId.slice(0, 8)}@yesson.test`, name: 'Outsider' },
+        {
+          id: outsiderId,
+          email: `outsider-${outsiderId.slice(0, 8)}@yesson.test`,
+          name: 'Outsider',
+        },
       ])
       .execute();
 
     await db
       .insertInto('workspace_member')
       .values([
-        { id: createUuidV7(), workspace_id: workspaceId, user_id: ownerId, role: 'workspace_owner' },
+        {
+          id: createUuidV7(),
+          workspace_id: workspaceId,
+          user_id: ownerId,
+          role: 'workspace_owner',
+        },
         { id: createUuidV7(), workspace_id: workspaceId, user_id: commenterId, role: 'guest' },
         { id: createUuidV7(), workspace_id: workspaceId, user_id: viewerId, role: 'guest' },
       ])

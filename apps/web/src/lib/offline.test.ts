@@ -245,7 +245,14 @@ describe('P-M10-02: Offline Yjs Persistence, Cache & Sync State', () => {
       uniqueIdPrefix: 'TASK',
       uniqueIdSeq: 1,
       properties: [
-        { id: 'prop-title', name: 'Name', type: 'title', config: {}, isPrimary: true, isVisible: true },
+        {
+          id: 'prop-title',
+          name: 'Name',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
       ],
       rows: [
         {

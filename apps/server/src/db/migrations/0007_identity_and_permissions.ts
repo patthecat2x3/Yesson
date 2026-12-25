@@ -19,9 +19,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .createTable('auth_session')
     .ifNotExists()
     .addColumn('id', 'text', (col) => col.primaryKey())
-    .addColumn('user_id', 'uuid', (col) =>
-      col.notNull().references('user.id').onDelete('cascade'),
-    )
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('user.id').onDelete('cascade'))
     .addColumn('token', 'text', (col) => col.notNull().unique())
     .addColumn('expires_at', 'timestamptz', (col) => col.notNull())
     .addColumn('ip_address', 'text')
@@ -41,9 +39,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .createTable('auth_account')
     .ifNotExists()
     .addColumn('id', 'text', (col) => col.primaryKey())
-    .addColumn('user_id', 'uuid', (col) =>
-      col.notNull().references('user.id').onDelete('cascade'),
-    )
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('user.id').onDelete('cascade'))
     .addColumn('account_id', 'text', (col) => col.notNull())
     .addColumn('provider_id', 'text', (col) => col.notNull())
     .addColumn('access_token', 'text')
@@ -90,9 +86,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('workspace_id', 'uuid', (col) =>
       col.notNull().references('workspace.id').onDelete('cascade'),
     )
-    .addColumn('user_id', 'uuid', (col) =>
-      col.notNull().references('user.id').onDelete('cascade'),
-    )
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('user.id').onDelete('cascade'))
     .addColumn('role', 'text', (col) =>
       col
         .notNull()
@@ -139,9 +133,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('group_id', 'uuid', (col) =>
       col.notNull().references('workspace_group.id').onDelete('cascade'),
     )
-    .addColumn('user_id', 'uuid', (col) =>
-      col.notNull().references('user.id').onDelete('cascade'),
-    )
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('user.id').onDelete('cascade'))
     .addColumn('added_by', 'uuid')
     .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .addPrimaryKeyConstraint('pk_workspace_group_member', ['workspace_id', 'group_id', 'user_id'])
@@ -164,9 +156,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('teamspace_id', 'uuid', (col) =>
       col.notNull().references('teamspace.id').onDelete('cascade'),
     )
-    .addColumn('user_id', 'uuid', (col) =>
-      col.notNull().references('user.id').onDelete('cascade'),
-    )
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('user.id').onDelete('cascade'))
     .addColumn('role', 'text', (col) =>
       col
         .notNull()

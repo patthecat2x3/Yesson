@@ -105,8 +105,11 @@ export function parseCsvToSimpleTable(rawText: string): JSONContent | null {
     return null;
   }
 
-  const delimiter: ',' | '\t' =
-    firstLine.includes('\t') ? '\t' : firstLine.includes(',') ? ',' : ',';
+  const delimiter: ',' | '\t' = firstLine.includes('\t')
+    ? '\t'
+    : firstLine.includes(',')
+      ? ','
+      : ',';
   if (!firstLine.includes(delimiter)) {
     return null;
   }
@@ -176,8 +179,7 @@ function buildSimpleTableFromMatrix(rows: string[][], hasHeaderRow: boolean): JS
 
 function parseMarkdownInline(text: string): JSONContent[] {
   const result: JSONContent[] = [];
-  const tokenRe =
-    /(\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|\*[^*\n]+\*|\[([^\]]+)\]\(([^)\s]+)\))/g;
+  const tokenRe = /(\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|\*[^*\n]+\*|\[([^\]]+)\]\(([^)\s]+)\))/g;
   let lastIndex = 0;
 
   for (const match of text.matchAll(tokenRe)) {
@@ -332,11 +334,7 @@ export function parseMarkdownToBlocks(markdown: string): JSONContent[] {
     }
 
     // GFM Pipe Table
-    if (
-      trimmed.startsWith('|') &&
-      i + 1 < lines.length &&
-      isPipeSeparator(lines[i + 1] ?? '')
-    ) {
+    if (trimmed.startsWith('|') && i + 1 < lines.length && isPipeSeparator(lines[i + 1] ?? '')) {
       const tableRows: string[][] = [parsePipeRow(trimmed)];
       i += 2; // Skip header & separator
       while (i < lines.length && (lines[i] ?? '').trim().startsWith('|')) {
@@ -581,8 +579,7 @@ function makeParagraphFromElement(elem: HTMLElement): JSONContent | null {
 function convertHtmlTable(tableEl: HTMLElement): JSONContent {
   const rowEls = Array.from(tableEl.querySelectorAll('tr'));
   const hasHeaderRow =
-    tableEl.querySelector('thead') !== null ||
-    (rowEls[0]?.querySelectorAll('th').length ?? 0) > 0;
+    tableEl.querySelector('thead') !== null || (rowEls[0]?.querySelectorAll('th').length ?? 0) > 0;
 
   const matrix = rowEls
     .map((tr) =>
@@ -600,7 +597,13 @@ function convertElementToBlocks(elem: HTMLElement): JSONContent[] {
   const tag = elem.tagName.toLowerCase();
   const cls = (elem.getAttribute('class') ?? '').toLowerCase();
 
-  if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'meta' || tag === 'link') {
+  if (
+    tag === 'script' ||
+    tag === 'style' ||
+    tag === 'noscript' ||
+    tag === 'meta' ||
+    tag === 'link'
+  ) {
     return [];
   }
 
@@ -609,7 +612,9 @@ function convertElementToBlocks(elem: HTMLElement): JSONContent[] {
     const iconEl = elem.querySelector('[class*="emoji"], [role="img"], .yesson-callout-icon');
     const icon = iconEl?.textContent?.trim() || '💡';
     const textClone = elem.cloneNode(true) as HTMLElement;
-    textClone.querySelectorAll('[class*="emoji"], [role="img"], .yesson-callout-icon').forEach((n) => n.remove());
+    textClone
+      .querySelectorAll('[class*="emoji"], [role="img"], .yesson-callout-icon')
+      .forEach((n) => n.remove());
     const text = (textClone.textContent ?? '').trim();
     return [
       {
@@ -653,7 +658,10 @@ function convertElementToBlocks(elem: HTMLElement): JSONContent[] {
   }
 
   // Notion Bookmark block
-  if (cls.includes('notion-bookmark-block') || elem.getAttribute('data-type') === 'bookmark-block') {
+  if (
+    cls.includes('notion-bookmark-block') ||
+    elem.getAttribute('data-type') === 'bookmark-block'
+  ) {
     const anchor = elem.querySelector('a[href]');
     const url = sanitizeMediaUrl(
       elem.getAttribute('data-url') ?? anchor?.getAttribute('href') ?? '',
@@ -783,7 +791,9 @@ function convertElementToBlocks(elem: HTMLElement): JSONContent[] {
 
   // Lists (ul / ol, including checkbox task lists)
   if (tag === 'ul' || tag === 'ol') {
-    const liEls = Array.from(elem.children).filter((c) => c.tagName.toLowerCase() === 'li') as HTMLElement[];
+    const liEls = Array.from(elem.children).filter(
+      (c) => c.tagName.toLowerCase() === 'li',
+    ) as HTMLElement[];
     if (liEls.length === 0) return [];
 
     const hasCheckboxes = liEls.some((li) => li.querySelector('input[type="checkbox"]') !== null);

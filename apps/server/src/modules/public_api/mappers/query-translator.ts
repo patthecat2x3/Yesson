@@ -138,7 +138,11 @@ export function translateNotionQuery(
     depth: number,
   ): DatabaseFilter | null => {
     if (depth > 12) {
-      throw new NotionApiError(400, 'validation_error', 'Filter nesting exceeds maximum depth of 12');
+      throw new NotionApiError(
+        400,
+        'validation_error',
+        'Filter nesting exceeds maximum depth of 12',
+      );
     }
 
     if (Array.isArray(node['and'])) {
@@ -194,9 +198,7 @@ export function translateNotionQuery(
       );
     }
 
-    const condKey = NOTION_CONDITION_TYPE_KEYS.find(
-      (k) => node[k] && typeof node[k] === 'object',
-    );
+    const condKey = NOTION_CONDITION_TYPE_KEYS.find((k) => node[k] && typeof node[k] === 'object');
     if (!condKey) {
       throw new NotionApiError(
         400,
@@ -221,8 +223,7 @@ export function translateNotionQuery(
   const sorts: DatabaseSort[] = [];
   if (Array.isArray(rawSorts)) {
     for (const s of rawSorts) {
-      const direction =
-        s['direction'] === 'descending' ? 'descending' : 'ascending';
+      const direction = s['direction'] === 'descending' ? 'descending' : 'ascending';
 
       if (s['timestamp'] === 'created_time' || s['timestamp'] === 'last_edited_time') {
         const tsType = s['timestamp'];

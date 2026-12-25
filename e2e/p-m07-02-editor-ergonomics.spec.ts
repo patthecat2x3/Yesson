@@ -34,9 +34,13 @@ test.describe('P-M07-02 — Editor Ergonomics, Recursive Column DnD, 2026 Slash/
 
     await page.mouse.move(dragBox!.x + dragBox!.width / 2, dragBox!.y + dragBox!.height / 2);
     await page.mouse.down();
-    await page.mouse.move(targetBox!.x + targetBox!.width - 12, targetBox!.y + targetBox!.height / 2, {
-      steps: 10,
-    });
+    await page.mouse.move(
+      targetBox!.x + targetBox!.width - 12,
+      targetBox!.y + targetBox!.height / 2,
+      {
+        steps: 10,
+      },
+    );
     await expect(page.getByTestId('drop-indicator-vertical')).toBeVisible();
     await expect(page.getByTestId('block-drag-ghost')).toBeVisible();
     await page.mouse.up();
@@ -214,10 +218,14 @@ test.describe('P-M07-02 — Editor Ergonomics, Recursive Column DnD, 2026 Slash/
     if (process.env.YESSON_CAPTURE_DIR) {
       await page.getByTestId('block-action-turn-into').hover();
       await page.waitForTimeout(100);
-      await page.screenshot({ path: `${process.env.YESSON_CAPTURE_DIR}/light-block-action-menu.png` });
+      await page.screenshot({
+        path: `${process.env.YESSON_CAPTURE_DIR}/light-block-action-menu.png`,
+      });
       await page.keyboard.press('Control+Shift+KeyL');
       await page.waitForTimeout(100);
-      await page.screenshot({ path: `${process.env.YESSON_CAPTURE_DIR}/dark-block-action-menu.png` });
+      await page.screenshot({
+        path: `${process.env.YESSON_CAPTURE_DIR}/dark-block-action-menu.png`,
+      });
       await page.keyboard.press('Control+Shift+KeyL');
     }
 
@@ -271,10 +279,14 @@ test.describe('P-M07-02 — Editor Ergonomics, Recursive Column DnD, 2026 Slash/
     const toolbar = page.getByTestId('selection-toolbar');
     await expect(toolbar).toBeVisible();
     if (process.env.YESSON_CAPTURE_DIR) {
-      await page.screenshot({ path: `${process.env.YESSON_CAPTURE_DIR}/light-selection-toolbar.png` });
+      await page.screenshot({
+        path: `${process.env.YESSON_CAPTURE_DIR}/light-selection-toolbar.png`,
+      });
       await page.keyboard.press('Control+Shift+KeyL');
       await page.waitForTimeout(100);
-      await page.screenshot({ path: `${process.env.YESSON_CAPTURE_DIR}/dark-selection-toolbar.png` });
+      await page.screenshot({
+        path: `${process.env.YESSON_CAPTURE_DIR}/dark-selection-toolbar.png`,
+      });
       await page.keyboard.press('Control+Shift+KeyL');
     }
     await page.getByTestId('toolbar-bold').click();

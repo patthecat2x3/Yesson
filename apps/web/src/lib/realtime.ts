@@ -33,14 +33,17 @@ export interface OfflineSyncStatusInput {
  * Pure helper computing the top-bar Offline / Syncing badge state from
  * browser connectivity, Hocuspocus WS connection/sync state, and queued local edits.
  */
-export function computeOfflineSyncBadgeState(
-  input: OfflineSyncStatusInput,
-): OfflineSyncBadgeState {
+export function computeOfflineSyncBadgeState(input: OfflineSyncStatusInput): OfflineSyncBadgeState {
   if (!input.isOnline) {
     return 'offline';
   }
   if (input.canConnectRemote) {
-    if (!input.wsConnected || !input.wsSynced || input.pendingLocalUpdates > 0 || input.reconnecting) {
+    if (
+      !input.wsConnected ||
+      !input.wsSynced ||
+      input.pendingLocalUpdates > 0 ||
+      input.reconnecting
+    ) {
       return 'syncing';
     }
     return 'synced';
@@ -102,8 +105,7 @@ export function usePageRealtime({
 }: UsePageRealtimeOptions): PageRealtimeState {
   const isOnline = isOnlineProp ?? readNavigatorOnline();
   const resolvedWsUrl = wsUrl !== undefined ? wsUrl : getRealtimeWsUrl();
-  const canConnectRemote =
-    Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
+  const canConnectRemote = Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
 
   const localAwareness = useMemo(() => new Awareness(ydoc), [ydoc]);
   const [activeAwareness, setActiveAwareness] = useState<Awareness>(localAwareness);

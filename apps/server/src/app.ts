@@ -25,10 +25,7 @@ import { registerInboxRoutes } from './modules/inbox/routes.js';
 import { InboxService, ReminderScheduler } from './modules/inbox/service.js';
 import { registerNotificationRoutes } from './modules/notifications/routes.js';
 import { type EmailDigestTransport, SmtpEmailTransport } from './modules/notifications/smtp.js';
-import {
-  NotificationWorker,
-  NotificationWorkerScheduler,
-} from './modules/notifications/worker.js';
+import { NotificationWorker, NotificationWorkerScheduler } from './modules/notifications/worker.js';
 import { registerUpdateRoutes } from './modules/updates/routes.js';
 import { UpdatesService } from './modules/updates/service.js';
 import { registerMediaRoutes } from './modules/media/routes.js';
@@ -233,9 +230,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   });
 
   app.setNotFoundHandler((request, reply) => {
-    const err = createApiError(404, 'not_found', `Route ${request.method} ${request.url} not found`, {
-      requestId: request.id,
-    });
+    const err = createApiError(
+      404,
+      'not_found',
+      `Route ${request.method} ${request.url} not found`,
+      {
+        requestId: request.id,
+      },
+    );
     return reply.status(404).send(err);
   });
 
@@ -371,12 +373,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
           : {}),
       },
     });
-    const scimService = new ScimService(
-      db,
-      authAdapter,
-      securityPolicyService,
-      config.authBaseUrl,
-    );
+    const scimService = new ScimService(db, authAdapter, securityPolicyService, config.authBaseUrl);
     registerSecurityRoutes(app, securityPolicyService, ssoService, scimService);
 
     const teamspacesService = new TeamspacesService(db, identityService);
@@ -650,15 +647,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       wikiVerificationScheduler.start();
     }
 
-    const shouldRunRetentionScheduler = options.enableRetentionScheduler ?? config.nodeEnv !== 'test';
+    const shouldRunRetentionScheduler =
+      options.enableRetentionScheduler ?? config.nodeEnv !== 'test';
     if (shouldRunRetentionScheduler) {
-      trashRetentionScheduler = new TrashRetentionScheduler(
-        retentionService,
-        3_600_000,
-        (err) => {
-          app.log.error({ err }, 'TrashRetentionScheduler tick failed');
-        },
-      );
+      trashRetentionScheduler = new TrashRetentionScheduler(retentionService, 3_600_000, (err) => {
+        app.log.error({ err }, 'TrashRetentionScheduler tick failed');
+      });
       trashRetentionScheduler.start();
     }
 

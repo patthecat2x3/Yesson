@@ -148,7 +148,14 @@ export function buildClientSystemTemplateInstall(
       uniqueIdPrefix: 'PRJ-',
       uniqueIdSeq: 1,
       properties: [
-        { id: projTitleId, name: 'Project name', type: 'title', config: {}, isPrimary: true, isVisible: true },
+        {
+          id: projTitleId,
+          name: 'Project name',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
         {
           id: projStatusId,
           name: 'Status',
@@ -157,8 +164,22 @@ export function buildClientSystemTemplateInstall(
           isPrimary: false,
           isVisible: true,
         },
-        { id: projOwnerId, name: 'Owner', type: 'person', config: {}, isPrimary: false, isVisible: true },
-        { id: projTimelineId, name: 'Timeline', type: 'date', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: projOwnerId,
+          name: 'Owner',
+          type: 'person',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
+        {
+          id: projTimelineId,
+          name: 'Timeline',
+          type: 'date',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
         {
           id: projTasksRelId,
           name: 'Tasks',
@@ -247,7 +268,14 @@ export function buildClientSystemTemplateInstall(
       uniqueIdPrefix: 'TSK-',
       uniqueIdSeq: 3,
       properties: [
-        { id: taskTitleId, name: 'Task name', type: 'title', config: {}, isPrimary: true, isVisible: true },
+        {
+          id: taskTitleId,
+          name: 'Task name',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
         {
           id: taskStatusId,
           name: 'Status',
@@ -256,8 +284,22 @@ export function buildClientSystemTemplateInstall(
           isPrimary: false,
           isVisible: true,
         },
-        { id: taskAssigneeId, name: 'Assignee', type: 'person', config: {}, isPrimary: false, isVisible: true },
-        { id: taskDueId, name: 'Due Date', type: 'date', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: taskAssigneeId,
+          name: 'Assignee',
+          type: 'person',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
+        {
+          id: taskDueId,
+          name: 'Due Date',
+          type: 'date',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
         {
           id: taskPriorityId,
           name: 'Priority',
@@ -272,7 +314,14 @@ export function buildClientSystemTemplateInstall(
           isPrimary: false,
           isVisible: true,
         },
-        { id: taskDoneId, name: 'Done', type: 'checkbox', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: taskDoneId,
+          name: 'Done',
+          type: 'checkbox',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
         {
           id: taskProjRelId,
           name: 'Project',
@@ -462,8 +511,22 @@ export function buildClientSystemTemplateInstall(
       uniqueIdPrefix: 'DOC-',
       uniqueIdSeq: 2,
       properties: [
-        { id: titleId, name: 'Doc title', type: 'title', config: {}, isPrimary: true, isVisible: true },
-        { id: ownerId, name: 'Owner', type: 'person', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: titleId,
+          name: 'Doc title',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
+        {
+          id: ownerId,
+          name: 'Owner',
+          type: 'person',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
         {
           id: verificationId,
           name: 'Verification',
@@ -478,7 +541,14 @@ export function buildClientSystemTemplateInstall(
           isPrimary: false,
           isVisible: true,
         },
-        { id: verifiedUntilId, name: 'Verified Until', type: 'date', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: verifiedUntilId,
+          name: 'Verified Until',
+          type: 'date',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
         {
           id: categoryId,
           name: 'Category',
@@ -611,9 +681,28 @@ export function buildClientSystemTemplateInstall(
       defaultProperties: { [typeId]: optPlanning },
       bodyBlocks: [
         { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Agenda' }] },
-        { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Key updates' }] }] }] },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Key updates' }] }],
+            },
+          ],
+        },
         { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Action Items' }] },
-        { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Follow up with owners' }] }] }] },
+        {
+          type: 'taskList',
+          content: [
+            {
+              type: 'taskItem',
+              attrs: { checked: false },
+              content: [
+                { type: 'paragraph', content: [{ type: 'text', text: 'Follow up with owners' }] },
+              ],
+            },
+          ],
+        },
       ],
       createdAt: now,
       updatedAt: now,
@@ -629,7 +718,14 @@ export function buildClientSystemTemplateInstall(
       uniqueIdPrefix: 'MTG-',
       uniqueIdSeq: 1,
       properties: [
-        { id: titleId, name: 'Meeting', type: 'title', config: {}, isPrimary: true, isVisible: true },
+        {
+          id: titleId,
+          name: 'Meeting',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
         {
           id: typeId,
           name: 'Type',
@@ -645,8 +741,22 @@ export function buildClientSystemTemplateInstall(
           isVisible: true,
         },
         { id: dateId, name: 'Date', type: 'date', config: {}, isPrimary: false, isVisible: true },
-        { id: attendeesId, name: 'Attendees', type: 'person', config: {}, isPrimary: false, isVisible: true },
-        { id: summaryId, name: 'Summary', type: 'text', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: attendeesId,
+          name: 'Attendees',
+          type: 'person',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
+        {
+          id: summaryId,
+          name: 'Summary',
+          type: 'text',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
       ],
       views: [
         {
@@ -725,7 +835,8 @@ export function buildClientSystemTemplateInstall(
     const issuesCollection: ClientCollection = {
       id: colId,
       title: 'Issue Tracker',
-      description: 'Triage bugs and feature requests with Unique IDs, Kanban board, and intake Form.',
+      description:
+        'Triage bugs and feature requests with Unique IDs, Kanban board, and intake Form.',
       icon: '🐛',
       isInline: false,
       isLocked: false,
@@ -733,7 +844,14 @@ export function buildClientSystemTemplateInstall(
       uniqueIdSeq: 1,
       properties: [
         { id: titleId, name: 'Issue', type: 'title', config: {}, isPrimary: true, isVisible: true },
-        { id: uidId, name: 'ID', type: 'unique_id', config: { prefix: 'ISS-' }, isPrimary: false, isVisible: true },
+        {
+          id: uidId,
+          name: 'ID',
+          type: 'unique_id',
+          config: { prefix: 'ISS-' },
+          isPrimary: false,
+          isVisible: true,
+        },
         {
           id: statusId,
           name: 'Status',
@@ -756,8 +874,22 @@ export function buildClientSystemTemplateInstall(
           isPrimary: false,
           isVisible: true,
         },
-        { id: assigneeId, name: 'Assignee', type: 'person', config: {}, isPrimary: false, isVisible: true },
-        { id: dueId, name: 'Due Date', type: 'date', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: assigneeId,
+          name: 'Assignee',
+          type: 'person',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
+        {
+          id: dueId,
+          name: 'Due Date',
+          type: 'date',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
       ],
       views: [
         {
@@ -909,7 +1041,14 @@ export function buildClientSystemTemplateInstall(
     uniqueIdPrefix: 'SPR-',
     uniqueIdSeq: 1,
     properties: [
-      { id: sprintTitleId, name: 'Sprint name', type: 'title', config: {}, isPrimary: true, isVisible: true },
+      {
+        id: sprintTitleId,
+        name: 'Sprint name',
+        type: 'title',
+        config: {},
+        isPrimary: true,
+        isVisible: true,
+      },
       {
         id: sprintStatusId,
         name: 'Sprint status',
@@ -924,7 +1063,14 @@ export function buildClientSystemTemplateInstall(
         isPrimary: false,
         isVisible: true,
       },
-      { id: sprintDatesId, name: 'Dates', type: 'date', config: {}, isPrimary: false, isVisible: true },
+      {
+        id: sprintDatesId,
+        name: 'Dates',
+        type: 'date',
+        config: {},
+        isPrimary: false,
+        isVisible: true,
+      },
       {
         id: sprintTasksRelId,
         name: 'Tasks',
@@ -992,7 +1138,14 @@ export function buildClientSystemTemplateInstall(
   };
 
   const sprintTasksProps: ClientPropertyDef[] = [
-    { id: sTaskTitleId, name: 'Task name', type: 'title', config: {}, isPrimary: true, isVisible: true },
+    {
+      id: sTaskTitleId,
+      name: 'Task name',
+      type: 'title',
+      config: {},
+      isPrimary: true,
+      isVisible: true,
+    },
     {
       id: sTaskStatusId,
       name: 'Status',
@@ -1001,8 +1154,22 @@ export function buildClientSystemTemplateInstall(
       isPrimary: false,
       isVisible: true,
     },
-    { id: sTaskAssigneeId, name: 'Assignee', type: 'person', config: {}, isPrimary: false, isVisible: true },
-    { id: sTaskDueId, name: 'Due Date', type: 'date', config: {}, isPrimary: false, isVisible: true },
+    {
+      id: sTaskAssigneeId,
+      name: 'Assignee',
+      type: 'person',
+      config: {},
+      isPrimary: false,
+      isVisible: true,
+    },
+    {
+      id: sTaskDueId,
+      name: 'Due Date',
+      type: 'date',
+      config: {},
+      isPrimary: false,
+      isVisible: true,
+    },
     {
       id: sTaskPointsId,
       name: 'Story Points',

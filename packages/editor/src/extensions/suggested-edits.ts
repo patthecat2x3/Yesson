@@ -241,7 +241,9 @@ export const SuggestedEditsExtension = Extension.create<
         (enabled: boolean) =>
         ({ editor }) => {
           this.storage.suggesting = enabled;
-          editor.view.dispatch(editor.state.tr.setMeta(suggestedEditsPluginKey, { suggesting: enabled }));
+          editor.view.dispatch(
+            editor.state.tr.setMeta(suggestedEditsPluginKey, { suggesting: enabled }),
+          );
           return true;
         },
 
@@ -251,12 +253,10 @@ export const SuggestedEditsExtension = Extension.create<
           return commands.setSuggestingMode(!this.storage.suggesting);
         },
 
-      setSuggestionAuthor:
-        (author: SuggestionAuthor) =>
-        () => {
-          this.storage.author = author;
-          return true;
-        },
+      setSuggestionAuthor: (author: SuggestionAuthor) => () => {
+        this.storage.author = author;
+        return true;
+      },
 
       acceptSuggestion:
         (suggestionId: string) =>

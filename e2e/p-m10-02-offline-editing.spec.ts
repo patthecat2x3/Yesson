@@ -89,10 +89,11 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
 
     try {
       // Seed real workspace + page block in PostgreSQL 17
-      await pool.query(
-        `INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $3)`,
-        [workspaceId, `offline-e2e-${workspaceId.slice(-8)}`, 'Offline E2E Workspace'],
-      );
+      await pool.query(`INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $3)`, [
+        workspaceId,
+        `offline-e2e-${workspaceId.slice(-8)}`,
+        'Offline E2E Workspace',
+      ]);
       await pool.query(
         `INSERT INTO block (id, workspace_id, type, title, sort_key) VALUES ($1, $2, 'page', $3, 'a0')`,
         [pageId, workspaceId, 'Offline Merge Page'],
@@ -342,7 +343,16 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
     try {
       previewProc = spawn(
         process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-        ['--filter', '@yesson/web', 'preview', '--port', String(previewPort), '--host', '127.0.0.1', '--strictPort'],
+        [
+          '--filter',
+          '@yesson/web',
+          'preview',
+          '--port',
+          String(previewPort),
+          '--host',
+          '127.0.0.1',
+          '--strictPort',
+        ],
         {
           cwd: REPO_ROOT,
           shell: process.platform === 'win32',
@@ -373,8 +383,8 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
         }
       });
 
-      const hasSwController = await page.evaluate(
-        () => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller),
+      const hasSwController = await page.evaluate(() =>
+        Boolean(navigator.serviceWorker && navigator.serviceWorker.controller),
       );
       expect(hasSwController).toBe(true);
 

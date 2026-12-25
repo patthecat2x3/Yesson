@@ -221,7 +221,7 @@ export class PublishService {
 
     const nextExpiresAt =
       input.expires_at === undefined
-        ? existing?.expires_at ?? null
+        ? (existing?.expires_at ?? null)
         : input.expires_at === null
           ? null
           : new Date(input.expires_at);
@@ -557,7 +557,8 @@ export class PublishService {
     options: { pageId?: string | null; actorId?: string | null } = {},
   ): Promise<PublicPageViewResponse> {
     const resolved = await this.resolvePublishedSubtree(slug, options.pageId);
-    const { publish, effectivePolicy, rootBlock, blocksById, orderedBlocks, targetBlock } = resolved;
+    const { publish, effectivePolicy, rootBlock, blocksById, orderedBlocks, targetBlock } =
+      resolved;
 
     const ydoc = await loadHydratedYDoc(this.db, publish.workspace_id, targetBlock.id);
     const html = renderYDocToHtmlBody(ydoc, {
@@ -618,7 +619,7 @@ export class PublishService {
         can_comment: Boolean(publish.allow_comments && isLoggedIn),
         can_duplicate: Boolean(
           publish.allow_duplicate_as_template &&
-            !effectivePolicy.disable_duplicate_to_other_workspaces,
+          !effectivePolicy.disable_duplicate_to_other_workspaces,
         ),
       },
     };
@@ -800,7 +801,10 @@ export class PublishService {
       .execute();
     for (const row of projRows) {
       const prev = sourceProjections.get(row.page_block_id) ?? '';
-      sourceProjections.set(row.page_block_id, prev ? `${prev}\n${row.plain_text}` : row.plain_text);
+      sourceProjections.set(
+        row.page_block_id,
+        prev ? `${prev}\n${row.plain_text}` : row.plain_text,
+      );
     }
 
     const idMap = new Map<string, string>();
@@ -816,9 +820,9 @@ export class PublishService {
         const newId = idMap.get(source.id)!;
         const isRoot = source.id === resolved.rootBlock.id;
         const newParentId = isRoot
-          ? input.target_parent_id ?? null
+          ? (input.target_parent_id ?? null)
           : source.parent_id
-            ? idMap.get(source.parent_id) ?? null
+            ? (idMap.get(source.parent_id) ?? null)
             : null;
 
         await trx

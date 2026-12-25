@@ -1,7 +1,4 @@
-import {
-  formatPropertyValueForCsv,
-  serializeCsv,
-} from '@yesson/contracts';
+import { formatPropertyValueForCsv, serializeCsv } from '@yesson/contracts';
 import type { WorkspacePerson } from '../../types/inbox';
 import { evaluateCollectionRows } from './query-client';
 import type {
@@ -61,10 +58,10 @@ export function buildClientCsvExport({
       if (prop.type === 'created_time') return er.row.createdAt;
       if (prop.type === 'last_edited_time') return er.row.updatedAt;
       if (prop.type === 'created_by') {
-        return er.row.createdBy ? personNames.get(er.row.createdBy) ?? er.row.createdBy : '';
+        return er.row.createdBy ? (personNames.get(er.row.createdBy) ?? er.row.createdBy) : '';
       }
       if (prop.type === 'last_edited_by') {
-        return er.row.updatedBy ? personNames.get(er.row.updatedBy) ?? er.row.updatedBy : '';
+        return er.row.updatedBy ? (personNames.get(er.row.updatedBy) ?? er.row.updatedBy) : '';
       }
       if (prop.type === 'unique_id') {
         const prefix = typeof prop.config['prefix'] === 'string' ? prop.config['prefix'] : null;

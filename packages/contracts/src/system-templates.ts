@@ -45,13 +45,7 @@ export type UpdateTasksConfigRequest = z.infer<typeof UpdateTasksConfigRequestSc
 // ---------------------------------------------------------------------------
 
 export const SystemTemplateIdSchema = z
-  .enum([
-    'projects_and_tasks',
-    'wiki_docs',
-    'meeting_notes',
-    'issue_tracker',
-    'sprints',
-  ])
+  .enum(['projects_and_tasks', 'wiki_docs', 'meeting_notes', 'issue_tracker', 'sprints'])
   .openapi('SystemTemplateId');
 export type SystemTemplateId = z.infer<typeof SystemTemplateIdSchema>;
 

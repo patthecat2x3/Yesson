@@ -55,7 +55,10 @@ function parsePlacePin(er: EvaluatedRow, placePropId: string | null): PlottedPin
     rowId: er.row.id,
     title: er.row.title || 'Untitled',
     icon: er.row.icon,
-    placeName: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
+    placeName:
+      typeof obj.name === 'string' && obj.name.trim()
+        ? obj.name.trim()
+        : `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
     address: typeof obj.address === 'string' && obj.address.trim() ? obj.address.trim() : null,
     latitude: lat,
     longitude: lng,
@@ -94,7 +97,10 @@ function clusterPins(pins: readonly PlottedPin[], zoom: number, enabled: boolean
     const avgLat = group.reduce((s, p) => s + p.latitude, 0) / group.length;
     const avgLng = group.reduce((s, p) => s + p.longitude, 0) / group.length;
     clusters.push({
-      id: group.length === 1 ? `pin-${group[0]!.rowId}` : `cluster-${group.map((g) => g.rowId).join('_')}`,
+      id:
+        group.length === 1
+          ? `pin-${group[0]!.rowId}`
+          : `cluster-${group.map((g) => g.rowId).join('_')}`,
       latitude: avgLat,
       longitude: avgLng,
       pins: group,
@@ -342,7 +348,10 @@ export function MapView({
               className="h-7"
             />
           </div>
-          <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--yesson-text-muted)' }}>
+          <label
+            className="inline-flex items-center gap-1.5"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <Switch
               data-testid="map-cluster-toggle"
               ariaLabel="Cluster markers"
@@ -352,7 +361,10 @@ export function MapView({
             <Layers className="h-3.5 w-3.5" />
             <span>Cluster</span>
           </label>
-          <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--yesson-text-muted)' }}>
+          <label
+            className="inline-flex items-center gap-1.5"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <Switch
               ariaLabel="Pin labels"
               checked={cfg.showLabels}
@@ -363,10 +375,18 @@ export function MapView({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span data-testid="map-pin-count" className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+          <span
+            data-testid="map-pin-count"
+            className="text-[11px]"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             {pins.length} plotted / {rows.length} rows
           </span>
-          <span data-testid="map-zoom-level" className="text-[11px] font-mono" style={{ color: 'var(--yesson-text-muted)' }}>
+          <span
+            data-testid="map-zoom-level"
+            className="text-[11px] font-mono"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             z{zoom}
           </span>
           <button
@@ -470,7 +490,8 @@ export function MapView({
                 {selectedPin.title}
               </div>
               <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                {selectedPin.placeName} ({selectedPin.latitude.toFixed(3)}, {selectedPin.longitude.toFixed(3)})
+                {selectedPin.placeName} ({selectedPin.latitude.toFixed(3)},{' '}
+                {selectedPin.longitude.toFixed(3)})
               </div>
             </div>
             <button

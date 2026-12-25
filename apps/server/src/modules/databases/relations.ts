@@ -280,7 +280,11 @@ export async function syncRowRelations(
   const { workspaceId, sourceRowId, propDef, nextTargetIds } = params;
   const parsedCfg = RelationPropertyConfigSchema.safeParse(propDef.config ?? {});
   if (!parsedCfg.success) {
-    throw new HttpError(400, 'validation_error', `Invalid relation config on property "${propDef.name}"`);
+    throw new HttpError(
+      400,
+      'validation_error',
+      `Invalid relation config on property "${propDef.name}"`,
+    );
   }
   const config = parsedCfg.data;
 
@@ -549,7 +553,13 @@ export async function backfillReverseRelation(
       sortKey = generateSortKeyBetween(sortKey, null);
     }
 
-    await updateBlockRelationArray(trx, workspaceId, targetRowId, reversePropId, () => sourceRowIds);
+    await updateBlockRelationArray(
+      trx,
+      workspaceId,
+      targetRowId,
+      reversePropId,
+      () => sourceRowIds,
+    );
   }
 }
 
@@ -570,12 +580,8 @@ export async function cleanupDeletedRowRelations(
     .execute();
 
   for (const edge of incomingEdges) {
-    await updateBlockRelationArray(
-      trx,
-      workspaceId,
-      edge.source_row_id,
-      edge.property_id,
-      (curr) => curr.filter((id) => id !== deletedRowId),
+    await updateBlockRelationArray(trx, workspaceId, edge.source_row_id, edge.property_id, (curr) =>
+      curr.filter((id) => id !== deletedRowId),
     );
   }
 

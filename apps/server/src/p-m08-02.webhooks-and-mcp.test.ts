@@ -48,7 +48,11 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
   // Controllable DNS & fetch mocks for outbound webhooks
   let dnsOverrides: Record<string, Array<{ address: string; family: number }>> = {};
   let recordedWebhooks: RecordedWebhookRequest[] = [];
-  let nextWebhookResponses: Array<{ status: number; body?: string; headers?: Record<string, string> }> = [];
+  let nextWebhookResponses: Array<{
+    status: number;
+    body?: string;
+    headers?: Record<string, string>;
+  }> = [];
 
   beforeAll(async () => {
     await runMigrations(DATABASE_URL);
@@ -88,7 +92,10 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
             body: rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : {},
           });
 
-          const scripted = nextWebhookResponses.shift() ?? { status: 200, body: '{"received":true}' };
+          const scripted = nextWebhookResponses.shift() ?? {
+            status: 200,
+            body: '{"received":true}',
+          };
           return new Response(scripted.body ?? '', {
             status: scripted.status,
             headers: scripted.headers ?? { 'content-type': 'application/json' },
@@ -306,7 +313,11 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
       method: 'PATCH',
       url: `/internal/pages/${childPage.id}`,
       headers: { 'x-actor-id': ownerUserId },
-      payload: { workspace_id: workspaceId, title: 'Webhook Child Page Renamed', actor_id: ownerUserId },
+      payload: {
+        workspace_id: workspaceId,
+        title: 'Webhook Child Page Renamed',
+        actor_id: ownerUserId,
+      },
     });
     expect(updRes.statusCode).toBe(200);
     // 3. comment.created
@@ -425,12 +436,17 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     });
     expect(logsRes.statusCode).toBe(200);
     const logsBody = logsRes.json() as {
-      results: Array<{ id: string; status: string; last_http_status: number; attempt_count: number }>;
+      results: Array<{
+        id: string;
+        status: string;
+        last_http_status: number;
+        attempt_count: number;
+      }>;
     };
     expect(logsBody.results.length).toBeGreaterThanOrEqual(6);
-    expect(logsBody.results.every((d) => d.status === 'succeeded' && d.last_http_status === 200)).toBe(
-      true,
-    );
+    expect(
+      logsBody.results.every((d) => d.status === 'succeeded' && d.last_http_status === 200),
+    ).toBe(true);
 
     // Exponential backoff retry test: 500 -> retrying (+50ms), 500 -> retrying (+100ms), 200 -> succeeded
     recordedWebhooks = [];
@@ -494,9 +510,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     expect(retryLog3.attempt_count).toBe(3);
 
     // Delivery-time SSRF redirect protection (302 -> loopback) fails immediately with 0 retries
-    nextWebhookResponses = [
-      { status: 302, headers: { location: 'http://127.0.0.1:9999/steal' } },
-    ];
+    nextWebhookResponses = [{ status: 302, headers: { location: 'http://127.0.0.1:9999/steal' } }];
     const ssrfPage = await createPage('Redirect SSRF Test', rootPage.id);
     const t3 = new Date(t2.getTime() + 1000);
     await app.inject({
@@ -824,9 +838,9 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
         },
       });
       expect(queryCall.isError).not.toBe(true);
-      const queryData = JSON.parse(
-        (queryCall.content as Array<{ text: string }>)[0]!.text,
-      ) as { results: Array<{ id: string }> };
+      const queryData = JSON.parse((queryCall.content as Array<{ text: string }>)[0]!.text) as {
+        results: Array<{ id: string }>;
+      };
       expect(queryData.results.map((r) => r.id)).toContain(createdRow.id);
 
       // 9. Comments: add_comment & list_comments attributed to botUserId
@@ -846,7 +860,9 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
       expect(listCommentsCall.isError).not.toBe(true);
       const commentsData = JSON.parse(
         (listCommentsCall.content as Array<{ text: string }>)[0]!.text,
-      ) as { results: Array<{ created_by: { id: string }; rich_text: Array<{ plain_text: string }> }> };
+      ) as {
+        results: Array<{ created_by: { id: string }; rich_text: Array<{ plain_text: string }> }>;
+      };
       expect(
         commentsData.results.some(
           (c) =>
@@ -872,9 +888,9 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
         arguments: { page_id: connectedRoot.id, depth: 1, direction: 'in' },
       });
       expect(graphCall.isError).not.toBe(true);
-      const graphData = JSON.parse(
-        (graphCall.content as Array<{ text: string }>)[0]!.text,
-      ) as { nodes: Array<{ id: string }> };
+      const graphData = JSON.parse((graphCall.content as Array<{ text: string }>)[0]!.text) as {
+        nodes: Array<{ id: string }>;
+      };
       const nodeIds = graphData.nodes.map((n) => n.id);
       expect(nodeIds).toContain(connectedRoot.id);
       expect(nodeIds).toContain(linkedPeer.id);
@@ -886,9 +902,9 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
         arguments: { query: 'Unconnected Secret' },
       });
       expect(searchCall.isError).not.toBe(true);
-      const searchData = JSON.parse(
-        (searchCall.content as Array<{ text: string }>)[0]!.text,
-      ) as { results: Array<{ id: string }> };
+      const searchData = JSON.parse((searchCall.content as Array<{ text: string }>)[0]!.text) as {
+        results: Array<{ id: string }>;
+      };
       expect(searchData.results.map((r) => r.id)).not.toContain(unconnectedPage.id);
 
       // 12. Resources read: yesson://page/{id} & yesson://database/{id}/schema

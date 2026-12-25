@@ -11,12 +11,7 @@ export interface BacklinksBarProps {
   onOpenPagePeek: (pageId: string) => void;
 }
 
-export function BacklinksBar({
-  mode,
-  backlinks,
-  onOpenPage,
-  onOpenPagePeek,
-}: BacklinksBarProps) {
+export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: BacklinksBarProps) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -51,7 +46,10 @@ export function BacklinksBar({
       >
         <div className="flex w-full items-center gap-1.5">
           <span className="shrink-0 text-sm leading-none">{item.sourceIcon}</span>
-          <span className="truncate font-medium" data-testid={`backlink-title-${item.sourcePageId}`}>
+          <span
+            className="truncate font-medium"
+            data-testid={`backlink-title-${item.sourcePageId}`}
+          >
             {item.sourceTitle || 'Untitled'}
           </span>
         </div>

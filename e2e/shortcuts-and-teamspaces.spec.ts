@@ -171,7 +171,9 @@ test.describe('P-M02-04 — Keyboard Shortcut Parity & Basic Teamspaces (TC-M02)
       .dragTo(page.getByTestId(`teamspace-dropzone-${engId}`));
 
     // page-1 (and its child page-2) should now live under Platform Eng teamspace!
-    await expect(page.getByTestId(`teamspace-${engId}`).getByTestId('tree-row-page-1')).toBeVisible();
+    await expect(
+      page.getByTestId(`teamspace-${engId}`).getByTestId('tree-row-page-1'),
+    ).toBeVisible();
     await expect(privateSection.getByTestId('tree-row-page-1')).toHaveCount(0);
 
     // 4. Drag page-1 back from Platform Eng teamspace into Private

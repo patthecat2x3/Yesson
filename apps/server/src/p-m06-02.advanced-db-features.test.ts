@@ -394,9 +394,9 @@ describe.skipIf(!pgAvailable)(
         days_of_week: [1, 3, 5],
       };
       expect(buildCronExpression(weeklyRec)).toBe('30 8 * * 1,3,5');
-      expect(
-        computeNextRunAt(weeklyRec, new Date('2026-12-21T08:00:00.000Z'))?.toISOString(),
-      ).toBe('2026-12-21T08:30:00.000Z');
+      expect(computeNextRunAt(weeklyRec, new Date('2026-12-21T08:00:00.000Z'))?.toISOString()).toBe(
+        '2026-12-21T08:30:00.000Z',
+      );
 
       const monthlyRec = {
         enabled: true,
@@ -421,9 +421,9 @@ describe.skipIf(!pgAvailable)(
         day_of_month: 1,
       };
       expect(buildCronExpression(yearlyRec)).toBe('0 0 1 1 *');
-      expect(
-        computeNextRunAt(yearlyRec, new Date('2026-12-18T12:00:00.000Z'))?.toISOString(),
-      ).toBe('2027-01-01T00:00:00.000Z');
+      expect(computeNextRunAt(yearlyRec, new Date('2026-12-18T12:00:00.000Z'))?.toISOString()).toBe(
+        '2027-01-01T00:00:00.000Z',
+      );
     });
 
     it('persists Customizable Page Layouts (max 4 pinned properties, sections/tabs, side-panel modules)', async () => {
@@ -434,13 +434,7 @@ describe.skipIf(!pgAvailable)(
         payload: {
           workspace_id: workspaceId,
           page_layout: {
-            pinned_property_ids: [
-              datePropId,
-              statusPropId,
-              notesPropId,
-              pointsPropId,
-              tagPropId,
-            ],
+            pinned_property_ids: [datePropId, statusPropId, notesPropId, pointsPropId, tagPropId],
             sections: [],
             use_tabs: false,
             side_panel_modules: [],
@@ -458,8 +452,18 @@ describe.skipIf(!pgAvailable)(
           page_layout: {
             pinned_property_ids: [statusPropId, datePropId, pointsPropId],
             sections: [
-              { id: 'sec-1', title: 'Overview', property_ids: [notesPropId], collapsed_by_default: false },
-              { id: 'sec-2', title: 'Metadata', property_ids: [tagPropId], collapsed_by_default: true },
+              {
+                id: 'sec-1',
+                title: 'Overview',
+                property_ids: [notesPropId],
+                collapsed_by_default: false,
+              },
+              {
+                id: 'sec-2',
+                title: 'Metadata',
+                property_ids: [tagPropId],
+                collapsed_by_default: true,
+              },
             ],
             use_tabs: true,
             side_panel_modules: [
@@ -528,7 +532,12 @@ describe.skipIf(!pgAvailable)(
             url: `/api/databases/${collectionId}/page-layout`,
             payload: {
               workspace_id: workspaceId,
-              page_layout: { pinned_property_ids: [], sections: [], use_tabs: false, side_panel_modules: [] },
+              page_layout: {
+                pinned_property_ids: [],
+                sections: [],
+                use_tabs: false,
+                side_panel_modules: [],
+              },
             },
           })
         ).statusCode,

@@ -14,7 +14,9 @@ import type { SystemTemplatesService } from './seeder.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -49,7 +51,12 @@ export function registerSystemTemplateAndHomeRoutes(
       const body = parseOrThrow(InstallSystemTemplateRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
       if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+        await permissionsService.assertCan(
+          body.workspace_id,
+          body.parent_id,
+          actorId,
+          'edit_content',
+        );
       }
       const installed = await templatesService.installTemplate({
         ...body,
@@ -71,7 +78,8 @@ export function registerSystemTemplateAndHomeRoutes(
           : actorId;
       const scopeAll = query['scope'] === 'all';
       const includeUnassigned = query['include_unassigned'] === 'true';
-      const rawStatusGroup = typeof query['status_group'] === 'string' ? query['status_group'] : 'all';
+      const rawStatusGroup =
+        typeof query['status_group'] === 'string' ? query['status_group'] : 'all';
       const statusGroup =
         rawStatusGroup === 'active' ||
         rawStatusGroup === 'to_do' ||

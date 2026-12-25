@@ -80,10 +80,7 @@ function serializeMessage(
   };
 }
 
-function serializeThread(
-  row: CommentThreadRow,
-  messages: CommentMessage[],
-): CommentThread {
+function serializeThread(row: CommentThreadRow, messages: CommentMessage[]): CommentThread {
   return {
     id: row.id,
     workspace_id: row.workspace_id,
@@ -244,19 +241,15 @@ export class CommentsService {
     enforceAcl = false,
   ): Promise<CommentThread> {
     const effectiveActor = actorId ?? input.author_id ?? 'local-user';
-    await this.assertPageAccess(
-      input.workspace_id,
-      pageId,
-      actorId,
-      'comment',
-      enforceAcl,
-    );
+    await this.assertPageAccess(input.workspace_id, pageId, actorId, 'comment', enforceAcl);
 
     const threadId = createUuidV7();
     const messageId = createUuidV7();
     const now = new Date();
     const inlineMarkId =
-      input.anchor_type === 'inline' ? (input.inline_mark_id ?? threadId) : (input.inline_mark_id ?? null);
+      input.anchor_type === 'inline'
+        ? (input.inline_mark_id ?? threadId)
+        : (input.inline_mark_id ?? null);
 
     const result = await this.db.transaction().execute(async (trx) => {
       const threadRow = await trx
@@ -307,10 +300,9 @@ export class CommentsService {
           category: 'comment',
           event_type: 'comment.created',
           actor_id: effectiveActor,
-          summary:
-            input.quoted_text
-              ? `Commented on "${input.quoted_text.slice(0, 60)}": ${input.body.slice(0, 120)}`
-              : `Added comment: ${input.body.slice(0, 140)}`,
+          summary: input.quoted_text
+            ? `Commented on "${input.quoted_text.slice(0, 60)}": ${input.body.slice(0, 120)}`
+            : `Added comment: ${input.body.slice(0, 140)}`,
           metadata: JSON.stringify({
             thread_id: threadId,
             message_id: messageId,
@@ -369,13 +361,7 @@ export class CommentsService {
     }
 
     const effectiveActor = actorId ?? input.author_id ?? 'local-user';
-    await this.assertPageAccess(
-      input.workspace_id,
-      thread.page_id,
-      actorId,
-      'comment',
-      enforceAcl,
-    );
+    await this.assertPageAccess(input.workspace_id, thread.page_id, actorId, 'comment', enforceAcl);
 
     const priorMessages = await this.db
       .selectFrom('comment_message')
@@ -608,7 +594,8 @@ export class CommentsService {
           category: 'comment',
           event_type: status === 'resolved' ? 'comment.resolved' : 'comment.reopened',
           actor_id: effectiveActor,
-          summary: status === 'resolved' ? 'Resolved a comment thread' : 'Reopened a comment thread',
+          summary:
+            status === 'resolved' ? 'Resolved a comment thread' : 'Reopened a comment thread',
           metadata: JSON.stringify({ thread_id: threadId, status }),
           created_at: now,
         })
@@ -675,10 +662,7 @@ export class CommentsService {
 
     let added = false;
     if (existing) {
-      await this.db
-        .deleteFrom('comment_reaction')
-        .where('id', '=', existing.id)
-        .execute();
+      await this.db.deleteFrom('comment_reaction').where('id', '=', existing.id).execute();
     } else {
       await this.db
         .insertInto('comment_reaction')

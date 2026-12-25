@@ -71,10 +71,7 @@ export const FilterConditionSchema = z
   .openapi('FilterCondition');
 export type FilterCondition = z.infer<typeof FilterConditionSchema>;
 
-export type DatabaseFilter =
-  | FilterCondition
-  | { and: DatabaseFilter[] }
-  | { or: DatabaseFilter[] };
+export type DatabaseFilter = FilterCondition | { and: DatabaseFilter[] } | { or: DatabaseFilter[] };
 
 export const DatabaseFilterSchema: z.ZodType<DatabaseFilter> = z
   .lazy(() =>
@@ -93,9 +90,7 @@ export const DatabaseFilterSchema: z.ZodType<DatabaseFilter> = z
 // Sorts, Grouping & Column Summary Calculations
 // ---------------------------------------------------------------------------
 
-export const SortDirectionSchema = z
-  .enum(['ascending', 'descending'])
-  .openapi('SortDirection');
+export const SortDirectionSchema = z.enum(['ascending', 'descending']).openapi('SortDirection');
 export type SortDirection = z.infer<typeof SortDirectionSchema>;
 
 export const DatabaseSortSchema = z

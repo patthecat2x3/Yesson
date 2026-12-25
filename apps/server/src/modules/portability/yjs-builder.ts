@@ -10,7 +10,10 @@ import {
 } from './notion-types.js';
 
 export interface RehostFileCallback {
-  (fileObj: NotionFileObject, fallbackName?: string): Promise<{
+  (
+    fileObj: NotionFileObject,
+    fallbackName?: string,
+  ): Promise<{
     url: string;
     blobId: string | null;
     filename: string;
@@ -375,7 +378,10 @@ export async function appendNotionBlocksToYjs(
         targetContainer.insert(targetContainer.length, [el]);
         el.setAttribute('blockId', blockUuid);
         el.setAttribute('pageId', `${DEFERRED_NOTION_PREFIX}${extId}`);
-        el.setAttribute('title', typeof payload['title'] === 'string' ? payload['title'] : 'Untitled');
+        el.setAttribute(
+          'title',
+          typeof payload['title'] === 'string' ? payload['title'] : 'Untitled',
+        );
         el.setAttribute('icon', '📄');
         ctx.onBlockImported();
         break;
@@ -387,7 +393,10 @@ export async function appendNotionBlocksToYjs(
         targetContainer.insert(targetContainer.length, [el]);
         el.setAttribute('blockId', blockUuid);
         el.setAttribute('collectionId', `${DEFERRED_NOTION_PREFIX}${extId}`);
-        el.setAttribute('title', typeof payload['title'] === 'string' ? payload['title'] : 'Untitled Database');
+        el.setAttribute(
+          'title',
+          typeof payload['title'] === 'string' ? payload['title'] : 'Untitled Database',
+        );
         ctx.onBlockImported();
         break;
       }
@@ -414,7 +423,8 @@ export async function appendNotionBlocksToYjs(
       }
 
       case 'synced_block': {
-        const syncedFrom = payload['synced_from'] as { type?: string; block_id?: string } | null | undefined;
+        const syncedFrom = payload['synced_from'] as
+          { type?: string; block_id?: string } | null | undefined;
         const isOriginal = !syncedFrom || !syncedFrom.block_id;
         const originExtId = isOriginal
           ? normalizeNotionId(block.id)
@@ -424,7 +434,10 @@ export async function appendNotionBlocksToYjs(
         el.setAttribute('blockId', blockUuid);
         el.setAttribute('isOriginal', isOriginal ? 'true' : 'false');
         el.setAttribute('syncGroupId', `${DEFERRED_NOTION_PREFIX}sync:${originExtId}`);
-        el.setAttribute('sourcePageId', isOriginal ? ctx.yessonPageId : `${DEFERRED_NOTION_PREFIX}sync-page:${originExtId}`);
+        el.setAttribute(
+          'sourcePageId',
+          isOriginal ? ctx.yessonPageId : `${DEFERRED_NOTION_PREFIX}sync-page:${originExtId}`,
+        );
         if (children.length > 0) {
           await appendNotionBlocksToYjs(el, children, ctx);
         }
@@ -469,7 +482,8 @@ export async function appendNotionBlocksToYjs(
           const tr = new Y.XmlElement('tableRow');
           el.insert(el.length, [tr]);
           for (const cellRt of cells) {
-            const cellTag = rIdx === 0 && payload['has_column_header'] ? 'tableHeader' : 'tableCell';
+            const cellTag =
+              rIdx === 0 && payload['has_column_header'] ? 'tableHeader' : 'tableCell';
             const cellEl = new Y.XmlElement(cellTag);
             tr.insert(tr.length, [cellEl]);
             const pEl = new Y.XmlElement('paragraph');
@@ -557,7 +571,9 @@ export async function appendNotionBlocksToYjs(
 export interface DeferredRefResolver {
   resolvePageOrBlock: (externalId: string) => { yessonId: string; title?: string } | null;
   resolveCollection: (externalId: string) => string | null;
-  resolveSyncedGroup: (originExternalBlockId: string) => { syncGroupId: string; sourcePageId: string } | null;
+  resolveSyncedGroup: (
+    originExternalBlockId: string,
+  ) => { syncGroupId: string; sourcePageId: string } | null;
 }
 
 /**
@@ -655,7 +671,10 @@ export function rewriteYDocDeferredReferences(
       }
     } else if (node.nodeName === 'syncedBlock') {
       const syncGroupId = attrs['syncGroupId'];
-      if (typeof syncGroupId === 'string' && syncGroupId.startsWith(`${DEFERRED_NOTION_PREFIX}sync:`)) {
+      if (
+        typeof syncGroupId === 'string' &&
+        syncGroupId.startsWith(`${DEFERRED_NOTION_PREFIX}sync:`)
+      ) {
         const originExtId = syncGroupId.slice(`${DEFERRED_NOTION_PREFIX}sync:`.length);
         const resolvedSync = resolver.resolveSyncedGroup(originExtId);
         if (resolvedSync) {
@@ -692,7 +711,9 @@ export function rewriteYDocDeferredReferences(
 export function buildYDocFromMarkdown(
   markdown: string,
   options: {
-    resolveImage?: (rawSrc: string) => { url: string; blobId: string | null; filename: string } | null;
+    resolveImage?: (
+      rawSrc: string,
+    ) => { url: string; blobId: string | null; filename: string } | null;
     resolveInternalLink?: (rawHref: string) => { yessonId: string; title?: string } | null;
   } = {},
 ): { ydoc: Y.Doc; blocksCount: number; linksResolved: number } {

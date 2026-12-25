@@ -1,8 +1,4 @@
-import type {
-  CollectionViewType,
-  EffectiveSecurityPolicy,
-  PropertyType,
-} from '@yesson/contracts';
+import type { CollectionViewType, EffectiveSecurityPolicy, PropertyType } from '@yesson/contracts';
 import { useToast } from '@yesson/ui';
 import { Database, Link2, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,11 +13,7 @@ import { CsvImportModal, CsvMergeModal } from './CsvWorkflowModals';
 import { FilterModal } from './FilterModal';
 import { FormulaEditorPopover } from './FormulaEditorPopover';
 import { PageLayoutBuilderModal } from './PageLayoutBuilderModal';
-import {
-  evaluateCollectionRows,
-  evaluateFilterTree,
-  sortEvaluatedRows,
-} from './query-client';
+import { evaluateCollectionRows, evaluateFilterTree, sortEvaluatedRows } from './query-client';
 import { useDatabaseStore } from './store';
 import { TemplateEditorModal } from './TemplateEditorModal';
 import type { ClientPropertyDef, DatabasePeekPreference } from './types';
@@ -97,7 +89,11 @@ export function DatabaseViewContainer({
   // Ensure inline collections exist if created via raw slash command
   useEffect(() => {
     if (collectionId && !isLinked && !store.getCollection(collectionId)) {
-      store.ensureCollection({ id: collectionId, title: 'Untitled Database', isInline: mode === 'inline' });
+      store.ensureCollection({
+        id: collectionId,
+        title: 'Untitled Database',
+        isInline: mode === 'inline',
+      });
     }
   }, [collectionId, isLinked, mode, store]);
 
@@ -200,7 +196,14 @@ export function DatabaseViewContainer({
     const filtered = evaluatedRows.filter((er) => {
       if (
         searchQuery.trim() &&
-        !rowMatchesSearchQuery(er, searchQuery, visibleProperties, collection, store.collections, people)
+        !rowMatchesSearchQuery(
+          er,
+          searchQuery,
+          visibleProperties,
+          collection,
+          store.collections,
+          people,
+        )
       ) {
         return false;
       }
@@ -209,7 +212,15 @@ export function DatabaseViewContainer({
     const sorted = sortEvaluatedRows(filtered, activeView.sorts, collection.properties);
     const limit = activeView.settings.loadLimit;
     return limit === 'all' ? sorted : sorted.slice(0, limit);
-  }, [activeView, collection, evaluatedRows, people, searchQuery, store.collections, visibleProperties]);
+  }, [
+    activeView,
+    collection,
+    evaluatedRows,
+    people,
+    searchQuery,
+    store.collections,
+    visibleProperties,
+  ]);
 
   // Linked database source picker when no collection is bound yet
   if (isLinked && !collection) {
@@ -236,9 +247,7 @@ export function DatabaseViewContainer({
             >
               <Database className="h-3.5 w-3.5 text-neutral-500" />
               <span className="truncate">{col.title}</span>
-              <span className="ml-auto text-[11px] text-neutral-400">
-                {col.rows.length} rows
-              </span>
+              <span className="ml-auto text-[11px] text-neutral-400">{col.rows.length} rows</span>
             </button>
           ))}
         </div>
@@ -252,17 +261,27 @@ export function DatabaseViewContainer({
 
   const scopeLinkedId = isLinked ? linkedBlockId : null;
   const formulaEditProp = formulaEditTarget
-    ? collection.properties.find((p) => p.id === formulaEditTarget.propertyId) ?? null
+    ? (collection.properties.find((p) => p.id === formulaEditTarget.propertyId) ?? null)
     : null;
 
   const handleOpenRow = (rowId: string) => {
     const row = collection.rows.find((r) => r.id === rowId);
     if (!row) return;
-    onOpenRowPage?.(collection.id, row.id, row.title || 'Untitled', activeView.settings.openPagesIn);
+    onOpenRowPage?.(
+      collection.id,
+      row.id,
+      row.title || 'Untitled',
+      activeView.settings.openPagesIn,
+    );
   };
 
   const handleOpenRelatedRow = (targetCollectionId: string, rowId: string, title: string) => {
-    onOpenRowPage?.(targetCollectionId, rowId, title || 'Untitled', activeView.settings.openPagesIn);
+    onOpenRowPage?.(
+      targetCollectionId,
+      rowId,
+      title || 'Untitled',
+      activeView.settings.openPagesIn,
+    );
   };
 
   const guardedUpdateRow = (
@@ -274,10 +293,7 @@ export function DatabaseViewContainer({
     store.updateRow(targetColId, rowId, patch);
   };
 
-  const guardedAddRow = (
-    targetColId: string,
-    input: Parameters<typeof store.addRow>[1],
-  ) => {
+  const guardedAddRow = (targetColId: string, input: Parameters<typeof store.addRow>[1]) => {
     if (blockIfOffline()) return null;
     return store.addRow(targetColId, input);
   };
@@ -337,11 +353,7 @@ export function DatabaseViewContainer({
       data-db-mode={mode}
       data-collection-id={collection.id}
       data-offline-readonly={isOffline ? 'true' : 'false'}
-      className={
-        mode === 'full-page'
-          ? 'flex h-full min-h-0 flex-col'
-          : 'my-4 flex flex-col'
-      }
+      className={mode === 'full-page' ? 'flex h-full min-h-0 flex-col' : 'my-4 flex flex-col'}
       style={{
         backgroundColor: 'var(--yesson-bg)',
         color: 'var(--yesson-text)',
@@ -362,7 +374,8 @@ export function DatabaseViewContainer({
           </span>
           {cachedAtIso && (
             <span className="shrink-0 text-[11px] opacity-75">
-              Cached {new Date(cachedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              Cached{' '}
+              {new Date(cachedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}
         </div>
@@ -872,7 +885,9 @@ export function DatabaseViewContainer({
           }
           onDuplicateRow={(targetColId, rowId) => guardedDuplicateRow(targetColId, rowId)}
           onDeleteRow={(targetColId, rowId) => guardedDeleteRow(targetColId, rowId)}
-          onReorderRows={(targetColId, fromId, toId) => guardedReorderRows(targetColId, fromId, toId)}
+          onReorderRows={(targetColId, fromId, toId) =>
+            guardedReorderRows(targetColId, fromId, toId)
+          }
           onAddPropertyQuick={(targetColId) => {
             const target = store.getCollection(targetColId);
             if (!target) return;

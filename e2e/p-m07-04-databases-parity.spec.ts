@@ -40,7 +40,9 @@ test.describe('P-M07-04 — Database 10-View Parity, Drill-Down Settings, Portal
     // Borderless Peek header: no "SIDE PEEK" dev label and no bottom border
     const peekHeader = page.getByTestId('peek-header');
     await expect(peekHeader).not.toContainText('SIDE PEEK');
-    const headerBorderBottom = await peekHeader.evaluate((el) => getComputedStyle(el).borderBottomWidth);
+    const headerBorderBottom = await peekHeader.evaluate(
+      (el) => getComputedStyle(el).borderBottomWidth,
+    );
     expect(headerBorderBottom).toBe('0px');
     await expect(page.getByTestId('peek-share-btn')).toBeVisible();
     await expect(page.getByTestId('peek-copy-link-btn')).toBeVisible();
@@ -180,7 +182,9 @@ test.describe('P-M07-04 — Database 10-View Parity, Drill-Down Settings, Portal
     await expect(inlineDb.locator('[data-testid^="table-row-"]')).toHaveCount(5);
 
     // Column Header Menu: open on Priority column, duplicate it, verify new column appears
-    const priorityHeader = inlineDb.locator('[data-testid^="table-header-"]', { hasText: 'Priority' }).first();
+    const priorityHeader = inlineDb
+      .locator('[data-testid^="table-header-"]', { hasText: 'Priority' })
+      .first();
     await priorityHeader.click();
     const propMenu = page.getByTestId('property-menu-popover');
     await expect(propMenu).toBeVisible();
@@ -222,7 +226,9 @@ test.describe('P-M07-04 — Database 10-View Parity, Drill-Down Settings, Portal
     await expect(inlineDb.getByTestId('timeline-prev-btn')).toBeVisible();
     await expect(inlineDb.getByTestId('timeline-today-btn')).toBeVisible();
     await expect(inlineDb.getByTestId('timeline-next-btn')).toBeVisible();
-    await expect(inlineDb.locator('[data-testid^="timeline-secondary-cell-"]').first()).toBeVisible();
+    await expect(
+      inlineDb.locator('[data-testid^="timeline-secondary-cell-"]').first(),
+    ).toBeVisible();
 
     // Switch to Chart: config panel hidden by default, Edit chart opens drawer, Donut shows center total
     await inlineDb.getByTestId('db-add-view-btn').click();
@@ -272,7 +278,9 @@ test.describe('P-M07-04 — Database 10-View Parity, Drill-Down Settings, Portal
     await page.getByTestId('db-new-template-btn').click();
     const tplModal = page.getByTestId('template-editor-modal');
     await expect(tplModal).toBeVisible();
-    await expect(tplModal.getByTestId('template-editing-banner')).toContainText("You're editing a template in");
+    await expect(tplModal.getByTestId('template-editing-banner')).toContainText(
+      "You're editing a template in",
+    );
     const tplPm = tplModal.locator('[data-testid="template-body-editor"] .ProseMirror');
     await expect(tplPm).toBeVisible();
     await page.keyboard.press('Escape');

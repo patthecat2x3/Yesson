@@ -288,11 +288,15 @@ export async function mergeCsvIntoCollection(
     const rawType: PropertyType =
       m.type && m.type !== 'title' && !PROTECTED_CSV_MERGE_TYPES.has(m.type)
         ? m.type
-        : autoPlan[m.source_index]?.target_property_type ?? 'text';
+        : (autoPlan[m.source_index]?.target_property_type ?? 'text');
     const safeType: PropertyType =
       rawType === 'title' || PROTECTED_CSV_MERGE_TYPES.has(rawType) ? 'text' : rawType;
 
-    const baseName = (m.name ?? parsed.headers[m.source_index] ?? `Column ${m.source_index + 1}`).trim();
+    const baseName = (
+      m.name ??
+      parsed.headers[m.source_index] ??
+      `Column ${m.source_index + 1}`
+    ).trim();
     let finalName = baseName;
     let suffix = 2;
     while (existingNames.has(finalName.toLowerCase())) {
@@ -360,8 +364,7 @@ export async function mergeCsvIntoCollection(
 
   let mergedRows = 0;
   for (const rawRow of parsed.rows) {
-    const titleVal =
-      titleSourceIndex !== null ? (rawRow[titleSourceIndex] ?? '').trim() : '';
+    const titleVal = titleSourceIndex !== null ? (rawRow[titleSourceIndex] ?? '').trim() : '';
     const rowProps: Record<string, unknown> = {};
 
     for (const col of resolvedCols) {
@@ -410,14 +413,18 @@ export async function exportCollectionToCsv(
 
   const activeView =
     scope === 'view'
-      ? (input.view_id
-          ? detail.views.find((v) => v.id === input.view_id)
-          : detail.views[0]) ?? null
+      ? ((input.view_id ? detail.views.find((v) => v.id === input.view_id) : detail.views[0]) ??
+        null)
       : null;
 
   // Determine exported columns (view order/visibility vs full schema)
   let exportProps: PropertyDef[] = [...detail.properties];
-  if (scope === 'view' && activeView && Array.isArray(activeView.properties_config) && activeView.properties_config.length > 0) {
+  if (
+    scope === 'view' &&
+    activeView &&
+    Array.isArray(activeView.properties_config) &&
+    activeView.properties_config.length > 0
+  ) {
     const byId = new Map(detail.properties.map((p) => [p.id, p]));
     const ordered: PropertyDef[] = [];
     const seen = new Set<string>();

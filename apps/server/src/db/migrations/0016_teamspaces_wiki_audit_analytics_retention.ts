@@ -21,9 +21,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('block_id', 'uuid', (col) =>
       col.notNull().references('block.id').onDelete('cascade'),
     )
-    .addColumn('owner_id', 'uuid', (col) =>
-      col.notNull().references('user.id').onDelete('cascade'),
-    )
+    .addColumn('owner_id', 'uuid', (col) => col.notNull().references('user.id').onDelete('cascade'))
     .addColumn('verified_by', 'uuid', (col) => col.references('user.id').onDelete('set null'))
     .addColumn('verified_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .addColumn('expires_at', 'timestamptz')

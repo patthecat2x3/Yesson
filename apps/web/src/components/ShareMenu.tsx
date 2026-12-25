@@ -23,10 +23,7 @@ import {
   isValidEmailAddress,
   personEmail,
 } from '../lib/sharing';
-import {
-  type ClientPermissionLevel,
-  PERMISSION_LEVEL_LABELS,
-} from '../types/collaboration';
+import { type ClientPermissionLevel, PERMISSION_LEVEL_LABELS } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 
 const PERMISSION_DESCRIPTIONS: Record<ClientPermissionLevel, string> = {
@@ -536,7 +533,12 @@ export function ShareMenu({
 
                 {/* Custom Slug Editor */}
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
-                  <span className="text-[11px] font-mono shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>/public/</span>
+                  <span
+                    className="text-[11px] font-mono shrink-0"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    /public/
+                  </span>
                   <input
                     type="text"
                     aria-label="Custom public URL slug"
@@ -563,7 +565,11 @@ export function ShareMenu({
                   </button>
                 </div>
                 {slugError && (
-                  <p data-testid="publish-slug-error" className="text-[11px]" style={{ color: 'var(--yesson-danger)' }}>
+                  <p
+                    data-testid="publish-slug-error"
+                    className="text-[11px]"
+                    style={{ color: 'var(--yesson-danger)' }}
+                  >
                     {slugError}
                   </p>
                 )}
@@ -613,18 +619,14 @@ export function ShareMenu({
                   <div>
                     <div>Allow duplicate as template</div>
                     {duplicateDisabledByPolicy && (
-                      <div className="text-[10.5px] text-amber-600">
-                        Blocked by security policy
-                      </div>
+                      <div className="text-[10.5px] text-amber-600">Blocked by security policy</div>
                     )}
                   </div>
                   <Switch
                     data-testid="publish-toggle-duplicate"
                     checked={Boolean(publishState?.allow_duplicate_as_template)}
                     disabled={!canShare || duplicateDisabledByPolicy}
-                    onCheckedChange={(v) =>
-                      onPublishUpdate?.({ allow_duplicate_as_template: v })
-                    }
+                    onCheckedChange={(v) => onPublishUpdate?.({ allow_duplicate_as_template: v })}
                     ariaLabel="Allow duplicate as template"
                   />
                 </div>
@@ -1146,9 +1148,7 @@ export function ShareMenu({
                   ariaLabel="General access level"
                   disabled={!canShare}
                   value={shareState.generalAccess.level ?? 'can_view'}
-                  onValueChange={(lvl) =>
-                    onUpdateGeneralAccess(shareState.generalAccess.mode, lvl)
-                  }
+                  onValueChange={(lvl) => onUpdateGeneralAccess(shareState.generalAccess.mode, lvl)}
                   className="h-7 shrink-0 text-[11px]"
                   contentClassName="w-60"
                   options={PERMISSION_SELECT_OPTIONS}

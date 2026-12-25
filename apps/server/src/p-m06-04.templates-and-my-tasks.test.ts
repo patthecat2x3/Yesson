@@ -121,7 +121,9 @@ describe.skipIf(!pgAvailable)(
         ).json(),
       );
       expect(projectsDetail.properties.some((p) => p.type === 'relation')).toBe(true);
-      expect(projectsDetail.properties.some((p) => p.type === 'rollup' && p.name === 'Completion')).toBe(true);
+      expect(
+        projectsDetail.properties.some((p) => p.type === 'rollup' && p.name === 'Completion'),
+      ).toBe(true);
 
       const tasksDetail = CollectionDetailSchema.parse(
         (

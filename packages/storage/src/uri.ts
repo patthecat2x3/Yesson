@@ -56,7 +56,9 @@ export function parseBlobStoreUri(
   const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
 
   if (scheme === 's3') {
-    const bucket = decodeURIComponent(parsed.hostname || parsed.pathname.replace(/^\/+/, '').split('/')[0] || '');
+    const bucket = decodeURIComponent(
+      parsed.hostname || parsed.pathname.replace(/^\/+/, '').split('/')[0] || '',
+    );
     if (!bucket) {
       throw new Error(`s3:// URI must specify a bucket name: "${uri}"`);
     }

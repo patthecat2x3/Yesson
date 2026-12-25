@@ -384,10 +384,14 @@ export function yessonPropertyValueToNotion(
     case 'last_edited_by':
       return {
         ...base,
-        last_edited_by: { object: 'user', id: meta.updatedBy ?? meta.createdBy ?? def.workspace_id },
+        last_edited_by: {
+          object: 'user',
+          id: meta.updatedBy ?? meta.createdBy ?? def.workspace_id,
+        },
       };
     case 'unique_id': {
-      const u = rawValue && typeof rawValue === 'object' ? (rawValue as Record<string, unknown>) : null;
+      const u =
+        rawValue && typeof rawValue === 'object' ? (rawValue as Record<string, unknown>) : null;
       return {
         ...base,
         unique_id: u
@@ -406,7 +410,9 @@ export function yessonPropertyValueToNotion(
           .map((item) =>
             typeof item === 'string'
               ? { id: item }
-              : item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'
+              : item &&
+                  typeof item === 'object' &&
+                  typeof (item as { id?: unknown }).id === 'string'
                 ? { id: (item as { id: string }).id }
                 : null,
           )
@@ -421,13 +427,23 @@ export function yessonPropertyValueToNotion(
       if (typeof rawValue === 'boolean') {
         return { ...base, formula: { type: 'boolean', boolean: rawValue } };
       }
-      if (rawValue && typeof rawValue === 'object' && typeof (rawValue as { start?: unknown }).start === 'string') {
+      if (
+        rawValue &&
+        typeof rawValue === 'object' &&
+        typeof (rawValue as { start?: unknown }).start === 'string'
+      ) {
         const d = rawValue as { start: string; end?: string | null };
-        return { ...base, formula: { type: 'date', date: { start: d.start, end: d.end ?? null, time_zone: null } } };
+        return {
+          ...base,
+          formula: { type: 'date', date: { start: d.start, end: d.end ?? null, time_zone: null } },
+        };
       }
       return {
         ...base,
-        formula: { type: 'string', string: rawValue === null || rawValue === undefined ? null : String(rawValue) },
+        formula: {
+          type: 'string',
+          string: rawValue === null || rawValue === undefined ? null : String(rawValue),
+        },
       };
     }
     case 'rollup': {
@@ -435,7 +451,11 @@ export function yessonPropertyValueToNotion(
       if (typeof rawValue === 'number') {
         return { ...base, rollup: { type: 'number', number: rawValue, function: fn } };
       }
-      const arr = Array.isArray(rawValue) ? rawValue : rawValue === null || rawValue === undefined ? [] : [rawValue];
+      const arr = Array.isArray(rawValue)
+        ? rawValue
+        : rawValue === null || rawValue === undefined
+          ? []
+          : [rawValue];
       return { ...base, rollup: { type: 'array', array: arr, function: fn } };
     }
     case 'place':
@@ -609,7 +629,8 @@ function convertSingleNotionPropInput(def: PropertyDef, rawVal: unknown): unknow
       return st.id ?? st.name ?? null;
     }
     case 'date': {
-      const d = obj['date'] as { start?: string; end?: string | null; time_zone?: string | null } | null | undefined;
+      const d = obj['date'] as
+        { start?: string; end?: string | null; time_zone?: string | null } | null | undefined;
       if (!d || !d.start) return null;
       return {
         start: d.start,
@@ -646,9 +667,7 @@ function convertSingleNotionPropInput(def: PropertyDef, rawVal: unknown): unknow
     case 'phone':
       return obj['phone_number'] ?? null;
     case 'relation': {
-      const arr = Array.isArray(obj['relation'])
-        ? (obj['relation'] as Array<{ id?: string }>)
-        : [];
+      const arr = Array.isArray(obj['relation']) ? (obj['relation'] as Array<{ id?: string }>) : [];
       return arr.map((r) => r.id).filter((id): id is string => typeof id === 'string');
     }
     case 'place':

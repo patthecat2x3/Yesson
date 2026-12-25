@@ -548,7 +548,8 @@ export class RealtimeDatabaseBroadcaster {
 
 export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocuspocus {
   const persistence =
-    options.persistence ?? (options.db ? new YjsPersistenceService(options.db, options) : undefined);
+    options.persistence ??
+    (options.db ? new YjsPersistenceService(options.db, options) : undefined);
 
   const extensions: Extension[] = [];
   if (options.permissionsService) {
@@ -567,9 +568,7 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
     );
   }
   if (persistence) {
-    extensions.push(
-      createPostgresPersistenceExtension(persistence, options.onAfterStoreDocument),
-    );
+    extensions.push(createPostgresPersistenceExtension(persistence, options.onAfterStoreDocument));
   }
 
   return new Hocuspocus({

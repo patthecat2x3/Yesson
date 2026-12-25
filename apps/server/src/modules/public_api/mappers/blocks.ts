@@ -97,7 +97,11 @@ export function collectChildYjsBlockElements(
     const node = container.get(i);
     if (!(node instanceof Y.XmlElement)) continue;
 
-    if (node.nodeName === 'bulletList' || node.nodeName === 'orderedList' || node.nodeName === 'taskList') {
+    if (
+      node.nodeName === 'bulletList' ||
+      node.nodeName === 'orderedList' ||
+      node.nodeName === 'taskList'
+    ) {
       const listKind =
         node.nodeName === 'bulletList'
           ? 'bullet'
@@ -137,7 +141,11 @@ export function collectNestedChildrenOfBlockElement(
         skippedFirstParagraph = true;
         continue;
       }
-      if (child.nodeName === 'bulletList' || child.nodeName === 'orderedList' || child.nodeName === 'taskList') {
+      if (
+        child.nodeName === 'bulletList' ||
+        child.nodeName === 'orderedList' ||
+        child.nodeName === 'taskList'
+      ) {
         nested.push(...collectChildYjsBlockElements(child));
       } else {
         nested.push({ element: child });
@@ -400,9 +408,7 @@ export function yjsElementToNotionBlock(
         ...base,
         type: 'synced_block',
         synced_block: {
-          synced_from: sourceBlockId
-            ? { type: 'block_id', block_id: String(sourceBlockId) }
-            : null,
+          synced_from: sourceBlockId ? { type: 'block_id', block_id: String(sourceBlockId) } : null,
         },
       };
     }
@@ -465,9 +471,13 @@ export function topLevelBlockRowToNotionBlock(
   version: NegotiatedNotionVersion,
 ): NotionBlock {
   const createdTime =
-    row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString();
+    row.created_at instanceof Date
+      ? row.created_at.toISOString()
+      : new Date(row.created_at).toISOString();
   const lastEditedTime =
-    row.updated_at instanceof Date ? row.updated_at.toISOString() : new Date(row.updated_at).toISOString();
+    row.updated_at instanceof Date
+      ? row.updated_at.toISOString()
+      : new Date(row.updated_at).toISOString();
   const inTrash = row.deleted_at !== null || row.archived_at !== null;
   const parent: NotionParent = row.parent_id
     ? { type: 'page_id', page_id: row.parent_id }
@@ -522,7 +532,8 @@ export function insertNotionBlockIntoYjs(
   insertIndex: number,
   rawBlock: Record<string, unknown>,
 ): { element: Y.XmlElement; blockId: string; listKind?: 'bullet' | 'numbered' | 'todo' } {
-  const rawType = typeof rawBlock['type'] === 'string' ? rawBlock['type'] : inferBlockType(rawBlock);
+  const rawType =
+    typeof rawBlock['type'] === 'string' ? rawBlock['type'] : inferBlockType(rawBlock);
   if (!rawType) {
     throw new NotionApiError(400, 'validation_error', 'Block object must specify a valid "type"');
   }
@@ -680,7 +691,10 @@ export function insertNotionBlockIntoYjs(
       const el = new Y.XmlElement('codeBlock');
       target.insert(insertIndex, [el]);
       el.setAttribute('blockId', blockId);
-      el.setAttribute('language', typeof payload['language'] === 'string' ? payload['language'] : 'plain text');
+      el.setAttribute(
+        'language',
+        typeof payload['language'] === 'string' ? payload['language'] : 'plain text',
+      );
       if (payload['caption']) {
         el.setAttribute(
           'caption',
@@ -695,7 +709,10 @@ export function insertNotionBlockIntoYjs(
       const el = new Y.XmlElement('blockEquation');
       target.insert(insertIndex, [el]);
       el.setAttribute('blockId', blockId);
-      el.setAttribute('expression', typeof payload['expression'] === 'string' ? payload['expression'] : '');
+      el.setAttribute(
+        'expression',
+        typeof payload['expression'] === 'string' ? payload['expression'] : '',
+      );
       return { element: el, blockId };
     }
 
@@ -811,11 +828,7 @@ export function insertNotionBlockIntoYjs(
     }
 
     default:
-      throw new NotionApiError(
-        400,
-        'validation_error',
-        `Unsupported block type "${rawType}"`,
-      );
+      throw new NotionApiError(400, 'validation_error', `Unsupported block type "${rawType}"`);
   }
 }
 
@@ -824,13 +837,14 @@ export function applyPatchToYjsElement(
   patchBody: Record<string, unknown>,
   listKind?: 'bullet' | 'numbered' | 'todo',
 ): void {
-  const payloadKey = listKind === 'bullet'
-    ? 'bulleted_list_item'
-    : listKind === 'numbered'
-      ? 'numbered_list_item'
-      : listKind === 'todo'
-        ? 'to_do'
-        : inferPatchKeyForYjsElement(el);
+  const payloadKey =
+    listKind === 'bullet'
+      ? 'bulleted_list_item'
+      : listKind === 'numbered'
+        ? 'numbered_list_item'
+        : listKind === 'todo'
+          ? 'to_do'
+          : inferPatchKeyForYjsElement(el);
 
   const payload =
     payloadKey && patchBody[payloadKey] && typeof patchBody[payloadKey] === 'object'

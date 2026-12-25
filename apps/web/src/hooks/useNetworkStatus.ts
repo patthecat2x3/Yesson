@@ -47,7 +47,9 @@ export function useNetworkStatus(): NetworkStatus {
 
     // Sync once on mount in case state changed before effect attached
     const currentOnline = readNavigatorOnline();
-    setStatus((prev) => (prev.isOnline === currentOnline ? prev : { ...prev, isOnline: currentOnline }));
+    setStatus((prev) =>
+      prev.isOnline === currentOnline ? prev : { ...prev, isOnline: currentOnline },
+    );
 
     return () => {
       window.removeEventListener('online', handleOnline);

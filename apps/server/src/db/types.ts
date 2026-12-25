@@ -102,11 +102,7 @@ export interface EventOutboxTable {
   workspace_id: string;
   event_type: string;
   actor_id: string | null;
-  payload: ColumnType<
-    Record<string, unknown>,
-    Record<string, unknown> | string | undefined,
-    never
-  >;
+  payload: ColumnType<Record<string, unknown>, Record<string, unknown> | string | undefined, never>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
@@ -168,7 +164,11 @@ export interface TeamspaceTable {
   name: string;
   icon: ColumnType<string, string | undefined, string>;
   description: ColumnType<string, string | undefined, string>;
-  visibility: ColumnType<'open' | 'closed' | 'private', 'open' | 'closed' | 'private' | undefined, 'open' | 'closed' | 'private'>;
+  visibility: ColumnType<
+    'open' | 'closed' | 'private',
+    'open' | 'closed' | 'private' | undefined,
+    'open' | 'closed' | 'private'
+  >;
   is_default: ColumnType<boolean, boolean | undefined, boolean>;
   security_policy: ColumnType<
     Record<string, unknown>,
@@ -254,11 +254,7 @@ export interface CollectionViewTable {
     Record<string, unknown> | string | undefined,
     Record<string, unknown> | string
   >;
-  sorts: ColumnType<
-    unknown[],
-    unknown[] | string | undefined,
-    unknown[] | string
-  >;
+  sorts: ColumnType<unknown[], unknown[] | string | undefined, unknown[] | string>;
   group_by: ColumnType<
     Record<string, unknown> | null,
     Record<string, unknown> | string | null | undefined,
@@ -269,11 +265,7 @@ export interface CollectionViewTable {
     Record<string, unknown> | string | null | undefined,
     Record<string, unknown> | string | null
   >;
-  properties_config: ColumnType<
-    unknown[],
-    unknown[] | string | undefined,
-    unknown[] | string
-  >;
+  properties_config: ColumnType<unknown[], unknown[] | string | undefined, unknown[] | string>;
   view_settings: ColumnType<
     Record<string, unknown>,
     Record<string, unknown> | string | undefined,
@@ -355,8 +347,16 @@ export interface AuthAccountTable {
   access_token: ColumnType<string | null, string | null | undefined, string | null>;
   refresh_token: ColumnType<string | null, string | null | undefined, string | null>;
   id_token: ColumnType<string | null, string | null | undefined, string | null>;
-  access_token_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
-  refresh_token_expires_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  access_token_expires_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
+  refresh_token_expires_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
   scope: ColumnType<string | null, string | null | undefined, string | null>;
   password: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
@@ -381,7 +381,11 @@ export interface WorkspaceMemberTable {
     'workspace_owner' | 'membership_admin' | 'member' | 'guest' | undefined,
     'workspace_owner' | 'membership_admin' | 'member' | 'guest'
   >;
-  status: ColumnType<'active' | 'suspended', 'active' | 'suspended' | undefined, 'active' | 'suspended'>;
+  status: ColumnType<
+    'active' | 'suspended',
+    'active' | 'suspended' | undefined,
+    'active' | 'suspended'
+  >;
   external_id: ColumnType<string | null, string | null | undefined, string | null>;
   scim_managed: ColumnType<boolean, boolean | undefined, boolean>;
   suspended_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
@@ -705,11 +709,7 @@ export interface AutomationRuleTable {
     Record<string, unknown> | string,
     Record<string, unknown> | string
   >;
-  actions: ColumnType<
-    unknown[],
-    unknown[] | string | undefined,
-    unknown[] | string
-  >;
+  actions: ColumnType<unknown[], unknown[] | string | undefined, unknown[] | string>;
   created_by: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
@@ -720,10 +720,22 @@ export interface AutomationRunLogTable {
   workspace_id: string;
   rule_id: ColumnType<string | null, string | null | undefined, string | null>;
   collection_id: string;
-  trigger_event_seq: ColumnType<string | null, string | number | null | undefined, string | number | null>;
+  trigger_event_seq: ColumnType<
+    string | null,
+    string | number | null | undefined,
+    string | number | null
+  >;
   trigger_block_id: ColumnType<string | null, string | null | undefined, string | null>;
-  source: ColumnType<'rule' | 'button_property' | 'button_block', 'rule' | 'button_property' | 'button_block' | undefined, 'rule' | 'button_property' | 'button_block'>;
-  status: ColumnType<'running' | 'succeeded' | 'failed' | 'cycle_stopped', 'running' | 'succeeded' | 'failed' | 'cycle_stopped' | undefined, 'running' | 'succeeded' | 'failed' | 'cycle_stopped'>;
+  source: ColumnType<
+    'rule' | 'button_property' | 'button_block',
+    'rule' | 'button_property' | 'button_block' | undefined,
+    'rule' | 'button_property' | 'button_block'
+  >;
+  status: ColumnType<
+    'running' | 'succeeded' | 'failed' | 'cycle_stopped',
+    'running' | 'succeeded' | 'failed' | 'cycle_stopped' | undefined,
+    'running' | 'succeeded' | 'failed' | 'cycle_stopped'
+  >;
   chain_depth: ColumnType<number, number | undefined, number>;
   visited_pairs: ColumnType<
     Array<{ rule_id: string; block_id: string }>,
@@ -758,7 +770,11 @@ export interface IntegrationAppTable {
   name: string;
   description: ColumnType<string, string | undefined, string>;
   icon_url: ColumnType<string | null, string | null | undefined, string | null>;
-  kind: ColumnType<'internal' | 'public_oauth', 'internal' | 'public_oauth' | undefined, 'internal' | 'public_oauth'>;
+  kind: ColumnType<
+    'internal' | 'public_oauth',
+    'internal' | 'public_oauth' | undefined,
+    'internal' | 'public_oauth'
+  >;
   capabilities: ColumnType<
     Record<string, unknown>,
     Record<string, unknown> | string | undefined,
@@ -1039,11 +1055,7 @@ export interface PageVerificationTable {
 export interface AuditEventTable {
   id: string;
   workspace_id: string;
-  source_outbox_seq: ColumnType<
-    string | null,
-    string | number | bigint | null | undefined,
-    never
-  >;
+  source_outbox_seq: ColumnType<string | null, string | number | bigint | null | undefined, never>;
   event_type: string;
   category: string;
   actor_id: ColumnType<string | null, string | null | undefined, never>;

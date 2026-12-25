@@ -69,18 +69,11 @@ import { SyncedBlockPortals } from './blocks/SyncedBlockPortal';
 import { TabsBlockPortals } from './blocks/TabsBlockPortal';
 import { PageDiscussionsSection } from './CommentsPanel';
 import { SuggestionsMargin } from './SuggestionsMargin';
-import {
-  BlockActionMenu,
-  type WorkspacePageSummary,
-} from './BlockActionMenu';
+import { BlockActionMenu, type WorkspacePageSummary } from './BlockActionMenu';
 import { EmojiPickerPopover } from './EmojiPickerPopover';
 import { FindReplaceBar } from './FindReplaceBar';
 import { LinkToPagePickerPopover } from './LinkToPagePickerPopover';
-import {
-  buildMentionOptions,
-  MentionDateEditPopover,
-  MentionPopover,
-} from './MentionPopover';
+import { buildMentionOptions, MentionDateEditPopover, MentionPopover } from './MentionPopover';
 import { PageChrome } from './PageChrome';
 import { PageHistoryDrawer } from './PageHistoryDrawer';
 import { MobileEditorToolbar } from './MobileEditorToolbar';
@@ -89,10 +82,7 @@ import { useResponsiveViewport } from '../hooks/useResponsiveViewport';
 import { orderSlashItemsByCategory, SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
 import { ButtonBlockPortals } from './ButtonBlockPortals';
-import {
-  EmptyRowTemplatePicker,
-  RowPropertyStack,
-} from '../features/databases/RowPropertyStack';
+import { EmptyRowTemplatePicker, RowPropertyStack } from '../features/databases/RowPropertyStack';
 import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
 
@@ -200,7 +190,8 @@ export interface PageEditorProps {
   onUserTyping?: (() => void) | undefined;
   onOpenUpdates?: (() => void) | undefined;
   enterAddsNewline?: boolean | undefined;
-  onEditCommentMessage?: ((threadId: string, messageId: string, newBody: string) => void) | undefined;
+  onEditCommentMessage?:
+    ((threadId: string, messageId: string, newBody: string) => void) | undefined;
   onDeleteCommentMessage?: ((threadId: string, messageId: string) => void) | undefined;
   historyOpenControlled?: boolean | undefined;
   onHistoryOpenChange?: ((open: boolean) => void) | undefined;
@@ -209,7 +200,6 @@ export interface PageEditorProps {
   isOffline?: boolean | undefined;
   deferEmptyContentSeed?: boolean | undefined;
 }
-
 
 interface HoveredBlockInfo {
   blockId: string;
@@ -252,12 +242,7 @@ interface ColumnDividerHandle {
   widths: number[];
 }
 
-const LAYOUT_WRAPPER_TYPES = new Set([
-  'column-list',
-  'column',
-  'nested-block',
-  'nested-children',
-]);
+const LAYOUT_WRAPPER_TYPES = new Set(['column-list', 'column', 'nested-block', 'nested-children']);
 
 /**
  * O(1) native browser hit-test locating the deepest hoverable/draggable `[data-block-id]`
@@ -289,7 +274,9 @@ function resolveBlockElementFromStack(
     }
 
     // For paragraphs inside SimpleTable cells, target the table block itself
-    const enclosingTable = candidate.closest<HTMLElement>('table[data-type="simple-table"][data-block-id]');
+    const enclosingTable = candidate.closest<HTMLElement>(
+      'table[data-type="simple-table"][data-block-id]',
+    );
     if (enclosingTable && pmEl.contains(enclosingTable)) {
       return enclosingTable;
     }
@@ -342,9 +329,7 @@ function isPureInlineTypingTransaction(tr: Editor['state']['tr']): boolean {
   const first = slice.content[0];
   if (!first || first.type !== 'text') return false;
   if (
-    first.marks?.some(
-      (m) => m.type === 'suggestionInsertion' || m.type === 'suggestionDeletion',
-    )
+    first.marks?.some((m) => m.type === 'suggestionInsertion' || m.type === 'suggestionDeletion')
   ) {
     return false;
   }
@@ -467,7 +452,8 @@ export function PageEditor({
   const [localIcon, setLocalIcon] = useState<PageIcon | null>(null);
   const [localCover, setLocalCover] = useState<PageCover | null>(null);
   const [localHistoryOpen, setLocalHistoryOpen] = useState(false);
-  const historyOpen = historyOpenControlled !== undefined ? historyOpenControlled : localHistoryOpen;
+  const historyOpen =
+    historyOpenControlled !== undefined ? historyOpenControlled : localHistoryOpen;
   const setHistoryOpen = useCallback(
     (next: boolean) => {
       if (onHistoryOpenChange) {
@@ -494,14 +480,17 @@ export function PageEditor({
     if (lastAutoSnapshotMdRef.current === null) {
       lastAutoSnapshotMdRef.current = docToMarkdown(editor.getJSON());
     }
-    const timer = window.setInterval(() => {
-      if (!editor || !onSaveSnapshotRef.current) return;
-      const currentMd = docToMarkdown(editor.getJSON());
-      if (currentMd.trim().length > 0 && currentMd !== lastAutoSnapshotMdRef.current) {
-        lastAutoSnapshotMdRef.current = currentMd;
-        onSaveSnapshotRef.current(currentMd);
-      }
-    }, 5 * 60 * 1000);
+    const timer = window.setInterval(
+      () => {
+        if (!editor || !onSaveSnapshotRef.current) return;
+        const currentMd = docToMarkdown(editor.getJSON());
+        if (currentMd.trim().length > 0 && currentMd !== lastAutoSnapshotMdRef.current) {
+          lastAutoSnapshotMdRef.current = currentMd;
+          onSaveSnapshotRef.current(currentMd);
+        }
+      },
+      5 * 60 * 1000,
+    );
     return () => window.clearInterval(timer);
   }, [editor, compact, pageId]);
 
@@ -798,11 +787,7 @@ export function PageEditor({
 
       // Inline :emoji: picker state
       const nextEmoji = getEmojiPickerState(ed.state);
-      setEmojiState((prev) =>
-        !prev.active && !nextEmoji.active
-          ? prev
-          : nextEmoji,
-      );
+      setEmojiState((prev) => (!prev.active && !nextEmoji.active ? prev : nextEmoji));
       if (nextEmoji.active) {
         setEmojiIdx((prev) => Math.min(prev, Math.max(0, nextEmoji.items.length - 1)));
         try {
@@ -817,11 +802,7 @@ export function PageEditor({
 
       // Categorized fuzzy `/` Slash Menu state
       const nextSlash = getSlashMenuState(ed.state);
-      setSlashState((prev) =>
-        !prev.active && !nextSlash.active
-          ? prev
-          : nextSlash,
-      );
+      setSlashState((prev) => (!prev.active && !nextSlash.active ? prev : nextSlash));
       if (nextSlash.active) {
         setSlashIdx((prev) => Math.min(prev, Math.max(0, nextSlash.items.length - 1)));
         try {
@@ -836,11 +817,7 @@ export function PageEditor({
 
       // Inline @ and [[ mention suggestion state
       const nextMention = getMentionSuggestionState(ed.state);
-      setMentionState((prev) =>
-        !prev.active && !nextMention.active
-          ? prev
-          : nextMention,
-      );
+      setMentionState((prev) => (!prev.active && !nextMention.active ? prev : nextMention));
       if (nextMention.active) {
         try {
           const coords = ed.view.coordsAtPos(nextMention.to);
@@ -998,7 +975,14 @@ export function PageEditor({
       setEditor(null);
       setEditorFocused(false);
     };
-  }, [awareness, externalYdoc, presenceUser, syncedBlockRegistry, syncUiFromEditor, uploadMediaFile]);
+  }, [
+    awareness,
+    externalYdoc,
+    presenceUser,
+    syncedBlockRegistry,
+    syncUiFromEditor,
+    uploadMediaFile,
+  ]);
 
   // Enforce client-side Lock Page & Permission Level + Suggesting Mode on ProseMirror/Tiptap
   useEffect(() => {
@@ -1047,7 +1031,9 @@ export function PageEditor({
     if (!editor || editor.isDestroyed) {
       return { words: 0, chars: pageTitle.length, blocks: 0 };
     }
-    const bodyText = editor.state.doc.textBetween(0, editor.state.doc.content.size, ' ', ' ').trim();
+    const bodyText = editor.state.doc
+      .textBetween(0, editor.state.doc.content.size, ' ', ' ')
+      .trim();
     const combined = `${pageTitle} ${bodyText}`.trim();
     const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
     return {
@@ -1057,7 +1043,9 @@ export function PageEditor({
     };
   }, [editor, pageTitle]);
 
-  const lastReportedStatsRef = useRef<{ words: number; chars: number; blocks: number } | null>(null);
+  const lastReportedStatsRef = useRef<{ words: number; chars: number; blocks: number } | null>(
+    null,
+  );
   const statsTimerRef = useRef<number | null>(null);
   const onStatsChangeRef = useRef(onStatsChange);
   onStatsChangeRef.current = onStatsChange;
@@ -1069,7 +1057,12 @@ export function PageEditor({
         statsTimerRef.current = null;
         const next = computeDocStats();
         const prev = lastReportedStatsRef.current;
-        if (prev && prev.words === next.words && prev.chars === next.chars && prev.blocks === next.blocks) {
+        if (
+          prev &&
+          prev.words === next.words &&
+          prev.chars === next.chars &&
+          prev.blocks === next.blocks
+        ) {
           return;
         }
         lastReportedStatsRef.current = next;
@@ -1135,7 +1128,11 @@ export function PageEditor({
   const handleExportMarkdown = useCallback(() => {
     if (!editor) return;
     const md = getCurrentMarkdown();
-    const slug = (pageTitle || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+    const slug =
+      (pageTitle || 'untitled')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'page';
     (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
       format: 'markdown',
       filename: `${slug}.md`,
@@ -1157,7 +1154,11 @@ export function PageEditor({
       theme,
       assetMode: 'linked',
     });
-    const slug = (pageTitle || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+    const slug =
+      (pageTitle || 'untitled')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'page';
     (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
       format: 'html',
       filename: `${slug}.html`,
@@ -1596,7 +1597,12 @@ export function PageEditor({
 
       const next = computeHoveredBlockGeometry(container, matched, blockId);
       const prev = hoveredBlockRef.current;
-      if (prev && prev.blockId === next.blockId && prev.top === next.top && prev.left === next.left) {
+      if (
+        prev &&
+        prev.blockId === next.blockId &&
+        prev.top === next.top &&
+        prev.left === next.left
+      ) {
         return;
       }
 
@@ -1760,10 +1766,7 @@ export function PageEditor({
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!editor || e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (
-      target !== containerRef.current &&
-      !target.hasAttribute('data-marquee-zone')
-    ) {
+    if (target !== containerRef.current && !target.hasAttribute('data-marquee-zone')) {
       return;
     }
 
@@ -1902,7 +1905,10 @@ export function PageEditor({
       const deltaPercent = ((moveEvent.clientX - startX) / divider.listWidth) * 100;
       const nextWidths = [...baseWidths];
       const combined = (baseWidths[leftIdx] ?? 50) + (baseWidths[rightIdx] ?? 50);
-      const nextLeft = Math.max(15, Math.min(combined - 15, (baseWidths[leftIdx] ?? 50) + deltaPercent));
+      const nextLeft = Math.max(
+        15,
+        Math.min(combined - 15, (baseWidths[leftIdx] ?? 50) + deltaPercent),
+      );
       nextWidths[leftIdx] = Number(nextLeft.toFixed(2));
       nextWidths[rightIdx] = Number((combined - nextLeft).toFixed(2));
       editor.commands.setColumnWidths(divider.columnListPos, nextWidths);
@@ -2180,7 +2186,9 @@ export function PageEditor({
         if (blockIds.length === 0) return false;
         const ok = editor.commands.duplicateBlocksByIds(blockIds);
         if (ok) {
-          showToast(blockIds.length > 1 ? `Duplicated ${blockIds.length} blocks` : 'Duplicated block');
+          showToast(
+            blockIds.length > 1 ? `Duplicated ${blockIds.length} blocks` : 'Duplicated block',
+          );
         }
         return ok;
       },
@@ -2285,13 +2293,13 @@ export function PageEditor({
       hasOpenMenu: () =>
         Boolean(
           slashState.active ||
-            mentionState.active ||
-            emojiState.active ||
-            linkToPagePicker ||
-            editingMention ||
-            actionMenu ||
-            equationModal ||
-            historyOpen,
+          mentionState.active ||
+          emojiState.active ||
+          linkToPagePicker ||
+          editingMention ||
+          actionMenu ||
+          equationModal ||
+          historyOpen,
         ),
       openFindReplace: () => {
         setFindOpen(true);
@@ -2409,7 +2417,8 @@ export function PageEditor({
               }
               if (e.key === 'ArrowDown') {
                 const el = e.currentTarget;
-                const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+                const atEnd =
+                  el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
                 if (atEnd || el.value.length === 0) {
                   e.preventDefault();
                   editor?.commands.focus('start');
@@ -2449,70 +2458,68 @@ export function PageEditor({
           </div>
         )}
 
-      {/* Suggesting mode banner */}
-      {suggestingMode && canComment && !isLocked && (
-        <div
-          data-testid="suggesting-mode-banner"
-          className="mb-3 flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300"
-        >
-          <span>
-            <strong>Suggesting mode active</strong> — edits are tracked as suggestions for review.
-          </span>
-        </div>
-      )}
+        {/* Suggesting mode banner */}
+        {suggestingMode && canComment && !isLocked && (
+          <div
+            data-testid="suggesting-mode-banner"
+            className="mb-3 flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300"
+          >
+            <span>
+              <strong>Suggesting mode active</strong> — edits are tracked as suggestions for review.
+            </span>
+          </div>
+        )}
 
-      {/* Notion Backlinks Bar (Expanded / Popover / Off via Customize Page) */}
-      <BacklinksBar
-        mode={pageSettings.backlinksMode ?? 'popover'}
-        backlinks={backlinks}
-        onOpenPage={(targetId, blockUuid) => {
-          if (onOpenBacklink) {
-            onOpenBacklink(targetId, blockUuid);
-          } else {
-            onNavigatePage?.(targetId);
-          }
-        }}
-        onOpenPagePeek={(targetId) => {
-          if (onOpenBacklinkPeek) {
-            onOpenBacklinkPeek(targetId);
-          } else {
-            onNavigatePage?.(targetId);
-          }
-        }}
-      />
-
-      {/* Database Row Property Stack & Empty-Row Template Picker (P-M03-05) */}
-      {databaseRowMeta && (
-        <>
-          <RowPropertyStack
-            collectionId={databaseRowMeta.collectionId}
-            rowId={databaseRowMeta.rowId}
-            people={people}
-            startOfWeek={startOfWeek}
-            workspaceId={workspaceId ?? ''}
-            apiBaseUrl={apiBaseUrl}
-            isLocked={effectiveReadOnly}
-            isOffline={isOffline}
-            canComment={canComment}
-            propertyCommentCounts={commentThreads.reduce<Record<string, number>>((acc, t) => {
-              if (t.anchorType === 'property' && t.propertyId && t.status === 'open') {
-                acc[t.propertyId] = (acc[t.propertyId] ?? 0) + 1;
-              }
-              return acc;
-            }, {})}
-            onCommentProperty={onCommentProperty}
-            backlinks={backlinks}
-            onOpenBacklink={(targetId, blockUuid) => {
-              if (onOpenBacklink) onOpenBacklink(targetId, blockUuid);
-              else onNavigatePage?.(targetId);
-            }}
-            onOpenRelatedRow={(cid, rid, title) =>
-              onOpenDatabaseRowPage?.(cid, rid, title, 'side')
+        {/* Notion Backlinks Bar (Expanded / Popover / Off via Customize Page) */}
+        <BacklinksBar
+          mode={pageSettings.backlinksMode ?? 'popover'}
+          backlinks={backlinks}
+          onOpenPage={(targetId, blockUuid) => {
+            if (onOpenBacklink) {
+              onOpenBacklink(targetId, blockUuid);
+            } else {
+              onNavigatePage?.(targetId);
             }
-          />
-          {editor &&
-            !isLocked &&
-            editor.state.doc.textContent.trim().length === 0 && (
+          }}
+          onOpenPagePeek={(targetId) => {
+            if (onOpenBacklinkPeek) {
+              onOpenBacklinkPeek(targetId);
+            } else {
+              onNavigatePage?.(targetId);
+            }
+          }}
+        />
+
+        {/* Database Row Property Stack & Empty-Row Template Picker (P-M03-05) */}
+        {databaseRowMeta && (
+          <>
+            <RowPropertyStack
+              collectionId={databaseRowMeta.collectionId}
+              rowId={databaseRowMeta.rowId}
+              people={people}
+              startOfWeek={startOfWeek}
+              workspaceId={workspaceId ?? ''}
+              apiBaseUrl={apiBaseUrl}
+              isLocked={effectiveReadOnly}
+              isOffline={isOffline}
+              canComment={canComment}
+              propertyCommentCounts={commentThreads.reduce<Record<string, number>>((acc, t) => {
+                if (t.anchorType === 'property' && t.propertyId && t.status === 'open') {
+                  acc[t.propertyId] = (acc[t.propertyId] ?? 0) + 1;
+                }
+                return acc;
+              }, {})}
+              onCommentProperty={onCommentProperty}
+              backlinks={backlinks}
+              onOpenBacklink={(targetId, blockUuid) => {
+                if (onOpenBacklink) onOpenBacklink(targetId, blockUuid);
+                else onNavigatePage?.(targetId);
+              }}
+              onOpenRelatedRow={(cid, rid, title) =>
+                onOpenDatabaseRowPage?.(cid, rid, title, 'side')
+              }
+            />
+            {editor && !isLocked && editor.state.doc.textContent.trim().length === 0 && (
               <EmptyRowTemplatePicker
                 templates={dbStore.getCollection(databaseRowMeta.collectionId)?.templates ?? []}
                 onApplyTemplate={(tmpl) => {
@@ -2536,321 +2543,322 @@ export function PageEditor({
                 }}
               />
             )}
-        </>
-      )}
+          </>
+        )}
 
-      {/* Recursive Gutter `+` (insert below + open `/`; Alt+click above) and `⋮⋮` Drag Handle */}
-      {editor && hoveredBlock && !isLocked && (
-        <div
-          data-testid="block-gutter"
-          data-block-target={hoveredBlock.blockId}
-          className="absolute z-30 flex items-center gap-0.5 select-none"
-          style={{
-            top: hoveredBlock.top,
-            left: hoveredBlock.left,
-          }}
-        >
-          <button
-            type="button"
-            data-testid="block-gutter-plus"
-            title="Click to add below · Alt+click to add above"
-            className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-pointer transition-opacity"
-            style={{ color: 'var(--yesson-text-muted)' }}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.stopPropagation();
-              editor
-                .chain()
-                .focus()
-                .insertBlockRelative(hoveredBlock.blockId, e.altKey ? 'before' : 'after')
-                .openSlashMenu()
-                .run();
+        {/* Recursive Gutter `+` (insert below + open `/`; Alt+click above) and `⋮⋮` Drag Handle */}
+        {editor && hoveredBlock && !isLocked && (
+          <div
+            data-testid="block-gutter"
+            data-block-target={hoveredBlock.blockId}
+            className="absolute z-30 flex items-center gap-0.5 select-none"
+            style={{
+              top: hoveredBlock.top,
+              left: hoveredBlock.left,
             }}
           >
-            <Plus size={15} strokeWidth={1.85} />
-          </button>
-          <button
-            type="button"
-            data-testid="block-gutter-drag"
-            title="Drag to move or create columns · Click to open menu"
-            className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity"
-            style={{ color: 'var(--yesson-text-muted)' }}
-            onPointerDown={handleDragHandlePointerDown}
+            <button
+              type="button"
+              data-testid="block-gutter-plus"
+              title="Click to add below · Alt+click to add above"
+              className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-pointer transition-opacity"
+              style={{ color: 'var(--yesson-text-muted)' }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                editor
+                  .chain()
+                  .focus()
+                  .insertBlockRelative(hoveredBlock.blockId, e.altKey ? 'before' : 'after')
+                  .openSlashMenu()
+                  .run();
+              }}
+            >
+              <Plus size={15} strokeWidth={1.85} />
+            </button>
+            <button
+              type="button"
+              data-testid="block-gutter-drag"
+              title="Drag to move or create columns · Click to open menu"
+              className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity"
+              style={{ color: 'var(--yesson-text-muted)' }}
+              onPointerDown={handleDragHandlePointerDown}
+            >
+              <GripVertical size={14} strokeWidth={1.85} />
+            </button>
+          </div>
+        )}
+
+        {/* Floating Drag Ghost */}
+        {dragGhost && (
+          <div
+            data-testid="block-drag-ghost"
+            className="pointer-events-none fixed z-50 max-w-[260px] truncate rounded-[8px] border px-2.5 py-1.5 text-xs font-medium opacity-90"
+            style={{
+              top: dragGhost.y,
+              left: dragGhost.x,
+              backgroundColor: 'var(--yesson-bg-elevated)',
+              borderColor: 'var(--yesson-border-strong)',
+              color: 'var(--yesson-text)',
+              boxShadow: 'var(--yesson-shadow-popover)',
+            }}
           >
-            <GripVertical size={14} strokeWidth={1.85} />
-          </button>
-        </div>
-      )}
+            {dragGhost.label}
+          </div>
+        )}
 
-      {/* Floating Drag Ghost */}
-      {dragGhost && (
-        <div
-          data-testid="block-drag-ghost"
-          className="pointer-events-none fixed z-50 max-w-[260px] truncate rounded-[8px] border px-2.5 py-1.5 text-xs font-medium opacity-90"
-          style={{
-            top: dragGhost.y,
-            left: dragGhost.x,
-            backgroundColor: 'var(--yesson-bg-elevated)',
-            borderColor: 'var(--yesson-border-strong)',
-            color: 'var(--yesson-text)',
-            boxShadow: 'var(--yesson-shadow-popover)',
-          }}
-        >
-          {dragGhost.label}
-        </div>
-      )}
+        {/* Crisp 4px #2383E2 Horizontal / Vertical Drop Indicator */}
+        {dropIndicator && dropIndicator.kind === 'horizontal' && (
+          <div
+            data-testid="drop-indicator-horizontal"
+            className="pointer-events-none absolute z-40 h-[4px] rounded-full"
+            style={{
+              top: dropIndicator.top,
+              left: dropIndicator.left,
+              width: dropIndicator.width,
+              backgroundColor: '#2383E2',
+            }}
+          />
+        )}
+        {dropIndicator && dropIndicator.kind === 'vertical' && (
+          <div
+            data-testid="drop-indicator-vertical"
+            className="pointer-events-none absolute z-40 w-[4px] rounded-full"
+            style={{
+              top: dropIndicator.top,
+              left: dropIndicator.left,
+              height: dropIndicator.height,
+              backgroundColor: '#2383E2',
+            }}
+          />
+        )}
 
-      {/* Crisp 4px #2383E2 Horizontal / Vertical Drop Indicator */}
-      {dropIndicator && dropIndicator.kind === 'horizontal' && (
-        <div
-          data-testid="drop-indicator-horizontal"
-          className="pointer-events-none absolute z-40 h-[4px] rounded-full"
-          style={{
-            top: dropIndicator.top,
-            left: dropIndicator.left,
-            width: dropIndicator.width,
-            backgroundColor: '#2383E2',
-          }}
-        />
-      )}
-      {dropIndicator && dropIndicator.kind === 'vertical' && (
-        <div
-          data-testid="drop-indicator-vertical"
-          className="pointer-events-none absolute z-40 w-[4px] rounded-full"
-          style={{
-            top: dropIndicator.top,
-            left: dropIndicator.left,
-            height: dropIndicator.height,
-            backgroundColor: '#2383E2',
-          }}
-        />
-      )}
+        {/* Invisible Hover-Only Multi-Column Resize Dividers */}
+        {columnDividers.map((div, idx) => (
+          <div
+            key={`col-div-${div.columnListPos}-${div.leftColIndex}-${idx}`}
+            data-testid={`column-resize-divider-${idx}`}
+            data-resizing={resizingDividerIdx === idx ? 'true' : 'false'}
+            title="Drag to resize columns"
+            className="yesson-column-divider"
+            style={{
+              top: div.top,
+              left: div.left,
+              height: div.height,
+            }}
+            onPointerDown={(e) => handleColumnDividerPointerDown(div, idx, e)}
+          />
+        ))}
 
-      {/* Invisible Hover-Only Multi-Column Resize Dividers */}
-      {columnDividers.map((div, idx) => (
-        <div
-          key={`col-div-${div.columnListPos}-${div.leftColIndex}-${idx}`}
-          data-testid={`column-resize-divider-${idx}`}
-          data-resizing={resizingDividerIdx === idx ? 'true' : 'false'}
-          title="Drag to resize columns"
-          className="yesson-column-divider"
-          style={{
-            top: div.top,
-            left: div.left,
-            height: div.height,
-          }}
-          onPointerDown={(e) => handleColumnDividerPointerDown(div, idx, e)}
-        />
-      ))}
+        {/* Marquee Selection Box */}
+        {marquee && (
+          <div
+            data-testid="marquee-selection-box"
+            className="pointer-events-none absolute z-40 rounded border border-blue-500 bg-blue-500/15"
+            style={{
+              left: Math.min(marquee.startX, marquee.currentX),
+              top: Math.min(marquee.startY, marquee.currentY),
+              width: Math.abs(marquee.currentX - marquee.startX),
+              height: Math.abs(marquee.currentY - marquee.startY),
+            }}
+          />
+        )}
 
-      {/* Marquee Selection Box */}
-      {marquee && (
-        <div
-          data-testid="marquee-selection-box"
-          className="pointer-events-none absolute z-40 rounded border border-blue-500 bg-blue-500/15"
-          style={{
-            left: Math.min(marquee.startX, marquee.currentX),
-            top: Math.min(marquee.startY, marquee.currentY),
-            width: Math.abs(marquee.currentX - marquee.startX),
-            height: Math.abs(marquee.currentY - marquee.startY),
-          }}
-        />
-      )}
+        {/* Page Top Discussions (hidden by default when 0 comments unless revealed via hover Add comment or PageMenu) */}
+        {!compact &&
+          onCreatePageComment &&
+          onReplyComment &&
+          onToggleCommentReaction &&
+          onSetCommentThreadStatus && (
+            <PageDiscussionsSection
+              threads={commentThreads}
+              currentUserId={currentUser?.id ?? 'person-alex'}
+              canComment={canComment}
+              people={people}
+              enterAddsNewline={enterAddsNewline}
+              forceVisible={discussionsRevealed || Boolean(pageSettings.showPageDiscussions)}
+              autoFocusComposer={discussionsRevealed}
+              onCreatePageComment={onCreatePageComment}
+              onReply={onReplyComment}
+              onEditMessage={onEditCommentMessage}
+              onDeleteMessage={onDeleteCommentMessage}
+              onToggleReaction={onToggleCommentReaction}
+              onSetStatus={onSetCommentThreadStatus}
+            />
+          )}
 
-      {/* Page Top Discussions (hidden by default when 0 comments unless revealed via hover Add comment or PageMenu) */}
-      {!compact && onCreatePageComment && onReplyComment && onToggleCommentReaction && onSetCommentThreadStatus && (
-        <PageDiscussionsSection
-          threads={commentThreads}
-          currentUserId={currentUser?.id ?? 'person-alex'}
-          canComment={canComment}
-          people={people}
-          enterAddsNewline={enterAddsNewline}
-          forceVisible={discussionsRevealed || Boolean(pageSettings.showPageDiscussions)}
-          autoFocusComposer={discussionsRevealed}
-          onCreatePageComment={onCreatePageComment}
-          onReply={onReplyComment}
-          onEditMessage={onEditCommentMessage}
-          onDeleteMessage={onDeleteCommentMessage}
-          onToggleReaction={onToggleCommentReaction}
-          onSetStatus={onSetCommentThreadStatus}
-        />
-      )}
-
-      {/* ProseMirror / Tiptap Editor Canvas + Right-Margin Suggestion Cards */}
-      <div className="flex items-start gap-4">
-        <div
-          ref={mountRef}
-          data-testid={editorTestId}
-          className="yesson-editor min-w-0 flex-1"
-          onKeyDownCapture={handleEditorKeyDown}
-          onClick={handleEditorClick}
-          onContextMenu={handleEditorContextMenu}
-          onMouseUp={() => {
-            if (!editor || editor.isEditable || !canComment) return;
-            const sel = window.getSelection();
-            if (!sel || sel.isCollapsed || !sel.rangeCount || !mountRef.current) {
-              setReadOnlySelection(null);
-              setSelectionPos(null);
-              return;
-            }
-            const range = sel.getRangeAt(0);
-            if (!mountRef.current.contains(range.commonAncestorContainer)) return;
-            const text = sel.toString().trim();
-            if (!text) {
-              setReadOnlySelection(null);
-              setSelectionPos(null);
-              return;
-            }
-            try {
-              const p1 = editor.view.posAtDOM(range.startContainer, range.startOffset);
-              const p2 = editor.view.posAtDOM(range.endContainer, range.endOffset);
-              const from = Math.min(p1, p2);
-              const to = Math.max(p1, p2);
-              if (from < to) {
-                const rect = range.getBoundingClientRect();
-                setReadOnlySelection({ from, to, text });
-                setSelectionPos({ top: rect.top, left: rect.left });
+        {/* ProseMirror / Tiptap Editor Canvas + Right-Margin Suggestion Cards */}
+        <div className="flex items-start gap-4">
+          <div
+            ref={mountRef}
+            data-testid={editorTestId}
+            className="yesson-editor min-w-0 flex-1"
+            onKeyDownCapture={handleEditorKeyDown}
+            onClick={handleEditorClick}
+            onContextMenu={handleEditorContextMenu}
+            onMouseUp={() => {
+              if (!editor || editor.isEditable || !canComment) return;
+              const sel = window.getSelection();
+              if (!sel || sel.isCollapsed || !sel.rangeCount || !mountRef.current) {
+                setReadOnlySelection(null);
+                setSelectionPos(null);
+                return;
               }
-            } catch {
-              // ignore unmapped DOM selection
-            }
-          }}
-        />
-
-        <SuggestionsMargin
-          suggestions={suggestions}
-          canAcceptReject={canAcceptSuggestions && !isLocked}
-          editorContainerRef={mountRef}
-          onAccept={(s) => {
-            if (!editor || !canAcceptSuggestions) return;
-            editor.commands.acceptSuggestion(s.id);
-            knownSuggestionIdsRef.current.delete(s.id);
-            onSuggestionAction?.('accepted', s);
-            showToast('Accepted suggested edit');
-          }}
-          onReject={(s) => {
-            if (!editor || !canAcceptSuggestions) return;
-            editor.commands.rejectSuggestion(s.id);
-            knownSuggestionIdsRef.current.delete(s.id);
-            onSuggestionAction?.('rejected', s);
-            showToast('Rejected suggested edit');
-          }}
-        />
-      </div>
-
-      {/* Inline/Hover Block NodeView Portals (P-M07-03 — zero detached bottom piles) */}
-      {editor && (
-        <>
-          <CodeBlockPortals editor={editor} theme={theme} onToast={showToast} />
-          <SimpleTablePortals editor={editor} />
-          <SyncedBlockPortals
-            editor={editor}
-            registry={syncedBlockRegistry}
-            onCopyAndSync={(gid) => {
-              onCopyAndSync?.(gid);
-              showToast('Copied synced block reference — switch page to paste');
+              const range = sel.getRangeAt(0);
+              if (!mountRef.current.contains(range.commonAncestorContainer)) return;
+              const text = sel.toString().trim();
+              if (!text) {
+                setReadOnlySelection(null);
+                setSelectionPos(null);
+                return;
+              }
+              try {
+                const p1 = editor.view.posAtDOM(range.startContainer, range.startOffset);
+                const p2 = editor.view.posAtDOM(range.endContainer, range.endOffset);
+                const from = Math.min(p1, p2);
+                const to = Math.max(p1, p2);
+                if (from < to) {
+                  const rect = range.getBoundingClientRect();
+                  setReadOnlySelection({ from, to, text });
+                  setSelectionPos({ top: rect.top, left: rect.left });
+                }
+              } catch {
+                // ignore unmapped DOM selection
+              }
             }}
-            onToast={showToast}
           />
-          <MediaBlockPortals
-            editor={editor}
-            onUploadFile={uploadMediaFile}
-            onUnfurlUrl={unfurlExternalUrl}
-            onToast={showToast}
+
+          <SuggestionsMargin
+            suggestions={suggestions}
+            canAcceptReject={canAcceptSuggestions && !isLocked}
+            editorContainerRef={mountRef}
+            onAccept={(s) => {
+              if (!editor || !canAcceptSuggestions) return;
+              editor.commands.acceptSuggestion(s.id);
+              knownSuggestionIdsRef.current.delete(s.id);
+              onSuggestionAction?.('accepted', s);
+              showToast('Accepted suggested edit');
+            }}
+            onReject={(s) => {
+              if (!editor || !canAcceptSuggestions) return;
+              editor.commands.rejectSuggestion(s.id);
+              knownSuggestionIdsRef.current.delete(s.id);
+              onSuggestionAction?.('rejected', s);
+              showToast('Rejected suggested edit');
+            }}
           />
-          <TabsBlockPortals editor={editor} />
-          <HtmlBlockPortals editor={editor} onToast={showToast} />
-        </>
-      )}
-
-      {/* Live Inline & Linked Database Portals (P-M03-04) */}
-      {editor && (
-        <DatabaseBlockPortals
-          editor={editor}
-          people={people}
-          startOfWeek={startOfWeek}
-          workspaceId={workspaceId ?? ''}
-          apiBaseUrl={apiBaseUrl}
-          permissionLevel={permissionLevel}
-          isOffline={isOffline}
-          activePeekRowId={activePeekRowId}
-          onClosePeek={onClosePeek}
-          onExpandFullPage={onExpandFullPageDatabase}
-          onOpenRowPage={onOpenDatabaseRowPage}
-        />
-      )}
-
-      {/* Live /button Block Portals (P-M06-03, P-M07-03) */}
-      {editor && (
-        <ButtonBlockPortals
-          editor={editor}
-          pages={pages}
-          onOpenPage={onNavigatePage}
-          onOpenRowPage={onOpenDatabaseRowPage}
-        />
-      )}
-
-      {/* Subtle Bottom Empty-Page Quick Chips (Database, Templates, Import — zero AI per R1) */}
-      {!compact && !effectiveReadOnly && !databaseRowMeta && isBodyEmpty && (
-        <div
-          data-testid="empty-page-quick-chips"
-          className="mt-10 select-none space-y-2 pt-4"
-        >
-          <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Get started with
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onCreateFullPageDatabase && (
-              <button
-                type="button"
-                data-testid="empty-chip-database"
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  color: 'var(--yesson-text-muted)',
-                }}
-                onClick={() => {
-                  const created = onCreateFullPageDatabase('Untitled Database');
-                  onNavigatePage?.(created.pageId);
-                }}
-              >
-                <Database size={14} className="opacity-75" />
-                <span>Database</span>
-              </button>
-            )}
-            {onOpenTemplates && (
-              <button
-                type="button"
-                data-testid="empty-chip-templates"
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  color: 'var(--yesson-text-muted)',
-                }}
-                onClick={onOpenTemplates}
-              >
-                <LayoutTemplate size={14} className="opacity-75" />
-                <span>Templates</span>
-              </button>
-            )}
-            {onOpenImport && (
-              <button
-                type="button"
-                data-testid="empty-chip-import"
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  color: 'var(--yesson-text-muted)',
-                }}
-                onClick={onOpenImport}
-              >
-                <Upload size={14} className="opacity-75" />
-                <span>Import</span>
-              </button>
-            )}
-          </div>
         </div>
-      )}
+
+        {/* Inline/Hover Block NodeView Portals (P-M07-03 — zero detached bottom piles) */}
+        {editor && (
+          <>
+            <CodeBlockPortals editor={editor} theme={theme} onToast={showToast} />
+            <SimpleTablePortals editor={editor} />
+            <SyncedBlockPortals
+              editor={editor}
+              registry={syncedBlockRegistry}
+              onCopyAndSync={(gid) => {
+                onCopyAndSync?.(gid);
+                showToast('Copied synced block reference — switch page to paste');
+              }}
+              onToast={showToast}
+            />
+            <MediaBlockPortals
+              editor={editor}
+              onUploadFile={uploadMediaFile}
+              onUnfurlUrl={unfurlExternalUrl}
+              onToast={showToast}
+            />
+            <TabsBlockPortals editor={editor} />
+            <HtmlBlockPortals editor={editor} onToast={showToast} />
+          </>
+        )}
+
+        {/* Live Inline & Linked Database Portals (P-M03-04) */}
+        {editor && (
+          <DatabaseBlockPortals
+            editor={editor}
+            people={people}
+            startOfWeek={startOfWeek}
+            workspaceId={workspaceId ?? ''}
+            apiBaseUrl={apiBaseUrl}
+            permissionLevel={permissionLevel}
+            isOffline={isOffline}
+            activePeekRowId={activePeekRowId}
+            onClosePeek={onClosePeek}
+            onExpandFullPage={onExpandFullPageDatabase}
+            onOpenRowPage={onOpenDatabaseRowPage}
+          />
+        )}
+
+        {/* Live /button Block Portals (P-M06-03, P-M07-03) */}
+        {editor && (
+          <ButtonBlockPortals
+            editor={editor}
+            pages={pages}
+            onOpenPage={onNavigatePage}
+            onOpenRowPage={onOpenDatabaseRowPage}
+          />
+        )}
+
+        {/* Subtle Bottom Empty-Page Quick Chips (Database, Templates, Import — zero AI per R1) */}
+        {!compact && !effectiveReadOnly && !databaseRowMeta && isBodyEmpty && (
+          <div data-testid="empty-page-quick-chips" className="mt-10 select-none space-y-2 pt-4">
+            <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              Get started with
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onCreateFullPageDatabase && (
+                <button
+                  type="button"
+                  data-testid="empty-chip-database"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                  onClick={() => {
+                    const created = onCreateFullPageDatabase('Untitled Database');
+                    onNavigatePage?.(created.pageId);
+                  }}
+                >
+                  <Database size={14} className="opacity-75" />
+                  <span>Database</span>
+                </button>
+              )}
+              {onOpenTemplates && (
+                <button
+                  type="button"
+                  data-testid="empty-chip-templates"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                  onClick={onOpenTemplates}
+                >
+                  <LayoutTemplate size={14} className="opacity-75" />
+                  <span>Templates</span>
+                </button>
+              )}
+              {onOpenImport && (
+                <button
+                  type="button"
+                  data-testid="empty-chip-import"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                  onClick={onOpenImport}
+                >
+                  <Upload size={14} className="opacity-75" />
+                  <span>Import</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Floating Mobile Editor Formatting Bar Above Virtual Keyboard (`<= 768px`) */}
@@ -3092,11 +3100,7 @@ export function PageEditor({
 
       {/* In-page Ctrl+F Find & Replace Bar */}
       {editor && findOpen && (
-        <FindReplaceBar
-          editor={editor}
-          findState={findState}
-          onClose={() => setFindOpen(false)}
-        />
+        <FindReplaceBar editor={editor} findState={findState} onClose={() => setFindOpen(false)} />
       )}
 
       {/* Page History Drawer with Snapshot Preview, Diff & 1-Click Restore */}

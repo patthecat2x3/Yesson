@@ -395,13 +395,13 @@ export function QuickSearchModal({
       if (sort === 'edited_desc') return b.updatedAt.localeCompare(a.updatedAt);
       if (sort === 'edited_asc') return a.updatedAt.localeCompare(b.updatedAt);
       if (sort === 'created_desc') {
-        const aC = a.kind === 'page' ? a.page.createdAt ?? a.updatedAt : a.updatedAt;
-        const bC = b.kind === 'page' ? b.page.createdAt ?? b.updatedAt : b.updatedAt;
+        const aC = a.kind === 'page' ? (a.page.createdAt ?? a.updatedAt) : a.updatedAt;
+        const bC = b.kind === 'page' ? (b.page.createdAt ?? b.updatedAt) : b.updatedAt;
         return bC.localeCompare(aC);
       }
       if (sort === 'created_asc') {
-        const aC = a.kind === 'page' ? a.page.createdAt ?? a.updatedAt : a.updatedAt;
-        const bC = b.kind === 'page' ? b.page.createdAt ?? b.updatedAt : b.updatedAt;
+        const aC = a.kind === 'page' ? (a.page.createdAt ?? a.updatedAt) : a.updatedAt;
+        const bC = b.kind === 'page' ? (b.page.createdAt ?? b.updatedAt) : b.updatedAt;
         return aC.localeCompare(bC);
       }
       if (b.score !== a.score) return b.score - a.score;
@@ -594,10 +594,7 @@ export function QuickSearchModal({
               <div className="truncate font-medium text-[13px]">
                 {highlightMatch(item.label, query)}
               </div>
-              <div
-                className="truncate text-[11px]"
-                style={{ color: 'var(--yesson-text-muted)' }}
-              >
+              <div className="truncate text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                 {item.subtitle}
               </div>
             </div>

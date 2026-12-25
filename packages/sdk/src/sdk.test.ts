@@ -56,7 +56,13 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
   });
 
   it('YessonClient sends Notion-Version + Bearer headers, paginates cursors, and surfaces YessonSdkError', async () => {
-    const seen: Array<{ url: string; method: string; auth: string | null; version: string | null; body?: unknown }> = [];
+    const seen: Array<{
+      url: string;
+      method: string;
+      auth: string | null;
+      version: string | null;
+      body?: unknown;
+    }> = [];
 
     const mockFetch: SdkFetchLike = async (input, init) => {
       const url = String(input);
@@ -94,7 +100,15 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
           return new Response(
             JSON.stringify({
               object: 'list',
-              results: [{ object: 'block', id: 'b-1', type: 'paragraph', has_children: false, in_trash: false }],
+              results: [
+                {
+                  object: 'block',
+                  id: 'b-1',
+                  type: 'paragraph',
+                  has_children: false,
+                  in_trash: false,
+                },
+              ],
               next_cursor: 'cursor-2',
               has_more: true,
               type: 'block',
@@ -105,7 +119,15 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
         return new Response(
           JSON.stringify({
             object: 'list',
-            results: [{ object: 'block', id: 'b-2', type: 'paragraph', has_children: false, in_trash: false }],
+            results: [
+              {
+                object: 'block',
+                id: 'b-2',
+                type: 'paragraph',
+                has_children: false,
+                in_trash: false,
+              },
+            ],
             next_cursor: null,
             has_more: false,
             type: 'block',
@@ -127,10 +149,13 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
         );
       }
 
-      return new Response(JSON.stringify({ object: 'list', results: [], next_cursor: null, has_more: false }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ object: 'list', results: [], next_cursor: null, has_more: false }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     };
 
     const client = new YessonClient({
@@ -180,39 +205,68 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
 
       if (url.endsWith('/v1/users/me')) {
         return new Response(
-          JSON.stringify({ object: 'user', id: 'bot-1', type: 'bot', name: 'CLI Bot', avatar_url: null }),
+          JSON.stringify({
+            object: 'user',
+            id: 'bot-1',
+            type: 'bot',
+            name: 'CLI Bot',
+            avatar_url: null,
+          }),
           { status: 200 },
         );
       }
       if (url.endsWith('/v1/search')) {
         return new Response(
-          JSON.stringify({ object: 'list', results: [{ object: 'page', id: 'p-1' }], next_cursor: null, has_more: false }),
+          JSON.stringify({
+            object: 'list',
+            results: [{ object: 'page', id: 'p-1' }],
+            next_cursor: null,
+            has_more: false,
+          }),
           { status: 200 },
         );
       }
       if (url.endsWith('/v1/pages') && method === 'POST') {
         return new Response(JSON.stringify({ object: 'page', id: 'p-created' }), { status: 200 });
       }
-      if (url.endsWith('/v1/pages/p-1') && (method === 'GET' || method === 'PATCH' || method === 'DELETE')) {
-        return new Response(JSON.stringify({ object: 'page', id: 'p-1', in_trash: method === 'DELETE' }), {
-          status: 200,
-        });
+      if (
+        url.endsWith('/v1/pages/p-1') &&
+        (method === 'GET' || method === 'PATCH' || method === 'DELETE')
+      ) {
+        return new Response(
+          JSON.stringify({ object: 'page', id: 'p-1', in_trash: method === 'DELETE' }),
+          {
+            status: 200,
+          },
+        );
       }
       if (url.endsWith('/v1/blocks/p-1/children') && method === 'PATCH') {
         return new Response(
-          JSON.stringify({ object: 'list', results: [{ object: 'block', id: 'blk-new' }], next_cursor: null, has_more: false }),
+          JSON.stringify({
+            object: 'list',
+            results: [{ object: 'block', id: 'blk-new' }],
+            next_cursor: null,
+            has_more: false,
+          }),
           { status: 200 },
         );
       }
       if (url.endsWith('/v1/databases') && method === 'POST') {
-        return new Response(JSON.stringify({ object: 'database', id: 'db-created' }), { status: 200 });
+        return new Response(JSON.stringify({ object: 'database', id: 'db-created' }), {
+          status: 200,
+        });
       }
       if (url.endsWith('/v1/databases/db-1') && method === 'GET') {
         return new Response(JSON.stringify({ object: 'database', id: 'db-1' }), { status: 200 });
       }
       if (url.endsWith('/v1/databases/db-1/query') && method === 'POST') {
         return new Response(
-          JSON.stringify({ object: 'list', results: [{ object: 'page', id: 'row-1' }], next_cursor: null, has_more: false }),
+          JSON.stringify({
+            object: 'list',
+            results: [{ object: 'page', id: 'row-1' }],
+            next_cursor: null,
+            has_more: false,
+          }),
           { status: 200 },
         );
       }
@@ -221,7 +275,15 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
 
     // 1. auth login --verify & auth status
     const loginRes = await runSdkCli(
-      ['auth', 'login', '--url', 'http://127.0.0.1:3001', '--token', 'yesson_sec_cli_secret_9999', '--verify'],
+      [
+        'auth',
+        'login',
+        '--url',
+        'http://127.0.0.1:3001',
+        '--token',
+        'yesson_sec_cli_secret_9999',
+        '--verify',
+      ],
       env,
       { fetchImpl: mockFetch },
     );
@@ -232,35 +294,75 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
 
     const statusRes = await runSdkCli(['auth', 'status'], env, { fetchImpl: mockFetch });
     expect(statusRes.exitCode).toBe(0);
-    expect(JSON.parse(statusRes.output)).toMatchObject({ authenticated: true, baseUrl: 'http://127.0.0.1:3001' });
+    expect(JSON.parse(statusRes.output)).toMatchObject({
+      authenticated: true,
+      baseUrl: 'http://127.0.0.1:3001',
+    });
 
     // 2. search
-    const searchRes = await runSdkCli(['search', 'Specs', '--type', 'page', '--page-size', '10'], env, {
-      fetchImpl: mockFetch,
-    });
+    const searchRes = await runSdkCli(
+      ['search', 'Specs', '--type', 'page', '--page-size', '10'],
+      env,
+      {
+        fetchImpl: mockFetch,
+      },
+    );
     expect(searchRes.exitCode).toBe(0);
-    expect(JSON.parse(searchRes.output)).toMatchObject({ object: 'list', results: [{ id: 'p-1' }] });
+    expect(JSON.parse(searchRes.output)).toMatchObject({
+      object: 'list',
+      results: [{ id: 'p-1' }],
+    });
 
     // 3. page get/create/update/append/delete
-    expect((await runSdkCli(['page', 'get', 'p-1'], env, { fetchImpl: mockFetch })).exitCode).toBe(0);
+    expect((await runSdkCli(['page', 'get', 'p-1'], env, { fetchImpl: mockFetch })).exitCode).toBe(
+      0,
+    );
     expect(
-      (await runSdkCli(['page', 'create', '--workspace', '--title', 'New Page'], env, { fetchImpl: mockFetch })).exitCode,
+      (
+        await runSdkCli(['page', 'create', '--workspace', '--title', 'New Page'], env, {
+          fetchImpl: mockFetch,
+        })
+      ).exitCode,
     ).toBe(0);
     expect(
-      (await runSdkCli(['page', 'update', 'p-1', '--title', 'Renamed'], env, { fetchImpl: mockFetch })).exitCode,
+      (
+        await runSdkCli(['page', 'update', 'p-1', '--title', 'Renamed'], env, {
+          fetchImpl: mockFetch,
+        })
+      ).exitCode,
     ).toBe(0);
     expect(
-      (await runSdkCli(['page', 'append', 'p-1', '--text', 'Hello block'], env, { fetchImpl: mockFetch })).exitCode,
+      (
+        await runSdkCli(['page', 'append', 'p-1', '--text', 'Hello block'], env, {
+          fetchImpl: mockFetch,
+        })
+      ).exitCode,
     ).toBe(0);
-    expect((await runSdkCli(['page', 'delete', 'p-1'], env, { fetchImpl: mockFetch })).exitCode).toBe(0);
+    expect(
+      (await runSdkCli(['page', 'delete', 'p-1'], env, { fetchImpl: mockFetch })).exitCode,
+    ).toBe(0);
 
     // 4. db create/get/query
     expect(
-      (await runSdkCli(['db', 'create', '--workspace', '--title', 'Tasks'], env, { fetchImpl: mockFetch })).exitCode,
+      (
+        await runSdkCli(['db', 'create', '--workspace', '--title', 'Tasks'], env, {
+          fetchImpl: mockFetch,
+        })
+      ).exitCode,
     ).toBe(0);
-    expect((await runSdkCli(['db', 'get', 'db-1'], env, { fetchImpl: mockFetch })).exitCode).toBe(0);
+    expect((await runSdkCli(['db', 'get', 'db-1'], env, { fetchImpl: mockFetch })).exitCode).toBe(
+      0,
+    );
     const dbQueryRes = await runSdkCli(
-      ['db', 'query', 'db-1', '--filter', '{"property":"Done","checkbox":{"equals":true}}', '--page-size', '5'],
+      [
+        'db',
+        'query',
+        'db-1',
+        '--filter',
+        '{"property":"Done","checkbox":{"equals":true}}',
+        '--page-size',
+        '5',
+      ],
       env,
       { fetchImpl: mockFetch },
     );
@@ -288,7 +390,15 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
     });
 
     const migrateRes = await runSdkCli(
-      ['storage', 'migrate', '--from', `local-fs://${srcDir}`, '--to', `local-fs://${dstDir}`, '--verify'],
+      [
+        'storage',
+        'migrate',
+        '--from',
+        `local-fs://${srcDir}`,
+        '--to',
+        `local-fs://${dstDir}`,
+        '--verify',
+      ],
       env,
     );
     expect(migrateRes.exitCode).toBe(0);
@@ -326,7 +436,10 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
       {
         delegateServerCli: async (argv) => {
           delegatedCalls.push(argv);
-          return { exitCode: 0, output: JSON.stringify({ command: 'export mirror', workspaceId: wsId }) };
+          return {
+            exitCode: 0,
+            output: JSON.stringify({ command: 'export mirror', workspaceId: wsId }),
+          };
         },
       },
     );

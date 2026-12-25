@@ -66,7 +66,8 @@ export function parseStrictXml(xml: string): XmlElement {
       while (pos < len && /\s/.test(src[pos]!)) pos++;
       if (src.startsWith('<?', pos)) {
         const end = src.indexOf('?>', pos + 2);
-        if (end === -1) throw new HttpError(400, 'validation_error', 'Unterminated XML processing instruction');
+        if (end === -1)
+          throw new HttpError(400, 'validation_error', 'Unterminated XML processing instruction');
         pos = end + 2;
       } else if (src.startsWith('<!--', pos)) {
         const end = src.indexOf('-->', pos + 4);
@@ -201,7 +202,11 @@ function findDirectChildren(el: XmlElement, localName: string): XmlElement[] {
   );
 }
 
-function findAllDescendants(el: XmlElement, localName: string, out: XmlElement[] = []): XmlElement[] {
+function findAllDescendants(
+  el: XmlElement,
+  localName: string,
+  out: XmlElement[] = [],
+): XmlElement[] {
   for (const child of el.children) {
     if (typeof child !== 'string') {
       if (child.localName === localName) {
@@ -274,7 +279,13 @@ export function exclusiveC14n(
   // Determine visibly utilized namespace prefixes on this element
   const utilized = new Set<string>();
   utilized.add(el.prefix);
-  const nonNsAttrs: Array<{ name: string; prefix: string; localName: string; nsUri: string; value: string }> = [];
+  const nonNsAttrs: Array<{
+    name: string;
+    prefix: string;
+    localName: string;
+    nsUri: string;
+    value: string;
+  }> = [];
 
   for (const [k, v] of Object.entries(el.attrs)) {
     if (k === 'xmlns' || k.startsWith('xmlns:')) {
@@ -403,9 +414,7 @@ export interface ParsedSamlIdpMetadata {
 export function parseSamlIdpMetadataXml(xml: string): ParsedSamlIdpMetadata {
   const root = parseStrictXml(xml);
   const entityDescriptor =
-    root.localName === 'EntityDescriptor'
-      ? root
-      : findAllDescendants(root, 'EntityDescriptor')[0];
+    root.localName === 'EntityDescriptor' ? root : findAllDescendants(root, 'EntityDescriptor')[0];
 
   if (!entityDescriptor || !entityDescriptor.attrs['entityID']) {
     throw new HttpError(
@@ -614,14 +623,23 @@ function verifyXmlSignatureNode(
   const digestMethodEl = findDirectChildren(referenceEl, 'DigestMethod')[0];
   const digestValEl = findDirectChildren(referenceEl, 'DigestValue')[0];
   if (!digestMethodEl?.attrs['Algorithm'] || !digestValEl) {
-    throw new HttpError(401, 'unauthorized', 'SAML ds:Reference missing DigestMethod or DigestValue');
+    throw new HttpError(
+      401,
+      'unauthorized',
+      'SAML ds:Reference missing DigestMethod or DigestValue',
+    );
   }
 
   const digestAlg = resolveDigestAlgorithm(digestMethodEl.attrs['Algorithm']);
-  const canonicalReferenced = exclusiveC14n(referencedEl, refInheritedNs, {}, {
-    inclusivePrefixes,
-    omitSignatureElement: signatureEl,
-  });
+  const canonicalReferenced = exclusiveC14n(
+    referencedEl,
+    refInheritedNs,
+    {},
+    {
+      inclusivePrefixes,
+      omitSignatureElement: signatureEl,
+    },
+  );
 
   const actualDigest = crypto.createHash(digestAlg).update(canonicalReferenced, 'utf8').digest();
   const expectedDigest = Buffer.from(getElementText(digestValEl).replace(/\s+/g, ''), 'base64');
@@ -649,9 +667,14 @@ function verifyXmlSignatureNode(
     }
   }
 
-  const canonicalSignedInfo = exclusiveC14n(signedInfo, sigNs, {}, {
-    inclusivePrefixes: siIncPrefixes,
-  });
+  const canonicalSignedInfo = exclusiveC14n(
+    signedInfo,
+    sigNs,
+    {},
+    {
+      inclusivePrefixes: siIncPrefixes,
+    },
+  );
 
   const signatureBytes = Buffer.from(getElementText(sigValEl).replace(/\s+/g, ''), 'base64');
   let validSig = false;
@@ -670,13 +693,20 @@ function verifyXmlSignatureNode(
   }
 
   if (!validSig) {
-    throw new HttpError(401, 'unauthorized', 'SAML XML cryptographic signature verification failed');
+    throw new HttpError(
+      401,
+      'unauthorized',
+      'SAML XML cryptographic signature verification failed',
+    );
   }
 
   return referencedEl;
 }
 
-function collectInheritedNsForChild(parent: XmlElement, parentInherited: Record<string, string>): Record<string, string> {
+function collectInheritedNsForChild(
+  parent: XmlElement,
+  parentInherited: Record<string, string>,
+): Record<string, string> {
   const next = { ...parentInherited };
   for (const [k, v] of Object.entries(parent.attrs)) {
     if (k === 'xmlns') next[''] = v;
@@ -797,13 +827,20 @@ export function verifySamlResponse(params: {
     ? findAllDescendants(subjectEl, 'SubjectConfirmationData')[0]
     : undefined;
 
-  if (subjConfData?.attrs['Recipient'] && subjConfData.attrs['Recipient'] !== params.expectedAcsUrl) {
+  if (
+    subjConfData?.attrs['Recipient'] &&
+    subjConfData.attrs['Recipient'] !== params.expectedAcsUrl
+  ) {
     throw new HttpError(401, 'unauthorized', 'SAML SubjectConfirmationData Recipient mismatch');
   }
 
   const inResponseTo = subjConfData?.attrs['InResponseTo'] ?? root.attrs['InResponseTo'] ?? null;
   if (params.expectedInResponseTo && inResponseTo !== params.expectedInResponseTo) {
-    throw new HttpError(401, 'unauthorized', 'SAML InResponseTo does not match pending AuthnRequest');
+    throw new HttpError(
+      401,
+      'unauthorized',
+      'SAML InResponseTo does not match pending AuthnRequest',
+    );
   }
 
   if (subjConfData?.attrs['NotOnOrAfter']) {
@@ -835,7 +872,11 @@ export function verifySamlResponse(params: {
       getElementText(a).trim(),
     );
     if (audiences.length > 0 && !audiences.includes(params.expectedSpEntityId)) {
-      throw new HttpError(401, 'unauthorized', 'SAML Audience does not match Service Provider Entity ID');
+      throw new HttpError(
+        401,
+        'unauthorized',
+        'SAML Audience does not match Service Provider Entity ID',
+      );
     }
   }
 
@@ -874,7 +915,11 @@ export function verifySamlResponse(params: {
     .toLowerCase();
 
   if (!email || !email.includes('@')) {
-    throw new HttpError(401, 'unauthorized', 'SAML Assertion did not include a valid email address');
+    throw new HttpError(
+      401,
+      'unauthorized',
+      'SAML Assertion did not include a valid email address',
+    );
   }
 
   const givenName = pickAttr(
@@ -943,7 +988,11 @@ export function buildEnvelopedRsaSha256SignatureXml(params: {
     `</ds:SignedInfo>`;
 
   const signedInfoEl = parseStrictXml(signedInfoXml);
-  const canonicalSignedInfo = exclusiveC14n(signedInfoEl, { ...inherited, ds: 'http://www.w3.org/2000/09/xmldsig#' }, {});
+  const canonicalSignedInfo = exclusiveC14n(
+    signedInfoEl,
+    { ...inherited, ds: 'http://www.w3.org/2000/09/xmldsig#' },
+    {},
+  );
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(canonicalSignedInfo, 'utf8');
   signer.end();

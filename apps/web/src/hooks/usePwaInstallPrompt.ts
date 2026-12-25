@@ -90,9 +90,7 @@ export function usePwaInstallPrompt(): PwaInstallState {
     };
   }, []);
 
-  const promptInstall = useCallback(async (): Promise<
-    'accepted' | 'dismissed' | 'unavailable'
-  > => {
+  const promptInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
     if (!deferredPrompt) return 'unavailable';
     try {
       await deferredPrompt.prompt();

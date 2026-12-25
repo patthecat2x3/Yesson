@@ -96,7 +96,10 @@ export const ButtonBlockNode = Node.create({
         const actions = Array.isArray(attrs['actions']) ? attrs['actions'] : [];
         const portalId = `button:${blockId || createUuidV7()}`;
         dom.setAttribute('data-type', 'button-block');
-        dom.setAttribute('data-button-portal-id', dom.getAttribute('data-button-portal-id') || portalId);
+        dom.setAttribute(
+          'data-button-portal-id',
+          dom.getAttribute('data-button-portal-id') || portalId,
+        );
         if (blockId) {
           dom.setAttribute('data-block-id', blockId);
         }
@@ -118,11 +121,21 @@ export const ButtonBlockNode = Node.create({
         },
         stopEvent: (event) => {
           const target = event.target as HTMLElement | null;
-          if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+          if (
+            target &&
+            (target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT')
+          ) {
             return true;
           }
           if (event instanceof KeyboardEvent) {
-            if (event.key === 'Backspace' || event.key === 'Delete' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            if (
+              event.key === 'Backspace' ||
+              event.key === 'Delete' ||
+              event.key === 'ArrowUp' ||
+              event.key === 'ArrowDown'
+            ) {
               return false;
             }
           }

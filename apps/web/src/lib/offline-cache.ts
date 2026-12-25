@@ -261,8 +261,7 @@ export async function recordVisitedPage(
     const tx = db.transaction(STORE_VISITED, 'readwrite');
     const store = tx.objectStore(STORE_VISITED);
     const existing = (await idbRequestToPromise(store.get(key))) as
-      | OfflineVisitedPageEntry
-      | undefined;
+      OfflineVisitedPageEntry | undefined;
     const next: OfflineVisitedPageEntry = {
       key,
       workspaceId,
@@ -332,8 +331,7 @@ export async function loadLatestNavTreeCache(): Promise<CachedNavTreeSnapshot | 
   try {
     const tx = db.transaction(STORE_NAV_TREE, 'readonly');
     const all = (await idbRequestToPromise(tx.objectStore(STORE_NAV_TREE).getAll())) as
-      | CachedNavTreeSnapshot[]
-      | undefined;
+      CachedNavTreeSnapshot[] | undefined;
     if (!Array.isArray(all) || all.length === 0) return null;
     return all.sort((a, b) => b.cachedAt.localeCompare(a.cachedAt))[0] ?? null;
   } catch {
@@ -371,9 +369,7 @@ export async function saveDatabaseSliceCache(
       store.index('by_workspace').getAll(workspaceId),
     )) as CachedDatabaseSlice[];
     if (existing.length > MAX_CACHED_DB_SLICES_PER_WORKSPACE) {
-      const sorted = existing
-        .slice()
-        .sort((a, b) => b.cachedAt.localeCompare(a.cachedAt));
+      const sorted = existing.slice().sort((a, b) => b.cachedAt.localeCompare(a.cachedAt));
       for (const stale of sorted.slice(MAX_CACHED_DB_SLICES_PER_WORKSPACE)) {
         store.delete(stale.key);
       }
@@ -396,9 +392,7 @@ export async function loadDatabaseSlicesForWorkspace(
       tx.objectStore(STORE_DB_SLICES).index('by_workspace').getAll(workspaceId),
     );
     if (!Array.isArray(items)) return [];
-    return (items as CachedDatabaseSlice[]).sort((a, b) =>
-      b.cachedAt.localeCompare(a.cachedAt),
-    );
+    return (items as CachedDatabaseSlice[]).sort((a, b) => b.cachedAt.localeCompare(a.cachedAt));
   } catch {
     return [];
   }
@@ -411,9 +405,7 @@ export async function loadAllCachedDatabaseSlices(): Promise<CachedDatabaseSlice
     const tx = db.transaction(STORE_DB_SLICES, 'readonly');
     const items = await idbRequestToPromise(tx.objectStore(STORE_DB_SLICES).getAll());
     if (!Array.isArray(items)) return [];
-    return (items as CachedDatabaseSlice[]).sort((a, b) =>
-      b.cachedAt.localeCompare(a.cachedAt),
-    );
+    return (items as CachedDatabaseSlice[]).sort((a, b) => b.cachedAt.localeCompare(a.cachedAt));
   } catch {
     return [];
   }

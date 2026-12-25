@@ -33,7 +33,11 @@ export class PublicFormRateLimiter {
     this.windowMs = options.windowMs ?? 60_000;
   }
 
-  check(formKey: string, clientIp: string, nowMs = Date.now()): {
+  check(
+    formKey: string,
+    clientIp: string,
+    nowMs = Date.now(),
+  ): {
     allowed: boolean;
     retryAfterSeconds: number;
     remaining: number;
@@ -165,9 +169,7 @@ function extractSafeOptions(prop: PropertyDefRow) {
   return undefined;
 }
 
-function buildEffectiveQuestions(
-  ctx: ResolvedFormContext,
-): Array<{
+function buildEffectiveQuestions(ctx: ResolvedFormContext): Array<{
   id: string;
   property_id: string;
   label: string;
@@ -350,12 +352,10 @@ export async function submitFormResponse(
 
     const propType = q.prop.type as PropertyType;
     if (q.required && isEmptySubmissionValue(propType, rawVal)) {
-      throw new HttpError(
-        400,
-        'validation_error',
-        `Required field "${q.label}" is missing`,
-        { field: q.property_id, question_id: q.id },
-      );
+      throw new HttpError(400, 'validation_error', `Required field "${q.label}" is missing`, {
+        field: q.property_id,
+        question_id: q.id,
+      });
     }
 
     if (rawVal === undefined) {
@@ -372,7 +372,8 @@ export async function submitFormResponse(
     }
 
     if (propType === 'title') {
-      resolvedTitle = typeof coerced.value === 'string' ? coerced.value : String(coerced.value ?? '');
+      resolvedTitle =
+        typeof coerced.value === 'string' ? coerced.value : String(coerced.value ?? '');
     } else {
       validatedProperties[q.property_id] = coerced.value;
     }

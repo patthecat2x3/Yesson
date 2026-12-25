@@ -1,8 +1,4 @@
-import {
-  isUuidV7,
-  type AuditEvent,
-  type AuditEventCategory,
-} from '@yesson/contracts';
+import { isUuidV7, type AuditEvent, type AuditEventCategory } from '@yesson/contracts';
 import { Button } from '@yesson/ui';
 import { Download, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -252,7 +248,10 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
         </div>
       )}
 
-      <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+      <div
+        className="flex items-center justify-between text-[11px]"
+        style={{ color: 'var(--yesson-text-muted)' }}
+      >
         <span data-testid="audit-total-count">
           Showing {events.length} of {totalCount} events
         </span>

@@ -601,11 +601,17 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
       url: `/v1/blocks/${pageB}/children`,
       headers: { authorization: `Bearer ${tempBot.secret}`, 'notion-version': '2026-12-01' },
       payload: {
-        children: [{ type: 'paragraph', paragraph: { rich_text: [{ text: { content: 'Secret inner block' } }] } }],
+        children: [
+          {
+            type: 'paragraph',
+            paragraph: { rich_text: [{ text: { content: 'Secret inner block' } }] },
+          },
+        ],
       },
     });
     expect(appendB.statusCode).toBe(200);
-    const secretInnerBlockId = (appendB.json() as { results: Array<{ id: string }> }).results[0]!.id;
+    const secretInnerBlockId = (appendB.json() as { results: Array<{ id: string }> }).results[0]!
+      .id;
 
     // Full bot CAN access Page A and inherited Child A1
     const getA = await app.inject({
@@ -683,7 +689,11 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
       payload: { properties: {} },
     });
     expect(roPatchA.statusCode).toBe(403);
-    expect(roPatchA.json()).toMatchObject({ object: 'error', status: 403, code: 'restricted_resource' });
+    expect(roPatchA.json()).toMatchObject({
+      object: 'error',
+      status: 403,
+      code: 'restricted_resource',
+    });
 
     const roPatchB = await app.inject({
       method: 'PATCH',
@@ -692,7 +702,11 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
       payload: { properties: {} },
     });
     expect(roPatchB.statusCode).toBe(404);
-    expect(roPatchB.json()).toMatchObject({ object: 'error', status: 404, code: 'object_not_found' });
+    expect(roPatchB.json()).toMatchObject({
+      object: 'error',
+      status: 404,
+      code: 'object_not_found',
+    });
 
     // Legacy open workspace (0 workspace_member rows) MUST still deny unconnected pages to bots
     const legacyWsId = createUuidV7();
@@ -720,7 +734,11 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
       headers: { authorization: `Bearer ${legacyBotSecret}`, 'notion-version': '2026-12-01' },
     });
     expect(legacyGet.statusCode).toBe(404);
-    expect(legacyGet.json()).toMatchObject({ object: 'error', status: 404, code: 'object_not_found' });
+    expect(legacyGet.json()).toMatchObject({
+      object: 'error',
+      status: 404,
+      code: 'object_not_found',
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -858,7 +876,10 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
           },
           {
             type: 'to_do',
-            to_do: { rich_text: [{ type: 'text', text: { content: 'Ship MS-08' } }], checked: false },
+            to_do: {
+              rich_text: [{ type: 'text', text: { content: 'Ship MS-08' } }],
+              checked: false,
+            },
           },
         ],
       },
@@ -920,13 +941,16 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
         children: [
           {
             type: 'paragraph',
-            paragraph: { rich_text: [{ type: 'text', text: { content: 'Inserted between 1 and 2' } }] },
+            paragraph: {
+              rich_text: [{ type: 'text', text: { content: 'Inserted between 1 and 2' } }],
+            },
           },
         ],
       },
     });
     expect(afterAppend.statusCode).toBe(200);
-    const insertedBlockId = (afterAppend.json() as { results: Array<{ id: string }> }).results[0]!.id;
+    const insertedBlockId = (afterAppend.json() as { results: Array<{ id: string }> }).results[0]!
+      .id;
 
     // Verify order is [first, inserted, second, third]
     const allChildren = await app.inject({
@@ -1066,7 +1090,11 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
     });
     expect(q1.statusCode).toBe(200);
     const q1Body = q1.json() as {
-      results: Array<{ id: string; archived: boolean; properties: Record<string, { number?: number }> }>;
+      results: Array<{
+        id: string;
+        archived: boolean;
+        properties: Record<string, { number?: number }>;
+      }>;
       has_more: boolean;
       next_cursor: string | null;
     };

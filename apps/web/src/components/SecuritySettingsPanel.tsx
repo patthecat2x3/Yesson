@@ -9,17 +9,7 @@ import {
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import { Button, Switch } from '@yesson/ui';
-import {
-  Check,
-  Copy,
-  Globe,
-  KeyRound,
-  Lock,
-  Plus,
-  RefreshCw,
-  Shield,
-  Trash2,
-} from 'lucide-react';
+import { Check, Copy, Globe, KeyRound, Lock, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createDefaultWorkspaceSecurityPolicy,
@@ -161,9 +151,7 @@ export function SecuritySettingsPanel({
     void refresh();
   }, [refresh]);
 
-  const applyPolicyPatch = async (
-    patch: Parameters<typeof updateWorkspaceSecurityPolicy>[1],
-  ) => {
+  const applyPolicyPatch = async (patch: Parameters<typeof updateWorkspaceSecurityPolicy>[1]) => {
     setError(null);
     const optimistic: WorkspaceSecurityPolicy = {
       ...policy,
@@ -356,15 +344,9 @@ export function SecuritySettingsPanel({
           <Shield size={14} />
           <span>Workspace security toggles</span>
         </div>
-        <div
-          className="divide-y rounded-lg border"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
+        <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--yesson-border)' }}>
           {SECURITY_TOGGLE_ITEMS.map((item) => (
-            <div
-              key={item.key}
-              className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-            >
+            <div key={item.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <div className="min-w-0">
                 <div className="font-medium text-[12px]">{item.label}</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -433,7 +415,10 @@ export function SecuritySettingsPanel({
               automatically join this workspace as members.
             </div>
           ) : (
-            <div className="divide-y rounded-md border" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="divide-y rounded-md border"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               {policy.allowed_email_domains.map((d) => (
                 <div
                   key={d.domain}
@@ -486,10 +471,7 @@ export function SecuritySettingsPanel({
         </div>
 
         {/* Enforce SSO + Owner break-glass */}
-        <div
-          className="divide-y rounded-lg border"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
+        <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--yesson-border)' }}>
           <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
             <div className="min-w-0">
               <div className="font-medium text-[12px]">Enforce SSO</div>
@@ -731,9 +713,7 @@ export function SecuritySettingsPanel({
                           { enabled: checked },
                           actorId,
                         );
-                        setProviders((prev) =>
-                          prev.map((p) => (p.id === prov.id ? updated : p)),
-                        );
+                        setProviders((prev) => prev.map((p) => (p.id === prov.id ? updated : p)));
                       }}
                       ariaLabel={`Enable ${prov.name}`}
                     />
@@ -750,7 +730,10 @@ export function SecuritySettingsPanel({
                     </button>
                   </div>
                 </div>
-                <div className="grid gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <div
+                  className="grid gap-1 text-[11px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   {prov.protocol === 'saml' ? (
                     <>
                       <div className="flex items-center justify-between gap-2">
@@ -761,19 +744,29 @@ export function SecuritySettingsPanel({
                           style={{ borderColor: 'var(--yesson-border)' }}
                           onClick={() => copyValue(`acs-${prov.id}`, prov.sp_acs_url)}
                         >
-                          {copiedText === `acs-${prov.id}` ? <Check size={10} /> : <Copy size={10} />}
+                          {copiedText === `acs-${prov.id}` ? (
+                            <Check size={10} />
+                          ) : (
+                            <Copy size={10} />
+                          )}
                           Copy
                         </button>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-mono">SP Metadata: {prov.sp_metadata_url}</span>
+                        <span className="truncate font-mono">
+                          SP Metadata: {prov.sp_metadata_url}
+                        </span>
                         <button
                           type="button"
                           className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
                           style={{ borderColor: 'var(--yesson-border)' }}
                           onClick={() => copyValue(`meta-${prov.id}`, prov.sp_metadata_url)}
                         >
-                          {copiedText === `meta-${prov.id}` ? <Check size={10} /> : <Copy size={10} />}
+                          {copiedText === `meta-${prov.id}` ? (
+                            <Check size={10} />
+                          ) : (
+                            <Copy size={10} />
+                          )}
                           Copy
                         </button>
                       </div>
@@ -873,7 +866,10 @@ export function SecuritySettingsPanel({
           )}
 
           {scimTokens.length > 0 && (
-            <div className="divide-y rounded-md border" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="divide-y rounded-md border"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               {scimTokens.map((tok) => (
                 <div
                   key={tok.id}

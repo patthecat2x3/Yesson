@@ -111,7 +111,9 @@ test.describe('P-M02-02: Home, Quick Search Ctrl+K, Inbox, @ Mentions & Reminder
     await page.getByTestId('sidebar-nav-home').click();
     await expect(page.getByTestId('view-home')).toBeVisible();
     await expect(page.getByTestId('home-recent-carousel')).toBeVisible();
-    await expect(page.getByTestId('home-upcoming-reminders')).toContainText('Publish release notes');
+    await expect(page.getByTestId('home-upcoming-reminders')).toContainText(
+      'Publish release notes',
+    );
     await expect(page.getByTestId('home-my-tasks-slot')).toContainText('My Tasks');
 
     // Open Inbox view: verify Unread notification, Mark Read, All, Archive, Jump-to-block
@@ -128,7 +130,11 @@ test.describe('P-M02-02: Home, Quick Search Ctrl+K, Inbox, @ Mentions & Reminder
     await expect(page.getByTestId('inbox-list')).toContainText('Publish release notes');
 
     // Archive -> visible in Archived
-    await page.getByTestId('inbox-list').locator('[data-testid^="inbox-toggle-archive-"]').first().click();
+    await page
+      .getByTestId('inbox-list')
+      .locator('[data-testid^="inbox-toggle-archive-"]')
+      .first()
+      .click();
     await page.getByTestId('inbox-filter-archived').click();
     await expect(page.getByTestId('inbox-list')).toContainText('Publish release notes');
 

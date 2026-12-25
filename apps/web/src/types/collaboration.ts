@@ -1,9 +1,5 @@
 export type ClientPermissionLevel =
-  | 'full_access'
-  | 'can_edit'
-  | 'can_edit_content'
-  | 'can_comment'
-  | 'can_view';
+  'full_access' | 'can_edit' | 'can_edit_content' | 'can_comment' | 'can_view';
 
 export function canCommentWithLevel(level: ClientPermissionLevel): boolean {
   return level !== 'can_view';

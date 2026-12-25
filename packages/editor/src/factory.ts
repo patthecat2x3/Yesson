@@ -331,7 +331,9 @@ export function seedSyntheticDocument(blockCount: number): JSONContent {
           {
             type: 'paragraph',
             attrs: { blockId: createUuidV7() },
-            content: [{ type: 'text', text: `Collapsible body content for toggle block ${i + 1}.` }],
+            content: [
+              { type: 'text', text: `Collapsible body content for toggle block ${i + 1}.` },
+            ],
           },
         ],
       });

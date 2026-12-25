@@ -186,12 +186,12 @@ export function getCollaboratorsFromAwareness(
       return;
     }
     const rawUser = state['user'] as
-      | { id?: unknown; name?: unknown; color?: unknown; avatarUrl?: unknown }
-      | undefined;
+      { id?: unknown; name?: unknown; color?: unknown; avatarUrl?: unknown } | undefined;
     if (!rawUser || typeof rawUser.name !== 'string' || rawUser.name.trim().length === 0) {
       return;
     }
-    const id = typeof rawUser.id === 'string' && rawUser.id.length > 0 ? rawUser.id : String(clientId);
+    const id =
+      typeof rawUser.id === 'string' && rawUser.id.length > 0 ? rawUser.id : String(clientId);
     const name = rawUser.name.trim();
     const color =
       typeof rawUser.color === 'string' && rawUser.color.length > 0

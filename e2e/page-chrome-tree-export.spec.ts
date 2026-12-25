@@ -162,7 +162,10 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     await page.getByTestId('page-menu-more-trigger').hover();
     await page.getByTestId('page-action-export-md').click();
     const mdExport = await page.evaluate(
-      () => (window as unknown as Record<string, { format: string; content: string }>)['__yessonLastExport'],
+      () =>
+        (window as unknown as Record<string, { format: string; content: string }>)[
+          '__yessonLastExport'
+        ],
     );
     expect(mdExport?.format).toBe('markdown');
     expect(mdExport?.content).toContain('font: serif');
@@ -172,7 +175,10 @@ test.describe('P-M01-05 — Page Tree, Trash, Page Chrome, Page Menu, History & 
     await page.getByTestId('page-menu-more-trigger').hover();
     await page.getByTestId('page-action-export-html').click();
     const htmlExport = await page.evaluate(
-      () => (window as unknown as Record<string, { format: string; content: string }>)['__yessonLastExport'],
+      () =>
+        (window as unknown as Record<string, { format: string; content: string }>)[
+          '__yessonLastExport'
+        ],
     );
     expect(htmlExport?.format).toBe('html');
     expect(htmlExport?.content).toContain('<!DOCTYPE html>');

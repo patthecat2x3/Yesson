@@ -4,12 +4,7 @@
  */
 
 export type FrontmatterValue =
-  | string
-  | number
-  | boolean
-  | null
-  | FrontmatterValue[]
-  | { [key: string]: FrontmatterValue };
+  string | number | boolean | null | FrontmatterValue[] | { [key: string]: FrontmatterValue };
 
 export type FrontmatterRecord = Record<string, FrontmatterValue>;
 

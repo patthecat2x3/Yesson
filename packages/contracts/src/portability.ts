@@ -227,9 +227,7 @@ export const StartMarkdownVaultImportRequestSchema = z
     { message: 'One of zip_base64, folder_path, or non-empty files is required' },
   )
   .openapi('StartMarkdownVaultImportRequest');
-export type StartMarkdownVaultImportRequest = z.infer<
-  typeof StartMarkdownVaultImportRequestSchema
->;
+export type StartMarkdownVaultImportRequest = z.infer<typeof StartMarkdownVaultImportRequestSchema>;
 
 export const StartHtmlImportRequestSchema = z
   .object({
@@ -275,9 +273,7 @@ export const BulkExportFormatSchema = z
   .openapi('BulkExportFormat');
 export type BulkExportFormat = z.infer<typeof BulkExportFormatSchema>;
 
-export const BulkExportScopeSchema = z
-  .enum(['workspace', 'page'])
-  .openapi('BulkExportScope');
+export const BulkExportScopeSchema = z.enum(['workspace', 'page']).openapi('BulkExportScope');
 export type BulkExportScope = z.infer<typeof BulkExportScopeSchema>;
 
 export const BulkExportJobStatusSchema = z
@@ -285,9 +281,7 @@ export const BulkExportJobStatusSchema = z
   .openapi('BulkExportJobStatus');
 export type BulkExportJobStatus = z.infer<typeof BulkExportJobStatusSchema>;
 
-export const PdfPageFormatSchema = z
-  .enum(['A4', 'Letter'])
-  .openapi('PdfPageFormat');
+export const PdfPageFormatSchema = z.enum(['A4', 'Letter']).openapi('PdfPageFormat');
 export type PdfPageFormat = z.infer<typeof PdfPageFormatSchema>;
 
 export const CreateBulkExportRequestSchema = z

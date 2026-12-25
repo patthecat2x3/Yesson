@@ -62,7 +62,12 @@ describe('P-M02-02: Postgres Search (FTS + pg_trgm + unaccent), Reminders Schedu
   });
 
   it('supports diacritic-aware (unaccent) and Unicode-safe search over block titles and block_projection text', async () => {
-    const createPage = async (title: string, actorId: string, parentId: string | null = null, teamspaceId: string | null = null) => {
+    const createPage = async (
+      title: string,
+      actorId: string,
+      parentId: string | null = null,
+      teamspaceId: string | null = null,
+    ) => {
       const res = await app.inject({
         method: 'POST',
         url: '/internal/pages',

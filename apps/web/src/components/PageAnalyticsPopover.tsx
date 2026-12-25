@@ -2,13 +2,7 @@ import { isUuidV7, type PageAnalyticsResponse } from '@yesson/contracts';
 import { IconButton, Popover } from '@yesson/ui';
 import { BarChart2, Edit3, Eye, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-} from 'recharts';
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { getPageAnalytics } from '../lib/governance';
 
 export interface PageAnalyticsPopoverProps {
@@ -157,7 +151,10 @@ export function PageAnalyticsPopover({
               Privacy-respecting daily counts (zero user tracking)
             </div>
           </div>
-          <div className="inline-flex rounded-[6px] border p-0.5 text-[10.5px]" style={{ borderColor: 'var(--yesson-border)' }}>
+          <div
+            className="inline-flex rounded-[6px] border p-0.5 text-[10.5px]"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
             {([7, 30, 90] as const).map((windowDays) => (
               <button
                 key={windowDays}
@@ -165,7 +162,9 @@ export function PageAnalyticsPopover({
                 data-testid={`page-analytics-range-${windowDays}d`}
                 onClick={() => setDays(windowDays)}
                 className={`rounded px-1.5 py-0.5 cursor-pointer ${
-                  days === windowDays ? 'bg-[#2383e2] text-white font-semibold' : 'opacity-75 hover:opacity-100'
+                  days === windowDays
+                    ? 'bg-[#2383e2] text-white font-semibold'
+                    : 'opacity-75 hover:opacity-100'
                 }`}
               >
                 {windowDays}d
@@ -182,7 +181,10 @@ export function PageAnalyticsPopover({
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div className="flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="flex items-center gap-1 text-[10.5px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               <Eye size={11} />
               <span>Views</span>
             </div>
@@ -198,7 +200,10 @@ export function PageAnalyticsPopover({
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div className="flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="flex items-center gap-1 text-[10.5px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               <Users size={11} />
               <span>Unique</span>
             </div>
@@ -214,7 +219,10 @@ export function PageAnalyticsPopover({
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div className="flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="flex items-center gap-1 text-[10.5px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               <Edit3 size={11} />
               <span>Edits</span>
             </div>
@@ -230,7 +238,10 @@ export function PageAnalyticsPopover({
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           {loading ? (
-            <div className="flex h-full items-center justify-center text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="flex h-full items-center justify-center text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Loading trend...
             </div>
           ) : (

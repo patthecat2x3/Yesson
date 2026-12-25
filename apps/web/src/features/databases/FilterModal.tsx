@@ -190,7 +190,9 @@ function FilterGroupEditor({
           }
 
           const prop = properties.find((p) => p.id === child.property_id) ?? defaultProp;
-          const operators = prop ? getOperatorsForPropertyType(prop.type) : (['equals'] as FilterOperator[]);
+          const operators = prop
+            ? getOperatorsForPropertyType(prop.type)
+            : (['equals'] as FilterOperator[]);
           const needsValue = !VALUE_LESS_OPS.has(child.operator);
           const selectOpts = prop ? getSelectOptions(prop) : [];
           const statusCfg = prop ? getStatusConfig(prop) : null;
@@ -210,7 +212,9 @@ function FilterGroupEditor({
                 value={child.property_id}
                 onChange={(e) => {
                   const nextProp = properties.find((p) => p.id === e.target.value);
-                  const nextOps = nextProp ? getOperatorsForPropertyType(nextProp.type) : ['equals'];
+                  const nextOps = nextProp
+                    ? getOperatorsForPropertyType(nextProp.type)
+                    : ['equals'];
                   updateChild(idx, {
                     property_id: e.target.value,
                     operator: nextOps[0] as FilterOperator,
@@ -294,7 +298,9 @@ function FilterGroupEditor({
                   ) : (
                     <input
                       data-testid={`filter-val-${childPath}`}
-                      type={prop.type === 'number' ? 'number' : prop.type === 'date' ? 'date' : 'text'}
+                      type={
+                        prop.type === 'number' ? 'number' : prop.type === 'date' ? 'date' : 'text'
+                      }
                       value={String(child.value ?? '')}
                       onChange={(e) =>
                         updateChild(idx, {
@@ -362,7 +368,10 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => pushEscapeHandler(`filter-modal-${escapeId}`, () => onCloseRef.current()), [escapeId]);
+  useEffect(
+    () => pushEscapeHandler(`filter-modal-${escapeId}`, () => onCloseRef.current()),
+    [escapeId],
+  );
   const defaultPropId = properties[0]?.id ?? '';
   const [root, setRoot] = useState<FilterGroupNode>(() => normalizeToGroup(filter, defaultPropId));
 

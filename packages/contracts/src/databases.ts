@@ -171,7 +171,8 @@ export const InitialPropertyInputSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
     type: PropertyTypeSchema.refine((t) => t !== 'title', {
-      message: 'Initial properties cannot add a second title property (primary title is created automatically)',
+      message:
+        'Initial properties cannot add a second title property (primary title is created automatically)',
     }),
     config: z.record(z.unknown()).optional(),
     is_visible: z.boolean().optional(),

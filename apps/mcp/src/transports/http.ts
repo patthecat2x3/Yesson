@@ -4,11 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import {
-  type FetchLike,
-  YessonApiClientError,
-  YessonPublicApiClient,
-} from '../api-client.js';
+import { type FetchLike, YessonApiClientError, YessonPublicApiClient } from '../api-client.js';
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION, createYessonMcpServer } from '../server.js';
 
 export interface HttpMcpServerOptions {
@@ -55,7 +51,12 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(raw) as unknown;
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}): void {
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {},
+): void {
   const raw = JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -78,7 +79,8 @@ export async function createHttpMcpServer(
     try {
       const reqUrl = new URL(req.url ?? '/', resolvedBaseUrl || `http://${host}:${requestedPort}`);
       const pathname = reqUrl.pathname;
-      const resourceOrigin = resolvedBaseUrl || `${reqUrl.protocol}//${req.headers.host ?? `${host}:${requestedPort}`}`;
+      const resourceOrigin =
+        resolvedBaseUrl || `${reqUrl.protocol}//${req.headers.host ?? `${host}:${requestedPort}`}`;
       const resourceMetadataUrl = `${resourceOrigin}/.well-known/oauth-protected-resource`;
 
       // Basic CORS for remote MCP clients
@@ -140,7 +142,10 @@ export async function createHttpMcpServer(
       }
 
       if (pathname !== '/mcp') {
-        sendJson(res, 404, { error: 'not_found', message: `Route ${req.method} ${pathname} not found` });
+        sendJson(res, 404, {
+          error: 'not_found',
+          message: `Route ${req.method} ${pathname} not found`,
+        });
         return;
       }
 
@@ -222,7 +227,10 @@ export async function createHttpMcpServer(
         if (!isInitializeRequest(parsedBody)) {
           sendJson(res, 400, {
             jsonrpc: '2.0',
-            error: { code: -32000, message: 'Bad Request: missing Mcp-Session-Id or initialize request' },
+            error: {
+              code: -32000,
+              message: 'Bad Request: missing Mcp-Session-Id or initialize request',
+            },
             id: null,
           });
           return;
@@ -267,7 +275,10 @@ export async function createHttpMcpServer(
         return;
       }
 
-      sendJson(res, 405, { error: 'method_not_allowed', message: `Method ${req.method} not allowed` });
+      sendJson(res, 405, {
+        error: 'method_not_allowed',
+        message: `Method ${req.method} not allowed`,
+      });
     } catch (err) {
       if (!res.headersSent) {
         sendJson(res, 500, {

@@ -63,7 +63,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       setToasts((prev) => {
         const filtered = prev.filter((t) => t.id !== id);
-        return [...filtered.slice(-2), { id, message: input.message, action: input.action, durationMs }];
+        return [
+          ...filtered.slice(-2),
+          { id, message: input.message, action: input.action, durationMs },
+        ];
       });
 
       if (durationMs > 0 && typeof window !== 'undefined') {

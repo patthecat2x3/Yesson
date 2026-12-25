@@ -11,11 +11,7 @@ import {
   createUuidV7,
 } from '@yesson/contracts';
 import type { Kysely } from 'kysely';
-import type {
-  Database,
-  WebhookDeliveryRow,
-  WebhookSubscriptionRow,
-} from '../../db/types.js';
+import type { Database, WebhookDeliveryRow, WebhookSubscriptionRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { type DnsResolver, validateExternalUrl } from '../media/ssrf.js';
 import { encryptWebhookSecret, generateWebhookSecret } from './crypto.js';
@@ -28,11 +24,7 @@ function toIso(d: Date | string): string {
 
 function parseEvents(raw: unknown): WebhookEventType[] {
   const arr =
-    typeof raw === 'string'
-      ? (JSON.parse(raw) as unknown[])
-      : Array.isArray(raw)
-        ? raw
-        : [];
+    typeof raw === 'string' ? (JSON.parse(raw) as unknown[]) : Array.isArray(raw) ? raw : [];
   return arr.filter((v): v is WebhookEventType => typeof v === 'string' && VALID_EVENT_SET.has(v));
 }
 
@@ -123,10 +115,7 @@ export class WebhooksService {
     return validated.toString();
   }
 
-  async listSubscriptions(
-    workspaceId: string,
-    appId: string,
-  ): Promise<WebhookSubscription[]> {
+  async listSubscriptions(workspaceId: string, appId: string): Promise<WebhookSubscription[]> {
     await this.assertIntegrationExists(workspaceId, appId);
     const rows = await this.db
       .selectFrom('webhook_subscription')

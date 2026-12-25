@@ -30,7 +30,10 @@ const TINY_PNG = Buffer.from(
 );
 const TINY_PNG_SHA256 = createHash('sha256').update(TINY_PNG).digest('hex');
 
-async function createWorkspace(db: ReturnType<typeof createDatabase>, label: string): Promise<string> {
+async function createWorkspace(
+  db: ReturnType<typeof createDatabase>,
+  label: string,
+): Promise<string> {
   const id = createUuidV7();
   await db
     .insertInto('workspace')
@@ -539,7 +542,12 @@ describe('P-M05-02 — Markdown/Obsidian & HTML Importers + Nightly Export Mirro
     img.setAttribute('caption', 'Roadmap Chart');
 
     await importService.saveYjsDocAndProjections(wsSource, engPageId, 'Engineering', new Y.Doc());
-    await importService.saveYjsDocAndProjections(wsSource, backendPageId, 'Backend Guide', backendDoc);
+    await importService.saveYjsDocAndProjections(
+      wsSource,
+      backendPageId,
+      'Backend Guide',
+      backendDoc,
+    );
     await importService.saveYjsDocAndProjections(wsSource, archPageId, 'Architecture', new Y.Doc());
 
     // 3. Create 2 nested Databases under Engineering (`Projects` & `Tasks`) with a 2-way relation
@@ -751,8 +759,18 @@ describe('P-M05-02 — Markdown/Obsidian & HTML Importers + Nightly Export Mirro
     tm.setAttribute('targetId', backendPageId);
     tm.setAttribute('label', 'Backend Guide');
 
-    await importService.saveYjsDocAndProjections(wsSource, projRowId, 'Project Apollo', new Y.Doc());
-    await importService.saveYjsDocAndProjections(wsSource, taskRowId, 'Build Export Mirror', taskBody);
+    await importService.saveYjsDocAndProjections(
+      wsSource,
+      projRowId,
+      'Project Apollo',
+      new Y.Doc(),
+    );
+    await importService.saveYjsDocAndProjections(
+      wsSource,
+      taskRowId,
+      'Build Export Mirror',
+      taskBody,
+    );
 
     // 4. EXPORT Source Workspace to Obsidian Mirror directory
     const mirrorDir = path.join(tmpRoot, 'roundtrip-mirror');
@@ -771,12 +789,12 @@ describe('P-M05-02 — Markdown/Obsidian & HTML Importers + Nightly Export Mirro
     expect(existsSync(path.join(mirrorDir, 'Engineering.md'))).toBe(true);
     expect(existsSync(path.join(mirrorDir, 'Engineering', 'Backend Guide.md'))).toBe(true);
     expect(existsSync(path.join(mirrorDir, 'Engineering', 'Tasks', 'Tasks.csv'))).toBe(true);
-    expect(
-      existsSync(path.join(mirrorDir, 'Engineering', 'Tasks', 'Build Export Mirror.md')),
-    ).toBe(true);
-    expect(
-      existsSync(path.join(mirrorDir, 'assets', `${TINY_PNG_SHA256}-roadmap-chart.png`)),
-    ).toBe(true);
+    expect(existsSync(path.join(mirrorDir, 'Engineering', 'Tasks', 'Build Export Mirror.md'))).toBe(
+      true,
+    );
+    expect(existsSync(path.join(mirrorDir, 'assets', `${TINY_PNG_SHA256}-roadmap-chart.png`))).toBe(
+      true,
+    );
 
     const exportedBackendMd = readFileSync(
       path.join(mirrorDir, 'Engineering', 'Backend Guide.md'),

@@ -65,7 +65,9 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
     await inlineDb.getByTestId('db-add-view-btn').click();
     await page.getByTestId('db-create-view-timeline').click();
     await expect(inlineDb.getByTestId('db-timeline-view')).toBeVisible();
-    await expect(inlineDb.locator('[data-testid^="timeline-table-row-"][data-depth="1"]')).toHaveCount(1);
+    await expect(
+      inlineDb.locator('[data-testid^="timeline-table-row-"][data-depth="1"]'),
+    ).toHaveCount(1);
   });
 
   test('Dependencies: 1-click enable, SVG connector arrow in Timeline view & shift mode switching', async ({
@@ -93,7 +95,10 @@ test.describe('P-M06-02 — Sub-Items, Dependencies, Recurring Templates, Page L
     const blockingRow = peekDrawer.getByTestId('row-prop-item-blocking');
     await expect(blockingRow).toBeVisible();
     await blockingRow.getByTestId('relation-trigger-blocking').click();
-    await page.getByTestId('relation-popover-menu').getByRole('button', { name: /Virtualized table engine/i }).click();
+    await page
+      .getByTestId('relation-popover-menu')
+      .getByRole('button', { name: /Virtualized table engine/i })
+      .click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
 

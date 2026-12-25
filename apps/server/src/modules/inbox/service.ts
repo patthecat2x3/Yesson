@@ -292,9 +292,7 @@ export class InboxService {
     workspaceId?: string,
   ): Promise<ProcessDueRemindersResponse> {
     const delivered = await this.db.transaction().execute(async (trx) => {
-      const workspaceFilter = workspaceId
-        ? sql`AND workspace_id = ${workspaceId}::uuid`
-        : sql``;
+      const workspaceFilter = workspaceId ? sql`AND workspace_id = ${workspaceId}::uuid` : sql``;
 
       const dueRes = await sql<ReminderRow>`
         SELECT *

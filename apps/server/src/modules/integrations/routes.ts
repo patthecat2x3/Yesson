@@ -13,10 +13,13 @@ import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-
 import type { OAuthService } from './oauth.js';
 import type { IntegrationsService } from './service.js';
 
+type SafeParseFailure = {
+  success: false;
+  error: { issues: Array<{ path: Array<string | number>; message: string }> };
+};
+
 interface ParseSchemaLike<T> {
-  safeParse: (raw: unknown) =>
-    | { success: true; data: T }
-    | { success: false; error: { issues: Array<{ path: Array<string | number>; message: string }> } };
+  safeParse: (raw: unknown) => { success: true; data: T } | SafeParseFailure;
 }
 
 function parseOrThrow<T>(schema: ParseSchemaLike<T>, raw: unknown): T {

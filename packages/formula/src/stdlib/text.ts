@@ -44,11 +44,7 @@ const VALID_BG_COLORS = new Set([
  */
 const NESTED_QUANTIFIER_RE = /\([^)]*[+*][^)]*\)[+*?]|\([^)]*\|[^)]*\)[+*]{1,}/;
 
-export function compileSafeRegex(
-  pattern: string,
-  flags: string,
-  limits: EvaluationLimits,
-): RegExp {
+export function compileSafeRegex(pattern: string, flags: string, limits: EvaluationLimits): RegExp {
   if (pattern.length > limits.maxRegexLength) {
     throw new FormulaError(
       'EVAL_REGEX_TOO_LONG',
@@ -292,7 +288,8 @@ export function fnSlice(
 ): FormulaValue {
   if (input === null) return '';
   const start = Math.trunc(toNumeric(startVal) ?? 0);
-  const end = endVal !== undefined && endVal !== null ? Math.trunc(toNumeric(endVal) ?? 0) : undefined;
+  const end =
+    endVal !== undefined && endVal !== null ? Math.trunc(toNumeric(endVal) ?? 0) : undefined;
   if (isListValue(input)) {
     return end === undefined ? input.slice(start) : input.slice(start, end);
   }

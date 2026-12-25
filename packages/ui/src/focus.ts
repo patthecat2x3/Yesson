@@ -217,12 +217,14 @@ export function useFocusTrap({
       if (trapTab) {
         document.removeEventListener('keydown', onKeyDown, true);
       }
-      const { returnFocus: shouldReturn, returnFocusRef: preferredRef, skipReturnFocusRef: skipRef } =
-        optsRef.current;
+      const {
+        returnFocus: shouldReturn,
+        returnFocusRef: preferredRef,
+        skipReturnFocusRef: skipRef,
+      } = optsRef.current;
       if (shouldReturn && !skipRef?.current) {
         const preferred = preferredRef?.current;
-        const target =
-          preferred && preferred.isConnected ? preferred : previousFocusRef.current;
+        const target = preferred && preferred.isConnected ? preferred : previousFocusRef.current;
         if (target && target.isConnected && typeof target.focus === 'function') {
           target.focus();
         }

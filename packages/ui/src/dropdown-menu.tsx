@@ -172,10 +172,15 @@ export function DropdownMenuItem({
       }}
       {...props}
     >
-      {icon && <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">{icon}</span>}
+      {icon && (
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">{icon}</span>
+      )}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {shortcut && (
-        <span className="ml-auto shrink-0 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+        <span
+          className="ml-auto shrink-0 text-[11px]"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
           {shortcut}
         </span>
       )}
@@ -311,9 +316,15 @@ export function DropdownMenuSub({
           }
         }}
       >
-        {icon && <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">{icon}</span>}
+        {icon && (
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+            {icon}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        <span className="ml-auto text-[11px] opacity-65" aria-hidden="true">›</span>
+        <span className="ml-auto text-[11px] opacity-65" aria-hidden="true">
+          ›
+        </span>
       </button>
 
       <Popover

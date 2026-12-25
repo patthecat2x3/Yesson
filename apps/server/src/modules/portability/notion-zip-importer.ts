@@ -403,7 +403,9 @@ export async function runNotionZipImport(
         resolveImage: (rawSrc) => {
           const decoded = decodeURIComponent(rawSrc.trim());
           const joined =
-            dirPath === '.' ? normalizeRelPath(decoded) : normalizeRelPath(path.posix.join(dirPath, decoded));
+            dirPath === '.'
+              ? normalizeRelPath(decoded)
+              : normalizeRelPath(path.posix.join(dirPath, decoded));
           const found = assetByPath.get(joined) ?? assetByPath.get(normalizeRelPath(decoded));
           if (found) {
             filesUsedOnPage += 1;
@@ -421,8 +423,11 @@ export async function runNotionZipImport(
           }
           const decoded = decodeURIComponent(rawHref.trim());
           const joined =
-            dirPath === '.' ? normalizeRelPath(decoded) : normalizeRelPath(path.posix.join(dirPath, decoded));
-          const direct = blockIdByFilePath.get(joined) ?? blockIdByFilePath.get(normalizeRelPath(decoded));
+            dirPath === '.'
+              ? normalizeRelPath(decoded)
+              : normalizeRelPath(path.posix.join(dirPath, decoded));
+          const direct =
+            blockIdByFilePath.get(joined) ?? blockIdByFilePath.get(normalizeRelPath(decoded));
           if (direct) return direct;
           const idMatch = /([0-9a-f]{32})\.md$/i.exec(decoded);
           if (idMatch && idMatch[1]) {
@@ -432,7 +437,12 @@ export async function runNotionZipImport(
         },
       });
 
-      await service.saveYjsDocAndProjections(workspaceId, pageInfo.yessonId, pageInfo.title, built.ydoc);
+      await service.saveYjsDocAndProjections(
+        workspaceId,
+        pageInfo.yessonId,
+        pageInfo.title,
+        built.ydoc,
+      );
       stats.blocks_imported += built.blocksCount;
       stats.links_resolved += built.linksResolved;
 

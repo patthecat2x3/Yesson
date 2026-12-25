@@ -96,7 +96,10 @@ export async function discoverOidcConfiguration(
 
 export function createPkcePair(): { codeVerifier: string; codeChallenge: string } {
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
-  const codeChallenge = crypto.createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
+  const codeChallenge = crypto
+    .createHash('sha256')
+    .update(codeVerifier, 'ascii')
+    .digest('base64url');
   return { codeVerifier, codeChallenge };
 }
 
@@ -239,8 +242,7 @@ export async function verifyOidcIdToken(params: {
 
   // Validate standard claims: iss, aud, exp, nbf, nonce
   const normExpectedIss = params.expectedIssuer.replace(/\/+$/, '');
-  const actualIss =
-    typeof payload['iss'] === 'string' ? payload['iss'].replace(/\/+$/, '') : '';
+  const actualIss = typeof payload['iss'] === 'string' ? payload['iss'].replace(/\/+$/, '') : '';
   if (actualIss !== normExpectedIss) {
     throw new HttpError(401, 'unauthorized', 'OIDC id_token issuer mismatch');
   }

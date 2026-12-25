@@ -111,7 +111,7 @@ export function InboxView({
   );
 
   const previewPage = selectedNotification?.pageId
-    ? pageById.get(selectedNotification.pageId) ?? null
+    ? (pageById.get(selectedNotification.pageId) ?? null)
     : null;
 
   const previewText = useMemo(() => {
@@ -216,7 +216,10 @@ export function InboxView({
                 }`}
                 style={
                   filter === tab.id
-                    ? { color: 'var(--yesson-accent)', backgroundColor: 'var(--yesson-accent-subtle)' }
+                    ? {
+                        color: 'var(--yesson-accent)',
+                        backgroundColor: 'var(--yesson-accent-subtle)',
+                      }
                     : { color: 'var(--yesson-text-muted)' }
                 }
                 onClick={() => setFilter(tab.id)}
@@ -248,9 +251,7 @@ export function InboxView({
                         ? 'No comment updates yet.'
                         : 'Your Inbox is empty.'}
               </p>
-              <p>
-                Mentions, comment replies, suggestions, and due reminders appear here.
-              </p>
+              <p>Mentions, comment replies, suggestions, and due reminders appear here.</p>
             </div>
           ) : (
             <ul data-testid="inbox-list" className="space-y-1">
@@ -367,7 +368,9 @@ export function InboxView({
                       <button
                         type="button"
                         data-testid={`inbox-toggle-archive-${notif.id}`}
-                        aria-label={notif.isArchived ? 'Unarchive notification' : 'Archive notification'}
+                        aria-label={
+                          notif.isArchived ? 'Unarchive notification' : 'Archive notification'
+                        }
                         title={notif.isArchived ? 'Unarchive' : 'Archive'}
                         className="rounded p-1 yesson-hover cursor-pointer"
                         onClick={(e) => {
@@ -403,7 +406,8 @@ export function InboxView({
               Select a notification to preview
             </p>
             <p className="max-w-xs text-xs">
-              Click any item in your Inbox to read its context and inspect the linked page side by side.
+              Click any item in your Inbox to read its context and inspect the linked page side by
+              side.
             </p>
           </div>
         ) : (
@@ -420,7 +424,9 @@ export function InboxView({
                   <FileText size={14} className="opacity-60 shrink-0" />
                 )}
                 <span className="truncate font-medium">
-                  {previewPage?.title || selectedNotification.pageTitle || selectedNotification.title}
+                  {previewPage?.title ||
+                    selectedNotification.pageTitle ||
+                    selectedNotification.title}
                 </span>
               </div>
 
@@ -493,10 +499,7 @@ export function InboxView({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold">{selectedNotification.title}</span>
-                    <span
-                      className="text-[11px]"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
+                    <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                       {formatTimestamp(selectedNotification.createdAt)}
                     </span>
                   </div>

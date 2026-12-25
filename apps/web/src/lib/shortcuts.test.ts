@@ -149,8 +149,8 @@ describe('Centralized Keyboard Shortcut Registry (P-M02-04)', () => {
 
     // '?' opens help only when outside editor & inputs
     expect(matchShortcutEvent(ev({ key: '?' }), BASE_CTX)).toBeNull();
-    expect(
-      matchShortcutEvent(ev({ key: '?' }), { ...BASE_CTX, inEditor: false }),
-    ).toEqual({ id: 'shortcuts_help' });
+    expect(matchShortcutEvent(ev({ key: '?' }), { ...BASE_CTX, inEditor: false })).toEqual({
+      id: 'shortcuts_help',
+    });
   });
 });

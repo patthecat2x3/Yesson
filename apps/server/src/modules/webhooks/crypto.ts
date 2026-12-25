@@ -3,10 +3,7 @@ import crypto from 'node:crypto';
 const CIPHER_VERSION = 'v1';
 
 function deriveEncryptionKey(authSecret: string): Buffer {
-  return crypto
-    .createHash('sha256')
-    .update(`yesson:webhook-secret:${authSecret}`, 'utf8')
-    .digest();
+  return crypto.createHash('sha256').update(`yesson:webhook-secret:${authSecret}`, 'utf8').digest();
 }
 
 export function generateWebhookSecret(): { secret: string; prefix: string } {

@@ -101,7 +101,8 @@ const FUNCTION_SIGNATURES: Readonly<Record<string, FunctionSig>> = {
     minArgs: 1,
     maxArgs: Infinity,
     returns: (args) => {
-      if (args[0]?.type === 'list') return { type: 'list', elementType: args[0].elementType ?? 'any' };
+      if (args[0]?.type === 'list')
+        return { type: 'list', elementType: args[0].elementType ?? 'any' };
       if (args.some((a) => a.type === 'rich_text')) return { type: 'rich_text' };
       return { type: 'string' };
     },
@@ -309,7 +310,10 @@ export function typecheckAst(ast: AstNode | null, options: TypecheckOptions = {}
   const strictProps = options.strictProperties ?? propsMap !== undefined;
 
   // Case-insensitive lookup helper for property names
-  const propLookup = new Map<string, { entry: PropertySchemaEntry | FormulaType; exactName: string }>();
+  const propLookup = new Map<
+    string,
+    { entry: PropertySchemaEntry | FormulaType; exactName: string }
+  >();
   if (propsMap) {
     for (const [k, v] of Object.entries(propsMap)) {
       propLookup.set(k, { entry: v, exactName: k });
@@ -341,7 +345,8 @@ export function typecheckAst(ast: AstNode | null, options: TypecheckOptions = {}
         if (!propsMap) {
           return { type: 'any' };
         }
-        const hit = propLookup.get(node.propertyName) ?? propLookup.get(node.propertyName.toLowerCase());
+        const hit =
+          propLookup.get(node.propertyName) ?? propLookup.get(node.propertyName.toLowerCase());
         if (!hit) {
           if (strictProps) {
             diagnostics.push({
@@ -417,8 +422,15 @@ export function typecheckAst(ast: AstNode | null, options: TypecheckOptions = {}
             if (left.type === 'number' && right.type === 'number') {
               return { type: 'number' };
             }
-            if (left.type === 'any' || right.type === 'any' || left.type === 'empty' || right.type === 'empty') {
-              return left.type === 'number' || right.type === 'number' ? { type: 'number' } : { type: 'any' };
+            if (
+              left.type === 'any' ||
+              right.type === 'any' ||
+              left.type === 'empty' ||
+              right.type === 'empty'
+            ) {
+              return left.type === 'number' || right.type === 'number'
+                ? { type: 'number' }
+                : { type: 'any' };
             }
             diagnostics.push({
               severity: 'error',
@@ -585,7 +597,8 @@ export function typecheckAst(ast: AstNode | null, options: TypecheckOptions = {}
       diagnostics.push({
         severity: 'error',
         code: 'TYPE_ARITY_MISMATCH',
-        message: 'ifs() requires condition/value pairs plus a final fallback value (odd number of arguments)',
+        message:
+          'ifs() requires condition/value pairs plus a final fallback value (odd number of arguments)',
         span: fullSpan,
       });
     }
@@ -612,7 +625,11 @@ export function typecheckAst(ast: AstNode | null, options: TypecheckOptions = {}
 
     // Targeted argument type checks for common mistakes
     if ((name === 'dateAdd' || name === 'dateSubtract') && argTypes.length === 3) {
-      if (argTypes[0]!.type !== 'date' && argTypes[0]!.type !== 'any' && argTypes[0]!.type !== 'empty') {
+      if (
+        argTypes[0]!.type !== 'date' &&
+        argTypes[0]!.type !== 'any' &&
+        argTypes[0]!.type !== 'empty'
+      ) {
         diagnostics.push({
           severity: 'error',
           code: 'TYPE_MISMATCH',

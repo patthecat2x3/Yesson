@@ -32,18 +32,17 @@ const IMPORTABLE_TYPES: readonly PropertyType[] = [
 
 export interface CsvImportModalProps {
   onClose: () => void;
-  onImport: (payload: {
-    title: string;
-    csv: string;
-    columns: CsvImportColumnMapping[];
-  }) => void;
+  onImport: (payload: { title: string; csv: string; columns: CsvImportColumnMapping[] }) => void;
 }
 
 export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => pushEscapeHandler(`csv-import-${escapeId}`, () => onCloseRef.current()), [escapeId]);
+  useEffect(
+    () => pushEscapeHandler(`csv-import-${escapeId}`, () => onCloseRef.current()),
+    [escapeId],
+  );
   const [title, setTitle] = useState('Imported CSV');
   const [csvText, setCsvText] = useState('');
   const [overrides, setOverrides] = useState<
@@ -61,10 +60,12 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
       return {
         source_index: col.source_index,
         name: ov?.name ?? col.header,
-        type: isPrimary ? 'title' : ov?.type ?? (col.inferred_type === 'title' ? 'text' : col.inferred_type),
+        type: isPrimary
+          ? 'title'
+          : (ov?.type ?? (col.inferred_type === 'title' ? 'text' : col.inferred_type)),
         config: !ov?.type ? col.inferred_config : undefined,
         is_primary: isPrimary,
-        skip: isPrimary ? false : ov?.skip ?? false,
+        skip: isPrimary ? false : (ov?.skip ?? false),
       };
     });
   }, [inferred, overrides, primaryIdx]);
@@ -147,7 +148,9 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                 setPrimaryIdx(0);
               }}
               rows={4}
-              placeholder={'Name,Budget,Due,Done,Priority,Website,Email\nLaunch,$1200,2026-12-20,true,High,https://example.com,a@example.com'}
+              placeholder={
+                'Name,Budget,Due,Done,Priority,Website,Email\nLaunch,$1200,2026-12-20,true,High,https://example.com,a@example.com'
+              }
               className="w-full rounded-md border border-neutral-300 bg-white p-2 font-mono text-[11px] dark:border-neutral-700 dark:bg-neutral-950"
             />
           </div>
@@ -308,7 +311,10 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => pushEscapeHandler(`csv-merge-${escapeId}`, () => onCloseRef.current()), [escapeId]);
+  useEffect(
+    () => pushEscapeHandler(`csv-merge-${escapeId}`, () => onCloseRef.current()),
+    [escapeId],
+  );
   const [csvText, setCsvText] = useState('');
   const [overrides, setOverrides] = useState<
     Record<
@@ -351,12 +357,16 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
         action,
         target_property_id:
           action === 'match'
-            ? ov?.target_property_id ?? col.target_property_id ?? writableExistingProps[0]?.id ?? null
+            ? (ov?.target_property_id ??
+              col.target_property_id ??
+              writableExistingProps[0]?.id ??
+              null)
             : null,
         name: col.header,
         type:
           action === 'create'
-            ? ov?.type ?? (col.target_property_type === 'title' ? 'text' : col.target_property_type)
+            ? (ov?.type ??
+              (col.target_property_type === 'title' ? 'text' : col.target_property_type))
             : col.target_property_type,
         config: col.inferred_config,
       };

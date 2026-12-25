@@ -95,7 +95,9 @@ describe('P-M01-05: Server-Side Page Lock, Duplicate Page & Unlimited Page Histo
     ydoc.destroy();
 
     await expect(persistence.appendUpdate(workspaceId, page.id, update)).rejects.toThrow(/locked/i);
-    await expect(persistence.storeDocument(workspaceId, page.id, update)).rejects.toThrow(/locked/i);
+    await expect(persistence.storeDocument(workspaceId, page.id, update)).rejects.toThrow(
+      /locked/i,
+    );
 
     // Unlocking re-enables both metadata and Yjs writes
     const unlockRes = await app.inject({

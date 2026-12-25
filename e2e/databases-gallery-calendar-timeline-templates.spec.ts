@@ -57,9 +57,9 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await page.getByTestId('db-card-preview-select').click();
     await page.getByTestId('db-card-preview-select-option-page_content').click();
     await expect(gallery).toHaveAttribute('data-card-preview', 'page_content');
-    await expect(gallery.locator('[data-testid^="gallery-content-preview-"]').first()).toContainText(
-      'Audit light and dark mode palette variables',
-    );
+    await expect(
+      gallery.locator('[data-testid^="gallery-content-preview-"]').first(),
+    ).toContainText('Audit light and dark mode palette variables');
 
     await page.getByTestId('db-card-preview-select').click();
     await page.getByTestId('db-card-preview-select-option-files').click();
@@ -83,9 +83,9 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await expect(calendar).toBeVisible();
     await expect(calendar).toHaveAttribute('data-calendar-mode', 'month');
     await expect(calendar).toHaveAttribute('data-start-of-week', 'monday');
-    await expect(calendar.getByTestId('calendar-weekday-headers').locator('> div').first()).toHaveText(
-      'Mon',
-    );
+    await expect(
+      calendar.getByTestId('calendar-weekday-headers').locator('> div').first(),
+    ).toHaveText('Mon');
 
     // Drag card "Design system tokens" from 2026-12-20 -> 2026-12-24
     const sourceCell = calendar.getByTestId('calendar-cell-2026-12-20');
@@ -123,9 +123,9 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await page.getByTestId('pref-start-of-week-option-sunday').click();
     await page.keyboard.press('Escape');
     await expect(calendar).toHaveAttribute('data-start-of-week', 'sunday');
-    await expect(calendar.getByTestId('calendar-weekday-headers').locator('> div').first()).toHaveText(
-      'Sun',
-    );
+    await expect(
+      calendar.getByTestId('calendar-weekday-headers').locator('> div').first(),
+    ).toHaveText('Sun');
   });
 
   test('Timeline view: 7 zoom scales, optional left table pane, Today line & draggable bar end-date resize', async ({
@@ -189,7 +189,9 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
 
     const tmplModal = page.getByTestId('template-editor-modal');
     await expect(tmplModal).toBeVisible();
-    await expect(tmplModal.getByTestId('template-editing-banner')).toContainText("You're editing a template in");
+    await expect(tmplModal.getByTestId('template-editing-banner')).toContainText(
+      "You're editing a template in",
+    );
     await tmplModal.getByTestId('template-name-input').fill('Sprint Spec');
 
     // Fill body blocks inside the embedded full PageEditor
@@ -206,10 +208,16 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await expect(tmplModal).toHaveCount(0);
 
     // 2. Click primary `New` button -> instantiates default template "Sprint Spec"
+    // Per BUG-010, creating a row focuses its title input; verify value then commit edit mode
     const initialRows = await inlineDb.locator('[data-testid^="table-row-"]').count();
     await inlineDb.getByTestId('db-new-row-btn').click();
     await expect(inlineDb.locator('[data-testid^="table-row-"]')).toHaveCount(initialRows + 1);
     const newRow = inlineDb.locator('[data-testid^="table-row-"]').last();
+    const newRowTitleInput = newRow.locator('input[type="text"], input:not([type])').first();
+    if (await newRowTitleInput.isVisible()) {
+      await expect(newRowTitleInput).toHaveValue('Sprint Spec');
+      await newRowTitleInput.press('Escape');
+    }
     await expect(newRow).toContainText('Sprint Spec');
 
     // 3. Open the new row in Side Peek -> verify Row Property Stack + Yjs body blocks from template

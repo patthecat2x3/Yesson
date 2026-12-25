@@ -216,7 +216,10 @@ function extractDimensionKeys(
     }
     case 'unique_id': {
       if (typeof raw === 'object' && raw !== null && 'number' in raw) {
-        const prefix = 'prefix' in raw && (raw as { prefix?: unknown }).prefix ? `${String((raw as { prefix: unknown }).prefix)}-` : '';
+        const prefix =
+          'prefix' in raw && (raw as { prefix?: unknown }).prefix
+            ? `${String((raw as { prefix: unknown }).prefix)}-`
+            : '';
         const formatted = `${prefix}${String((raw as { number: unknown }).number)}`;
         return [{ key: formatted, label: formatted }];
       }
@@ -225,7 +228,8 @@ function extractDimensionKeys(
     default: {
       if (typeof raw === 'object' && raw !== null && 'value' in raw) {
         const v = (raw as { value?: unknown }).value;
-        if (v === null || v === undefined || v === '') return [{ key: '__empty__', label: 'Empty' }];
+        if (v === null || v === undefined || v === '')
+          return [{ key: '__empty__', label: 'Empty' }];
         return [{ key: String(v), label: String(v) }];
       }
       const s = String(raw).trim();

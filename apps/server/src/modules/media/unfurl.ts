@@ -44,7 +44,10 @@ function parseAttributes(tag: string): Record<string, string> {
   return attrs;
 }
 
-function resolveMaybeRelativeUrl(candidate: string | null | undefined, baseUrl: string): string | null {
+function resolveMaybeRelativeUrl(
+  candidate: string | null | undefined,
+  baseUrl: string,
+): string | null {
   if (!candidate) {
     return null;
   }
@@ -320,10 +323,7 @@ export async function unfurlUrl(
         continue;
       }
 
-      if (
-        rel.includes('icon') &&
-        !rel.includes('mask-icon')
-      ) {
+      if (rel.includes('icon') && !rel.includes('mask-icon')) {
         const resolvedIcon = resolveMaybeRelativeUrl(href, finalUrl);
         if (resolvedIcon) {
           faviconUrl = resolvedIcon;
@@ -354,8 +354,14 @@ export async function unfurlUrl(
           provider_name: typeof json['provider_name'] === 'string' ? json['provider_name'] : null,
           provider_url: typeof json['provider_url'] === 'string' ? json['provider_url'] : null,
           thumbnail_url: typeof json['thumbnail_url'] === 'string' ? json['thumbnail_url'] : null,
-          width: typeof json['width'] === 'number' && json['width'] > 0 ? Math.round(json['width']) : null,
-          height: typeof json['height'] === 'number' && json['height'] > 0 ? Math.round(json['height']) : null,
+          width:
+            typeof json['width'] === 'number' && json['width'] > 0
+              ? Math.round(json['width'])
+              : null,
+          height:
+            typeof json['height'] === 'number' && json['height'] > 0
+              ? Math.round(json['height'])
+              : null,
           embed_url: builtinOEmbed?.embed_url ?? null,
           html: typeof json['html'] === 'string' ? json['html'] : null,
         });

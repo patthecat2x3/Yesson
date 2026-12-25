@@ -6,7 +6,13 @@ import type {
   ChartType,
 } from '@yesson/contracts';
 import { Select, Switch } from '@yesson/ui';
-import { BarChart3, LineChart as LineChartIcon, PieChart as PieChartIcon, SlidersHorizontal, X } from 'lucide-react';
+import {
+  BarChart3,
+  LineChart as LineChartIcon,
+  PieChart as PieChartIcon,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   Bar,
@@ -64,7 +70,10 @@ const CHART_PALETTES: Record<ChartColorPalette, readonly string[]> = {
   monochrome: ['#37352F', '#5A5854', '#787774', '#9B9A97', '#BDBCB8', '#D9D8D4'],
 };
 
-function bucketDateClient(rawDate: string, granularity: ChartDateBucket): { key: string; label: string } {
+function bucketDateClient(
+  rawDate: string,
+  granularity: ChartDateBucket,
+): { key: string; label: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate.trim());
   let year: number;
   let month: number;
@@ -176,7 +185,11 @@ function extractClientNumber(er: EvaluatedRow, prop: ClientPropertyDef | null): 
     const n = Number(raw.replace(/,/g, '').trim());
     return Number.isFinite(n) ? n : null;
   }
-  if (typeof raw === 'object' && 'value' in raw && typeof (raw as { value?: unknown }).value === 'number') {
+  if (
+    typeof raw === 'object' &&
+    'value' in raw &&
+    typeof (raw as { value?: unknown }).value === 'number'
+  ) {
     return (raw as { value: number }).value;
   }
   return null;
@@ -293,13 +306,22 @@ export function ChartView({
     if (!groupProp) {
       seriesMap.set(defaultSeriesKey, {
         key: defaultSeriesKey,
-        label: cfg.aggregation === 'count' ? 'Count' : `${cfg.aggregation.toUpperCase()}(${yProp?.name ?? ''})`,
+        label:
+          cfg.aggregation === 'count'
+            ? 'Count'
+            : `${cfg.aggregation.toUpperCase()}(${yProp?.name ?? ''})`,
       });
     }
 
     const bucketMap = new Map<
       string,
-      { key: string; label: string; totalAcc: Acc; seriesAcc: Map<string, Acc>; items: EvaluatedRow[] }
+      {
+        key: string;
+        label: string;
+        totalAcc: Acc;
+        seriesAcc: Map<string, Acc>;
+        items: EvaluatedRow[];
+      }
     >();
 
     for (const er of rows) {
@@ -376,17 +398,29 @@ export function ChartView({
 
     const total = Number(data.reduce((s, d) => s + Number(d['total'] ?? 0), 0).toFixed(2));
     return { chartData: data, seriesList: sList, rowsByBucketKey: rowsByBucket, grandTotal: total };
-  }, [cfg.aggregation, cfg.dateBucket, cfg.omitZeroValues, cfg.sortBy, groupProp, rows, xProp, yProp]);
+  }, [
+    cfg.aggregation,
+    cfg.dateBucket,
+    cfg.omitZeroValues,
+    cfg.sortBy,
+    groupProp,
+    rows,
+    xProp,
+    yProp,
+  ]);
 
   const drillRows = drillBucketKey ? (rowsByBucketKey.get(drillBucketKey) ?? []) : [];
-  const drillLabel =
-    drillBucketKey ? String(chartData.find((d) => d['key'] === drillBucketKey)?.['name'] ?? drillBucketKey) : '';
+  const drillLabel = drillBucketKey
+    ? String(chartData.find((d) => d['key'] === drillBucketKey)?.['name'] ?? drillBucketKey)
+    : '';
 
   const colors = CHART_PALETTES[cfg.palette] ?? CHART_PALETTES.colorful;
   const resolvedXAxisLabel = cfg.xAxisLabel.trim() || xProp?.name || 'Category';
   const resolvedYAxisLabel =
     cfg.yAxisLabel.trim() ||
-    (cfg.aggregation === 'count' ? 'Count' : `${cfg.aggregation.toUpperCase()} (${yProp?.name ?? ''})`);
+    (cfg.aggregation === 'count'
+      ? 'Count'
+      : `${cfg.aggregation.toUpperCase()} (${yProp?.name ?? ''})`);
 
   return (
     <div
@@ -525,7 +559,9 @@ export function ChartView({
                         if (k) setDrillBucketKey((prev) => (prev === k ? null : k));
                       }}
                     >
-                      {cfg.showDataLabels && <LabelList dataKey={s.key} position="top" fontSize={11} />}
+                      {cfg.showDataLabels && (
+                        <LabelList dataKey={s.key} position="top" fontSize={11} />
+                      )}
                     </Bar>
                   ))}
                 </BarChart>
@@ -595,7 +631,9 @@ export function ChartView({
                         if (k) setDrillBucketKey((prev) => (prev === k ? null : k));
                       }}
                     >
-                      {cfg.showDataLabels && <LabelList dataKey={s.key} position="right" fontSize={11} />}
+                      {cfg.showDataLabels && (
+                        <LabelList dataKey={s.key} position="right" fontSize={11} />
+                      )}
                     </Bar>
                   ))}
                 </BarChart>
@@ -654,7 +692,9 @@ export function ChartView({
                       activeDot={{ r: 6 }}
                       isAnimationActive={false}
                     >
-                      {cfg.showDataLabels && <LabelList dataKey={s.key} position="top" fontSize={11} />}
+                      {cfg.showDataLabels && (
+                        <LabelList dataKey={s.key} position="top" fontSize={11} />
+                      )}
                     </Line>
                   ))}
                 </LineChart>
@@ -691,7 +731,10 @@ export function ChartView({
                     }}
                   >
                     {chartData.map((entry, idx) => (
-                      <Cell key={String(entry['key'])} fill={colors[idx % colors.length] ?? '#337EA9'} />
+                      <Cell
+                        key={String(entry['key'])}
+                        fill={colors[idx % colors.length] ?? '#337EA9'}
+                      />
                     ))}
                   </Pie>
                 </PieChart>
@@ -705,7 +748,10 @@ export function ChartView({
               data-testid="chart-donut-total"
               className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
             >
-              <span className="text-2xl font-bold tabular-nums" style={{ color: 'var(--yesson-text)' }}>
+              <span
+                className="text-2xl font-bold tabular-nums"
+                style={{ color: 'var(--yesson-text)' }}
+              >
                 {grandTotal}
               </span>
               <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -725,7 +771,10 @@ export function ChartView({
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="flex items-center justify-between border-b pb-1.5"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <span className="font-semibold">Edit chart</span>
               <button
                 type="button"
@@ -739,7 +788,10 @@ export function ChartView({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 X-Axis / Group
               </div>
               <Select
@@ -753,7 +805,10 @@ export function ChartView({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Aggregation
               </div>
               <Select
@@ -774,7 +829,10 @@ export function ChartView({
 
             {cfg.aggregation !== 'count' && (
               <div className="space-y-1">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Y-Axis Property
                 </div>
                 <Select
@@ -790,7 +848,10 @@ export function ChartView({
 
             {cfg.chartType !== 'donut' && (
               <div className="space-y-1">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Stacked / Series By
                 </div>
                 <Select
@@ -813,7 +874,10 @@ export function ChartView({
 
             {isDateX && (
               <div className="space-y-1">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Date Bucket
                 </div>
                 <Select
@@ -834,7 +898,10 @@ export function ChartView({
             )}
 
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Sort
               </div>
               <Select
@@ -853,7 +920,10 @@ export function ChartView({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Color Palette
               </div>
               <Select
@@ -874,7 +944,10 @@ export function ChartView({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 X-Axis Label
               </div>
               <input
@@ -893,7 +966,10 @@ export function ChartView({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 Y-Axis Label
               </div>
               <input
@@ -911,7 +987,10 @@ export function ChartView({
               />
             </div>
 
-            <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-1.5 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="flex items-center justify-between">
                 <span>Data labels</span>
                 <Switch

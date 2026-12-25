@@ -93,10 +93,7 @@ export function extractProjectionsFromYDoc(
   const pmFragment = ydoc.getXmlFragment('prosemirror');
   const fragment = pmFragment.length > 0 ? pmFragment : ydoc.getXmlFragment('default');
 
-  const inspectXmlText = (
-    xmlText: Y.XmlText,
-    enclosingBlockId: string | null,
-  ): string => {
+  const inspectXmlText = (xmlText: Y.XmlText, enclosingBlockId: string | null): string => {
     const delta = xmlText.toDelta() as Array<{
       insert?: unknown;
       attributes?: Record<string, unknown>;
@@ -121,9 +118,7 @@ export function extractProjectionsFromYDoc(
       if (op.attributes) {
         const linkAttr = op.attributes['link'];
         if (linkAttr && typeof linkAttr === 'object') {
-          const hrefTarget = extractTargetFromHref(
-            (linkAttr as Record<string, unknown>)['href'],
-          );
+          const hrefTarget = extractTargetFromHref((linkAttr as Record<string, unknown>)['href']);
           if (hrefTarget) {
             addLink(enclosingBlockId, hrefTarget, 'wikilink');
           }
@@ -152,10 +147,7 @@ export function extractProjectionsFromYDoc(
     return textAcc;
   };
 
-  const walkNode = (
-    node: Y.XmlElement | Y.XmlText,
-    enclosingBlockId: string | null,
-  ): void => {
+  const walkNode = (node: Y.XmlElement | Y.XmlText, enclosingBlockId: string | null): void => {
     if (node instanceof Y.XmlText) {
       inspectXmlText(node, enclosingBlockId);
       return;

@@ -12,7 +12,14 @@ export interface CalloutIconPickerEventDetail {
   pos: number;
   icon: string;
   blockId: string | null;
-  anchorRect: { top: number; left: number; width: number; height: number; bottom: number; right: number };
+  anchorRect: {
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    bottom: number;
+    right: number;
+  };
 }
 
 export const CALLOUT_ICON_PICKER_EVENT = 'yesson:open-callout-icon-picker';
@@ -31,7 +38,11 @@ function normalizeCalloutColor(raw: unknown, fallbackBg?: unknown): string {
   if (typeof raw === 'string' && raw.length > 0 && raw !== 'default') {
     return raw.endsWith('_background') ? raw.slice(0, -'_background'.length) : raw;
   }
-  if (typeof fallbackBg === 'string' && fallbackBg.length > 0 && fallbackBg !== 'default_background') {
+  if (
+    typeof fallbackBg === 'string' &&
+    fallbackBg.length > 0 &&
+    fallbackBg !== 'default_background'
+  ) {
     return fallbackBg.endsWith('_background')
       ? fallbackBg.slice(0, -'_background'.length)
       : fallbackBg;

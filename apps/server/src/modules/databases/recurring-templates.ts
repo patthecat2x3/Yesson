@@ -118,16 +118,10 @@ export function formatNowInTimezone(date: Date, timezone: string): string {
   return `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')} ${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
 }
 
-export function stampDynamicMentionsInText(
-  input: string,
-  now: Date,
-  timezone: string,
-): string {
+export function stampDynamicMentionsInText(input: string, now: Date, timezone: string): string {
   const todayStr = formatTodayInTimezone(now, timezone);
   const nowStr = formatNowInTimezone(now, timezone);
-  return input
-    .replace(/@Today\b/gi, todayStr)
-    .replace(/@Now\b/gi, nowStr);
+  return input.replace(/@Today\b/gi, todayStr).replace(/@Now\b/gi, nowStr);
 }
 
 export function stampDynamicMentionsInProperties(
@@ -307,10 +301,7 @@ function daysInMonth(year: number, month: number): number {
  * Computes the next UTC execution timestamp strictly after `fromDate` for a recurring
  * template schedule in its configured IANA timezone.
  */
-export function computeNextRunAt(
-  recurrence: TemplateRecurrence,
-  fromDate: Date,
-): Date | null {
+export function computeNextRunAt(recurrence: TemplateRecurrence, fromDate: Date): Date | null {
   if (!recurrence.enabled) return null;
   const tz = safeTimezone(recurrence.timezone);
   const { hour, minute } = parseTimeOfDay(recurrence.time_of_day);

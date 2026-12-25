@@ -79,9 +79,13 @@ test.describe('P-M01-03 — Block Ergonomics, Slash Menu & Advanced Layout Block
     // Drag second block onto the RIGHT edge of the first block -> vertical column indicator
     await page.mouse.move(dragBox!.x + dragBox!.width / 2, dragBox!.y + dragBox!.height / 2);
     await page.mouse.down();
-    await page.mouse.move(targetBox!.x + targetBox!.width - 10, targetBox!.y + targetBox!.height / 2, {
-      steps: 12,
-    });
+    await page.mouse.move(
+      targetBox!.x + targetBox!.width - 10,
+      targetBox!.y + targetBox!.height / 2,
+      {
+        steps: 12,
+      },
+    );
     await expect(page.getByTestId('drop-indicator-vertical')).toBeVisible();
     await page.mouse.up();
 

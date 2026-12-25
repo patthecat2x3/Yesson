@@ -84,17 +84,19 @@ export function DatePickerPopover({
     setViewMonth((Number(anchor.slice(5, 7)) || 1) - 1);
   }, [open, value, todayIso]);
 
-  const emit = (overrides?: Partial<{
-    startDate: string;
-    startTime: string;
-    endDate: string;
-    endTime: string;
-    hasEndDate: boolean;
-    includeTime: boolean;
-    format: NonNullable<DatePropertyValue['format']>;
-    timezone: string;
-    remind: NonNullable<DatePropertyValue['remind']>;
-  }>) => {
+  const emit = (
+    overrides?: Partial<{
+      startDate: string;
+      startTime: string;
+      endDate: string;
+      endTime: string;
+      hasEndDate: boolean;
+      includeTime: boolean;
+      format: NonNullable<DatePropertyValue['format']>;
+      timezone: string;
+      remind: NonNullable<DatePropertyValue['remind']>;
+    }>,
+  ) => {
     const sDate = overrides?.startDate ?? startDate;
     const sTime = overrides?.startTime ?? startTime;
     const eDate = overrides?.endDate ?? endDate;
@@ -109,7 +111,8 @@ export function DatePickerPopover({
       onChange(null);
       return;
     }
-    const normalizedEnd = useEnd && eDate && eDate >= sDate ? combineIso(eDate, eTime, useTime) : null;
+    const normalizedEnd =
+      useEnd && eDate && eDate >= sDate ? combineIso(eDate, eTime, useTime) : null;
     onChange({
       start: combineIso(sDate, sTime, useTime),
       end: normalizedEnd,
@@ -309,9 +312,14 @@ export function DatePickerPopover({
           </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-medium mb-1" style={{ color: 'var(--yesson-text-muted)' }}>
+        <div
+          className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-medium mb-1"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
           {weekdayLabels.map((w) => (
-            <div key={w} className="py-0.5">{w}</div>
+            <div key={w} className="py-0.5">
+              {w}
+            </div>
           ))}
         </div>
 
@@ -423,9 +431,15 @@ export function DatePickerPopover({
             options={[
               { value: timezone, label: timezone },
               ...(timezone !== 'UTC' ? [{ value: 'UTC', label: 'UTC' }] : []),
-              ...(timezone !== 'America/New_York' ? [{ value: 'America/New_York', label: 'America/New_York' }] : []),
-              ...(timezone !== 'Europe/London' ? [{ value: 'Europe/London', label: 'Europe/London' }] : []),
-              ...(timezone !== 'Asia/Ho_Chi_Minh' ? [{ value: 'Asia/Ho_Chi_Minh', label: 'Asia/Ho_Chi_Minh' }] : []),
+              ...(timezone !== 'America/New_York'
+                ? [{ value: 'America/New_York', label: 'America/New_York' }]
+                : []),
+              ...(timezone !== 'Europe/London'
+                ? [{ value: 'Europe/London', label: 'Europe/London' }]
+                : []),
+              ...(timezone !== 'Asia/Ho_Chi_Minh'
+                ? [{ value: 'Asia/Ho_Chi_Minh', label: 'Asia/Ho_Chi_Minh' }]
+                : []),
               ...(timezone !== 'Asia/Tokyo' ? [{ value: 'Asia/Tokyo', label: 'Asia/Tokyo' }] : []),
             ]}
             className="h-6 max-w-[148px] text-[11px]"
@@ -433,7 +447,10 @@ export function DatePickerPopover({
         </div>
 
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="flex items-center gap-1 truncate" style={{ color: 'var(--yesson-text-muted)' }}>
+          <span
+            className="flex items-center gap-1 truncate"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             <Calendar className="h-3 w-3" />
             Remind
           </span>

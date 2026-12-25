@@ -202,10 +202,7 @@ export const NotionColorMark = Mark.create({
   },
 
   parseHTML() {
-    return [
-      { tag: 'span[data-text-color]' },
-      { tag: 'span[data-bg-color]' },
-    ];
+    return [{ tag: 'span[data-text-color]' }, { tag: 'span[data-bg-color]' }];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -217,7 +214,8 @@ export const NotionColorMark = Mark.create({
       setTextColor:
         (color: NotionColorHue) =>
         ({ commands, editor }) => {
-          const currentBg = (editor.getAttributes(this.name)['backgroundColor'] as string | null) ?? null;
+          const currentBg =
+            (editor.getAttributes(this.name)['backgroundColor'] as string | null) ?? null;
           if (color === 'default' && !currentBg) {
             return commands.unsetMark(this.name);
           }
@@ -229,7 +227,8 @@ export const NotionColorMark = Mark.create({
       setBackgroundColor:
         (color: NotionBackgroundColor) =>
         ({ commands, editor }) => {
-          const currentText = (editor.getAttributes(this.name)['textColor'] as string | null) ?? null;
+          const currentText =
+            (editor.getAttributes(this.name)['textColor'] as string | null) ?? null;
           if (color === 'default_background' && !currentText) {
             return commands.unsetMark(this.name);
           }

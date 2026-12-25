@@ -515,7 +515,9 @@ export function buildRichYDocFromMarkdown(
       fragment.insert(fragment.length, [el]);
       el.setAttribute(
         'blockId',
-        obsidianEmbed[2] && isUuidV7(obsidianEmbed[2]) ? obsidianEmbed[2].toLowerCase() : createUuidV7(),
+        obsidianEmbed[2] && isUuidV7(obsidianEmbed[2])
+          ? obsidianEmbed[2].toLowerCase()
+          : createUuidV7(),
       );
       el.setAttribute('src', resolved?.url ?? rawSrc);
       if (resolved?.blobId) el.setAttribute('blobId', resolved.blobId);
@@ -816,7 +818,9 @@ export async function runMarkdownVaultImport(
         f.path !== '.yesson-mirror-manifest.json',
     );
 
-    const schemaFiles = vaultFiles.filter((f) => path.posix.basename(f.path) === '_schema.yesson.json');
+    const schemaFiles = vaultFiles.filter(
+      (f) => path.posix.basename(f.path) === '_schema.yesson.json',
+    );
     const csvFiles = vaultFiles.filter((f) => f.path.toLowerCase().endsWith('.csv'));
     const mdFiles = vaultFiles.filter((f) => f.path.toLowerCase().endsWith('.md'));
     const assetFiles = vaultFiles.filter(
@@ -854,7 +858,10 @@ export async function runMarkdownVaultImport(
       const folder = path.posix.dirname(cf.path);
       const stem = path.posix.basename(cf.path, path.posix.extname(cf.path));
       const folderName = folder !== '.' ? path.posix.basename(folder) : '';
-      if (folder !== '.' && (dbFolderSet.has(folder) || stem.toLowerCase() === folderName.toLowerCase())) {
+      if (
+        folder !== '.' &&
+        (dbFolderSet.has(folder) || stem.toLowerCase() === folderName.toLowerCase())
+      ) {
         dbFolderSet.add(folder);
         csvByFolder.set(folder, cf);
       } else {
@@ -884,7 +891,10 @@ export async function runMarkdownVaultImport(
     // 1. Re-host all assets into BlobStore
     const assetByPath = new Map<string, { url: string; blobId: string; filename: string }>();
     const assetByBasename = new Map<string, { url: string; blobId: string; filename: string }>();
-    const assetByStrippedName = new Map<string, { url: string; blobId: string; filename: string }>();
+    const assetByStrippedName = new Map<
+      string,
+      { url: string; blobId: string; filename: string }
+    >();
 
     for (const af of assetFiles) {
       const basename = path.posix.basename(af.path);
@@ -953,7 +963,12 @@ export async function runMarkdownVaultImport(
       const parentFolder = path.posix.dirname(folderRelPath);
       const parentId = await ensureFolderPage(parentFolder);
       const folderTitle = path.posix.basename(folderRelPath);
-      const mapped = await service.getOrCreateIdMap(jobId, workspaceId, `folder:${folderRelPath}`, 'page');
+      const mapped = await service.getOrCreateIdMap(
+        jobId,
+        workspaceId,
+        `folder:${folderRelPath}`,
+        'page',
+      );
       if (mapped.created) {
         sortKey = generateSortKeyBetween(sortKey, null);
         await service.db
@@ -976,7 +991,12 @@ export async function runMarkdownVaultImport(
           })
           .onConflict((oc) => oc.column('id').doNothing())
           .execute();
-        await service.saveYjsDocAndProjections(workspaceId, mapped.yessonId, folderTitle, new Y.Doc());
+        await service.saveYjsDocAndProjections(
+          workspaceId,
+          mapped.yessonId,
+          folderTitle,
+          new Y.Doc(),
+        );
         stats.pages_imported += 1;
       }
 
@@ -1129,13 +1149,28 @@ export async function runMarkdownVaultImport(
       const parentId = await ensureFolderPage(parentFolder);
       const dbTitle = schemaFile?.title || path.posix.basename(dbFolder);
 
-      const dbBlockMap = await service.getOrCreateIdMap(jobId, workspaceId, `db:${dbFolder}`, 'database');
-      const colMap = await service.getOrCreateIdMap(jobId, workspaceId, `col:${dbFolder}`, 'collection');
+      const dbBlockMap = await service.getOrCreateIdMap(
+        jobId,
+        workspaceId,
+        `db:${dbFolder}`,
+        'database',
+      );
+      const colMap = await service.getOrCreateIdMap(
+        jobId,
+        workspaceId,
+        `col:${dbFolder}`,
+        'collection',
+      );
 
       if (schemaFile?.yesson_collection_id) {
         oldCollectionToNew.set(schemaFile.yesson_collection_id.toLowerCase(), colMap.yessonId);
       }
-      registerEntityLookup(dbFolder, dbTitle, dbBlockMap.yessonId, schemaFile?.yesson_block_id ?? null);
+      registerEntityLookup(
+        dbFolder,
+        dbTitle,
+        dbBlockMap.yessonId,
+        schemaFile?.yesson_block_id ?? null,
+      );
 
       sortKey = generateSortKeyBetween(sortKey, null);
       await service.db
@@ -1295,7 +1330,12 @@ export async function runMarkdownVaultImport(
           const oldRowId =
             typeof frontmatter['yesson_id'] === 'string' ? frontmatter['yesson_id'] : null;
 
-          const rowMap = await service.getOrCreateIdMap(jobId, workspaceId, `row:${rmf.path}`, 'row');
+          const rowMap = await service.getOrCreateIdMap(
+            jobId,
+            workspaceId,
+            `row:${rmf.path}`,
+            'row',
+          );
           const rowProps: Record<string, unknown> = {};
 
           for (const [fmKey, fmVal] of Object.entries(frontmatter)) {
@@ -1404,7 +1444,12 @@ export async function runMarkdownVaultImport(
             })
             .onConflict((oc) => oc.column('id').doNothing())
             .execute();
-          await service.saveYjsDocAndProjections(workspaceId, rowMap.yessonId, rowTitle, new Y.Doc());
+          await service.saveYjsDocAndProjections(
+            workspaceId,
+            rowMap.yessonId,
+            rowTitle,
+            new Y.Doc(),
+          );
           registerEntityLookup(`${dbFolder}/${rowTitle}`, rowTitle, rowMap.yessonId);
           stats.rows_imported += 1;
         }
@@ -1429,8 +1474,18 @@ export async function runMarkdownVaultImport(
       const dirPath = path.posix.dirname(scsv.path);
       const dbTitle = path.posix.basename(scsv.path, path.posix.extname(scsv.path));
       const parentId = await ensureFolderPage(dirPath);
-      const dbBlockMap = await service.getOrCreateIdMap(jobId, workspaceId, `db:${scsv.path}`, 'database');
-      const colMap = await service.getOrCreateIdMap(jobId, workspaceId, `col:${scsv.path}`, 'collection');
+      const dbBlockMap = await service.getOrCreateIdMap(
+        jobId,
+        workspaceId,
+        `db:${scsv.path}`,
+        'database',
+      );
+      const colMap = await service.getOrCreateIdMap(
+        jobId,
+        workspaceId,
+        `col:${scsv.path}`,
+        'collection',
+      );
       const parsedCsv = parseCsv(scsv.data.toString('utf8'));
       const inferred = inferCsvSchema(parsedCsv);
 
@@ -1517,7 +1572,12 @@ export async function runMarkdownVaultImport(
       for (let rIdx = 0; rIdx < parsedCsv.rows.length; rIdx += 1) {
         const cells = parsedCsv.rows[rIdx]!;
         const rowTitle = (cells[0] ?? '').trim() || `Row ${rIdx + 1}`;
-        const rowMap = await service.getOrCreateIdMap(jobId, workspaceId, `row:${scsv.path}:${rIdx}`, 'row');
+        const rowMap = await service.getOrCreateIdMap(
+          jobId,
+          workspaceId,
+          `row:${scsv.path}:${rIdx}`,
+          'row',
+        );
         const rowProps: Record<string, unknown> = {};
         for (let cIdx = 0; cIdx < inferred.length; cIdx += 1) {
           const rawVal = (cells[cIdx] ?? '').trim();
@@ -1563,10 +1623,7 @@ export async function runMarkdownVaultImport(
     await updateJob('pass2_links', 'running');
 
     // Helper to build a RichMarkdownContext scoped to a directory
-    const makeMarkdownContext = (
-      dirPath: string,
-      onFileUsed: () => void,
-    ): RichMarkdownContext => {
+    const makeMarkdownContext = (dirPath: string, onFileUsed: () => void): RichMarkdownContext => {
       const resolveImage = (rawSrc: string) => {
         const cleaned = decodeURIComponent(rawSrc.trim()).split('#')[0]!.split('?')[0]!;
         if (/^https?:\/\//i.test(cleaned)) return null;
@@ -1674,7 +1731,12 @@ export async function runMarkdownVaultImport(
           filesUsed += 1;
         }),
       );
-      await service.saveYjsDocAndProjections(workspaceId, rowInfo.yessonId, rowInfo.title, built.ydoc);
+      await service.saveYjsDocAndProjections(
+        workspaceId,
+        rowInfo.yessonId,
+        rowInfo.title,
+        built.ydoc,
+      );
       stats.blocks_imported += built.blocksCount;
       stats.links_resolved += built.linksResolved;
       pageSummaries.push({

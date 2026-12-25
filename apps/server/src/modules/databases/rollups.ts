@@ -118,7 +118,11 @@ function canonicalItemKey(item: unknown): string {
   if (typeof item === 'string') return `s:${item}`;
   if (typeof item === 'number') return `n:${item}`;
   if (typeof item === 'boolean') return `b:${item}`;
-  if (typeof item === 'object' && 'id' in item && typeof (item as { id: unknown }).id === 'string') {
+  if (
+    typeof item === 'object' &&
+    'id' in item &&
+    typeof (item as { id: unknown }).id === 'string'
+  ) {
     return `id:${(item as { id: string }).id}`;
   }
   return `j:${JSON.stringify(item)}`;
@@ -343,7 +347,11 @@ export async function validateRollupConfig(
 
   const relCfg = RelationPropertyConfigSchema.safeParse(relationProp.config ?? {});
   if (!relCfg.success) {
-    throw new HttpError(400, 'validation_error', 'Referenced relation property has invalid configuration');
+    throw new HttpError(
+      400,
+      'validation_error',
+      'Referenced relation property has invalid configuration',
+    );
   }
 
   const targetProp = await trx
@@ -474,8 +482,7 @@ export async function evaluateRollupsForRows(
         rowRollups[spec.propId] = null;
         continue;
       }
-      const relatedRows =
-        grouped.get(`${rowId}:${spec.config.relation_property_id}`) ?? [];
+      const relatedRows = grouped.get(`${rowId}:${spec.config.relation_property_id}`) ?? [];
       const extractedValues = relatedRows.map((targetRow) =>
         extractRowPropertyValue(targetRow, targetProp),
       );

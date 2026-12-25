@@ -22,10 +22,7 @@ import {
   exchangeOidcCodeAndVerify,
   resolveDefaultIssuerForPreset,
 } from './oidc.js';
-import {
-  type SecurityPolicyService,
-  parseAllowedEmailDomains,
-} from './policy-service.js';
+import { type SecurityPolicyService, parseAllowedEmailDomains } from './policy-service.js';
 import {
   buildSamlAuthnRequest,
   buildSamlSpMetadataXml,
@@ -61,10 +58,9 @@ export function decryptSsoSecret(payload: string, authSecret: string): string {
   const key = deriveSsoSecretKey(authSecret);
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
   decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
-  return Buffer.concat([
-    decipher.update(Buffer.from(ctB64, 'base64')),
-    decipher.final(),
-  ]).toString('utf8');
+  return Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64')), decipher.final()]).toString(
+    'utf8',
+  );
 }
 
 function toIso(value: Date | string): string {
@@ -199,7 +195,8 @@ export class SsoService {
       }
     }
 
-    let oidcIssuer = input.oidc_issuer_url ?? resolveDefaultIssuerForPreset(input.preset ?? 'custom');
+    let oidcIssuer =
+      input.oidc_issuer_url ?? resolveDefaultIssuerForPreset(input.preset ?? 'custom');
     if (input.protocol === 'oidc') {
       if (input.enabled !== false && (!oidcIssuer || !input.oidc_client_id)) {
         throw new HttpError(
@@ -319,15 +316,18 @@ export class SsoService {
           }
         }
       }
-      if (input.saml_idp_entity_id !== undefined) patch['saml_idp_entity_id'] = input.saml_idp_entity_id;
+      if (input.saml_idp_entity_id !== undefined)
+        patch['saml_idp_entity_id'] = input.saml_idp_entity_id;
       if (input.saml_sso_url !== undefined) patch['saml_sso_url'] = input.saml_sso_url;
       if (input.saml_idp_certificate_pem !== undefined) {
         patch['saml_idp_certificate_pem'] = input.saml_idp_certificate_pem
           ? normalizeX509Pem(input.saml_idp_certificate_pem).pem
           : null;
       }
-      if (input.saml_sp_entity_id !== undefined) patch['saml_sp_entity_id'] = input.saml_sp_entity_id;
-      if (input.saml_name_id_format !== undefined) patch['saml_name_id_format'] = input.saml_name_id_format;
+      if (input.saml_sp_entity_id !== undefined)
+        patch['saml_sp_entity_id'] = input.saml_sp_entity_id;
+      if (input.saml_name_id_format !== undefined)
+        patch['saml_name_id_format'] = input.saml_name_id_format;
       if (input.saml_want_assertions_signed !== undefined) {
         patch['saml_want_assertions_signed'] = input.saml_want_assertions_signed;
       }
@@ -558,10 +558,7 @@ export class SsoService {
     };
   }
 
-  async initiate(
-    providerId: string,
-    input: SsoInitiateRequest = {},
-  ): Promise<SsoInitiateResponse> {
+  async initiate(providerId: string, input: SsoInitiateRequest = {}): Promise<SsoInitiateResponse> {
     const provider = await this.db
       .selectFrom('sso_provider')
       .selectAll()
@@ -577,7 +574,11 @@ export class SsoService {
 
     if (provider.protocol === 'saml') {
       if (!provider.saml_sso_url || !provider.saml_idp_certificate_pem) {
-        throw new HttpError(400, 'validation_error', 'SAML provider is missing SSO URL or certificate');
+        throw new HttpError(
+          400,
+          'validation_error',
+          'SAML provider is missing SSO URL or certificate',
+        );
       }
       const requestId = `_${crypto.randomBytes(16).toString('hex')}`;
       const { redirectUrl } = buildSamlAuthnRequest({
@@ -616,7 +617,10 @@ export class SsoService {
     }
 
     // Generic OIDC (Google Workspace, Authentik, Keycloak, Custom)
-    if (!provider.oidc_client_id || (!provider.oidc_issuer_url && !provider.oidc_authorization_endpoint)) {
+    if (
+      !provider.oidc_client_id ||
+      (!provider.oidc_issuer_url && !provider.oidc_authorization_endpoint)
+    ) {
       throw new HttpError(400, 'validation_error', 'OIDC provider is missing issuer or client_id');
     }
 
@@ -629,7 +633,11 @@ export class SsoService {
       authEndpoint = discovered.authorization_endpoint;
     }
     if (!authEndpoint) {
-      throw new HttpError(502, 'service_unavailable', 'Could not resolve OIDC authorization_endpoint');
+      throw new HttpError(
+        502,
+        'service_unavailable',
+        'Could not resolve OIDC authorization_endpoint',
+      );
     }
 
     const nonce = crypto.randomBytes(16).toString('base64url');
@@ -852,7 +860,11 @@ export class SsoService {
         .executeTakeFirst();
 
       if (!consumed) {
-        throw new HttpError(401, 'unauthorized', 'Invalid, expired, or already-used SAML RelayState');
+        throw new HttpError(
+          401,
+          'unauthorized',
+          'Invalid, expired, or already-used SAML RelayState',
+        );
       }
       expectedInResponseTo = consumed.request_id;
       redirectTo = consumed.redirect_to;
@@ -946,7 +958,11 @@ export class SsoService {
     }
 
     if (!tokenEndpoint || !jwksUri || !issuer) {
-      throw new HttpError(502, 'service_unavailable', 'OIDC provider endpoints could not be resolved');
+      throw new HttpError(
+        502,
+        'service_unavailable',
+        'OIDC provider endpoints could not be resolved',
+      );
     }
 
     const clientSecret = provider.oidc_client_secret_encrypted

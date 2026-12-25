@@ -6,15 +6,7 @@ import {
   type MentionSuggestionState,
 } from '@yesson/editor';
 import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
-import {
-  Bell,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  FilePlus2,
-  FileText,
-  User,
-} from 'lucide-react';
+import { Bell, Calendar, ChevronLeft, ChevronRight, FilePlus2, FileText, User } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkspacePerson } from '../types/inbox';
@@ -30,11 +22,9 @@ export interface MentionPopoverProps {
   selectedIndex: number;
   onSelectIndex: (index: number) => void;
   onCreateAndLinkPage: (title: string) => { id: string; title: string; icon: string };
-  onScheduleReminder: (input: {
-    title: string;
-    remindAtIso: string;
-    blockUuid: string | null;
-  }) => { id: string };
+  onScheduleReminder: (input: { title: string; remindAtIso: string; blockUuid: string | null }) => {
+    id: string;
+  };
   onMentionPerson?: (person: WorkspacePerson, blockUuid: string | null) => void;
 }
 
@@ -82,7 +72,11 @@ function buildReminderPresets(): ReadonlyArray<{ id: string; label: string; isoL
   const nextWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 9, 0);
   return [
     { id: 'in-1h', label: 'In 1 hour', isoLocal: toDateTimeLocalString(inOneHour) },
-    { id: 'tomorrow-9am', label: 'Tomorrow 9:00 AM', isoLocal: toDateTimeLocalString(tomorrowMorning) },
+    {
+      id: 'tomorrow-9am',
+      label: 'Tomorrow 9:00 AM',
+      isoLocal: toDateTimeLocalString(tomorrowMorning),
+    },
     { id: 'next-week-9am', label: 'In 1 week 9:00 AM', isoLocal: toDateTimeLocalString(nextWeek) },
   ];
 }
@@ -146,7 +140,10 @@ function MiniCalendarGrid({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-0.5 text-center text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+      <div
+        className="grid grid-cols-7 gap-0.5 text-center text-[10px]"
+        style={{ color: 'var(--yesson-text-muted)' }}
+      >
         {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((wd) => (
           <div key={wd} className="py-0.5 font-medium">
             {wd}
@@ -242,7 +239,12 @@ export function buildMentionOptions(
       display: d.display,
     });
   }
-  if (!normQ || 'remind'.includes(normQ) || 'reminder'.includes(normQ) || mentionState.isRemindMode) {
+  if (
+    !normQ ||
+    'remind'.includes(normQ) ||
+    'reminder'.includes(normQ) ||
+    mentionState.isRemindMode
+  ) {
     opts.push({ key: 'remind:picker', kind: 'remind_trigger' });
   }
 
@@ -454,7 +456,8 @@ export function MentionPopover({
   });
 
   // Group options with clear section headers: Date / People / Link to page
-  const sections: Array<{ title: string; items: Array<{ opt: MentionOption; flatIdx: number }> }> = [];
+  const sections: Array<{ title: string; items: Array<{ opt: MentionOption; flatIdx: number }> }> =
+    [];
   const pushToSection = (title: string, opt: MentionOption, flatIdx: number) => {
     let sec = sections.find((s) => s.title === title);
     if (!sec) {
@@ -491,10 +494,7 @@ export function MentionPopover({
         boxShadow: 'var(--yesson-shadow-popover)',
       }}
       onMouseDown={(e) => {
-        if (
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLButtonElement
-        ) {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) {
           return;
         }
         e.preventDefault();
@@ -517,12 +517,17 @@ export function MentionPopover({
           <MiniCalendarGrid
             selectedIso={remindDateTime.slice(0, 10)}
             onSelectDateIso={(isoDate) => {
-              const timePart = remindDateTime.includes('T') ? remindDateTime.split('T')[1] : '09:00';
+              const timePart = remindDateTime.includes('T')
+                ? remindDateTime.split('T')[1]
+                : '09:00';
               setRemindDateTime(`${isoDate}T${timePart || '09:00'}`);
             }}
           />
 
-          <div className="flex flex-wrap gap-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+          <div
+            className="flex flex-wrap gap-1 border-t pt-2"
+            style={{ borderColor: 'var(--yesson-border-subtle)' }}
+          >
             {reminderPresets.map((preset) => (
               <button
                 key={preset.id}
@@ -646,7 +651,9 @@ export function MentionPopover({
                           ) : (
                             <FileText size={13} className="opacity-60 shrink-0" />
                           )}
-                          <span className="flex-1 truncate font-normal">{opt.page.title || 'Untitled'}</span>
+                          <span className="flex-1 truncate font-normal">
+                            {opt.page.title || 'Untitled'}
+                          </span>
                         </>
                       )}
                       {opt.kind === 'create_page' && (
@@ -670,7 +677,10 @@ export function MentionPopover({
                         <>
                           <Calendar size={13} className="opacity-65 shrink-0" />
                           <span className="flex-1 truncate font-normal">{opt.label}</span>
-                          <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                          <span
+                            className="text-[11px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
                             {opt.display}
                           </span>
                         </>
@@ -678,7 +688,9 @@ export function MentionPopover({
                       {opt.kind === 'remind_trigger' && (
                         <>
                           <Bell size={13} className="text-amber-500 shrink-0" />
-                          <span className="flex-1 truncate font-normal">Remind — Set date & time</span>
+                          <span className="flex-1 truncate font-normal">
+                            Remind — Set date & time
+                          </span>
                         </>
                       )}
                     </button>
@@ -729,7 +741,9 @@ export function MentionDateEditPopover({
       (initialRemindAt ? initialRemindAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
   );
   const [remindDateTime, setRemindDateTime] = useState(() =>
-    initialRemindAt ? toDateTimeLocalString(new Date(initialRemindAt)) : defaultRemindDateTimeLocal(),
+    initialRemindAt
+      ? toDateTimeLocalString(new Date(initialRemindAt))
+      : defaultRemindDateTimeLocal(),
   );
   const presets = useMemo(() => buildReminderPresets(), []);
 
@@ -813,7 +827,10 @@ export function MentionDateEditPopover({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center gap-1 rounded-[6px] p-0.5" style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}>
+      <div
+        className="flex items-center gap-1 rounded-[6px] p-0.5"
+        style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+      >
         <button
           type="button"
           className="flex-1 rounded-[5px] py-1 text-[11px] font-medium cursor-pointer"
@@ -848,7 +865,10 @@ export function MentionDateEditPopover({
       />
 
       {mode === 'reminder' && (
-        <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+        <div
+          className="space-y-2 border-t pt-2"
+          style={{ borderColor: 'var(--yesson-border-subtle)' }}
+        >
           <div className="flex flex-wrap gap-1">
             {presets.map((p) => (
               <button
@@ -873,7 +893,10 @@ export function MentionDateEditPopover({
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-1.5 border-t pt-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
+      <div
+        className="flex items-center justify-end gap-1.5 border-t pt-2"
+        style={{ borderColor: 'var(--yesson-border-subtle)' }}
+      >
         <button
           type="button"
           className="rounded-[6px] px-2.5 py-1 text-[11px] yesson-hover cursor-pointer"

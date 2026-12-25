@@ -137,12 +137,7 @@ export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplay
       );
     }
     return (
-      <FileText
-        aria-hidden="true"
-        size={px}
-        className="shrink-0 opacity-55"
-        strokeWidth={1.75}
-      />
+      <FileText aria-hidden="true" size={px} className="shrink-0 opacity-55" strokeWidth={1.75} />
     );
   }
 
@@ -186,9 +181,7 @@ export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplay
       alt="Page icon"
       style={{ width: size === 'xl' ? 72 : px, height: size === 'xl' ? 72 : px }}
       className={
-        size === 'xl' || size === 'lg'
-          ? 'rounded-lg object-cover'
-          : 'rounded object-cover shrink-0'
+        size === 'xl' || size === 'lg' ? 'rounded-lg object-cover' : 'rounded object-cover shrink-0'
       }
     />
   );

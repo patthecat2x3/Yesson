@@ -67,14 +67,7 @@ export class GraphService {
   ): Promise<BacklinksResponse> {
     const targetBlock = await this.db
       .selectFrom('block')
-      .select([
-        'id',
-        'workspace_id',
-        'teamspace_id',
-        'restrict_access',
-        'created_by',
-        'deleted_at',
-      ])
+      .select(['id', 'workspace_id', 'teamspace_id', 'restrict_access', 'created_by', 'deleted_at'])
       .where('workspace_id', '=', workspaceId)
       .where('id', '=', targetPageId)
       .executeTakeFirst();
@@ -186,7 +179,7 @@ export class GraphService {
       const rawSnippet =
         innerSnippet && innerSnippet.trim().length > 0
           ? innerSnippet
-          : fallbackByPage.get(row.source_page_id) ?? '';
+          : (fallbackByPage.get(row.source_page_id) ?? '');
 
       return {
         link_id: row.link_id,

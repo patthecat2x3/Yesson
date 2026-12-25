@@ -610,10 +610,7 @@ export class IntegrationsService {
     };
   }
 
-  async revokeGrant(
-    workspaceId: string,
-    grantId: string,
-  ): Promise<{ revoked: true; id: string }> {
+  async revokeGrant(workspaceId: string, grantId: string): Promise<{ revoked: true; id: string }> {
     const now = new Date();
     const updated = await this.db.transaction().execute(async (trx) => {
       const grant = await trx
@@ -813,9 +810,7 @@ export class IntegrationsService {
     const appCaps = parseCapabilities(row.app_capabilities);
     const tokenScopes = parseJsonArray<string>(row.token_scopes);
     const capabilities =
-      row.token_type === 'internal_secret'
-        ? appCaps
-        : scopesToCapabilities(tokenScopes, appCaps);
+      row.token_type === 'internal_secret' ? appCaps : scopesToCapabilities(tokenScopes, appCaps);
 
     // Update last_used_at asynchronously (non-blocking)
     void this.db

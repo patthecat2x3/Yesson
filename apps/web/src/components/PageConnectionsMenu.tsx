@@ -70,7 +70,13 @@ export function PageConnectionsMenu({
     setBusyId(appId);
     setError(null);
     try {
-      const updated = await connectIntegrationToPage(workspaceId, pageId, appId, undefined, actorId);
+      const updated = await connectIntegrationToPage(
+        workspaceId,
+        pageId,
+        appId,
+        undefined,
+        actorId,
+      );
       setConnections(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to connect integration');
@@ -111,9 +117,7 @@ export function PageConnectionsMenu({
         />
       </div>
 
-      {error && (
-        <div className="px-1.5 text-[11px] text-red-500">{error}</div>
-      )}
+      {error && <div className="px-1.5 text-[11px] text-red-500">{error}</div>}
 
       {loading ? (
         <div className="px-2 py-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>

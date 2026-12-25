@@ -50,15 +50,25 @@ export function findBlockPosById(
   if (hintEl && hintEl.isConnected && !editor.isDestroyed) {
     try {
       const domPos = editor.view.posAtDOM(hintEl, 0);
-      const $pos = editor.state.doc.resolve(Math.max(0, Math.min(domPos, editor.state.doc.content.size)));
+      const $pos = editor.state.doc.resolve(
+        Math.max(0, Math.min(domPos, editor.state.doc.content.size)),
+      );
       // Check node right at domPos and ancestor chain in O(depth)
       const direct = editor.state.doc.nodeAt(domPos);
-      if (direct && direct.type.name === nodeType && String(direct.attrs['blockId'] ?? '') === blockId) {
+      if (
+        direct &&
+        direct.type.name === nodeType &&
+        String(direct.attrs['blockId'] ?? '') === blockId
+      ) {
         return { pos: domPos, node: direct };
       }
       if (domPos > 0) {
         const before = editor.state.doc.nodeAt(domPos - 1);
-        if (before && before.type.name === nodeType && String(before.attrs['blockId'] ?? '') === blockId) {
+        if (
+          before &&
+          before.type.name === nodeType &&
+          String(before.attrs['blockId'] ?? '') === blockId
+        ) {
           return { pos: domPos - 1, node: before };
         }
       }

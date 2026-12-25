@@ -76,7 +76,9 @@ export function makeFormulaDate(
   };
 }
 
-function parseDateMs(val: FormulaValue): { ms: number; hasTime: boolean; dateObj: FormulaDate } | null {
+function parseDateMs(
+  val: FormulaValue,
+): { ms: number; hasTime: boolean; dateObj: FormulaDate } | null {
   if (val === null) return null;
   if (isDateValue(val)) {
     const ms = Date.parse(val.start);
@@ -406,8 +408,7 @@ export function fnParseDate(val: FormulaValue): FormulaValue {
   return makeFormulaDate(ms, { hasTime });
 }
 
-const FORMAT_TOKEN_RE =
-  /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|A|a/g;
+const FORMAT_TOKEN_RE = /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|A|a/g;
 
 export function fnFormatDate(
   dateVal: FormulaValue,

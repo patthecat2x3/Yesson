@@ -226,7 +226,9 @@ describe('P-M07-02 — Editor Core Ergonomics, Recursive Column DnD, Slash Menu 
   it('supports space-tolerant slash queries (/heading 2, /to do, /table view), openSlashMenu auto-dismiss, and zero AI commands (R1)', () => {
     // Verify zero AI commands across entire expanded 2026 catalog
     expect(
-      SLASH_MENU_COMMANDS.some((c) => /\bai\b|ask ai|assistant|copilot/i.test(`${c.id} ${c.label} ${c.description}`)),
+      SLASH_MENU_COMMANDS.some((c) =>
+        /\bai\b|ask ai|assistant|copilot/i.test(`${c.id} ${c.label} ${c.description}`),
+      ),
     ).toBe(false);
 
     // Space-tolerant filtering

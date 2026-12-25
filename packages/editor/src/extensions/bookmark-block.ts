@@ -104,9 +104,7 @@ export const BookmarkBlockNode = Node.create({
     const children: unknown[] = [];
 
     if (url) {
-      const metaChildren: unknown[] = [
-        ['div', { class: 'yesson-bookmark-title' }, title],
-      ];
+      const metaChildren: unknown[] = [['div', { class: 'yesson-bookmark-title' }, title]];
       if (description) {
         metaChildren.push(['div', { class: 'yesson-bookmark-description' }, description]);
       }
@@ -118,11 +116,7 @@ export const BookmarkBlockNode = Node.create({
           { src: faviconUrl, alt: '', class: 'yesson-bookmark-favicon' },
         ]);
       }
-      footerChildren.push([
-        'span',
-        { class: 'yesson-bookmark-url' },
-        siteName || url,
-      ]);
+      footerChildren.push(['span', { class: 'yesson-bookmark-url' }, siteName || url]);
       metaChildren.push(['div', { class: 'yesson-bookmark-footer' }, ...footerChildren]);
 
       const cardChildren: unknown[] = [['div', { class: 'yesson-bookmark-body' }, ...metaChildren]];
@@ -145,7 +139,11 @@ export const BookmarkBlockNode = Node.create({
         ...cardChildren,
       ]);
     } else {
-      children.push(['div', { class: 'yesson-media-placeholder' }, '🔖 Create a web bookmark (paste URL)']);
+      children.push([
+        'div',
+        { class: 'yesson-media-placeholder' },
+        '🔖 Create a web bookmark (paste URL)',
+      ]);
     }
 
     if (caption) {

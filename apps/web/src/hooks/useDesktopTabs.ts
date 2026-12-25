@@ -258,12 +258,18 @@ function loadPersistedTabs(
       return createInitialDesktopTabsState(fallbackLocation, fallbackTitle, fallbackIcon);
     }
     const parsed = JSON.parse(raw) as Partial<DesktopTabsState>;
-    if (Array.isArray(parsed.tabs) && parsed.tabs.length > 0 && typeof parsed.activeTabId === 'string') {
+    if (
+      Array.isArray(parsed.tabs) &&
+      parsed.tabs.length > 0 &&
+      typeof parsed.activeTabId === 'string'
+    ) {
       const activeExists = parsed.tabs.some((t) => t.id === parsed.activeTabId);
       return {
         tabs: parsed.tabs,
         activeTabId: activeExists ? parsed.activeTabId : parsed.tabs[0]!.id,
-        closedStack: Array.isArray(parsed.closedStack) ? parsed.closedStack.slice(0, MAX_CLOSED_STACK) : [],
+        closedStack: Array.isArray(parsed.closedStack)
+          ? parsed.closedStack.slice(0, MAX_CLOSED_STACK)
+          : [],
       };
     }
   } catch {

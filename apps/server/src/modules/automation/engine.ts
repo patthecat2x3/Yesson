@@ -128,7 +128,10 @@ function findPropertyDef(
   );
 }
 
-function resolveOptionLabelOrId(propDef: PropertyDefRow, raw: unknown): { id: string | null; name: string | null } {
+function resolveOptionLabelOrId(
+  propDef: PropertyDefRow,
+  raw: unknown,
+): { id: string | null; name: string | null } {
   if (typeof raw !== 'string' || raw.trim() === '') {
     return { id: null, name: null };
   }
@@ -402,7 +405,11 @@ export class AutomationService {
   async listRunLogs(
     workspaceId: string,
     collectionId: string,
-    options: { ruleId?: string | undefined; status?: AutomationRunStatus | undefined; limit?: number | undefined } = {},
+    options: {
+      ruleId?: string | undefined;
+      status?: AutomationRunStatus | undefined;
+      limit?: number | undefined;
+    } = {},
   ): Promise<AutomationRunLog[]> {
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
     let query = this.db
@@ -516,7 +523,10 @@ export class AutomationService {
         totalEvents += claimed.length;
 
         for (const ev of claimed) {
-          if (ev.event_type !== 'database.row.created' && ev.event_type !== 'database.row.updated') {
+          if (
+            ev.event_type !== 'database.row.created' &&
+            ev.event_type !== 'database.row.updated'
+          ) {
             continue;
           }
 
@@ -674,8 +684,8 @@ export class AutomationService {
 
     if (trigger.type === 'status_changed') {
       const candidateStatusDefs = trigger.property_id
-        ? [findPropertyDef(propertyDefs, trigger.property_id)].filter(
-            (d): d is PropertyDefRow => Boolean(d && d.type === 'status'),
+        ? [findPropertyDef(propertyDefs, trigger.property_id)].filter((d): d is PropertyDefRow =>
+            Boolean(d && d.type === 'status'),
           )
         : propertyDefs.filter((p) => p.type === 'status');
 
@@ -1334,7 +1344,9 @@ export class AutomationService {
           );
 
           if (!delivery.ok) {
-            throw new Error(`Webhook returned HTTP ${delivery.status}: ${delivery.responsePreview}`);
+            throw new Error(
+              `Webhook returned HTTP ${delivery.status}: ${delivery.responsePreview}`,
+            );
           }
 
           steps.push({

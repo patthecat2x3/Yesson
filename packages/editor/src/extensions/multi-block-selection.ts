@@ -137,11 +137,7 @@ function isInsideNodeType(state: EditorState, types: readonly string[]): boolean
   return false;
 }
 
-function computeRangeIds(
-  allIds: readonly string[],
-  anchorId: string,
-  focusId: string,
-): string[] {
+function computeRangeIds(allIds: readonly string[], anchorId: string, focusId: string): string[] {
   const aIdx = allIds.indexOf(anchorId);
   const fIdx = allIds.indexOf(focusId);
   if (aIdx === -1 || fIdx === -1) return [];
@@ -356,13 +352,21 @@ export const MultiBlockSelectionExtension = Extension.create({
             if (!paragraphType) return false;
             const summary = String(container.attrs['summary'] ?? '').trim();
             const unwrappedNodes: ProseMirrorNode[] = [];
-            if (summary.length > 0 && summary !== 'Toggle' && !/^Toggle Heading \d$/.test(summary)) {
+            if (
+              summary.length > 0 &&
+              summary !== 'Toggle' &&
+              !/^Toggle Heading \d$/.test(summary)
+            ) {
               unwrappedNodes.push(
                 paragraphType.create({ blockId: createUuidV7() }, state.schema.text(summary)),
               );
             }
             container.forEach((child) => {
-              if (unwrappedNodes.length === 0 || child.textContent.trim().length > 0 || !child.isTextblock) {
+              if (
+                unwrappedNodes.length === 0 ||
+                child.textContent.trim().length > 0 ||
+                !child.isTextblock
+              ) {
                 unwrappedNodes.push(child);
               }
             });
@@ -463,8 +467,7 @@ export const MultiBlockSelectionExtension = Extension.create({
           init: () => EMPTY_STATE,
           apply(tr, prev, _oldState, newState): MultiBlockSelectionState {
             const meta = tr.getMeta(multiBlockSelectionPluginKey) as
-              | MultiBlockSelectionState
-              | undefined;
+              MultiBlockSelectionState | undefined;
             if (meta !== undefined) {
               return meta;
             }

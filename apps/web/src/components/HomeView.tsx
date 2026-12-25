@@ -305,11 +305,7 @@ export function HomeView({
         if (statusFilter === 'active' && statusGroup === 'complete') {
           continue;
         }
-        if (
-          statusFilter !== 'all' &&
-          statusFilter !== 'active' &&
-          statusGroup !== statusFilter
-        ) {
+        if (statusFilter !== 'all' && statusFilter !== 'active' && statusGroup !== statusFilter) {
           continue;
         }
 
@@ -327,9 +323,7 @@ export function HomeView({
         }
 
         const isOverdue =
-          dueDate !== null &&
-          dueDate.slice(0, 10) < todayIso &&
-          statusGroup !== 'complete';
+          dueDate !== null && dueDate.slice(0, 10) < todayIso && statusGroup !== 'complete';
 
         tasks.push({
           rowId: row.id,
@@ -410,7 +404,10 @@ export function HomeView({
   const showBottomGrid = effectiveWidgets.reminders || effectiveWidgets.myTasks;
 
   return (
-    <main data-testid="view-home" className="mx-auto max-w-4xl px-4 sm:px-8 py-6 sm:py-10 space-y-8">
+    <main
+      data-testid="view-home"
+      className="mx-auto max-w-4xl px-4 sm:px-8 py-6 sm:py-10 space-y-8"
+    >
       {/* Greeting Header + Actions + Customize Home */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -635,10 +632,7 @@ export function HomeView({
                   Upcoming reminders
                 </h2>
                 {upcomingReminders.length > 0 && (
-                  <span
-                    className="text-[11px]"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
+                  <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                     {upcomingReminders.length}
                   </span>
                 )}
@@ -650,8 +644,8 @@ export function HomeView({
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   No upcoming reminders. Type{' '}
-                  <code className="rounded bg-neutral-500/15 px-1 py-0.5">@remind</code> in any
-                  page to schedule one.
+                  <code className="rounded bg-neutral-500/15 px-1 py-0.5">@remind</code> in any page
+                  to schedule one.
                 </div>
               ) : (
                 <ul className="space-y-1.5">
@@ -735,10 +729,7 @@ export function HomeView({
                 <div className="flex flex-col items-center justify-center py-6 text-center space-y-2">
                   <CheckCircle2 size={20} className="opacity-35" />
                   <p className="text-xs font-medium opacity-80">No Task databases connected yet</p>
-                  <p
-                    className="max-w-xs text-[11px]"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
+                  <p className="max-w-xs text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                     Install Projects &amp; Tasks or Issue Tracker — or mark any database via{' '}
                     <strong>··· → Turn into Tasks database</strong>.
                   </p>
@@ -803,9 +794,7 @@ export function HomeView({
                         data-testid="my-tasks-scope-assigned"
                         onClick={() => setTaskScope('assigned')}
                         className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                          taskScope === 'assigned'
-                            ? 'text-white'
-                            : 'yesson-hover opacity-70'
+                          taskScope === 'assigned' ? 'text-white' : 'yesson-hover opacity-70'
                         }`}
                         style={
                           taskScope === 'assigned'

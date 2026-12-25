@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const UUID_V7_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
   test('renders basic blocks, Markdown shortcuts, and unique UUIDv7 blockIds on every block', async ({
@@ -96,7 +95,9 @@ test.describe('P-M01-02 — Notion-Style Block Editor Core', () => {
     await linkPicker.locator('[data-testid^="link-to-page-option-"]').first().click();
 
     await expect(editor.locator('details[data-type="toggle"]')).toHaveCount(1);
-    await expect(editor.locator('details[data-type="toggle-heading"][data-level="1"]')).toHaveCount(1);
+    await expect(editor.locator('details[data-type="toggle-heading"][data-level="1"]')).toHaveCount(
+      1,
+    );
     await expect(editor.locator('div[data-type="callout"]')).toHaveCount(1);
     await expect(editor.locator('div[data-type="child-page"]')).toHaveCount(1);
     await expect(editor.locator('div[data-type="link-to-page"]')).toHaveCount(1);

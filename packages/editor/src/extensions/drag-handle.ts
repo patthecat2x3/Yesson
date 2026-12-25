@@ -216,8 +216,7 @@ export const DragHandleExtension = Extension.create({
           }),
           apply(tr, prev, _oldState, newState): DragHandleState {
             const meta = tr.getMeta(dragHandlePluginKey) as
-              | { activeBlockId?: string | null }
-              | undefined;
+              { activeBlockId?: string | null } | undefined;
             const nextId = meta !== undefined ? (meta.activeBlockId ?? null) : prev.activeBlockId;
             if (!nextId) {
               return { activeBlockId: null, activeBlockPos: null };

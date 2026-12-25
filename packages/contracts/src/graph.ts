@@ -45,9 +45,7 @@ export const GraphDirectionSchema = z
 
 export type GraphDirection = z.infer<typeof GraphDirectionSchema>;
 
-export const GraphNodeTypeSchema = z
-  .enum(['page', 'database', 'row'])
-  .openapi('GraphNodeType');
+export const GraphNodeTypeSchema = z.enum(['page', 'database', 'row']).openapi('GraphNodeType');
 
 export type GraphNodeType = z.infer<typeof GraphNodeTypeSchema>;
 

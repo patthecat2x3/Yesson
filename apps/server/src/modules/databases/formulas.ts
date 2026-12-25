@@ -581,16 +581,11 @@ export function evaluateFilterTreeInMemory(
   if (!def) return false;
   const rawVal = rowProps[def.id] ?? null;
   const val: FormulaValue =
-    def.type === 'formula'
-      ? (rawVal as FormulaValue)
-      : coerceDbValueToFormulaValue(def, rawVal);
+    def.type === 'formula' ? (rawVal as FormulaValue) : coerceDbValueToFormulaValue(def, rawVal);
   return matchesFormulaCondition(val, filter);
 }
 
-export function matchesFormulaCondition(
-  val: FormulaValue,
-  cond: FilterCondition,
-): boolean {
+export function matchesFormulaCondition(val: FormulaValue, cond: FilterCondition): boolean {
   const op = cond.operator;
   const target = cond.value;
 
@@ -614,9 +609,13 @@ export function matchesFormulaCondition(
     case 'does_not_contain':
       return !matchesFormulaCondition(val, { ...cond, operator: 'contains' });
     case 'starts_with':
-      return formatFormulaValue(val).toLowerCase().startsWith(String(target ?? '').toLowerCase());
+      return formatFormulaValue(val)
+        .toLowerCase()
+        .startsWith(String(target ?? '').toLowerCase());
     case 'ends_with':
-      return formatFormulaValue(val).toLowerCase().endsWith(String(target ?? '').toLowerCase());
+      return formatFormulaValue(val)
+        .toLowerCase()
+        .endsWith(String(target ?? '').toLowerCase());
     case 'greater_than': {
       const a = toComparableNumber(val);
       const b = typeof target === 'number' ? target : Number(target);

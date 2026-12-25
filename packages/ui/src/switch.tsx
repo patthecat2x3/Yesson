@@ -58,9 +58,7 @@ export function Switch({
           checked ? 'translate-x-[14px]' : 'translate-x-0',
         )}
         style={{
-          backgroundColor: checked
-            ? 'var(--yesson-accent-fg, #ffffff)'
-            : '#ffffff',
+          backgroundColor: checked ? 'var(--yesson-accent-fg, #ffffff)' : '#ffffff',
         }}
       />
     </button>

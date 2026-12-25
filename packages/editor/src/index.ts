@@ -84,7 +84,11 @@ export {
 export type { ToggleAttributes } from './extensions/toggle.js';
 
 export { TabPanelNode, TabsNode } from './extensions/tabs.js';
-export type { InsertTabsOptions, TabPanelAttributes, TabsBlockAttributes } from './extensions/tabs.js';
+export type {
+  InsertTabsOptions,
+  TabPanelAttributes,
+  TabsBlockAttributes,
+} from './extensions/tabs.js';
 
 export {
   HTML_BLOCK_IFRAME_REFERRER,
@@ -135,7 +139,10 @@ export {
   SimpleTableNode,
   SimpleTableRowNode,
 } from './extensions/simple-table.js';
-export type { SimpleTableAttributes, SimpleTableCellAttributes } from './extensions/simple-table.js';
+export type {
+  SimpleTableAttributes,
+  SimpleTableCellAttributes,
+} from './extensions/simple-table.js';
 
 export { InlineEquationNode, renderLatexToHtml } from './extensions/inline-equation.js';
 export type { InlineEquationAttributes } from './extensions/inline-equation.js';
@@ -151,10 +158,7 @@ export {
 } from './extensions/synced-block.js';
 export type { SyncedBlockAttributes } from './extensions/synced-block.js';
 
-export {
-  extractDocumentHeadings,
-  TableOfContentsNode,
-} from './extensions/table-of-contents.js';
+export { extractDocumentHeadings, TableOfContentsNode } from './extensions/table-of-contents.js';
 export type { TocHeadingEntry } from './extensions/table-of-contents.js';
 
 export { BreadcrumbNode } from './extensions/breadcrumb.js';
@@ -290,11 +294,7 @@ export type {
 } from './markdown.js';
 
 export { docToStandaloneHtml } from './html-export.js';
-export type {
-  ExportedAssetRef,
-  HtmlExportOptions,
-  HtmlExportResult,
-} from './html-export.js';
+export type { ExportedAssetRef, HtmlExportOptions, HtmlExportResult } from './html-export.js';
 
 export { CommentAnchorMark } from './extensions/comment-anchor.js';
 export type { CommentAnchorAttributes } from './extensions/comment-anchor.js';

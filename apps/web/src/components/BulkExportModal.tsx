@@ -122,7 +122,10 @@ export function BulkExportModal({
     setError(null);
 
     try {
-      if (isUuidV7(workspaceId) && (scope === 'workspace' || (rootBlockId && isUuidV7(rootBlockId)))) {
+      if (
+        isUuidV7(workspaceId) &&
+        (scope === 'workspace' || (rootBlockId && isUuidV7(rootBlockId)))
+      ) {
         const created = await createBulkExportJobApi({
           workspace_id: workspaceId,
           scope,
@@ -175,7 +178,12 @@ export function BulkExportModal({
         pdf_page_format: pdfPageFormat,
         status: 'completed',
         progress_percent: 100,
-        pages_exported: scope === 'workspace' ? Math.max(1, pageCount) : includeSubpages ? Math.max(1, pageCount) : 1,
+        pages_exported:
+          scope === 'workspace'
+            ? Math.max(1, pageCount)
+            : includeSubpages
+              ? Math.max(1, pageCount)
+              : 1,
         databases_exported: 0,
         assets_bundled: 0,
         archive_blob_id: null,
@@ -282,7 +290,10 @@ export function BulkExportModal({
           </div>
         </div>
 
-        <div className="space-y-2.5 rounded-lg border p-3" style={{ borderColor: 'var(--yesson-border)' }}>
+        <div
+          className="space-y-2.5 rounded-lg border p-3"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[12.5px] font-medium">Include sub-pages</div>
@@ -300,7 +311,10 @@ export function BulkExportModal({
           </div>
 
           {format === 'pdf' && (
-            <div className="flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="flex items-center justify-between gap-2 border-t pt-2.5"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <label htmlFor="export-pdf-page-size" className="text-[12.5px] font-medium">
                 PDF page format
               </label>
@@ -346,7 +360,8 @@ export function BulkExportModal({
                   <Loader2 size={15} className="animate-spin" />
                 )}
                 <span>
-                  Status: <strong className="capitalize">{activeJob.status}</strong> ({activeJob.progress_percent}%)
+                  Status: <strong className="capitalize">{activeJob.status}</strong> (
+                  {activeJob.progress_percent}%)
                 </span>
               </div>
               <span style={{ color: 'var(--yesson-text-muted)' }}>
@@ -356,7 +371,10 @@ export function BulkExportModal({
 
             {activeJob.status === 'completed' && (
               <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="truncate font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="truncate font-mono text-[11px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   {activeJob.archive_filename}
                 </span>
                 {activeJob.download_url ? (

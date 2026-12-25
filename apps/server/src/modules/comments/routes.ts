@@ -19,7 +19,9 @@ import type { CommentsService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -32,9 +34,15 @@ function parseOrThrow<T>(
   return parsed.data;
 }
 
-export function registerCommentRoutes(app: FastifyInstance, commentsService: CommentsService): void {
+export function registerCommentRoutes(
+  app: FastifyInstance,
+  commentsService: CommentsService,
+): void {
   app.get('/api/pages/:pageId/comments', async (request, reply) => {
-    const pageId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['pageId']);
+    const pageId = parseOrThrow(
+      uuidV7Schema,
+      (request.params as Record<string, unknown>)['pageId'],
+    );
     const q = request.query as Record<string, unknown>;
     const workspaceId = parseOrThrow(uuidV7Schema, q['workspace_id']);
     const status =
@@ -63,7 +71,10 @@ export function registerCommentRoutes(app: FastifyInstance, commentsService: Com
   });
 
   app.post('/api/pages/:pageId/comments', async (request, reply) => {
-    const pageId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['pageId']);
+    const pageId = parseOrThrow(
+      uuidV7Schema,
+      (request.params as Record<string, unknown>)['pageId'],
+    );
     const input = parseOrThrow(CreateCommentThreadRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, input.author_id);
     const created = await commentsService.createThread(

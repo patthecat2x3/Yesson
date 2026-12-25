@@ -47,7 +47,9 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
     await expect(page.getByTestId('peek-container')).toBeVisible();
 
     // Rename Source Hub inside Side Peek -> Backlinks bar on Second Page updates automatically!
-    const peekTitle = page.locator('[data-testid="peek-container"] [data-testid="page-title-input"]');
+    const peekTitle = page.locator(
+      '[data-testid="peek-container"] [data-testid="page-title-input"]',
+    );
     await peekTitle.fill('Renamed Source Hub');
     await expect(page.getByTestId('backlink-title-page-1')).toHaveText('Renamed Source Hub');
 
@@ -111,87 +113,87 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
     test.describe.configure({ mode: 'serial' });
 
     test('software-WebGL fallback renders 10,000 nodes / 50,000 edges (non-conforming for 30 FPS budget)', async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    await page.goto('/graph?bench=10k');
-    await expect(page.getByTestId('view-graph')).toBeVisible();
-    await expect(page.getByTestId('graph-stats')).toContainText('10,000 nodes · 50,000 edges', {
-      timeout: 15_000,
-    });
-
-    const benchResult = await page.evaluate(async () => {
-      const bench = window.__YESSON_GRAPH_BENCH__;
-      if (!bench) throw new Error('__YESSON_GRAPH_BENCH__ not initialized');
-      const perf = await bench.measurePanZoomFps(30);
-      return {
-        nodeCount: bench.nodeCount,
-        edgeCount: bench.edgeCount,
-        webglActive: bench.webglActive,
-        isSoftwareWebGL: bench.isSoftwareWebGL,
-        ...perf,
-      };
-    });
-
-    test.skip(
-      !benchResult.isSoftwareWebGL,
-      'Hardware WebGL is active; software-WebGL fallback test is not applicable.',
-    );
-
-    expect(benchResult.nodeCount).toBe(10_000);
-    expect(benchResult.edgeCount).toBe(50_000);
-    expect(benchResult.webglActive).toBe(true);
-    expect(benchResult.frames).toBe(30);
-    expect(benchResult.fps).toBeGreaterThan(0);
-
-    const status =
-      benchResult.fps >= 30
-        ? `CONFORMING (${benchResult.fps} FPS >= 30 FPS on software WebGL)`
-        : `NON-CONFORMING (software-WebGL fallback measured ${benchResult.fps} FPS < 30 FPS budget)`;
-    test.info().annotations.push({ type: 'graph-perf-status', description: status });
-  });
-
-  test('conformance: 10,000-node / 50,000-edge WebGL graph pan/zoom meets >= 30 FPS budget', async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    await page.goto('/graph?bench=10k');
-    await expect(page.getByTestId('view-graph')).toBeVisible();
-    await expect(page.getByTestId('graph-stats')).toContainText('10,000 nodes · 50,000 edges', {
-      timeout: 15_000,
-    });
-
-    const benchResult = await page.evaluate(async () => {
-      const bench = window.__YESSON_GRAPH_BENCH__;
-      if (!bench) throw new Error('__YESSON_GRAPH_BENCH__ not initialized');
-      const perf = await bench.measurePanZoomFps(30);
-      return {
-        nodeCount: bench.nodeCount,
-        edgeCount: bench.edgeCount,
-        webglActive: bench.webglActive,
-        isSoftwareWebGL: bench.isSoftwareWebGL,
-        ...perf,
-      };
-    });
-
-    expect(benchResult.nodeCount).toBe(10_000);
-    expect(benchResult.edgeCount).toBe(50_000);
-    expect(benchResult.webglActive).toBe(true);
-    expect(benchResult.frames).toBe(30);
-
-    const strictConformance = process.env['YESSON_STRICT_PERF'] === '1';
-    if (benchResult.isSoftwareWebGL && !strictConformance) {
-      test.info().annotations.push({
-        type: 'graph-perf-status',
-        description: `NON-CONFORMING: software WebGL measured ${benchResult.fps} FPS; hardware WebGL required to satisfy >= 30 FPS conformance gate.`,
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.goto('/graph?bench=10k');
+      await expect(page.getByTestId('view-graph')).toBeVisible();
+      await expect(page.getByTestId('graph-stats')).toContainText('10,000 nodes · 50,000 edges', {
+        timeout: 15_000,
       });
-      test.skip(
-        true,
-        `Software WebGL detected (${benchResult.fps} FPS); hardware WebGL required for >= 30 FPS conformance.`,
-      );
-    }
 
-    expect(benchResult.fps).toBeGreaterThanOrEqual(30);
+      const benchResult = await page.evaluate(async () => {
+        const bench = window.__YESSON_GRAPH_BENCH__;
+        if (!bench) throw new Error('__YESSON_GRAPH_BENCH__ not initialized');
+        const perf = await bench.measurePanZoomFps(30);
+        return {
+          nodeCount: bench.nodeCount,
+          edgeCount: bench.edgeCount,
+          webglActive: bench.webglActive,
+          isSoftwareWebGL: bench.isSoftwareWebGL,
+          ...perf,
+        };
+      });
+
+      test.skip(
+        !benchResult.isSoftwareWebGL,
+        'Hardware WebGL is active; software-WebGL fallback test is not applicable.',
+      );
+
+      expect(benchResult.nodeCount).toBe(10_000);
+      expect(benchResult.edgeCount).toBe(50_000);
+      expect(benchResult.webglActive).toBe(true);
+      expect(benchResult.frames).toBe(30);
+      expect(benchResult.fps).toBeGreaterThan(0);
+
+      const status =
+        benchResult.fps >= 30
+          ? `CONFORMING (${benchResult.fps} FPS >= 30 FPS on software WebGL)`
+          : `NON-CONFORMING (software-WebGL fallback measured ${benchResult.fps} FPS < 30 FPS budget)`;
+      test.info().annotations.push({ type: 'graph-perf-status', description: status });
+    });
+
+    test('conformance: 10,000-node / 50,000-edge WebGL graph pan/zoom meets >= 30 FPS budget', async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.goto('/graph?bench=10k');
+      await expect(page.getByTestId('view-graph')).toBeVisible();
+      await expect(page.getByTestId('graph-stats')).toContainText('10,000 nodes · 50,000 edges', {
+        timeout: 15_000,
+      });
+
+      const benchResult = await page.evaluate(async () => {
+        const bench = window.__YESSON_GRAPH_BENCH__;
+        if (!bench) throw new Error('__YESSON_GRAPH_BENCH__ not initialized');
+        const perf = await bench.measurePanZoomFps(30);
+        return {
+          nodeCount: bench.nodeCount,
+          edgeCount: bench.edgeCount,
+          webglActive: bench.webglActive,
+          isSoftwareWebGL: bench.isSoftwareWebGL,
+          ...perf,
+        };
+      });
+
+      expect(benchResult.nodeCount).toBe(10_000);
+      expect(benchResult.edgeCount).toBe(50_000);
+      expect(benchResult.webglActive).toBe(true);
+      expect(benchResult.frames).toBe(30);
+
+      const strictConformance = process.env['YESSON_STRICT_PERF'] === '1';
+      if (benchResult.isSoftwareWebGL && !strictConformance) {
+        test.info().annotations.push({
+          type: 'graph-perf-status',
+          description: `NON-CONFORMING: software WebGL measured ${benchResult.fps} FPS; hardware WebGL required to satisfy >= 30 FPS conformance gate.`,
+        });
+        test.skip(
+          true,
+          `Software WebGL detected (${benchResult.fps} FPS); hardware WebGL required for >= 30 FPS conformance.`,
+        );
+      }
+
+      expect(benchResult.fps).toBeGreaterThanOrEqual(30);
     });
   });
 });

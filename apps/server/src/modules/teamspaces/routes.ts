@@ -14,7 +14,9 @@ import type { TeamspacesService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -122,7 +124,11 @@ export function registerTeamspaceRoutes(
       const teamspaceId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(TeamspaceMutationWorkspaceBodySchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
-      const result = await teamspacesService.leaveTeamspace(body.workspace_id, teamspaceId, actorId);
+      const result = await teamspacesService.leaveTeamspace(
+        body.workspace_id,
+        teamspaceId,
+        actorId,
+      );
       return reply.status(200).send(result);
     });
   }

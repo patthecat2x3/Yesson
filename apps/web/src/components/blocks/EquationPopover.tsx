@@ -139,10 +139,7 @@ export function EquationPopover({
                 {sym.label}
               </button>
             ))}
-            <span
-              className="ml-auto text-[10px]"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
+            <span className="ml-auto text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
               Ctrl+Enter · Esc
             </span>
           </div>

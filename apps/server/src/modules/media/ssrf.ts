@@ -102,11 +102,7 @@ function expandIpv6(ip: string): number[] | null {
     return null;
   }
 
-  const groups = [
-    ...left,
-    ...Array.from({ length: Math.max(0, missing) }, () => '0'),
-    ...right,
-  ];
+  const groups = [...left, ...Array.from({ length: Math.max(0, missing) }, () => '0'), ...right];
   if (groups.length !== 8) {
     return null;
   }
@@ -145,21 +141,26 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
 
     // ::/128 (unspecified) and ::1/128 (loopback)
-    const firstSevenZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0;
+    const firstSevenZero =
+      g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0;
     if (firstSevenZero && (g7 === 0 || g7 === 1)) {
       return true;
     }
 
     // ::ffff:0:0/96 (IPv4-mapped IPv6) -> check embedded IPv4
     if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
-      const embeddedV4 = (((g6 << 16) | g7) >>> 0);
-      return PRIVATE_IPV4_CIDRS.some(([network, prefix]) => isIpv4InCidr(embeddedV4, network, prefix));
+      const embeddedV4 = ((g6 << 16) | g7) >>> 0;
+      return PRIVATE_IPV4_CIDRS.some(([network, prefix]) =>
+        isIpv4InCidr(embeddedV4, network, prefix),
+      );
     }
 
     // 64:ff9b::/96 (NAT64 well-known prefix) -> check embedded IPv4
     if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
-      const embeddedV4 = (((g6 << 16) | g7) >>> 0);
-      return PRIVATE_IPV4_CIDRS.some(([network, prefix]) => isIpv4InCidr(embeddedV4, network, prefix));
+      const embeddedV4 = ((g6 << 16) | g7) >>> 0;
+      return PRIVATE_IPV4_CIDRS.some(([network, prefix]) =>
+        isIpv4InCidr(embeddedV4, network, prefix),
+      );
     }
 
     // fc00::/7 (Unique Local Address: fc00:: - fdff::)

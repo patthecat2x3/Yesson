@@ -76,7 +76,10 @@ export function sanitizeZipEntryPath(rawPath: string): string {
 
 export interface HtmlRenderOptions {
   /** Resolves an internal page reference (`/pages/<id>`, mention, or linkToPage). Return null to redact/strip link. */
-  resolvePageLink?: (targetBlockId: string, label: string) => { href: string; label?: string } | null;
+  resolvePageLink?: (
+    targetBlockId: string,
+    label: string,
+  ) => { href: string; label?: string } | null;
   /** When true, out-of-subtree internal page links are redacted to generic text so unpublished titles never leak. */
   redactUnpublishedLinks?: boolean;
   /** Resolves a blob asset reference to a relative path or inline `data:` URI. */
@@ -335,7 +338,9 @@ function renderXmlBlockHtml(el: Y.XmlElement, opts: HtmlRenderOptions): string {
         }
         rowsHtml.push(`<tr>${cells.join('')}</tr>`);
       }
-      return rowsHtml.length > 0 ? `<table class="yesson-table"><tbody>${rowsHtml.join('')}</tbody></table>` : '';
+      return rowsHtml.length > 0
+        ? `<table class="yesson-table"><tbody>${rowsHtml.join('')}</tbody></table>`
+        : '';
     }
 
     case 'imageBlock': {
@@ -344,12 +349,14 @@ function renderXmlBlockHtml(el: Y.XmlElement, opts: HtmlRenderOptions): string {
       const blobId =
         typeof attrs['blobId'] === 'string' && isUuidV7(attrs['blobId'])
           ? attrs['blobId']
-          : /^\/internal\/blobs\/([0-9a-f-]{36})$/i.exec(rawSrc)?.[1] ?? null;
+          : (/^\/internal\/blobs\/([0-9a-f-]{36})$/i.exec(rawSrc)?.[1] ?? null);
       const resolvedSrc = blobId
-        ? opts.resolveBlobSrc?.(blobId, rawSrc) ?? null
+        ? (opts.resolveBlobSrc?.(blobId, rawSrc) ?? null)
         : safeHref(rawSrc);
       if (!resolvedSrc) {
-        return caption ? `<figure class="yesson-figure"><figcaption>${escapeHtml(caption)}</figcaption></figure>` : '';
+        return caption
+          ? `<figure class="yesson-figure"><figcaption>${escapeHtml(caption)}</figcaption></figure>`
+          : '';
       }
       const capHtml = caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : '';
       return `<figure class="yesson-figure"><img src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(caption)}" />${capHtml}</figure>`;
@@ -358,7 +365,9 @@ function renderXmlBlockHtml(el: Y.XmlElement, opts: HtmlRenderOptions): string {
     case 'bookmarkBlock': {
       const url = safeHref(String(attrs['url'] ?? ''));
       const title = escapeHtml(String(attrs['title'] ?? attrs['url'] ?? 'Bookmark'));
-      const desc = attrs['description'] ? `<p class="yesson-bookmark-desc">${escapeHtml(String(attrs['description']))}</p>` : '';
+      const desc = attrs['description']
+        ? `<p class="yesson-bookmark-desc">${escapeHtml(String(attrs['description']))}</p>`
+        : '';
       if (!url) return `<div class="yesson-bookmark"><strong>${title}</strong>${desc}</div>`;
       return `<a class="yesson-bookmark" href="${escapeHtml(url)}" rel="noopener noreferrer"><strong>${title}</strong>${desc}</a>`;
     }
@@ -366,7 +375,9 @@ function renderXmlBlockHtml(el: Y.XmlElement, opts: HtmlRenderOptions): string {
     case 'linkToPage': {
       const targetId = String(attrs['targetPageId'] ?? '');
       const title = String(attrs['title'] ?? 'Untitled');
-      const resolved = targetId ? opts.resolvePageLink?.(targetId.toLowerCase(), title) ?? null : null;
+      const resolved = targetId
+        ? (opts.resolvePageLink?.(targetId.toLowerCase(), title) ?? null)
+        : null;
       if (resolved) {
         return `<p class="yesson-link-to-page"><a href="${escapeHtml(resolved.href)}">📄 ${escapeHtml(resolved.label ?? title)}</a></p>`;
       }
@@ -440,7 +451,10 @@ export async function loadHydratedYDoc(
   return ydoc;
 }
 
-export async function readBlobToBuffer(blobStore: BlobStore, storageKey: string): Promise<Buffer | null> {
+export async function readBlobToBuffer(
+  blobStore: BlobStore,
+  storageKey: string,
+): Promise<Buffer | null> {
   try {
     const stream = await blobStore.get(storageKey);
     const reader = stream.getReader();
@@ -472,7 +486,8 @@ export function extractBlockIconAndCover(block: BlockRow): {
       ? (block.page_settings as Record<string, unknown>)
       : {};
 
-  const icon = typeof iconCover['icon'] === 'string' && iconCover['icon'].trim() ? iconCover['icon'] : null;
+  const icon =
+    typeof iconCover['icon'] === 'string' && iconCover['icon'].trim() ? iconCover['icon'] : null;
   const coverSrc =
     typeof iconCover['cover'] === 'string' && iconCover['cover'].trim()
       ? iconCover['cover']

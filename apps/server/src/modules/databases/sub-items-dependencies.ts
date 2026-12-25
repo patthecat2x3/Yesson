@@ -19,8 +19,7 @@ export function extractDateRangeFromPropertyValue(value: unknown): DateRangeInpu
     const obj = value as { start?: unknown; end?: unknown };
     if (typeof obj.start !== 'string' || !obj.start.trim()) return null;
     const start = obj.start.trim().slice(0, 10);
-    const end =
-      typeof obj.end === 'string' && obj.end.trim() ? obj.end.trim().slice(0, 10) : start;
+    const end = typeof obj.end === 'string' && obj.end.trim() ? obj.end.trim().slice(0, 10) : start;
     return { start, end };
   }
   return null;

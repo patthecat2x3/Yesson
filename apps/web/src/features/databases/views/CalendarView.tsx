@@ -76,7 +76,8 @@ function getRowDateRange(
       if (!parsedStart) return null;
       const startIso = toIsoDate(parsedStart);
       const parsedEnd = typeof obj.end === 'string' ? parseIsoDate(obj.end) : null;
-      const endIso = parsedEnd && toIsoDate(parsedEnd) >= startIso ? toIsoDate(parsedEnd) : startIso;
+      const endIso =
+        parsedEnd && toIsoDate(parsedEnd) >= startIso ? toIsoDate(parsedEnd) : startIso;
       return { start: startIso, end: endIso };
     }
   }
@@ -169,10 +170,7 @@ export function CalendarView({
   }, [activeDatePropId, rows]);
 
   const cardExtraProps = useMemo(
-    () =>
-      visibleProperties.filter(
-        (p) => !p.isPrimary && p.id !== activeDatePropId,
-      ),
+    () => visibleProperties.filter((p) => !p.isPrimary && p.id !== activeDatePropId),
     [visibleProperties, activeDatePropId],
   );
 
@@ -413,11 +411,17 @@ export function CalendarView({
             ariaLabel="Unscheduled items"
             className="w-[260px] p-2"
           >
-            <div className="mb-1.5 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="mb-1.5 text-[11px] font-semibold"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               No date ({unscheduled.length}) — drag onto a day
             </div>
             {unscheduled.length === 0 ? (
-              <div className="py-3 text-center text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
+              <div
+                className="py-3 text-center text-xs"
+                style={{ color: 'var(--yesson-text-faint)' }}
+              >
                 All items are scheduled.
               </div>
             ) : (
@@ -449,7 +453,10 @@ export function CalendarView({
 
           {/* Date Property Selector (@yesson/ui Select) */}
           {dateProps.length > 0 && (
-            <div className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="inline-flex items-center gap-1 text-[11px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               <CalendarIcon className="h-3 w-3" />
               <Select
                 data-testid="calendar-date-prop-select"
@@ -711,7 +718,10 @@ export function CalendarView({
               data-testid="calendar-overflow-popover"
               className="w-[240px] p-2 space-y-1"
             >
-              <div className="mb-1 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="mb-1 text-[11px] font-semibold"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 {overflowDayIso}
               </div>
               {overflowRows.map((er) => (

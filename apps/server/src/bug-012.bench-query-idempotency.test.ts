@@ -56,42 +56,40 @@ describe('BUG-012: bench:query recovers cleanly after an aborted run without UUI
     expect(hexA.projMid).not.toBe(hexB.projMid);
   });
 
-  it(
-    'cleans stale bench-q100k-* workspaces, rows, and expression indexes left by an aborted run and completes cleanly',
-    async () => {
-      await runMigrations(DATABASE_URL);
-      const db = createDatabase(DATABASE_URL);
-      const staleWsId = createUuidV7();
-      let staleScorePropId = '';
+  it('cleans stale bench-q100k-* workspaces, rows, and expression indexes left by an aborted run and completes cleanly', async () => {
+    await runMigrations(DATABASE_URL);
+    const db = createDatabase(DATABASE_URL);
+    const staleWsId = createUuidV7();
+    let staleScorePropId = '';
 
-      try {
-        // Simulate an aborted prior bench:query run that left a bench-q100k-* workspace,
-        // deterministic rows, and expression indexes behind without running finally cleanup.
-        await db
-          .insertInto('workspace')
-          .values({
-            id: staleWsId,
-            slug: `${benchMod.BENCH_WORKSPACE_SLUG_PREFIX}aborted-${staleWsId.slice(-6)}`,
-            name: 'Aborted Benchmark Run',
-          })
-          .execute();
+    try {
+      // Simulate an aborted prior bench:query run that left a bench-q100k-* workspace,
+      // deterministic rows, and expression indexes behind without running finally cleanup.
+      await db
+        .insertInto('workspace')
+        .values({
+          id: staleWsId,
+          slug: `${benchMod.BENCH_WORKSPACE_SLUG_PREFIX}aborted-${staleWsId.slice(-6)}`,
+          name: 'Aborted Benchmark Run',
+        })
+        .execute();
 
-        const svc = new DatabasesService(db);
-        const col = await svc.createCollection({
-          workspace_id: staleWsId,
-          title: 'Stale Tasks',
-          description: '',
-          icon_cover: {},
-          is_inline: false,
-          title_property_name: 'Name',
-          properties: [{ name: 'Score', type: 'number' }],
-          default_view_name: 'Table',
-          default_view_type: 'table',
-        });
-        staleScorePropId = col.properties.find((p) => p.name === 'Score')!.id;
+      const svc = new DatabasesService(db);
+      const col = await svc.createCollection({
+        workspace_id: staleWsId,
+        title: 'Stale Tasks',
+        description: '',
+        icon_cover: {},
+        is_inline: false,
+        title_property_name: 'Name',
+        properties: [{ name: 'Score', type: 'number' }],
+        default_view_name: 'Table',
+        default_view_type: 'table',
+      });
+      staleScorePropId = col.properties.find((p) => p.name === 'Score')!.id;
 
-        // Insert a legacy deterministic row UUID that used to collide on block_pkey
-        await sql`
+      // Insert a legacy deterministic row UUID that used to collide on block_pkey
+      await sql`
           INSERT INTO block (id, workspace_id, parent_id, type, title, properties, sort_key)
           VALUES (
             '019553e5-d501-7000-8000-000000000001'::uuid,
@@ -104,39 +102,41 @@ describe('BUG-012: bench:query recovers cleanly after an aborted run without UUI
           )
         `.execute(db);
 
-        // Execute the benchmark (scaled row count for fast deterministic unit/integration CI)
-        const outcome = await benchMod.runQueryBenchmark({
-          databaseUrl: DATABASE_URL,
-          projectCount: 50,
-          rowCount: 250,
-          warmupRuns: 1,
-          measuredRuns: 2,
-        });
+      // Execute the benchmark (scaled row count for fast deterministic unit/integration CI)
+      const outcome = await benchMod.runQueryBenchmark({
+        databaseUrl: DATABASE_URL,
+        projectCount: 50,
+        rowCount: 250,
+        warmupRuns: 1,
+        measuredRuns: 2,
+      });
 
-        expect(outcome.staleCleaned.workspacesRemoved).toBeGreaterThanOrEqual(1);
-        expect(outcome.staleCleaned.indexesDropped).toBeGreaterThanOrEqual(1);
-        expect(outcome.results).toHaveLength(4);
-        expect(outcome.results[1]!.rows).toBeGreaterThan(0);
+      expect(outcome.staleCleaned.workspacesRemoved).toBeGreaterThanOrEqual(1);
+      expect(outcome.staleCleaned.indexesDropped).toBeGreaterThanOrEqual(1);
+      expect(outcome.results).toHaveLength(4);
+      expect(outcome.results[1]!.rows).toBeGreaterThan(0);
 
-        // Confirm zero leftover bench-q100k-* workspaces and zero stale expression index
-        const remainingWs = await db
-          .selectFrom('workspace')
-          .select(['id'])
-          .where('slug', 'like', `${benchMod.BENCH_WORKSPACE_SLUG_PREFIX}%`)
-          .execute();
-        expect(remainingWs).toHaveLength(0);
+      // Confirm zero leftover bench-q100k-* workspaces and zero stale expression index
+      const remainingWs = await db
+        .selectFrom('workspace')
+        .select(['id'])
+        .where('slug', 'like', `${benchMod.BENCH_WORKSPACE_SLUG_PREFIX}%`)
+        .execute();
+      expect(remainingWs).toHaveLength(0);
 
-        const staleIdxName = getPropertyExpressionIndexName(staleScorePropId)!;
-        const staleIdx = await sql<{ indexname: string }>`
+      const staleIdxName = getPropertyExpressionIndexName(staleScorePropId)!;
+      const staleIdx = await sql<{ indexname: string }>`
           SELECT indexname FROM pg_indexes
           WHERE schemaname = 'public' AND tablename = 'block' AND indexname = ${staleIdxName}
         `.execute(db);
-        expect(staleIdx.rows).toHaveLength(0);
-      } finally {
-        await db.deleteFrom('workspace').where('id', '=', staleWsId).execute().catch(() => {});
-        await db.destroy();
-      }
-    },
-    30_000,
-  );
+      expect(staleIdx.rows).toHaveLength(0);
+    } finally {
+      await db
+        .deleteFrom('workspace')
+        .where('id', '=', staleWsId)
+        .execute()
+        .catch(() => {});
+      await db.destroy();
+    }
+  }, 30_000);
 });

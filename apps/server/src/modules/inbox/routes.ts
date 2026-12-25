@@ -18,7 +18,9 @@ import type { InboxService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -36,7 +38,8 @@ export function registerInboxRoutes(app: FastifyInstance, inboxService: InboxSer
   app.get('/internal/reminders', async (request, reply) => {
     const q = request.query as Record<string, unknown>;
     const workspaceId = parseOrThrow(uuidV7Schema, q['workspace_id']);
-    const userId = typeof q['user_id'] === 'string' && q['user_id'].length > 0 ? q['user_id'] : undefined;
+    const userId =
+      typeof q['user_id'] === 'string' && q['user_id'].length > 0 ? q['user_id'] : undefined;
     const status =
       typeof q['status'] === 'string' && q['status'].length > 0
         ? parseOrThrow(ReminderStatusSchema, q['status'])
@@ -81,7 +84,8 @@ export function registerInboxRoutes(app: FastifyInstance, inboxService: InboxSer
   app.get('/internal/inbox', async (request, reply) => {
     const q = request.query as Record<string, unknown>;
     const workspaceId = parseOrThrow(uuidV7Schema, q['workspace_id']);
-    const userId = typeof q['user_id'] === 'string' && q['user_id'].length > 0 ? q['user_id'] : 'local-user';
+    const userId =
+      typeof q['user_id'] === 'string' && q['user_id'].length > 0 ? q['user_id'] : 'local-user';
     const filter =
       typeof q['filter'] === 'string' && q['filter'].length > 0
         ? parseOrThrow(InboxFilterSchema, q['filter'])
@@ -107,7 +111,9 @@ export function registerInboxRoutes(app: FastifyInstance, inboxService: InboxSer
     const body = (request.body ?? {}) as Record<string, unknown>;
     const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id']);
     const userId =
-      typeof body['user_id'] === 'string' && body['user_id'].length > 0 ? body['user_id'] : 'local-user';
+      typeof body['user_id'] === 'string' && body['user_id'].length > 0
+        ? body['user_id']
+        : 'local-user';
     const updated = await inboxService.markAllRead(workspaceId, userId);
     return reply.status(200).send({ updated_count: updated });
   });

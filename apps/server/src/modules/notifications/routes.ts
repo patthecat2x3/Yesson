@@ -18,10 +18,7 @@ function parseOptionalWorkspaceId(raw: unknown): string | undefined {
   return parsed.data;
 }
 
-export function registerNotificationRoutes(
-  app: FastifyInstance,
-  worker: NotificationWorker,
-): void {
+export function registerNotificationRoutes(app: FastifyInstance, worker: NotificationWorker): void {
   app.post('/internal/notifications/process', async (request, reply) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const workspaceId = parseOptionalWorkspaceId(body['workspace_id']);

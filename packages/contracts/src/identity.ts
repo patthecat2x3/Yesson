@@ -286,9 +286,7 @@ export const GuestInviteListResponseSchema = z
 
 export type GuestInviteListResponse = z.infer<typeof GuestInviteListResponseSchema>;
 
-export const TeamspaceMemberRoleSchema = z
-  .enum(['owner', 'member'])
-  .openapi('TeamspaceMemberRole');
+export const TeamspaceMemberRoleSchema = z.enum(['owner', 'member']).openapi('TeamspaceMemberRole');
 
 export type TeamspaceMemberRole = z.infer<typeof TeamspaceMemberRoleSchema>;
 

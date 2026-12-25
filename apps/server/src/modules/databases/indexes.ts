@@ -38,7 +38,9 @@ export async function ensurePropertyExpressionIndex(
   }
 
   if (propertyType === 'number') {
-    await sql.raw(`
+    await sql
+      .raw(
+        `
       CREATE INDEX IF NOT EXISTS ${indexName}
       ON block (
         workspace_id,
@@ -47,9 +49,13 @@ export async function ensurePropertyExpressionIndex(
         id ASC
       )
       WHERE type = 'row' AND deleted_at IS NULL
-    `).execute(db);
+    `,
+      )
+      .execute(db);
   } else if (propertyType === 'date') {
-    await sql.raw(`
+    await sql
+      .raw(
+        `
       CREATE INDEX IF NOT EXISTS ${indexName}
       ON block (
         workspace_id,
@@ -58,9 +64,13 @@ export async function ensurePropertyExpressionIndex(
         id ASC
       )
       WHERE type = 'row' AND deleted_at IS NULL
-    `).execute(db);
+    `,
+      )
+      .execute(db);
   } else if (propertyType === 'status') {
-    await sql.raw(`
+    await sql
+      .raw(
+        `
       CREATE INDEX IF NOT EXISTS ${indexName}
       ON block (
         workspace_id,
@@ -69,7 +79,9 @@ export async function ensurePropertyExpressionIndex(
         id ASC
       )
       WHERE type = 'row' AND deleted_at IS NULL
-    `).execute(db);
+    `,
+      )
+      .execute(db);
   }
 }
 

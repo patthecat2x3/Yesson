@@ -40,17 +40,10 @@ export function PwaInstallBanner({
       }}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <img
-          src="/yesson-icon.svg"
-          alt="Yesson"
-          className="h-7 w-7 shrink-0 rounded-[7px]"
-        />
+        <img src="/yesson-icon.svg" alt="Yesson" className="h-7 w-7 shrink-0 rounded-[7px]" />
         <div className="min-w-0">
           <div className="truncate text-[12.5px] font-medium">Install Yesson</div>
-          <div
-            className="truncate text-[11px]"
-            style={{ color: 'var(--yesson-text-muted)' }}
-          >
+          <div className="truncate text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {canPromptInstall ? (
               'Launch full-screen with offline access'
             ) : (

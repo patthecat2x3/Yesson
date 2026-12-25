@@ -37,7 +37,10 @@ describe('BUG-001 & BUG-002 — Anonymous API ACL & Strict WebSocket Auth Regres
     createdUserIds.push(body.user.id);
     const setCookieHeader = res.headers['set-cookie'];
     const cookies = Array.isArray(setCookieHeader) ? setCookieHeader : [setCookieHeader ?? ''];
-    const cookie = cookies.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; ');
+    const cookie = cookies
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
     return { id: body.user.id, email: body.user.email, cookie };
   }
 
@@ -157,7 +160,9 @@ describe('BUG-001 & BUG-002 — Anonymous API ACL & Strict WebSocket Auth Regres
       url: `/internal/workspaces/${wsId}/pages`,
     });
     expect(anonList.statusCode).toBe(200);
-    const listedIds = ((anonList.json() as { results: Array<{ id: string }> }).results).map((p) => p.id);
+    const listedIds = (anonList.json() as { results: Array<{ id: string }> }).results.map(
+      (p) => p.id,
+    );
     expect(listedIds).not.toContain(privPageId);
     expect(listedIds).toContain(pubPageId);
 

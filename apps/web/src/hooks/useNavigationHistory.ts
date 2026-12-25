@@ -19,8 +19,7 @@ export function parseLocationFromUrl(
   const pageId = params.get('p') || defaultPageId;
   const rawPeek = params.get('peek');
   const rawPm = params.get('pm');
-  const peekMode: PeekMode =
-    rawPeek && (rawPm === 'side' || rawPm === 'center') ? rawPm : 'full';
+  const peekMode: PeekMode = rawPeek && (rawPm === 'side' || rawPm === 'center') ? rawPm : 'full';
   const peekPageId = peekMode === 'full' ? null : rawPeek;
   return { view, pageId, peekPageId, peekMode };
 }

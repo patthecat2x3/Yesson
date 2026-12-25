@@ -331,7 +331,11 @@ describe.skipIf(!pgAvailable)(
         method: 'GET',
         url: `/api/databases/${archiveColId}/rows?workspace_id=${workspaceId}`,
       });
-      const archiveRows = (archiveRowsRes.json() as { results: Array<{ title: string; properties: Record<string, unknown> }> }).results;
+      const archiveRows = (
+        archiveRowsRes.json() as {
+          results: Array<{ title: string; properties: Record<string, unknown> }>;
+        }
+      ).results;
       expect(archiveRows.some((r) => r.title === 'Archived: Ship Automations')).toBe(true);
       const archived = archiveRows.find((r) => r.title === 'Archived: Ship Automations')!;
       expect(archived.properties[archiveNotePropId]).toBe('Created from template');
@@ -418,9 +422,7 @@ describe.skipIf(!pgAvailable)(
           actions: [
             {
               type: 'edit_property',
-              assignments: [
-                { property: notesPropId, value: { mode: 'dynamic', token: 'now' } },
-              ],
+              assignments: [{ property: notesPropId, value: { mode: 'dynamic', token: 'now' } }],
             },
           ],
         },

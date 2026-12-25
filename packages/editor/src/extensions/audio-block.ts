@@ -101,7 +101,11 @@ export const AudioBlockNode = Node.create({
         },
       ]);
     } else {
-      children.push(['div', { class: 'yesson-media-placeholder' }, '🎵 Add audio (upload or embed URL)']);
+      children.push([
+        'div',
+        { class: 'yesson-media-placeholder' },
+        '🎵 Add audio (upload or embed URL)',
+      ]);
     }
     if (caption) {
       children.push(['figcaption', { class: 'yesson-media-caption' }, caption]);

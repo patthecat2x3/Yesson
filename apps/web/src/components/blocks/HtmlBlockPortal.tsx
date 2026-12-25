@@ -6,15 +6,7 @@ import {
   type HtmlBlockViewMode,
 } from '@yesson/editor';
 import { Dialog } from '@yesson/ui';
-import {
-  Code2,
-  Download,
-  FileCode2,
-  Maximize2,
-  Pencil,
-  Upload,
-  X,
-} from 'lucide-react';
+import { Code2, Download, FileCode2, Maximize2, Pencil, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
@@ -218,7 +210,8 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                         data-testid={`html-mode-${mode}`}
                         onClick={() => {
                           const pos = getLatestPos();
-                          if (pos !== null) editor.commands.updateHtmlBlock(pos, { viewMode: mode });
+                          if (pos !== null)
+                            editor.commands.updateHtmlBlock(pos, { viewMode: mode });
                         }}
                         className="px-2 py-0.5 capitalize cursor-pointer transition-colors"
                         style={

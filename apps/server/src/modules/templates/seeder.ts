@@ -72,7 +72,11 @@ export class SystemTemplatesService {
       is_inline: false,
       title_property_name: 'Project name',
       properties: [
-        { name: 'Status', type: 'status', config: projectStatus as unknown as Record<string, unknown> },
+        {
+          name: 'Status',
+          type: 'status',
+          config: projectStatus as unknown as Record<string, unknown>,
+        },
         { name: 'Owner', type: 'person', config: {} },
         { name: 'Timeline', type: 'date', config: {} },
         {
@@ -103,7 +107,11 @@ export class SystemTemplatesService {
       is_inline: false,
       title_property_name: 'Task name',
       properties: [
-        { name: 'Status', type: 'status', config: taskStatus as unknown as Record<string, unknown> },
+        {
+          name: 'Status',
+          type: 'status',
+          config: taskStatus as unknown as Record<string, unknown>,
+        },
         { name: 'Assignee', type: 'person', config: {} },
         { name: 'Due Date', type: 'date', config: {} },
         { name: 'Done', type: 'checkbox', config: {} },
@@ -247,7 +255,14 @@ export class SystemTemplatesService {
       template_id: 'projects_and_tasks',
       root_page_id: hub.id,
       root_title: hub.title,
-      created_page_ids: [hub.id, projectsDb.block_id, tasksDb.block_id, projRow.id, taskRow1.id, taskRow2.id],
+      created_page_ids: [
+        hub.id,
+        projectsDb.block_id,
+        tasksDb.block_id,
+        projRow.id,
+        taskRow1.id,
+        taskRow2.id,
+      ],
       created_collection_ids: [projectsDb.id, tasksDb.id],
       tasks_collection_ids: [tasksDb.id],
     };
@@ -324,8 +339,7 @@ export class SystemTemplatesService {
           name: 'Verification Health',
           type: 'formula',
           config: {
-            expression:
-              'if(prop("Verification") == "Verified", "✅ Verified", "⚠️ Review needed")',
+            expression: 'if(prop("Verification") == "Verified", "✅ Verified", "⚠️ Review needed")',
           },
         },
       ],
@@ -489,13 +503,18 @@ export class SystemTemplatesService {
       parent_id: input.parent_id ?? null,
       teamspace_id: input.teamspace_id ?? null,
       title: 'Issue Tracker',
-      description: 'Triage bugs and feature requests with Unique IDs, Kanban board, and intake Form.',
+      description:
+        'Triage bugs and feature requests with Unique IDs, Kanban board, and intake Form.',
       icon_cover: { icon: { type: 'emoji', value: '🐛' } },
       is_inline: false,
       title_property_name: 'Issue',
       properties: [
         { name: 'ID', type: 'unique_id', config: { prefix: 'ISS-' } },
-        { name: 'Status', type: 'status', config: statusConfig as unknown as Record<string, unknown> },
+        {
+          name: 'Status',
+          type: 'status',
+          config: statusConfig as unknown as Record<string, unknown>,
+        },
         {
           name: 'Priority',
           type: 'select',
@@ -670,7 +689,11 @@ export class SystemTemplatesService {
       is_inline: false,
       title_property_name: 'Task name',
       properties: [
-        { name: 'Status', type: 'status', config: taskStatus as unknown as Record<string, unknown> },
+        {
+          name: 'Status',
+          type: 'status',
+          config: taskStatus as unknown as Record<string, unknown>,
+        },
         { name: 'Assignee', type: 'person', config: {} },
         { name: 'Due Date', type: 'date', config: {} },
         { name: 'Story Points', type: 'number', config: { format: 'number', display: 'plain' } },
@@ -784,7 +807,13 @@ export class SystemTemplatesService {
       template_id: 'sprints',
       root_page_id: hub.id,
       root_title: hub.title,
-      created_page_ids: [hub.id, sprintsDb.block_id, sprintTasksDb.block_id, sprint1.id, sprintTask1.id],
+      created_page_ids: [
+        hub.id,
+        sprintsDb.block_id,
+        sprintTasksDb.block_id,
+        sprint1.id,
+        sprintTask1.id,
+      ],
       created_collection_ids: [sprintsDb.id, sprintTasksDb.id],
       tasks_collection_ids: [sprintTasksDb.id],
     };

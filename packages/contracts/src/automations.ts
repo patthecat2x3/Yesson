@@ -136,7 +136,11 @@ export const SendNotificationActionSchema = z
   .object({
     type: z.literal('send_notification'),
     recipient_ids: z.array(uuidV7Schema).max(100).optional().default([]),
-    recipient_tokens: z.array(z.enum(['trigger_actor'])).max(5).optional().default([]),
+    recipient_tokens: z
+      .array(z.enum(['trigger_actor']))
+      .max(5)
+      .optional()
+      .default([]),
     recipient_property_id: z.string().trim().min(1).max(200).nullable().optional(),
     title: z.string().trim().min(1).max(300),
     message: z.string().max(4000).optional().default(''),

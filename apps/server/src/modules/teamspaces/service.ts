@@ -292,7 +292,11 @@ export class TeamspacesService {
     if (this.identityService && actorId) {
       const actor = await this.identityService.resolveActorContext(input.workspace_id, actorId);
       if (!actor.isLegacyOpenWorkspace && !actor.isNonGuestMember) {
-        throw new HttpError(403, 'forbidden', 'Workspace member access required to create teamspaces');
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Workspace member access required to create teamspaces',
+        );
       }
     }
 

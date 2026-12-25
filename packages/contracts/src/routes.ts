@@ -3,9 +3,7 @@ import { z } from 'zod';
 
 extendZodWithOpenApi(z);
 
-export const ServiceStatusSchema = z
-  .enum(['up', 'down', 'unconfigured'])
-  .openapi('ServiceStatus');
+export const ServiceStatusSchema = z.enum(['up', 'down', 'unconfigured']).openapi('ServiceStatus');
 
 export type ServiceStatus = z.infer<typeof ServiceStatusSchema>;
 

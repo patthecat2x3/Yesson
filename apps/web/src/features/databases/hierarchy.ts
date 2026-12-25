@@ -79,7 +79,12 @@ export function buildSubItemTree(
     }
   };
 
-  const visit = (rowId: string, depth: number, parentRowId: string | null, ancestors: Set<string>) => {
+  const visit = (
+    rowId: string,
+    depth: number,
+    parentRowId: string | null,
+    ancestors: Set<string>,
+  ) => {
     if (ancestors.has(rowId) || accounted.has(rowId)) return;
     const er = rowById.get(rowId);
     if (!er) return;

@@ -34,11 +34,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
-import type {
-  InlineCommentsDisplayMode,
-  PageFont,
-  PageSettingsState,
-} from '../types/page';
+import type { InlineCommentsDisplayMode, PageFont, PageSettingsState } from '../types/page';
 import { PageConnectionsMenu } from './PageConnectionsMenu';
 
 export interface PageMenuProps {
@@ -406,7 +402,9 @@ export function PageMenu({
                         }}
                         onClick={() => onChangeSettings({ font: opt.id })}
                       >
-                        <span className={`text-[18px] leading-tight font-semibold ${opt.sampleClass}`}>
+                        <span
+                          className={`text-[18px] leading-tight font-semibold ${opt.sampleClass}`}
+                        >
                           Ag
                         </span>
                         <span className="mt-0.5 text-[11px]">{opt.label}</span>
@@ -605,44 +603,46 @@ export function PageMenu({
             </>
           )}
 
-          {onToggleSuggestingMode && canSuggest && matches('Suggest edits', 'track changes review') && (
-            <div
-              role="menuitem"
-              tabIndex={0}
-              data-testid="page-action-suggest-edits"
-              className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
-              style={{
-                color: suggestingMode ? 'var(--yesson-accent)' : 'var(--yesson-text)',
-                backgroundColor: suggestingMode
-                  ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
-                  : undefined,
-              }}
-              onClick={() => {
-                onToggleSuggestingMode();
-                closeMenu();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onToggleSuggestingMode();
-                  closeMenu();
-                }
-              }}
-            >
-              <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
-                <FileDiff size={14} />
-              </span>
-              <span className="min-w-0 flex-1 truncate">Suggest edits</span>
-              <Switch
-                checked={suggestingMode}
-                ariaLabel="Suggest edits"
-                onCheckedChange={() => {
+          {onToggleSuggestingMode &&
+            canSuggest &&
+            matches('Suggest edits', 'track changes review') && (
+              <div
+                role="menuitem"
+                tabIndex={0}
+                data-testid="page-action-suggest-edits"
+                className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+                style={{
+                  color: suggestingMode ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                  backgroundColor: suggestingMode
+                    ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                    : undefined,
+                }}
+                onClick={() => {
                   onToggleSuggestingMode();
                   closeMenu();
                 }}
-              />
-            </div>
-          )}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onToggleSuggestingMode();
+                    closeMenu();
+                  }
+                }}
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+                  <FileDiff size={14} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">Suggest edits</span>
+                <Switch
+                  checked={suggestingMode}
+                  ariaLabel="Suggest edits"
+                  onCheckedChange={() => {
+                    onToggleSuggestingMode();
+                    closeMenu();
+                  }}
+                />
+              </div>
+            )}
 
           {matches('Lock page', 'readonly protect') && (
             <div
@@ -788,18 +788,21 @@ export function PageMenu({
                 Add connections
               </DropdownMenuItem>
             )}
-          {onOpenVerify && matches(isVerified ? 'Manage verification' : 'Verify page', 'wiki verified badge') && (
-            <DropdownMenuItem
-              data-testid="page-action-verify"
-              icon={<BadgeCheck size={14} className={isVerified ? 'text-emerald-500' : undefined} />}
-              onClick={() => {
-                onOpenVerify();
-                closeMenu();
-              }}
-            >
-              {isVerified ? 'Manage verification' : 'Verify page'}
-            </DropdownMenuItem>
-          )}
+          {onOpenVerify &&
+            matches(isVerified ? 'Manage verification' : 'Verify page', 'wiki verified badge') && (
+              <DropdownMenuItem
+                data-testid="page-action-verify"
+                icon={
+                  <BadgeCheck size={14} className={isVerified ? 'text-emerald-500' : undefined} />
+                }
+                onClick={() => {
+                  onOpenVerify();
+                  closeMenu();
+                }}
+              >
+                {isVerified ? 'Manage verification' : 'Verify page'}
+              </DropdownMenuItem>
+            )}
           {onOpenAnalytics && matches('Page analytics', 'views stats unique viewers edits') && (
             <DropdownMenuItem
               data-testid="page-action-analytics"
@@ -985,21 +988,22 @@ export function PageMenu({
                   Export PDF
                 </DropdownMenuItem>
               )}
-              {onOpenBulkExport && matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
-                <DropdownMenuItem
-                  data-testid="page-action-export-bulk"
-                  icon={<FileArchive size={14} />}
-                  disabled={exportDisabled}
-                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                  onClick={() => {
-                    if (exportDisabled) return;
-                    onOpenBulkExport();
-                    closeMenu();
-                  }}
-                >
-                  Export… (Subtree / ZIP)
-                </DropdownMenuItem>
-              )}
+              {onOpenBulkExport &&
+                matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
+                  <DropdownMenuItem
+                    data-testid="page-action-export-bulk"
+                    icon={<FileArchive size={14} />}
+                    disabled={exportDisabled}
+                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    onClick={() => {
+                      if (exportDisabled) return;
+                      onOpenBulkExport();
+                      closeMenu();
+                    }}
+                  >
+                    Export… (Subtree / ZIP)
+                  </DropdownMenuItem>
+                )}
               {onOpenImport && matches('Import', 'notion obsidian markdown') && (
                 <DropdownMenuItem
                   data-testid="page-action-import"

@@ -44,10 +44,7 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  type ClientPermissionLevel,
-  PERMISSION_LEVEL_LABELS,
-} from '../types/collaboration';
+import { type ClientPermissionLevel, PERMISSION_LEVEL_LABELS } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type {
   StartOfWeek,
@@ -110,10 +107,7 @@ export interface SettingsModalProps {
   onChangeActorAndPermission?: (user: WorkspacePerson, level: ClientPermissionLevel) => void;
   workspaceSecurityPolicy?: WorkspaceSecurityPolicy;
   onWorkspaceSecurityPolicyChange?: (policy: WorkspaceSecurityPolicy) => void;
-  onUpdateTeamspaceSecurityPolicy?: (
-    teamspaceId: string,
-    patch: TeamspaceSecurityPolicy,
-  ) => void;
+  onUpdateTeamspaceSecurityPolicy?: (teamspaceId: string, patch: TeamspaceSecurityPolicy) => void;
   onUpdateTeamspaceGovernance?: (
     teamspaceId: string,
     patch: {
@@ -132,8 +126,7 @@ export interface SettingsModalProps {
   onOpenServerPicker?: (() => void) | undefined;
   onSaveDesktopConfig?: ((next: DesktopConfig) => Promise<void> | void) | undefined;
   onUpdateDesktopShortcuts?:
-    | ((quickSearch: string, quickCapture: string) => Promise<void>)
-    | undefined;
+    ((quickSearch: string, quickCapture: string) => Promise<void>) | undefined;
 }
 
 const LANGUAGES = [
@@ -279,7 +272,8 @@ export function SettingsModal({
         label: 'Preferences',
         group: 'Account',
         icon: <Palette size={14} />,
-        keywords: 'appearance theme dark light system high contrast enter newline language timezone week',
+        keywords:
+          'appearance theme dark light system high contrast enter newline language timezone week',
         testId: 'settings-tab-preferences',
       },
       {
@@ -394,7 +388,8 @@ export function SettingsModal({
       label: 'Security & SSO',
       group: 'Admin',
       icon: <Shield size={14} />,
-      keywords: 'admin security sso saml oidc scim provisioning domain controls export guest sharing',
+      keywords:
+        'admin security sso saml oidc scim provisioning domain controls export guest sharing',
       testId: 'settings-tab-security',
     });
     entries.push({
@@ -618,7 +613,10 @@ export function SettingsModal({
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div className="shrink-0 p-2.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="shrink-0 p-2.5 border-b"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div
                 className="flex items-center gap-1.5 rounded-md border px-2 py-1"
                 style={{
@@ -764,7 +762,8 @@ export function SettingsModal({
                       {currentUser?.name ?? 'Workspace Member'}
                     </div>
                     <div style={{ color: 'var(--yesson-text-muted)' }}>
-                      @{currentUser?.handle ?? 'member'} · {PERMISSION_LEVEL_LABELS[permissionLevel]}
+                      @{currentUser?.handle ?? 'member'} ·{' '}
+                      {PERMISSION_LEVEL_LABELS[permissionLevel]}
                     </div>
                   </div>
                 </div>
@@ -1294,7 +1293,9 @@ export function SettingsModal({
             {tab === 'developer' && currentUser && onChangeActorAndPermission && (
               <section className="space-y-4" data-testid="settings-developer-panel">
                 <div>
-                  <h3 className="text-sm font-medium">Active Collaborator &amp; Permission Level</h3>
+                  <h3 className="text-sm font-medium">
+                    Active Collaborator &amp; Permission Level
+                  </h3>
                   <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
                     Simulate collaborator roles and ACL permission levels locally. Current:{' '}
                     <strong>
@@ -1348,9 +1349,7 @@ export function SettingsModal({
                         className="flex w-full items-center justify-between rounded-[7px] border px-3 py-2 text-left text-xs yesson-hover cursor-pointer"
                         style={{
                           borderColor: selected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-                          backgroundColor: selected
-                            ? 'var(--yesson-accent-subtle)'
-                            : undefined,
+                          backgroundColor: selected ? 'var(--yesson-accent-subtle)' : undefined,
                           color: selected ? 'var(--yesson-accent)' : 'var(--yesson-text)',
                         }}
                       >
@@ -1387,15 +1386,19 @@ export function SettingsModal({
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     {teamspaces.map((ts) => {
-                      const tsToggleRows: ReadonlyArray<{ key: SecurityToggleKey; label: string }> = [
-                        { key: 'disable_public_page_sharing', label: 'Disable public page sharing' },
-                        { key: 'disable_guest_invites', label: 'Disable guest invites' },
-                        { key: 'disable_export', label: 'Disable export' },
-                        {
-                          key: 'disable_duplicate_to_other_workspaces',
-                          label: 'Disable duplicate to other workspaces',
-                        },
-                      ];
+                      const tsToggleRows: ReadonlyArray<{ key: SecurityToggleKey; label: string }> =
+                        [
+                          {
+                            key: 'disable_public_page_sharing',
+                            label: 'Disable public page sharing',
+                          },
+                          { key: 'disable_guest_invites', label: 'Disable guest invites' },
+                          { key: 'disable_export', label: 'Disable export' },
+                          {
+                            key: 'disable_duplicate_to_other_workspaces',
+                            label: 'Disable duplicate to other workspaces',
+                          },
+                        ];
                       return (
                         <div key={ts.id} className="px-3.5 py-2.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
@@ -1469,9 +1472,25 @@ export function SettingsModal({
                                 style={{ borderColor: 'var(--yesson-border)' }}
                               >
                                 <div className="flex items-center justify-between">
-                                  <span className="font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+                                  <span
+                                    className="font-medium"
+                                    style={{ color: 'var(--yesson-text-muted)' }}
+                                  >
                                     Owners &amp; members (
-                                    {(ts.members ?? (currentUser ? [{ userId: currentUser.id, name: currentUser.name, role: 'owner' as const }] : [])).length}
+                                    {
+                                      (
+                                        ts.members ??
+                                        (currentUser
+                                          ? [
+                                              {
+                                                userId: currentUser.id,
+                                                name: currentUser.name,
+                                                role: 'owner' as const,
+                                              },
+                                            ]
+                                          : [])
+                                      ).length
+                                    }
                                     )
                                   </span>
                                   {people.length > 0 && (
@@ -1487,7 +1506,13 @@ export function SettingsModal({
                                         const currentList =
                                           ts.members ??
                                           (currentUser
-                                            ? [{ userId: currentUser.id, name: currentUser.name, role: 'owner' as const }]
+                                            ? [
+                                                {
+                                                  userId: currentUser.id,
+                                                  name: currentUser.name,
+                                                  role: 'owner' as const,
+                                                },
+                                              ]
                                             : []);
                                         if (currentList.some((m) => m.userId === uid)) {
                                           e.target.value = '';
@@ -1496,7 +1521,11 @@ export function SettingsModal({
                                         onUpdateTeamspaceGovernance(ts.id, {
                                           members: [
                                             ...currentList,
-                                            { userId: person.id, name: person.name, role: 'member' },
+                                            {
+                                              userId: person.id,
+                                              name: person.name,
+                                              role: 'member',
+                                            },
                                           ],
                                         });
                                         e.target.value = '';
@@ -1517,10 +1546,18 @@ export function SettingsModal({
                                   {(
                                     ts.members ??
                                     (currentUser
-                                      ? [{ userId: currentUser.id, name: currentUser.name, role: 'owner' as const }]
+                                      ? [
+                                          {
+                                            userId: currentUser.id,
+                                            name: currentUser.name,
+                                            role: 'owner' as const,
+                                          },
+                                        ]
                                       : [])
                                   ).map((member, _idx, list) => {
-                                    const ownerCount = list.filter((m) => m.role === 'owner').length;
+                                    const ownerCount = list.filter(
+                                      (m) => m.role === 'owner',
+                                    ).length;
                                     const isLastOwner = member.role === 'owner' && ownerCount <= 1;
                                     return (
                                       <div
@@ -1643,10 +1680,7 @@ export function SettingsModal({
             {/* ADMIN -> AUDIT LOG */}
             {tab === 'audit_log' && (
               <section>
-                <AuditLogSettingsPanel
-                  workspaceId={activeWorkspace.id}
-                  actorId={currentUser?.id}
-                />
+                <AuditLogSettingsPanel workspaceId={activeWorkspace.id} actorId={currentUser?.id} />
               </section>
             )}
 
@@ -1695,7 +1729,8 @@ export function SettingsModal({
                         className="mt-0.5 truncate text-[12px]"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        {desktopConfig.activeServerUrl ?? 'Local standalone mode (no remote server)'}
+                        {desktopConfig.activeServerUrl ??
+                          'Local standalone mode (no remote server)'}
                       </div>
                     </div>
                     {onOpenServerPicker && (
@@ -1771,7 +1806,13 @@ export function SettingsModal({
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-[12px]">
                       {shortcutFeedback && (
-                        <span className={shortcutFeedback.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}>
+                        <span
+                          className={
+                            shortcutFeedback.ok
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-red-500'
+                          }
+                        >
                           {shortcutFeedback.message}
                         </span>
                       )}

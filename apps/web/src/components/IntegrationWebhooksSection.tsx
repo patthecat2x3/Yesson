@@ -238,9 +238,7 @@ export function IntegrationWebhooksSection({
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           <Webhook size={12} />
           <span>Outbound Webhooks</span>
-          {expanded && (
-            <span className="opacity-65">({subscriptions.length})</span>
-          )}
+          {expanded && <span className="opacity-65">({subscriptions.length})</span>}
         </button>
 
         {expanded && (
@@ -328,8 +326,8 @@ export function IntegrationWebhooksSection({
         </div>
       )}
 
-      {expanded && (
-        loading ? (
+      {expanded &&
+        (loading ? (
           <div className="text-[11px] py-1" style={{ color: 'var(--yesson-text-muted)' }}>
             Loading webhooks…
           </div>
@@ -480,7 +478,9 @@ export function IntegrationWebhooksSection({
                                       {d.status}
                                     </span>
                                   </td>
-                                  <td className="py-1 pr-2 font-mono text-[10px]">{d.event_type}</td>
+                                  <td className="py-1 pr-2 font-mono text-[10px]">
+                                    {d.event_type}
+                                  </td>
                                   <td className="py-1 pr-2 font-mono">
                                     {d.last_http_status ?? '—'}
                                   </td>
@@ -520,8 +520,7 @@ export function IntegrationWebhooksSection({
               );
             })}
           </div>
-        )
-      )}
+        ))}
     </div>
   );
 }

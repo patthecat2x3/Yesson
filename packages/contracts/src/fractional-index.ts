@@ -20,10 +20,7 @@ function validateSortKey(key: string, label: string): void {
  * `before` and `after` over lowercase base-36 (`0-9a-z`), which sorts identically
  * in JavaScript string comparison, PostgreSQL `COLLATE "C"`, and Unicode collations.
  */
-export function generateSortKeyBetween(
-  before?: string | null,
-  after?: string | null,
-): string {
+export function generateSortKeyBetween(before?: string | null, after?: string | null): string {
   const prev = before ?? null;
   const next = after ?? null;
 

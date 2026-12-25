@@ -154,9 +154,7 @@ export function evaluateAutomationFormula(
   const errors = compiled.diagnostics.filter((d) => d.severity === 'error');
   if (errors.length > 0 || !compiled.ast) {
     const first = errors[0] ?? compiled.diagnostics[0];
-    throw new Error(
-      `Formula error: ${first ? first.message : 'Invalid formula expression'}`,
-    );
+    throw new Error(`Formula error: ${first ? first.message : 'Invalid formula expression'}`);
   }
 
   const properties: Record<string, FormulaValue> = {};
@@ -308,10 +306,7 @@ export function resolveAutomationValueSpec(
  * Interpolates `@today`, `@now`, and `{{prop:PropertyName}}` placeholders in strings
  * (used for page titles and notification messages).
  */
-export function interpolateAutomationText(
-  template: string,
-  ctx: AutomationEvalContext,
-): string {
+export function interpolateAutomationText(template: string, ctx: AutomationEvalContext): string {
   const dateOnly = ctx.now.toISOString().slice(0, 10);
   const isoNow = ctx.now.toISOString();
   const byName = new Map<string, PropertyDefRow>();

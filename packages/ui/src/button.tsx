@@ -42,7 +42,8 @@ export function Button({
     },
     secondary: {
       backgroundColor: 'var(--yesson-bg-elevated)',
-      borderColor: 'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
+      borderColor:
+        'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
       color: 'var(--yesson-text)',
     },
     subtle: {
@@ -86,8 +87,7 @@ export function IconButton({
   style,
   ...props
 }: IconButtonProps) {
-  const sizeClass =
-    size === 'xs' ? 'h-5 w-5' : size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
+  const sizeClass = size === 'xs' ? 'h-5 w-5' : size === 'sm' ? 'h-6 w-6' : 'h-7 w-7';
 
   const computedStyle: CSSProperties = active
     ? {

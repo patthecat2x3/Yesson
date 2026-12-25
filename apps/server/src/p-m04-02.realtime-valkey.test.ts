@@ -312,7 +312,9 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
       },
     });
     if (createDbRes.statusCode !== 201) {
-      throw new Error(`POST /api/databases failed (${createDbRes.statusCode}): ${createDbRes.body}`);
+      throw new Error(
+        `POST /api/databases failed (${createDbRes.statusCode}): ${createDbRes.body}`,
+      );
     }
     const createdDb = createDbRes.json() as {
       id: string;
@@ -669,9 +671,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
       expect(receivedEvents.find((e) => e.type === 'view.created')?.collection_id).toBe(
         collectionId,
       );
-      expect(receivedEvents.find((e) => e.type === 'row.updated')?.resource_id).toBe(
-        createdRow.id,
-      );
+      expect(receivedEvents.find((e) => e.type === 'row.updated')?.resource_id).toBe(createdRow.id);
     } finally {
       dbViewer.provider.destroy();
       dbOutsider.provider.destroy();

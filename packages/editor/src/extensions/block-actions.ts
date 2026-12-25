@@ -125,8 +125,7 @@ function extractBlockTextAndChildren(
     const summary = String(node.attrs['summary'] ?? '').trim();
     const childBlocks: ProseMirrorNode[] = [];
     node.content.forEach((child) => childBlocks.push(child));
-    const inlineContent =
-      summary.length > 0 ? Fragment.from(schema.text(summary)) : Fragment.empty;
+    const inlineContent = summary.length > 0 ? Fragment.from(schema.text(summary)) : Fragment.empty;
     return {
       inlineContent,
       plainText: summary,
@@ -184,7 +183,8 @@ function extractBlockTextAndChildren(
   }
 
   // Atom blocks (childPage, linkToPage, etc.)
-  const titleAttr = typeof node.attrs['title'] === 'string' ? node.attrs['title'] : node.textContent;
+  const titleAttr =
+    typeof node.attrs['title'] === 'string' ? node.attrs['title'] : node.textContent;
   return {
     inlineContent: titleAttr.length > 0 ? Fragment.from(schema.text(titleAttr)) : Fragment.empty,
     plainText: titleAttr,
@@ -207,11 +207,7 @@ export function extractBlockChildrenForPage(
 
   let targetNode = loc.node;
   const $pos = state.doc.resolve(loc.pos);
-  if (
-    $pos.depth >= 1 &&
-    $pos.parent.type.name === 'nestedBlock' &&
-    $pos.index() === 0
-  ) {
+  if ($pos.depth >= 1 && $pos.parent.type.name === 'nestedBlock' && $pos.index() === 0) {
     targetNode = $pos.parent;
   }
 
@@ -466,11 +462,7 @@ export function createMoveBlocksTransaction(
   let insertTargetPos = targetLoc.pos;
   let insertTargetSize = targetLoc.size;
   const $target = tr.doc.resolve(targetLoc.pos);
-  if (
-    $target.depth >= 1 &&
-    $target.parent.type.name === 'nestedBlock' &&
-    $target.index() === 0
-  ) {
+  if ($target.depth >= 1 && $target.parent.type.name === 'nestedBlock' && $target.index() === 0) {
     insertTargetPos = $target.before($target.depth);
     insertTargetSize = $target.parent.nodeSize;
   }
@@ -509,11 +501,7 @@ function computeMinimalRangePatch(
 
   let oldEnd = oldKids.length - 1;
   let newEnd = newKids.length - 1;
-  while (
-    oldEnd >= firstDiff &&
-    newEnd >= firstDiff &&
-    oldKids[oldEnd] === newKids[newEnd]
-  ) {
+  while (oldEnd >= firstDiff && newEnd >= firstDiff && oldKids[oldEnd] === newKids[newEnd]) {
     oldEnd -= 1;
     newEnd -= 1;
   }
@@ -538,11 +526,7 @@ function computeMinimalRangePatch(
 /**
  * Restores a text cursor inside `blockId` at `parentOffset` after structural patching.
  */
-function restoreCursorInBlock(
-  tr: Transaction,
-  blockId: string | null,
-  parentOffset: number,
-): void {
+function restoreCursorInBlock(tr: Transaction, blockId: string | null, parentOffset: number): void {
   if (!blockId) return;
   const loc = findBlockLocationInDoc(tr.doc, blockId);
   if (!loc) return;
@@ -601,11 +585,7 @@ export const BlockActionsExtension = Extension.create({
           let insertTargetPos = loc.pos;
           let insertTargetSize = loc.size;
           const $pos = state.doc.resolve(loc.pos);
-          if (
-            $pos.depth >= 1 &&
-            $pos.parent.type.name === 'nestedBlock' &&
-            $pos.index() === 0
-          ) {
+          if ($pos.depth >= 1 && $pos.parent.type.name === 'nestedBlock' && $pos.index() === 0) {
             insertTargetPos = $pos.before($pos.depth);
             insertTargetSize = $pos.parent.nodeSize;
           }
@@ -666,11 +646,7 @@ export const BlockActionsExtension = Extension.create({
           const last = matched[matched.length - 1]!;
           let insertPos = last.pos + last.size;
           const $last = state.doc.resolve(last.pos);
-          if (
-            $last.depth >= 1 &&
-            $last.parent.type.name === 'nestedBlock' &&
-            $last.index() === 0
-          ) {
+          if ($last.depth >= 1 && $last.parent.type.name === 'nestedBlock' && $last.index() === 0) {
             insertPos = $last.before($last.depth) + $last.parent.nodeSize;
           }
 
@@ -712,11 +688,7 @@ export const BlockActionsExtension = Extension.create({
             const loc = matched[i]!;
             const convertedNodes = convertBlockNodeToNodes(loc.node, target, state.schema);
             if (convertedNodes && convertedNodes.length > 0) {
-              tr.replaceWith(
-                loc.pos,
-                loc.pos + loc.size,
-                Fragment.fromArray(convertedNodes),
-              );
+              tr.replaceWith(loc.pos, loc.pos + loc.size, Fragment.fromArray(convertedNodes));
               changed = true;
             }
           }
@@ -737,11 +709,7 @@ export const BlockActionsExtension = Extension.create({
           let replaceFrom = loc.pos;
           let replaceTo = loc.pos + loc.size;
           const $pos = state.doc.resolve(loc.pos);
-          if (
-            $pos.depth >= 1 &&
-            $pos.parent.type.name === 'nestedBlock' &&
-            $pos.index() === 0
-          ) {
+          if ($pos.depth >= 1 && $pos.parent.type.name === 'nestedBlock' && $pos.index() === 0) {
             replaceFrom = $pos.before($pos.depth);
             replaceTo = replaceFrom + $pos.parent.nodeSize;
           }

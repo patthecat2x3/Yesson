@@ -139,7 +139,8 @@ export function resolvePageShareState(
       const inherited = ancestor.id !== pageId;
       generalAccess = {
         mode: cfg.generalAccess.mode,
-        level: cfg.generalAccess.mode === 'private' ? null : (cfg.generalAccess.level ?? 'can_view'),
+        level:
+          cfg.generalAccess.mode === 'private' ? null : (cfg.generalAccess.level ?? 'can_view'),
         source: inherited ? 'inherited' : 'explicit',
         inheritedFromPageId: inherited ? ancestor.id : null,
         inheritedFromTitle: inherited ? ancestor.title || 'Untitled' : null,
@@ -210,9 +211,7 @@ export function removeShareRuleFromConfig(
   const base = config ?? EMPTY_SHARE_CONFIG;
   return {
     ...base,
-    rules: base.rules.filter(
-      (r) => !(r.subjectType === subjectType && r.subjectId === subjectId),
-    ),
+    rules: base.rules.filter((r) => !(r.subjectType === subjectType && r.subjectId === subjectId)),
   };
 }
 

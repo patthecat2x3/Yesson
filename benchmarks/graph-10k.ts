@@ -47,9 +47,7 @@ function main() {
     attempts += 1;
     const src = Math.floor(rand() * NODE_COUNT);
     let tgt =
-      rand() < 0.7
-        ? (src + 1 + Math.floor(rand() * 40)) % NODE_COUNT
-        : Math.floor(rand() * 250);
+      rand() < 0.7 ? (src + 1 + Math.floor(rand() * 40)) % NODE_COUNT : Math.floor(rand() * 250);
     if (tgt === src) tgt = (src + 1) % NODE_COUNT;
     const sKey = `n-${src}`;
     const tKey = `n-${tgt}`;
@@ -136,8 +134,12 @@ function main() {
   console.log(`Graphology build + spiral init : ${buildMs.toFixed(2)} ms`);
   console.log(`ForceAtlas2 (5 BH iterations)  : ${fa2Ms.toFixed(2)} ms`);
   console.log(`3-hop local BFS P95            : ${bfsP95.toFixed(2)} ms`);
-  console.log(`Pan/Zoom viewport pass avg/P95 : ${frameAvg.toFixed(2)} ms / ${frameP95.toFixed(2)} ms`);
-  console.log(`Budget check (>= 30 FPS / <= 33.3ms P95): ${frameP95 <= 33.3 ? 'PASS' : 'FAIL'} (${Math.min(999, effectiveFps).toFixed(0)} FPS ceiling)`);
+  console.log(
+    `Pan/Zoom viewport pass avg/P95 : ${frameAvg.toFixed(2)} ms / ${frameP95.toFixed(2)} ms`,
+  );
+  console.log(
+    `Budget check (>= 30 FPS / <= 33.3ms P95): ${frameP95 <= 33.3 ? 'PASS' : 'FAIL'} (${Math.min(999, effectiveFps).toFixed(0)} FPS ceiling)`,
+  );
 
   if (graph.order !== NODE_COUNT || graph.size !== EDGE_COUNT) {
     console.error(`Expected ${NODE_COUNT} nodes and ${EDGE_COUNT} edges`);

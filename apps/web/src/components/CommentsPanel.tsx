@@ -27,14 +27,14 @@ function formatShortTime(iso: string): string {
   return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 }
 
-function extractMentionedPersonIds(
-  body: string,
-  people: readonly WorkspacePerson[],
-): string[] {
+function extractMentionedPersonIds(body: string, people: readonly WorkspacePerson[]): string[] {
   const ids: string[] = [];
   const lower = body.toLowerCase();
   for (const p of people) {
-    if (lower.includes(`@${p.handle.toLowerCase()}`) || lower.includes(`@${p.name.toLowerCase()}`)) {
+    if (
+      lower.includes(`@${p.handle.toLowerCase()}`) ||
+      lower.includes(`@${p.name.toLowerCase()}`)
+    ) {
       if (!ids.includes(p.id)) ids.push(p.id);
     }
   }
@@ -108,10 +108,7 @@ function MentionComposerInput({
     if (!mentionMatch) return [];
     const q = mentionMatch.query.toLowerCase();
     return people.filter(
-      (p) =>
-        !q ||
-        p.handle.toLowerCase().includes(q) ||
-        p.name.toLowerCase().includes(q),
+      (p) => !q || p.handle.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
     );
   }, [mentionMatch, people]);
 
@@ -496,10 +493,7 @@ function ThreadCard({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="text-sm leading-none">{msg.authorAvatar}</span>
                   <span className="font-semibold truncate">{msg.authorName}</span>
-                  <span
-                    className="text-[10px]"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
+                  <span className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
                     {formatShortTime(msg.createdAt)}
                     {msg.editedAt ? ' (edited)' : ''}
                   </span>

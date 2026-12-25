@@ -207,7 +207,11 @@ export function classifyOutboxEvent(
     }
     return {
       category: 'export',
-      targetType: payload['collection_id'] ? 'database' : payload['block_id'] ? 'page' : 'workspace',
+      targetType: payload['collection_id']
+        ? 'database'
+        : payload['block_id']
+          ? 'page'
+          : 'workspace',
       targetId,
       summary,
       ipAddress,

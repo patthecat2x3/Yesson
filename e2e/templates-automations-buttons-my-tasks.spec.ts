@@ -25,7 +25,9 @@ test.describe('P-M06-04 — Built-In Starter Templates, Home My Tasks, Automatio
 
     // R1 check: zero paid marketplace / AI template wording
     const modalText = (await modal.textContent()) ?? '';
-    expect(modalText.toLowerCase()).not.toMatch(/ai template|paid template|upgrade|pricing|billing/);
+    expect(modalText.toLowerCase()).not.toMatch(
+      /ai template|paid template|upgrade|pricing|billing/,
+    );
 
     // Install Projects & Tasks template
     await page.getByTestId('template-item-projects_and_tasks').click();
@@ -128,6 +130,8 @@ test.describe('P-M06-04 — Built-In Starter Templates, Home My Tasks, Automatio
 
     await expect(page.getByTestId('automations-modal')).toContainText('Auto-triage new task');
     await page.getByTestId('automations-tab-logs').click();
-    await expect(page.getByTestId('automations-modal')).toContainText(/No execution runs recorded yet/i);
+    await expect(page.getByTestId('automations-modal')).toContainText(
+      /No execution runs recorded yet/i,
+    );
   });
 });

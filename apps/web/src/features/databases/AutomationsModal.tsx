@@ -38,7 +38,9 @@ export interface AutomationsModalProps {
   }) => void;
   onUpdateRule: (
     ruleId: string,
-    patch: Partial<Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>>,
+    patch: Partial<
+      Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>
+    >,
   ) => void;
   onDeleteRule: (ruleId: string) => void;
 }
@@ -49,7 +51,9 @@ function summarizeTrigger(trigger: AutomationTrigger, collection: ClientCollecti
   if (trigger.type === 'page_added') return 'When a page is added';
   if (trigger.type === 'status_changed') {
     const prop = trigger.property_id
-      ? collection.properties.find((p) => p.id === trigger.property_id || p.name === trigger.property_id)
+      ? collection.properties.find(
+          (p) => p.id === trigger.property_id || p.name === trigger.property_id,
+        )
       : collection.properties.find((p) => p.type === 'status');
     const name = prop?.name ?? 'Status';
     if (trigger.to_value) return `When ${name} changes to "${trigger.to_value}"`;
@@ -57,7 +61,9 @@ function summarizeTrigger(trigger: AutomationTrigger, collection: ClientCollecti
     return `When ${name} changes`;
   }
   const prop = trigger.property_id
-    ? collection.properties.find((p) => p.id === trigger.property_id || p.name === trigger.property_id)
+    ? collection.properties.find(
+        (p) => p.id === trigger.property_id || p.name === trigger.property_id,
+      )
     : null;
   const label = prop ? prop.name : 'Any property';
   const cond = trigger.condition;
@@ -87,8 +93,9 @@ function createDefaultAction(
   collection: ClientCollection,
 ): AutomationAction {
   const firstEditable =
-    collection.properties.find((p) => !p.isPrimary && p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button') ??
-    collection.properties[0];
+    collection.properties.find(
+      (p) => !p.isPrimary && p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button',
+    ) ?? collection.properties[0];
   const propKey = firstEditable?.id ?? 'Name';
 
   switch (type) {
@@ -504,7 +511,9 @@ export function AutomationsModal({
                       {action.type === 'edit_property' && (
                         <div className="space-y-2">
                           {action.assignments.map((asgn, aIdx) => {
-                            const patchAssignment = (patch: Partial<AutomationPropertyAssignment>) => {
+                            const patchAssignment = (
+                              patch: Partial<AutomationPropertyAssignment>,
+                            ) => {
                               updateActionAt(idx, {
                                 ...action,
                                 assignments: action.assignments.map((item, j) =>
@@ -558,10 +567,7 @@ export function AutomationsModal({
                                         value: {
                                           mode: 'dynamic',
                                           token: e.target.value as
-                                            | 'now'
-                                            | 'today'
-                                            | 'trigger_actor'
-                                            | 'trigger_page',
+                                            'now' | 'today' | 'trigger_actor' | 'trigger_page',
                                         },
                                       })
                                     }
@@ -667,217 +673,227 @@ export function AutomationsModal({
                         </div>
                       )}
 
-                      {action.type === 'edit_pages' && (() => {
-                        const targetCol =
-                          allCollections.find(
-                            (c) => c.id === (action.target_collection_id ?? collection.id),
-                          ) ?? collection;
-                        const targetEditable = targetCol.properties.filter(
-                          (p) =>
-                            p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button',
-                        );
-                        const activeFilter = (action.filter ?? null) as {
-                          property?: string;
-                          operator?: string;
-                          value?: unknown;
-                        } | null;
-                        const filterProp = typeof activeFilter?.property === 'string' ? activeFilter.property : '';
-                        const filterOp = typeof activeFilter?.operator === 'string' ? activeFilter.operator : 'equals';
-                        const filterVal = activeFilter?.value !== undefined ? String(activeFilter.value) : '';
+                      {action.type === 'edit_pages' &&
+                        (() => {
+                          const targetCol =
+                            allCollections.find(
+                              (c) => c.id === (action.target_collection_id ?? collection.id),
+                            ) ?? collection;
+                          const targetEditable = targetCol.properties.filter(
+                            (p) =>
+                              p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button',
+                          );
+                          const activeFilter = (action.filter ?? null) as {
+                            property?: string;
+                            operator?: string;
+                            value?: unknown;
+                          } | null;
+                          const filterProp =
+                            typeof activeFilter?.property === 'string' ? activeFilter.property : '';
+                          const filterOp =
+                            typeof activeFilter?.operator === 'string'
+                              ? activeFilter.operator
+                              : 'equals';
+                          const filterVal =
+                            activeFilter?.value !== undefined ? String(activeFilter.value) : '';
 
-                        return (
-                          <div className="space-y-2">
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                              <select
-                                aria-label="Target database"
-                                value={action.target_collection_id ?? collection.id}
-                                onChange={(e) => {
-                                  const nextCol =
-                                    allCollections.find((c) => c.id === e.target.value) ?? collection;
-                                  const nextFirst =
-                                    nextCol.properties.find(
-                                      (p) =>
-                                        !p.isPrimary &&
-                                        p.type !== 'formula' &&
-                                        p.type !== 'rollup' &&
-                                        p.type !== 'button',
-                                    ) ?? nextCol.properties[0];
-                                  updateActionAt(idx, {
-                                    ...action,
-                                    target_collection_id: e.target.value,
-                                    filter: null,
-                                    assignments: [
-                                      {
-                                        property: nextFirst?.id ?? 'Name',
-                                        value: { mode: 'static', value: '' },
-                                      },
-                                    ],
-                                  });
-                                }}
-                                className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                              >
-                                {allCollections.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.title}
-                                  </option>
-                                ))}
-                              </select>
-
-                              {/* Target filter property selector */}
-                              <select
-                                aria-label="Filter target pages by property"
-                                data-testid={`automation-edit-pages-filter-prop-${idx}`}
-                                value={filterProp}
-                                onChange={(e) => {
-                                  const prop = e.target.value;
-                                  updateActionAt(idx, {
-                                    ...action,
-                                    filter: prop
-                                      ? { property: prop, operator: filterOp, value: filterVal }
-                                      : null,
-                                  });
-                                }}
-                                className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                              >
-                                <option value="">Filter: All pages in database</option>
-                                {targetCol.properties.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    Filter by: {p.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            {filterProp && (
-                              <div className="grid grid-cols-2 gap-1.5">
+                          return (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <select
-                                  aria-label="Target filter operator"
-                                  data-testid={`automation-edit-pages-filter-op-${idx}`}
-                                  value={filterOp}
-                                  onChange={(e) =>
+                                  aria-label="Target database"
+                                  value={action.target_collection_id ?? collection.id}
+                                  onChange={(e) => {
+                                    const nextCol =
+                                      allCollections.find((c) => c.id === e.target.value) ??
+                                      collection;
+                                    const nextFirst =
+                                      nextCol.properties.find(
+                                        (p) =>
+                                          !p.isPrimary &&
+                                          p.type !== 'formula' &&
+                                          p.type !== 'rollup' &&
+                                          p.type !== 'button',
+                                      ) ?? nextCol.properties[0];
                                     updateActionAt(idx, {
                                       ...action,
-                                      filter: {
-                                        property: filterProp,
-                                        operator: e.target.value,
-                                        value: filterVal,
-                                      },
-                                    })
-                                  }
+                                      target_collection_id: e.target.value,
+                                      filter: null,
+                                      assignments: [
+                                        {
+                                          property: nextFirst?.id ?? 'Name',
+                                          value: { mode: 'static', value: '' },
+                                        },
+                                      ],
+                                    });
+                                  }}
                                   className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
                                 >
-                                  <option value="equals">Equals</option>
-                                  <option value="not_equals">Does not equal</option>
-                                  <option value="contains">Contains</option>
-                                  <option value="is_empty">Is empty</option>
-                                  <option value="is_not_empty">Is not empty</option>
+                                  {allCollections.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.title}
+                                    </option>
+                                  ))}
                                 </select>
-                                {filterOp !== 'is_empty' && filterOp !== 'is_not_empty' && (
-                                  <input
-                                    data-testid={`automation-edit-pages-filter-val-${idx}`}
-                                    value={filterVal}
+
+                                {/* Target filter property selector */}
+                                <select
+                                  aria-label="Filter target pages by property"
+                                  data-testid={`automation-edit-pages-filter-prop-${idx}`}
+                                  value={filterProp}
+                                  onChange={(e) => {
+                                    const prop = e.target.value;
+                                    updateActionAt(idx, {
+                                      ...action,
+                                      filter: prop
+                                        ? { property: prop, operator: filterOp, value: filterVal }
+                                        : null,
+                                    });
+                                  }}
+                                  className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
+                                >
+                                  <option value="">Filter: All pages in database</option>
+                                  {targetCol.properties.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      Filter by: {p.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              {filterProp && (
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <select
+                                    aria-label="Target filter operator"
+                                    data-testid={`automation-edit-pages-filter-op-${idx}`}
+                                    value={filterOp}
                                     onChange={(e) =>
                                       updateActionAt(idx, {
                                         ...action,
                                         filter: {
                                           property: filterProp,
-                                          operator: filterOp,
-                                          value: e.target.value,
+                                          operator: e.target.value,
+                                          value: filterVal,
                                         },
                                       })
                                     }
-                                    placeholder="Filter match value"
                                     className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                  />
-                                )}
-                              </div>
-                            )}
-
-                            {/* Target property assignments */}
-                            {action.assignments.map((asgn, aIdx) => (
-                              <div key={aIdx} className="flex items-center gap-1.5">
-                                <select
-                                  aria-label="Target page property"
-                                  data-testid={`automation-edit-pages-prop-${idx}-${aIdx}`}
-                                  value={asgn.property}
-                                  onChange={(e) =>
-                                    updateActionAt(idx, {
-                                      ...action,
-                                      assignments: action.assignments.map((item, j) =>
-                                        j === aIdx ? { ...item, property: e.target.value } : item,
-                                      ),
-                                    })
-                                  }
-                                  className="min-w-[110px] flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                >
-                                  {targetEditable.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.name}
-                                    </option>
-                                  ))}
-                                </select>
-                                <input
-                                  value={String(
-                                    asgn.value.mode === 'static' ? (asgn.value.value ?? '') : '',
+                                  >
+                                    <option value="equals">Equals</option>
+                                    <option value="not_equals">Does not equal</option>
+                                    <option value="contains">Contains</option>
+                                    <option value="is_empty">Is empty</option>
+                                    <option value="is_not_empty">Is not empty</option>
+                                  </select>
+                                  {filterOp !== 'is_empty' && filterOp !== 'is_not_empty' && (
+                                    <input
+                                      data-testid={`automation-edit-pages-filter-val-${idx}`}
+                                      value={filterVal}
+                                      onChange={(e) =>
+                                        updateActionAt(idx, {
+                                          ...action,
+                                          filter: {
+                                            property: filterProp,
+                                            operator: filterOp,
+                                            value: e.target.value,
+                                          },
+                                        })
+                                      }
+                                      placeholder="Filter match value"
+                                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
+                                    />
                                   )}
-                                  onChange={(e) =>
-                                    updateActionAt(idx, {
-                                      ...action,
-                                      assignments: action.assignments.map((item, j) =>
-                                        j === aIdx
-                                          ? {
-                                              ...item,
-                                              value: { mode: 'static', value: e.target.value },
-                                            }
-                                          : item,
-                                      ),
-                                    })
-                                  }
-                                  placeholder="New value for matched pages"
-                                  className="flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                />
-                                <button
-                                  type="button"
-                                  aria-label="Remove target property assignment"
-                                  disabled={action.assignments.length <= 1}
-                                  onClick={() =>
-                                    updateActionAt(idx, {
-                                      ...action,
-                                      assignments: action.assignments.filter((_, j) => j !== aIdx),
-                                    })
-                                  }
-                                  className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-500 disabled:opacity-30 dark:hover:bg-neutral-800 cursor-pointer"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              data-testid={`automation-edit-pages-add-prop-${idx}`}
-                              onClick={() => {
-                                const used = new Set(action.assignments.map((a) => a.property));
-                                const nextProp =
-                                  targetEditable.find((p) => !used.has(p.id)) ?? targetEditable[0];
-                                updateActionAt(idx, {
-                                  ...action,
-                                  assignments: [
-                                    ...action.assignments,
-                                    {
-                                      property: nextProp?.id ?? 'Name',
-                                      value: { mode: 'static', value: '' },
-                                    },
-                                  ],
-                                });
-                              }}
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400 cursor-pointer"
-                            >
-                              <Plus className="h-3 w-3" />
-                              Add property
-                            </button>
-                          </div>
-                        );
-                      })()}
+                                </div>
+                              )}
+
+                              {/* Target property assignments */}
+                              {action.assignments.map((asgn, aIdx) => (
+                                <div key={aIdx} className="flex items-center gap-1.5">
+                                  <select
+                                    aria-label="Target page property"
+                                    data-testid={`automation-edit-pages-prop-${idx}-${aIdx}`}
+                                    value={asgn.property}
+                                    onChange={(e) =>
+                                      updateActionAt(idx, {
+                                        ...action,
+                                        assignments: action.assignments.map((item, j) =>
+                                          j === aIdx ? { ...item, property: e.target.value } : item,
+                                        ),
+                                      })
+                                    }
+                                    className="min-w-[110px] flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
+                                  >
+                                    {targetEditable.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    value={String(
+                                      asgn.value.mode === 'static' ? (asgn.value.value ?? '') : '',
+                                    )}
+                                    onChange={(e) =>
+                                      updateActionAt(idx, {
+                                        ...action,
+                                        assignments: action.assignments.map((item, j) =>
+                                          j === aIdx
+                                            ? {
+                                                ...item,
+                                                value: { mode: 'static', value: e.target.value },
+                                              }
+                                            : item,
+                                        ),
+                                      })
+                                    }
+                                    placeholder="New value for matched pages"
+                                    className="flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label="Remove target property assignment"
+                                    disabled={action.assignments.length <= 1}
+                                    onClick={() =>
+                                      updateActionAt(idx, {
+                                        ...action,
+                                        assignments: action.assignments.filter(
+                                          (_, j) => j !== aIdx,
+                                        ),
+                                      })
+                                    }
+                                    className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-500 disabled:opacity-30 dark:hover:bg-neutral-800 cursor-pointer"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                              <button
+                                type="button"
+                                data-testid={`automation-edit-pages-add-prop-${idx}`}
+                                onClick={() => {
+                                  const used = new Set(action.assignments.map((a) => a.property));
+                                  const nextProp =
+                                    targetEditable.find((p) => !used.has(p.id)) ??
+                                    targetEditable[0];
+                                  updateActionAt(idx, {
+                                    ...action,
+                                    assignments: [
+                                      ...action.assignments,
+                                      {
+                                        property: nextProp?.id ?? 'Name',
+                                        value: { mode: 'static', value: '' },
+                                      },
+                                    ],
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400 cursor-pointer"
+                              >
+                                <Plus className="h-3 w-3" />
+                                Add property
+                              </button>
+                            </div>
+                          );
+                        })()}
 
                       {action.type === 'send_notification' && (
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

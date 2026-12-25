@@ -90,10 +90,7 @@ export function parseCsv(rawInput: string): ParsedCsvTable {
   }
 
   // Trim completely blank trailing rows
-  while (
-    rawRows.length > 0 &&
-    rawRows[rawRows.length - 1]!.every((cell) => cell.trim() === '')
-  ) {
+  while (rawRows.length > 0 && rawRows[rawRows.length - 1]!.every((cell) => cell.trim() === '')) {
     rawRows.pop();
   }
 
@@ -135,18 +132,16 @@ export function parseCsv(rawInput: string): ParsedCsvTable {
 // ---------------------------------------------------------------------------
 
 export function escapeCsvCell(value: string): string {
-  if (
-    value.includes(',') ||
-    value.includes('"') ||
-    value.includes('\n') ||
-    value.includes('\r')
-  ) {
+  if (value.includes(',') || value.includes('"') || value.includes('\n') || value.includes('\r')) {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
 }
 
-export function serializeCsv(headers: readonly string[], rows: readonly (readonly string[])[]): string {
+export function serializeCsv(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+): string {
   const lines: string[] = [];
   lines.push(headers.map((h) => escapeCsvCell(h)).join(','));
   for (const row of rows) {
@@ -176,7 +171,8 @@ const FALSE_TOKENS = new Set(['false', 'no', 'n', '0', 'unchecked', '✗', '✘'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
 const URL_RE = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const SLASH_YMD_RE = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/;
 const SLASH_MDY_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 const MONTH_NAME_DATE_RE =
@@ -535,7 +531,7 @@ export function parseCsvCellForProperty(
       const existing = parsedCfg.data.options.find(
         (o) => o.id === trimmed || o.name.toLowerCase() === trimmed.toLowerCase(),
       );
-      return existing ? existing.id : parsedCfg.data.options[0]?.id ?? null;
+      return existing ? existing.id : (parsedCfg.data.options[0]?.id ?? null);
     }
 
     case 'place':
@@ -656,7 +652,10 @@ function formatFormulaOrRollupOutput(raw: unknown): string {
   if (typeof raw === 'number') return Number.isFinite(raw) ? String(raw) : '';
   if (typeof raw === 'boolean') return raw ? 'Yes' : 'No';
   if (Array.isArray(raw)) {
-    return raw.map((item) => formatFormulaOrRollupOutput(item)).filter(Boolean).join(', ');
+    return raw
+      .map((item) => formatFormulaOrRollupOutput(item))
+      .filter(Boolean)
+      .join(', ');
   }
   if (typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
@@ -673,9 +672,7 @@ function formatFormulaOrRollupOutput(raw: unknown): string {
         return formatFormulaOrRollupOutput(obj['value']);
       }
       if (tag === 'rich_text' && Array.isArray(obj['segments'])) {
-        return (obj['segments'] as Array<{ text?: string }>)
-          .map((seg) => seg.text ?? '')
-          .join('');
+        return (obj['segments'] as Array<{ text?: string }>).map((seg) => seg.text ?? '').join('');
       }
       if (tag === 'date') {
         const start = typeof obj['start'] === 'string' ? obj['start'] : '';
@@ -733,7 +730,8 @@ export function formatPropertyValueForCsv(
     case 'number': {
       const n = typeof raw === 'number' ? raw : Number(raw);
       if (!Number.isFinite(n)) return '';
-      const fmt = typeof property.config['format'] === 'string' ? property.config['format'] : 'number';
+      const fmt =
+        typeof property.config['format'] === 'string' ? property.config['format'] : 'number';
       if (fmt === 'percent') return `${Number((n * 100).toFixed(4))}%`;
       if (fmt === 'dollar') return `$${n}`;
       if (fmt === 'euro') return `€${n}`;
@@ -762,9 +760,7 @@ export function formatPropertyValueForCsv(
     case 'multi_select': {
       const arr = Array.isArray(raw) ? raw : [];
       const parsed = SelectPropertyConfigSchema.safeParse(property.config);
-      const byId = new Map(
-        parsed.success ? parsed.data.options.map((o) => [o.id, o.name]) : [],
-      );
+      const byId = new Map(parsed.success ? parsed.data.options.map((o) => [o.id, o.name]) : []);
       return arr.map((id) => byId.get(String(id)) ?? String(id)).join(', ');
     }
 
@@ -785,7 +781,7 @@ export function formatPropertyValueForCsv(
           if (typeof item === 'string') return ctx.personNames?.get(item) ?? item;
           if (typeof item === 'object' && item !== null) {
             const p = item as { name?: string; id?: string };
-            return p.name ?? (p.id ? ctx.personNames?.get(p.id) ?? p.id : '');
+            return p.name ?? (p.id ? (ctx.personNames?.get(p.id) ?? p.id) : '');
           }
           return '';
         })
@@ -844,7 +840,7 @@ export function formatPropertyValueForCsv(
           if (typeof item === 'string') return ctx.relationTitles?.get(item) ?? item;
           if (typeof item === 'object' && item !== null) {
             const r = item as { title?: string; id?: string };
-            return r.title ?? (r.id ? ctx.relationTitles?.get(r.id) ?? r.id : '');
+            return r.title ?? (r.id ? (ctx.relationTitles?.get(r.id) ?? r.id) : '');
           }
           return '';
         })

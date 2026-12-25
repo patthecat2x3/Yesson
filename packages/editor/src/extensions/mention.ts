@@ -33,7 +33,10 @@ const DISMISS_META_KEY = 'yessonMentionDismiss';
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     mention: {
-      insertMention: (attrs: Partial<MentionAttributes> & { kind: MentionKind; label: string }, replaceTrigger?: boolean) => ReturnType;
+      insertMention: (
+        attrs: Partial<MentionAttributes> & { kind: MentionKind; label: string },
+        replaceTrigger?: boolean,
+      ) => ReturnType;
       updateMentionAt: (pos: number, attrs: Partial<MentionAttributes>) => ReturnType;
       dismissMentionSuggestion: () => ReturnType;
     };

@@ -342,7 +342,10 @@ function serializeXmlBlock(el: Y.XmlElement, ctx: ExportContext): string {
         while (copy.length < colCount) copy.push('');
         return `| ${copy.join(' | ')} |`;
       };
-      const out = [pad(rows[0]!), `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`];
+      const out = [
+        pad(rows[0]!),
+        `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`,
+      ];
       for (const r of rows.slice(1)) out.push(pad(r));
       return out.join('\n');
     }
@@ -353,7 +356,7 @@ function serializeXmlBlock(el: Y.XmlElement, ctx: ExportContext): string {
       const blobId =
         typeof attrs['blobId'] === 'string'
           ? attrs['blobId']
-          : /^\/internal\/blobs\/([0-9a-f-]{36})$/i.exec(src)?.[1] ?? null;
+          : (/^\/internal\/blobs\/([0-9a-f-]{36})$/i.exec(src)?.[1] ?? null);
 
       if (blobId && ctx.assetFilenameByBlobId.has(blobId)) {
         const assetRel = `assets/${ctx.assetFilenameByBlobId.get(blobId)!}`;
@@ -608,7 +611,11 @@ export class ExportMirrorService {
       const targetPathByBlockId = new Map<string, { relPathNoExt: string; title: string }>();
       const usedPathsPerDir = new Map<string, Set<string>>();
 
-      const allocateUniqueStem = (dirPosix: string, desiredTitle: string, blockId: string): string => {
+      const allocateUniqueStem = (
+        dirPosix: string,
+        desiredTitle: string,
+        blockId: string,
+      ): string => {
         const used = usedPathsPerDir.get(dirPosix) ?? new Set<string>();
         usedPathsPerDir.set(dirPosix, used);
         const base = sanitizePathSegment(desiredTitle);

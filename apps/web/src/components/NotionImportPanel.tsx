@@ -116,7 +116,9 @@ function ImportDropzone({
             {selectedFile ? selectedFile.name : placeholder}
           </div>
           <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            {dragging ? 'Drop file to attach' : 'Drag & drop a file here, or choose from your computer'}
+            {dragging
+              ? 'Drop file to attach'
+              : 'Drag & drop a file here, or choose from your computer'}
           </div>
         </div>
       </div>
@@ -279,7 +281,9 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
 
   const handleResumeJob = async (jobId: string) => {
     if (!notionToken.trim()) {
-      setError('Re-enter your Notion Integration Token to resume this job (tokens are never stored).');
+      setError(
+        'Re-enter your Notion Integration Token to resume this job (tokens are never stored).',
+      );
       return;
     }
     setSubmitting(true);
@@ -605,7 +609,9 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
 
           <div className="grid grid-cols-4 gap-2 text-center">
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
-              <div className="font-mono text-sm font-semibold">{activeJob.stats.pages_imported}</div>
+              <div className="font-mono text-sm font-semibold">
+                {activeJob.stats.pages_imported}
+              </div>
               <div className="text-[10px] opacity-65">Pages</div>
             </div>
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
@@ -615,11 +621,15 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               <div className="text-[10px] opacity-65">Databases</div>
             </div>
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
-              <div className="font-mono text-sm font-semibold">{activeJob.stats.blocks_imported}</div>
+              <div className="font-mono text-sm font-semibold">
+                {activeJob.stats.blocks_imported}
+              </div>
               <div className="text-[10px] opacity-65">Blocks</div>
             </div>
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
-              <div className="font-mono text-sm font-semibold">{activeJob.stats.files_rehosted}</div>
+              <div className="font-mono text-sm font-semibold">
+                {activeJob.stats.files_rehosted}
+              </div>
               <div className="text-[10px] opacity-65">Files</div>
             </div>
           </div>
@@ -651,8 +661,8 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
             <div>
               <h4 className="font-semibold text-xs">Parity Report</h4>
               <p className="text-[11px] opacity-65">
-                {report.summary.rows_imported} rows · {report.summary.relations_resolved} relations ·{' '}
-                {report.summary.comments_imported} comments · {report.summary.skipped_ai_blocks}{' '}
+                {report.summary.rows_imported} rows · {report.summary.relations_resolved} relations
+                · {report.summary.comments_imported} comments · {report.summary.skipped_ai_blocks}{' '}
                 unsupported blocks skipped
               </p>
             </div>
@@ -682,10 +692,16 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
                 Formula 2.0 Verification ({report.summary.formulas_matched}/
                 {report.summary.formulas_checked} exact match)
               </div>
-              <div className="max-h-32 overflow-y-auto rounded border text-[11px]" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div
+                className="max-h-32 overflow-y-auto rounded border text-[11px]"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b opacity-65" style={{ borderColor: 'var(--yesson-border)' }}>
+                    <tr
+                      className="border-b opacity-65"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
                       <th className="px-2 py-1">Property</th>
                       <th className="px-2 py-1">Row</th>
                       <th className="px-2 py-1">Notion</th>
@@ -695,7 +711,11 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
                   </thead>
                   <tbody>
                     {report.formula_checks.map((fc, idx) => (
-                      <tr key={`${fc.row_id}-${fc.property_id}-${idx}`} className="border-b last:border-0" style={{ borderColor: 'var(--yesson-border)' }}>
+                      <tr
+                        key={`${fc.row_id}-${fc.property_id}-${idx}`}
+                        className="border-b last:border-0"
+                        style={{ borderColor: 'var(--yesson-border)' }}
+                      >
                         <td className="px-2 py-1 font-medium">{fc.property_name}</td>
                         <td className="px-2 py-1 truncate max-w-[90px]">{fc.row_title}</td>
                         <td className="px-2 py-1 font-mono">{fc.notion_value ?? '—'}</td>

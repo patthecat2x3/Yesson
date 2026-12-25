@@ -45,10 +45,7 @@ export interface FormViewProps {
   apiBaseUrl?: string;
   onUpdateView: (updater: (prev: ClientCollectionView) => ClientCollectionView) => void;
   onAddProperty: (name: string, type: PropertyType) => ClientPropertyDef | null;
-  onSubmitFormRow: (payload: {
-    title: string;
-    properties: Record<string, unknown>;
-  }) => void;
+  onSubmitFormRow: (payload: { title: string; properties: Record<string, unknown> }) => void;
   onOpenFormUrl?: (shareSlug: string) => void;
 }
 
@@ -247,16 +244,16 @@ export function FormSubmissionRunner({
       className="mx-auto flex w-full max-w-xl flex-col gap-5 rounded-xl border p-6 shadow-xs"
     >
       {form.cover && (
-        <div
-          className="-mx-6 -mt-6 mb-1 h-28 rounded-t-xl"
-          style={{ background: form.cover }}
-        />
+        <div className="-mx-6 -mt-6 mb-1 h-28 rounded-t-xl" style={{ background: form.cover }} />
       )}
       <div className="border-b pb-4" style={{ borderColor: 'var(--yesson-border)' }}>
         <div className="mb-1 flex items-center gap-2">
           <span
             className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
-            style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text-muted)' }}
+            style={{
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
             {form.isPublic ? (
               <>
@@ -405,7 +402,10 @@ export function FormSubmissionRunner({
               <div className="flex flex-col gap-2">
                 <label
                   className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-dashed px-3 py-2 text-xs yesson-hover"
-                  style={{ borderColor: 'var(--yesson-border-strong)', color: 'var(--yesson-text-muted)' }}
+                  style={{
+                    borderColor: 'var(--yesson-border-strong)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>Attach file</span>
@@ -499,7 +499,10 @@ export function FormSubmissionRunner({
             )}
 
             {err && (
-              <div data-testid={`form-error-${prop.id}`} className="text-xs font-medium text-red-500">
+              <div
+                data-testid={`form-error-${prop.id}`}
+                className="text-xs font-medium text-red-500"
+              >
                 {err}
               </div>
             )}
@@ -718,7 +721,11 @@ export function FormView({
           >
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-medium">
-                {cfg.isPublic ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {cfg.isPublic ? (
+                  <Globe className="h-3.5 w-3.5" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" />
+                )}
                 {cfg.isPublic ? 'Anyone with the link' : 'Workspace only'}
               </span>
               <Switch
@@ -737,11 +744,17 @@ export function FormView({
                 onCheckedChange={(checked) => updateForm({ acceptResponses: checked })}
               />
             </div>
-            <div className="flex items-center gap-1.5 pt-1 border-t" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="flex items-center gap-1.5 pt-1 border-t"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <code
                 data-testid="form-share-url-display"
                 className="flex-1 truncate rounded px-2 py-1 text-[11px]"
-                style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text-muted)' }}
+                style={{
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                  color: 'var(--yesson-text-muted)',
+                }}
               >
                 {shareUrl}
               </code>
@@ -752,7 +765,11 @@ export function FormView({
                 className="inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 text-xs font-medium yesson-hover cursor-pointer"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
-                {copiedUrl ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedUrl ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
                 <span>{copiedUrl ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
@@ -807,7 +824,10 @@ export function FormView({
               </div>
             )}
             <div className="flex flex-col gap-2 p-5">
-              <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div
+                className="flex items-center gap-2 text-xs"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 {!cfg.icon && (
                   <button
                     type="button"
@@ -920,7 +940,10 @@ export function FormView({
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                         <div className="flex items-center gap-3">
-                          <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--yesson-text-muted)' }}>
+                          <label
+                            className="inline-flex items-center gap-1.5"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
                             <Switch
                               data-testid={`form-question-required-${prop.id}`}
                               ariaLabel={`Require ${q.label}`}
@@ -1011,7 +1034,9 @@ export function FormView({
           <div className="flex flex-col gap-2 rounded-xl border border-dashed border-neutral-300 bg-neutral-50/60 p-3 text-xs dark:border-neutral-700 dark:bg-neutral-900/40">
             {unmappedEditableProps.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-neutral-500">Add existing property:</span>
+                <span className="text-[11px] font-medium text-neutral-500">
+                  Add existing property:
+                </span>
                 {unmappedEditableProps.map((prop) => (
                   <button
                     key={prop.id}

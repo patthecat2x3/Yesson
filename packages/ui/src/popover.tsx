@@ -91,7 +91,12 @@ function PopoverContent({
   const closedByOutsidePointerRef = useRef(false);
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
-  const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number; ready: boolean }>({
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    maxHeight: number;
+    ready: boolean;
+  }>({
     top: -9999,
     left: -9999,
     maxHeight: 600,
@@ -189,7 +194,15 @@ function PopoverContent({
       document.removeEventListener('pointerdown', onPointerDown, true);
       resizeObserver?.disconnect();
     };
-  }, [open, portalId, parentPortalId, dismissOnEscape, dismissOnOutsideClick, anchorRef, updatePosition]);
+  }, [
+    open,
+    portalId,
+    parentPortalId,
+    dismissOnEscape,
+    dismissOnOutsideClick,
+    anchorRef,
+    updatePosition,
+  ]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -207,10 +220,7 @@ function PopoverContent({
         aria-label={ariaLabelledBy ? undefined : ariaLabel}
         onKeyDown={onKeyDown}
         onClick={(e) => e.stopPropagation()}
-        className={cn(
-          'fixed z-50 rounded-[10px] border text-xs outline-none',
-          className,
-        )}
+        className={cn('fixed z-50 rounded-[10px] border text-xs outline-none', className)}
         style={{
           top: coords.top,
           left: coords.left,

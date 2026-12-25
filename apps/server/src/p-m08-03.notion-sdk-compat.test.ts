@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { APIResponseError, Client, isFullBlock, isFullDatabase, isFullPage } from '@notionhq/client';
+import {
+  APIResponseError,
+  Client,
+  isFullBlock,
+  isFullDatabase,
+  isFullPage,
+} from '@notionhq/client';
 import { createUuidV7 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
@@ -422,12 +428,54 @@ describe('P-M08-03 — @notionhq/client Drop-In Compatibility Suite (TC-M08) & O
     expect(retrievedDb.id).toBe(dbObj.id);
 
     const rowsToSeed = [
-      { name: 'Item A', status: 'In Progress', tags: ['api', 'sdk'], points: 5, approved: true, due: '2026-12-22' },
-      { name: 'Item B', status: 'In Progress', tags: ['cli'], points: 8, approved: true, due: '2026-12-23' },
-      { name: 'Item C', status: 'Todo', tags: ['api'], points: 3, approved: true, due: '2026-12-24' },
-      { name: 'Item D', status: 'Done', tags: ['sdk'], points: 13, approved: true, due: '2026-12-25' },
-      { name: 'Item E', status: 'In Progress', tags: ['sdk'], points: 2, approved: false, due: '2026-12-26' },
-      { name: 'Item F', status: 'Todo', tags: ['api', 'cli'], points: 8, approved: true, due: '2026-12-27' },
+      {
+        name: 'Item A',
+        status: 'In Progress',
+        tags: ['api', 'sdk'],
+        points: 5,
+        approved: true,
+        due: '2026-12-22',
+      },
+      {
+        name: 'Item B',
+        status: 'In Progress',
+        tags: ['cli'],
+        points: 8,
+        approved: true,
+        due: '2026-12-23',
+      },
+      {
+        name: 'Item C',
+        status: 'Todo',
+        tags: ['api'],
+        points: 3,
+        approved: true,
+        due: '2026-12-24',
+      },
+      {
+        name: 'Item D',
+        status: 'Done',
+        tags: ['sdk'],
+        points: 13,
+        approved: true,
+        due: '2026-12-25',
+      },
+      {
+        name: 'Item E',
+        status: 'In Progress',
+        tags: ['sdk'],
+        points: 2,
+        approved: false,
+        due: '2026-12-26',
+      },
+      {
+        name: 'Item F',
+        status: 'Todo',
+        tags: ['api', 'cli'],
+        points: 8,
+        approved: true,
+        due: '2026-12-27',
+      },
     ];
 
     for (const row of rowsToSeed) {

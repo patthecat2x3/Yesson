@@ -442,7 +442,10 @@ export type ScimGroup = z.infer<typeof ScimGroupSchema>;
 
 export const ScimPatchOperationSchema = z
   .object({
-    op: z.string().transform((s) => s.toLowerCase()).pipe(z.enum(['add', 'remove', 'replace'])),
+    op: z
+      .string()
+      .transform((s) => s.toLowerCase())
+      .pipe(z.enum(['add', 'remove', 'replace'])),
     path: z.string().optional(),
     value: z.unknown().optional(),
   })

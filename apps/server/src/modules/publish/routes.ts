@@ -13,7 +13,9 @@ import type { PublishService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -26,10 +28,7 @@ function parseOrThrow<T>(
   return parsed.data;
 }
 
-export function registerPublishRoutes(
-  app: FastifyInstance,
-  publishService: PublishService,
-): void {
+export function registerPublishRoutes(app: FastifyInstance, publishService: PublishService): void {
   // Register both `/api/...` and direct `/...` aliases so Vite dev proxy (`/api` rewrite) and direct API calls both work seamlessly
   const pagePrefixes = ['/api/pages', '/pages'] as const;
   for (const prefix of pagePrefixes) {
@@ -128,22 +127,14 @@ export function registerPublishRoutes(
     app.put<{ Params: { slug: string } }>(`${prefix}/:slug/content`, async (request, reply) => {
       const body = parseOrThrow(EditPublicPageContentRequestSchema, request.body ?? {});
       const actorId = resolveRequestActorId(request, body.actor_id);
-      const result = await publishService.editPublicPageContent(
-        request.params.slug,
-        body,
-        actorId,
-      );
+      const result = await publishService.editPublicPageContent(request.params.slug, body, actorId);
       return reply.status(200).send(result);
     });
 
     app.post<{ Params: { slug: string } }>(`${prefix}/:slug/comments`, async (request, reply) => {
       const body = parseOrThrow(PublicCommentRequestSchema, request.body ?? {});
       const actorId = resolveRequestActorId(request, body.actor_id);
-      const result = await publishService.commentOnPublicPage(
-        request.params.slug,
-        body,
-        actorId,
-      );
+      const result = await publishService.commentOnPublicPage(request.params.slug, body, actorId);
       return reply.status(201).send(result);
     });
   }
@@ -153,9 +144,7 @@ export function registerPublishRoutes(
     Params: { slug: string };
     Querystring: { page_id?: string };
   }>('/public/:slug', async (request, reply) => {
-    const pageId = request.query.page_id
-      ? parseOrThrow(uuidV7Schema, request.query.page_id)
-      : null;
+    const pageId = request.query.page_id ? parseOrThrow(uuidV7Schema, request.query.page_id) : null;
     const actorId = resolveRequestActorId(request);
     const { html, robotsMeta } = await publishService.renderPublicPageHtmlDocument(
       request.params.slug,

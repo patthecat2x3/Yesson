@@ -49,8 +49,10 @@ test.describe('BUG-004 — 5,000-Block Real Browser Typing Frame Rate Gate', () 
       }
 
       const sorted = [...frameIntervals].sort((a, b) => a - b);
-      const avg = frameIntervals.reduce((acc, v) => acc + v, 0) / Math.max(1, frameIntervals.length);
-      const avgDispatch = dispatchTimes.reduce((acc, v) => acc + v, 0) / Math.max(1, dispatchTimes.length);
+      const avg =
+        frameIntervals.reduce((acc, v) => acc + v, 0) / Math.max(1, frameIntervals.length);
+      const avgDispatch =
+        dispatchTimes.reduce((acc, v) => acc + v, 0) / Math.max(1, dispatchTimes.length);
       const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? avg;
       const maxFrameMs = sorted[sorted.length - 1] ?? avg;
       // At 60 Hz VSync, nominal frame spacing is 16.67 ms (16.6–16.7 ms rounded).

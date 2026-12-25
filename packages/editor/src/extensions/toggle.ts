@@ -99,7 +99,10 @@ export function createToggleLikeNodeView(kind: 'toggle' | 'toggleHeading') {
       currentNode = n;
       const isOpen = Boolean(n.attrs['open'] ?? true);
       const level = kind === 'toggleHeading' ? Number(n.attrs['level'] ?? 1) : null;
-      const summaryText = getToggleSummaryText(n, kind === 'toggleHeading' ? `Toggle Heading ${level ?? 1}` : 'Toggle');
+      const summaryText = getToggleSummaryText(
+        n,
+        kind === 'toggleHeading' ? `Toggle Heading ${level ?? 1}` : 'Toggle',
+      );
       const bodyCount = getToggleBodyChildCount(n);
 
       dom.className =
@@ -120,11 +123,13 @@ export function createToggleLikeNodeView(kind: 'toggle' | 'toggleHeading') {
       else dom.removeAttribute('data-block-id');
 
       const textColor = n.attrs['blockTextColor'] as string | null | undefined;
-      if (textColor && textColor !== 'default') dom.setAttribute('data-block-text-color', textColor);
+      if (textColor && textColor !== 'default')
+        dom.setAttribute('data-block-text-color', textColor);
       else dom.removeAttribute('data-block-text-color');
 
       const bgColor = n.attrs['blockBackgroundColor'] as string | null | undefined;
-      if (bgColor && bgColor !== 'default_background') dom.setAttribute('data-block-bg-color', bgColor);
+      if (bgColor && bgColor !== 'default_background')
+        dom.setAttribute('data-block-bg-color', bgColor);
       else dom.removeAttribute('data-block-bg-color');
 
       caretBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
@@ -533,10 +538,7 @@ export const ToggleNode = Node.create({
   },
 
   addProseMirrorPlugins() {
-    const migrateDoc = (
-      doc: ProseMirrorNode,
-      tr: Transaction,
-    ): boolean => {
+    const migrateDoc = (doc: ProseMirrorNode, tr: Transaction): boolean => {
       const summaryType = doc.type.schema.nodes['toggleSummary'];
       if (!summaryType) return false;
       const inserts: Array<{ pos: number; summaryNode: ProseMirrorNode }> = [];
@@ -582,7 +584,11 @@ export const ToggleNode = Node.create({
               t.steps.every((step) => {
                 const json = step.toJSON() as {
                   stepType?: string;
-                  slice?: { openStart?: number; openEnd?: number; content?: Array<{ type?: string }> };
+                  slice?: {
+                    openStart?: number;
+                    openEnd?: number;
+                    content?: Array<{ type?: string }>;
+                  };
                 };
                 if (json.stepType !== 'replace') return false;
                 if (!json.slice) return true;

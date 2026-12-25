@@ -22,10 +22,7 @@ import {
   type NotionUser,
 } from '@yesson/contracts';
 
-export type SdkFetchLike = (
-  input: string | URL | Request,
-  init?: RequestInit,
-) => Promise<Response>;
+export type SdkFetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface YessonClientOptions {
   baseUrl: string;
@@ -93,7 +90,10 @@ export class YessonClient {
       notionVersionHeader?: boolean;
     },
   ): Promise<T> {
-    const url = new URL(endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`, `${this.baseUrl}/`);
+    const url = new URL(
+      endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`,
+      `${this.baseUrl}/`,
+    );
     if (options?.query) {
       for (const [key, rawValue] of Object.entries(options.query)) {
         if (rawValue === undefined) continue;
@@ -154,8 +154,7 @@ export class YessonClient {
               'string'
             ? String((errObj['error'] as Record<string, unknown>)['message'])
             : rawText || response.statusText || 'Request failed';
-      const requestId =
-        typeof errObj['request_id'] === 'string' ? errObj['request_id'] : undefined;
+      const requestId = typeof errObj['request_id'] === 'string' ? errObj['request_id'] : undefined;
       const retryAfterRaw = response.headers.get('retry-after');
       const retryAfterNum = retryAfterRaw ? Number(retryAfterRaw) : NaN;
       throw new YessonSdkError(response.status, code, message, {
@@ -211,10 +210,7 @@ export class YessonClient {
   readonly pages = {
     create: (body: NotionCreatePageRequest): Promise<NotionPage> =>
       this.request<NotionPage>('POST', '/v1/pages', { body }),
-    retrieve: (
-      pageId: string,
-      params?: { filter_properties?: string[] },
-    ): Promise<NotionPage> =>
+    retrieve: (pageId: string, params?: { filter_properties?: string[] }): Promise<NotionPage> =>
       this.request<NotionPage>('GET', `/v1/pages/${encodeURIComponent(pageId)}`, {
         ...(params?.filter_properties
           ? { query: { filter_properties: params.filter_properties } }
@@ -295,8 +291,7 @@ export class YessonClient {
         properties?: NotionCreateDatabaseRequest['properties'];
         is_inline?: boolean;
       },
-    ): Promise<NotionDatabase> =>
-      this.request<NotionDatabase>('POST', '/v1/databases', { body }),
+    ): Promise<NotionDatabase> => this.request<NotionDatabase>('POST', '/v1/databases', { body }),
     retrieve: (databaseId: string): Promise<NotionDatabase> =>
       this.request<NotionDatabase>('GET', `/v1/databases/${encodeURIComponent(databaseId)}`),
     update: (databaseId: string, body: NotionUpdateDatabaseRequest): Promise<NotionDatabase> =>
@@ -316,14 +311,8 @@ export class YessonClient {
 
   readonly dataSources = {
     retrieve: (dataSourceId: string): Promise<NotionDataSource> =>
-      this.request<NotionDataSource>(
-        'GET',
-        `/v1/data_sources/${encodeURIComponent(dataSourceId)}`,
-      ),
-    update: (
-      dataSourceId: string,
-      body: NotionUpdateDatabaseRequest,
-    ): Promise<NotionDataSource> =>
+      this.request<NotionDataSource>('GET', `/v1/data_sources/${encodeURIComponent(dataSourceId)}`),
+    update: (dataSourceId: string, body: NotionUpdateDatabaseRequest): Promise<NotionDataSource> =>
       this.request<NotionDataSource>(
         'PATCH',
         `/v1/data_sources/${encodeURIComponent(dataSourceId)}`,

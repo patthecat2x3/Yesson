@@ -77,7 +77,14 @@ describe('P-M07-04 Database Parity Unit Tests', () => {
       uniqueIdPrefix: 'TSK',
       uniqueIdSeq: 1,
       properties: [
-        { id: 'p-title', name: 'Name', type: 'title', config: {}, isPrimary: true, isVisible: true },
+        {
+          id: 'p-title',
+          name: 'Name',
+          type: 'title',
+          config: {},
+          isPrimary: true,
+          isVisible: true,
+        },
         {
           id: 'p-status',
           name: 'Status',
@@ -94,9 +101,30 @@ describe('P-M07-04 Database Parity Unit Tests', () => {
           isPrimary: false,
           isVisible: true,
         },
-        { id: 'p-points', name: 'Points', type: 'number', config: {}, isPrimary: false, isVisible: true },
-        { id: 'p-owner', name: 'Assignee', type: 'person', config: {}, isPrimary: false, isVisible: true },
-        { id: 'p-score', name: 'Score', type: 'formula', config: {}, isPrimary: false, isVisible: true },
+        {
+          id: 'p-points',
+          name: 'Points',
+          type: 'number',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
+        {
+          id: 'p-owner',
+          name: 'Assignee',
+          type: 'person',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
+        {
+          id: 'p-score',
+          name: 'Score',
+          type: 'formula',
+          config: {},
+          isPrimary: false,
+          isVisible: true,
+        },
       ],
       views: [],
       rows: [],
@@ -129,16 +157,56 @@ describe('P-M07-04 Database Parity Unit Tests', () => {
 
     const evalRow: EvaluatedRow = { row, computed: { 'p-score': 130 } };
     const people = [
-      { id: 'person-linh', name: 'Linh Nguyen', handle: 'linh', avatar: '🧑‍💻', email: 'linh@yesson.local', role: 'editor' as const },
+      {
+        id: 'person-linh',
+        name: 'Linh Nguyen',
+        handle: 'linh',
+        avatar: '🧑‍💻',
+        email: 'linh@yesson.local',
+        role: 'editor' as const,
+      },
     ];
 
     it('matches across select/status, multi_select, number, person, and formula values', () => {
-      expect(rowMatchesSearchQuery(evalRow, 'in progress', collection.properties, collection, {}, people)).toBe(true);
-      expect(rowMatchesSearchQuery(evalRow, 'frontend', collection.properties, collection, {}, people)).toBe(true);
-      expect(rowMatchesSearchQuery(evalRow, '13', collection.properties, collection, {}, people)).toBe(true);
-      expect(rowMatchesSearchQuery(evalRow, 'linh nguyen', collection.properties, collection, {}, people)).toBe(true);
-      expect(rowMatchesSearchQuery(evalRow, '130', collection.properties, collection, {}, people)).toBe(true);
-      expect(rowMatchesSearchQuery(evalRow, 'nonexistent-xyz', collection.properties, collection, {}, people)).toBe(false);
+      expect(
+        rowMatchesSearchQuery(
+          evalRow,
+          'in progress',
+          collection.properties,
+          collection,
+          {},
+          people,
+        ),
+      ).toBe(true);
+      expect(
+        rowMatchesSearchQuery(evalRow, 'frontend', collection.properties, collection, {}, people),
+      ).toBe(true);
+      expect(
+        rowMatchesSearchQuery(evalRow, '13', collection.properties, collection, {}, people),
+      ).toBe(true);
+      expect(
+        rowMatchesSearchQuery(
+          evalRow,
+          'linh nguyen',
+          collection.properties,
+          collection,
+          {},
+          people,
+        ),
+      ).toBe(true);
+      expect(
+        rowMatchesSearchQuery(evalRow, '130', collection.properties, collection, {}, people),
+      ).toBe(true);
+      expect(
+        rowMatchesSearchQuery(
+          evalRow,
+          'nonexistent-xyz',
+          collection.properties,
+          collection,
+          {},
+          people,
+        ),
+      ).toBe(false);
     });
 
     it('formats date ranges and times cleanly', () => {

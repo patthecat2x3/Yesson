@@ -23,11 +23,7 @@ import { PropertyEditor } from './PropertyEditor';
 import { PropertyMenuPopover } from './PropertyMenuPopover';
 import { evaluateCollectionRows } from './query-client';
 import { useDatabaseStore } from './store';
-import type {
-  ClientDatabaseTemplate,
-  ClientPropertyDef,
-  RowPropertyVisibility,
-} from './types';
+import type { ClientDatabaseTemplate, ClientPropertyDef, RowPropertyVisibility } from './types';
 
 function isPropertyValueEmpty(val: unknown): boolean {
   if (val === null || val === undefined || val === '') return true;
@@ -123,10 +119,10 @@ export function RowPropertyStack({
   const hiddenProps = nonPrimaryProps.filter((p) => !visibleProps.includes(p));
 
   const openMenuProp = openPropMenuId
-    ? nonPrimaryProps.find((p) => p.id === openPropMenuId) ?? null
+    ? (nonPrimaryProps.find((p) => p.id === openPropMenuId) ?? null)
     : null;
   const openVisProp = openVisMenuPropId
-    ? nonPrimaryProps.find((p) => p.id === openVisMenuPropId) ?? null
+    ? (nonPrimaryProps.find((p) => p.id === openVisMenuPropId) ?? null)
     : null;
 
   const renderPropertyRow = (prop: (typeof nonPrimaryProps)[number]) => {
@@ -167,7 +163,11 @@ export function RowPropertyStack({
               className="rounded p-0.5 opacity-0 transition yesson-hover group-hover:opacity-100 focus:opacity-100 cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {mode === 'always_show' ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+              {mode === 'always_show' ? (
+                <Eye className="h-3 w-3" />
+              ) : (
+                <EyeOff className="h-3 w-3" />
+              )}
             </button>
           )}
         </div>
@@ -211,9 +211,7 @@ export function RowPropertyStack({
             }`}
             style={{
               backgroundColor:
-                (propertyCommentCounts?.[prop.id] ?? 0) > 0
-                  ? 'var(--yesson-bg-yellow)'
-                  : undefined,
+                (propertyCommentCounts?.[prop.id] ?? 0) > 0 ? 'var(--yesson-bg-yellow)' : undefined,
               color:
                 (propertyCommentCounts?.[prop.id] ?? 0) > 0
                   ? 'var(--yesson-color-yellow)'
@@ -301,7 +299,10 @@ export function RowPropertyStack({
               }}
             >
               <Pin className="h-2.5 w-2.5" style={{ color: 'var(--yesson-accent)' }} />
-              <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              <span
+                className="text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 {prop.name}:
               </span>
               <div className="max-w-[140px]">
@@ -370,7 +371,10 @@ export function RowPropertyStack({
                       {secProps.length > 0 ? (
                         secProps.map(renderPropertyRow)
                       ) : (
-                        <div className="px-2 py-1 text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
+                        <div
+                          className="px-2 py-1 text-[11px]"
+                          style={{ color: 'var(--yesson-text-faint)' }}
+                        >
                           No properties in this tab.
                         </div>
                       )}
@@ -507,7 +511,10 @@ export function RowPropertyStack({
                     }}
                   >
                     <div className="mb-0.5 flex items-center gap-1 font-medium">
-                      <MessageSquare className="h-3 w-3" style={{ color: 'var(--yesson-color-yellow)' }} />
+                      <MessageSquare
+                        className="h-3 w-3"
+                        style={{ color: 'var(--yesson-color-yellow)' }}
+                      />
                       <span>{mod.title}</span>
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -674,7 +681,11 @@ export function RowPropertyStack({
             className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {showHidden ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+            {showHidden ? (
+              <ChevronDown className="h-3 w-3" />
+            ) : (
+              <ChevronRight className="h-3 w-3" />
+            )}
             <span>
               {showHidden
                 ? `Hide ${hiddenProps.length} hidden ${hiddenProps.length === 1 ? 'property' : 'properties'}`

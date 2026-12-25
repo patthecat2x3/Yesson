@@ -19,7 +19,9 @@ test.describe('P-M09-03: Publish to Web & Bulk Workspace Exports (incl. PDF)', (
 
     const publishPane = page.getByTestId('share-publish-pane');
     await expect(publishPane).toBeVisible();
-    await expect(publishPane).not.toContainText(/Upgrade|Billing|Enterprise Plan|Seat limit|Notion AI/i);
+    await expect(publishPane).not.toContainText(
+      /Upgrade|Billing|Enterprise Plan|Seat limit|Notion AI/i,
+    );
 
     // Publish the current page to web
     await page.getByTestId('publish-toggle-btn').click();
@@ -41,10 +43,7 @@ test.describe('P-M09-03: Publish to Web & Bulk Workspace Exports (incl. PDF)', (
     await expect(page.getByTestId('public-duplicate-btn')).toBeVisible();
 
     // Verify dynamic <meta name="robots" content="index, follow">
-    const robotsContent = await page
-      .locator('meta[name="robots"]')
-      .first()
-      .getAttribute('content');
+    const robotsContent = await page.locator('meta[name="robots"]').first().getAttribute('content');
     expect(robotsContent).toBe('index, follow');
 
     // Verify subtree-scoped public page search popover works
@@ -68,7 +67,9 @@ test.describe('P-M09-03: Publish to Web & Bulk Workspace Exports (incl. PDF)', (
     await expect(page.getByTestId('settings-modal')).toBeVisible();
 
     await page.getByTestId('settings-tab-public-pages').click();
-    await expect(page.getByTestId('settings-public-pages-panel')).toContainText('/public/e2e-handbook');
+    await expect(page.getByTestId('settings-public-pages-panel')).toContainText(
+      '/public/e2e-handbook',
+    );
 
     // 3. Verify Settings -> Workspace -> Export all workspace content opens Bulk Export Modal (Markdown/CSV, HTML, PDF)
     await page.getByTestId('settings-tab-workspace').click();
@@ -77,7 +78,9 @@ test.describe('P-M09-03: Publish to Web & Bulk Workspace Exports (incl. PDF)', (
 
     const exportModal = page.getByTestId('bulk-export-modal');
     await expect(exportModal).toBeVisible();
-    await expect(exportModal).not.toContainText(/Upgrade|Billing|Enterprise Plan|Seat limit|Notion AI/i);
+    await expect(exportModal).not.toContainText(
+      /Upgrade|Billing|Enterprise Plan|Seat limit|Notion AI/i,
+    );
     await expect(page.getByTestId('export-format-markdown_csv')).toBeVisible();
     await expect(page.getByTestId('export-format-html')).toBeVisible();
     await expect(page.getByTestId('export-format-pdf')).toBeVisible();

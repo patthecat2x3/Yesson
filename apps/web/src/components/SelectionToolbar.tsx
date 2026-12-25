@@ -98,8 +98,16 @@ const TURN_INTO_OPTIONS: ReadonlyArray<{
     apply: (e) => e.chain().focus().insertToggleHeading({ level: 3 }).run(),
   },
   { id: 'todo', label: 'To-do list', apply: (e) => e.chain().focus().toggleTaskList().run() },
-  { id: 'bullet', label: 'Bulleted list', apply: (e) => e.chain().focus().toggleBulletList().run() },
-  { id: 'ordered', label: 'Numbered list', apply: (e) => e.chain().focus().toggleOrderedList().run() },
+  {
+    id: 'bullet',
+    label: 'Bulleted list',
+    apply: (e) => e.chain().focus().toggleBulletList().run(),
+  },
+  {
+    id: 'ordered',
+    label: 'Numbered list',
+    apply: (e) => e.chain().focus().toggleOrderedList().run(),
+  },
   { id: 'toggle', label: 'Toggle list', apply: (e) => e.chain().focus().insertToggle().run() },
   { id: 'quote', label: 'Quote', apply: (e) => e.chain().focus().toggleBlockquote().run() },
   { id: 'callout', label: 'Callout', apply: (e) => e.chain().focus().insertCallout().run() },
@@ -442,7 +450,10 @@ export function SelectionToolbar({
               </button>
 
               {(canComment || onToggleSuggestingMode) && (
-                <span className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
+                <span
+                  className="mx-0.5 h-4 w-px"
+                  style={{ backgroundColor: 'var(--yesson-border)' }}
+                />
               )}
             </>
           )}
@@ -502,7 +513,10 @@ export function SelectionToolbar({
             boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
-          <div className="px-2 py-1 text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+          <div
+            className="px-2 py-1 text-[11px] font-medium"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
             Turn into
           </div>
           {TURN_INTO_OPTIONS.map((opt) => (
@@ -736,7 +750,9 @@ export function SelectionToolbar({
                     <button
                       key={`recent-${rc.kind}-${rc.value}`}
                       type="button"
-                      title={rc.kind === 'text' ? `${entry.label} text` : `${entry.label} background`}
+                      title={
+                        rc.kind === 'text' ? `${entry.label} text` : `${entry.label} background`
+                      }
                       className="flex h-7 w-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                       style={{
                         borderColor: 'var(--yesson-border)',

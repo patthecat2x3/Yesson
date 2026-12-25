@@ -1,7 +1,4 @@
-export type FetchLike = (
-  input: string | URL,
-  init?: RequestInit,
-) => Promise<Response>;
+export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 export interface YessonApiClientOptions {
   apiBaseUrl: string;
@@ -84,11 +81,7 @@ export class YessonPublicApiClient {
     this.fetchImpl = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
   }
 
-  private async request<T>(
-    method: string,
-    path: string,
-    body?: unknown,
-  ): Promise<T> {
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.token}`,
@@ -125,8 +118,7 @@ export class YessonPublicApiClient {
         typeof errObj['message'] === 'string' && errObj['message'].trim().length > 0
           ? errObj['message']
           : `Yesson API request failed (${res.status})`;
-      const requestId =
-        typeof errObj['request_id'] === 'string' ? errObj['request_id'] : undefined;
+      const requestId = typeof errObj['request_id'] === 'string' ? errObj['request_id'] : undefined;
       throw new YessonApiClientError(res.status, code, message, requestId);
     }
 
@@ -171,10 +163,7 @@ export class YessonPublicApiClient {
     return this.request<NotionBlockLike>('GET', `/v1/blocks/${encodeURIComponent(blockId)}`);
   }
 
-  async updateBlock(
-    blockId: string,
-    body: Record<string, unknown>,
-  ): Promise<NotionBlockLike> {
+  async updateBlock(blockId: string, body: Record<string, unknown>): Promise<NotionBlockLike> {
     return this.request<NotionBlockLike>(
       'PATCH',
       `/v1/blocks/${encodeURIComponent(blockId)}`,

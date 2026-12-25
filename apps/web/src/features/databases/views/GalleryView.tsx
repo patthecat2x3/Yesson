@@ -351,7 +351,10 @@ export function GalleryView({
             <div className="mt-0.5 space-y-1" onClick={(e) => e.stopPropagation()}>
               {cardProperties.map((prop) => (
                 <div key={prop.id} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="shrink-0 text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  <span
+                    className="shrink-0 text-[10px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
                     {prop.name}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -410,11 +413,16 @@ export function GalleryView({
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
                   </button>
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}
+                  >
                     <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
                     {bucket.label}
                   </span>
-                  <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  <span
+                    className="font-mono text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
                     {bucket.rows.length}
                   </span>
                 </div>

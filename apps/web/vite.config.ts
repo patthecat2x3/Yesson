@@ -5,7 +5,16 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react-swc';
 import { defineConfig, type Plugin } from 'vite';
 
-const PRECACHE_EXTS = new Set(['.js', '.css', '.html', '.ico', '.png', '.svg', '.woff2', '.webmanifest']);
+const PRECACHE_EXTS = new Set([
+  '.js',
+  '.css',
+  '.html',
+  '.ico',
+  '.png',
+  '.svg',
+  '.woff2',
+  '.webmanifest',
+]);
 
 function collectDistFiles(dir: string, rootDir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -181,8 +190,7 @@ self.addEventListener('fetch', (event) => {
   };
 }
 
-const DEFAULT_API_PROXY_TARGET =
-  process.env['YESSON_API_PROXY_TARGET'] ?? 'http://127.0.0.1:3001';
+const DEFAULT_API_PROXY_TARGET = process.env['YESSON_API_PROXY_TARGET'] ?? 'http://127.0.0.1:3001';
 
 export function createDevProxyConfig(target = DEFAULT_API_PROXY_TARGET) {
   const forward = { target, changeOrigin: true };

@@ -438,14 +438,9 @@ export interface PropertyDefLike {
   config: Record<string, unknown>;
 }
 
-export type CoerceResult =
-  | { ok: true; value: unknown }
-  | { ok: false; error: string };
+export type CoerceResult = { ok: true; value: unknown } | { ok: false; error: string };
 
-function resolveOptionId(
-  options: readonly SelectOption[],
-  raw: string,
-): string | null {
+function resolveOptionId(options: readonly SelectOption[], raw: string): string | null {
   const trimmed = raw.trim();
   const byId = options.find((o) => o.id === trimmed);
   if (byId) return byId.id;
@@ -479,7 +474,12 @@ export function validateAndCoercePropertyValue(
     if (prop.type === 'checkbox') {
       return { ok: true, value: false };
     }
-    if (prop.type === 'multi_select' || prop.type === 'person' || prop.type === 'files' || prop.type === 'relation') {
+    if (
+      prop.type === 'multi_select' ||
+      prop.type === 'person' ||
+      prop.type === 'files' ||
+      prop.type === 'relation'
+    ) {
       return { ok: true, value: [] };
     }
     return { ok: true, value: null };
@@ -522,7 +522,10 @@ export function validateAndCoercePropertyValue(
         const numericPart = isPercent ? cleaned.slice(0, -1).trim() : cleaned;
         const parsed = Number(numericPart);
         if (!Number.isFinite(parsed)) {
-          return { ok: false, error: `Number property "${prop.name}" could not parse "${rawValue}"` };
+          return {
+            ok: false,
+            error: `Number property "${prop.name}" could not parse "${rawValue}"`,
+          };
         }
         return { ok: true, value: isPercent ? parsed / 100 : parsed };
       }
@@ -544,7 +547,13 @@ export function validateAndCoercePropertyValue(
         if (lower === 'true' || lower === 'yes' || lower === '1' || lower === 'checked') {
           return { ok: true, value: true };
         }
-        if (lower === 'false' || lower === 'no' || lower === '0' || lower === 'unchecked' || lower === '') {
+        if (
+          lower === 'false' ||
+          lower === 'no' ||
+          lower === '0' ||
+          lower === 'unchecked' ||
+          lower === ''
+        ) {
           return { ok: true, value: false };
         }
       }
@@ -574,7 +583,10 @@ export function validateAndCoercePropertyValue(
       const items = Array.isArray(rawValue)
         ? rawValue
         : typeof rawValue === 'string' && rawValue.trim() !== ''
-          ? rawValue.split(',').map((s) => s.trim()).filter(Boolean)
+          ? rawValue
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
           : null;
       if (!items) {
         return {
@@ -651,8 +663,7 @@ export function validateAndCoercePropertyValue(
       const normalized: PersonValueItem[] = [];
       const seen = new Set<string>();
       for (const entry of rawList) {
-        const candidate =
-          typeof entry === 'string' ? { id: entry, kind: 'user' as const } : entry;
+        const candidate = typeof entry === 'string' ? { id: entry, kind: 'user' as const } : entry;
         const parsed = PersonValueItemSchema.safeParse(candidate);
         if (!parsed.success) {
           return {
@@ -732,7 +743,10 @@ export function validateAndCoercePropertyValue(
         return { ok: true, value: null };
       }
       if (!PHONE_RE.test(trimmed)) {
-        return { ok: false, error: `Invalid phone number "${rawValue}" for property "${prop.name}"` };
+        return {
+          ok: false,
+          error: `Invalid phone number "${rawValue}" for property "${prop.name}"`,
+        };
       }
       return { ok: true, value: trimmed };
     }
@@ -794,7 +808,8 @@ export function validateAndCoercePropertyValue(
 
     case 'created_by':
     case 'last_edited_by': {
-      const candidate = typeof rawValue === 'string' ? { id: rawValue, kind: 'user' as const } : rawValue;
+      const candidate =
+        typeof rawValue === 'string' ? { id: rawValue, kind: 'user' as const } : rawValue;
       const parsed = PersonValueItemSchema.safeParse(candidate);
       if (!parsed.success) {
         return { ok: false, error: `Invalid user reference for "${prop.name}"` };
@@ -921,7 +936,12 @@ export function convertPropertyValue(
 
   if (value === null || value === undefined) {
     if (toProp.type === 'checkbox') return false;
-    if (toProp.type === 'multi_select' || toProp.type === 'person' || toProp.type === 'files' || toProp.type === 'relation') {
+    if (
+      toProp.type === 'multi_select' ||
+      toProp.type === 'person' ||
+      toProp.type === 'files' ||
+      toProp.type === 'relation'
+    ) {
       return [];
     }
     return null;
@@ -929,9 +949,11 @@ export function convertPropertyValue(
 
   // Direct conversions between select / multi_select / status
   if (toProp.type === 'select' || toProp.type === 'multi_select') {
-    const targetOptions = ctx.targetOptions ?? (SelectPropertyConfigSchema.safeParse(toProp.config).success
-      ? [...SelectPropertyConfigSchema.parse(toProp.config).options]
-      : []);
+    const targetOptions =
+      ctx.targetOptions ??
+      (SelectPropertyConfigSchema.safeParse(toProp.config).success
+        ? [...SelectPropertyConfigSchema.parse(toProp.config).options]
+        : []);
 
     let rawNames: string[] = [];
     if (fromProp.type === 'multi_select' && Array.isArray(value)) {
@@ -946,7 +968,10 @@ export function convertPropertyValue(
       if (str) {
         rawNames =
           toProp.type === 'multi_select'
-            ? str.split(',').map((s) => s.trim()).filter(Boolean)
+            ? str
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
             : [str];
       }
     }
@@ -1008,7 +1033,7 @@ export function convertPropertyValue(
     const str = extractPlainString(fromProp, value);
     if (!str) return toProp.type === 'title' ? '' : null;
     const coerced = validateAndCoercePropertyValue(toProp, str);
-    return coerced.ok ? coerced.value : (toProp.type === 'title' ? '' : null);
+    return coerced.ok ? coerced.value : toProp.type === 'title' ? '' : null;
   }
 
   // Incompatible target types (e.g., text -> person/files/relation/rollup/formula)

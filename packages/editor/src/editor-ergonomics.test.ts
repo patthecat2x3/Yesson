@@ -389,7 +389,9 @@ describe('@yesson/editor — P-M01-03 Block Ergonomics & Advanced Layout Blocks'
       expect(editor2.state.doc.textContent).toContain('Shared spec');
 
       // Edit inside Page 1's synced block -> live propagation to Page 2
-      editor1.view.dispatch(editor1.state.tr.insertText(' v2', page1SyncedInnerPos + 'Shared spec'.length));
+      editor1.view.dispatch(
+        editor1.state.tr.insertText(' v2', page1SyncedInnerPos + 'Shared spec'.length),
+      );
       expect(editor1.state.doc.textContent).toContain('Shared spec v2');
       expect(editor2.state.doc.textContent).toContain('Shared spec v2');
 
@@ -427,7 +429,11 @@ describe('@yesson/editor — P-M01-03 Block Ergonomics & Advanced Layout Blocks'
         type: 'doc',
         content: [
           { type: 'paragraph', content: [{ type: 'text', text: 'Parent' }] },
-          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Child Heading' }] },
+          {
+            type: 'heading',
+            attrs: { level: 2 },
+            content: [{ type: 'text', text: 'Child Heading' }],
+          },
           { type: 'paragraph', content: [{ type: 'text', text: 'Child Para' }] },
         ],
       },
@@ -463,24 +469,22 @@ describe('@yesson/editor — P-M01-03 Block Ergonomics & Advanced Layout Blocks'
 
       // Verify Yjs peer convergence & snapshot persistence
       const peerJson = e2.getJSON();
-      const peerNb = peerJson.content?.[0] as { type?: string; content?: Array<{ type?: string; content?: Array<{ type?: string }> }> } | undefined;
+      const peerNb = peerJson.content?.[0] as
+        | { type?: string; content?: Array<{ type?: string; content?: Array<{ type?: string }> }> }
+        | undefined;
       expect(peerNb?.type).toBe('nestedBlock');
       expect(peerNb?.content?.[1]?.type).toBe('nestedChildren');
-      expect(peerNb?.content?.[1]?.content?.map((n) => n.type)).toEqual([
-        'heading',
-        'paragraph',
-      ]);
+      expect(peerNb?.content?.[1]?.content?.map((n) => n.type)).toEqual(['heading', 'paragraph']);
 
       // Verify Markdown round-trip preserves nestedBlock structure
       const md = docToMarkdown(e1.getJSON());
       expect(md).toContain(':::nested-block');
       const roundTripped = markdownToDoc(md);
-      const rtNb = roundTripped.content?.[0] as { type?: string; content?: Array<{ type?: string; content?: Array<{ type?: string }> }> } | undefined;
+      const rtNb = roundTripped.content?.[0] as
+        | { type?: string; content?: Array<{ type?: string; content?: Array<{ type?: string }> }> }
+        | undefined;
       expect(rtNb?.type).toBe('nestedBlock');
-      expect(rtNb?.content?.[1]?.content?.map((n) => n.type)).toEqual([
-        'heading',
-        'paragraph',
-      ]);
+      expect(rtNb?.content?.[1]?.content?.map((n) => n.type)).toEqual(['heading', 'paragraph']);
 
       // Outdenting only the first child keeps document order (Parent, Child Heading, Child Para)
       expect(e1.commands.outdentBlocksByIds([childH2Id])).toBe(true);

@@ -104,9 +104,7 @@ export const TableOfContentsNode = Node.create({
         syncAttrs(currentNode);
 
         const headings = extractDocumentHeadings(editor.state.doc);
-        const signature = headings
-          .map((h) => `${h.blockId}|${h.level}|${h.text}`)
-          .join('\n');
+        const signature = headings.map((h) => `${h.blockId}|${h.level}|${h.text}`).join('\n');
 
         if (signature === lastSignature) {
           return;

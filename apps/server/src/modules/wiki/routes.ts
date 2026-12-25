@@ -13,7 +13,9 @@ import type { WikiVerificationService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -42,9 +44,7 @@ export function registerWikiVerificationRoutes(
       const actorId = resolveRequestActorId(request, query['actor_id']);
 
       const verification = await wikiService.getVerification(workspaceId, blockId, actorId);
-      return reply
-        .status(200)
-        .send(PageVerificationResponseSchema.parse({ verification }));
+      return reply.status(200).send(PageVerificationResponseSchema.parse({ verification }));
     });
 
     app.put(`${prefix}/:id/verification`, async (request, reply) => {

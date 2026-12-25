@@ -43,7 +43,10 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     await page.getByTestId('chart-palette-select-option-ocean').click();
     await inlineDb.getByTestId('chart-show-data-labels').click();
     await inlineDb.getByTestId('chart-x-label-input').fill('Workflow Stage');
-    await expect(inlineDb.getByTestId('chart-canvas')).toHaveAttribute('data-chart-palette', 'ocean');
+    await expect(inlineDb.getByTestId('chart-canvas')).toHaveAttribute(
+      'data-chart-palette',
+      'ocean',
+    );
 
     // Switch through Horizontal Bar, Line, and Donut charts
     await inlineDb.getByTestId('chart-type-horizontal_bar').click();

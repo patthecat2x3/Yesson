@@ -17,9 +17,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('workspace_id', 'uuid', (col) =>
       col.notNull().references('workspace.id').onDelete('cascade'),
     )
-    .addColumn('page_id', 'uuid', (col) =>
-      col.notNull().references('block.id').onDelete('cascade'),
-    )
+    .addColumn('page_id', 'uuid', (col) => col.notNull().references('block.id').onDelete('cascade'))
     .addColumn('anchor_type', 'text', (col) => col.notNull().defaultTo('page'))
     .addColumn('block_id', 'uuid')
     .addColumn('inline_mark_id', 'text')
@@ -104,9 +102,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('workspace_id', 'uuid', (col) =>
       col.notNull().references('workspace.id').onDelete('cascade'),
     )
-    .addColumn('page_id', 'uuid', (col) =>
-      col.notNull().references('block.id').onDelete('cascade'),
-    )
+    .addColumn('page_id', 'uuid', (col) => col.notNull().references('block.id').onDelete('cascade'))
     .addColumn('user_id', 'text', (col) => col.notNull())
     .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .addPrimaryKeyConstraint('pk_page_follow', ['workspace_id', 'page_id', 'user_id'])
@@ -125,9 +121,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('workspace_id', 'uuid', (col) =>
       col.notNull().references('workspace.id').onDelete('cascade'),
     )
-    .addColumn('page_id', 'uuid', (col) =>
-      col.notNull().references('block.id').onDelete('cascade'),
-    )
+    .addColumn('page_id', 'uuid', (col) => col.notNull().references('block.id').onDelete('cascade'))
     .addColumn('category', 'text', (col) => col.notNull())
     .addColumn('event_type', 'text', (col) => col.notNull())
     .addColumn('actor_id', 'text')

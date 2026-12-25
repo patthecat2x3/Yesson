@@ -254,11 +254,7 @@ export function GraphView({
     for (let i = 0; i < count; i += 1) {
       const n = graphData.nodes[i]!;
       const isCenter = activeCenter !== null && n.id === activeCenter;
-      const radius = isCenter
-        ? 0
-        : isSmall
-          ? 24 + i * 10
-          : Math.sqrt(i + 1) * (isLarge ? 12 : 18);
+      const radius = isCenter ? 0 : isSmall ? 24 + i * 10 : Math.sqrt(i + 1) * (isLarge ? 12 : 18);
       const angle = isSmall ? (i * 2 * Math.PI) / Math.max(1, count) : i * goldenAngle;
       const degree = n.inDegree + n.outDegree;
       const size = isCenter
@@ -282,7 +278,11 @@ export function GraphView({
     }
 
     for (const e of graphData.edges) {
-      if (graph.hasNode(e.source) && graph.hasNode(e.target) && !graph.hasEdge(e.source, e.target)) {
+      if (
+        graph.hasNode(e.source) &&
+        graph.hasNode(e.target) &&
+        !graph.hasEdge(e.source, e.target)
+      ) {
         graph.addEdgeWithKey(e.id, e.source, e.target, {
           color:
             activeTheme === 'dark'
@@ -469,7 +469,10 @@ export function GraphView({
         const durations: number[] = [];
         // Start a smooth animated pan/zoom so Sigma's WebGL hideEdgesOnMove fast path is active
         const animPromise = camera
-          ? camera.animate({ x: 0.58, y: 0.44, ratio: 0.65 }, { duration: Math.max(450, frames * 18) })
+          ? camera.animate(
+              { x: 0.58, y: 0.44, ratio: 0.65 },
+              { duration: Math.max(450, frames * 18) },
+            )
           : Promise.resolve();
         let last = performance.now();
         for (let f = 0; f < frames; f += 1) {
@@ -655,7 +658,8 @@ export function GraphView({
             className="hidden sm:inline font-mono text-[11px]"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {graphData.nodes.length.toLocaleString()} nodes · {graphData.edges.length.toLocaleString()} edges
+            {graphData.nodes.length.toLocaleString()} nodes ·{' '}
+            {graphData.edges.length.toLocaleString()} edges
           </span>
         </div>
 
@@ -764,7 +768,10 @@ export function GraphView({
 
             {/* Local Graph Depth Slider (1..3 hops) & Direction */}
             {isLocal && (
-              <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div
+                className="space-y-2 border-t pt-2"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
                 <div className="flex items-center justify-between">
                   <span className="font-medium opacity-75">Depth</span>
                   <span data-testid="local-graph-depth-value" className="font-mono font-semibold">
@@ -792,7 +799,9 @@ export function GraphView({
                           ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
                           : 'hover:bg-neutral-500/10'
                       }`}
-                      style={direction === dir ? undefined : { borderColor: 'var(--yesson-border)' }}
+                      style={
+                        direction === dir ? undefined : { borderColor: 'var(--yesson-border)' }
+                      }
                       onClick={() => setDirection(dir)}
                     >
                       {dir}
@@ -803,7 +812,10 @@ export function GraphView({
             )}
 
             {/* Teamspace Filter */}
-            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-1 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <label className="block text-[11px] font-medium opacity-75">Teamspace</label>
               <Select
                 ariaLabel="Filter graph by teamspace"
@@ -822,7 +834,10 @@ export function GraphView({
             </div>
 
             {/* Color Groups */}
-            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-1 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="text-[11px] font-medium opacity-75">Color groups</div>
               <div className="grid grid-cols-3 gap-1">
                 {(['teamspace', 'type', 'degree'] as const).map((grp) => (
@@ -866,7 +881,10 @@ export function GraphView({
             </div>
 
             {/* Node Types */}
-            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-1 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="text-[11px] font-medium opacity-75">Node types</div>
               <div className="flex flex-wrap gap-1">
                 {ALL_NODE_TYPES.map((t) => {
@@ -892,7 +910,10 @@ export function GraphView({
             </div>
 
             {/* Edge Kinds */}
-            <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+            <div
+              className="space-y-1 border-t pt-2"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
               <div className="text-[11px] font-medium opacity-75">Edge types</div>
               <div className="flex flex-wrap gap-1">
                 {ALL_EDGE_KINDS.map((k) => {
@@ -921,7 +942,10 @@ export function GraphView({
 
             {/* Quick Interactive Node List for Keyboard / Accessible Navigation */}
             {!stressMode && graphData.nodes.length > 0 && (
-              <div className="space-y-1 border-t pt-2" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div
+                className="space-y-1 border-t pt-2"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
                 <div className="text-[11px] font-medium opacity-75">
                   Visible nodes ({graphData.nodes.length})
                 </div>

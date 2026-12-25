@@ -4,17 +4,8 @@ import { rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import {
-  type BlobAsset,
-  BlobAssetSchema,
-  createUuidV7,
-  isUuidV7,
-} from '@yesson/contracts';
-import {
-  buildContentAddressedKey,
-  type BlobRange,
-  type BlobStore,
-} from '@yesson/storage';
+import { type BlobAsset, BlobAssetSchema, createUuidV7, isUuidV7 } from '@yesson/contracts';
+import { buildContentAddressedKey, type BlobRange, type BlobStore } from '@yesson/storage';
 import type { Kysely } from 'kysely';
 import type { BlobAssetRow, Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
@@ -82,7 +73,11 @@ export function isUntrustedActiveContent(mimeType: string, filename: string): bo
   if (UNTRUSTED_ACTIVE_MIME_TYPES.has(normalizedMime)) {
     return true;
   }
-  if (normalizedMime.includes('svg') || normalizedMime.includes('html') || normalizedMime.includes('javascript')) {
+  if (
+    normalizedMime.includes('svg') ||
+    normalizedMime.includes('html') ||
+    normalizedMime.includes('javascript')
+  ) {
     return true;
   }
   const ext = path.extname(filename).toLowerCase();
@@ -308,10 +303,7 @@ export class BlobAssetService {
     return row ? toBlobAsset(row) : null;
   }
 
-  async openAssetStream(
-    asset: BlobAsset,
-    range?: BlobRange,
-  ): Promise<ReadableStream<Uint8Array>> {
+  async openAssetStream(asset: BlobAsset, range?: BlobRange): Promise<ReadableStream<Uint8Array>> {
     return this.blobStore.get(asset.storage_key, range);
   }
 }

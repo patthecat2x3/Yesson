@@ -149,7 +149,10 @@ export function FeedView({
           backgroundColor: 'var(--yesson-bg-subtle)',
         }}
       >
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
+        <div
+          className="mb-2 flex items-center gap-1.5 text-xs font-semibold"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
           <Plus className="h-3.5 w-3.5" style={{ color: 'var(--yesson-accent)' }} />
           <span>New update</span>
         </div>

@@ -26,7 +26,9 @@ import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { TeamspacesService } from '../teamspaces/service.js';
 
 interface SafeParseSchema<T> {
-  safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+  safeParse(
+    input: unknown,
+  ): { success: true; data: T } | { success: false; error: { issues: unknown[] } };
 }
 
 function parseOrThrow<T>(schema: SafeParseSchema<T>, input: unknown): T {
@@ -109,11 +111,20 @@ export function registerBlockRoutes(
     const actorId = resolveRequestActorId(request, body.actor_id);
     if (permissionsService && shouldEnforceAcl(request, actorId)) {
       if (body.parent_id) {
-        await permissionsService.assertCan(body.workspace_id, body.parent_id, actorId, 'edit_content');
+        await permissionsService.assertCan(
+          body.workspace_id,
+          body.parent_id,
+          actorId,
+          'edit_content',
+        );
       } else {
         const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
         if (!actor.isLegacyOpenWorkspace && !actor.isNonGuestMember) {
-          throw new HttpError(403, 'forbidden', 'Workspace member access required to create root pages');
+          throw new HttpError(
+            403,
+            'forbidden',
+            'Workspace member access required to create root pages',
+          );
         }
       }
       if (body.teamspace_id && teamspacesService) {
@@ -277,7 +288,10 @@ export function registerBlockRoutes(
         await securityPolicyService.assertCrossWorkspaceDuplicateAllowed(body.workspace_id, id);
       }
       if (permissionsService && shouldEnforceAcl(request, actorId)) {
-        const targetActor = await permissionsService.resolveActor(body.target_workspace_id, actorId);
+        const targetActor = await permissionsService.resolveActor(
+          body.target_workspace_id,
+          actorId,
+        );
         if (!targetActor.isNonGuestMember && !targetActor.isLegacyOpenWorkspace) {
           throw new HttpError(
             403,

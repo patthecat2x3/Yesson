@@ -48,8 +48,7 @@ export interface BoardViewProps {
     color?: PropertyOptionColor,
   ) => { id: string } | null;
   onReorderSelectOptions?:
-    | ((propertyId: string, fromIndex: number, toIndex: number) => void)
-    | undefined;
+    ((propertyId: string, fromIndex: number, toIndex: number) => void) | undefined;
   onOpenRow: (rowId: string) => void;
   onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
   onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
@@ -110,7 +109,7 @@ export function BoardView({
   );
 
   const groupProp = effectiveGroupBy
-    ? collection.properties.find((p) => p.id === effectiveGroupBy.property_id) ?? null
+    ? (collection.properties.find((p) => p.id === effectiveGroupBy.property_id) ?? null)
     : null;
 
   const columns = useMemo(
@@ -118,7 +117,10 @@ export function BoardView({
     [rows, effectiveGroupBy, collection.properties],
   );
   const swimlanes = useMemo(
-    () => (view.subGroupBy ? groupEvaluatedRows(rows, view.subGroupBy, null, collection.properties) : null),
+    () =>
+      view.subGroupBy
+        ? groupEvaluatedRows(rows, view.subGroupBy, null, collection.properties)
+        : null,
     [rows, view.subGroupBy, collection.properties],
   );
 
@@ -339,7 +341,10 @@ export function BoardView({
           <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
             {cardProperties.map((prop) => (
               <div key={prop.id} className="flex items-center justify-between gap-2 text-xs">
-                <span className="shrink-0 text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="shrink-0 text-[10px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   {prop.name}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -458,7 +463,8 @@ export function BoardView({
             }}
             className={`${viewport.isMobile ? 'w-full' : `${cardWidthClass} shrink-0`} rounded-[10px] border p-2 transition-colors`}
             style={{
-              borderColor: dragOverKey === dropKey ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+              borderColor:
+                dragOverKey === dropKey ? 'var(--yesson-accent)' : 'var(--yesson-border)',
               backgroundColor: dragOverKey === dropKey ? 'var(--yesson-accent-subtle)' : colTint,
             }}
           >
@@ -507,7 +513,8 @@ export function BoardView({
               onClick={() => {
                 const props: Record<string, unknown> = {};
                 if (effectiveGroupBy) props[effectiveGroupBy.property_id] = col.value;
-                if (view.subGroupBy && swimlane) props[view.subGroupBy.property_id] = swimlane.value;
+                if (view.subGroupBy && swimlane)
+                  props[view.subGroupBy.property_id] = swimlane.value;
                 onAddRow(props);
               }}
               className="mt-2 flex w-full items-center gap-1 rounded-[6px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"

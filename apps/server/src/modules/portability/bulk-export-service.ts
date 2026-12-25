@@ -94,9 +94,7 @@ function formatCellValue(
 ): string {
   if (value === null || value === undefined) return '';
   if (propType === 'relation' && Array.isArray(value)) {
-    return value
-      .map((id) => titleByBlockId.get(String(id).toLowerCase()) ?? String(id))
-      .join(', ');
+    return value.map((id) => titleByBlockId.get(String(id).toLowerCase()) ?? String(id)).join(', ');
   }
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ');
   if (typeof value === 'object') {
@@ -165,7 +163,7 @@ export class BulkExportService {
     actorId: string | null,
   ): Promise<BulkExportJob> {
     const workspaceId = input.workspace_id;
-    const rootBlockId = input.scope === 'page' ? input.root_block_id ?? null : null;
+    const rootBlockId = input.scope === 'page' ? (input.root_block_id ?? null) : null;
 
     await this.securityPolicyService.assertExportAllowed(workspaceId, rootBlockId);
 
@@ -301,8 +299,7 @@ export class BulkExportService {
 
     const allowedBlocks = allBlocks.filter(
       (b) =>
-        readableIds.has(b.id) &&
-        (!b.teamspace_id || !exportDisabledTeamspaces.has(b.teamspace_id)),
+        readableIds.has(b.id) && (!b.teamspace_id || !exportDisabledTeamspaces.has(b.teamspace_id)),
     );
 
     if (scope === 'workspace') {
@@ -487,7 +484,9 @@ export class BulkExportService {
       };
 
       const usedEntryPaths = new Set<string>(zipFiles.map((f) => f.name.toLowerCase()));
-      const pageBlocks = blocks.filter((b) => b.type !== 'database' && !collectionByBlockId.has(b.id));
+      const pageBlocks = blocks.filter(
+        (b) => b.type !== 'database' && !collectionByBlockId.has(b.id),
+      );
       const dbBlocks = blocks.filter((b) => b.type === 'database' || collectionByBlockId.has(b.id));
 
       // Precompute relative paths for cross-page links
@@ -513,7 +512,9 @@ export class BulkExportService {
       }
 
       const inlineDataUriByBlobId =
-        existing.format === 'pdf' ? await this.resolveBlobDataUriMap(allBlobs) : new Map<string, string>();
+        existing.format === 'pdf'
+          ? await this.resolveBlobDataUriMap(allBlobs)
+          : new Map<string, string>();
       if (existing.format === 'pdf') {
         assetsBundled = inlineDataUriByBlobId.size;
       }
@@ -554,7 +555,10 @@ export class BulkExportService {
               if (!target) return null;
               const targetFile = filePathByBlockId.get(target.id);
               if (!targetFile) return null;
-              return { href: relativePosixPath(currentDir, targetFile), label: label || target.title };
+              return {
+                href: relativePosixPath(currentDir, targetFile),
+                label: label || target.title,
+              };
             },
             resolveBlobSrc: (blobId) => {
               const assetName = assetFilenameByBlobId.get(blobId);
@@ -623,7 +627,9 @@ export class BulkExportService {
             row.title,
             ...props
               .filter((p) => p.type !== 'title')
-              .map((p) => formatCellValue(rowProps[p.id], p.type as PropertyType, titleByBlockIdLower)),
+              .map((p) =>
+                formatCellValue(rowProps[p.id], p.type as PropertyType, titleByBlockIdLower),
+              ),
           ];
         });
 
@@ -641,8 +647,7 @@ export class BulkExportService {
               <tbody>
                 ${csvRows
                   .map(
-                    (r) =>
-                      `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`,
+                    (r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`,
                   )
                   .join('')}
               </tbody>

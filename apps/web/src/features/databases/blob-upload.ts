@@ -65,7 +65,9 @@ export async function uploadDatabaseBlobFile(
 export function isImageFile(name?: string, url?: string, mimeType?: string): boolean {
   if (mimeType && mimeType.startsWith('image/')) return true;
   const target = `${name ?? ''} ${url ?? ''}`.toLowerCase();
-  return /\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?|$|\s)/.test(target) || target.includes('data:image/');
+  return (
+    /\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?|$|\s)/.test(target) || target.includes('data:image/')
+  );
 }
 
 export function formatDateValueForDisplay(raw: unknown): string {
@@ -148,26 +150,20 @@ export function formatPropertyValueForSearch(
     case 'multi_select': {
       const ids = Array.isArray(value) ? (value as string[]) : [];
       const opts = getSelectOptions(prop);
-      return ids
-        .map((id) => opts.find((o) => o.id === id || o.name === id)?.name ?? id)
-        .join(' ');
+      return ids.map((id) => opts.find((o) => o.id === id || o.name === id)?.name ?? id).join(' ');
     }
     case 'person':
     case 'created_by':
     case 'last_edited_by': {
       const ids = Array.isArray(value) ? (value as string[]) : [String(value)];
-      return ids
-        .map((id) => people.find((p) => p.id === id)?.name ?? id)
-        .join(' ');
+      return ids.map((id) => people.find((p) => p.id === id)?.name ?? id).join(' ');
     }
     case 'relation': {
       const targetColId = String(prop.config['target_collection_id'] ?? collection.id);
       const targetCol = allCollections[targetColId];
       const ids = Array.isArray(value) ? (value as string[]) : [];
       if (!targetCol) return ids.join(' ');
-      return ids
-        .map((id) => targetCol.rows.find((r) => r.id === id)?.title ?? '')
-        .join(' ');
+      return ids.map((id) => targetCol.rows.find((r) => r.id === id)?.title ?? '').join(' ');
     }
     case 'date': {
       if (typeof value === 'object' && value !== null && 'start' in value) {
@@ -216,7 +212,13 @@ export function rowMatchesSearchQuery(
   if ((evalRow.row.title || '').toLowerCase().includes(q)) return true;
   if ((evalRow.row.contentSnippet || '').toLowerCase().includes(q)) return true;
   for (const prop of visibleProperties) {
-    const formatted = formatPropertyValueForSearch(prop, evalRow, collection, allCollections, people);
+    const formatted = formatPropertyValueForSearch(
+      prop,
+      evalRow,
+      collection,
+      allCollections,
+      people,
+    );
     if (formatted.toLowerCase().includes(q)) return true;
   }
   return false;

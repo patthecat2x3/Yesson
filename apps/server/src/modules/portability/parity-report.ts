@@ -41,7 +41,8 @@ export function formatParityReportMarkdown(report: ParityReport): string {
     lines.push('| --- | --- | --- | --- | --- | --- | --- |');
     for (const fc of report.formula_checks) {
       const status = fc.matched ? 'PASS' : `FAIL${fc.error ? ` (${fc.error})` : ''}`;
-      const esc = (v: string | null) => (v ?? '*(empty)*').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+      const esc = (v: string | null) =>
+        (v ?? '*(empty)*').replace(/\|/g, '\\|').replace(/\n/g, ' ');
       lines.push(
         `| ${esc(fc.collection_title)} | ${esc(fc.property_name)} | ${esc(fc.row_title)} | \`${esc(fc.expression)}\` | ${esc(fc.notion_value)} | ${esc(fc.yesson_value)} | ${status} |`,
       );
@@ -64,7 +65,9 @@ export function formatParityReportMarkdown(report: ParityReport): string {
   if (report.warnings.length > 0) {
     lines.push('## Warnings', '');
     for (const w of report.warnings) {
-      lines.push(`- **\`${w.code}\`**${w.external_id ? ` (\`${w.external_id}\`)` : ''}: ${w.message}`);
+      lines.push(
+        `- **\`${w.code}\`**${w.external_id ? ` (\`${w.external_id}\`)` : ''}: ${w.message}`,
+      );
     }
     lines.push('');
   }

@@ -110,7 +110,10 @@ function generateSelfSignedRsaX509(cn = 'mock-idp.yesson.test'): {
   const sig = signer.sign(privateKey);
 
   const certDer = derSeq(tbs, sha256WithRsaAlg, derBitString(sig));
-  const b64 = certDer.toString('base64').match(/.{1,64}/g)!.join('\n');
+  const b64 = certDer
+    .toString('base64')
+    .match(/.{1,64}/g)!
+    .join('\n');
   const certificatePem = `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----`;
 
   // Sanity check with Node's X509Certificate parser
@@ -120,7 +123,10 @@ function generateSelfSignedRsaX509(cn = 'mock-idp.yesson.test'): {
 
 function extractCookieHeader(setCookie: string | string[] | undefined): string {
   const arr = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
-  return arr.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; ');
+  return arr
+    .map((c) => c.split(';')[0] ?? '')
+    .filter(Boolean)
+    .join('; ');
 }
 
 function signJwtRs256(
@@ -144,7 +150,14 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
   let oidcKeyPair: crypto.KeyPairKeyObjectResult;
   const oidcExpectedCodes = new Map<
     string,
-    { nonce: string; codeChallenge: string; email: string; name: string; sub: string; tamperSig?: boolean }
+    {
+      nonce: string;
+      codeChallenge: string;
+      email: string;
+      name: string;
+      sub: string;
+      tamperSig?: boolean;
+    }
   >();
 
   let workspaceAId: string;
@@ -246,7 +259,9 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
 
       if (req.method === 'GET' && url.pathname === '/userinfo') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ sub: 'oidc-user', email: 'fallback@acme.test', name: 'OIDC User' }));
+        res.end(
+          JSON.stringify({ sub: 'oidc-user', email: 'fallback@acme.test', name: 'OIDC User' }),
+        );
         return;
       }
 
@@ -461,10 +476,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
         certificatePem,
       });
 
-      let signedAssertion = unsignedAssertion.replace(
-        '</saml:Issuer>',
-        `</saml:Issuer>${sigXml}`,
-      );
+      let signedAssertion = unsignedAssertion.replace('</saml:Issuer>', `</saml:Issuer>${sigXml}`);
       if (opts.tamperEmailAfterSign) {
         signedAssertion = signedAssertion.replace(opts.email, 'attacker@evil.test');
       }
@@ -817,7 +829,11 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
       method: 'POST',
       url: '/internal/pages',
       headers: { 'x-actor-id': ownerUserId },
-      payload: { workspace_id: workspaceAId, title: 'SCIM Group Restricted Page', restrict_access: true },
+      payload: {
+        workspace_id: workspaceAId,
+        title: 'SCIM Group Restricted Page',
+        restrict_access: true,
+      },
     });
     expect(privPageRes.statusCode).toBe(201);
     const privPageId = (privPageRes.json() as { id: string }).id;
@@ -1223,7 +1239,11 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
           method: 'POST',
           url: `/api/workspaces/${workspaceAId}/guest-invites`,
           headers: { 'x-actor-id': ownerUserId },
-          payload: { block_id: lockedPageId, email: 'ext-guest2@outside.test', permission_level: 'can_view' },
+          payload: {
+            block_id: lockedPageId,
+            email: 'ext-guest2@outside.test',
+            permission_level: 'can_view',
+          },
         })
       ).statusCode,
     ).toBe(403);

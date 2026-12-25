@@ -1,8 +1,4 @@
-import {
-  CollectionDetailSchema,
-  CollectionViewSchema,
-  WorkspaceSchema,
-} from '@yesson/contracts';
+import { CollectionDetailSchema, CollectionViewSchema, WorkspaceSchema } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -66,7 +62,10 @@ describe.skipIf(!pgAvailable)(
       createdUserIds.push(body.user.id);
       const setCookie = res.headers['set-cookie'];
       const cookies = Array.isArray(setCookie) ? setCookie : [setCookie ?? ''];
-      const cookie = cookies.map((c) => c.split(';')[0] ?? '').filter(Boolean).join('; ');
+      const cookie = cookies
+        .map((c) => c.split(';')[0] ?? '')
+        .filter(Boolean)
+        .join('; ');
       return { id: body.user.id, cookie };
     }
 
@@ -114,10 +113,7 @@ describe.skipIf(!pgAvailable)(
       contentEditorUser = await signUp('content', 'Content Editor');
       viewerUser = await signUp('viewer', 'Viewer');
 
-      const addMember = async (
-        userId: string,
-        role: 'workspace_owner' | 'member',
-      ) => {
+      const addMember = async (userId: string, role: 'workspace_owner' | 'member') => {
         const res = await app.inject({
           method: 'POST',
           url: `/api/workspaces/${workspaceA}/members`,
@@ -272,7 +268,9 @@ describe.skipIf(!pgAvailable)(
       expect(dashRes.statusCode, dashRes.body).toBe(201);
       const dashView = CollectionViewSchema.parse(dashRes.json());
       expect(dashView.type).toBe('dashboard');
-      expect((dashView.view_settings['dashboard'] as { widgets: unknown[] }).widgets).toHaveLength(3);
+      expect((dashView.view_settings['dashboard'] as { widgets: unknown[] }).widgets).toHaveLength(
+        3,
+      );
 
       const customRes = await app.inject({
         method: 'POST',
@@ -315,7 +313,9 @@ describe.skipIf(!pgAvailable)(
       const persistedDash = detail.views.find((v) => v.id === dashView.id);
       const persistedCustom = detail.views.find((v) => v.id === customView.id);
       expect(persistedDash?.type).toBe('dashboard');
-      expect((persistedDash?.view_settings['dashboard'] as { widgets: unknown[] }).widgets).toHaveLength(3);
+      expect(
+        (persistedDash?.view_settings['dashboard'] as { widgets: unknown[] }).widgets,
+      ).toHaveLength(3);
       expect(persistedCustom?.type).toBe('custom');
       expect((persistedCustom?.view_settings['custom'] as { height: number }).height).toBe(520);
     });

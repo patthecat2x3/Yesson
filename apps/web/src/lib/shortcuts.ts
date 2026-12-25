@@ -506,8 +506,7 @@ export function matchShortcutEvent(
 }
 
 export type LastUsedColor =
-  | { kind: 'text'; value: NotionColorHue }
-  | { kind: 'background'; value: NotionBackgroundColor };
+  { kind: 'text'; value: NotionColorHue } | { kind: 'background'; value: NotionBackgroundColor };
 
 const LAST_COLOR_STORAGE_KEY = 'yesson.lastUsedColor.v1';
 

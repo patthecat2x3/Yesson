@@ -25,9 +25,7 @@ export const INTEGRATION_SCOPES = [
   'read_user_info_with_email',
 ] as const;
 
-export const IntegrationScopeSchema = z
-  .enum(INTEGRATION_SCOPES)
-  .openapi('IntegrationScope');
+export const IntegrationScopeSchema = z.enum(INTEGRATION_SCOPES).openapi('IntegrationScope');
 export type IntegrationScope = z.infer<typeof IntegrationScopeSchema>;
 
 export const IntegrationCapabilitiesSchema = z
@@ -189,7 +187,9 @@ export const CreateIntegrationRequestSchema = z
     description: z.string().max(1000).optional().default(''),
     icon_url: z.string().url().max(2048).nullable().optional(),
     kind: IntegrationKindSchema.optional().default('internal'),
-    capabilities: IntegrationCapabilitiesSchema.optional().default(DEFAULT_INTEGRATION_CAPABILITIES),
+    capabilities: IntegrationCapabilitiesSchema.optional().default(
+      DEFAULT_INTEGRATION_CAPABILITIES,
+    ),
     redirect_uris: z.array(RedirectUriSchema).max(20).optional().default([]),
     actor_id: uuidV7Schema.nullable().optional(),
   })
@@ -236,9 +236,7 @@ export const RotateIntegrationSecretResponseSchema = z
     client_secret_prefix: z.string().optional(),
   })
   .openapi('RotateIntegrationSecretResponse');
-export type RotateIntegrationSecretResponse = z.infer<
-  typeof RotateIntegrationSecretResponseSchema
->;
+export type RotateIntegrationSecretResponse = z.infer<typeof RotateIntegrationSecretResponseSchema>;
 
 export const PageConnectionSchema = z
   .object({

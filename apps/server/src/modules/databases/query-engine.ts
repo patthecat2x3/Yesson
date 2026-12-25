@@ -129,7 +129,10 @@ function jsonPropExpr(propId: string): RawBuilder<unknown> {
 // Relative Date Range Resolution
 // ---------------------------------------------------------------------------
 
-function getZonedDateParts(date: Date, timezone: string): { year: number; month: number; day: number } {
+function getZonedDateParts(
+  date: Date,
+  timezone: string,
+): { year: number; month: number; day: number } {
   let tz = timezone;
   try {
     Intl.DateTimeFormat('en-US', { timeZone: tz });
@@ -259,17 +262,30 @@ function resolveRelativeDateBounds(
       if (unit === 'week') {
         const dow = todayStart.getUTCDay();
         const start = addCalendarUnit(todayStart, 'day', -dow);
-        return { startIso: start.toISOString(), endIso: addCalendarUnit(start, 'week', 1).toISOString() };
+        return {
+          startIso: start.toISOString(),
+          endIso: addCalendarUnit(start, 'week', 1).toISOString(),
+        };
       }
       if (unit === 'month') {
         const start = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
-        return { startIso: start.toISOString(), endIso: addCalendarUnit(start, 'month', 1).toISOString() };
+        return {
+          startIso: start.toISOString(),
+          endIso: addCalendarUnit(start, 'month', 1).toISOString(),
+        };
       }
       const start = new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0));
-      return { startIso: start.toISOString(), endIso: new Date(Date.UTC(year + 1, 0, 1, 0, 0, 0, 0)).toISOString() };
+      return {
+        startIso: start.toISOString(),
+        endIso: new Date(Date.UTC(year + 1, 0, 1, 0, 0, 0, 0)).toISOString(),
+      };
     }
     default:
-      throw new HttpError(400, 'validation_error', `Unsupported relative date operator "${operator}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Unsupported relative date operator "${operator}"`,
+      );
   }
 }
 
@@ -339,18 +355,30 @@ function compileIsEmptyCondition(propDef: PropertyDefRow): RawBuilder<boolean> {
 
 function resolvePersonFilterId(raw: unknown, actorId: string | null, propName: string): string {
   if (typeof raw !== 'string' || raw.trim() === '') {
-    throw new HttpError(400, 'validation_error', `Person filter on "${propName}" requires a user ID or "me"`);
+    throw new HttpError(
+      400,
+      'validation_error',
+      `Person filter on "${propName}" requires a user ID or "me"`,
+    );
   }
   const trimmed = raw.trim();
   if (trimmed.toLowerCase() === 'me') {
     if (!actorId) {
-      throw new HttpError(400, 'validation_error', `Person filter "me" on "${propName}" requires actor_id`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Person filter "me" on "${propName}" requires actor_id`,
+      );
     }
     return actorId;
   }
   const parsed = uuidV7Schema.safeParse(trimmed);
   if (!parsed.success) {
-    throw new HttpError(400, 'validation_error', `Invalid person UUID "${trimmed}" for filter on "${propName}"`);
+    throw new HttpError(
+      400,
+      'validation_error',
+      `Invalid person UUID "${trimmed}" for filter on "${propName}"`,
+    );
   }
   return parsed.data;
 }
@@ -400,7 +428,11 @@ function compileLeafCondition(
         case 'ends_with':
           return sql<boolean>`${expr} ILIKE ${`%${escapeLikePattern(strVal)}`} ESCAPE '\\'`;
         default:
-          throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for ${type} property "${propDef.name}"`);
+          throw new HttpError(
+            400,
+            'validation_error',
+            `Operator "${op}" is not valid for ${type} property "${propDef.name}"`,
+          );
       }
     }
 
@@ -408,7 +440,11 @@ function compileLeafCondition(
     case 'unique_id': {
       const numVal = typeof cond.value === 'number' ? cond.value : Number(cond.value);
       if (!Number.isFinite(numVal)) {
-        throw new HttpError(400, 'validation_error', `Numeric filter on "${propDef.name}" requires a finite number`);
+        throw new HttpError(
+          400,
+          'validation_error',
+          `Numeric filter on "${propDef.name}" requires a finite number`,
+        );
       }
       const expr = type === 'number' ? numberPropExpr(id) : uniqueIdNumberExpr(id);
       switch (op) {
@@ -425,17 +461,29 @@ function compileLeafCondition(
         case 'less_than_or_equal_to':
           return sql<boolean>`${expr} <= ${numVal}`;
         default:
-          throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for ${type} property "${propDef.name}"`);
+          throw new HttpError(
+            400,
+            'validation_error',
+            `Operator "${op}" is not valid for ${type} property "${propDef.name}"`,
+          );
       }
     }
 
     case 'checkbox': {
       if (typeof cond.value !== 'boolean') {
-        throw new HttpError(400, 'validation_error', `Checkbox filter on "${propDef.name}" requires a boolean value`);
+        throw new HttpError(
+          400,
+          'validation_error',
+          `Checkbox filter on "${propDef.name}" requires a boolean value`,
+        );
       }
       const wantTrue = op === 'equals' ? cond.value : op === 'does_not_equal' ? !cond.value : null;
       if (wantTrue === null) {
-        throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for checkbox property "${propDef.name}"`);
+        throw new HttpError(
+          400,
+          'validation_error',
+          `Operator "${op}" is not valid for checkbox property "${propDef.name}"`,
+        );
       }
       const containment = JSON.stringify({ [id]: true });
       return wantTrue
@@ -452,7 +500,11 @@ function compileLeafCondition(
       if (op === 'does_not_equal') {
         return sql<boolean>`NOT (block.properties @> ${containment}::jsonb)`;
       }
-      throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for select property "${propDef.name}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Operator "${op}" is not valid for select property "${propDef.name}"`,
+      );
     }
 
     case 'status': {
@@ -475,7 +527,9 @@ function compileLeafCondition(
           );
         }
         const cfg = StatusPropertyConfigSchema.safeParse(propDef.config ?? {});
-        const group = cfg.success ? cfg.data.groups.find((g) => g.key === parsedKey.data) : undefined;
+        const group = cfg.success
+          ? cfg.data.groups.find((g) => g.key === parsedKey.data)
+          : undefined;
         const optIds = group?.option_ids ?? [];
         if (optIds.length === 0) {
           return op === 'status_group_equals' ? sql<boolean>`FALSE` : sql<boolean>`TRUE`;
@@ -485,7 +539,11 @@ function compileLeafCondition(
         }
         return sql<boolean>`(${expr} IS NULL OR ${expr} NOT IN (${sql.join(optIds.map((o) => sql`${o}`))}))`;
       }
-      throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for status property "${propDef.name}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Operator "${op}" is not valid for status property "${propDef.name}"`,
+      );
     }
 
     case 'multi_select': {
@@ -497,7 +555,11 @@ function compileLeafCondition(
       if (op === 'does_not_contain') {
         return sql<boolean>`NOT (block.properties @> ${containment}::jsonb)`;
       }
-      throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for multi_select property "${propDef.name}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Operator "${op}" is not valid for multi_select property "${propDef.name}"`,
+      );
     }
 
     case 'person': {
@@ -509,7 +571,11 @@ function compileLeafCondition(
       if (op === 'does_not_contain' || op === 'does_not_equal') {
         return sql<boolean>`NOT (block.properties @> ${containment}::jsonb)`;
       }
-      throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for person property "${propDef.name}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Operator "${op}" is not valid for person property "${propDef.name}"`,
+      );
     }
 
     case 'created_by':
@@ -525,13 +591,21 @@ function compileLeafCondition(
       if (op === 'does_not_contain' || op === 'does_not_equal') {
         return sql<boolean>`(${colExpr} IS NULL OR ${colExpr} != ${personId}::uuid)`;
       }
-      throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for ${type} property "${propDef.name}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Operator "${op}" is not valid for ${type} property "${propDef.name}"`,
+      );
     }
 
     case 'relation': {
       const parsedTarget = uuidV7Schema.safeParse(cond.value);
       if (!parsedTarget.success) {
-        throw new HttpError(400, 'validation_error', `Relation filter on "${propDef.name}" requires a valid UUIDv7 target row id`);
+        throw new HttpError(
+          400,
+          'validation_error',
+          `Relation filter on "${propDef.name}" requires a valid UUIDv7 target row id`,
+        );
       }
       const existsExpr = sql<boolean>`EXISTS (
         SELECT 1 FROM relation_edge re
@@ -546,7 +620,11 @@ function compileLeafCondition(
       if (op === 'does_not_contain' || op === 'does_not_equal') {
         return sql<boolean>`NOT (${existsExpr})`;
       }
-      throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for relation property "${propDef.name}"`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Operator "${op}" is not valid for relation property "${propDef.name}"`,
+      );
     }
 
     case 'date':
@@ -561,7 +639,12 @@ function compileLeafCondition(
             : dateStartExpr(id);
 
       if (RELATIVE_DATE_OPS.has(op)) {
-        const { startIso, endIso } = resolveRelativeDateBounds(op, cond.value, ctx.nowDate, ctx.timezone);
+        const { startIso, endIso } = resolveRelativeDateBounds(
+          op,
+          cond.value,
+          ctx.nowDate,
+          ctx.timezone,
+        );
         if (isTimestampCol) {
           return sql<boolean>`(${colExpr} >= ${startIso}::timestamptz AND ${colExpr} < ${endIso}::timestamptz)`;
         }
@@ -573,7 +656,11 @@ function compileLeafCondition(
       }
 
       if (typeof cond.value !== 'string' || Number.isNaN(Date.parse(cond.value))) {
-        throw new HttpError(400, 'validation_error', `Date filter on "${propDef.name}" requires a valid ISO date string`);
+        throw new HttpError(
+          400,
+          'validation_error',
+          `Date filter on "${propDef.name}" requires a valid ISO date string`,
+        );
       }
       const rawDateStr = cond.value.trim();
       const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(rawDateStr);
@@ -605,7 +692,11 @@ function compileLeafCondition(
           case 'on_or_after':
             return sql<boolean>`${colExpr} >= ${rawDateStr}::timestamptz`;
           default:
-            throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for ${type} property "${propDef.name}"`);
+            throw new HttpError(
+              400,
+              'validation_error',
+              `Operator "${op}" is not valid for ${type} property "${propDef.name}"`,
+            );
         }
       } else {
         switch (op) {
@@ -618,13 +709,21 @@ function compileLeafCondition(
           case 'on_or_after':
             return sql<boolean>`${colExpr} >= ${rawDateStr}`;
           default:
-            throw new HttpError(400, 'validation_error', `Operator "${op}" is not valid for date property "${propDef.name}"`);
+            throw new HttpError(
+              400,
+              'validation_error',
+              `Operator "${op}" is not valid for date property "${propDef.name}"`,
+            );
         }
       }
     }
 
     default:
-      throw new HttpError(400, 'validation_error', `Filtering on property type "${type}" is not supported yet`);
+      throw new HttpError(
+        400,
+        'validation_error',
+        `Filtering on property type "${type}" is not supported yet`,
+      );
   }
 }
 
@@ -634,7 +733,11 @@ export function compileFilterTree(
   depth = 0,
 ): RawBuilder<boolean> {
   if (depth > MAX_FILTER_DEPTH) {
-    throw new HttpError(400, 'validation_error', `Filter nesting exceeds max depth of ${MAX_FILTER_DEPTH}`);
+    throw new HttpError(
+      400,
+      'validation_error',
+      `Filter nesting exceeds max depth of ${MAX_FILTER_DEPTH}`,
+    );
   }
   if ('and' in filter) {
     const parts = filter.and.map((child) => compileFilterTree(child, ctx, depth + 1));
@@ -722,7 +825,12 @@ function compileSortKeys(
           kind: 'number',
           extractFromBlock: (row) => {
             const v = (row.properties ?? {})[id];
-            if (v && typeof v === 'object' && 'number' in v && typeof (v as { number: unknown }).number === 'number') {
+            if (
+              v &&
+              typeof v === 'object' &&
+              'number' in v &&
+              typeof (v as { number: unknown }).number === 'number'
+            ) {
               return (v as { number: number }).number;
             }
             return null;
@@ -737,7 +845,12 @@ function compileSortKeys(
           kind: 'text',
           extractFromBlock: (row) => {
             const v = (row.properties ?? {})[id];
-            if (v && typeof v === 'object' && 'start' in v && typeof (v as { start: unknown }).start === 'string') {
+            if (
+              v &&
+              typeof v === 'object' &&
+              'start' in v &&
+              typeof (v as { start: unknown }).start === 'string'
+            ) {
               return (v as { start: string }).start;
             }
             return null;
@@ -751,7 +864,9 @@ function compileSortKeys(
           nulls,
           kind: 'timestamptz',
           extractFromBlock: (row) =>
-            row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString(),
+            row.created_at instanceof Date
+              ? row.created_at.toISOString()
+              : new Date(row.created_at).toISOString(),
         };
       case 'last_edited_time':
         return {
@@ -761,7 +876,9 @@ function compileSortKeys(
           nulls,
           kind: 'timestamptz',
           extractFromBlock: (row) =>
-            row.updated_at instanceof Date ? row.updated_at.toISOString() : new Date(row.updated_at).toISOString(),
+            row.updated_at instanceof Date
+              ? row.updated_at.toISOString()
+              : new Date(row.updated_at).toISOString(),
         };
       case 'checkbox': {
         const containment = JSON.stringify({ [id]: true });
@@ -783,7 +900,12 @@ function compileSortKeys(
           kind: 'text',
           extractFromBlock: (row) => {
             const v = (row.properties ?? {})[id];
-            if (v && typeof v === 'object' && 'name' in v && typeof (v as { name: unknown }).name === 'string') {
+            if (
+              v &&
+              typeof v === 'object' &&
+              'name' in v &&
+              typeof (v as { name: unknown }).name === 'string'
+            ) {
               return (v as { name: string }).name;
             }
             return null;
@@ -833,7 +955,10 @@ function decodeCursor(raw: string, expectedSig: string): CursorPayload {
   }
 }
 
-function bindTypedValue(val: string | number | boolean, kind: CompiledSortKey['kind']): RawBuilder<unknown> {
+function bindTypedValue(
+  val: string | number | boolean,
+  kind: CompiledSortKey['kind'],
+): RawBuilder<unknown> {
   if (kind === 'timestamptz') {
     return sql`${String(val)}::timestamptz`;
   }
@@ -905,10 +1030,7 @@ function compileKeysetPredicate(
         ki.direction === 'asc'
           ? sql<boolean>`${ki.expr} > ${boundV}`
           : sql<boolean>`${ki.expr} < ${boundV}`;
-      const stepCond =
-        ki.nulls === 'last'
-          ? sql<boolean>`(${cmp} OR ${ki.expr} IS NULL)`
-          : cmp;
+      const stepCond = ki.nulls === 'last' ? sql<boolean>`(${cmp} OR ${ki.expr} IS NULL)` : cmp;
       eqPrefix.push(stepCond);
       branches.push(sql<boolean>`(${sql.join(eqPrefix, sql` AND `)})`);
     }
@@ -931,7 +1053,13 @@ function extractGroupBucketsForRow(
 
   if (type === 'checkbox') {
     const checked = val === true;
-    return [{ key: checked ? 'checked' : 'unchecked', label: checked ? 'Checked' : 'Unchecked', value: checked }];
+    return [
+      {
+        key: checked ? 'checked' : 'unchecked',
+        label: checked ? 'Checked' : 'Unchecked',
+        value: checked,
+      },
+    ];
   }
 
   if (type === 'select') {
@@ -974,7 +1102,9 @@ function extractGroupBucketsForRow(
       return [{ key: '__empty__', label: 'No person', value: null }];
     }
     return val
-      .filter((v): v is { id: string; name?: string } => Boolean(v && typeof v === 'object' && 'id' in v))
+      .filter((v): v is { id: string; name?: string } =>
+        Boolean(v && typeof v === 'object' && 'id' in v),
+      )
       .map((p) => ({ key: p.id, label: p.name ?? p.id, value: p.id }));
   }
 
@@ -990,7 +1120,10 @@ function extractGroupBucketsForRow(
   if (type === 'date' || type === 'created_time' || type === 'last_edited_time') {
     const rawStart =
       type === 'date'
-        ? val && typeof val === 'object' && 'start' in val && typeof (val as { start: unknown }).start === 'string'
+        ? val &&
+          typeof val === 'object' &&
+          'start' in val &&
+          typeof (val as { start: unknown }).start === 'string'
           ? (val as { start: string }).start
           : null
         : typeof val === 'string'
@@ -1011,7 +1144,11 @@ function extractGroupBucketsForRow(
       return [{ key: k, label: k, value: k }];
     }
     if (groupBy.date_granularity === 'week') {
-      const weekStart = addCalendarUnit(new Date(Date.UTC(y, d.getUTCMonth(), d.getUTCDate())), 'day', -d.getUTCDay());
+      const weekStart = addCalendarUnit(
+        new Date(Date.UTC(y, d.getUTCMonth(), d.getUTCDate())),
+        'day',
+        -d.getUTCDay(),
+      );
       const k = weekStart.toISOString().slice(0, 10);
       return [{ key: `week:${k}`, label: `Week of ${k}`, value: k }];
     }
@@ -1022,7 +1159,8 @@ function extractGroupBucketsForRow(
   if (val === null || val === undefined || val === '') {
     return [{ key: '__empty__', label: 'No value', value: null }];
   }
-  const str = typeof val === 'string' || typeof val === 'number' ? String(val) : JSON.stringify(val);
+  const str =
+    typeof val === 'string' || typeof val === 'number' ? String(val) : JSON.stringify(val);
   return [{ key: str, label: str, value: val }];
 }
 
@@ -1090,7 +1228,12 @@ async function computeSqlAggregations(
   }
 
   const selectExprs: Array<RawBuilder<unknown>> = [sql`COUNT(*)::int AS __total_rows`];
-  const meta: Array<{ key: string; alias: string; calc: SummaryCalculation; propDef: PropertyDefRow }> = [];
+  const meta: Array<{
+    key: string;
+    alias: string;
+    calc: SummaryCalculation;
+    propDef: PropertyDefRow;
+  }> = [];
 
   entries.forEach(([propKey, calc], idx) => {
     const propDef = resolvePropertyDef(propKey, byId, byName);
@@ -1126,7 +1269,9 @@ async function computeSqlAggregations(
             sql`COALESCE(SUM(CASE WHEN jsonb_typeof(${jsonPropExpr(id)}) = 'array' THEN jsonb_array_length(${jsonPropExpr(id)}) ELSE 0 END), 0)::int AS ${sql.id(alias)}`,
           );
         } else {
-          selectExprs.push(sql`COUNT(*) FILTER (WHERE NOT (${emptyExpr}))::int AS ${sql.id(alias)}`);
+          selectExprs.push(
+            sql`COUNT(*) FILTER (WHERE NOT (${emptyExpr}))::int AS ${sql.id(alias)}`,
+          );
         }
         break;
       case 'count_unique': {
@@ -1161,7 +1306,9 @@ async function computeSqlAggregations(
         } else if (calc === 'max') {
           selectExprs.push(sql`MAX(${numExpr})::double precision AS ${sql.id(alias)}`);
         } else {
-          selectExprs.push(sql`(MAX(${numExpr}) - MIN(${numExpr}))::double precision AS ${sql.id(alias)}`);
+          selectExprs.push(
+            sql`(MAX(${numExpr}) - MIN(${numExpr}))::double precision AS ${sql.id(alias)}`,
+          );
         }
         break;
       }
@@ -1440,7 +1587,11 @@ export async function executeDatabaseQuery(
         const parsed = JSON.parse(Buffer.from(input.cursor, 'base64url').toString('utf8')) as {
           offset?: unknown;
         };
-        if (typeof parsed.offset === 'number' && Number.isInteger(parsed.offset) && parsed.offset >= 0) {
+        if (
+          typeof parsed.offset === 'number' &&
+          Number.isInteger(parsed.offset) &&
+          parsed.offset >= 0
+        ) {
           offset = parsed.offset;
         }
       } catch {

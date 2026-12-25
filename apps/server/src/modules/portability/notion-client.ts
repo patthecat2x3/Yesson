@@ -16,7 +16,12 @@ export interface NotionClientOptions {
   /** Base delay in ms for retries (kept small in tests for deterministic speed). */
   retryBaseDelayMs?: number;
   maxRetries?: number;
-  onRateLimitRetry?: (info: { status: number; attempt: number; delayMs: number; path: string }) => void;
+  onRateLimitRetry?: (info: {
+    status: number;
+    attempt: number;
+    delayMs: number;
+    path: string;
+  }) => void;
 }
 
 export class NotionApiError extends Error {
@@ -95,7 +100,11 @@ export class NotionApiClient {
       }
 
       const isRateLimited = response.status === 429;
-      const isTransient = response.status === 500 || response.status === 502 || response.status === 503 || response.status === 504;
+      const isTransient =
+        response.status === 500 ||
+        response.status === 502 ||
+        response.status === 503 ||
+        response.status === 504;
 
       if ((isRateLimited || isTransient) && attempt <= this.maxRetries) {
         const expBackoff = this.retryBaseDelayMs * Math.pow(2, attempt - 1);
@@ -103,7 +112,8 @@ export class NotionApiClient {
           ? parseRetryAfterMs(response.headers.get('retry-after'), expBackoff)
           : expBackoff;
         // Clamp delay if test configured a tiny retryBaseDelayMs (< 50ms) so fixture tests run fast
-        const delayMs = this.retryBaseDelayMs < 50 ? Math.min(rawDelay, 25) : Math.min(rawDelay, 30_000);
+        const delayMs =
+          this.retryBaseDelayMs < 50 ? Math.min(rawDelay, 25) : Math.min(rawDelay, 30_000);
         this.onRateLimitRetry?.({
           status: response.status,
           attempt,
@@ -127,11 +137,13 @@ export class NotionApiClient {
     }
   }
 
-  async search(params: {
-    startCursor?: string | null;
-    pageSize?: number;
-    filterValue?: 'page' | 'database';
-  } = {}): Promise<NotionListResponse<NotionPage | NotionDatabase>> {
+  async search(
+    params: {
+      startCursor?: string | null;
+      pageSize?: number;
+      filterValue?: 'page' | 'database';
+    } = {},
+  ): Promise<NotionListResponse<NotionPage | NotionDatabase>> {
     const body: Record<string, unknown> = {
       page_size: params.pageSize ?? 100,
     };
@@ -139,7 +151,11 @@ export class NotionApiClient {
     if (params.filterValue) {
       body['filter'] = { property: 'object', value: params.filterValue };
     }
-    return this.requestJson<NotionListResponse<NotionPage | NotionDatabase>>('POST', '/v1/search', body);
+    return this.requestJson<NotionListResponse<NotionPage | NotionDatabase>>(
+      'POST',
+      '/v1/search',
+      body,
+    );
   }
 
   async retrievePage(pageId: string): Promise<NotionPage> {
@@ -147,7 +163,10 @@ export class NotionApiClient {
   }
 
   async retrieveDatabase(databaseId: string): Promise<NotionDatabase> {
-    return this.requestJson<NotionDatabase>('GET', `/v1/databases/${encodeURIComponent(databaseId)}`);
+    return this.requestJson<NotionDatabase>(
+      'GET',
+      `/v1/databases/${encodeURIComponent(databaseId)}`,
+    );
   }
 
   async queryDatabase(
@@ -186,7 +205,10 @@ export class NotionApiClient {
     qs.set('block_id', blockId);
     qs.set('page_size', String(params.pageSize ?? 100));
     if (params.startCursor) qs.set('start_cursor', params.startCursor);
-    return this.requestJson<NotionListResponse<NotionComment>>('GET', `/v1/comments?${qs.toString()}`);
+    return this.requestJson<NotionListResponse<NotionComment>>(
+      'GET',
+      `/v1/comments?${qs.toString()}`,
+    );
   }
 
   async downloadFile(url: string): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
@@ -211,13 +233,18 @@ export class NotionApiClient {
       }
 
       if ((response.status === 429 || response.status >= 500) && attempt <= this.maxRetries) {
-        const delayMs = this.retryBaseDelayMs < 50 ? 10 : this.retryBaseDelayMs * Math.pow(2, attempt - 1);
+        const delayMs =
+          this.retryBaseDelayMs < 50 ? 10 : this.retryBaseDelayMs * Math.pow(2, attempt - 1);
         this.onRateLimitRetry?.({ status: response.status, attempt, delayMs, path: url });
         await sleep(delayMs);
         continue;
       }
 
-      throw new NotionApiError(response.status, 'file_download_failed', `Failed to download ${url} (HTTP ${response.status})`);
+      throw new NotionApiError(
+        response.status,
+        'file_download_failed',
+        `Failed to download ${url} (HTTP ${response.status})`,
+      );
     }
   }
 }

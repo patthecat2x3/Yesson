@@ -9,11 +9,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from './focus.js';
-import {
-  PortalParentContext,
-  pushEscapeHandler,
-  registerPortalLineage,
-} from './overlay.js';
+import { PortalParentContext, pushEscapeHandler, registerPortalLineage } from './overlay.js';
 import { cn } from './utils.js';
 
 export interface DialogProps {

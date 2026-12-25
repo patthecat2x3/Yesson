@@ -104,7 +104,11 @@ describe('P-M10-02: Offline Reconnect CRDT Merge & Automatic Postgres Projection
       await new Promise((r) => setTimeout(r, 250));
     }
     if (db) {
-      await db.deleteFrom('workspace').where('id', '=', workspaceId).execute().catch(() => {});
+      await db
+        .deleteFrom('workspace')
+        .where('id', '=', workspaceId)
+        .execute()
+        .catch(() => {});
       await db.destroy();
     }
   });

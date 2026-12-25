@@ -2,11 +2,7 @@ import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { Window } from 'happy-dom';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  blockVirtualizeKey,
-  createYessonExtensions,
-  seedSyntheticDocument,
-} from './index.js';
+import { blockVirtualizeKey, createYessonExtensions, seedSyntheticDocument } from './index.js';
 
 let domWindow: Window;
 

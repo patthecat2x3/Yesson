@@ -29,10 +29,7 @@ declare module '@tiptap/core' {
  * alongside `.yesson-media-portal-host` (taken over seamlessly by `MediaBlockPortals` in web),
  * while allowing ProseMirror `NodeSelection` + `Backspace`/`Delete` keyboard deletion.
  */
-export function createMediaBlockNodeView(
-  nodeTypeName: string,
-  outerTag: 'figure' | 'div',
-) {
+export function createMediaBlockNodeView(nodeTypeName: string, outerTag: 'figure' | 'div') {
   return ({ node }: { node: ProseMirrorNode }) => {
     const dom = document.createElement(outerTag);
     const fallbackPortalId = `media:${String(node.attrs['blockId'] || createUuidV7())}`;
@@ -103,7 +100,12 @@ export function createMediaBlockNodeView(
             return false;
           }
         }
-        if (target && (target.closest('button') || target.closest('a') || target.closest('[data-media-interactive]'))) {
+        if (
+          target &&
+          (target.closest('button') ||
+            target.closest('a') ||
+            target.closest('[data-media-interactive]'))
+        ) {
           return true;
         }
         return false;
@@ -256,7 +258,11 @@ export const ImageBlockNode = Node.create({
         },
       ]);
     } else {
-      children.push(['div', { class: 'yesson-media-placeholder' }, '🖼️ Add an image (upload or embed URL)']);
+      children.push([
+        'div',
+        { class: 'yesson-media-placeholder' },
+        '🖼️ Add an image (upload or embed URL)',
+      ]);
     }
     if (caption) {
       children.push(['figcaption', { class: 'yesson-media-caption' }, caption]);

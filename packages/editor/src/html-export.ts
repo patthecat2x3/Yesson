@@ -1,14 +1,15 @@
 import type { JSONContent } from '@tiptap/core';
-import {
-  HTML_BLOCK_IFRAME_REFERRER,
-  HTML_BLOCK_IFRAME_SANDBOX,
-} from './extensions/html-block.js';
+import { HTML_BLOCK_IFRAME_REFERRER, HTML_BLOCK_IFRAME_SANDBOX } from './extensions/html-block.js';
 import { renderLatexToHtml } from './extensions/inline-equation.js';
 
 export interface HtmlExportOptions {
   title?: string;
   icon?: { type: 'emoji' | 'lucide' | 'url'; value: string } | null;
-  cover?: { type: 'color' | 'gradient' | 'gallery' | 'url'; value: string; position?: number } | null;
+  cover?: {
+    type: 'color' | 'gradient' | 'gallery' | 'url';
+    value: string;
+    position?: number;
+  } | null;
   font?: 'default' | 'serif' | 'mono';
   smallText?: boolean;
   fullWidth?: boolean;
@@ -73,7 +74,8 @@ function renderInlineHtml(nodes: JSONContent[] | undefined): string {
       if (node.type === 'mention') {
         const kind = escapeHtml(String(node.attrs?.['kind'] ?? 'page'));
         const label = escapeHtml(String(node.attrs?.['label'] ?? ''));
-        const prefix = kind === 'person' ? '@' : kind === 'reminder' ? '⏰ ' : kind === 'date' ? '📅 ' : '📄 ';
+        const prefix =
+          kind === 'person' ? '@' : kind === 'reminder' ? '⏰ ' : kind === 'date' ? '📅 ' : '📄 ';
         return `<span class="yesson-mention yesson-mention-${kind}">${prefix}${label}</span>`;
       }
       if (node.type !== 'text') return '';
@@ -123,13 +125,19 @@ function renderBlockHtml(
     }
     case 'bulletList':
       return `<ul>${(node.content ?? [])
-        .map((li) => `<li>${(li.content ?? []).map((c) => renderBlockHtml(c, options, assets)).join('')}</li>`)
+        .map(
+          (li) =>
+            `<li>${(li.content ?? []).map((c) => renderBlockHtml(c, options, assets)).join('')}</li>`,
+        )
         .join('')}</ul>`;
     case 'orderedList': {
       const start = Number(node.attrs?.['start'] ?? 1);
       const startAttr = start !== 1 ? ` start="${start}"` : '';
       return `<ol${startAttr}>${(node.content ?? [])
-        .map((li) => `<li>${(li.content ?? []).map((c) => renderBlockHtml(c, options, assets)).join('')}</li>`)
+        .map(
+          (li) =>
+            `<li>${(li.content ?? []).map((c) => renderBlockHtml(c, options, assets)).join('')}</li>`,
+        )
         .join('')}</ol>`;
     }
     case 'taskList':
@@ -153,7 +161,8 @@ function renderBlockHtml(
       const rawChildren = node.content ?? [];
       const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
       const summary = hasSummaryNode
-        ? renderInlineHtml(rawChildren[0]?.content) || escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle'))
+        ? renderInlineHtml(rawChildren[0]?.content) ||
+          escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle'))
         : escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle'));
       const bodyNodes = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
       const bodyHtml = bodyNodes.map((child) => renderBlockHtml(child, options, assets)).join('\n');
@@ -165,7 +174,8 @@ function renderBlockHtml(
       const rawChildren = node.content ?? [];
       const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
       const summary = hasSummaryNode
-        ? renderInlineHtml(rawChildren[0]?.content) || escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle Heading'))
+        ? renderInlineHtml(rawChildren[0]?.content) ||
+          escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle Heading'))
         : escapeHtml(String(node.attrs?.['summary'] ?? 'Toggle Heading'));
       const bodyNodes = hasSummaryNode ? rawChildren.slice(1) : rawChildren;
       const bodyHtml = bodyNodes.map((child) => renderBlockHtml(child, options, assets)).join('\n');
@@ -277,17 +287,23 @@ function renderBlockHtml(
       return `<figure class="yesson-image align-${align}"><img src="${src}" alt="${caption}" />${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
     }
     case 'videoBlock': {
-      const src = safeHref(resolveAsset(String(node.attrs?.['src'] ?? ''), 'video', options, assets));
+      const src = safeHref(
+        resolveAsset(String(node.attrs?.['src'] ?? ''), 'video', options, assets),
+      );
       const caption = escapeHtml(String(node.attrs?.['caption'] ?? ''));
       return `<figure class="yesson-video"><video controls src="${src}"></video>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
     }
     case 'audioBlock': {
-      const src = safeHref(resolveAsset(String(node.attrs?.['src'] ?? ''), 'audio', options, assets));
+      const src = safeHref(
+        resolveAsset(String(node.attrs?.['src'] ?? ''), 'audio', options, assets),
+      );
       const caption = escapeHtml(String(node.attrs?.['caption'] ?? ''));
       return `<figure class="yesson-audio"><audio controls src="${src}"></audio>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
     }
     case 'fileBlock': {
-      const src = safeHref(resolveAsset(String(node.attrs?.['src'] ?? ''), 'file', options, assets));
+      const src = safeHref(
+        resolveAsset(String(node.attrs?.['src'] ?? ''), 'file', options, assets),
+      );
       const filename = escapeHtml(String(node.attrs?.['filename'] ?? 'Attachment'));
       return `<div class="yesson-file"><a href="${src}" download="${filename}">📎 ${filename}</a></div>`;
     }

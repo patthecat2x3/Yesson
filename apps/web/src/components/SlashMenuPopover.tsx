@@ -135,11 +135,7 @@ function renderCommandIcon(item: SlashCommandItem, theme: 'light' | 'dark') {
                 : entry.lightText
               : 'var(--yesson-text)',
           backgroundColor:
-            isBg && entry
-              ? theme === 'dark'
-                ? entry.darkBg
-                : entry.lightBg
-              : 'transparent',
+            isBg && entry ? (theme === 'dark' ? entry.darkBg : entry.lightBg) : 'transparent',
         }}
       >
         A
@@ -320,7 +316,11 @@ function renderPreviewSchematic(item: SlashCommandItem, theme: 'light' | 'dark')
   if (item.id.startsWith('heading_') || item.id.startsWith('toggle_heading_')) {
     const level = Number(item.id.slice(-1)) || 1;
     const sizeCls =
-      level === 1 ? 'text-lg font-bold' : level === 2 ? 'text-base font-semibold' : 'text-sm font-semibold';
+      level === 1
+        ? 'text-lg font-bold'
+        : level === 2
+          ? 'text-base font-semibold'
+          : 'text-sm font-semibold';
     return (
       <div
         className="flex h-20 flex-col justify-center gap-1 rounded-md border px-3"
@@ -346,7 +346,10 @@ function renderPreviewSchematic(item: SlashCommandItem, theme: 'light' | 'dark')
         backgroundColor: 'var(--yesson-bg-subtle)',
       }}
     >
-      <div className="flex h-8 w-8 items-center justify-center rounded-md border" style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}>
+      <div
+        className="flex h-8 w-8 items-center justify-center rounded-md border"
+        style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}
+      >
         {renderCommandIcon(item, theme)}
       </div>
       <div className="text-[11px] font-medium opacity-80">{item.label}</div>
@@ -420,10 +423,7 @@ export function SlashMenuPopover({
   }, [menuState.active, menuState.items, menuState.query]);
 
   // Flatten items in exact rendered category order so keyboard index matches DOM row 1:1
-  const orderedItems = useMemo(
-    () => grouped.flatMap((g) => g.items),
-    [grouped],
-  );
+  const orderedItems = useMemo(() => grouped.flatMap((g) => g.items), [grouped]);
 
   if (!menuState.active || typeof document === 'undefined') return null;
 
@@ -479,7 +479,10 @@ export function SlashMenuPopover({
       >
         <div className="flex-1 p-1.5 pb-2">
           {orderedItems.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+            <div
+              className="px-3 py-6 text-center text-xs"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               No results
             </div>
           ) : (

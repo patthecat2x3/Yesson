@@ -203,7 +203,9 @@ describe.skipIf(!pgAvailable)(
       // Verify Backlinks & Graph View [EXTRA] see `kind: 'relation'` edges
       const graphService = new GraphService(db);
       const backlinks = await graphService.getBacklinks(workspaceId, task1.id, actorAlice);
-      expect(backlinks.results.some((b) => b.source_page_id === projA.id && b.kind === 'relation')).toBe(true);
+      expect(
+        backlinks.results.some((b) => b.source_page_id === projA.id && b.kind === 'relation'),
+      ).toBe(true);
 
       const graph = await graphService.getGraph({
         workspace_id: workspaceId,
@@ -214,18 +216,28 @@ describe.skipIf(!pgAvailable)(
         include_orphans: false,
       });
       expect(
-        graph.edges.some((e) => e.source === projA.id && e.target === task1.id && e.kind === 'relation'),
+        graph.edges.some(
+          (e) => e.source === projA.id && e.target === task1.id && e.kind === 'relation',
+        ),
       ).toBe(true);
       expect(
-        graph.edges.some((e) => e.source === task1.id && e.target === projA.id && e.kind === 'relation'),
+        graph.edges.some(
+          (e) => e.source === task1.id && e.target === projA.id && e.kind === 'relation',
+        ),
       ).toBe(true);
 
       // Verify ProjectionsWorker preserves relation links on page re-projection & rebuild
       const worker = new ProjectionsWorker(db);
       await worker.projectPage(workspaceId, projA.id);
-      const backlinksAfterProject = await graphService.getBacklinks(workspaceId, task1.id, actorAlice);
+      const backlinksAfterProject = await graphService.getBacklinks(
+        workspaceId,
+        task1.id,
+        actorAlice,
+      );
       expect(
-        backlinksAfterProject.results.some((b) => b.source_page_id === projA.id && b.kind === 'relation'),
+        backlinksAfterProject.results.some(
+          (b) => b.source_page_id === projA.id && b.kind === 'relation',
+        ),
       ).toBe(true);
 
       // Verify limit: 1 on reverse side: linking Project Beta -> [Task 1] moves Task 1 off Project Alpha!
@@ -729,10 +741,18 @@ describe.skipIf(!pgAvailable)(
               { property_id: pid('Owner'), operator: 'contains', value: 'me' },
               {
                 or: [
-                  { property_id: pid('Status'), operator: 'status_group_equals', value: 'complete' },
+                  {
+                    property_id: pid('Status'),
+                    operator: 'status_group_equals',
+                    value: 'complete',
+                  },
                   {
                     and: [
-                      { property_id: pid('Score'), operator: 'greater_than_or_equal_to', value: 90 },
+                      {
+                        property_id: pid('Score'),
+                        operator: 'greater_than_or_equal_to',
+                        value: 90,
+                      },
                       { property_id: pid('Due'), operator: 'today' },
                     ],
                   },
@@ -848,13 +868,23 @@ describe.skipIf(!pgAvailable)(
         url: `/api/databases/${col.id}/query`,
         payload: {
           workspace_id: workspaceId,
-          cursor: Buffer.from(JSON.stringify({ sig: 'tampered', values: ["'; DROP TABLE block;--"], id: createUuidV7() })).toString('base64url'),
+          cursor: Buffer.from(
+            JSON.stringify({
+              sig: 'tampered',
+              values: ["'; DROP TABLE block;--"],
+              id: createUuidV7(),
+            }),
+          ).toString('base64url'),
         },
       });
       expect(badCursorRes.statusCode).toBe(400);
 
       // Confirm block table is intact
-      const stillAlive = await sql<{ cnt: string }>`SELECT COUNT(*)::text AS cnt FROM block WHERE workspace_id = ${workspaceId}::uuid`.execute(db);
+      const stillAlive = await sql<{
+        cnt: string;
+      }>`SELECT COUNT(*)::text AS cnt FROM block WHERE workspace_id = ${workspaceId}::uuid`.execute(
+        db,
+      );
       expect(Number(stillAlive.rows[0]?.cnt ?? 0)).toBeGreaterThan(0);
     });
   },

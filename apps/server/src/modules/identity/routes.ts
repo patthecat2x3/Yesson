@@ -36,7 +36,9 @@ import type { IdentityService } from './service.js';
 
 function parseOrThrow<T>(
   schema: {
-    safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
+    safeParse: (
+      v: unknown,
+    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
   },
   value: unknown,
 ): T {
@@ -191,7 +193,10 @@ export function registerIdentityRoutes(
   // ---------------------------------------------------------------------------
 
   app.get('/api/users/:userId', async (request, reply) => {
-    const userId = parseOrThrow(uuidV7Schema, (request.params as Record<string, unknown>)['userId']);
+    const userId = parseOrThrow(
+      uuidV7Schema,
+      (request.params as Record<string, unknown>)['userId'],
+    );
     const user = await identityService.getUser(userId);
     return reply.status(200).send(UserSchema.parse(user));
   });

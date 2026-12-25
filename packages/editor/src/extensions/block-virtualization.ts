@@ -129,9 +129,7 @@ function buildWindowState(
       let pos = 0;
       for (let i = 0; i < count; i += 1) {
         const child = doc.child(i);
-        decos.push(
-          Decoration.node(pos, pos + child.nodeSize, {}, { yessonExpand: true }),
-        );
+        decos.push(Decoration.node(pos, pos + child.nodeSize, {}, { yessonExpand: true }));
         pos += child.nodeSize;
       }
     }
@@ -191,9 +189,7 @@ function buildWindowState(
     // Emit Decoration.node strictly for blocks entering or leaving the live window so
     // ProseMirror recreates only the flipped NodeViews, not the whole document.
     if (inNew !== inPrev && (inNew || inPrev)) {
-      flipDecos.push(
-        Decoration.node(pos, pos + child.nodeSize, {}, { yessonFlip: inNew ? 1 : 0 }),
-      );
+      flipDecos.push(Decoration.node(pos, pos + child.nodeSize, {}, { yessonFlip: inNew ? 1 : 0 }));
     }
     pos += child.nodeSize;
     if (i === endIndex) {
@@ -417,111 +413,81 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
     };
 
     const selfPlugin = new Plugin<BlockVirtualizationState>({
-        key: blockVirtualizeKey,
+      key: blockVirtualizeKey,
 
-        state: {
-          init(_config, state) {
-            const selIdx = state.selection.$from.depth >= 0 ? state.selection.$from.index(0) : 0;
-            latestState = buildWindowState(state.doc, selIdx, options);
-            return latestState;
-          },
+      state: {
+        init(_config, state) {
+          const selIdx = state.selection.$from.depth >= 0 ? state.selection.$from.index(0) : 0;
+          latestState = buildWindowState(state.doc, selIdx, options);
+          return latestState;
+        },
 
-          apply(tr, prev, oldState, newState) {
-            const count = newState.doc.childCount;
-            if (count < options.threshold) {
-              if (prev.enabled) {
-                latestState = buildWindowState(newState.doc, 0, options, true);
-                return latestState;
-              }
-              if (prev.decorations !== DecorationSet.empty) {
-                latestState = {
-                  ...prev,
-                  enabled: false,
-                  endIndex: Math.max(0, count - 1),
-                  endPos: newState.doc.content.size,
-                  decorations: DecorationSet.empty,
-                };
-                return latestState;
-              }
-              latestState = prev;
-              return prev;
-            }
-
-            const meta = tr.getMeta(blockVirtualizeKey) as { centerIndex?: number } | undefined;
-            const selStartIdx = newState.selection.$from.index(0);
-            const selEndIdx = newState.selection.$to.index(0);
-
-            const needsSelectionRecenter =
-              !prev.enabled ||
-              (prev.startIndex > 0 && selStartIdx < prev.startIndex + 5) ||
-              (prev.endIndex < count - 1 && selEndIdx > prev.endIndex - 5) ||
-              selStartIdx < prev.startIndex ||
-              selEndIdx > prev.endIndex;
-
-            if (typeof meta?.centerIndex === 'number') {
-              // Ensure explicit scroll re-centering only occurs when moved meaningfully.
-              if (
-                prev.enabled &&
-                Math.abs(meta.centerIndex - prev.centerIndex) < options.shiftMargin
-              ) {
-                latestState = prev;
-                return prev;
-              }
-              latestState = buildWindowState(
-                newState.doc,
-                meta.centerIndex,
-                options,
-                false,
-                prev.enabled ? prev.startIndex : -1,
-                prev.enabled ? prev.endIndex : -1,
-              );
+        apply(tr, prev, oldState, newState) {
+          const count = newState.doc.childCount;
+          if (count < options.threshold) {
+            if (prev.enabled) {
+              latestState = buildWindowState(newState.doc, 0, options, true);
               return latestState;
             }
-
-            if (needsSelectionRecenter) {
-              const targetCenter = Math.round((selStartIdx + selEndIdx) / 2);
-              latestState = buildWindowState(
-                newState.doc,
-                targetCenter,
-                options,
-                false,
-                prev.enabled ? prev.startIndex : -1,
-                prev.enabled ? prev.endIndex : -1,
-              );
-              return latestState;
-            }
-
-            if (oldState.doc.childCount !== count) {
-              latestState = buildWindowState(
-                newState.doc,
-                prev.centerIndex,
-                options,
-                false,
-                prev.enabled ? prev.startIndex : -1,
-                prev.enabled ? prev.endIndex : -1,
-              );
-              return latestState;
-            }
-
-            if (!tr.docChanged) {
-              latestState = prev;
-              return prev;
-            }
-
-            // Fast path: pure inline edits inside the active live window clear any transient
-            // flip decorations so ProseMirror skips DecorationSet.forChild across all 5,000
-            // top-level children on every subsequent keystroke (0.00 ms decoration overhead).
-            if (areAllStepsInsideWindow(tr, prev.startPos, prev.endPos)) {
-              const delta = newState.doc.content.size - oldState.doc.content.size;
+            if (prev.decorations !== DecorationSet.empty) {
               latestState = {
                 ...prev,
-                endPos: prev.endPos + delta,
+                enabled: false,
+                endIndex: Math.max(0, count - 1),
+                endPos: newState.doc.content.size,
                 decorations: DecorationSet.empty,
               };
               return latestState;
             }
+            latestState = prev;
+            return prev;
+          }
 
-            // Remote or programmatic edit outside the live window: rebuild WeakSet cheaply.
+          const meta = tr.getMeta(blockVirtualizeKey) as { centerIndex?: number } | undefined;
+          const selStartIdx = newState.selection.$from.index(0);
+          const selEndIdx = newState.selection.$to.index(0);
+
+          const needsSelectionRecenter =
+            !prev.enabled ||
+            (prev.startIndex > 0 && selStartIdx < prev.startIndex + 5) ||
+            (prev.endIndex < count - 1 && selEndIdx > prev.endIndex - 5) ||
+            selStartIdx < prev.startIndex ||
+            selEndIdx > prev.endIndex;
+
+          if (typeof meta?.centerIndex === 'number') {
+            // Ensure explicit scroll re-centering only occurs when moved meaningfully.
+            if (
+              prev.enabled &&
+              Math.abs(meta.centerIndex - prev.centerIndex) < options.shiftMargin
+            ) {
+              latestState = prev;
+              return prev;
+            }
+            latestState = buildWindowState(
+              newState.doc,
+              meta.centerIndex,
+              options,
+              false,
+              prev.enabled ? prev.startIndex : -1,
+              prev.enabled ? prev.endIndex : -1,
+            );
+            return latestState;
+          }
+
+          if (needsSelectionRecenter) {
+            const targetCenter = Math.round((selStartIdx + selEndIdx) / 2);
+            latestState = buildWindowState(
+              newState.doc,
+              targetCenter,
+              options,
+              false,
+              prev.enabled ? prev.startIndex : -1,
+              prev.enabled ? prev.endIndex : -1,
+            );
+            return latestState;
+          }
+
+          if (oldState.doc.childCount !== count) {
             latestState = buildWindowState(
               newState.doc,
               prev.centerIndex,
@@ -531,163 +497,193 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
               prev.enabled ? prev.endIndex : -1,
             );
             return latestState;
-          },
-        },
-
-        props: {
-          nodeViews,
-          decorations(state) {
-            return blockVirtualizeKey.getState(state)?.decorations ?? DecorationSet.empty;
-          },
-        },
-
-        view(editorView: EditorView) {
-          wrapViewNodeViews(editorView);
-          if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') {
-            return {
-              update(view: EditorView) {
-                wrapViewNodeViews(view);
-              },
-            };
           }
-          let rafId: number | null = null;
-          let attachedScrollEl: HTMLElement | null = null;
-          let lastObservedScrollTop = -1;
-          let suppressScrollUntilMs = 0;
-          let lastUserScrollGestureMs = 0;
 
-          const markUserScrollGesture = () => {
-            lastUserScrollGestureMs = performance.now();
-          };
+          if (!tr.docChanged) {
+            latestState = prev;
+            return prev;
+          }
 
-          const onScroll = () => {
-            if (rafId !== null) return;
-            rafId = requestAnimationFrame(() => {
-              rafId = null;
-              if (editorView.isDestroyed) return;
-              const pluginState = blockVirtualizeKey.getState(editorView.state);
-              if (!pluginState?.enabled || !attachedScrollEl) return;
-              const curScrollTop = attachedScrollEl.scrollTop;
-              const now = performance.now();
-              if (now < suppressScrollUntilMs) {
-                lastObservedScrollTop = curScrollTop;
-                return;
-              }
-              // Ignore layout/spacer-induced scroll events where scrollTop did not actually move
-              if (lastObservedScrollTop >= 0 && Math.abs(curScrollTop - lastObservedScrollTop) < 4) {
-                return;
-              }
-              lastObservedScrollTop = curScrollTop;
+          // Fast path: pure inline edits inside the active live window clear any transient
+          // flip decorations so ProseMirror skips DecorationSet.forChild across all 5,000
+          // top-level children on every subsequent keystroke (0.00 ms decoration overhead).
+          if (areAllStepsInsideWindow(tr, prev.startPos, prev.endPos)) {
+            const delta = newState.doc.content.size - oldState.doc.content.size;
+            latestState = {
+              ...prev,
+              endPos: prev.endPos + delta,
+              decorations: DecorationSet.empty,
+            };
+            return latestState;
+          }
 
-              // When the editor is actively focused with the caret already inside the live window,
-              // never let programmatic scrollIntoView/layout clamps fight the caret; only re-center
-              // when the user is actively scrolling (wheel, touch, or scrollbar drag).
-              const selIdx = editorView.state.selection.$from.index(0);
-              const caretInWindow =
-                selIdx >= pluginState.startIndex && selIdx <= pluginState.endIndex;
-              if (
-                caretInWindow &&
-                editorView.hasFocus() &&
-                now - lastUserScrollGestureMs > 500
-              ) {
-                return;
-              }
+          // Remote or programmatic edit outside the live window: rebuild WeakSet cheaply.
+          latestState = buildWindowState(
+            newState.doc,
+            prev.centerIndex,
+            options,
+            false,
+            prev.enabled ? prev.startIndex : -1,
+            prev.enabled ? prev.endIndex : -1,
+          );
+          return latestState;
+        },
+      },
 
-              const count = editorView.state.doc.childCount;
-              const totalH = Math.max(1, editorView.dom.scrollHeight);
-              const avgBlockH = totalH / Math.max(1, count);
-              const viewRect = attachedScrollEl.getBoundingClientRect();
-              const editorRect = editorView.dom.getBoundingClientRect();
-              const visibleCenterY = viewRect.top + viewRect.height / 2 - editorRect.top;
-              const approxIdx = Math.max(
-                0,
-                Math.min(count - 1, Math.round(visibleCenterY / Math.max(1, avgBlockH))),
-              );
-              if (Math.abs(approxIdx - pluginState.centerIndex) >= options.shiftMargin) {
-                editorView.dispatch(
-                  editorView.state.tr
-                    .setMeta(blockVirtualizeKey, { centerIndex: approxIdx })
-                    .setMeta('addToHistory', false),
-                );
-              }
-            });
-          };
+      props: {
+        nodeViews,
+        decorations(state) {
+          return blockVirtualizeKey.getState(state)?.decorations ?? DecorationSet.empty;
+        },
+      },
 
-          let lastAppliedTop = -1;
-          let lastAppliedBottom = -1;
-
-          const syncSpacers = () => {
-            const top = latestState.enabled ? latestState.topSpacerPx : 0;
-            const bottom = latestState.enabled ? latestState.bottomSpacerPx : 0;
-            let changed = false;
-            if (top !== lastAppliedTop) {
-              editorView.dom.style.paddingTop = top > 0 ? `${top}px` : '';
-              lastAppliedTop = top;
-              changed = true;
-            }
-            if (bottom !== lastAppliedBottom) {
-              editorView.dom.style.paddingBottom = bottom > 0 ? `${bottom}px` : '';
-              lastAppliedBottom = bottom;
-              changed = true;
-            }
-            if (changed) {
-              suppressScrollUntilMs = performance.now() + 120;
-              if (attachedScrollEl) {
-                lastObservedScrollTop = attachedScrollEl.scrollTop;
-              }
-            }
-          };
-
-          const detachScrollEl = (el: HTMLElement) => {
-            el.removeEventListener('scroll', onScroll);
-            el.removeEventListener('wheel', markUserScrollGesture);
-            el.removeEventListener('touchmove', markUserScrollGesture);
-            el.removeEventListener('pointerdown', markUserScrollGesture);
-          };
-
-          const ensureScrollListener = () => {
-            if (attachedScrollEl && attachedScrollEl.isConnected) return;
-            const nextParent = findScrollParent(editorView.dom);
-            if (nextParent === attachedScrollEl) return;
-            if (attachedScrollEl) {
-              detachScrollEl(attachedScrollEl);
-            }
-            attachedScrollEl = nextParent;
-            if (attachedScrollEl) {
-              lastObservedScrollTop = attachedScrollEl.scrollTop;
-              attachedScrollEl.addEventListener('scroll', onScroll, { passive: true });
-              attachedScrollEl.addEventListener('wheel', markUserScrollGesture, { passive: true });
-              attachedScrollEl.addEventListener('touchmove', markUserScrollGesture, { passive: true });
-              attachedScrollEl.addEventListener('pointerdown', markUserScrollGesture, { passive: true });
-            }
-          };
-
-          syncSpacers();
-          ensureScrollListener();
-
+      view(editorView: EditorView) {
+        wrapViewNodeViews(editorView);
+        if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') {
           return {
             update(view: EditorView) {
               wrapViewNodeViews(view);
-              syncSpacers();
-              if (latestState.enabled && (!attachedScrollEl || !attachedScrollEl.isConnected)) {
-                ensureScrollListener();
-              }
-            },
-            destroy() {
-              editorView.dom.style.paddingTop = '';
-              editorView.dom.style.paddingBottom = '';
-              if (rafId !== null) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-              }
-              if (attachedScrollEl) {
-                detachScrollEl(attachedScrollEl);
-                attachedScrollEl = null;
-              }
             },
           };
-        },
-      });
+        }
+        let rafId: number | null = null;
+        let attachedScrollEl: HTMLElement | null = null;
+        let lastObservedScrollTop = -1;
+        let suppressScrollUntilMs = 0;
+        let lastUserScrollGestureMs = 0;
+
+        const markUserScrollGesture = () => {
+          lastUserScrollGestureMs = performance.now();
+        };
+
+        const onScroll = () => {
+          if (rafId !== null) return;
+          rafId = requestAnimationFrame(() => {
+            rafId = null;
+            if (editorView.isDestroyed) return;
+            const pluginState = blockVirtualizeKey.getState(editorView.state);
+            if (!pluginState?.enabled || !attachedScrollEl) return;
+            const curScrollTop = attachedScrollEl.scrollTop;
+            const now = performance.now();
+            if (now < suppressScrollUntilMs) {
+              lastObservedScrollTop = curScrollTop;
+              return;
+            }
+            // Ignore layout/spacer-induced scroll events where scrollTop did not actually move
+            if (lastObservedScrollTop >= 0 && Math.abs(curScrollTop - lastObservedScrollTop) < 4) {
+              return;
+            }
+            lastObservedScrollTop = curScrollTop;
+
+            // When the editor is actively focused with the caret already inside the live window,
+            // never let programmatic scrollIntoView/layout clamps fight the caret; only re-center
+            // when the user is actively scrolling (wheel, touch, or scrollbar drag).
+            const selIdx = editorView.state.selection.$from.index(0);
+            const caretInWindow =
+              selIdx >= pluginState.startIndex && selIdx <= pluginState.endIndex;
+            if (caretInWindow && editorView.hasFocus() && now - lastUserScrollGestureMs > 500) {
+              return;
+            }
+
+            const count = editorView.state.doc.childCount;
+            const totalH = Math.max(1, editorView.dom.scrollHeight);
+            const avgBlockH = totalH / Math.max(1, count);
+            const viewRect = attachedScrollEl.getBoundingClientRect();
+            const editorRect = editorView.dom.getBoundingClientRect();
+            const visibleCenterY = viewRect.top + viewRect.height / 2 - editorRect.top;
+            const approxIdx = Math.max(
+              0,
+              Math.min(count - 1, Math.round(visibleCenterY / Math.max(1, avgBlockH))),
+            );
+            if (Math.abs(approxIdx - pluginState.centerIndex) >= options.shiftMargin) {
+              editorView.dispatch(
+                editorView.state.tr
+                  .setMeta(blockVirtualizeKey, { centerIndex: approxIdx })
+                  .setMeta('addToHistory', false),
+              );
+            }
+          });
+        };
+
+        let lastAppliedTop = -1;
+        let lastAppliedBottom = -1;
+
+        const syncSpacers = () => {
+          const top = latestState.enabled ? latestState.topSpacerPx : 0;
+          const bottom = latestState.enabled ? latestState.bottomSpacerPx : 0;
+          let changed = false;
+          if (top !== lastAppliedTop) {
+            editorView.dom.style.paddingTop = top > 0 ? `${top}px` : '';
+            lastAppliedTop = top;
+            changed = true;
+          }
+          if (bottom !== lastAppliedBottom) {
+            editorView.dom.style.paddingBottom = bottom > 0 ? `${bottom}px` : '';
+            lastAppliedBottom = bottom;
+            changed = true;
+          }
+          if (changed) {
+            suppressScrollUntilMs = performance.now() + 120;
+            if (attachedScrollEl) {
+              lastObservedScrollTop = attachedScrollEl.scrollTop;
+            }
+          }
+        };
+
+        const detachScrollEl = (el: HTMLElement) => {
+          el.removeEventListener('scroll', onScroll);
+          el.removeEventListener('wheel', markUserScrollGesture);
+          el.removeEventListener('touchmove', markUserScrollGesture);
+          el.removeEventListener('pointerdown', markUserScrollGesture);
+        };
+
+        const ensureScrollListener = () => {
+          if (attachedScrollEl && attachedScrollEl.isConnected) return;
+          const nextParent = findScrollParent(editorView.dom);
+          if (nextParent === attachedScrollEl) return;
+          if (attachedScrollEl) {
+            detachScrollEl(attachedScrollEl);
+          }
+          attachedScrollEl = nextParent;
+          if (attachedScrollEl) {
+            lastObservedScrollTop = attachedScrollEl.scrollTop;
+            attachedScrollEl.addEventListener('scroll', onScroll, { passive: true });
+            attachedScrollEl.addEventListener('wheel', markUserScrollGesture, { passive: true });
+            attachedScrollEl.addEventListener('touchmove', markUserScrollGesture, {
+              passive: true,
+            });
+            attachedScrollEl.addEventListener('pointerdown', markUserScrollGesture, {
+              passive: true,
+            });
+          }
+        };
+
+        syncSpacers();
+        ensureScrollListener();
+
+        return {
+          update(view: EditorView) {
+            wrapViewNodeViews(view);
+            syncSpacers();
+            if (latestState.enabled && (!attachedScrollEl || !attachedScrollEl.isConnected)) {
+              ensureScrollListener();
+            }
+          },
+          destroy() {
+            editorView.dom.style.paddingTop = '';
+            editorView.dom.style.paddingBottom = '';
+            if (rafId !== null) {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+            if (attachedScrollEl) {
+              detachScrollEl(attachedScrollEl);
+              attachedScrollEl = null;
+            }
+          },
+        };
+      },
+    });
 
     return [selfPlugin];
   },

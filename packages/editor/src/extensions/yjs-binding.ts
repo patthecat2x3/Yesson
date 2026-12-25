@@ -307,8 +307,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
           tr.setMeta('preventDispatch', true);
           if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
             const undoState = yUndoPluginKey.getState(state) as
-              | { undoManager?: Y.UndoManager }
-              | undefined;
+              { undoManager?: Y.UndoManager } | undefined;
             if (!undoState?.undoManager || undoState.undoManager.undoStack.length === 0) {
               return false;
             }
@@ -328,8 +327,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
           tr.setMeta('preventDispatch', true);
           if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
             const undoState = yUndoPluginKey.getState(state) as
-              | { undoManager?: Y.UndoManager }
-              | undefined;
+              { undoManager?: Y.UndoManager } | undefined;
             if (!undoState?.undoManager || undoState.undoManager.redoStack.length === 0) {
               return false;
             }
