@@ -40,7 +40,9 @@ export function UpdatesDrawer({
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    return pushEscapeHandler(`updates-drawer-${escapeId}`, () => onCloseRef.current());
+    return pushEscapeHandler(`updates-drawer-${escapeId}`, () => onCloseRef.current(), {
+      modal: false,
+    });
   }, [escapeId]);
 
   const visible = filter === 'all' ? activities : activities.filter((a) => a.category === filter);

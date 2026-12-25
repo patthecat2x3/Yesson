@@ -4,6 +4,7 @@ import {
   DropdownMenuSeparator,
   IconButton,
   type PeekMode,
+  Popover,
   useFocusTrap,
 } from '@yesson/ui';
 import {
@@ -36,6 +37,7 @@ export interface PeekOverlayProps {
   onToggleFavorite?: (() => void) | undefined;
   onCopyLink?: (() => void) | undefined;
   onOpenShare?: (() => void) | undefined;
+  sharePopoverContent?: ReactNode;
   onToggleLock?: (() => void) | undefined;
   onDuplicatePage?: (() => void) | undefined;
   onDeletePage?: (() => void) | undefined;
@@ -56,6 +58,7 @@ export function PeekOverlay({
   onToggleFavorite,
   onCopyLink,
   onOpenShare,
+  sharePopoverContent,
   onToggleLock,
   onDuplicatePage,
   onDeletePage,
@@ -69,11 +72,14 @@ export function PeekOverlay({
   const peekId = useId();
   const titleId = `peek-title-${peekId}`;
   const moreMenuId = `peek-more-menu-${peekId}`;
+  const sharePopoverId = `peek-share-popover-${peekId}`;
   const containerRef = useRef<HTMLElement | null>(null);
   const [resizing, setResizing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const shareBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const isCenter = mode === 'center';
   const isSideOverlay = !isCenter && layoutMode === 'overlay';
@@ -232,18 +238,49 @@ export function PeekOverlay({
 
           {/* Right Action Cluster: Share, Copy link, Star, ··· */}
           <div className="flex shrink-0 items-center gap-0.5">
-            {onOpenShare && (
-              <button
-                type="button"
-                data-testid="peek-share-btn"
-                aria-label="Share"
-                onClick={onOpenShare}
-                className="inline-flex h-7 items-center gap-1 rounded-[5px] px-1.5 sm:px-2 text-xs font-medium yesson-hover cursor-pointer"
-                style={{ color: 'var(--yesson-text)' }}
-              >
-                <Share2 size={13} className="opacity-70" />
-                <span className="hidden sm:inline">Share</span>
-              </button>
+            {(sharePopoverContent || onOpenShare) && (
+              <>
+                <button
+                  ref={shareBtnRef}
+                  type="button"
+                  data-testid="peek-share-btn"
+                  aria-label="Share"
+                  aria-haspopup={sharePopoverContent ? 'dialog' : undefined}
+                  aria-expanded={sharePopoverContent ? shareOpen : undefined}
+                  aria-controls={sharePopoverContent && shareOpen ? sharePopoverId : undefined}
+                  onClick={() => {
+                    if (sharePopoverContent) {
+                      setShareOpen((v) => !v);
+                    } else {
+                      onOpenShare?.();
+                    }
+                  }}
+                  className="inline-flex h-7 items-center gap-1 rounded-[5px] px-1.5 sm:px-2 text-xs font-medium yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text)' }}
+                >
+                  <Share2 size={13} className="opacity-70" />
+                  <span className="hidden sm:inline">Share</span>
+                </button>
+                {sharePopoverContent && (
+                  <Popover
+                    id={sharePopoverId}
+                    open={shareOpen}
+                    onOpenChange={setShareOpen}
+                    anchorRef={shareBtnRef}
+                    side="bottom"
+                    align="end"
+                    sideOffset={6}
+                    ariaLabel="Share page"
+                    ariaModal={true}
+                    trapFocus={true}
+                    autoFocus={true}
+                    returnFocus={true}
+                    className="p-0"
+                  >
+                    {sharePopoverContent}
+                  </Popover>
+                )}
+              </>
             )}
 
             {onCopyLink && (

@@ -62,6 +62,37 @@ export function MobileEditorToolbar({
     'flex h-9 min-w-[38px] shrink-0 items-center justify-center rounded-[7px] px-2 text-xs font-medium transition-colors yesson-hover active:scale-95 cursor-pointer';
   const activeCls = 'bg-[#2383e2]/15 text-[#2383e2]';
 
+  const resolveActiveBlockId = (): string | null => {
+    const { $from } = editor.state.selection;
+    for (let d = $from.depth; d >= 1; d -= 1) {
+      const id = $from.node(d).attrs['blockId'];
+      if (typeof id === 'string' && id.length > 0) return id;
+    }
+    return null;
+  };
+
+  const runUndo = () => {
+    const cmds = editor.commands as unknown as Record<string, (() => boolean) | undefined>;
+    if (typeof cmds['yjsUndo'] === 'function') {
+      cmds['yjsUndo']();
+      editor.commands.focus();
+    } else if (typeof cmds['undo'] === 'function') {
+      cmds['undo']();
+      editor.commands.focus();
+    }
+  };
+
+  const runRedo = () => {
+    const cmds = editor.commands as unknown as Record<string, (() => boolean) | undefined>;
+    if (typeof cmds['yjsRedo'] === 'function') {
+      cmds['yjsRedo']();
+      editor.commands.focus();
+    } else if (typeof cmds['redo'] === 'function') {
+      cmds['redo']();
+      editor.commands.focus();
+    }
+  };
+
   const cycleHeading = () => {
     if (editor.isActive('heading', { level: 1 })) {
       editor.chain().focus().setHeading({ level: 2 }).run();
@@ -207,6 +238,12 @@ export function MobileEditorToolbar({
               editor.chain().focus().liftListItem('listItem').run();
             } else if (editor.can().liftListItem('taskItem')) {
               editor.chain().focus().liftListItem('taskItem').run();
+            } else {
+              const blockId = resolveActiveBlockId();
+              if (blockId) {
+                editor.commands.outdentBlocksByIds([blockId]);
+                editor.commands.focus();
+              }
             }
           }}
         >
@@ -223,6 +260,12 @@ export function MobileEditorToolbar({
               editor.chain().focus().sinkListItem('listItem').run();
             } else if (editor.can().sinkListItem('taskItem')) {
               editor.chain().focus().sinkListItem('taskItem').run();
+            } else {
+              const blockId = resolveActiveBlockId();
+              if (blockId) {
+                editor.commands.indentBlocksByIds([blockId]);
+                editor.commands.focus();
+              }
             }
           }}
         >
@@ -236,7 +279,7 @@ export function MobileEditorToolbar({
           data-testid="mobile-fmt-undo"
           aria-label="Undo"
           className={btnBase}
-          onClick={() => editor.chain().focus().undo().run()}
+          onClick={runUndo}
         >
           <Undo2 size={15} />
         </button>
@@ -246,7 +289,7 @@ export function MobileEditorToolbar({
           data-testid="mobile-fmt-redo"
           aria-label="Redo"
           className={btnBase}
-          onClick={() => editor.chain().focus().redo().run()}
+          onClick={runRedo}
         >
           <Redo2 size={15} />
         </button>

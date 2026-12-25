@@ -95,7 +95,9 @@ export function PageHistoryDrawer({
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    return pushEscapeHandler(`history-drawer-${escapeId}`, () => onCloseRef.current());
+    return pushEscapeHandler(`history-drawer-${escapeId}`, () => onCloseRef.current(), {
+      modal: false,
+    });
   }, [escapeId]);
 
   const selectedSnapshot = snapshots.find((s) => s.id === selectedId) ?? snapshots[0] ?? null;

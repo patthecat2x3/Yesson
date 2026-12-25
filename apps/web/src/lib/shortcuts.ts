@@ -454,6 +454,10 @@ export function matchShortcutEvent(
     return { id: 'quick_search' };
   }
 
+  if (mod && !e.shiftKey && !e.altKey && keyLower === 'f') {
+    return { id: 'find_in_page' };
+  }
+
   // 4. Guard remaining shortcuts when a standard text input or open popover menu has focus
   if (ctx.inTextInput || ctx.hasOpenMenu) {
     return null;

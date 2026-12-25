@@ -460,9 +460,15 @@ export function TimelineView({
 
   const scrollToToday = () => {
     setWindowOffsetDays(0);
+    // Compute Today's offset against `baseOrigin` directly (not stale pre-reset `todayLeftPx`, BUG-020)
+    const baseTodayLeftPx =
+      ((today.getTime() - baseOrigin.getTime()) / MS_PER_DAY) * cfg.pxPerDay + cfg.pxPerDay * 0.5;
     window.requestAnimationFrame(() => {
       if (!scrollRef.current) return;
-      scrollRef.current.scrollLeft = Math.max(0, todayLeftPx - scrollRef.current.clientWidth / 2);
+      scrollRef.current.scrollLeft = Math.max(
+        0,
+        baseTodayLeftPx - scrollRef.current.clientWidth / 2,
+      );
     });
   };
 

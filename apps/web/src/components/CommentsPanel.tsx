@@ -996,7 +996,9 @@ export function CommentsSidebarPanel({
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    return pushEscapeHandler(`comments-drawer-${escapeId}`, () => onCloseRef.current());
+    return pushEscapeHandler(`comments-drawer-${escapeId}`, () => onCloseRef.current(), {
+      modal: false,
+    });
   }, [escapeId]);
 
   useEffect(() => {

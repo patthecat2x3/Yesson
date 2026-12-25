@@ -21,6 +21,7 @@ export interface MentionPopoverProps {
   people: readonly WorkspacePerson[];
   selectedIndex: number;
   onSelectIndex: (index: number) => void;
+  openRemindNonce?: number | undefined;
   onCreateAndLinkPage: (title: string) => { id: string; title: string; icon: string };
   onScheduleReminder: (input: { title: string; remindAtIso: string; blockUuid: string | null }) => {
     id: string;
@@ -275,6 +276,7 @@ export function MentionPopover({
   people,
   selectedIndex,
   onSelectIndex,
+  openRemindNonce = 0,
   onCreateAndLinkPage,
   onScheduleReminder,
   onMentionPerson,
@@ -284,6 +286,12 @@ export function MentionPopover({
   const [remindPickerOpen, setRemindPickerOpen] = useState(false);
   const [remindDateTime, setRemindDateTime] = useState(defaultRemindDateTimeLocal);
   const [remindNote, setRemindNote] = useState('');
+
+  useEffect(() => {
+    if (openRemindNonce > 0 && mentionState.active) {
+      setRemindPickerOpen(true);
+    }
+  }, [openRemindNonce, mentionState.active]);
 
   useEffect(() => {
     if (!mentionState.active) {

@@ -126,6 +126,7 @@ export function CalendarView({
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [noDateOpen, setNoDateOpen] = useState(false);
+  const [draggingFromNoDate, setDraggingFromNoDate] = useState(false);
   const [overflowDayIso, setOverflowDayIso] = useState<string | null>(null);
 
   const noDateBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -278,6 +279,8 @@ export function CalendarView({
     });
     setDraggedRowId(null);
     setDragOverDate(null);
+    setDraggingFromNoDate(false);
+    setNoDateOpen(false);
   };
 
   const renderCardBadges = (er: EvaluatedRow) => {
@@ -403,13 +406,18 @@ export function CalendarView({
 
           <Popover
             open={noDateOpen}
-            onOpenChange={setNoDateOpen}
+            onOpenChange={(next) => {
+              setNoDateOpen(next);
+              if (!next) setDraggingFromNoDate(false);
+            }}
             anchorRef={noDateBtnRef}
             side="bottom"
             align="end"
             data-testid="calendar-nodate-popover"
             ariaLabel="Unscheduled items"
-            className="w-[260px] p-2"
+            className={`w-[260px] p-2 transition-opacity ${
+              draggingFromNoDate ? 'pointer-events-none opacity-0' : ''
+            }`}
           >
             <div
               className="mb-1.5 text-[11px] font-semibold"
@@ -430,10 +438,18 @@ export function CalendarView({
                   <button
                     key={er.row.id}
                     type="button"
+                    data-testid={`calendar-nodate-item-${er.row.id}`}
                     draggable
                     onDragStart={(e) => {
                       setDraggedRowId(er.row.id);
                       e.dataTransfer.setData('text/plain', er.row.id);
+                      // Keep dragged node mounted during drag; visually hide popover via rAF (BUG-020)
+                      window.requestAnimationFrame(() => setDraggingFromNoDate(true));
+                    }}
+                    onDragEnd={() => {
+                      setDraggedRowId(null);
+                      setDragOverDate(null);
+                      setDraggingFromNoDate(false);
                       setNoDateOpen(false);
                     }}
                     onClick={() => {

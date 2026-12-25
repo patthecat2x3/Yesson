@@ -113,6 +113,11 @@ export function DatabaseViewContainer({
 
   const [activeViewId, setActiveViewId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Reset per-collection search filter when navigating between databases (BUG-019)
+  useEffect(() => {
+    setSearchQuery('');
+  }, [collectionId]);
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [formulaEditTarget, setFormulaEditTarget] = useState<{
     propertyId: string;

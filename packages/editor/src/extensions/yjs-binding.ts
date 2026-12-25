@@ -114,6 +114,14 @@ function extractSingleBlockInlinePatch(
     return null;
   }
 
+  // Inline atoms (mention, inlineEquation, hardBreak) split `yBlock` into multiple children
+  // in `y-prosemirror`, so mutating `yBlock.get(0)` would write at the wrong offset (BUG-014).
+  for (let i = 0; i < $from.parent.childCount; i += 1) {
+    if (!$from.parent.child(i).isText) {
+      return null;
+    }
+  }
+
   let insertedText = '';
   if (json.slice) {
     if ((json.slice.openStart ?? 0) !== 0 || (json.slice.openEnd ?? 0) !== 0) {
@@ -125,6 +133,12 @@ function extractSingleBlockInlinePatch(
       }
       insertedText += item.text ?? '';
     }
+  }
+
+  // Inserting unmarked text immediately after marked text (bold/italic/link/color) would
+  // inherit the preceding character's Yjs attributes via `Y.XmlText.insert()` (BUG-014).
+  if (insertedText.length > 0 && $from.nodeBefore && $from.nodeBefore.marks.length > 0) {
+    return null;
   }
 
   const blockContentStart = $from.start(1);
@@ -231,7 +245,7 @@ export class TargetedYjsSyncController {
     const patch = extractSingleBlockInlinePatch(oldState.doc, newState.doc, tr);
     if (patch) {
       const yBlock = this.blockIndex.get(patch.blockId);
-      if (yBlock) {
+      if (yBlock && yBlock.length <= 1) {
         let yText: Y.XmlText | null = null;
         if (yBlock.length === 0) {
           yText = new Y.XmlText();

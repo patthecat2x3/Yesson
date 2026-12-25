@@ -483,12 +483,16 @@ export function buildFilteredGraphData(
     candidateIds = visited;
   }
 
+  const resolvePageNodeType = (p: WorkspacePageRecord): GraphNodeType =>
+    p.databaseCollectionId ? 'database' : p.databaseRowMeta ? 'row' : 'page';
+
   const needle = (options.search ?? '').trim().toLowerCase();
   const filteredIds = new Set<string>();
   for (const id of candidateIds) {
     const p = pageMap.get(id);
     if (!p) continue;
-    if (!nodeTypeSet.has('page')) continue;
+    const nodeType = resolvePageNodeType(p);
+    if (!nodeTypeSet.has(nodeType) && id !== centerId) continue;
     if (options.teamspaceId && p.teamspaceId !== options.teamspaceId && id !== centerId) {
       continue;
     }
@@ -527,7 +531,7 @@ export function buildFilteredGraphData(
       id: p.id,
       title: p.title || 'Untitled',
       icon: iconToShortString(p.icon),
-      type: 'page',
+      type: resolvePageNodeType(p),
       teamspaceId: p.teamspaceId ?? null,
       section: p.section ?? 'private',
       inDegree: ind,

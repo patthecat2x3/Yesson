@@ -7,6 +7,7 @@ import type {
   SummaryCalculation,
 } from '@yesson/contracts';
 import {
+  analyzeFormulaDependencies,
   compileFormula,
   evaluateCompiled,
   type FormulaType,
@@ -148,6 +149,27 @@ export function evaluateCollectionRows(
     }
   }
 
+  // Evaluate formulas in topological dependency order (dependencies first) while safely
+  // isolating any circular formulas to `null` (BUG-016).
+  const depAnalysis = analyzeFormulaDependencies(
+    formulaProps.map((fp) => ({
+      id: fp.id,
+      name: fp.name,
+      expression: String(fp.config['expression'] ?? '').trim(),
+    })),
+  );
+  const formulaById = new Map(formulaProps.map((fp) => [fp.id, fp]));
+  const cyclicNames = new Set(depAnalysis.cycles.flat().map((n) => n.toLowerCase()));
+  const orderedFormulaProps: ClientPropertyDef[] =
+    depAnalysis.evaluationOrder.length > 0
+      ? depAnalysis.evaluationOrder
+          .map((id) => formulaById.get(id))
+          .filter((fp): fp is ClientPropertyDef => Boolean(fp))
+      : formulaProps.filter((fp) => !cyclicNames.has(fp.name.toLowerCase()));
+  const cyclicFormulaIds = new Set(
+    formulaProps.filter((fp) => cyclicNames.has(fp.name.toLowerCase())).map((fp) => fp.id),
+  );
+
   return collection.rows.map((row) => {
     const computed: Record<string, unknown> = {};
 
@@ -180,7 +202,7 @@ export function evaluateCollectionRows(
       }
     }
 
-    // 2. Formula 2.0
+    // 2. Formula 2.0 (evaluated in topological dependency order)
     const propBag: Record<string, FormulaValue> = {};
     for (const prop of collection.properties) {
       if (prop.type === 'formula') continue;
@@ -188,7 +210,11 @@ export function evaluateCollectionRows(
       propBag[prop.name] = toFormulaValue(raw, prop);
     }
 
-    for (const fp of formulaProps) {
+    for (const cid of cyclicFormulaIds) {
+      computed[cid] = null;
+    }
+
+    for (const fp of orderedFormulaProps) {
       const compiled = compiledFormulas.get(fp.id);
       if (!compiled || compiled.diagnostics.some((d) => d.severity === 'error')) {
         computed[fp.id] = null;
@@ -348,6 +374,45 @@ function evaluateCondition(
     return matched;
   }
 
+  // Computed Formula / Rollup numeric & boolean operators (BUG-016)
+  if (prop.type === 'formula' || prop.type === 'rollup') {
+    const isNumericOp =
+      op === 'greater_than' ||
+      op === 'less_than' ||
+      op === 'greater_than_or_equal_to' ||
+      op === 'less_than_or_equal_to';
+    if (
+      isNumericOp ||
+      (typeof rawVal === 'number' && (op === 'equals' || op === 'does_not_equal'))
+    ) {
+      const actual =
+        rawVal === null || rawVal === undefined || rawVal === '' ? NaN : Number(rawVal);
+      const target =
+        cond.value === null || cond.value === undefined || cond.value === ''
+          ? NaN
+          : Number(cond.value);
+      if (Number.isNaN(actual) || Number.isNaN(target)) return false;
+      switch (op) {
+        case 'equals':
+          return actual === target;
+        case 'does_not_equal':
+          return actual !== target;
+        case 'greater_than':
+          return actual > target;
+        case 'less_than':
+          return actual < target;
+        case 'greater_than_or_equal_to':
+          return actual >= target;
+        case 'less_than_or_equal_to':
+          return actual <= target;
+      }
+    }
+    if (typeof rawVal === 'boolean' && (op === 'equals' || op === 'does_not_equal')) {
+      const target = cond.value === true || String(cond.value).toLowerCase() === 'true';
+      return op === 'equals' ? rawVal === target : rawVal !== target;
+    }
+  }
+
   // Text / Title / URL / Email / Phone / Place / Formula string
   const actualText =
     prop.type === 'formula'
@@ -420,12 +485,31 @@ export function sortEvaluatedRows(
         cmp = Number(va) - Number(vb);
       } else if (prop.type === 'checkbox') {
         cmp = Number(Boolean(va)) - Number(Boolean(vb));
+      } else if (prop.type === 'select' || prop.type === 'status') {
+        const opts = getSelectOptions(prop);
+        const idxA = opts.findIndex((o) => o.id === va || o.name === va);
+        const idxB = opts.findIndex((o) => o.id === vb || o.name === vb);
+        if (idxA !== -1 && idxB !== -1) {
+          cmp = idxA - idxB;
+        } else {
+          const labelA = idxA !== -1 ? opts[idxA]!.name : String(va ?? '');
+          const labelB = idxB !== -1 ? opts[idxB]!.name : String(vb ?? '');
+          cmp = labelA.localeCompare(labelB, undefined, { numeric: true, sensitivity: 'base' });
+        }
       } else if (
         prop.type === 'date' ||
         prop.type === 'created_time' ||
         prop.type === 'last_edited_time'
       ) {
         cmp = (extractDateString(va) ?? '').localeCompare(extractDateString(vb) ?? '');
+      } else if (
+        (prop.type === 'formula' || prop.type === 'rollup') &&
+        typeof va === 'number' &&
+        typeof vb === 'number' &&
+        Number.isFinite(va) &&
+        Number.isFinite(vb)
+      ) {
+        cmp = va - vb;
       } else {
         const sa = prop.type === 'formula' ? formatFormulaDisplayValue(va) : String(va ?? '');
         const sb = prop.type === 'formula' ? formatFormulaDisplayValue(vb) : String(vb ?? '');

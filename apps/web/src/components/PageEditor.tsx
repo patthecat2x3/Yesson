@@ -328,9 +328,7 @@ function isPureInlineTypingTransaction(tr: Editor['state']['tr']): boolean {
   if (!slice.content || slice.content.length !== 1) return false;
   const first = slice.content[0];
   if (!first || first.type !== 'text') return false;
-  if (
-    first.marks?.some((m) => m.type === 'suggestionInsertion' || m.type === 'suggestionDeletion')
-  ) {
+  if (first.marks?.some((m) => m.type === 'suggestionInsert' || m.type === 'suggestionDelete')) {
     return false;
   }
   return true;
@@ -539,6 +537,7 @@ export function PageEditor({
   });
   const [mentionPos, setMentionPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const [mentionIdx, setMentionIdx] = useState(0);
+  const [openRemindNonce, setOpenRemindNonce] = useState(0);
 
   const [slashState, setSlashState] = useState<SlashMenuState>({
     active: false,
@@ -1182,17 +1181,21 @@ export function PageEditor({
     showToast('Copied page contents');
   }, [editor, showToast]);
 
-  // Global Ctrl+F / Cmd+F handler for in-page Find & Replace
+  // Local Ctrl+F fallback ONLY when PageEditor is mounted standalone without App-managed editorHandleRef (BUG-023)
   useEffect(() => {
+    if (editorHandleRef) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setFindOpen(true);
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        const active = document.activeElement;
+        if (containerRef.current && active && containerRef.current.contains(active)) {
+          e.preventDefault();
+          setFindOpen(true);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [editorHandleRef]);
 
   // Clean up any scheduled rAF hover frame on unmount
   useEffect(() => {
@@ -1476,6 +1479,8 @@ export function PageEditor({
                   trigger: '@',
                 })
                 .run();
+            } else if (chosen.kind === 'remind_trigger') {
+              setOpenRemindNonce((n) => n + 1);
             }
           }
           return;
@@ -1504,7 +1509,7 @@ export function PageEditor({
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        setEmojiState((prev) => ({ ...prev, active: false }));
+        editor.commands.dismissEmojiPicker();
       }
     }
   };
@@ -3042,6 +3047,7 @@ export function PageEditor({
           people={people}
           selectedIndex={mentionIdx}
           onSelectIndex={setMentionIdx}
+          openRemindNonce={openRemindNonce}
           onCreateAndLinkPage={(title) => {
             const newId = onCreateChildPage?.(title) ?? `page-${Date.now()}`;
             showToast(`Created and linked “${title}”`);

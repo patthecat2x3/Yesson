@@ -937,7 +937,15 @@ function insertBlocksIntoView(view: EditorView, blocks: JSONContent[]): boolean 
   }
 
   if (pmNodes.length === 0) return false;
-  const slice = new Slice(Fragment.fromArray(pmNodes), 0, 0);
+  const { $from } = view.state.selection;
+  const isInlineSingleParagraph =
+    pmNodes.length === 1 &&
+    pmNodes[0]!.type.name === 'paragraph' &&
+    $from.parent.isTextblock &&
+    $from.parent.type.name !== 'codeBlock';
+  const slice = isInlineSingleParagraph
+    ? new Slice(Fragment.fromArray(pmNodes), 1, 1)
+    : new Slice(Fragment.fromArray(pmNodes), 0, 0);
   const tr = view.state.tr.replaceSelection(slice).scrollIntoView();
   view.dispatch(tr);
   return true;

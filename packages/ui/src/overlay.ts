@@ -122,6 +122,7 @@ export function computeAnchoredPosition(input: {
 interface EscapeEntry {
   id: string;
   onEscape: () => void;
+  modal: boolean;
 }
 
 const escapeStack: EscapeEntry[] = [];
@@ -142,11 +143,15 @@ function ensureGlobalKeyListener() {
   globalKeyListenerAttached = true;
 }
 
-export function pushEscapeHandler(id: string, onEscape: () => void): () => void {
+export function pushEscapeHandler(
+  id: string,
+  onEscape: () => void,
+  options?: { modal?: boolean },
+): () => void {
   ensureGlobalKeyListener();
   const idx = escapeStack.findIndex((entry) => entry.id === id);
   if (idx !== -1) escapeStack.splice(idx, 1);
-  escapeStack.push({ id, onEscape });
+  escapeStack.push({ id, onEscape, modal: options?.modal ?? true });
 
   return () => {
     const removeIdx = escapeStack.findIndex((entry) => entry.id === id);
@@ -155,7 +160,7 @@ export function pushEscapeHandler(id: string, onEscape: () => void): () => void 
 }
 
 export function hasActiveOverlay(): boolean {
-  return escapeStack.length > 0;
+  return escapeStack.some((entry) => entry.modal);
 }
 
 /* --------------------------------------------------------------------------

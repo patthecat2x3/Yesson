@@ -27,6 +27,7 @@ import { PageIconDisplay } from './PageIconDisplay';
 
 export interface QuickSearchModalProps {
   open: boolean;
+  initialQuery?: string | undefined;
   onClose: () => void;
   pages: readonly WorkspacePageRecord[];
   teamspaces: readonly TeamspaceRecord[];
@@ -163,6 +164,7 @@ type SearchResultEntry =
 
 export function QuickSearchModal({
   open,
+  initialQuery,
   onClose,
   pages,
   teamspaces,
@@ -210,9 +212,12 @@ export function QuickSearchModal({
 
   useEffect(() => {
     if (!open) return;
+    if (initialQuery !== undefined) {
+      setQuery(initialQuery);
+    }
     setSelectedIndex(0);
     return pushEscapeHandler(`quick-search-${escapeId}`, () => onCloseRef.current());
-  }, [open, escapeId]);
+  }, [open, escapeId, initialQuery]);
 
   const activeFilterCount =
     (titleOnly ? 1 : 0) +

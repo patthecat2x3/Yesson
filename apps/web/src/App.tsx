@@ -34,7 +34,7 @@ import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PeekOverlay } from './components/PeekOverlay';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
-import type { ShareInvitePayload } from './components/ShareMenu';
+import { ShareMenu, type ShareInvitePayload } from './components/ShareMenu';
 import { TemplatesModal } from './components/ShellViews';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { TopBar } from './components/TopBar';
@@ -122,6 +122,7 @@ import {
   EMPTY_SHARE_CONFIG,
   personEmail,
   removeShareRuleFromConfig,
+  type ResolvedPageShareState,
   resolvePageShareState,
   upsertShareRuleInConfig,
 } from './lib/sharing';
@@ -533,6 +534,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('preferences');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInitialQuery, setSearchInitialQuery] = useState<string | undefined>(undefined);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -593,6 +595,7 @@ export function App() {
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const peekScrollRef = useRef<HTMLDivElement | null>(null);
   const primaryEditorHandleRef = useRef<PageEditorHandle | null>(null);
+  const secondaryEditorHandleRef = useRef<PageEditorHandle | null>(null);
   const peekEditorHandleRef = useRef<PageEditorHandle | null>(null);
   const [pendingViewState, setPendingViewState] = useState<{
     pageId: string;
@@ -2186,6 +2189,7 @@ export function App() {
           break;
         }
         case 'search': {
+          setSearchInitialQuery(parsed.query);
           setSearchOpen(true);
           break;
         }
@@ -2406,15 +2410,19 @@ export function App() {
         searchOpen ||
         serverPickerOpen ||
         quickCaptureOpen ||
-        commentsOpen ||
-        updatesOpen ||
-        historyOpen ||
         hasActiveOverlay(),
       );
 
+      const inSecondarySplitPane =
+        splitView &&
+        target instanceof Element &&
+        target.closest('[data-testid="split-pane-secondary"]') !== null;
+
       const activeEditorHandle = peekPageId
         ? (peekEditorHandleRef.current ?? primaryEditorHandleRef.current)
-        : primaryEditorHandleRef.current;
+        : inSecondarySplitPane
+          ? (secondaryEditorHandleRef.current ?? primaryEditorHandleRef.current)
+          : primaryEditorHandleRef.current;
 
       const hasOpenMenu = Boolean(activeEditorHandle?.hasOpenMenu());
 
@@ -2487,7 +2495,15 @@ export function App() {
         }
         case 'quick_search': {
           e.preventDefault();
+          setSearchInitialQuery(undefined);
           setSearchOpen((v) => !v);
+          return;
+        }
+        case 'find_in_page': {
+          if (activeEditorHandle) {
+            e.preventDefault();
+            activeEditorHandle.openFindReplace();
+          }
           return;
         }
         case 'inline_link': {
@@ -2604,6 +2620,7 @@ export function App() {
     setUpdatesOpen,
     settingsOpen,
     shortcutsOpen,
+    splitView,
     teamspaceModalOpen,
     templatesOpen,
     handleToggleSidebarCollapsed,
@@ -3133,11 +3150,16 @@ export function App() {
     [activePage.id, activePages, shareConfigs],
   );
 
-  const handleShareInvite = useCallback(
-    (payload: ShareInvitePayload) => {
+  const peekPageShareState = useMemo(
+    () => (peekPage ? resolvePageShareState(peekPage.id, activePages, shareConfigs) : null),
+    [peekPage, activePages, shareConfigs],
+  );
+
+  const handleShareInviteForPage = useCallback(
+    (targetPageId: string, payload: ShareInvitePayload) => {
       setShareConfigs((prev) => ({
         ...prev,
-        [activePage.id]: upsertShareRuleInConfig(prev[activePage.id], {
+        [targetPageId]: upsertShareRuleInConfig(prev[targetPageId], {
           id: createUuidV7(),
           subjectType: payload.subjectType,
           subjectId: payload.subjectId,
@@ -3149,24 +3171,30 @@ export function App() {
         }),
       }));
       recordPageActivity(
-        activePage.id,
+        targetPageId,
         'permission',
         'permission_rule.upserted',
         `Shared with ${payload.displayName} (${PERMISSION_LEVEL_LABELS[payload.level]})`,
       );
     },
-    [activePage.id, recordPageActivity],
+    [recordPageActivity],
   );
 
-  const handleShareUpdateEntryLevel = useCallback(
-    (subjectType: ClientShareSubjectType, subjectId: string, level: ClientPermissionLevel) => {
-      const existingEntry = activePageShareState.entries.find(
+  const handleShareUpdateEntryLevelForPage = useCallback(
+    (
+      targetPageId: string,
+      resolvedEntries: ResolvedPageShareState['entries'],
+      subjectType: ClientShareSubjectType,
+      subjectId: string,
+      level: ClientPermissionLevel,
+    ) => {
+      const existingEntry = resolvedEntries.find(
         (e) => e.subjectType === subjectType && e.subjectId === subjectId,
       );
       const displayName = existingEntry?.displayName ?? subjectId;
       setShareConfigs((prev) => ({
         ...prev,
-        [activePage.id]: upsertShareRuleInConfig(prev[activePage.id], {
+        [targetPageId]: upsertShareRuleInConfig(prev[targetPageId], {
           id: existingEntry?.id ?? createUuidV7(),
           subjectType,
           subjectId,
@@ -3178,41 +3206,46 @@ export function App() {
         }),
       }));
       recordPageActivity(
-        activePage.id,
+        targetPageId,
         'permission',
         'permission_rule.upserted',
         `Updated ${displayName} access to ${PERMISSION_LEVEL_LABELS[level]}`,
       );
     },
-    [activePage.id, activePageShareState.entries, recordPageActivity],
+    [recordPageActivity],
   );
 
-  const handleShareRemoveEntry = useCallback(
-    (subjectType: ClientShareSubjectType, subjectId: string) => {
-      const existingEntry = activePageShareState.entries.find(
+  const handleShareRemoveEntryForPage = useCallback(
+    (
+      targetPageId: string,
+      resolvedEntries: ResolvedPageShareState['entries'],
+      subjectType: ClientShareSubjectType,
+      subjectId: string,
+    ) => {
+      const existingEntry = resolvedEntries.find(
         (e) => e.subjectType === subjectType && e.subjectId === subjectId,
       );
       setShareConfigs((prev) => ({
         ...prev,
-        [activePage.id]: removeShareRuleFromConfig(prev[activePage.id], subjectType, subjectId),
+        [targetPageId]: removeShareRuleFromConfig(prev[targetPageId], subjectType, subjectId),
       }));
       recordPageActivity(
-        activePage.id,
+        targetPageId,
         'permission',
         'permission_rule.deleted',
         `Removed access for ${existingEntry?.displayName ?? subjectId}`,
       );
     },
-    [activePage.id, activePageShareState.entries, recordPageActivity],
+    [recordPageActivity],
   );
 
-  const handleShareUpdateGeneralAccess = useCallback(
-    (mode: ClientGeneralAccessMode, level: ClientPermissionLevel | null) => {
+  const handleShareUpdateGeneralAccessForPage = useCallback(
+    (targetPageId: string, mode: ClientGeneralAccessMode, level: ClientPermissionLevel | null) => {
       setShareConfigs((prev) => {
-        const base = prev[activePage.id] ?? EMPTY_SHARE_CONFIG;
+        const base = prev[targetPageId] ?? EMPTY_SHARE_CONFIG;
         return {
           ...prev,
-          [activePage.id]: {
+          [targetPageId]: {
             ...base,
             generalAccess: { mode, level: mode === 'private' ? null : (level ?? 'can_view') },
           },
@@ -3225,19 +3258,19 @@ export function App() {
             ? `Anyone in workspace (${PERMISSION_LEVEL_LABELS[level ?? 'can_view']})`
             : `Anyone with link (${PERMISSION_LEVEL_LABELS[level ?? 'can_view']})`;
       recordPageActivity(
-        activePage.id,
+        targetPageId,
         'permission',
         'share.general_access_updated',
         `Changed General Access to ${label}`,
       );
     },
-    [activePage.id, recordPageActivity],
+    [recordPageActivity],
   );
 
-  const handleShareToggleRestrictAccess = useCallback(
-    (restrict: boolean) => {
+  const handleShareToggleRestrictAccessForPage = useCallback(
+    (targetPageId: string, restrict: boolean) => {
       setShareConfigs((prev) => {
-        const base = prev[activePage.id] ?? EMPTY_SHARE_CONFIG;
+        const base = prev[targetPageId] ?? EMPTY_SHARE_CONFIG;
         let next = { ...base, restrictAccess: restrict };
         if (restrict) {
           // Mirror server behavior: ensure current actor keeps explicit full_access when restricting.
@@ -3251,16 +3284,55 @@ export function App() {
             level: 'full_access',
           });
         }
-        return { ...prev, [activePage.id]: next };
+        return { ...prev, [targetPageId]: next };
       });
       recordPageActivity(
-        activePage.id,
+        targetPageId,
         'permission',
         'block.restrict_access_updated',
         restrict ? 'Enabled Restrict access (broke inheritance)' : 'Disabled Restrict access',
       );
     },
-    [activePage.id, currentUser, recordPageActivity],
+    [currentUser, recordPageActivity],
+  );
+
+  const handleShareInvite = useCallback(
+    (payload: ShareInvitePayload) => handleShareInviteForPage(activePage.id, payload),
+    [activePage.id, handleShareInviteForPage],
+  );
+
+  const handleShareUpdateEntryLevel = useCallback(
+    (subjectType: ClientShareSubjectType, subjectId: string, level: ClientPermissionLevel) =>
+      handleShareUpdateEntryLevelForPage(
+        activePage.id,
+        activePageShareState.entries,
+        subjectType,
+        subjectId,
+        level,
+      ),
+    [activePage.id, activePageShareState.entries, handleShareUpdateEntryLevelForPage],
+  );
+
+  const handleShareRemoveEntry = useCallback(
+    (subjectType: ClientShareSubjectType, subjectId: string) =>
+      handleShareRemoveEntryForPage(
+        activePage.id,
+        activePageShareState.entries,
+        subjectType,
+        subjectId,
+      ),
+    [activePage.id, activePageShareState.entries, handleShareRemoveEntryForPage],
+  );
+
+  const handleShareUpdateGeneralAccess = useCallback(
+    (mode: ClientGeneralAccessMode, level: ClientPermissionLevel | null) =>
+      handleShareUpdateGeneralAccessForPage(activePage.id, mode, level),
+    [activePage.id, handleShareUpdateGeneralAccessForPage],
+  );
+
+  const handleShareToggleRestrictAccess = useCallback(
+    (restrict: boolean) => handleShareToggleRestrictAccessForPage(activePage.id, restrict),
+    [activePage.id, handleShareToggleRestrictAccessForPage],
   );
 
   const renderPageEditor = (page: WorkspacePageRecord, role: 'primary' | 'secondary' | 'peek') => {
@@ -3503,7 +3575,11 @@ export function App() {
         editorTestId={testId}
         hideTopChromeControls={isPrimary || isPeek}
         editorHandleRef={
-          isPrimary ? primaryEditorHandleRef : isPeek ? peekEditorHandleRef : undefined
+          isPrimary
+            ? primaryEditorHandleRef
+            : isPeek
+              ? peekEditorHandleRef
+              : secondaryEditorHandleRef
         }
         scrollContainerRef={isPrimary ? mainScrollRef : isPeek ? peekScrollRef : undefined}
         initialViewState={
@@ -4251,20 +4327,55 @@ export function App() {
             isFavorite={Boolean(peekPage.settings.isFavorite)}
             onToggleFavorite={() => handleToggleFavorite(peekPage.id)}
             onCopyLink={() => {
-              void navigator.clipboard?.writeText(window.location.href);
+              void navigator.clipboard?.writeText(window.location.href).catch(() => {});
               pushToast({ message: 'Link copied' });
             }}
-            onOpenShare={() => {
-              const trigger = document.querySelector<HTMLButtonElement>(
-                '[data-testid="share-menu-trigger"]',
-              );
-              if (trigger) {
-                trigger.click();
-              } else {
-                void navigator.clipboard?.writeText(window.location.href);
-                pushToast({ message: 'Share link copied' });
-              }
-            }}
+            sharePopoverContent={
+              peekPageShareState ? (
+                <ShareMenu
+                  embedded
+                  pageTitle={peekPage.title}
+                  shareState={peekPageShareState}
+                  canShare={permissionLevel === 'full_access'}
+                  people={DEFAULT_WORKSPACE_PEOPLE}
+                  groups={DEFAULT_WORKSPACE_GROUPS}
+                  onInvite={(payload) => handleShareInviteForPage(peekPage.id, payload)}
+                  onUpdateEntryLevel={(st, sid, lvl) =>
+                    handleShareUpdateEntryLevelForPage(
+                      peekPage.id,
+                      peekPageShareState.entries,
+                      st,
+                      sid,
+                      lvl,
+                    )
+                  }
+                  onRemoveEntry={(st, sid) =>
+                    handleShareRemoveEntryForPage(peekPage.id, peekPageShareState.entries, st, sid)
+                  }
+                  onUpdateGeneralAccess={(m, lvl) =>
+                    handleShareUpdateGeneralAccessForPage(peekPage.id, m, lvl)
+                  }
+                  onToggleRestrictAccess={(restrict) =>
+                    handleShareToggleRestrictAccessForPage(peekPage.id, restrict)
+                  }
+                  onCopyLink={() => {
+                    void navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                    pushToast({ message: 'Link copied' });
+                  }}
+                  securityPolicy={resolveClientEffectiveSecurityPolicy(
+                    activeWorkspaceSecurityPolicy,
+                    peekPage.teamspaceId ?? null,
+                    peekPage.teamspaceId
+                      ? teamspaces.find((t) => t.id === peekPage.teamspaceId)?.securityPolicy
+                      : undefined,
+                  )}
+                  publishState={publishedPages[peekPage.id] ?? null}
+                  onPublishUpdate={(patch) => handlePublishUpdate(peekPage.id, patch)}
+                  onUnpublish={() => handleUnpublishPage(peekPage.id)}
+                  onOpenPublicSlug={handleOpenPublicSlug}
+                />
+              ) : undefined
+            }
             onToggleLock={() =>
               updatePageRecord(peekPage.id, (p) => ({ ...p, isLocked: !p.isLocked }))
             }
@@ -4419,7 +4530,11 @@ export function App() {
         {/* Quick Search Shell Modal (Ctrl+K / Ctrl+P) */}
         <QuickSearchModal
           open={searchOpen}
-          onClose={() => setSearchOpen(false)}
+          initialQuery={searchInitialQuery}
+          onClose={() => {
+            setSearchOpen(false);
+            setSearchInitialQuery(undefined);
+          }}
           pages={activePages}
           teamspaces={teamspaces.filter((t) => t.workspaceId === activeWorkspaceId)}
           people={DEFAULT_WORKSPACE_PEOPLE}

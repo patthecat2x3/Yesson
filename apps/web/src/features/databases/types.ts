@@ -538,6 +538,20 @@ export function getOperatorsForPropertyType(type: PropertyType): FilterOperator[
         'is_empty',
         'is_not_empty',
       ];
+    case 'formula':
+    case 'rollup':
+      return [
+        'equals',
+        'does_not_equal',
+        'contains',
+        'does_not_contain',
+        'greater_than',
+        'less_than',
+        'greater_than_or_equal_to',
+        'less_than_or_equal_to',
+        'is_empty',
+        'is_not_empty',
+      ];
     default:
       return [
         'equals',
