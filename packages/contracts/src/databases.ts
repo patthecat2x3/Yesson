@@ -169,6 +169,7 @@ export type DatabaseRowListResponse = z.infer<typeof DatabaseRowListResponseSche
 
 export const InitialPropertyInputSchema = z
   .object({
+    id: uuidV7Schema.optional(),
     name: z.string().trim().min(1).max(200),
     type: PropertyTypeSchema.refine((t) => t !== 'title', {
       message:
@@ -182,6 +183,9 @@ export type InitialPropertyInput = z.infer<typeof InitialPropertyInputSchema>;
 
 export const CreateCollectionRequestSchema = z
   .object({
+    id: uuidV7Schema.optional(),
+    block_id: uuidV7Schema.optional(),
+    title_property_id: uuidV7Schema.optional(),
     workspace_id: uuidV7Schema,
     parent_id: uuidV7Schema.nullable().optional(),
     teamspace_id: uuidV7Schema.nullable().optional(),
@@ -287,6 +291,7 @@ export type DeleteDatabaseResourceResponse = z.infer<typeof DeleteDatabaseResour
 
 export const CreateDatabaseRowRequestSchema = z
   .object({
+    id: uuidV7Schema.optional(),
     workspace_id: uuidV7Schema,
     title: z.string().max(1000).optional(),
     icon_cover: IconCoverSchema.optional().default({}),

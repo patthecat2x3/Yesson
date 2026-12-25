@@ -1,0 +1,549 @@
+import { isUuidV7, type HealthResponse, type MetaResponse } from '@yesson/contracts';
+import { createYessonSchema, type JSONContent, populateYDocFromJson, type Y } from '@yesson/editor';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseYessonDeepLink } from '../lib/deep-link';
+import {
+  DEFAULT_DESKTOP_CONFIG,
+  type DesktopConfig,
+  desktopGetConfig,
+  desktopSaveConfig,
+  desktopSendNotification,
+  desktopTakePendingDeepLink,
+  desktopUpdateShortcuts,
+  isDesktopApp,
+  listenDesktopEvent,
+} from '../lib/desktop-bridge';
+import { getServerRootUrl, setConfiguredServerOrigin } from '../lib/server-config';
+import type { LocalInboxNotification, LocalNotificationKind } from '../types/inbox';
+import { iconToShortString, type PageSection, type WorkspacePageRecord } from '../types/page';
+import type { NavLocation, ShellPrimaryView } from '../types/workspace';
+import { useDesktopTabs } from './useDesktopTabs';
+
+const DESKTOP_YESSON_SCHEMA = createYessonSchema();
+
+export interface UseDesktopIntegrationOptions {
+  activeView: ShellPrimaryView;
+  activePage: WorkspacePageRecord;
+  activePages: readonly WorkspacePageRecord[];
+  activeWorkspaceId: string;
+  currentUserId: string;
+  navCurrent: NavLocation;
+  onNavigate: (next: Partial<NavLocation>, options?: { replace?: boolean }) => void;
+  getYDocForPage: (pageId: string) => Y.Doc;
+  onCreatePage: (
+    parentId: string | null,
+    options?: { title?: string; section?: PageSection; navigate?: boolean },
+  ) => string;
+  onJumpToPageAndBlock: (pageId: string, blockUuid?: string | null) => void;
+  setJumpBlockNonce: React.Dispatch<React.SetStateAction<number>>;
+  setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setSearchInitialQuery: React.Dispatch<React.SetStateAction<string | undefined>>;
+  workspaceNotifications: readonly LocalInboxNotification[];
+  setNotifications: React.Dispatch<React.SetStateAction<LocalInboxNotification[]>>;
+  loadStatus: () => Promise<void>;
+  setHealth: React.Dispatch<React.SetStateAction<HealthResponse | null>>;
+  setMeta: React.Dispatch<React.SetStateAction<MetaResponse | null>>;
+  setStatusError: React.Dispatch<React.SetStateAction<string | null>>;
+  pushToast: (toast: { message: string; action?: { label: string; onClick: () => void } }) => void;
+}
+
+export function useDesktopIntegration({
+  activeView,
+  activePage,
+  activePages,
+  activeWorkspaceId,
+  currentUserId,
+  navCurrent,
+  onNavigate,
+  getYDocForPage,
+  onCreatePage,
+  onJumpToPageAndBlock,
+  setJumpBlockNonce,
+  setSearchOpen,
+  setSearchInitialQuery,
+  workspaceNotifications,
+  setNotifications,
+  loadStatus,
+  setHealth,
+  setMeta,
+  setStatusError,
+  pushToast,
+}: UseDesktopIntegrationOptions) {
+  const isDesktop = useMemo(() => isDesktopApp(), []);
+  const [desktopConfig, setDesktopConfig] = useState<DesktopConfig>(DEFAULT_DESKTOP_CONFIG);
+  const [serverPickerOpen, setServerPickerOpen] = useState(false);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [quickCaptureDraft, setQuickCaptureDraft] = useState<{ title: string; body: string }>({
+    title: '',
+    body: '',
+  });
+
+  const currentTabTitle = useMemo(() => {
+    if (activeView === 'home') return 'Home';
+    if (activeView === 'inbox') return 'Inbox';
+    if (activeView === 'graph') return 'Graph';
+    return activePage.title || 'New page';
+  }, [activeView, activePage.title]);
+
+  const currentTabIcon = useMemo(() => {
+    if (activeView !== 'page') return null;
+    return iconToShortString(activePage.icon) || null;
+  }, [activeView, activePage.icon]);
+
+  const {
+    tabs: desktopTabList,
+    activeTabId: desktopActiveTabId,
+    activeTab: desktopActiveTab,
+    openTab: openDesktopTab,
+    closeTab: closeDesktopTab,
+    activateTab: activateDesktopTab,
+    cycleTab: cycleDesktopTab,
+    activateTabIndex: activateDesktopTabIndex,
+    reopenClosedTab: reopenClosedDesktopTab,
+    updateActiveLocation: updateDesktopTabLocation,
+    syncTabMeta: syncDesktopTabMeta,
+    reorderTab: reorderDesktopTab,
+  } = useDesktopTabs({
+    enabled: isDesktop,
+    initialLocation: navCurrent,
+    initialTitle: currentTabTitle,
+    initialIcon: currentTabIcon,
+  });
+
+  const prevDesktopTabIdRef = useRef<string>(desktopActiveTabId);
+
+  // Sync active tab switch -> nav location
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (prevDesktopTabIdRef.current !== desktopActiveTabId) {
+      prevDesktopTabIdRef.current = desktopActiveTabId;
+      onNavigate(desktopActiveTab.location, { replace: true });
+    }
+  }, [isDesktop, desktopActiveTabId, desktopActiveTab.location, onNavigate]);
+
+  // Sync normal nav changes -> active tab entry
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (prevDesktopTabIdRef.current !== desktopActiveTabId) return;
+    updateDesktopTabLocation(navCurrent, currentTabTitle, currentTabIcon);
+  }, [
+    isDesktop,
+    desktopActiveTabId,
+    updateDesktopTabLocation,
+    navCurrent,
+    currentTabTitle,
+    currentTabIcon,
+  ]);
+
+  // Keep open tab titles/icons synced with page renames/icon updates
+  useEffect(() => {
+    if (!isDesktop) return;
+    const map: Record<string, { title: string; icon: string | null }> = {};
+    for (const p of activePages) {
+      map[p.id] = { title: p.title || 'New page', icon: iconToShortString(p.icon) || null };
+    }
+    syncDesktopTabMeta(map);
+  }, [isDesktop, activePages, syncDesktopTabMeta]);
+
+  const handleOpenPageInBackgroundTab = useCallback(
+    (pageId: string) => {
+      if (!isDesktop) return;
+      const target = activePages.find((p) => p.id === pageId);
+      if (!target) return;
+      openDesktopTab(
+        { view: 'page', pageId: target.id, peekPageId: null, peekMode: 'full' },
+        { title: target.title || 'New page', icon: iconToShortString(target.icon) || null },
+        { background: true },
+      );
+    },
+    [isDesktop, activePages, openDesktopTab],
+  );
+
+  const handleApplyDesktopConfig = useCallback(
+    async (next: DesktopConfig) => {
+      const saved = await desktopSaveConfig(next);
+      setDesktopConfig(saved);
+      setConfiguredServerOrigin(saved.activeServerUrl, saved.activeWsUrl);
+      if (saved.activeServerUrl) {
+        void loadStatus();
+      } else {
+        setHealth(null);
+        setMeta(null);
+        setStatusError(null);
+      }
+    },
+    [loadStatus, setHealth, setMeta, setStatusError],
+  );
+
+  const handleUpdateDesktopShortcuts = useCallback(
+    async (quickSearchShortcut: string, quickCaptureShortcut: string) => {
+      const updated = await desktopUpdateShortcuts(quickSearchShortcut, quickCaptureShortcut);
+      setDesktopConfig(updated);
+    },
+    [],
+  );
+
+  const handleQuickCaptureSubmit = useCallback(
+    (payload: { title: string; body: string; parentId: string | null }) => {
+      const newPageId = onCreatePage(payload.parentId, {
+        title: payload.title,
+        section: 'private',
+        navigate: false,
+      });
+      if (payload.body.trim().length > 0) {
+        const ydoc = getYDocForPage(newPageId);
+        const paragraphs: JSONContent[] = payload.body.split(/\r?\n/).map((line) => ({
+          type: 'paragraph',
+          ...(line.length > 0 ? { content: [{ type: 'text', text: line }] } : {}),
+        }));
+        populateYDocFromJson(ydoc, DESKTOP_YESSON_SCHEMA, {
+          type: 'doc',
+          content: paragraphs,
+        });
+      }
+      pushToast({
+        message: `Captured "${payload.title}"`,
+        action: {
+          label: 'Open',
+          onClick: () => onNavigate({ view: 'page', pageId: newPageId }),
+        },
+      });
+    },
+    [getYDocForPage, onCreatePage, onNavigate, pushToast],
+  );
+
+  const handleDeepLinkUrl = useCallback(
+    (rawUrl: string) => {
+      const parsed = parseYessonDeepLink(rawUrl);
+      if (!parsed) return;
+
+      switch (parsed.kind) {
+        case 'page': {
+          const targetPage = activePages.find((p) => p.id === parsed.pageId);
+          const resolvedPageId = targetPage ? targetPage.id : parsed.pageId;
+          if (parsed.openInNewTab && isDesktop) {
+            openDesktopTab(
+              { view: 'page', pageId: resolvedPageId, peekPageId: null, peekMode: 'full' },
+              {
+                title: targetPage?.title || 'New page',
+                icon: targetPage ? iconToShortString(targetPage.icon) || null : null,
+              },
+            );
+          } else {
+            onJumpToPageAndBlock(resolvedPageId, parsed.blockId);
+            if (parsed.blockId) setJumpBlockNonce((n) => n + 1);
+          }
+          break;
+        }
+        case 'block': {
+          const resolvedPageId = parsed.pageId ?? activePage.id;
+          onJumpToPageAndBlock(resolvedPageId, parsed.blockId);
+          setJumpBlockNonce((n) => n + 1);
+          break;
+        }
+        case 'database': {
+          const dbPage = activePages.find((p) => p.databaseCollectionId === parsed.collectionId);
+          if (dbPage) {
+            if (parsed.openInNewTab && isDesktop) {
+              openDesktopTab(
+                { view: 'page', pageId: dbPage.id, peekPageId: null, peekMode: 'full' },
+                { title: dbPage.title || 'Database', icon: iconToShortString(dbPage.icon) || null },
+              );
+            } else {
+              onNavigate({ view: 'page', pageId: dbPage.id, peekPageId: null, peekMode: 'full' });
+            }
+          }
+          break;
+        }
+        case 'view': {
+          const label =
+            parsed.view === 'home' ? 'Home' : parsed.view === 'inbox' ? 'Inbox' : 'Graph';
+          if (parsed.openInNewTab && isDesktop) {
+            openDesktopTab(
+              { view: parsed.view, pageId: activePage.id, peekPageId: null, peekMode: 'full' },
+              { title: label, icon: null },
+            );
+          } else {
+            onNavigate({ view: parsed.view });
+          }
+          break;
+        }
+        case 'search': {
+          setSearchInitialQuery(parsed.query);
+          setSearchOpen(true);
+          break;
+        }
+        case 'quick-capture': {
+          setQuickCaptureDraft({ title: parsed.title, body: parsed.body });
+          setQuickCaptureOpen(true);
+          break;
+        }
+      }
+    },
+    [
+      activePage.id,
+      activePages,
+      isDesktop,
+      onJumpToPageAndBlock,
+      onNavigate,
+      openDesktopTab,
+      setJumpBlockNonce,
+      setSearchInitialQuery,
+      setSearchOpen,
+    ],
+  );
+
+  const handleDeepLinkRef = useRef(handleDeepLinkUrl);
+  handleDeepLinkRef.current = handleDeepLinkUrl;
+
+  // Desktop lifecycle: load persisted config, drain cold-start deep link, subscribe to Rust events
+  useEffect(() => {
+    if (!isDesktop) return;
+    let cancelled = false;
+    const unsubs: Array<() => void> = [];
+
+    void (async () => {
+      const cfg = await desktopGetConfig();
+      if (cancelled) return;
+      setDesktopConfig(cfg);
+      setConfiguredServerOrigin(cfg.activeServerUrl, cfg.activeWsUrl);
+      if (!cfg.onboardingCompleted) {
+        setServerPickerOpen(true);
+      } else if (cfg.activeServerUrl) {
+        void loadStatus();
+      }
+
+      const pendingLink = await desktopTakePendingDeepLink();
+      if (!cancelled && pendingLink) {
+        handleDeepLinkRef.current(pendingLink);
+      }
+
+      const u1 = await listenDesktopEvent<string>('yesson://deep-link', (url) => {
+        handleDeepLinkRef.current(url);
+      });
+      const u2 = await listenDesktopEvent<void>('yesson://open-quick-search', () => {
+        setSearchOpen(true);
+      });
+      const u3 = await listenDesktopEvent<void>('yesson://open-quick-capture', () => {
+        setQuickCaptureDraft({ title: '', body: '' });
+        setQuickCaptureOpen(true);
+      });
+      const u4 = await listenDesktopEvent<void>('yesson://open-server-picker', () => {
+        setServerPickerOpen(true);
+      });
+      if (cancelled) {
+        u1();
+        u2();
+        u3();
+        u4();
+      } else {
+        unsubs.push(u1, u2, u3, u4);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      for (const unsub of unsubs) unsub();
+    };
+  }, [isDesktop, loadStatus, setSearchOpen]);
+
+  // Desktop-only tab keyboard shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+T, Ctrl+1..9)
+  useEffect(() => {
+    if (!isDesktop) return;
+    const onDesktopTabKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const lower = e.key.toLowerCase();
+
+      if (lower === 't' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        openDesktopTab(
+          { view: 'home', pageId: activePage.id, peekPageId: null, peekMode: 'full' },
+          { title: 'Home', icon: null },
+        );
+        return;
+      }
+      if (lower === 't' && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        reopenClosedDesktopTab();
+        return;
+      }
+      if (lower === 'w' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        closeDesktopTab(desktopActiveTabId);
+        return;
+      }
+      if (e.key === 'Tab' && e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        cycleDesktopTab(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (!e.shiftKey && !e.altKey && e.key >= '1' && e.key <= '9') {
+        const idx = Number(e.key) - 1;
+        if (idx < desktopTabList.length) {
+          e.preventDefault();
+          activateDesktopTabIndex(idx);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onDesktopTabKeyDown, true);
+    return () => window.removeEventListener('keydown', onDesktopTabKeyDown, true);
+  }, [
+    isDesktop,
+    activePage.id,
+    desktopActiveTabId,
+    desktopTabList.length,
+    openDesktopTab,
+    reopenClosedDesktopTab,
+    closeDesktopTab,
+    cycleDesktopTab,
+    activateDesktopTabIndex,
+  ]);
+
+  // Native OS notification bridge from Yesson Inbox
+  const notifiedIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (notifiedIdsRef.current === null) {
+      notifiedIdsRef.current = new Set(workspaceNotifications.map((n) => n.id));
+      return;
+    }
+    if (!desktopConfig.nativeNotifications) return;
+    for (const n of workspaceNotifications) {
+      if (!notifiedIdsRef.current.has(n.id)) {
+        notifiedIdsRef.current.add(n.id);
+        if (!n.isRead && !n.isArchived) {
+          void desktopSendNotification({ title: n.title, body: n.body });
+        }
+      }
+    }
+  }, [isDesktop, desktopConfig.nativeNotifications, workspaceNotifications]);
+
+  // Self-hosted server inbox polling in desktop mode
+  useEffect(() => {
+    if (!isDesktop || !desktopConfig.activeServerUrl || !isUuidV7(activeWorkspaceId)) return;
+    let cancelled = false;
+    const pollInbox = async () => {
+      try {
+        const root = getServerRootUrl();
+        const url = `${root}/internal/inbox?workspace_id=${encodeURIComponent(activeWorkspaceId)}&user_id=${encodeURIComponent(currentUserId)}&filter=unread`;
+        const res = await fetch(url, { credentials: 'include' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          notifications?: Array<{
+            id: string;
+            workspace_id: string;
+            user_id: string;
+            kind: LocalNotificationKind;
+            title: string;
+            body: string;
+            page_id?: string | null;
+            block_id?: string | null;
+            is_read: boolean;
+            is_archived: boolean;
+            created_at: string;
+          }>;
+        };
+        if (!Array.isArray(data.notifications) || cancelled) return;
+        setNotifications((prev) => {
+          const existing = new Set(prev.map((item) => item.id));
+          const incoming: LocalInboxNotification[] = [];
+          for (const item of data.notifications ?? []) {
+            if (existing.has(item.id)) continue;
+            incoming.push({
+              id: item.id,
+              workspaceId: item.workspace_id,
+              userId: item.user_id,
+              kind: item.kind,
+              title: item.title,
+              body: item.body,
+              pageId: item.page_id ?? null,
+              pageTitle: '',
+              blockUuid: item.block_id ?? null,
+              actorName: null,
+              reminderId: null,
+              isRead: item.is_read,
+              isArchived: item.is_archived,
+              createdAt: item.created_at,
+            });
+          }
+          return incoming.length > 0 ? [...incoming, ...prev] : prev;
+        });
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+    void pollInbox();
+    const timer = window.setInterval(() => void pollInbox(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    isDesktop,
+    desktopConfig.activeServerUrl,
+    activeWorkspaceId,
+    currentUserId,
+    setNotifications,
+  ]);
+
+  const handleMiddleClickAux = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!isDesktop || e.button !== 1) return;
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest('a[href], [data-page-id]') as HTMLElement | null;
+      if (!anchor) return;
+      const explicitPageId = anchor.getAttribute('data-page-id');
+      if (explicitPageId && activePages.some((p) => p.id === explicitPageId)) {
+        e.preventDefault();
+        handleOpenPageInBackgroundTab(explicitPageId);
+        return;
+      }
+      const href = anchor.getAttribute('href');
+      if (!href) return;
+      if (href.startsWith('yesson://')) {
+        const parsed = parseYessonDeepLink(href);
+        if (parsed?.kind === 'page') {
+          e.preventDefault();
+          handleOpenPageInBackgroundTab(parsed.pageId);
+        }
+        return;
+      }
+      try {
+        const parsedUrl = new URL(href, window.location.origin);
+        const pId = parsedUrl.searchParams.get('p');
+        if (pId && activePages.some((p) => p.id === pId)) {
+          e.preventDefault();
+          handleOpenPageInBackgroundTab(pId);
+        }
+      } catch {
+        // ignore non-URL hrefs
+      }
+    },
+    [activePages, handleOpenPageInBackgroundTab, isDesktop],
+  );
+
+  return {
+    isDesktop,
+    desktopConfig,
+    serverPickerOpen,
+    setServerPickerOpen,
+    quickCaptureOpen,
+    setQuickCaptureOpen,
+    quickCaptureDraft,
+    desktopTabList,
+    desktopActiveTabId,
+    openDesktopTab,
+    closeDesktopTab,
+    activateDesktopTab,
+    reorderDesktopTab,
+    handleOpenPageInBackgroundTab,
+    handleApplyDesktopConfig,
+    handleUpdateDesktopShortcuts,
+    handleQuickCaptureSubmit,
+    handleMiddleClickAux,
+  };
+}
+
+export type DesktopIntegration = ReturnType<typeof useDesktopIntegration>;

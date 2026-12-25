@@ -196,7 +196,35 @@ export function createDevProxyConfig(target = DEFAULT_API_PROXY_TARGET) {
   const forward = { target, changeOrigin: true };
   return {
     '/api': forward,
-    '/health': forward,
+    '/health': {
+      ...forward,
+      configure(proxy: {
+        on: (
+          event: string,
+          handler: (
+            err: Error,
+            req: unknown,
+            res: {
+              headersSent?: boolean;
+              writeHead?: (code: number, headers: Record<string, string>) => void;
+              end?: (body: string) => void;
+            },
+          ) => void,
+        ) => void;
+      }) {
+        proxy.on('error', (_err, _req, res) => {
+          if (
+            res &&
+            !res.headersSent &&
+            typeof res.writeHead === 'function' &&
+            typeof res.end === 'function'
+          ) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ status: 'offline', mode: 'local-offline' }));
+          }
+        });
+      },
+    },
     '/v1': forward,
     '/internal': forward,
     '/oauth': forward,

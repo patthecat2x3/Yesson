@@ -30,8 +30,12 @@ export function serializeLocationToUrl(loc: NavLocation, defaultPageId: string):
     const existing = new URLSearchParams(window.location.search);
     const ws = existing.get('ws');
     const wsUrl = existing.get('wsUrl');
+    const api = existing.get('api');
+    const mode = existing.get('mode');
     if (ws) params.set('ws', ws);
     if (wsUrl) params.set('wsUrl', wsUrl);
+    if (api) params.set('api', api);
+    if (mode) params.set('mode', mode);
   }
   if (loc.view === 'graph') {
     if (loc.peekPageId && (loc.peekMode === 'side' || loc.peekMode === 'center')) {

@@ -154,14 +154,14 @@ export function DatabaseViewContainer({
   }, [activeViewId, views]);
 
   // Cache recently viewed database slice in IndexedDB whenever online & viewed/changed
-  const { cacheCollectionSlice } = store;
+  const { cacheCollectionSlice, activeWorkspaceId: storeWorkspaceId } = store;
   useEffect(() => {
     if (!collection || isOffline) return;
     const timer = window.setTimeout(() => {
-      cacheCollectionSlice(workspaceId || 'ws-default', collection.id, activeView?.id ?? null);
+      cacheCollectionSlice(workspaceId || storeWorkspaceId, collection.id, activeView?.id ?? null);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [activeView?.id, cacheCollectionSlice, collection, isOffline, workspaceId]);
+  }, [activeView?.id, cacheCollectionSlice, collection, isOffline, storeWorkspaceId, workspaceId]);
 
   const effectiveCollection = useMemo(() => {
     if (!collection) return undefined;

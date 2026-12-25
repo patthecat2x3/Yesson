@@ -81,7 +81,25 @@ export function normalizeWsUrl(raw: string | null | undefined): string | null {
   return parsed.toString().replace(/\/+$/, '');
 }
 
+function readUrlQueryParam(name: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = new URLSearchParams(window.location.search).get(name);
+    return val && val.trim().length > 0 ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getConfiguredServerOrigin(): string | null {
+  const queryApi = readUrlQueryParam('api');
+  if (queryApi) {
+    try {
+      return normalizeServerUrl(queryApi);
+    } catch {
+      // Ignore malformed query param
+    }
+  }
   if (memoryServerOrigin !== null) return memoryServerOrigin;
   const stored = readLocalStorage(STORAGE_KEY_SERVER_URL);
   if (!stored) return null;

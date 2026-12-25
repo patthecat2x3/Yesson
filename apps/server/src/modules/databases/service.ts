@@ -577,8 +577,8 @@ export class DatabasesService {
       const siblings = await siblingQuery.execute();
       const blockSortKey = computeOrderSortKey(siblings, null, null);
 
-      const blockId = createUuidV7();
-      const collectionId = createUuidV7();
+      const blockId = input.block_id ?? createUuidV7();
+      const collectionId = input.id ?? createUuidV7();
       const actorId = input.actor_id ?? null;
 
       const containerBlock = await trx
@@ -634,7 +634,7 @@ export class DatabasesService {
       const createdProps: PropertyDefRow[] = [];
       const seenNames = new Set<string>();
 
-      const titlePropId = createUuidV7();
+      const titlePropId = input.title_property_id ?? createUuidV7();
       let prevPropSortKey = generateSortKeyBetween(null, null);
       const titlePropRow = await trx
         .insertInto('property_def')
@@ -676,7 +676,7 @@ export class DatabasesService {
         }
 
         prevPropSortKey = generateSortKeyBetween(prevPropSortKey, null);
-        const propId = createUuidV7();
+        const propId = propInput.id ?? createUuidV7();
 
         let propRow = await trx
           .insertInto('property_def')
@@ -1802,7 +1802,7 @@ export class DatabasesService {
           };
         }
       }
-      const rowId = createUuidV7();
+      const rowId = input.id ?? createUuidV7();
       const actorId = input.actor_id ?? null;
 
       const finalIconCover =

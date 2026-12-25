@@ -34,6 +34,7 @@ export type Teamspace = z.infer<typeof TeamspaceSchema>;
 
 export const CreateTeamspaceRequestSchema = z
   .object({
+    id: uuidV7Schema.optional(),
     workspace_id: uuidV7Schema,
     name: z.string().trim().min(1).max(200),
     icon: z.string().trim().min(1).max(64).optional().default('🏛️'),

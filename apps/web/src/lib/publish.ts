@@ -12,6 +12,7 @@ import {
   isUuidV7,
 } from '@yesson/contracts';
 import { getApiBaseUrl } from './server-config';
+import type { ClientCollection } from '../features/databases/types';
 
 const LOCAL_PUBLISH_KEY = 'yesson.publishedPages.v1';
 const LOCAL_EXPORT_JOBS_KEY = 'yesson.bulkExportJobs.v1';
@@ -218,7 +219,7 @@ export async function fetchPublicPageApi(
   if (pageId) params.set('page_id', pageId);
   const qs = params.toString();
   const res = await fetch(
-    `${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
+    `${getApiBaseUrl()}/public/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
     {
       headers: actorHeaders(actorId),
     },
@@ -232,7 +233,7 @@ export async function searchPublicSubtreeApi(
 ): Promise<PublicSubtreeSearchResponse> {
   const params = new URLSearchParams({ q: query });
   const res = await fetch(
-    `${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}/search?${params.toString()}`,
+    `${getApiBaseUrl()}/public/${encodeURIComponent(slug)}/search?${params.toString()}`,
   );
   return parseJsonOrThrow<PublicSubtreeSearchResponse>(res);
 }
@@ -242,7 +243,7 @@ export async function duplicatePublicPageApi(
   targetWorkspaceId: string,
   actorId?: string,
 ): Promise<DuplicatePublicPageResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/public-data/${encodeURIComponent(slug)}/duplicate`, {
+  const res = await fetch(`${getApiBaseUrl()}/public/${encodeURIComponent(slug)}/duplicate`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -251,6 +252,75 @@ export async function duplicatePublicPageApi(
     }),
   });
   return parseJsonOrThrow<DuplicatePublicPageResponse>(res);
+}
+
+function escapePublicHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Renders a read-only HTML table snapshot of a client-side `ClientCollection`
+ * so standalone/local-offline DB-only `Publish to Web` pages render complete
+ * columns and rows instead of an empty placeholder body.
+ */
+export function renderClientCollectionHtml(collection: ClientCollection): string {
+  const cols = collection.properties.filter((p) => p.isVisible);
+  const activeCols =
+    cols.length > 0 ? cols : [{ id: '__title', name: 'Name', type: 'title' as const, config: {} }];
+  const headerHtml = activeCols.map((c) => `<th>${escapePublicHtml(c.name)}</th>`).join('');
+  const rowsHtml =
+    collection.rows.length > 0
+      ? collection.rows
+          .map((row) => {
+            const cells = activeCols
+              .map((col) => {
+                if (col.type === 'title') {
+                  return `<td>${escapePublicHtml(row.title || 'Untitled')}</td>`;
+                }
+                const raw = row.properties[col.id];
+                let display = '';
+                if (raw !== null && raw !== undefined && raw !== '') {
+                  if (col.type === 'checkbox') {
+                    display = raw === true ? '✓' : '';
+                  } else if (col.type === 'select' || col.type === 'status') {
+                    const opts = Array.isArray(col.config?.['options'])
+                      ? (col.config['options'] as Array<{ id?: string; name?: string }>)
+                      : [];
+                    const str = String(raw);
+                    display = opts.find((o) => o.id === str || o.name === str)?.name ?? str;
+                  } else if (col.type === 'multi_select') {
+                    const opts = Array.isArray(col.config?.['options'])
+                      ? (col.config['options'] as Array<{ id?: string; name?: string }>)
+                      : [];
+                    const arr = Array.isArray(raw) ? raw : [raw];
+                    display = arr
+                      .map((v) => {
+                        const s = String(v);
+                        return opts.find((o) => o.id === s || o.name === s)?.name ?? s;
+                      })
+                      .filter(Boolean)
+                      .join(', ');
+                  } else if (col.type === 'date' && typeof raw === 'object') {
+                    const d = raw as { start?: string; end?: string | null };
+                    display = d.start && d.end ? `${d.start} → ${d.end}` : (d.start ?? '');
+                  } else if (Array.isArray(raw)) {
+                    display = raw.map((v) => String(v)).join(', ');
+                  } else {
+                    display = String(raw);
+                  }
+                }
+                return `<td>${escapePublicHtml(display)}</td>`;
+              })
+              .join('');
+            return `<tr>${cells}</tr>`;
+          })
+          .join('')
+      : `<tr><td colspan="${activeCols.length}">No rows yet</td></tr>`;
+  return `<section class="yesson-public-db" data-collection-id="${escapePublicHtml(collection.id)}"><h2>${escapePublicHtml(collection.title)}</h2><table class="yesson-table"><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></section>`;
 }
 
 export async function createBulkExportJobApi(input: {

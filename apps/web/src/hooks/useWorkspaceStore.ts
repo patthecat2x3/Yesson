@@ -1,0 +1,844 @@
+import {
+  createUuidV7,
+  HealthResponseSchema,
+  isUuidV7,
+  MetaResponseSchema,
+  type HealthResponse,
+  type MetaResponse,
+  type PageVerification,
+  type TeamspaceSecurityPolicy,
+  type VerificationPreset,
+  type WorkspaceSecurityPolicy,
+} from '@yesson/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDatabaseStore } from '../features/databases/store';
+import { getPageVerification, recordPageView, unverifyPage, verifyPage } from '../lib/governance';
+import {
+  getOfflinePins,
+  loadNavTreeCache,
+  type OfflinePagePin,
+  saveNavTreeCache,
+} from '../lib/offline-cache';
+import {
+  type LocalPublishedPageRecord,
+  loadLocalPublishedPages,
+  saveLocalPublishedPages,
+} from '../lib/publish';
+import {
+  createDefaultWorkspaceSecurityPolicy,
+  getWorkspaceSecurityPolicy,
+  updateTeamspaceSecurityPolicy,
+} from '../lib/security';
+import { getServerRootUrl } from '../lib/server-config';
+import {
+  type AdapterMode,
+  DEFAULT_LOCAL_WORKSPACE_ID,
+  LOCAL_INITIAL_PAGES,
+  LOCAL_INITIAL_TEAMSPACES,
+  LOCAL_INITIAL_WORKSPACES,
+  WorkspaceDataAdapter,
+  blockToWorkspacePageRecord,
+  writeStoredActiveWorkspaceId,
+} from '../lib/workspace-adapter';
+import { DEFAULT_PAGE_SETTINGS, iconToShortString, type WorkspacePageRecord } from '../types/page';
+import type {
+  NavLocation,
+  ShellPrimaryView,
+  TeamspaceRecord,
+  TeamspaceVisibility,
+  WorkspaceRecord,
+} from '../types/workspace';
+
+export interface InitialWorkspaceBootstrap {
+  workspaceId: string;
+  defaultPageId: string;
+  workspaces: WorkspaceRecord[];
+  teamspaces: TeamspaceRecord[];
+  pages: WorkspacePageRecord[];
+  isExplicitRemoteWs: boolean;
+  urlWorkspaceId: string | null;
+  urlPageId: string | null;
+}
+
+export function computeInitialWorkspaceBootstrap(): InitialWorkspaceBootstrap {
+  if (typeof window === 'undefined') {
+    return {
+      workspaceId: DEFAULT_LOCAL_WORKSPACE_ID,
+      defaultPageId: 'page-1',
+      workspaces: LOCAL_INITIAL_WORKSPACES,
+      teamspaces: LOCAL_INITIAL_TEAMSPACES,
+      pages: LOCAL_INITIAL_PAGES,
+      isExplicitRemoteWs: false,
+      urlWorkspaceId: null,
+      urlPageId: null,
+    };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const urlWs = params.get('ws');
+  const urlPage = params.get('p');
+  if (urlWs && isUuidV7(urlWs)) {
+    const targetPageId = urlPage && urlPage.trim().length > 0 ? urlPage.trim() : createUuidV7();
+    const nowIso = new Date().toISOString();
+    return {
+      workspaceId: urlWs,
+      defaultPageId: targetPageId,
+      workspaces: [{ id: urlWs, name: 'Yesson Workspace', icon: '✦' }],
+      teamspaces: [
+        {
+          id: 'ts-general',
+          workspaceId: urlWs,
+          name: 'General',
+          icon: '🏛️',
+          description: 'Default workspace teamspace',
+          visibility: 'open' as const,
+          archivedAt: null,
+        },
+      ],
+      pages: [
+        {
+          id: targetPageId,
+          workspaceId: urlWs,
+          section: 'private' as const,
+          teamspaceId: null,
+          title: 'Untitled Page',
+          icon: null,
+          cover: null,
+          parentId: null,
+          sortOrder: 1000,
+          settings: { ...DEFAULT_PAGE_SETTINGS },
+          isLocked: false,
+          deletedAt: null,
+          createdBy: 'person-alex',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+      ],
+      isExplicitRemoteWs: true,
+      urlWorkspaceId: urlWs,
+      urlPageId: urlPage,
+    };
+  }
+  return {
+    workspaceId: DEFAULT_LOCAL_WORKSPACE_ID,
+    defaultPageId: 'page-1',
+    workspaces: LOCAL_INITIAL_WORKSPACES,
+    teamspaces: LOCAL_INITIAL_TEAMSPACES,
+    pages: LOCAL_INITIAL_PAGES,
+    isExplicitRemoteWs: false,
+    urlWorkspaceId: null,
+    urlPageId: urlPage,
+  };
+}
+
+export interface UseWorkspaceStoreOptions {
+  initialBootstrap: InitialWorkspaceBootstrap;
+  isOnline: boolean;
+  activeView: ShellPrimaryView;
+  activePageId: string;
+  currentUserId: string;
+  currentUserName: string;
+  onNavigate: (next: Partial<NavLocation>, options?: { replace?: boolean }) => void;
+  pushToast: (toast: { message: string; action?: { label: string; onClick: () => void } }) => void;
+}
+
+export function useWorkspaceStore({
+  initialBootstrap,
+  isOnline,
+  activeView,
+  activePageId,
+  currentUserId,
+  currentUserName,
+  onNavigate,
+  pushToast,
+}: UseWorkspaceStoreOptions) {
+  const dbStore = useDatabaseStore();
+  const [adapter, setAdapter] = useState<WorkspaceDataAdapter>(
+    () => new WorkspaceDataAdapter('local-offline', null),
+  );
+  const adapterRef = useRef(adapter);
+  adapterRef.current = adapter;
+  const adapterMode: AdapterMode = adapter.mode;
+  const [serverHydrated, setServerHydrated] = useState(false);
+
+  const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(initialBootstrap.workspaces);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(initialBootstrap.workspaceId);
+  const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+  activeWorkspaceIdRef.current = activeWorkspaceId;
+
+  const [teamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(initialBootstrap.teamspaces);
+  const [pages, setPages] = useState<WorkspacePageRecord[]>(initialBootstrap.pages);
+  const [navTreeHydrated, setNavTreeHydrated] = useState(false);
+  const [offlinePins, setOfflinePins] = useState<OfflinePagePin[]>([]);
+
+  const [securityPoliciesByWorkspace, setSecurityPoliciesByWorkspace] = useState<
+    Record<string, WorkspaceSecurityPolicy>
+  >({});
+  const [verificationsByPage, setVerificationsByPage] = useState<Record<string, PageVerification>>(
+    {},
+  );
+  const [localViewsByPage, setLocalViewsByPage] = useState<Record<string, number>>({});
+  const [publishedPages, setPublishedPages] = useState<Record<string, LocalPublishedPageRecord>>(
+    () => loadLocalPublishedPages(),
+  );
+
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [meta, setMeta] = useState<MetaResponse | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+
+  const hydrationEpochRef = useRef(0);
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
+
+  const loadStatus = useCallback(async () => {
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      const serverRoot = getServerRootUrl();
+      const [healthRes, metaRes] = await Promise.all([
+        fetch(`${serverRoot}/health`),
+        fetch(`${serverRoot}/v1/meta`),
+      ]);
+      if (!healthRes.ok || !metaRes.ok) {
+        throw new Error(`Server returned ${healthRes.status} / ${metaRes.status}`);
+      }
+      setHealth(HealthResponseSchema.parse(await healthRes.json()));
+      setMeta(MetaResponseSchema.parse(await metaRes.json()));
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to reach Yesson server');
+    } finally {
+      setStatusLoading(false);
+    }
+  }, []);
+
+  // Full-stack adapter probe & real UUIDv7 workspace hydration on boot
+  useEffect(() => {
+    let cancelled = false;
+    const epoch = ++hydrationEpochRef.current;
+
+    void (async () => {
+      const nextAdapter = await WorkspaceDataAdapter.create();
+      if (cancelled || epoch !== hydrationEpochRef.current) return;
+      adapterRef.current = nextAdapter;
+      setAdapter(nextAdapter);
+
+      if (nextAdapter.mode !== 'server-api') {
+        dbStore.setServerSyncContext({
+          workspaceId: activeWorkspaceIdRef.current,
+          adapter: nextAdapter,
+        });
+        setServerHydrated(true);
+        return;
+      }
+
+      try {
+        const boot = await nextAdapter.bootstrapWorkspace({
+          urlWorkspaceId: initialBootstrap.urlWorkspaceId,
+          urlPageId: initialBootstrap.urlPageId,
+        });
+        if (cancelled || epoch !== hydrationEpochRef.current) return;
+
+        setWorkspaces(boot.workspaces);
+        setActiveWorkspaceId(boot.activeWorkspaceId);
+        activeWorkspaceIdRef.current = boot.activeWorkspaceId;
+        setTeamspaces(boot.teamspaces);
+        setPages(boot.pages);
+        setPublishedPages((prev) => ({ ...prev, ...boot.publishedPages }));
+
+        dbStore.setServerSyncContext({
+          workspaceId: boot.activeWorkspaceId,
+          adapter: nextAdapter,
+        });
+        dbStore.hydrateServerCollections(boot.collections, { replaceWorkspace: true });
+
+        onNavigateRef.current(
+          { view: 'page', pageId: boot.initialPageId, peekPageId: null, peekMode: 'full' },
+          { replace: true },
+        );
+        setNavTreeHydrated(true);
+        setServerHydrated(true);
+        void loadStatus();
+      } catch {
+        if (!cancelled) {
+          setServerHydrated(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist local published pages snapshot
+  useEffect(() => {
+    saveLocalPublishedPages(publishedPages);
+  }, [publishedPages]);
+
+  // Hydrate cached sidebar tree metadata & offline pins from IndexedDB on boot / workspace switch
+  useEffect(() => {
+    let cancelled = false;
+    setNavTreeHydrated(false);
+    void (async () => {
+      const [cachedNav, pins] = await Promise.all([
+        loadNavTreeCache(activeWorkspaceId),
+        getOfflinePins(activeWorkspaceId),
+      ]);
+      if (cancelled) return;
+      setOfflinePins((prev) => (prev.length === 0 && pins.length === 0 ? prev : pins));
+      // Only hydrate from IndexedDB cache when in local-offline mode or offline;
+      // in live server-api mode the server snapshot is authoritative and writes through to IndexedDB.
+      if (
+        (adapterRef.current.mode !== 'server-api' || !isOnline) &&
+        cachedNav &&
+        cachedNav.pages.length > 0
+      ) {
+        setWorkspaces((prev) => (cachedNav.workspaces.length > 0 ? cachedNav.workspaces : prev));
+        setTeamspaces((prev) => (cachedNav.teamspaces.length > 0 ? cachedNav.teamspaces : prev));
+        setPages((prev) => {
+          const byId = new Map(cachedNav.pages.map((p) => [p.id, p]));
+          for (const p of prev) {
+            if (initialBootstrap.isExplicitRemoteWs && !byId.has(p.id)) {
+              byId.set(p.id, p);
+            }
+          }
+          return Array.from(byId.values());
+        });
+      }
+      setNavTreeHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, initialBootstrap.isExplicitRemoteWs, isOnline]);
+
+  // Persist sidebar navigation tree metadata to IndexedDB on idle for instant offline browsing
+  useEffect(() => {
+    if (!navTreeHydrated) return;
+    let idleId: number | null = null;
+    const timer = window.setTimeout(() => {
+      const write = () => {
+        void saveNavTreeCache({
+          workspaceId: activeWorkspaceId,
+          workspaces,
+          teamspaces,
+          pages,
+        });
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(write, { timeout: 1200 });
+      } else {
+        write();
+      }
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, [activeWorkspaceId, navTreeHydrated, pages, teamspaces, workspaces]);
+
+  // Notify cleanly when returning online and refresh server snapshot in server-api mode
+  const prevOnlineStateRef = useRef(isOnline);
+  useEffect(() => {
+    const wasOnline = prevOnlineStateRef.current;
+    prevOnlineStateRef.current = isOnline;
+    if (!wasOnline && isOnline) {
+      pushToast({
+        message: 'Back online — syncing queued local edits.',
+      });
+      const currentAdapter = adapterRef.current;
+      const wsId = activeWorkspaceIdRef.current;
+      if (currentAdapter.mode === 'server-api' && isUuidV7(wsId)) {
+        void currentAdapter
+          .hydrateWorkspace(wsId, workspaces)
+          .then((snap) => {
+            if (snap.workspaceId !== activeWorkspaceIdRef.current) return;
+            setTeamspaces(snap.teamspaces);
+            if (snap.pages.length > 0) setPages(snap.pages);
+            setPublishedPages((prev) => ({ ...prev, ...snap.publishedPages }));
+            dbStore.hydrateServerCollections(snap.collections);
+          })
+          .catch(() => {});
+      }
+    }
+  }, [dbStore, isOnline, pushToast, workspaces]);
+
+  // Workspace security policy hydration
+  const activeWorkspaceSecurityPolicy = useMemo<WorkspaceSecurityPolicy>(
+    () =>
+      securityPoliciesByWorkspace[activeWorkspaceId] ??
+      createDefaultWorkspaceSecurityPolicy(activeWorkspaceId),
+    [activeWorkspaceId, securityPoliciesByWorkspace],
+  );
+
+  useEffect(() => {
+    if (!isUuidV7(activeWorkspaceId)) return;
+    let cancelled = false;
+    const rawActor = adapterRef.current.actorId ?? currentUserId;
+    const actorForApi = isUuidV7(rawActor) ? rawActor : undefined;
+    void getWorkspaceSecurityPolicy(activeWorkspaceId, actorForApi)
+      .then((pol) => {
+        if (!cancelled) {
+          setSecurityPoliciesByWorkspace((prev) => ({ ...prev, [activeWorkspaceId]: pol }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, currentUserId]);
+
+  // Record privacy-respecting page view & hydrate Wiki Verification on active page change
+  useEffect(() => {
+    if (activeView !== 'page' || !activePageId) return;
+    const pid = activePageId;
+    setLocalViewsByPage((prev) => ({ ...prev, [pid]: (prev[pid] ?? 0) + 1 }));
+    if (serverHydrated && isUuidV7(activeWorkspaceId) && isUuidV7(pid)) {
+      const rawActor = adapterRef.current.actorId ?? currentUserId;
+      const actorForApi = isUuidV7(rawActor) ? rawActor : undefined;
+      void recordPageView(activeWorkspaceId, pid, actorForApi).catch(() => {});
+      void getPageVerification(activeWorkspaceId, pid, actorForApi)
+        .then((v) => {
+          if (v) {
+            setVerificationsByPage((prev) => ({ ...prev, [pid]: v }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [activeView, activePageId, activeWorkspaceId, currentUserId, serverHydrated]);
+
+  // Derived selectors
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;
+
+  const workspacePages = useMemo(
+    () => pages.filter((p) => (p.workspaceId ?? DEFAULT_LOCAL_WORKSPACE_ID) === activeWorkspaceId),
+    [pages, activeWorkspaceId],
+  );
+
+  const activePages = useMemo(
+    () =>
+      workspacePages.filter((p) => p.deletedAt === null).sort((a, b) => a.sortOrder - b.sortOrder),
+    [workspacePages],
+  );
+
+  const activePagesRef = useRef(activePages);
+  activePagesRef.current = activePages;
+
+  const pageSummaries = useMemo(
+    () =>
+      activePages.map((p) => ({
+        id: p.id,
+        title: p.title,
+        icon: iconToShortString(p.icon),
+      })),
+    [activePages],
+  );
+
+  const getAncestorsForPage = useCallback(
+    (pageId: string) => {
+      const chain: Array<{ id: string; title: string; icon: string }> = [];
+      let current = activePages.find((p) => p.id === pageId);
+      const visited = new Set<string>();
+      while (current && !visited.has(current.id)) {
+        visited.add(current.id);
+        chain.unshift({
+          id: current.id,
+          title: current.title,
+          icon: current.icon ? iconToShortString(current.icon) : '',
+        });
+        current = current.parentId
+          ? activePages.find((p) => p.id === current!.parentId)
+          : undefined;
+      }
+      return chain;
+    },
+    [activePages],
+  );
+
+  // Workspace CRUD
+  const handleSelectWorkspace = useCallback(
+    (workspaceId: string) => {
+      setActiveWorkspaceId(workspaceId);
+      activeWorkspaceIdRef.current = workspaceId;
+      writeStoredActiveWorkspaceId(workspaceId);
+
+      const currentAdapter = adapterRef.current;
+      dbStore.setServerSyncContext({ workspaceId, adapter: currentAdapter });
+
+      if (currentAdapter.mode === 'server-api' && isUuidV7(workspaceId)) {
+        const epoch = ++hydrationEpochRef.current;
+        void currentAdapter
+          .hydrateWorkspace(workspaceId, workspaces)
+          .then(async (snap) => {
+            if (epoch !== hydrationEpochRef.current) return;
+            let nextPages = snap.pages;
+            if (nextPages.filter((p) => !p.deletedAt).length === 0) {
+              const created = await currentAdapter.createPage({
+                workspaceId,
+                title: 'Getting Started',
+              });
+              nextPages = [blockToWorkspacePageRecord(created, { sortOrder: 1000 })];
+            }
+            setTeamspaces(snap.teamspaces);
+            setPages(nextPages);
+            setPublishedPages((prev) => ({ ...prev, ...snap.publishedPages }));
+            dbStore.hydrateServerCollections(snap.collections, { replaceWorkspace: true });
+            const first = nextPages.find((p) => p.deletedAt === null);
+            if (first) {
+              onNavigateRef.current({
+                view: 'page',
+                pageId: first.id,
+                peekPageId: null,
+                peekMode: 'full',
+              });
+            }
+          })
+          .catch(() => {});
+        return;
+      }
+
+      const firstPage = pages.find(
+        (p) =>
+          (p.workspaceId ?? DEFAULT_LOCAL_WORKSPACE_ID) === workspaceId && p.deletedAt === null,
+      );
+      if (firstPage) {
+        onNavigateRef.current({
+          view: 'page',
+          pageId: firstPage.id,
+          peekPageId: null,
+          peekMode: 'full',
+        });
+      }
+    },
+    [dbStore, pages, workspaces],
+  );
+
+  const handleCreateWorkspace = useCallback(
+    (name: string) => {
+      const currentAdapter = adapterRef.current;
+      if (currentAdapter.mode === 'server-api') {
+        void (async () => {
+          try {
+            const ws = await currentAdapter.createWorkspace(name);
+            const starter = await currentAdapter.createPage({
+              workspaceId: ws.id,
+              title: `${name} Home`,
+            });
+            const wsRec: WorkspaceRecord = {
+              id: ws.id,
+              name: ws.name,
+              icon: ws.name.charAt(0).toUpperCase() || '✦',
+            };
+            const pageRec = blockToWorkspacePageRecord(starter, { sortOrder: 1000 });
+            setWorkspaces((prev) => [...prev, wsRec]);
+            setActiveWorkspaceId(ws.id);
+            activeWorkspaceIdRef.current = ws.id;
+            writeStoredActiveWorkspaceId(ws.id);
+            setTeamspaces([]);
+            setPages([pageRec]);
+            dbStore.setServerSyncContext({ workspaceId: ws.id, adapter: currentAdapter });
+            dbStore.hydrateServerCollections([], { replaceWorkspace: true });
+            onNavigateRef.current({
+              view: 'page',
+              pageId: pageRec.id,
+              peekPageId: null,
+              peekMode: 'full',
+            });
+          } catch (err) {
+            pushToast({
+              message: err instanceof Error ? err.message : 'Failed to create workspace',
+            });
+          }
+        })();
+        return;
+      }
+
+      const wsId = createUuidV7();
+      const tsId = createUuidV7();
+      const firstPageId = createUuidV7();
+      setWorkspaces((prev) => [...prev, { id: wsId, name, icon: name.charAt(0).toUpperCase() }]);
+      setTeamspaces((prev) => [
+        ...prev,
+        {
+          id: tsId,
+          workspaceId: wsId,
+          name: 'General',
+          icon: '🏛️',
+          description: 'Default workspace teamspace',
+          visibility: 'open',
+          archivedAt: null,
+        },
+      ]);
+      setPages((prev) => [
+        ...prev,
+        {
+          id: firstPageId,
+          workspaceId: wsId,
+          section: 'private',
+          teamspaceId: null,
+          title: `${name} Home`,
+          icon: null,
+          cover: null,
+          parentId: null,
+          sortOrder: 1000,
+          settings: { ...DEFAULT_PAGE_SETTINGS },
+          isLocked: false,
+          deletedAt: null,
+        },
+      ]);
+      setActiveWorkspaceId(wsId);
+      activeWorkspaceIdRef.current = wsId;
+      onNavigateRef.current({
+        view: 'page',
+        pageId: firstPageId,
+        peekPageId: null,
+        peekMode: 'full',
+      });
+    },
+    [dbStore, pushToast],
+  );
+
+  const handleRenameWorkspace = useCallback((workspaceId: string, name: string) => {
+    setWorkspaces((prev) => prev.map((w) => (w.id === workspaceId ? { ...w, name } : w)));
+    if (adapterRef.current.mode === 'server-api' && isUuidV7(workspaceId)) {
+      void adapterRef.current.updateWorkspace(workspaceId, { name }).catch(() => {});
+    }
+  }, []);
+
+  // Teamspace CRUD
+  const handleCreateTeamspace = useCallback(
+    (input: {
+      name: string;
+      icon: string;
+      description: string;
+      visibility: TeamspaceVisibility;
+      isDefault?: boolean;
+    }) => {
+      const id = createUuidV7();
+      const wsId = activeWorkspaceIdRef.current;
+      setTeamspaces((prev) => [
+        ...prev,
+        {
+          id,
+          workspaceId: wsId,
+          name: input.name,
+          icon: input.icon || '🏛️',
+          description: input.description,
+          visibility: input.visibility,
+          isDefault: Boolean(input.isDefault),
+          members: [{ userId: currentUserId, name: currentUserName, role: 'owner' }],
+          archivedAt: null,
+        },
+      ]);
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId)) {
+        void adapterRef.current
+          .createTeamspace({
+            id,
+            workspaceId: wsId,
+            name: input.name,
+            icon: input.icon || '🏛️',
+            description: input.description,
+            visibility: input.visibility,
+          })
+          .catch((err) => {
+            if (err && typeof err === 'object' && 'status' in err && Number(err.status) === 403) {
+              setTeamspaces((prev) => prev.filter((t) => t.id !== id));
+              pushToast({ message: 'Permission denied creating teamspace' });
+            }
+          });
+      }
+    },
+    [currentUserId, currentUserName, pushToast],
+  );
+
+  const handleUpdateTeamspace = useCallback(
+    (
+      teamspaceId: string,
+      patch: {
+        name?: string;
+        icon?: string;
+        description?: string;
+        visibility?: TeamspaceVisibility;
+        isDefault?: boolean;
+        members?: ReadonlyArray<{ userId: string; name: string; role: 'owner' | 'member' }>;
+      },
+    ) => {
+      setTeamspaces((prev) => prev.map((ts) => (ts.id === teamspaceId ? { ...ts, ...patch } : ts)));
+      const wsId = activeWorkspaceIdRef.current;
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(teamspaceId)) {
+        void adapterRef.current
+          .updateTeamspace(teamspaceId, {
+            workspaceId: wsId,
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+            ...(patch.description !== undefined ? { description: patch.description } : {}),
+            ...(patch.visibility !== undefined ? { visibility: patch.visibility } : {}),
+          })
+          .catch(() => {});
+      }
+    },
+    [],
+  );
+
+  const handleArchiveTeamspace = useCallback((teamspaceId: string) => {
+    const nowIso = new Date().toISOString();
+    setTeamspaces((prev) =>
+      prev.map((ts) => (ts.id === teamspaceId ? { ...ts, archivedAt: nowIso } : ts)),
+    );
+    const wsId = activeWorkspaceIdRef.current;
+    if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(teamspaceId)) {
+      void adapterRef.current.archiveTeamspace(wsId, teamspaceId).catch(() => {});
+    }
+  }, []);
+
+  const handleRestoreTeamspace = useCallback((teamspaceId: string) => {
+    setTeamspaces((prev) =>
+      prev.map((ts) => (ts.id === teamspaceId ? { ...ts, archivedAt: null } : ts)),
+    );
+    const wsId = activeWorkspaceIdRef.current;
+    if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(teamspaceId)) {
+      void adapterRef.current.restoreTeamspace(wsId, teamspaceId).catch(() => {});
+    }
+  }, []);
+
+  const handleUpdateTeamspaceSecurityPolicy = useCallback(
+    (teamspaceId: string, patch: TeamspaceSecurityPolicy) => {
+      setTeamspaces((prev) =>
+        prev.map((ts) =>
+          ts.id === teamspaceId
+            ? { ...ts, securityPolicy: { ...(ts.securityPolicy ?? {}), ...patch } }
+            : ts,
+        ),
+      );
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(teamspaceId)) {
+        const actorForApi = adapterRef.current.actorId ?? currentUserId;
+        void updateTeamspaceSecurityPolicy(
+          activeWorkspaceId,
+          teamspaceId,
+          patch,
+          actorForApi,
+        ).catch(() => {});
+      }
+    },
+    [activeWorkspaceId, currentUserId],
+  );
+
+  const handleVerifyPage = useCallback(
+    (
+      pageId: string,
+      input: {
+        ownerId: string;
+        ownerName: string;
+        preset: VerificationPreset;
+        expiresAt: string | null;
+      },
+    ) => {
+      const nowIso = new Date().toISOString();
+      const status: 'verified' | 'expired' =
+        input.expiresAt && new Date(input.expiresAt).getTime() <= Date.now()
+          ? 'expired'
+          : 'verified';
+      const actorForApi = adapterRef.current.actorId ?? currentUserId;
+      const optimistic: PageVerification = {
+        id: createUuidV7(),
+        workspace_id: isUuidV7(activeWorkspaceId) ? activeWorkspaceId : createUuidV7(),
+        block_id: isUuidV7(pageId) ? pageId : createUuidV7(),
+        owner_id: isUuidV7(input.ownerId) ? input.ownerId : createUuidV7(),
+        owner_name: input.ownerName,
+        owner_email: null,
+        verified_by: isUuidV7(actorForApi) ? actorForApi : null,
+        verified_at: nowIso,
+        expires_at: input.expiresAt,
+        preset: input.preset,
+        status,
+        expiry_notified_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      setVerificationsByPage((prev) => ({ ...prev, [pageId]: optimistic }));
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId) && isUuidV7(input.ownerId)) {
+        void verifyPage(
+          activeWorkspaceId,
+          pageId,
+          { ownerId: input.ownerId, preset: input.preset, expiresAt: input.expiresAt },
+          actorForApi,
+        )
+          .then((saved) => setVerificationsByPage((prev) => ({ ...prev, [pageId]: saved })))
+          .catch(() => {});
+      }
+      pushToast({ message: 'Page verified' });
+    },
+    [activeWorkspaceId, currentUserId, pushToast],
+  );
+
+  const handleUnverifyPage = useCallback(
+    (pageId: string) => {
+      setVerificationsByPage((prev) => {
+        const next = { ...prev };
+        delete next[pageId];
+        return next;
+      });
+      if (isUuidV7(activeWorkspaceId) && isUuidV7(pageId)) {
+        const actorForApi = adapterRef.current.actorId ?? currentUserId;
+        void unverifyPage(activeWorkspaceId, pageId, actorForApi).catch(() => {});
+      }
+      pushToast({ message: 'Verification removed' });
+    },
+    [activeWorkspaceId, currentUserId, pushToast],
+  );
+
+  return {
+    adapter,
+    adapterRef,
+    adapterMode,
+    serverHydrated,
+    workspaces,
+    setWorkspaces,
+    activeWorkspaceId,
+    activeWorkspaceIdRef,
+    activeWorkspace,
+    teamspaces,
+    setTeamspaces,
+    pages,
+    setPages,
+    workspacePages,
+    activePages,
+    activePagesRef,
+    pageSummaries,
+    getAncestorsForPage,
+    navTreeHydrated,
+    offlinePins,
+    setOfflinePins,
+    securityPoliciesByWorkspace,
+    setSecurityPoliciesByWorkspace,
+    activeWorkspaceSecurityPolicy,
+    verificationsByPage,
+    localViewsByPage,
+    publishedPages,
+    setPublishedPages,
+    health,
+    setHealth,
+    meta,
+    setMeta,
+    statusError,
+    setStatusError,
+    statusLoading,
+    loadStatus,
+    handleSelectWorkspace,
+    handleCreateWorkspace,
+    handleRenameWorkspace,
+    handleCreateTeamspace,
+    handleUpdateTeamspace,
+    handleArchiveTeamspace,
+    handleRestoreTeamspace,
+    handleUpdateTeamspaceSecurityPolicy,
+    handleVerifyPage,
+    handleUnverifyPage,
+  };
+}
+
+export type WorkspaceStore = ReturnType<typeof useWorkspaceStore>;

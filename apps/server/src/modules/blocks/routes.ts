@@ -14,6 +14,8 @@ import {
   RestoreSnapshotRequestSchema,
   RestoreSnapshotResponseSchema,
   UpdatePageRequestSchema,
+  UpdateWorkspaceRequestSchema,
+  WorkspaceListResponseSchema,
   WorkspaceSchema,
   uuidV7Schema,
 } from '@yesson/contracts';
@@ -57,12 +59,39 @@ export function registerBlockRoutes(
   securityPolicyService?: SecurityPolicyService,
   teamspacesService?: TeamspacesService,
 ): void {
-  // Create workspace
-  app.post('/internal/workspaces', async (request, reply) => {
-    const body = parseOrThrow(CreateWorkspaceRequestSchema, request.body);
-    const workspace = await blocksService.createWorkspace(body);
-    return reply.status(201).send(WorkspaceSchema.parse(workspace));
-  });
+  // Workspaces CRUD (registered under /internal/workspaces and /api/workspaces)
+  for (const wsPrefix of ['/internal/workspaces', '/api/workspaces'] as const) {
+    app.get(wsPrefix, async (_request, reply) => {
+      const results = await blocksService.listWorkspaces();
+      return reply.status(200).send(
+        WorkspaceListResponseSchema.parse({
+          object: 'list',
+          results,
+        }),
+      );
+    });
+
+    app.post(wsPrefix, async (request, reply) => {
+      const body = parseOrThrow(CreateWorkspaceRequestSchema, request.body);
+      const workspace = await blocksService.createWorkspace(body);
+      return reply.status(201).send(WorkspaceSchema.parse(workspace));
+    });
+
+    app.get(`${wsPrefix}/:workspaceId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const workspace = await blocksService.getWorkspace(workspaceId);
+      return reply.status(200).send(WorkspaceSchema.parse(workspace));
+    });
+
+    app.patch(`${wsPrefix}/:workspaceId`, async (request, reply) => {
+      const params = request.params as Record<string, unknown>;
+      const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const body = parseOrThrow(UpdateWorkspaceRequestSchema, request.body);
+      const workspace = await blocksService.updateWorkspace(workspaceId, body);
+      return reply.status(200).send(WorkspaceSchema.parse(workspace));
+    });
+  }
 
   // List pages in a workspace (optionally filtered by parent_id or trash)
   app.get('/internal/workspaces/:workspaceId/pages', async (request, reply) => {

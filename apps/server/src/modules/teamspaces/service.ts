@@ -286,7 +286,7 @@ export class TeamspacesService {
   }
 
   async createTeamspace(input: CreateTeamspaceRequest): Promise<Teamspace> {
-    const id = createUuidV7();
+    const id = input.id ?? createUuidV7();
     const actorId = input.actor_id ?? null;
 
     if (this.identityService && actorId) {

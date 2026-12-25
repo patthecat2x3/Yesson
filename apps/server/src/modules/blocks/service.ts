@@ -14,6 +14,7 @@ import {
   type RestoreSnapshotRequest,
   type RestoreSnapshotResponse,
   type UpdatePageRequest,
+  type UpdateWorkspaceRequest,
   type Workspace,
   createUuidV7,
   generateSortKeyBetween,
@@ -178,8 +179,54 @@ export class BlocksService {
     return serializeWorkspace(row);
   }
 
+  async listWorkspaces(): Promise<Workspace[]> {
+    const rows = await this.db
+      .selectFrom('workspace')
+      .selectAll()
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .execute();
+
+    return rows.map(serializeWorkspace);
+  }
+
+  async getWorkspace(workspaceId: string): Promise<Workspace> {
+    const row = await this.db
+      .selectFrom('workspace')
+      .selectAll()
+      .where('id', '=', workspaceId)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new HttpError(404, 'not_found', `Workspace ${workspaceId} not found`);
+    }
+
+    return serializeWorkspace(row);
+  }
+
+  async updateWorkspace(workspaceId: string, input: UpdateWorkspaceRequest): Promise<Workspace> {
+    const patch: { name?: string; slug?: string; updated_at: Date } = {
+      updated_at: new Date(),
+    };
+    if (input.name !== undefined) patch.name = input.name;
+    if (input.slug !== undefined) patch.slug = input.slug;
+
+    const row = await this.db
+      .updateTable('workspace')
+      .set(patch)
+      .where('id', '=', workspaceId)
+      .returningAll()
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new HttpError(404, 'not_found', `Workspace ${workspaceId} not found`);
+    }
+
+    return serializeWorkspace(row);
+  }
+
   async createPage(input: CreatePageRequest): Promise<Block> {
-    const id = createUuidV7();
+    const id = input.id ?? createUuidV7();
     const parentId = input.parent_id ?? null;
     const teamspaceId = input.teamspace_id ?? null;
     const actorId = input.actor_id ?? null;

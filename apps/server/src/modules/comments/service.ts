@@ -11,6 +11,7 @@ import {
   type ToggleCommentReactionResponse,
   type UpdateCommentMessageRequest,
   createUuidV7,
+  isUuidV7,
 } from '@yesson/contracts';
 import type { Kysely } from 'kysely';
 import type {
@@ -320,7 +321,7 @@ export class CommentsService {
         .values({
           workspace_id: input.workspace_id,
           event_type: 'comment.created',
-          actor_id: effectiveActor,
+          actor_id: isUuidV7(effectiveActor) ? effectiveActor : null,
           payload: JSON.stringify({
             page_id: pageId,
             thread_id: threadId,
@@ -426,7 +427,7 @@ export class CommentsService {
         .values({
           workspace_id: input.workspace_id,
           event_type: 'comment.replied',
-          actor_id: effectiveActor,
+          actor_id: isUuidV7(effectiveActor) ? effectiveActor : null,
           payload: JSON.stringify({
             page_id: thread.page_id,
             thread_id: threadId,
@@ -606,7 +607,7 @@ export class CommentsService {
         .values({
           workspace_id: workspaceId,
           event_type: status === 'resolved' ? 'comment.resolved' : 'comment.reopened',
-          actor_id: effectiveActor,
+          actor_id: isUuidV7(effectiveActor) ? effectiveActor : null,
           payload: JSON.stringify({
             page_id: existing.page_id,
             thread_id: threadId,

@@ -21,9 +21,11 @@ import type { BlockRow, Database, PublishedPageRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
 import {
+  collectEmbeddedCollectionIdsFromYDoc,
   escapeHtml,
   extractBlockIconAndCover,
   loadHydratedYDoc,
+  renderCollectionSnapshotHtml,
   renderPrintHtmlDocument,
   renderYDocToHtmlBody,
 } from '../portability/yjs-html-renderer.js';
@@ -552,6 +554,81 @@ export class PublishService {
     return chain;
   }
 
+  private async loadPublicDatabaseSnapshots(
+    workspaceId: string,
+    embeddedCollectionIds: readonly string[],
+    fullPageBlockId: string | null,
+  ): Promise<{ byCollectionId: Map<string, string>; fullPageDbHtml: string | null }> {
+    const byCollectionId = new Map<string, string>();
+    let fullPageDbHtml: string | null = null;
+    if (embeddedCollectionIds.length === 0 && !fullPageBlockId) {
+      return { byCollectionId, fullPageDbHtml };
+    }
+
+    const matchedCollections = await this.db
+      .selectFrom('collection')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where((eb) => {
+        const clauses = [];
+        if (embeddedCollectionIds.length > 0) {
+          clauses.push(eb('id', 'in', embeddedCollectionIds as string[]));
+        }
+        if (fullPageBlockId) {
+          clauses.push(eb('block_id', '=', fullPageBlockId));
+        }
+        return eb.or(clauses);
+      })
+      .execute();
+
+    for (const col of matchedCollections) {
+      const [propDefs, rowBlocks] = await Promise.all([
+        this.db
+          .selectFrom('property_def')
+          .selectAll()
+          .where('workspace_id', '=', workspaceId)
+          .where('collection_id', '=', col.id)
+          .where('is_visible', '=', true)
+          .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+          .orderBy('id', 'asc')
+          .execute(),
+        this.db
+          .selectFrom('block')
+          .select(['id', 'title', 'properties'])
+          .where('workspace_id', '=', workspaceId)
+          .where('parent_id', '=', col.block_id)
+          .where('type', '=', 'row')
+          .where('deleted_at', 'is', null)
+          .orderBy(sql`sort_key COLLATE "C"`, 'asc')
+          .orderBy('id', 'asc')
+          .limit(500)
+          .execute(),
+      ]);
+
+      const snapshotHtml = renderCollectionSnapshotHtml({
+        title: col.title,
+        properties: propDefs.map((p) => ({
+          id: p.id,
+          name: p.name,
+          type: p.type,
+          config: (p.config as Record<string, unknown>) ?? {},
+        })),
+        rows: rowBlocks.map((r) => ({
+          id: r.id,
+          title: r.title,
+          properties: (r.properties as Record<string, unknown>) ?? {},
+        })),
+      });
+
+      byCollectionId.set(col.id, snapshotHtml);
+      if (fullPageBlockId && col.block_id === fullPageBlockId) {
+        fullPageDbHtml = snapshotHtml;
+      }
+    }
+
+    return { byCollectionId, fullPageDbHtml };
+  }
+
   async getPublicPageBySlug(
     slug: string,
     options: { pageId?: string | null; actorId?: string | null } = {},
@@ -561,7 +638,14 @@ export class PublishService {
       resolved;
 
     const ydoc = await loadHydratedYDoc(this.db, publish.workspace_id, targetBlock.id);
-    const html = renderYDocToHtmlBody(ydoc, {
+    const embeddedCollectionIds = collectEmbeddedCollectionIdsFromYDoc(ydoc);
+    const dbSnapshots = await this.loadPublicDatabaseSnapshots(
+      publish.workspace_id,
+      embeddedCollectionIds,
+      targetBlock.type === 'database' ? targetBlock.id : null,
+    );
+
+    const bodyHtml = renderYDocToHtmlBody(ydoc, {
       redactUnpublishedLinks: true,
       resolvePageLink: (linkedBlockId) => {
         const match = blocksById.get(linkedBlockId);
@@ -573,7 +657,9 @@ export class PublishService {
         return { href, label: match.title };
       },
       resolveBlobSrc: (blobId) => `/internal/blobs/${blobId}`,
+      resolveDatabaseHtml: (cid) => dbSnapshots.byCollectionId.get(cid) ?? null,
     });
+    const html = [dbSnapshots.fullPageDbHtml, bodyHtml].filter(Boolean).join('\n');
 
     const breadcrumbs = this.buildBreadcrumbs(rootBlock, targetBlock, blocksById);
     const children: PublicSubpageSummary[] = orderedBlocks

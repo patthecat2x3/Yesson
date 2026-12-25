@@ -84,6 +84,134 @@ export interface HtmlRenderOptions {
   redactUnpublishedLinks?: boolean;
   /** Resolves a blob asset reference to a relative path or inline `data:` URI. */
   resolveBlobSrc?: (blobId: string, originalSrc: string) => string | null;
+  /** Resolves an embedded inline/linked database (`collectionId`) to a read-only HTML table snapshot. */
+  resolveDatabaseHtml?: (collectionId: string) => string | null;
+}
+
+export interface SnapshotPropertyColumn {
+  id: string;
+  name: string;
+  type: string;
+  config?: Record<string, unknown>;
+}
+
+export interface SnapshotDatabaseRow {
+  id: string;
+  title: string;
+  properties: Record<string, unknown>;
+}
+
+function formatSnapshotCellValue(prop: SnapshotPropertyColumn, row: SnapshotDatabaseRow): string {
+  if (prop.type === 'title') {
+    return row.title || 'Untitled';
+  }
+  const raw = row.properties[prop.id];
+  if (raw === null || raw === undefined || raw === '') return '';
+  if (prop.type === 'checkbox') {
+    return raw === true ? '✓' : '';
+  }
+  if (prop.type === 'select' || prop.type === 'status') {
+    const opts = Array.isArray(prop.config?.['options'])
+      ? (prop.config?.['options'] as Array<{ id?: string; name?: string }>)
+      : [];
+    const str = String(raw);
+    const match = opts.find((o) => o.id === str || o.name === str);
+    return match?.name ?? str;
+  }
+  if (prop.type === 'multi_select') {
+    const opts = Array.isArray(prop.config?.['options'])
+      ? (prop.config?.['options'] as Array<{ id?: string; name?: string }>)
+      : [];
+    const arr = Array.isArray(raw) ? raw : [raw];
+    return arr
+      .map((item) => {
+        const s = String(item);
+        const match = opts.find((o) => o.id === s || o.name === s);
+        return match?.name ?? s;
+      })
+      .filter((s) => s.length > 0)
+      .join(', ');
+  }
+  if (prop.type === 'date' && typeof raw === 'object') {
+    const d = raw as { start?: string; end?: string | null };
+    if (d.start && d.end) return `${d.start} → ${d.end}`;
+    return d.start ?? '';
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .map((v) =>
+        typeof v === 'object' && v !== null && 'name' in v
+          ? String((v as { name?: unknown }).name ?? '')
+          : String(v),
+      )
+      .filter((s) => s.length > 0)
+      .join(', ');
+  }
+  if (typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec['name'] === 'string') return rec['name'];
+    if (typeof rec['title'] === 'string') return rec['title'];
+    if (typeof rec['value'] === 'string' || typeof rec['value'] === 'number') {
+      return String(rec['value']);
+    }
+    return JSON.stringify(raw);
+  }
+  return String(raw);
+}
+
+/**
+ * Renders a read-only, XSS-escaped HTML table snapshot for a published database
+ * (full-page database or embedded inline/linked database block).
+ */
+export function renderCollectionSnapshotHtml(input: {
+  title: string;
+  properties: readonly SnapshotPropertyColumn[];
+  rows: readonly SnapshotDatabaseRow[];
+}): string {
+  const columns =
+    input.properties.length > 0
+      ? input.properties
+      : [{ id: '__title', name: 'Name', type: 'title' }];
+  const headerCells = columns.map((col) => `<th>${escapeHtml(col.name)}</th>`).join('');
+  const bodyRows =
+    input.rows.length > 0
+      ? input.rows
+          .map((row) => {
+            const cells = columns
+              .map((col) => `<td>${escapeHtml(formatSnapshotCellValue(col, row))}</td>`)
+              .join('');
+            return `<tr>${cells}</tr>`;
+          })
+          .join('')
+      : `<tr><td colspan="${columns.length}" style="color:#787774;font-style:italic;">No rows yet</td></tr>`;
+  const heading = input.title.trim()
+    ? `<h2 class="yesson-public-db-title" style="font-size:1.05rem;font-weight:600;margin:0 0 8px;">${escapeHtml(input.title)}</h2>`
+    : '';
+  return `<section class="yesson-public-db" data-collection-title="${escapeHtml(input.title)}" style="margin:14px 0;overflow-x:auto;">${heading}<table class="yesson-table" style="width:100%;border-collapse:collapse;"><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table></section>`;
+}
+
+/**
+ * Scans a Yjs ProseMirror XML fragment and returns all distinct valid UUIDv7
+ * `collectionId` attributes referenced by `inlineDatabase` or `linkedDatabase` blocks.
+ */
+export function collectEmbeddedCollectionIdsFromYDoc(ydoc: Y.Doc): string[] {
+  const ids = new Set<string>();
+  const walk = (node: Y.XmlElement | Y.XmlFragment) => {
+    for (let i = 0; i < node.length; i += 1) {
+      const child = node.get(i);
+      if (!(child instanceof Y.XmlElement)) continue;
+      if (child.nodeName === 'inlineDatabase' || child.nodeName === 'linkedDatabase') {
+        const raw = child.getAttribute('collectionId');
+        if (typeof raw === 'string' && isUuidV7(raw)) {
+          ids.add(raw);
+        }
+      }
+      walk(child);
+    }
+  };
+  const pmFragment = ydoc.getXmlFragment('prosemirror');
+  walk(pmFragment.length > 0 ? pmFragment : ydoc.getXmlFragment('default'));
+  return Array.from(ids);
 }
 
 export interface PrintDocumentOptions {
@@ -385,6 +513,17 @@ function renderXmlBlockHtml(el: Y.XmlElement, opts: HtmlRenderOptions): string {
         return `<p class="yesson-link-to-page"><span class="yesson-redacted-link">🔒 Private page</span></p>`;
       }
       return `<p class="yesson-link-to-page"><span>📄 ${escapeHtml(title)}</span></p>`;
+    }
+
+    case 'inlineDatabase':
+    case 'linkedDatabase': {
+      const collectionId = String(attrs['collectionId'] ?? '').trim();
+      if (collectionId && opts.resolveDatabaseHtml) {
+        const rendered = opts.resolveDatabaseHtml(collectionId);
+        if (rendered) return rendered;
+      }
+      const fallbackTitle = String(attrs['title'] ?? 'Database');
+      return `<section class="yesson-public-db"><p class="yesson-public-db-fallback">📊 ${escapeHtml(fallbackTitle)}</p></section>`;
     }
 
     default: {

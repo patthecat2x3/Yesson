@@ -24,6 +24,7 @@ import {
   createDefaultStatusConfig,
   createUuidV7,
   inferCsvSchema,
+  isUuidV7,
   parseCsv,
   parseCsvCellForProperty,
   planCsvMerge,
@@ -44,6 +45,7 @@ import {
   useState,
 } from 'react';
 import { loadAllCachedDatabaseSlices, saveDatabaseSliceCache } from '../../lib/offline-cache';
+import { DEFAULT_LOCAL_WORKSPACE_ID, type WorkspaceDataAdapter } from '../../lib/workspace-adapter';
 import {
   type ClientCollection,
   type ClientCollectionView,
@@ -87,6 +89,7 @@ function makeDefaultCollection(options: {
   title?: string;
   isInline?: boolean;
   initialViewType?: CollectionViewType;
+  emptyRows?: boolean;
 }): ClientCollection {
   const id = options.id ?? createUuidV7();
   const titlePropId = createUuidV7();
@@ -559,10 +562,10 @@ function makeDefaultCollection(options: {
     isInline: options.isInline ?? false,
     isLocked: false,
     uniqueIdPrefix: 'YES',
-    uniqueIdSeq: rows.length,
+    uniqueIdSeq: options.emptyRows ? 0 : rows.length,
     properties,
     views: defaultViews,
-    rows,
+    rows: options.emptyRows ? [] : rows,
     templates: sampleTemplates,
     defaultTemplateId: null,
     subItemsConfig: null,
@@ -612,6 +615,7 @@ export interface DatabaseStoreContextValue {
     title?: string;
     isInline?: boolean;
     initialViewType?: CollectionViewType;
+    emptyRows?: boolean;
   }) => ClientCollection;
   updateCollection: (
     collectionId: string,
@@ -853,6 +857,17 @@ export interface DatabaseStoreContextValue {
     collectionId: string,
     activeViewId?: string | null,
   ) => void;
+  // Full-Stack Server Persistence Bridge (P-M12-02)
+  activeWorkspaceId: string;
+  setServerSyncContext: (
+    ctx: { workspaceId: string; adapter: WorkspaceDataAdapter } | null,
+  ) => void;
+  hydrateServerCollections: (
+    serverCollections: readonly ClientCollection[],
+    options?: { replaceWorkspace?: boolean },
+  ) => void;
+  upsertServerCollection: (collection: ClientCollection) => void;
+  registerPendingCollection: (collectionId: string, promise: Promise<unknown>) => void;
 }
 
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
@@ -870,6 +885,60 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   collectionsRef.current = collections;
   const cachedAtRef = useRef<Record<string, string>>({});
   const [cachedAtByCollection, setCachedAtByCollection] = useState<Record<string, string>>({});
+  const syncCtxRef = useRef<{ workspaceId: string; adapter: WorkspaceDataAdapter } | null>(null);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(DEFAULT_LOCAL_WORKSPACE_ID);
+  const pendingRowsRef = useRef<Map<string, Promise<string | null>>>(new Map());
+  const pendingCollectionsRef = useRef<Map<string, Promise<unknown>>>(new Map());
+  const resolvedRowIdsRef = useRef<Map<string, string>>(new Map());
+  const inFlightRowPatchesRef = useRef<
+    Map<string, { title?: string; properties?: Record<string, unknown> }>
+  >(new Map());
+
+  const setServerSyncContext = useCallback(
+    (ctx: { workspaceId: string; adapter: WorkspaceDataAdapter } | null) => {
+      syncCtxRef.current = ctx;
+      setActiveWorkspaceId(ctx?.workspaceId ?? DEFAULT_LOCAL_WORKSPACE_ID);
+    },
+    [],
+  );
+
+  const hydrateServerCollections = useCallback(
+    (
+      serverCollections: readonly ClientCollection[],
+      options: { replaceWorkspace?: boolean } = {},
+    ) => {
+      setCollections((prev) => {
+        const next: Record<string, ClientCollection> = options.replaceWorkspace ? {} : { ...prev };
+        if (options.replaceWorkspace && prev['col-tasks-demo']) {
+          // Keep demo collection only if no server collections exist and in local mode
+          if (syncCtxRef.current?.adapter.mode !== 'server-api') {
+            next['col-tasks-demo'] = prev['col-tasks-demo'];
+          }
+        }
+        for (const col of serverCollections) {
+          next[col.id] = col;
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const upsertServerCollection = useCallback((collection: ClientCollection) => {
+    setCollections((prev) => ({ ...prev, [collection.id]: collection }));
+  }, []);
+
+  const registerPendingCollection = useCallback(
+    (collectionId: string, promise: Promise<unknown>) => {
+      const tracked = promise
+        .catch(() => undefined)
+        .finally(() => {
+          pendingCollectionsRef.current.delete(collectionId);
+        });
+      pendingCollectionsRef.current.set(collectionId, tracked);
+    },
+    [],
+  );
 
   // Hydrate recently viewed database view slices from IndexedDB for instant offline cold-boot browsing
   useEffect(() => {
@@ -909,7 +978,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     (workspaceId: string, collectionId: string, activeViewId: string | null = null) => {
       const col = collectionsRef.current[collectionId];
       if (!col) return;
-      void saveDatabaseSliceCache(workspaceId || 'ws-default', col, activeViewId).then((saved) => {
+      const targetWsId =
+        workspaceId || syncCtxRef.current?.workspaceId || DEFAULT_LOCAL_WORKSPACE_ID;
+      void saveDatabaseSliceCache(targetWsId, col, activeViewId).then((saved) => {
         const hadTimestamp = Boolean(cachedAtRef.current[collectionId]);
         cachedAtRef.current[collectionId] = saved.cachedAt;
         // Only trigger React state once per collection so periodic cache refreshes never re-render views
@@ -935,6 +1006,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         title?: string;
         isInline?: boolean;
         initialViewType?: CollectionViewType;
+        emptyRows?: boolean;
       } = {},
     ) => {
       const col = makeDefaultCollection(options);
@@ -965,6 +1037,19 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         if (!col) return prev;
         return { ...prev, [collectionId]: { ...col, ...patch } };
       });
+      const sync = syncCtxRef.current;
+      if (sync?.adapter.mode === 'server-api' && isUuidV7(collectionId)) {
+        void sync.adapter
+          .updateCollection(collectionId, {
+            workspaceId: sync.workspaceId,
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.description !== undefined ? { description: patch.description } : {}),
+            ...(patch.isLocked !== undefined ? { isLocked: patch.isLocked } : {}),
+          })
+          .catch(() => {
+            // Keep optimistic local + IndexedDB state when temporarily offline
+          });
+      }
     },
     [],
   );
@@ -1063,6 +1148,44 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           },
         };
       });
+
+      const sync = syncCtxRef.current;
+      if (sync?.adapter.mode === 'server-api' && isUuidV7(collectionId)) {
+        const stableRowId = row.id;
+        const pendingCol = pendingCollectionsRef.current.get(collectionId) ?? Promise.resolve();
+        const persistPromise = pendingCol
+          .then(() =>
+            sync.adapter.createDatabaseRow(collectionId, {
+              id: stableRowId,
+              workspaceId: sync.workspaceId,
+              title: row.title,
+              properties: row.properties,
+            }),
+          )
+          .then((serverRow) => {
+            resolvedRowIdsRef.current.set(stableRowId, serverRow.id);
+            const queuedPatch = inFlightRowPatchesRef.current.get(stableRowId);
+            inFlightRowPatchesRef.current.delete(stableRowId);
+            if (queuedPatch) {
+              void sync.adapter
+                .updateDatabaseRow(collectionId, serverRow.id, {
+                  workspaceId: sync.workspaceId,
+                  ...(queuedPatch.title !== undefined ? { title: queuedPatch.title } : {}),
+                  ...(queuedPatch.properties !== undefined
+                    ? { properties: queuedPatch.properties }
+                    : {}),
+                })
+                .catch(() => {});
+            }
+            return serverRow.id;
+          })
+          .catch(() => null)
+          .finally(() => {
+            pendingRowsRef.current.delete(stableRowId);
+          });
+        pendingRowsRef.current.set(stableRowId, persistPromise);
+      }
+
       return row;
     },
     [],
@@ -1243,6 +1366,36 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           },
         };
       });
+
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(collectionId) &&
+        (patch.title !== undefined || patch.properties !== undefined)
+      ) {
+        const pending = pendingRowsRef.current.get(rowId);
+        if (pending) {
+          const existing = inFlightRowPatchesRef.current.get(rowId) ?? {};
+          inFlightRowPatchesRef.current.set(rowId, {
+            ...(existing.title !== undefined ? { title: existing.title } : {}),
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(existing.properties || patch.properties
+              ? { properties: { ...(existing.properties ?? {}), ...(patch.properties ?? {}) } }
+              : {}),
+          });
+        } else {
+          const serverRowId = resolvedRowIdsRef.current.get(rowId) ?? rowId;
+          if (isUuidV7(serverRowId)) {
+            void sync.adapter
+              .updateDatabaseRow(collectionId, serverRowId, {
+                workspaceId: sync.workspaceId,
+                ...(patch.title !== undefined ? { title: patch.title } : {}),
+                ...(patch.properties !== undefined ? { properties: patch.properties } : {}),
+              })
+              .catch(() => {});
+          }
+        }
+      }
     },
     [],
   );
@@ -1259,6 +1412,23 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+    const sync = syncCtxRef.current;
+    if (sync?.adapter.mode === 'server-api' && isUuidV7(collectionId)) {
+      const pending = pendingRowsRef.current.get(rowId);
+      const runDelete = (targetId: string | null) => {
+        const resolved = targetId ?? resolvedRowIdsRef.current.get(rowId) ?? rowId;
+        if (isUuidV7(resolved)) {
+          void sync.adapter
+            .deleteDatabaseRow(sync.workspaceId, collectionId, resolved)
+            .catch(() => {});
+        }
+      };
+      if (pending) {
+        void pending.then(runDelete);
+      } else {
+        runDelete(null);
+      }
+    }
   }, []);
 
   const deleteRows = useCallback((collectionId: string, rowIds: readonly string[]) => {
@@ -1275,6 +1445,17 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+    const sync = syncCtxRef.current;
+    if (sync?.adapter.mode === 'server-api' && isUuidV7(collectionId)) {
+      for (const rowId of rowIds) {
+        const resolved = resolvedRowIdsRef.current.get(rowId) ?? rowId;
+        if (isUuidV7(resolved)) {
+          void sync.adapter
+            .deleteDatabaseRow(sync.workspaceId, collectionId, resolved)
+            .catch(() => {});
+        }
+      }
+    }
   }, []);
 
   const duplicateRow = useCallback(
@@ -3583,6 +3764,11 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       installSystemTemplate,
       cachedAtByCollection,
       cacheCollectionSlice,
+      activeWorkspaceId,
+      setServerSyncContext,
+      hydrateServerCollections,
+      upsertServerCollection,
+      registerPendingCollection,
     }),
     [
       collections,
@@ -3641,6 +3827,11 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       installSystemTemplate,
       cachedAtByCollection,
       cacheCollectionSlice,
+      activeWorkspaceId,
+      setServerSyncContext,
+      hydrateServerCollections,
+      upsertServerCollection,
+      registerPendingCollection,
     ],
   );
 

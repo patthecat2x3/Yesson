@@ -29,6 +29,29 @@ export const CreateWorkspaceRequestSchema = z
 
 export type CreateWorkspaceRequest = z.infer<typeof CreateWorkspaceRequestSchema>;
 
+export const UpdateWorkspaceRequestSchema = z
+  .object({
+    slug: z
+      .string()
+      .min(1)
+      .max(120)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with hyphens')
+      .optional(),
+    name: z.string().min(1).max(200).optional(),
+  })
+  .openapi('UpdateWorkspaceRequest');
+
+export type UpdateWorkspaceRequest = z.infer<typeof UpdateWorkspaceRequestSchema>;
+
+export const WorkspaceListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(WorkspaceSchema),
+  })
+  .openapi('WorkspaceListResponse');
+
+export type WorkspaceListResponse = z.infer<typeof WorkspaceListResponseSchema>;
+
 export const BlockTypeSchema = z
   .enum(['page', 'database', 'row', 'block_ref'])
   .openapi('BlockType');
@@ -100,6 +123,7 @@ export type Block = z.infer<typeof BlockSchema>;
 
 export const CreatePageRequestSchema = z
   .object({
+    id: uuidV7Schema.optional(),
     workspace_id: uuidV7Schema,
     parent_id: uuidV7Schema.nullable().optional(),
     teamspace_id: uuidV7Schema.nullable().optional(),

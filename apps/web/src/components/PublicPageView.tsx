@@ -31,6 +31,8 @@ export interface PublicPageViewProps {
   resolvedTheme: 'light' | 'dark';
   pages: readonly WorkspacePageRecord[];
   getPagePlainText?: (pageId: string) => string;
+  getPageDatabaseHtml?: (page: WorkspacePageRecord) => string | null;
+  preferServerFetch?: boolean;
   publishedPages: Record<string, LocalPublishedPageRecord>;
   securityPoliciesByWorkspace: Record<string, WorkspaceSecurityPolicy>;
   currentUserId?: string;
@@ -54,6 +56,8 @@ export function PublicPageView({
   resolvedTheme,
   pages,
   getPagePlainText,
+  getPageDatabaseHtml,
+  preferServerFetch = false,
   publishedPages,
   securityPoliciesByWorkspace,
   currentUserId,
@@ -163,6 +167,8 @@ export function PublicPageView({
       .filter((line: string) => line.trim().length > 0)
       .map((line: string) => `<p>${escapeSimpleHtml(line)}</p>`)
       .join('');
+    const dbHtml = getPageDatabaseHtml?.(targetPage) ?? '';
+    const combinedHtml = [dbHtml, bodyParagraphs].filter(Boolean).join('\n');
 
     const payload: PublicPageViewResponse = {
       publish: {
@@ -182,7 +188,7 @@ export function PublicPageView({
         icon_cover: { icon: targetPage.icon ? iconToShortString(targetPage.icon) : null },
         page_settings: {},
         html:
-          bodyParagraphs ||
+          combinedHtml ||
           `<p>Published read-only view of <strong>${escapeSimpleHtml(targetPage.title)}</strong>.</p>`,
         updated_at: targetPage.updatedAt ?? nowIso,
       },
@@ -204,15 +210,16 @@ export function PublicPageView({
     localRecord,
     pages,
     getPagePlainText,
+    getPageDatabaseHtml,
     viewedPageId,
     securityPoliciesByWorkspace,
     currentUserId,
     restrictedPageIds,
   ]);
 
-  // Fetch from server when no local record matches
+  // Fetch from server when connected to a live server or when no local record matches
   useEffect(() => {
-    if (localRecord) {
+    if (localRecord && !preferServerFetch) {
       setServerData(null);
       setServerError(null);
       return;
@@ -227,7 +234,9 @@ export function PublicPageView({
       .catch((err) => {
         if (!cancelled) {
           setServerData(null);
-          setServerError(err instanceof Error ? err.message : 'Public page not found.');
+          if (!localRecord) {
+            setServerError(err instanceof Error ? err.message : 'Public page not found.');
+          }
         }
       })
       .finally(() => {
@@ -236,12 +245,20 @@ export function PublicPageView({
     return () => {
       cancelled = true;
     };
-  }, [slug, viewedPageId, currentUserId, localRecord]);
+  }, [slug, viewedPageId, currentUserId, localRecord, preferServerFetch]);
 
   const activeData: PublicPageViewResponse | null =
-    localResolved && 'payload' in localResolved ? localResolved.payload : serverData;
+    preferServerFetch && serverData
+      ? serverData
+      : localResolved && 'payload' in localResolved
+        ? localResolved.payload
+        : serverData;
   const activeError: string | null =
-    localResolved && 'error' in localResolved ? localResolved.error : serverError;
+    preferServerFetch && serverData
+      ? null
+      : localResolved && 'error' in localResolved
+        ? localResolved.error
+        : serverError;
 
   // Synchronize <meta name="robots"> in document.head whenever activeData updates
   useEffect(() => {
