@@ -29,6 +29,8 @@ export interface PeekOverlayProps {
   page: WorkspacePageRecord;
   mode: Exclude<PeekMode, 'full'>;
   width: number;
+  /** `'overlay'` floats over the editor with a click-to-dismiss scrim when remaining canvas < 520px. */
+  layoutMode?: 'docked' | 'overlay';
   isFavorite?: boolean;
   onToggleFavorite?: (() => void) | undefined;
   onCopyLink?: (() => void) | undefined;
@@ -48,6 +50,7 @@ export function PeekOverlay({
   page,
   mode,
   width,
+  layoutMode = 'overlay',
   isFavorite = false,
   onToggleFavorite,
   onCopyLink,
@@ -87,20 +90,25 @@ export function PeekOverlay({
   };
 
   const isCenter = mode === 'center';
+  const isSideOverlay = !isCenter && layoutMode === 'overlay';
 
   return (
     <div
       data-testid="peek-backdrop"
+      data-panel-layout={isCenter ? 'overlay' : layoutMode}
       className={
         isCenter
           ? 'fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-0 sm:p-6 dark:bg-black/55'
-          : 'fixed inset-y-0 right-0 z-40 flex max-w-full pointer-events-none'
+          : isSideOverlay
+            ? 'fixed inset-0 z-40 flex justify-end bg-black/20 dark:bg-black/35'
+            : 'fixed inset-y-0 right-0 z-40 flex max-w-full pointer-events-none'
       }
-      onClick={isCenter ? onClose : undefined}
+      onClick={isCenter || isSideOverlay ? onClose : undefined}
     >
       <section
         data-testid="peek-container"
         data-peek-mode={mode}
+        data-panel-layout={isCenter ? 'overlay' : layoutMode}
         aria-label={`${mode === 'side' ? 'Side' : 'Center'} peek: ${page.title || 'Untitled'}`}
         className={
           isCenter
@@ -132,7 +140,7 @@ export function PeekOverlay({
         {/* Borderless Notion Peek Header (no top/bottom divider, no "SIDE PEEK" dev label) */}
         <div
           data-testid="peek-header"
-          className="flex shrink-0 items-center justify-between gap-2 px-3 text-xs select-none"
+          className="flex shrink-0 items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3 text-xs select-none overflow-hidden"
           style={{
             height: 'var(--yesson-topbar-height)',
             backgroundColor: 'var(--yesson-bg)',
@@ -194,12 +202,13 @@ export function PeekOverlay({
               <button
                 type="button"
                 data-testid="peek-share-btn"
+                aria-label="Share"
                 onClick={onOpenShare}
-                className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs font-medium yesson-hover cursor-pointer"
+                className="inline-flex h-7 items-center gap-1 rounded-[5px] px-1.5 sm:px-2 text-xs font-medium yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text)' }}
               >
                 <Share2 size={13} className="opacity-70" />
-                <span>Share</span>
+                <span className="hidden sm:inline">Share</span>
               </button>
             )}
 

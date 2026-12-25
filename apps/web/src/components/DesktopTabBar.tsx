@@ -52,15 +52,15 @@ export function DesktopTabBar({
       data-testid="desktop-tab-bar"
       role="tablist"
       aria-label="Open tabs"
-      className="flex h-9 shrink-0 items-center gap-1 border-b px-2 select-none"
+      className="flex h-9 shrink-0 items-center gap-1 overflow-hidden border-b px-1.5 sm:px-2 select-none"
       style={{
-        backgroundColor: 'var(--yesson-bg-sidebar)',
+        backgroundColor: 'var(--yesson-bg-subtle)',
         borderColor: 'var(--yesson-border)',
         color: 'var(--yesson-text)',
       }}
     >
       {/* Scrollable Tab Strip */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto yesson-scrollbar-hidden">
         {tabs.map((tab, idx) => {
           const isActive = tab.id === activeTabId;
           const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
@@ -108,7 +108,7 @@ export function DesktopTabBar({
                 }
               }}
               title={`${tab.title || 'New page'} (Middle-click or Ctrl+W to close)`}
-              className={`group flex h-7 min-w-[110px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[12.5px] transition-colors cursor-pointer ${
+              className={`group flex h-7 min-w-[84px] sm:min-w-[110px] max-w-[160px] md:max-w-[210px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[12px] sm:text-[12.5px] transition-colors cursor-pointer ${
                 isActive ? 'font-medium shadow-xs' : 'opacity-75 hover:opacity-100 yesson-hover'
               } ${isDropTarget ? 'ring-2 ring-[#2383e2]' : ''}`}
               style={{
@@ -158,7 +158,7 @@ export function DesktopTabBar({
             ? `Connected server: ${serverOrigin} (click to switch)`
             : 'Running in local mode (click to connect a self-hosted server)'
         }
-        className="flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-[6px] border px-2 text-[11.5px] font-medium yesson-hover cursor-pointer"
+        className="flex h-7 max-w-[110px] sm:max-w-[180px] md:max-w-[220px] shrink-0 items-center gap-1.5 rounded-[6px] border px-1.5 sm:px-2 text-[11.5px] font-medium yesson-hover cursor-pointer"
         style={{
           borderColor: 'var(--yesson-border)',
           color: 'var(--yesson-text-muted)',
@@ -175,7 +175,7 @@ export function DesktopTabBar({
           }}
         />
         <Server size={12} className="shrink-0 opacity-75" />
-        <span className="truncate">{serverLabel}</span>
+        <span className="hidden sm:inline truncate">{serverLabel}</span>
       </button>
     </div>
   );

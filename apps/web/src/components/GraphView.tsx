@@ -141,7 +141,9 @@ export function GraphView({
   const [colorBy, setColorBy] = useState<GraphColorGroup>('teamspace');
   const [depth, setDepth] = useState<number>(mode === 'local' ? 1 : 2);
   const [direction, setDirection] = useState<GraphDirection>('both');
-  const [controlsOpen, setControlsOpen] = useState(mode === 'global');
+  const [controlsOpen, setControlsOpen] = useState(
+    mode === 'global' && (typeof window === 'undefined' || window.innerWidth > 768),
+  );
   const [layoutRunning, setLayoutRunning] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
   const stressMode = initialStressPreset;
@@ -494,7 +496,23 @@ export function GraphView({
       },
     };
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            try {
+              sigmaRef.current?.resize();
+              sigmaRef.current?.refresh({ skipIndexation: true });
+            } catch {
+              // Ignore resize during unmount
+            }
+          })
+        : null;
+    if (resizeObserver) {
+      resizeObserver.observe(container);
+    }
+
     return () => {
+      resizeObserver?.disconnect();
       if (settleTimer !== null) {
         window.clearTimeout(settleTimer);
       }
@@ -723,7 +741,7 @@ export function GraphView({
         {controlsOpen && (
           <aside
             data-testid={isLocal ? 'local-graph-controls' : 'graph-controls-panel'}
-            className="absolute left-3 top-3 z-20 w-64 max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border p-3 text-xs space-y-3 backdrop-blur-md"
+            className="absolute left-3 top-3 z-20 w-[min(256px,calc(100%-1.5rem))] max-h-[calc(100%-4.5rem)] overflow-y-auto rounded-xl border p-3 text-xs space-y-3 backdrop-blur-md"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--yesson-bg-elevated) 88%, transparent)',
               borderColor: 'var(--yesson-border)',
@@ -951,7 +969,7 @@ export function GraphView({
         {hoveredNode && (
           <div
             data-testid="graph-hover-card"
-            className="pointer-events-none absolute right-3 top-3 z-20 w-64 rounded-xl border p-3 text-xs space-y-1.5 backdrop-blur-md"
+            className="pointer-events-none absolute right-3 top-3 z-20 w-[min(256px,calc(100%-1.5rem))] rounded-xl border p-3 text-xs space-y-1.5 backdrop-blur-md"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--yesson-bg-elevated) 90%, transparent)',
               borderColor: 'var(--yesson-border)',

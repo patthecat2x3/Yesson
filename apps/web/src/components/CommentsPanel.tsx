@@ -949,6 +949,8 @@ export interface CommentsSidebarPanelProps {
   canComment: boolean;
   people: readonly WorkspacePerson[];
   enterAddsNewline?: boolean;
+  /** `'docked'` reserves main-canvas width; `'overlay'` floats above editor without flex-squeezing. */
+  layoutMode?: 'docked' | 'overlay';
   onClose: () => void;
   onCancelDraft: () => void;
   onSubmitDraft: (
@@ -978,6 +980,7 @@ export function CommentsSidebarPanel({
   canComment,
   people,
   enterAddsNewline = false,
+  layoutMode = 'docked',
   onClose,
   onCancelDraft,
   onSubmitDraft,
@@ -1055,10 +1058,15 @@ export function CommentsSidebarPanel({
       ? Math.max(0, Math.min(pendingDraft.anchorTop - 130, 260))
       : 0;
 
+  const isOverlay = layoutMode === 'overlay';
+
   return (
     <aside
       data-testid="comments-sidebar-panel"
-      className="fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-30 flex w-[360px] max-w-full flex-col border-l shadow-lg"
+      data-panel-layout={layoutMode}
+      className={`fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 flex w-[min(360px,100vw)] max-w-full flex-col border-l ${
+        isOverlay ? 'z-40 shadow-2xl' : 'z-30 shadow-lg'
+      }`}
       style={{
         borderColor: 'var(--yesson-border)',
         backgroundColor: 'var(--yesson-bg-elevated)',

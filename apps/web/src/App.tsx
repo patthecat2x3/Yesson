@@ -49,7 +49,10 @@ import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { ServerPickerModal } from './components/ServerPickerModal';
 import { useDesktopTabs } from './hooks/useDesktopTabs';
 import { usePwaInstallPrompt } from './hooks/usePwaInstallPrompt';
-import { useResponsiveViewport } from './hooks/useResponsiveViewport';
+import {
+  shouldAutoOverlayRightPanel,
+  useResponsiveViewport,
+} from './hooks/useResponsiveViewport';
 import { parseYessonDeepLink } from './lib/deep-link';
 import {
   DEFAULT_DESKTOP_CONFIG,
@@ -452,6 +455,103 @@ export function App() {
     },
     [],
   );
+
+  // Enforce mutual exclusion with PageTreeSidebar whenever shrinking to <= 960px
+  useEffect(() => {
+    if (!viewport.enforcePanelMutualExclusion) return;
+    const hasRightSurface =
+      activeRightDrawer !== 'none' || Boolean(peekPageId && peekMode !== 'full');
+    if (hasRightSurface && !prefs.sidebarCollapsed) {
+      updatePreferences({ sidebarCollapsed: true });
+    }
+    if (hasRightSurface && mobileSidebarOpen) {
+      setMobileSidebarOpen(false);
+    }
+  }, [
+    viewport.enforcePanelMutualExclusion,
+    activeRightDrawer,
+    peekPageId,
+    peekMode,
+    prefs.sidebarCollapsed,
+    mobileSidebarOpen,
+    updatePreferences,
+  ]);
+
+  const handleToggleSidebarCollapsed = useCallback(() => {
+    const willExpand = prefs.sidebarCollapsed;
+    if (willExpand && viewport.enforcePanelMutualExclusion) {
+      setActiveRightDrawer('none');
+      if (peekPageId) {
+        nav.navigate({ peekPageId: null, peekMode: 'full' });
+      }
+    }
+    toggleSidebarCollapsed();
+  }, [
+    nav,
+    peekPageId,
+    prefs.sidebarCollapsed,
+    toggleSidebarCollapsed,
+    viewport.enforcePanelMutualExclusion,
+  ]);
+
+  const handleExpandSidebarFromTopBar = useCallback(() => {
+    if (viewport.enforcePanelMutualExclusion) {
+      setActiveRightDrawer('none');
+      if (peekPageId) {
+        nav.navigate({ peekPageId: null, peekMode: 'full' });
+      }
+    }
+    updatePreferences({ sidebarCollapsed: false });
+    setHoverPeekOpen(false);
+  }, [nav, peekPageId, updatePreferences, viewport.enforcePanelMutualExclusion]);
+
+  const handleMobileSidebarOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) {
+        setActiveRightDrawer('none');
+        if (peekPageId) {
+          nav.navigate({ peekPageId: null, peekMode: 'full' });
+        }
+      }
+      setMobileSidebarOpen(open);
+    },
+    [nav, peekPageId],
+  );
+
+  // Auto-overlay right panels whenever remaining editor canvas would fall below 520px
+  const sidebarVisible = !viewport.isMobile && !prefs.sidebarCollapsed;
+  const commentsAutoOverlay = shouldAutoOverlayRightPanel({
+    viewportWidth: viewport.viewportWidth,
+    sidebarWidth: prefs.sidebarWidth,
+    sidebarVisible,
+    panelWidth: 360,
+  });
+  const updatesAutoOverlay = shouldAutoOverlayRightPanel({
+    viewportWidth: viewport.viewportWidth,
+    sidebarWidth: prefs.sidebarWidth,
+    sidebarVisible,
+    panelWidth: 380,
+  });
+  const historyAutoOverlay = shouldAutoOverlayRightPanel({
+    viewportWidth: viewport.viewportWidth,
+    sidebarWidth: prefs.sidebarWidth,
+    sidebarVisible,
+    panelWidth: 576,
+  });
+  const localGraphAutoOverlay = shouldAutoOverlayRightPanel({
+    viewportWidth: viewport.viewportWidth,
+    sidebarWidth: prefs.sidebarWidth,
+    sidebarVisible,
+    panelWidth: 360,
+  });
+  const peekAutoOverlay =
+    peekMode === 'center' ||
+    shouldAutoOverlayRightPanel({
+      viewportWidth: viewport.viewportWidth,
+      sidebarWidth: prefs.sidebarWidth,
+      sidebarVisible,
+      panelWidth: prefs.peekWidth,
+    });
   const [linkIndexVersion, setLinkIndexVersion] = useState(0);
   const [moveModalPageId, setMoveModalPageId] = useState<string | null>(null);
   const [snapshotsByPage, setSnapshotsByPage] = useState<Record<string, PageSnapshotEntry[]>>({});
@@ -1766,9 +1866,13 @@ export function App() {
 
   const handleOpenPageInPeek = useCallback(
     (pageId: string, mode: Exclude<PeekMode, 'full'>) => {
+      if (viewport.enforcePanelMutualExclusion) {
+        updatePreferences({ sidebarCollapsed: true });
+        setMobileSidebarOpen(false);
+      }
       nav.navigate({ peekPageId: pageId, peekMode: mode });
     },
-    [nav],
+    [nav, updatePreferences, viewport.enforcePanelMutualExclusion],
   );
 
   const handleChangePeekMode = useCallback(
@@ -2437,7 +2541,7 @@ export function App() {
         }
         case 'toggle_sidebar': {
           e.preventDefault();
-          toggleSidebarCollapsed();
+          handleToggleSidebarCollapsed();
           setHoverPeekOpen(false);
           return;
         }
@@ -2545,7 +2649,7 @@ export function App() {
     shortcutsOpen,
     teamspaceModalOpen,
     templatesOpen,
-    toggleSidebarCollapsed,
+    handleToggleSidebarCollapsed,
     toggleThemeQuick,
     trashOpen,
     updatesOpen,
@@ -3465,6 +3569,7 @@ export function App() {
         enterAddsNewline={prefs.enterAddsNewline}
         historyOpenControlled={isPrimary ? historyOpen : undefined}
         onHistoryOpenChange={isPrimary ? setHistoryOpen : undefined}
+        historyLayoutMode={historyAutoOverlay ? 'overlay' : 'docked'}
         verificationSlot={
           isPrimary ? (
             <WikiVerificationPopover
@@ -3757,6 +3862,7 @@ export function App() {
       data-theme={resolvedTheme}
       data-theme-preference={prefs.theme}
       data-viewport-mode={viewport.isMobile ? 'mobile' : 'desktop'}
+      data-viewport-tier={viewport.tier}
       onPointerMove={isTyping ? () => setIsTyping(false) : undefined}
       onTouchStart={(e) => {
         if (!viewport.isMobile || mobileSidebarOpen) return;
@@ -3772,7 +3878,7 @@ export function App() {
         const t = e.changedTouches[0];
         if (!t) return;
         if (t.clientX - start.x > 56 && Math.abs(t.clientY - start.y) < 48) {
-          setMobileSidebarOpen(true);
+          handleMobileSidebarOpenChange(true);
         }
       }}
     >
@@ -3845,7 +3951,7 @@ export function App() {
         hoverPeekOpen={hoverPeekOpen}
         onHoverPeekChange={setHoverPeekOpen}
         onResizeSidebar={(w) => updatePreferences({ sidebarWidth: w })}
-        onToggleCollapse={toggleSidebarCollapsed}
+        onToggleCollapse={handleToggleSidebarCollapsed}
         onSelectPrimaryView={(v: ShellPrimaryView) => nav.navigate({ view: v })}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenSettings={() => {
@@ -3878,19 +3984,16 @@ export function App() {
         offlineAvailablePageIds={effectiveOfflinePageIds}
         isMobile={viewport.isMobile}
         mobileDrawerOpen={mobileSidebarOpen}
-        onMobileDrawerOpenChange={setMobileSidebarOpen}
+        onMobileDrawerOpenChange={handleMobileSidebarOpenChange}
       />
 
       {/* Main Column: Top Bar + Page / Primary View Canvas */}
       <div className="flex flex-1 min-w-0 flex-col">
         <TopBar
           isMobile={viewport.isMobile}
-          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onOpenMobileSidebar={() => handleMobileSidebarOpenChange(true)}
           sidebarCollapsed={prefs.sidebarCollapsed}
-          onExpandSidebar={() => {
-            updatePreferences({ sidebarCollapsed: false });
-            setHoverPeekOpen(false);
-          }}
+          onExpandSidebar={handleExpandSidebarFromTopBar}
           onHoverSidebarTrigger={setHoverPeekOpen}
           canGoBack={nav.canGoBack}
           canGoForward={nav.canGoForward}
@@ -4017,9 +4120,11 @@ export function App() {
         <div
           ref={mainScrollRef}
           data-testid="main-scroll-container"
-          className={`flex-1 min-h-0 overflow-y-auto transition-[padding] duration-150 ${
+          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden transition-[padding] duration-150 ${
             viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
-          } ${commentsOpen && !viewport.isMobile ? 'pr-[360px]' : ''}`}
+          } ${commentsOpen && !commentsAutoOverlay ? 'pr-[360px]' : ''} ${
+            updatesOpen && !updatesAutoOverlay ? 'pr-[380px]' : ''
+          } ${historyOpen && !historyAutoOverlay ? 'pr-[576px]' : ''}`}
         >
           {activeView === 'home' ? (
             <HomeView
@@ -4099,39 +4204,57 @@ export function App() {
             <div
               ref={splitContainerRef}
               data-testid="split-view-container"
-              className="flex h-full min-h-0 w-full overflow-hidden"
+              className={`flex h-full min-h-0 w-full overflow-hidden ${
+                viewport.isMobile ? 'flex-col' : 'flex-row'
+              }`}
             >
               <div
                 data-testid="split-pane-primary"
-                className="h-full min-w-0 overflow-y-auto overflow-x-hidden"
-                style={{ width: `${splitRatio}%` }}
+                className="min-w-0 min-h-0 overflow-y-auto overflow-x-hidden"
+                style={
+                  viewport.isMobile
+                    ? { height: '50%', width: '100%' }
+                    : { height: '100%', width: `${splitRatio}%` }
+                }
               >
                 {renderPageEditor(activePage, 'primary')}
               </div>
-              <div
-                data-testid="split-view-resize-handle"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize split view"
-                onPointerDown={handleStartSplitResize}
-                className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
-                  splitResizing ? 'bg-[#2383e2]/70' : 'hover:bg-[#2383e2]/40'
-                }`}
-                style={{ backgroundColor: splitResizing ? undefined : 'var(--yesson-border)' }}
-              />
+              {!viewport.isMobile && (
+                <div
+                  data-testid="split-view-resize-handle"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize split view"
+                  onPointerDown={handleStartSplitResize}
+                  className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
+                    splitResizing ? 'bg-[#2383e2]/70' : 'hover:bg-[#2383e2]/40'
+                  }`}
+                  style={{ backgroundColor: splitResizing ? undefined : 'var(--yesson-border)' }}
+                />
+              )}
               <div
                 data-testid="split-pane-secondary"
-                className="h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden"
+                className={`min-w-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
+                  viewport.isMobile ? 'border-t' : 'h-full'
+                }`}
+                style={viewport.isMobile ? { borderColor: 'var(--yesson-border)' } : undefined}
               >
                 {renderPageEditor(secondaryPage, 'secondary')}
               </div>
             </div>
           ) : localGraphOpen ? (
-            <div className="flex h-full min-h-0">
+            <div className="relative flex h-full min-h-0">
               <div className="min-w-0 flex-1 overflow-y-auto">
                 {renderPageEditor(activePage, 'primary')}
               </div>
-              <div className="w-[360px] shrink-0 h-full">
+              <div
+                data-panel-layout={localGraphAutoOverlay ? 'overlay' : 'docked'}
+                className={
+                  localGraphAutoOverlay
+                    ? 'fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-40 w-[min(360px,100vw)] max-w-full shadow-2xl'
+                    : 'w-[360px] shrink-0 h-full'
+                }
+              >
                 <GraphView
                   mode="local"
                   pages={activePages}
@@ -4162,6 +4285,7 @@ export function App() {
           page={peekPage}
           mode={peekMode}
           width={prefs.peekWidth}
+          layoutMode={peekAutoOverlay ? 'overlay' : 'docked'}
           isFavorite={Boolean(peekPage.settings.isFavorite)}
           onToggleFavorite={() => handleToggleFavorite(peekPage.id)}
           onCopyLink={() => {
@@ -4201,6 +4325,7 @@ export function App() {
           canComment={canCommentWithLevel(permissionLevel)}
           people={DEFAULT_WORKSPACE_PEOPLE}
           enterAddsNewline={prefs.enterAddsNewline}
+          layoutMode={commentsAutoOverlay ? 'overlay' : 'docked'}
           onClose={() => {
             setCommentsOpen(false);
             setPendingCommentTarget(null);
@@ -4237,6 +4362,7 @@ export function App() {
         <UpdatesDrawer
           pageTitle={activePage.title}
           isFollowing={isFollowingActivePage}
+          layoutMode={updatesAutoOverlay ? 'overlay' : 'docked'}
           onToggleFollow={() =>
             setFollowedPageIds((prev) => ({
               ...prev,

@@ -1447,6 +1447,7 @@ export function PageTreeSidebar({
             className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
             onClick={() => {
               setSwitcherOpen(false);
+              closeMobileDrawerIfOpen();
               onOpenSettings();
             }}
           >
@@ -1485,6 +1486,7 @@ export function PageTreeSidebar({
           icon={<Settings size={14} />}
           onClick={() => {
             setMoreMenuOpen(false);
+            closeMobileDrawerIfOpen();
             onOpenSettings();
           }}
         >
@@ -1495,6 +1497,7 @@ export function PageTreeSidebar({
           icon={<LayoutTemplate size={14} />}
           onClick={() => {
             setMoreMenuOpen(false);
+            closeMobileDrawerIfOpen();
             onOpenTemplates();
           }}
         >
@@ -1520,6 +1523,7 @@ export function PageTreeSidebar({
           }
           onClick={() => {
             setMoreMenuOpen(false);
+            closeMobileDrawerIfOpen();
             onTrashOpenChange(true);
           }}
         >

@@ -3,6 +3,10 @@ import { pushEscapeHandler } from '@yesson/ui';
 import { CheckCircle2, Database, FileText, LayoutTemplate, Search, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CLIENT_SYSTEM_TEMPLATES } from '../features/databases/system-templates';
+import {
+  MUTUAL_EXCLUSION_BREAKPOINT_PX,
+  useResponsiveViewport,
+} from '../hooks/useResponsiveViewport';
 
 const CATEGORY_TABS: ReadonlyArray<{ id: 'all' | SystemTemplateCategory; label: string }> = [
   { id: 'all', label: 'All' },
@@ -22,6 +26,9 @@ export function TemplatesModal({
   onInstallTemplate: (templateId: SystemTemplateId) => void;
 }) {
   const escapeId = useId();
+  const viewport = useResponsiveViewport();
+  const isStacked = viewport.isMobile; // <= 768px: top horizontal template picker + full-width preview
+  const isCompact = viewport.viewportWidth <= MUTUAL_EXCLUSION_BREAKPOINT_PX; // <= 960px
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'all' | SystemTemplateCategory>('all');
   const [selectedId, setSelectedId] = useState<SystemTemplateId>(
@@ -58,14 +65,19 @@ export function TemplatesModal({
   return (
     <div
       data-testid="templates-modal"
+      data-templates-layout={isStacked ? 'stacked' : isCompact ? 'compact' : 'wide'}
       role="dialog"
       aria-modal="true"
       aria-label="Template Gallery"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex h-[620px] max-h-[86vh] w-full max-w-4xl overflow-hidden rounded-xl border"
+        className={`flex overflow-hidden rounded-xl border ${
+          isStacked
+            ? 'h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col'
+            : 'h-[620px] max-h-[86vh] w-full max-w-[min(896px,94vw)] flex-row'
+        }`}
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
@@ -73,26 +85,46 @@ export function TemplatesModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Left Pane: Search, Categories & Template List */}
+        {/* Navigation Pane: Top Horizontal Strip (<= 768px) or Left Sidebar (> 768px) */}
         <aside
-          className="flex w-[310px] shrink-0 flex-col border-r"
+          data-testid={isStacked ? 'templates-mobile-nav' : 'templates-sidebar-nav'}
+          className={`flex shrink-0 flex-col ${
+            isStacked
+              ? 'w-full border-b'
+              : isCompact
+                ? 'w-[240px] border-r'
+                : 'w-[310px] border-r'
+          }`}
           style={{
             borderColor: 'var(--yesson-border)',
             backgroundColor: 'var(--yesson-bg-subtle)',
           }}
         >
           <div
-            className="shrink-0 space-y-2.5 border-b p-3.5"
+            className="shrink-0 space-y-2 border-b p-3"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <LayoutTemplate size={16} className="opacity-75" />
-                <h3 className="text-sm font-semibold">Templates</h3>
+              <div className="flex items-center gap-2 min-w-0">
+                <LayoutTemplate size={16} className="opacity-75 shrink-0" />
+                <h3 className="text-sm font-semibold truncate">Templates</h3>
               </div>
-              <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                {filtered.length} ready
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  {filtered.length} ready
+                </span>
+                {isStacked && (
+                  <button
+                    type="button"
+                    data-testid="templates-modal-close"
+                    aria-label="Close templates"
+                    className="rounded p-1 yesson-hover cursor-pointer"
+                    onClick={onClose}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div
@@ -109,7 +141,7 @@ export function TemplatesModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search templates…"
-                className="w-full bg-transparent focus:outline-none"
+                className="w-full min-w-0 bg-transparent focus:outline-none"
               />
             </div>
 
@@ -135,10 +167,20 @@ export function TemplatesModal({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div
+            className={
+              isStacked
+                ? 'flex items-stretch gap-1.5 overflow-x-auto yesson-scrollbar-hidden p-2'
+                : 'flex-1 overflow-y-auto p-2 space-y-1'
+            }
+          >
             {filtered.length === 0 ? (
               <div
-                className="py-10 text-center text-xs"
+                className={
+                  isStacked
+                    ? 'py-2 px-3 text-xs'
+                    : 'py-10 text-center text-xs'
+                }
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 No templates match &ldquo;{query}&rdquo;.
@@ -153,8 +195,8 @@ export function TemplatesModal({
                     data-selected={String(isSelected)}
                     onClick={() => setSelectedId(tpl.id)}
                     className={`group flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
-                      isSelected ? '' : 'border-transparent yesson-hover'
-                    }`}
+                      isStacked ? 'shrink-0 w-[200px]' : ''
+                    } ${isSelected ? '' : 'border-transparent yesson-hover'}`}
                     style={
                       isSelected
                         ? {
@@ -164,7 +206,7 @@ export function TemplatesModal({
                         : undefined
                     }
                   >
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
                       <span className="mt-0.5 text-lg leading-none shrink-0">{tpl.icon}</span>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-semibold">{tpl.name}</div>
@@ -180,7 +222,11 @@ export function TemplatesModal({
                       type="button"
                       data-testid={`template-item-${tpl.id}`}
                       title={`Get ${tpl.name}`}
-                      className="shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity cursor-pointer"
+                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-white transition-opacity cursor-pointer ${
+                        isStacked
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                      }`}
                       style={{ backgroundColor: 'var(--yesson-accent)' }}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -197,29 +243,31 @@ export function TemplatesModal({
           </div>
         </aside>
 
-        {/* Right Pane: Live Template Preview + Get Template CTA */}
+        {/* Right / Bottom Pane: Live Template Preview + Get Template CTA */}
         <section
           data-testid="templates-preview-pane"
-          className="flex flex-1 min-w-0 flex-col"
+          className="flex flex-1 min-w-0 min-h-0 flex-col"
           style={{ backgroundColor: 'var(--yesson-bg)' }}
         >
-          <div
-            className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Ready-to-use workspace templates.
-            </p>
-            <button
-              type="button"
-              data-testid="templates-modal-close"
-              aria-label="Close templates"
-              className="rounded p-1 yesson-hover cursor-pointer"
-              onClick={onClose}
+          {!isStacked && (
+            <div
+              className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3"
+              style={{ borderColor: 'var(--yesson-border)' }}
             >
-              <X size={16} />
-            </button>
-          </div>
+              <p className="text-xs truncate" style={{ color: 'var(--yesson-text-muted)' }}>
+                Ready-to-use workspace templates.
+              </p>
+              <button
+                type="button"
+                data-testid="templates-modal-close"
+                aria-label="Close templates"
+                className="rounded p-1 yesson-hover cursor-pointer shrink-0"
+                onClick={onClose}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
 
           {!activeTemplate ? (
             <div
@@ -229,7 +277,7 @@ export function TemplatesModal({
               Select a template to preview its structure.
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className={`flex-1 overflow-y-auto overflow-x-hidden space-y-5 ${isCompact ? 'p-4' : 'p-6'}`}>
               {/* Preview Header */}
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-3.5 min-w-0">
@@ -329,7 +377,7 @@ export function TemplatesModal({
                 </div>
 
                 <div className="p-4 space-y-3 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className={`grid gap-2.5 ${isCompact ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     {activeTemplate.highlights.map((item, idx) => (
                       <div
                         key={item}

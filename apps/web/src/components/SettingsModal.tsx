@@ -62,6 +62,10 @@ import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 import type { DesktopConfig } from '../lib/desktop-bridge';
+import {
+  MUTUAL_EXCLUSION_BREAKPOINT_PX,
+  useResponsiveViewport,
+} from '../hooks/useResponsiveViewport';
 
 export type SettingsTab =
   | 'profile'
@@ -195,6 +199,9 @@ export function SettingsModal({
   onUpdateDesktopShortcuts,
 }: SettingsModalProps) {
   const escapeId = useId();
+  const viewport = useResponsiveViewport();
+  const isStackedNav = viewport.isMobile; // <= 768px: top horizontal pill nav
+  const isCompactForm = viewport.viewportWidth <= MUTUAL_EXCLUSION_BREAKPOINT_PX; // <= 960px: fluid single-column forms
   const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
     initialTab === 'status' ? 'workspace' : initialTab,
   );
@@ -438,14 +445,19 @@ export function SettingsModal({
   return (
     <div
       data-testid="settings-modal"
+      data-settings-layout={isStackedNav ? 'stacked' : isCompactForm ? 'compact' : 'wide'}
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="flex h-[622px] max-h-[88vh] w-[776px] max-w-[94vw] overflow-hidden rounded-xl border"
+        className={`flex overflow-hidden rounded-xl border ${
+          isStackedNav
+            ? 'h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col'
+            : 'h-[622px] max-h-[88vh] w-full max-w-[min(776px,94vw)] flex-row'
+        }`}
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
@@ -453,122 +465,229 @@ export function SettingsModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Left Navigation Sidebar with Search Settings + 4 Groups */}
-        <aside
-          className="flex w-[220px] shrink-0 flex-col border-r text-xs"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg-subtle)',
-          }}
-        >
-          <div className="shrink-0 p-2.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
-            <div
-              className="flex items-center gap-1.5 rounded-md border px-2 py-1"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg)',
-              }}
-            >
-              <Search size={12} className="shrink-0 opacity-55" />
-              <input
-                type="text"
-                data-testid="settings-search-input"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search settings"
-                className="w-full bg-transparent text-xs outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear settings search"
-                  onClick={() => setSearchQuery('')}
-                  className="opacity-55 hover:opacity-100 cursor-pointer"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <nav className="flex-1 overflow-y-auto p-2 space-y-3" aria-label="Settings navigation">
-            {filteredNavEntries.length === 0 ? (
-              <p
-                data-testid="settings-search-empty"
-                className="px-2 py-6 text-center text-[11px]"
-                style={{ color: 'var(--yesson-text-muted)' }}
+        {/* Navigation: Top Horizontal Strip (<= 768px) or Left Sidebar (> 768px) */}
+        {isStackedNav ? (
+          <div
+            data-testid="settings-mobile-nav"
+            className="flex shrink-0 flex-col border-b text-xs"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1.5">
+              <h2 className="text-sm font-semibold truncate">{activeNavLabel}</h2>
+              <button
+                type="button"
+                data-testid="close-settings-modal"
+                aria-label="Close settings"
+                className="rounded p-1 yesson-hover cursor-pointer shrink-0"
+                onClick={onClose}
               >
-                No matching settings
-              </p>
-            ) : (
-              groups.map((group) => {
-                const items = filteredNavEntries.filter((e) => e.group === group);
-                if (items.length === 0) return null;
-                return (
-                  <div key={group} className="space-y-0.5">
-                    <div
-                      className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      {group}
-                    </div>
-                    {items.map((item) => {
-                      const active = tab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          data-testid={item.testId}
-                          aria-current={active ? 'page' : undefined}
-                          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                            active ? 'font-medium' : 'opacity-80 yesson-hover'
-                          }`}
-                          style={
-                            active
-                              ? { backgroundColor: 'var(--yesson-bg-active)' }
-                              : undefined
-                          }
-                          onClick={() => {
-                            if (item.id === 'workspace') {
-                              setWsNameDraft(activeWorkspace.name);
+                <X size={15} />
+              </button>
+            </div>
+            <div className="px-3 pb-2">
+              <div
+                className="flex items-center gap-1.5 rounded-md border px-2 py-1"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg)',
+                }}
+              >
+                <Search size={12} className="shrink-0 opacity-55" />
+                <input
+                  type="text"
+                  data-testid="settings-search-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search settings"
+                  className="w-full min-w-0 bg-transparent text-xs outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear settings search"
+                    onClick={() => setSearchQuery('')}
+                    className="opacity-55 hover:opacity-100 cursor-pointer"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            </div>
+            <nav
+              aria-label="Settings navigation"
+              className="flex items-center gap-1 overflow-x-auto yesson-scrollbar-hidden px-3 pb-2"
+            >
+              {filteredNavEntries.length === 0 ? (
+                <span
+                  data-testid="settings-search-empty"
+                  className="px-2 py-1 text-[11px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  No matching settings
+                </span>
+              ) : (
+                filteredNavEntries.map((item) => {
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={item.testId}
+                      aria-current={active ? 'page' : undefined}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-left transition-colors cursor-pointer ${
+                        active ? 'font-medium' : 'border-transparent opacity-80 yesson-hover'
+                      }`}
+                      style={
+                        active
+                          ? {
+                              borderColor: 'var(--yesson-border-strong)',
+                              backgroundColor: 'var(--yesson-bg)',
                             }
-                            setTab(item.id);
-                          }}
-                        >
-                          <span className="opacity-75">{item.icon}</span>
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })
-            )}
-          </nav>
-        </aside>
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (item.id === 'workspace') {
+                          setWsNameDraft(activeWorkspace.name);
+                        }
+                        setTab(item.id);
+                      }}
+                    >
+                      <span className="opacity-75 shrink-0">{item.icon}</span>
+                      <span className="whitespace-nowrap">{item.label}</span>
+                    </button>
+                  );
+                })
+              )}
+            </nav>
+          </div>
+        ) : (
+          <aside
+            className={`flex shrink-0 flex-col border-r text-xs ${
+              isCompactForm ? 'w-[188px]' : 'w-[220px]'
+            }`}
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="shrink-0 p-2.5 border-b" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div
+                className="flex items-center gap-1.5 rounded-md border px-2 py-1"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg)',
+                }}
+              >
+                <Search size={12} className="shrink-0 opacity-55" />
+                <input
+                  type="text"
+                  data-testid="settings-search-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search settings"
+                  className="w-full min-w-0 bg-transparent text-xs outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear settings search"
+                    onClick={() => setSearchQuery('')}
+                    className="opacity-55 hover:opacity-100 cursor-pointer"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto p-2 space-y-3" aria-label="Settings navigation">
+              {filteredNavEntries.length === 0 ? (
+                <p
+                  data-testid="settings-search-empty"
+                  className="px-2 py-6 text-center text-[11px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  No matching settings
+                </p>
+              ) : (
+                groups.map((group) => {
+                  const items = filteredNavEntries.filter((e) => e.group === group);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={group} className="space-y-0.5">
+                      <div
+                        className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        {group}
+                      </div>
+                      {items.map((item) => {
+                        const active = tab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            data-testid={item.testId}
+                            aria-current={active ? 'page' : undefined}
+                            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                              active ? 'font-medium' : 'opacity-80 yesson-hover'
+                            }`}
+                            style={
+                              active
+                                ? { backgroundColor: 'var(--yesson-bg-active)' }
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (item.id === 'workspace') {
+                                setWsNameDraft(activeWorkspace.name);
+                              }
+                              setTab(item.id);
+                            }}
+                          >
+                            <span className="opacity-75 shrink-0">{item.icon}</span>
+                            <span className="truncate">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              )}
+            </nav>
+          </aside>
+        )}
 
         {/* Right Settings Content Pane */}
         <div
-          className="flex flex-1 flex-col min-w-0"
+          className="flex flex-1 flex-col min-w-0 min-h-0"
           style={{ backgroundColor: 'var(--yesson-bg)' }}
         >
-          <div
-            className="flex shrink-0 items-center justify-between border-b px-6 py-3.5"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            <h2 className="text-sm font-semibold">{activeNavLabel}</h2>
-            <button
-              type="button"
-              data-testid="close-settings-modal"
-              aria-label="Close settings"
-              className="rounded p-1 yesson-hover cursor-pointer"
-              onClick={onClose}
+          {!isStackedNav && (
+            <div
+              className="flex shrink-0 items-center justify-between border-b px-5 lg:px-6 py-3.5"
+              style={{ borderColor: 'var(--yesson-border)' }}
             >
-              <X size={15} />
-            </button>
-          </div>
+              <h2 className="text-sm font-semibold truncate">{activeNavLabel}</h2>
+              <button
+                type="button"
+                data-testid="close-settings-modal"
+                aria-label="Close settings"
+                className="rounded p-1 yesson-hover cursor-pointer"
+                onClick={onClose}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
 
-          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 text-xs">
+          <div
+            className={`flex-1 overflow-y-auto overflow-x-hidden space-y-6 text-xs ${
+              isCompactForm ? 'px-4 py-4' : 'px-6 py-5'
+            }`}
+          >
             {/* ACCOUNT -> PROFILE */}
             {tab === 'profile' && (
               <section className="space-y-4">
@@ -615,7 +734,7 @@ export function SettingsModal({
                       <Kbd>Ctrl+Shift+L</Kbd>.
                     </p>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {themeOptions.map((opt) => {
                       const active = prefs.theme === opt.id;
                       return (
@@ -647,7 +766,7 @@ export function SettingsModal({
 
                   {/* High Contrast Toggle */}
                   <div
-                    className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     <div>
@@ -666,7 +785,7 @@ export function SettingsModal({
 
                   {/* Enter adds newline Toggle */}
                   <div
-                    className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     <div>
@@ -694,7 +813,7 @@ export function SettingsModal({
                     <h3 className="text-sm font-medium">Language &amp; Time</h3>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className={`grid gap-4 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     <div className="space-y-1.5">
                       <span className="font-medium block">Language</span>
                       <Select
@@ -727,7 +846,7 @@ export function SettingsModal({
                   </div>
 
                   <div
-                    className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     <div>
@@ -840,7 +959,7 @@ export function SettingsModal({
                   className="rounded-lg border p-3.5 space-y-2.5"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
                     <div className="space-y-0.5">
                       <div className="font-medium">Export all workspace content</div>
                       <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -932,7 +1051,9 @@ export function SettingsModal({
 
                       {health && (
                         <dl
-                          className="grid grid-cols-2 gap-3 rounded-lg border p-3"
+                          className={`grid gap-3 rounded-lg border p-3 ${
+                            isStackedNav ? 'grid-cols-1' : 'grid-cols-2'
+                          }`}
                           style={{ borderColor: 'var(--yesson-border)' }}
                         >
                           <div>
@@ -1547,7 +1668,7 @@ export function SettingsModal({
                       <code>CmdOrControl+Shift+Space</code>).
                     </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className={`grid gap-3 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     <div>
                       <label
                         htmlFor="desktop-quick-search-shortcut"

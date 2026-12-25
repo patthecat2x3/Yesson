@@ -327,8 +327,8 @@ export function ShareMenu({
       data-testid="share-popover"
       className={
         embedded
-          ? 'w-[440px] max-w-[92vw] text-xs select-text'
-          : 'absolute right-0 top-8 z-50 w-[440px] max-w-[92vw] rounded-xl border text-xs select-text'
+          ? 'w-[min(440px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[min(80vh,580px)] overflow-y-auto overflow-x-hidden text-xs select-text'
+          : 'absolute right-0 top-8 z-50 w-[min(440px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[min(80vh,580px)] overflow-y-auto overflow-x-hidden rounded-xl border text-xs select-text'
       }
       style={
         embedded
@@ -445,13 +445,13 @@ export function ShareMenu({
             <div className="space-y-3">
               {/* Live Public URL */}
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                   <input
                     type="text"
                     readOnly
                     data-testid="publish-url-input"
                     value={publicUrl}
-                    className="flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
+                    className="min-w-[140px] flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   />
                   <button
@@ -480,8 +480,8 @@ export function ShareMenu({
                 </div>
 
                 {/* Custom Slug Editor */}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-mono opacity-60">/public/</span>
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                  <span className="text-[11px] font-mono opacity-60 shrink-0">/public/</span>
                   <input
                     type="text"
                     data-testid="publish-slug-input"
@@ -492,7 +492,7 @@ export function ShareMenu({
                       setSlugError(null);
                     }}
                     placeholder="custom-slug"
-                    className="flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
+                    className="min-w-[110px] flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   />
                   <button
@@ -585,7 +585,7 @@ export function ShareMenu({
               </div>
 
               {/* Optional Expiration Date */}
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="publish-expires-input" className="text-[11.5px]">
                   Link expiration
                 </label>
@@ -703,8 +703,8 @@ export function ShareMenu({
 
           {/* Invite members, groups, or external guests by email */}
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1 min-w-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+              <div className="relative flex-1 min-w-[150px]">
                 <input
                   type="text"
                   data-testid="share-invite-input"
@@ -936,7 +936,7 @@ export function ShareMenu({
                   <div
                     key={`${entry.subjectType}:${entry.subjectId}`}
                     data-testid={`share-entry-${entry.subjectId}`}
-                    className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 yesson-hover"
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-md px-2 py-1.5 yesson-hover"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="text-sm shrink-0">{entry.avatar}</span>
@@ -1030,8 +1030,8 @@ export function ShareMenu({
                 )}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-[160px] flex-1">
                 {generalIcon}
                 <Select
                   data-testid="share-general-mode"

@@ -4,6 +4,7 @@ import {
   type BreadcrumbSegment,
   CALLOUT_ICON_PICKER_EVENT,
   type CalloutIconPickerEventDetail,
+  computeGutterPosition,
   createYessonExtensions,
   defaultSyncedBlockRegistry,
   docToMarkdown,
@@ -203,6 +204,7 @@ export interface PageEditorProps {
   onDeleteCommentMessage?: ((threadId: string, messageId: string) => void) | undefined;
   historyOpenControlled?: boolean | undefined;
   onHistoryOpenChange?: ((open: boolean) => void) | undefined;
+  historyLayoutMode?: 'docked' | 'overlay' | undefined;
   verificationSlot?: React.ReactNode;
   isOffline?: boolean | undefined;
   deferEmptyContentSeed?: boolean | undefined;
@@ -435,6 +437,7 @@ export function PageEditor({
   onDeleteCommentMessage,
   historyOpenControlled,
   onHistoryOpenChange,
+  historyLayoutMode = 'overlay',
   verificationSlot,
   isOffline = false,
   deferEmptyContentSeed = false,
@@ -1499,6 +1502,67 @@ export function PageEditor({
     }
   };
 
+  const computeHoveredBlockGeometry = useCallback(
+    (container: HTMLElement, matched: HTMLElement, blockId: string): HoveredBlockInfo => {
+      const containerRect = container.getBoundingClientRect();
+      const rect = matched.getBoundingClientRect();
+      const cs = window.getComputedStyle(matched);
+      const parsedPaddingTop = Number.parseFloat(cs.paddingTop);
+      const paddingTop = Number.isFinite(parsedPaddingTop) ? parsedPaddingTop : 0;
+      let firstLineHeight: number | null = null;
+      const parsedLineHeight = Number.parseFloat(cs.lineHeight);
+      if (Number.isFinite(parsedLineHeight) && parsedLineHeight > 0) {
+        firstLineHeight = parsedLineHeight;
+      } else {
+        const parsedFontSize = Number.parseFloat(cs.fontSize);
+        if (Number.isFinite(parsedFontSize) && parsedFontSize > 0) {
+          firstLineHeight = parsedFontSize * 1.4;
+        }
+      }
+      const { top, left } = computeGutterPosition({
+        blockRect: rect,
+        containerRect,
+        firstLineHeight,
+        paddingTop,
+        devicePixelRatio: window.devicePixelRatio || 1,
+      });
+      return { blockId, top, left };
+    },
+    [],
+  );
+
+  // Re-align active `+ ⋮⋮` gutter immediately on container resize or zoom/DPR changes
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const realign = () => {
+      const current = hoveredBlockRef.current;
+      const mount = mountRef.current;
+      if (!current || !mount) return;
+      const pmEl = mount.querySelector('.ProseMirror');
+      const matched = pmEl?.querySelector<HTMLElement>(`[data-block-id="${current.blockId}"]`);
+      if (!matched) return;
+      const next = computeHoveredBlockGeometry(container, matched, current.blockId);
+      if (next.top !== current.top || next.left !== current.left) {
+        hoveredBlockRef.current = next;
+        setHoveredBlock(next);
+      }
+    };
+
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(realign) : null;
+    ro?.observe(container);
+    window.addEventListener('resize', realign, { passive: true });
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', realign);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', realign);
+      vv?.removeEventListener('resize', realign);
+    };
+  }, [computeHoveredBlockGeometry]);
+
   // rAF-throttled + equality-deduplicated recursive block hover detection (0 mousemove re-render storm!)
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (dropIndicator || marquee || actionMenu) return;
@@ -1524,17 +1588,12 @@ export function PageEditor({
       const blockId = matched.getAttribute('data-block-id');
       if (!blockId) return;
 
-      const containerRect = container.getBoundingClientRect();
-      const rect = matched.getBoundingClientRect();
-      const top = Math.round(rect.top - containerRect.top + 2);
-      const left = Math.round(Math.max(2, rect.left - containerRect.left - 44));
-
+      const next = computeHoveredBlockGeometry(container, matched, blockId);
       const prev = hoveredBlockRef.current;
-      if (prev && prev.blockId === blockId && prev.top === top && prev.left === left) {
+      if (prev && prev.blockId === next.blockId && prev.top === next.top && prev.left === next.left) {
         return;
       }
 
-      const next: HoveredBlockInfo = { blockId, top, left };
       hoveredBlockRef.current = next;
       setHoveredBlock(next);
     });
@@ -2292,10 +2351,10 @@ export function PageEditor({
     editor!.state.doc.textContent.trim().length === 0;
 
   const contentColumnClass = compact
-    ? 'mx-auto w-full max-w-full px-4 sm:px-8'
+    ? 'mx-auto w-full max-w-full px-4 sm:px-12'
     : pageSettings.fullWidth
-      ? 'mx-auto w-full max-w-full px-4 sm:px-10 md:px-20'
-      : 'mx-auto w-full max-w-[708px] px-4 sm:px-6 md:px-0';
+      ? 'mx-auto w-full max-w-full px-4 sm:px-12 lg:px-20'
+      : 'mx-auto w-full max-w-[812px] px-4 sm:px-12 md:px-[52px]';
 
   return (
     <div
@@ -3039,6 +3098,7 @@ export function PageEditor({
           snapshots={snapshots}
           currentMarkdown={editor ? docToMarkdown(editor.getJSON()) : ''}
           isLocked={isLocked}
+          layoutMode={historyLayoutMode}
           onSaveSnapshot={() => {
             if (!editor) return;
             onSaveSnapshot?.(docToMarkdown(editor.getJSON()));

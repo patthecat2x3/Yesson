@@ -258,7 +258,7 @@ export function TopBar({
   const shareAnchorRef = useRef<HTMLElement | null>(null);
   const offlineBadgeRef = useRef<HTMLButtonElement | null>(null);
 
-  const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, 3);
+  const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, isMobile ? 2 : 3);
 
   const viewTitle =
     activeView === 'home'
@@ -288,7 +288,7 @@ export function TopBar({
     <header
       data-testid="workspace-topbar"
       data-typing-fade={isTyping ? 'true' : 'false'}
-      className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 px-3 text-xs select-none"
+      className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-1.5 sm:gap-2 overflow-x-clip px-2 sm:px-3 text-xs select-none"
       style={{
         height: 'var(--yesson-topbar-height)',
         backgroundColor: 'var(--yesson-bg)',
@@ -370,7 +370,7 @@ export function TopBar({
                     <button
                       type="button"
                       data-testid={`breadcrumb-item-${item.id}`}
-                      className={`flex max-w-[140px] lg:max-w-[180px] items-center gap-1.5 truncate rounded-[5px] px-1.5 py-0.5 yesson-hover cursor-pointer ${
+                      className={`flex max-w-[104px] sm:max-w-[140px] lg:max-w-[180px] items-center gap-1.5 truncate rounded-[5px] px-1 sm:px-1.5 py-0.5 yesson-hover cursor-pointer ${
                         isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
                       }`}
                       onMouseDown={(e) => {
@@ -442,7 +442,7 @@ export function TopBar({
                     <button
                       type="button"
                       data-testid={`breadcrumb-item-${item.id}`}
-                      className={`flex max-w-[140px] lg:max-w-[190px] items-center gap-1.5 truncate rounded-[5px] px-1.5 py-0.5 yesson-hover cursor-pointer ${
+                      className={`flex max-w-[104px] sm:max-w-[140px] lg:max-w-[190px] items-center gap-1.5 truncate rounded-[5px] px-1 sm:px-1.5 py-0.5 yesson-hover cursor-pointer ${
                         isLast ? 'font-medium' : 'opacity-75 hover:opacity-100'
                       }`}
                       onMouseDown={(e) => {
@@ -626,7 +626,7 @@ export function TopBar({
               ref={shareTriggerRef}
               type="button"
               data-testid="topbar-share-btn"
-              className="flex h-7 items-center rounded-[5px] px-2 text-[13.5px] font-normal yesson-hover cursor-pointer"
+              className="flex h-7 shrink-0 items-center rounded-[5px] px-1.5 sm:px-2 text-[13px] sm:text-[13.5px] font-normal yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text)' }}
               onClick={() => {
                 shareAnchorRef.current = shareTriggerRef.current;
@@ -717,18 +717,20 @@ export function TopBar({
               />
             </IconButton>
 
-            {/* Page Analytics Popover */}
+            {/* Page Analytics Popover (shown inline >= 640px; always reachable via PageMenu) */}
             {workspaceId && activePageId && (
-              <PageAnalyticsPopover
-                workspaceId={workspaceId}
-                pageId={activePageId}
-                actorId={currentUser?.id}
-                localViewCount={localPageViews}
-                localEditCount={localPageEdits}
-                lastEditedAt={activePageUpdatedAt}
-                {...(analyticsOpen !== undefined ? { open: analyticsOpen } : {})}
-                {...(onAnalyticsOpenChange ? { onOpenChange: onAnalyticsOpenChange } : {})}
-              />
+              <div className="hidden sm:inline-flex items-center">
+                <PageAnalyticsPopover
+                  workspaceId={workspaceId}
+                  pageId={activePageId}
+                  actorId={currentUser?.id}
+                  localViewCount={localPageViews}
+                  localEditCount={localPageEdits}
+                  lastEditedAt={activePageUpdatedAt}
+                  {...(analyticsOpen !== undefined ? { open: analyticsOpen } : {})}
+                  {...(onAnalyticsOpenChange ? { onOpenChange: onAnalyticsOpenChange } : {})}
+                />
+              </div>
             )}
 
             {/* Unified Updates & History button */}

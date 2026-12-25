@@ -251,7 +251,7 @@ export function ViewSettingsPopover({
       align="end"
       data-testid="db-settings-popover"
       ariaLabel="View settings"
-      className="w-[290px] p-2 overflow-y-auto"
+      className="w-[min(290px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2 overflow-y-auto"
     >
       {pane === 'root' && (
         <div className="space-y-0.5">

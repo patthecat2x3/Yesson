@@ -31,6 +31,8 @@ export interface UpdatesDrawerProps {
   onToggleFollow: () => void;
   activities: readonly ClientPageActivityItem[];
   onSwitchToHistory?: (() => void) | undefined;
+  /** `'docked'` reserves main-canvas width; `'overlay'` floats above editor without flex-squeezing. */
+  layoutMode?: 'docked' | 'overlay';
   onClose: () => void;
 }
 
@@ -40,6 +42,7 @@ export function UpdatesDrawer({
   onToggleFollow,
   activities,
   onSwitchToHistory,
+  layoutMode = 'overlay',
   onClose,
 }: UpdatesDrawerProps) {
   const [filter, setFilter] = useState<'all' | ClientPageActivityCategory>('all');
@@ -54,11 +57,16 @@ export function UpdatesDrawer({
   const visible =
     filter === 'all' ? activities : activities.filter((a) => a.category === filter);
 
+  const isOverlay = layoutMode === 'overlay';
+
   return (
     <aside
       data-testid="updates-drawer"
+      data-panel-layout={layoutMode}
       aria-label={`Updates for ${pageTitle || 'Untitled'}`}
-      className="fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-30 flex w-[380px] max-w-full flex-col border-l shadow-lg"
+      className={`fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 flex w-[min(380px,100vw)] max-w-full flex-col border-l ${
+        isOverlay ? 'z-40 shadow-2xl' : 'z-30 shadow-lg'
+      }`}
       style={{
         borderColor: 'var(--yesson-border)',
         backgroundColor: 'var(--yesson-bg)',

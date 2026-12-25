@@ -55,7 +55,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
       data-testid="find-replace-bar"
       role="dialog"
       aria-label="Find and Replace"
-      className="fixed right-5 top-12 z-50 flex flex-col gap-1.5 rounded-[10px] border p-2 w-[348px]"
+      className="fixed right-2 sm:right-5 top-[calc(var(--yesson-topbar-height)+6px)] z-50 flex flex-col gap-1.5 rounded-[10px] border p-2 w-[min(348px,calc(100vw-16px))] max-w-[calc(100vw-16px)]"
       style={{
         backgroundColor: 'var(--yesson-bg-elevated)',
         borderColor: 'var(--yesson-border)',
@@ -177,7 +177,10 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
 
       {/* Collapsible Replace Row */}
       {replaceExpanded && (
-        <div data-testid="find-replace-row" className="flex items-center gap-1.5 pl-7">
+        <div
+          data-testid="find-replace-row"
+          className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 pl-0 sm:pl-7"
+        >
           <input
             ref={replaceInputRef}
             type="text"
@@ -191,7 +194,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
               }
             }}
             placeholder="Replace with…"
-            className="min-w-0 flex-1 rounded-[6px] border px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
+            className="min-w-[120px] flex-1 rounded-[6px] border px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
             style={{
               backgroundColor: 'var(--yesson-bg)',
               borderColor: 'var(--yesson-border)',

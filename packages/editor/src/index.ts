@@ -234,16 +234,20 @@ export {
 export type { FindReplaceState, SearchMatchRange } from './extensions/find-replace.js';
 
 export {
+  computeGutterPosition,
   createMoveBlockTransaction,
   DragHandleExtension,
   dragHandlePluginKey,
   findBlockLocationInDoc,
   findTopLevelBlockById,
+  snapToDevicePixel,
 } from './extensions/drag-handle.js';
 export type {
   AnyBlockLocation,
   BlockMovePlacement,
   DragHandleState,
+  GutterPositionInput,
+  GutterPositionResult,
   TopLevelBlockLocation,
 } from './extensions/drag-handle.js';
 

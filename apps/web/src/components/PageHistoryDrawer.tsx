@@ -11,6 +11,7 @@ export interface PageHistoryDrawerProps {
   onSaveSnapshot: () => void;
   onRestoreSnapshot: (snapshot: PageSnapshotEntry) => void;
   onSwitchToUpdates?: (() => void) | undefined;
+  layoutMode?: 'docked' | 'overlay';
   onClose: () => void;
 }
 
@@ -84,6 +85,7 @@ export function PageHistoryDrawer({
   onSaveSnapshot,
   onRestoreSnapshot,
   onSwitchToUpdates,
+  layoutMode = 'overlay',
   onClose,
 }: PageHistoryDrawerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(snapshots[0]?.id ?? null);
@@ -104,10 +106,15 @@ export function PageHistoryDrawer({
     return computeLineDiff(selectedSnapshot.markdown, currentMarkdown);
   }, [selectedSnapshot, currentMarkdown]);
 
+  const isOverlay = layoutMode === 'overlay';
+
   return (
     <div
       data-testid="page-history-drawer"
-      className="fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-30 flex w-full max-w-xl flex-col border-l shadow-lg"
+      data-panel-layout={layoutMode}
+      className={`fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 flex w-[min(576px,100vw)] max-w-full flex-col border-l ${
+        isOverlay ? 'z-40 shadow-2xl' : 'z-30 shadow-lg'
+      }`}
       style={{
         backgroundColor: 'var(--yesson-bg-elevated)',
         borderColor: 'var(--yesson-border)',
@@ -176,10 +183,10 @@ export function PageHistoryDrawer({
         </div>
       </div>
 
-      {/* Body: Left Snapshot Timeline + Right Preview / Diff */}
-      <div className="flex flex-1 min-h-0">
+      {/* Body: Left Snapshot Timeline + Right Preview / Diff (stacks vertically on narrow viewports) */}
+      <div className="flex flex-1 min-h-0 flex-col sm:flex-row">
         <div
-          className="w-48 shrink-0 overflow-y-auto border-r p-2 space-y-1"
+          className="w-full sm:w-48 max-h-40 sm:max-h-none shrink-0 overflow-y-auto border-b sm:border-b-0 sm:border-r p-2 space-y-1"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           {snapshots.length === 0 ? (

@@ -359,10 +359,10 @@ export function PageChrome({
   const effectivePosition = repositioning ? draftPos : (cover?.position ?? 50);
 
   const columnClass = compact
-    ? 'mx-auto w-full max-w-full px-4 sm:px-8'
+    ? 'mx-auto w-full max-w-full px-4 sm:px-12'
     : fullWidth
-      ? 'mx-auto w-full max-w-full px-4 sm:px-10 md:px-20'
-      : 'mx-auto w-full max-w-[708px] px-4 sm:px-6 md:px-0';
+      ? 'mx-auto w-full max-w-full px-4 sm:px-12 lg:px-20'
+      : 'mx-auto w-full max-w-[812px] px-4 sm:px-12 md:px-[52px]';
 
   return (
     <div data-testid="page-chrome" className="w-full">
@@ -430,7 +430,7 @@ export function PageChrome({
           ) : (
             !isLocked && (
               <div
-                className={`absolute bottom-3 right-4 flex items-center overflow-hidden rounded-[6px] border text-[12px] shadow-md opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity`}
+                className="absolute bottom-3 right-2 sm:right-4 flex max-w-[calc(100%-16px)] flex-wrap items-center overflow-hidden rounded-[6px] border text-[12px] shadow-md opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                 style={{
                   backgroundColor: 'var(--yesson-bg-elevated)',
                   borderColor: 'var(--yesson-border)',
@@ -552,7 +552,7 @@ export function PageChrome({
         sideOffset={6}
         data-testid="icon-picker-popover"
         ariaLabel="Icon picker"
-        className="w-[368px] max-w-[92vw] p-3 space-y-2.5"
+        className="w-[min(368px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
       >
         {/* Tabs + Random + Remove */}
         <div
@@ -650,7 +650,7 @@ export function PageChrome({
                 >
                   Callout
                 </div>
-                <div className="grid grid-cols-10 gap-0.5">
+                <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
                   {CALLOUT_EMOJI_ROW.map((entry) => (
                     <button
                       key={`callout-${entry.char}`}
@@ -675,7 +675,7 @@ export function PageChrome({
               >
                 {emojiQuery.trim() ? 'Results' : 'All emojis'}
               </div>
-              <div className="grid grid-cols-10 gap-0.5 max-h-44 overflow-y-auto">
+              <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5 max-h-44 overflow-y-auto">
                 {filteredEmojis.map((entry) => {
                   const char = applySkinTone(entry, skinTone);
                   return (
@@ -816,7 +816,7 @@ export function PageChrome({
         sideOffset={6}
         data-testid="cover-picker-popover"
         ariaLabel="Cover picker"
-        className="w-[460px] max-w-[92vw] p-3 space-y-2.5"
+        className="w-[min(460px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
       >
         <div
           className="flex items-center justify-between border-b pb-2"
@@ -870,7 +870,7 @@ export function PageChrome({
                   >
                     {category}
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {items.map((item) => (
                       <button
                         key={item.id}

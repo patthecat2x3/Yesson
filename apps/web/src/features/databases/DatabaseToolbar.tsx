@@ -428,7 +428,8 @@ export function DatabaseToolbar({
 
       {/* Main Responsive View Tab Bar + Right Action Cluster */}
       <div
-        className="group/toolbar flex items-center justify-between gap-2 border-b pb-0"
+        data-testid="db-toolbar-row"
+        className="group/toolbar flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b pb-0"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         {/* Left: View Tabs (Wide) or Dropdown Pill (Narrow Inline) */}
@@ -495,10 +496,11 @@ export function DatabaseToolbar({
               </Popover>
             </>
           ) : (
-            <div
-              data-testid="db-view-tabs"
-              className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
-            >
+            <div className="flex min-w-0 flex-1 items-center gap-0.5">
+              <div
+                data-testid="db-view-tabs"
+                className="flex min-w-0 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden"
+              >
               {views.map((v, idx) => {
                 const isActive = v.id === activeView.id;
                 const isRenaming = renamingViewId === v.id;
@@ -590,8 +592,9 @@ export function DatabaseToolbar({
                   </div>
                 );
               })}
+              </div>
 
-              {/* Hover-revealed + Add View button */}
+              {/* Hover-revealed + Add View button pinned outside scroll strip so it never clips/overlaps */}
               <button
                 ref={addViewBtnRef}
                 type="button"
@@ -689,12 +692,12 @@ export function DatabaseToolbar({
             align="start"
             data-testid="db-add-view-popover"
             ariaLabel="Add view"
-            className="w-[348px] p-2.5"
+            className="w-[min(348px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5"
           >
             <div className="mb-2 text-[11px] font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
               Add view
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
               {ADD_VIEW_GRID.map((item) => (
                 <button
                   key={item.type}
@@ -736,7 +739,7 @@ export function DatabaseToolbar({
         </div>
 
         {/* Right Action Cluster: Filter, Sort, ⚡ Automations, 🔍 Search, ⤢ Expand, ⚙ View settings, Blue New | ⌄ */}
-        <div className="mb-1 flex shrink-0 items-center gap-0.5">
+        <div className="mb-1 flex flex-wrap shrink-0 items-center gap-0.5 max-w-full">
           {/* Filter */}
           <button
             type="button"
@@ -776,7 +779,7 @@ export function DatabaseToolbar({
             align="end"
             data-testid="db-sort-popover"
             ariaLabel="Sort"
-            className="w-[300px] p-2.5 space-y-2"
+            className="w-[min(300px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5 space-y-2"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold">Sorts</span>
@@ -909,7 +912,7 @@ export function DatabaseToolbar({
                   }
                 }}
                 placeholder="Type to search…"
-                className="w-36 bg-transparent text-xs focus:outline-none"
+                className="w-24 sm:w-36 max-w-[38vw] bg-transparent text-xs focus:outline-none"
                 style={{ color: 'var(--yesson-text)' }}
               />
               <button
@@ -1062,7 +1065,7 @@ export function DatabaseToolbar({
             align="end"
             data-testid="db-templates-dropdown"
             ariaLabel="Database templates"
-            className="w-[264px] p-1.5"
+            className="w-[min(264px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-1.5"
           >
             <div className="mb-1 px-2 py-0.5 text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
               Templates for {collection.title}
@@ -1362,7 +1365,7 @@ export function DatabaseToolbar({
                     side="bottom"
                     align="start"
                     data-testid={`db-filter-pill-popover-${idx}`}
-                    className="w-[260px] p-2.5 space-y-2"
+                    className="w-[min(260px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium">{prop?.name ?? 'Filter'}</span>

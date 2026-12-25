@@ -2,8 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  COMPACT_DESKTOP_BREAKPOINT_PX,
   COMPACT_PHONE_BREAKPOINT_PX,
+  MIN_EDITOR_CANVAS_PX,
   MOBILE_BREAKPOINT_PX,
+  MUTUAL_EXCLUSION_BREAKPOINT_PX,
+  resolveViewportTier,
+  shouldAutoOverlayRightPanel,
 } from '../hooks/useResponsiveViewport';
 
 const WEB_ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -72,8 +77,83 @@ describe('P-M10-03: PWA Manifest, Mobile Icons & Responsive Breakpoints', () => 
     expect(html).toContain('apple-mobile-web-app-capable');
   });
 
-  it('covers the full 375px-768px narrow viewport range cleanly', () => {
+  it('covers the full 3-tier responsive viewport range and auto-overlay math cleanly', () => {
     expect(MOBILE_BREAKPOINT_PX).toBe(768);
     expect(COMPACT_PHONE_BREAKPOINT_PX).toBe(640);
+    expect(COMPACT_DESKTOP_BREAKPOINT_PX).toBe(1120);
+    expect(MUTUAL_EXCLUSION_BREAKPOINT_PX).toBe(960);
+    expect(MIN_EDITOR_CANVAS_PX).toBe(520);
+
+    expect(resolveViewportTier(375)).toBe('mobile');
+    expect(resolveViewportTier(683)).toBe('mobile');
+    expect(resolveViewportTier(768)).toBe('mobile');
+    expect(resolveViewportTier(769)).toBe('compactDesktop');
+    expect(resolveViewportTier(960)).toBe('compactDesktop');
+    expect(resolveViewportTier(1120)).toBe('compactDesktop');
+    expect(resolveViewportTier(1121)).toBe('wideDesktop');
+    expect(resolveViewportTier(1280)).toBe('wideDesktop');
+    expect(resolveViewportTier(2560)).toBe('wideDesktop');
+
+    // Auto-overlay whenever remaining canvas would fall below 520px
+    expect(
+      shouldAutoOverlayRightPanel({
+        viewportWidth: 1280,
+        sidebarWidth: 240,
+        sidebarVisible: true,
+        panelWidth: 360,
+      }),
+    ).toBe(false); // 1280 - 240 - 360 = 680 >= 520
+
+    expect(
+      shouldAutoOverlayRightPanel({
+        viewportWidth: 1080,
+        sidebarWidth: 240,
+        sidebarVisible: true,
+        panelWidth: 360,
+      }),
+    ).toBe(true); // 1080 - 240 - 360 = 480 < 520
+
+    expect(
+      shouldAutoOverlayRightPanel({
+        viewportWidth: 960,
+        sidebarWidth: 240,
+        sidebarVisible: false,
+        panelWidth: 360,
+      }),
+    ).toBe(false); // 960 - 0 - 360 = 600 >= 520
+
+    expect(
+      shouldAutoOverlayRightPanel({
+        viewportWidth: 960,
+        sidebarWidth: 240,
+        sidebarVisible: false,
+        panelWidth: 520,
+      }),
+    ).toBe(true); // 960 - 0 - 520 = 440 < 520
+
+    expect(
+      shouldAutoOverlayRightPanel({
+        viewportWidth: 768,
+        sidebarWidth: 0,
+        sidebarVisible: false,
+        panelWidth: 360,
+      }),
+    ).toBe(true); // mobile tier always auto-overlays
+  });
+
+  it('sets Tauri desktop minWidth/minHeight to 480x500 for 50% Windows Snap support', () => {
+    const tauriConfPath = path.resolve(
+      WEB_ROOT,
+      '..',
+      'desktop',
+      'src-tauri',
+      'tauri.conf.json',
+    );
+    const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8')) as {
+      app: { windows: Array<{ minWidth: number; minHeight: number }> };
+    };
+    const mainWin = tauriConf.app.windows[0];
+    expect(mainWin?.minWidth).toBe(480);
+    expect(mainWin?.minHeight).toBe(500);
   });
 });
