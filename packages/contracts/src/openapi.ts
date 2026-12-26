@@ -29,12 +29,16 @@ import {
   VerifyPageRequestSchema,
 } from './wiki.js';
 import {
+  BootstrapStatusResponseSchema,
   CreateScimTokenRequestSchema,
   CreateScimTokenResponseSchema,
   CreateSsoProviderRequestSchema,
   EffectiveSecurityPolicySchema,
+  InstanceBootstrapRequestSchema,
+  InstanceBootstrapResponseSchema,
   ParseSamlMetadataRequestSchema,
   ParseSamlMetadataResponseSchema,
+  RouteSecurityClassificationSchema,
   ScimErrorSchema,
   ScimGroupSchema,
   ScimListResponseSchema,
@@ -49,6 +53,8 @@ import {
   SsoProviderSchema,
   UpdateSsoProviderRequestSchema,
   UpdateWorkspaceSecurityPolicyRequestSchema,
+  WorkspaceBootstrapAdminRequestSchema,
+  WorkspaceBootstrapAdminResponseSchema,
   WorkspaceSecurityPolicySchema,
 } from './security.js';
 import {
@@ -3442,6 +3448,62 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     responses: {
       200: {
         description: 'PDF document bytes',
+      },
+    },
+  });
+
+  // First-Admin Bootstrap & Security Inventory Contracts (MS-13 Part 1)
+  registry.register('RouteSecurityClassification', RouteSecurityClassificationSchema);
+  registry.register('BootstrapStatusResponse', BootstrapStatusResponseSchema);
+  registry.register('InstanceBootstrapRequest', InstanceBootstrapRequestSchema);
+  registry.register('InstanceBootstrapResponse', InstanceBootstrapResponseSchema);
+  registry.register('WorkspaceBootstrapAdminRequest', WorkspaceBootstrapAdminRequestSchema);
+  registry.register('WorkspaceBootstrapAdminResponse', WorkspaceBootstrapAdminResponseSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/bootstrap/status',
+    summary: 'Check whether the instance requires one-time First-Admin Bootstrap',
+    tags: ['Security'],
+    responses: {
+      200: {
+        description: 'Current instance bootstrap status',
+        content: { 'application/json': { schema: BootstrapStatusResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/bootstrap',
+    summary: 'One-time First-Admin Bootstrap creating the initial instance owner and workspace',
+    tags: ['Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: InstanceBootstrapRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Initial owner, session, and workspace created',
+        content: { 'application/json': { schema: InstanceBootstrapResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/security/bootstrap-admin',
+    summary:
+      'One-time First-Admin Bootstrap assigning the authenticated caller as workspace_owner on an unowned 0-member workspace',
+    tags: ['Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: WorkspaceBootstrapAdminRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Workspace first admin bootstrapped',
+        content: { 'application/json': { schema: WorkspaceBootstrapAdminResponseSchema } },
       },
     },
   });

@@ -67,6 +67,7 @@ import { PermissionsService } from './modules/permissions/service.js';
 import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
 import { SharingService } from './modules/permissions/sharing.js';
 import { SecurityPolicyService } from './modules/security/policy-service.js';
+import { attachRuntimeRouteRegistry } from './modules/security/route-manifest.js';
 import { registerSecurityRoutes } from './modules/security/routes.js';
 import { ScimService } from './modules/security/scim-service.js';
 import { SsoService } from './modules/security/sso-service.js';
@@ -139,6 +140,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   const app = Fastify({
     logger: config.nodeEnv === 'test' ? false : { level: config.logLevel },
   });
+
+  attachRuntimeRouteRegistry(app);
 
   await app.register(cors, {
     origin: true,
@@ -331,6 +334,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     },
   });
 
+  let resolvedPermissionsService: PermissionsService | undefined;
+
   if (db) {
     const authAdapter: AuthAdapter =
       options.authAdapter ??
@@ -347,9 +352,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     registerAuthContextHook(app, authAdapter, { requireAuth: config.requireAuth });
 
-    const securityPolicyService = new SecurityPolicyService(db);
+    const securityPolicyService = new SecurityPolicyService(db, {
+      ...(config.bootstrapToken ? { bootstrapToken: config.bootstrapToken } : {}),
+    });
     const identityService = new IdentityService(db, securityPolicyService);
     const permissionsService = new PermissionsService(db, identityService, securityPolicyService);
+    resolvedPermissionsService = permissionsService;
 
     registerIdentityRoutes(
       app,
@@ -375,7 +383,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       },
     });
     const scimService = new ScimService(db, authAdapter, securityPolicyService, config.authBaseUrl);
-    registerSecurityRoutes(app, securityPolicyService, ssoService, scimService);
+    registerSecurityRoutes(app, securityPolicyService, ssoService, scimService, authAdapter);
 
     const teamspacesService = new TeamspacesService(db, identityService);
     registerTeamspaceRoutes(app, teamspacesService);
@@ -589,7 +597,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     });
 
     // Publish to Web (MS-09 Part 3)
-    const publishService = new PublishService(db, permissionsService, securityPolicyService);
+    const publishService = new PublishService(
+      db,
+      permissionsService,
+      securityPolicyService,
+      config.authSecret,
+    );
     registerPublishRoutes(app, publishService);
 
     if (
@@ -677,10 +690,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       registerSearchRoutes(app, options.searchAdapter);
     }
   }
-  registerSyncedBlockRoutes(app, db);
+  registerSyncedBlockRoutes(app, db, resolvedPermissionsService);
   registerMediaRoutes(app, {
     db,
     blobStore,
+    ...(resolvedPermissionsService ? { permissionsService: resolvedPermissionsService } : {}),
+    authSecret: config.authSecret,
     ...(options.unfurlOptions ? { unfurlOptions: options.unfurlOptions } : {}),
   });
 

@@ -290,24 +290,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
       allowPrivateSsoUrls: true,
     });
 
-    // Seed two workspaces + owner + regular member
-    const wsSuffix = createUuidV7().slice(-8);
-    const wsA = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: { name: 'MS09 Security Workspace A', slug: `ms09-a-${wsSuffix}` },
-    });
-    expect(wsA.statusCode).toBe(201);
-    workspaceAId = (wsA.json() as { id: string }).id;
-
-    const wsB = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: { name: 'MS09 Target Workspace B', slug: `ms09-b-${wsSuffix}` },
-    });
-    expect(wsB.statusCode).toBe(201);
-    workspaceBId = (wsB.json() as { id: string }).id;
-
+    // Seed owner + regular member, then create two workspaces with authenticated owner session
     const suffix = createUuidV7().slice(-8);
     ownerEmail = `owner-${suffix}@security.test`;
     memberEmail = `member-${suffix}@security.test`;
@@ -319,6 +302,11 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     });
     expect(signUpOwner.statusCode).toBe(201);
     ownerUserId = (signUpOwner.json() as { user: { id: string } }).user.id;
+    const ownerCookies = signUpOwner.headers['set-cookie'];
+    const ownerCookie = (Array.isArray(ownerCookies) ? ownerCookies : [ownerCookies ?? ''])
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
 
     const signUpMember = await app.inject({
       method: 'POST',
@@ -328,16 +316,31 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     expect(signUpMember.statusCode).toBe(201);
     memberUserId = (signUpMember.json() as { user: { id: string } }).user.id;
 
-    // Add owner & member to Workspace A and Workspace B
+    const wsSuffix = createUuidV7().slice(-8);
+    const wsA = await app.inject({
+      method: 'POST',
+      url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
+      payload: { name: 'MS09 Security Workspace A', slug: `ms09-a-${wsSuffix}` },
+    });
+    expect(wsA.statusCode).toBe(201);
+    workspaceAId = (wsA.json() as { id: string }).id;
+
+    const wsB = await app.inject({
+      method: 'POST',
+      url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
+      payload: { name: 'MS09 Target Workspace B', slug: `ms09-b-${wsSuffix}` },
+    });
+    expect(wsB.statusCode).toBe(201);
+    workspaceBId = (wsB.json() as { id: string }).id;
+
+    // Add member to Workspace A and Workspace B (owner was auto-enrolled as workspace_owner)
     for (const wsId of [workspaceAId, workspaceBId]) {
       await app.inject({
         method: 'POST',
         url: `/api/workspaces/${wsId}/members`,
-        payload: { user_id: ownerUserId, role: 'workspace_owner' },
-      });
-      await app.inject({
-        method: 'POST',
-        url: `/api/workspaces/${wsId}/members`,
+        headers: { cookie: ownerCookie },
         payload: { user_id: memberUserId, role: 'member' },
       });
     }

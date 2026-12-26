@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -194,6 +194,89 @@ function toBlobAsset(row: BlobAssetRow, deduplicated?: boolean): BlobAsset {
     url: `/internal/blobs/${row.id}`,
     ...(deduplicated !== undefined ? { deduplicated } : {}),
   });
+}
+
+const BLOB_TOKEN_DOMAIN = 'yesson:blob-token:v1';
+const DEFAULT_BLOB_TOKEN_TTL_SECONDS = 3600;
+
+export interface BlobAccessTokenPayload {
+  bid: string;
+  wid: string;
+  exp: number;
+}
+
+/**
+ * Generates an HMAC-SHA256 signed, time-limited access token scoped to a single
+ * `(blobId, workspaceId)` pair so published pages and external viewers can load
+ * specific authorized media without exposing private workspace blobs.
+ */
+export function signBlobAccessToken(
+  input: { blobId: string; workspaceId: string; expiresInSeconds?: number; nowMs?: number },
+  secret: string,
+): string {
+  const nowSec = Math.floor((input.nowMs ?? Date.now()) / 1000);
+  const ttl = Math.max(1, Math.floor(input.expiresInSeconds ?? DEFAULT_BLOB_TOKEN_TTL_SECONDS));
+  const payload: BlobAccessTokenPayload = {
+    bid: input.blobId,
+    wid: input.workspaceId,
+    exp: nowSec + ttl,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', secret)
+    .update(`${BLOB_TOKEN_DOMAIN}:${encodedPayload}`)
+    .digest('base64url');
+  return `${encodedPayload}.${sig}`;
+}
+
+/**
+ * Verifies a signed blob access token in constant time and confirms it matches
+ * the requested `(blobId, workspaceId)` and has not expired.
+ */
+export function verifyBlobAccessToken(
+  token: string,
+  expected: { blobId: string; workspaceId: string; nowMs?: number },
+  secret: string,
+): boolean {
+  if (!token || !secret) {
+    return false;
+  }
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0 || dotIdx !== token.lastIndexOf('.')) {
+    return false;
+  }
+  const encodedPayload = token.slice(0, dotIdx);
+  const providedSig = token.slice(dotIdx + 1);
+  if (!encodedPayload || !providedSig) {
+    return false;
+  }
+
+  const expectedSig = createHmac('sha256', secret)
+    .update(`${BLOB_TOKEN_DOMAIN}:${encodedPayload}`)
+    .digest('base64url');
+
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    return false;
+  }
+
+  try {
+    const decoded = JSON.parse(
+      Buffer.from(encodedPayload, 'base64url').toString('utf8'),
+    ) as Partial<BlobAccessTokenPayload>;
+    if (
+      decoded.bid !== expected.blobId ||
+      decoded.wid !== expected.workspaceId ||
+      typeof decoded.exp !== 'number' ||
+      !Number.isFinite(decoded.exp)
+    ) {
+      return false;
+    }
+    const nowSec = Math.floor((expected.nowMs ?? Date.now()) / 1000);
+    return decoded.exp > nowSec;
+  } catch {
+    return false;
+  }
 }
 
 export interface StreamUploadInput {

@@ -92,10 +92,11 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
     await db?.destroy();
   }, 30_000);
 
-  async function createWorkspace(name: string): Promise<string> {
+  async function createWorkspace(name: string, ownerCookie: string): Promise<string> {
     const res = await app.inject({
       method: 'POST',
       url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
       payload: { slug: `zlm-${createUuidV7().slice(0, 12)}`, name },
     });
     expect(res.statusCode).toBe(201);
@@ -122,10 +123,9 @@ describe('P-M04-04 / TC-M04 — Exhaustive Zero-Leak Permission Matrix (5 Levels
   }
 
   it('asserts 0 leaked titles, 0 leaked edges, and 0 unauthorized writes across REST, WS, Search, Backlinks, Graph, Relations/Rollups & Share Menu', async () => {
-    const workspaceId = await createWorkspace('Zero-Leak Matrix Workspace');
-
     // Actors covering every permission level + group + guest + outsider
     const owner = await signUp('owner', 'Alice Owner');
+    const workspaceId = await createWorkspace('Zero-Leak Matrix Workspace', owner.cookie);
     const editor = await signUp('editor', 'Bob Editor');
     const contentEditor = await signUp('content', 'Cara Content');
     const commenter = await signUp('commenter', 'Dan Commenter');

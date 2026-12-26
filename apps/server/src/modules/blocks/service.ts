@@ -164,29 +164,132 @@ async function computeSiblingSortKey(
 export class BlocksService {
   constructor(private readonly db: Kysely<Database>) {}
 
-  async createWorkspace(input: CreateWorkspaceRequest): Promise<Workspace> {
+  async createWorkspace(
+    input: CreateWorkspaceRequest,
+    ownerUserId?: string | null,
+  ): Promise<Workspace> {
     const id = createUuidV7();
-    const row = await this.db
-      .insertInto('workspace')
-      .values({
-        id,
-        slug: input.slug,
-        name: input.name,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    const now = new Date();
+    const row = await this.db.transaction().execute(async (trx) => {
+      const ws = await trx
+        .insertInto('workspace')
+        .values({
+          id,
+          slug: input.slug,
+          name: input.name,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      if (ownerUserId) {
+        await trx
+          .insertInto('workspace_member')
+          .values({
+            id: createUuidV7(),
+            workspace_id: ws.id,
+            user_id: ownerUserId,
+            role: 'workspace_owner',
+            status: 'active',
+            scim_managed: false,
+            external_id: null,
+            suspended_at: null,
+            invited_by: ownerUserId,
+            joined_at: now,
+            created_at: now,
+            updated_at: now,
+          })
+          .onConflict((oc) => oc.columns(['workspace_id', 'user_id']).doNothing())
+          .execute();
+
+        await trx
+          .insertInto('event_outbox')
+          .values({
+            workspace_id: ws.id,
+            event_type: 'workspace.created',
+            actor_id: ownerUserId,
+            payload: JSON.stringify({
+              workspace_id: ws.id,
+              slug: ws.slug,
+              name: ws.name,
+              owner_user_id: ownerUserId,
+            }),
+          })
+          .execute();
+      }
+
+      return ws;
+    });
 
     return serializeWorkspace(row);
   }
 
-  async listWorkspaces(): Promise<Workspace[]> {
-    const rows = await this.db
-      .selectFrom('workspace')
-      .selectAll()
-      .orderBy('created_at', 'asc')
-      .orderBy('id', 'asc')
-      .execute();
+  async listWorkspaces(
+    options: { actorId?: string | null; includeLegacyOpen?: boolean } = {},
+  ): Promise<Workspace[]> {
+    const { actorId, includeLegacyOpen = true } = options;
 
+    if (actorId === undefined && includeLegacyOpen) {
+      const rows = await this.db
+        .selectFrom('workspace')
+        .selectAll()
+        .orderBy('created_at', 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+      return rows.map(serializeWorkspace);
+    }
+
+    let query = this.db
+      .selectFrom('workspace as w')
+      .selectAll('w')
+      .orderBy('w.created_at', 'asc')
+      .orderBy('w.id', 'asc');
+
+    if (actorId) {
+      query = query.where((eb) =>
+        includeLegacyOpen
+          ? eb.or([
+              eb.exists(
+                eb
+                  .selectFrom('workspace_member as wm')
+                  .select('wm.id')
+                  .whereRef('wm.workspace_id', '=', 'w.id')
+                  .where('wm.user_id', '=', actorId)
+                  .where('wm.status', '=', 'active'),
+              ),
+              eb.not(
+                eb.exists(
+                  eb
+                    .selectFrom('workspace_member as wm_any')
+                    .select('wm_any.id')
+                    .whereRef('wm_any.workspace_id', '=', 'w.id'),
+                ),
+              ),
+            ])
+          : eb.exists(
+              eb
+                .selectFrom('workspace_member as wm')
+                .select('wm.id')
+                .whereRef('wm.workspace_id', '=', 'w.id')
+                .where('wm.user_id', '=', actorId)
+                .where('wm.status', '=', 'active'),
+            ),
+      );
+    } else if (includeLegacyOpen) {
+      query = query.where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('workspace_member as wm_any')
+              .select('wm_any.id')
+              .whereRef('wm_any.workspace_id', '=', 'w.id'),
+          ),
+        ),
+      );
+    } else {
+      return [];
+    }
+
+    const rows = await query.execute();
     return rows.map(serializeWorkspace);
   }
 

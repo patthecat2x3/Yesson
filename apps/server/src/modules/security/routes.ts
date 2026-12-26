@@ -1,9 +1,12 @@
 import {
   AuthSessionResponseSchema,
+  BootstrapStatusResponseSchema,
   CreateScimTokenRequestSchema,
   CreateScimTokenResponseSchema,
   CreateSsoProviderRequestSchema,
   EffectiveSecurityPolicySchema,
+  InstanceBootstrapRequestSchema,
+  InstanceBootstrapResponseSchema,
   ParseSamlMetadataRequestSchema,
   ParseSamlMetadataResponseSchema,
   ScimGroupSchema,
@@ -19,11 +22,14 @@ import {
   SsoProviderSchema,
   UpdateSsoProviderRequestSchema,
   UpdateWorkspaceSecurityPolicyRequestSchema,
+  WorkspaceBootstrapAdminRequestSchema,
+  WorkspaceBootstrapAdminResponseSchema,
   WorkspaceSecurityPolicySchema,
   uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import type { AuthAdapter } from '../identity/auth-adapter.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { SecurityPolicyService } from './policy-service.js';
 import { parseSamlIdpMetadataXml } from './saml.js';
@@ -94,6 +100,7 @@ export function registerSecurityRoutes(
   policyService: SecurityPolicyService,
   ssoService: SsoService,
   scimService: ScimService,
+  authAdapter?: AuthAdapter,
 ): void {
   // Content-type parsers for SCIM (`application/scim+json`) and SAML HTTP-POST (`application/x-www-form-urlencoded`)
   if (!app.hasContentTypeParser('application/scim+json')) {
@@ -172,6 +179,32 @@ export function registerSecurityRoutes(
         typeof rawTs === 'string' && rawTs.length > 0 ? parseOrThrow(uuidV7Schema, rawTs) : null;
       const effective = await policyService.resolveEffectivePolicy(workspaceId, teamspaceId);
       return reply.status(200).send(EffectiveSecurityPolicySchema.parse(effective));
+    });
+
+    // Explicit one-time First-Admin Bootstrap for a 0-member workspace (replaces silent bypass)
+    app.post(`${prefix}/:workspaceId/security/bootstrap-admin`, async (request, reply) => {
+      if (!request.authSession) {
+        throw new HttpError(
+          401,
+          'unauthorized',
+          'Authenticated session required for first-admin bootstrap',
+        );
+      }
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const body = parseOrThrow(WorkspaceBootstrapAdminRequestSchema, request.body ?? {});
+      const headerToken =
+        typeof request.headers['x-bootstrap-token'] === 'string'
+          ? request.headers['x-bootstrap-token']
+          : undefined;
+      const result = await policyService.bootstrapWorkspaceFirstAdmin(
+        workspaceId,
+        request.authSession.user.id,
+        body.bootstrap_token ?? headerToken,
+      );
+      return reply.status(201).send(WorkspaceBootstrapAdminResponseSchema.parse(result));
     });
 
     // -------------------------------------------------------------------------
@@ -288,6 +321,37 @@ export function registerSecurityRoutes(
       return reply.status(200).send(ScimTokenSummarySchema.parse(revoked));
     });
   }
+
+  // ---------------------------------------------------------------------------
+  // Explicit One-Time First-Admin Instance Bootstrap (/api/auth/bootstrap*)
+  // ---------------------------------------------------------------------------
+
+  app.get('/api/auth/bootstrap/status', async (_request, reply) => {
+    const status = await policyService.getBootstrapStatus();
+    return reply.status(200).send(BootstrapStatusResponseSchema.parse(status));
+  });
+
+  app.post('/api/auth/bootstrap', async (request, reply) => {
+    if (!authAdapter) {
+      throw new HttpError(503, 'service_unavailable', 'Auth adapter is not configured');
+    }
+    const body = parseOrThrow(InstanceBootstrapRequestSchema, request.body ?? {});
+    const headerToken =
+      typeof request.headers['x-bootstrap-token'] === 'string'
+        ? request.headers['x-bootstrap-token']
+        : undefined;
+    const { response, setCookieHeaders } = await policyService.bootstrapFirstInstanceAdmin(
+      {
+        ...body,
+        ...(body.bootstrap_token === undefined && headerToken !== undefined
+          ? { bootstrap_token: headerToken }
+          : {}),
+      },
+      authAdapter,
+    );
+    applySetCookieHeaders(reply, setCookieHeaders);
+    return reply.status(201).send(InstanceBootstrapResponseSchema.parse(response));
+  });
 
   // ---------------------------------------------------------------------------
   // Public SSO Auth Flows (/api/auth/sso/*)

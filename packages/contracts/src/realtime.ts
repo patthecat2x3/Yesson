@@ -37,7 +37,8 @@ export const DatabaseRoomEventSchema = z.object({
 });
 export type DatabaseRoomEvent = z.infer<typeof DatabaseRoomEventSchema>;
 
-export type RealtimeRoomKind = 'page' | 'sync' | 'db';
+export const REALTIME_ROOM_KINDS = ['page', 'sync', 'db'] as const;
+export type RealtimeRoomKind = (typeof REALTIME_ROOM_KINDS)[number];
 
 export interface ParsedRealtimeRoomName {
   kind: RealtimeRoomKind;

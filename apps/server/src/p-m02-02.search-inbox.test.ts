@@ -6,7 +6,6 @@ import {
   ReminderListResponseSchema,
   ReminderSchema,
   SearchResponseSchema,
-  WorkspaceSchema,
   createUuidV7,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
@@ -44,13 +43,11 @@ describe('P-M02-02: Postgres Search (FTS + pg_trgm + unaccent), Reminders Schedu
     });
 
     const slug = `test-m02-02-${createUuidV7().slice(0, 8)}`;
-    const wsRes = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: { slug, name: 'P-M02-02 Search & Inbox Workspace' },
-    });
-    expect(wsRes.statusCode).toBe(201);
-    workspaceId = WorkspaceSchema.parse(wsRes.json()).id;
+    workspaceId = createUuidV7();
+    await db
+      .insertInto('workspace')
+      .values({ id: workspaceId, slug, name: 'P-M02-02 Search & Inbox Workspace' })
+      .execute();
   });
 
   afterAll(async () => {

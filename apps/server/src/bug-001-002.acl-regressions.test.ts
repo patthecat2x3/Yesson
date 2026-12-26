@@ -44,16 +44,33 @@ describe('BUG-001 & BUG-002 — Anonymous API ACL & Strict WebSocket Auth Regres
     return { id: body.user.id, email: body.user.email, cookie };
   }
 
-  async function createWorkspace(name: string): Promise<string> {
-    const res = await nonStrictApp.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: { name, slug: `bug-acl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` },
-    });
-    expect(res.statusCode, res.body).toBe(201);
-    const ws = WorkspaceSchema.parse(res.json());
-    createdWorkspaceIds.push(ws.id);
-    return ws.id;
+  async function createWorkspace(name: string, ownerCookie?: string): Promise<string> {
+    if (ownerCookie) {
+      const res = await nonStrictApp.inject({
+        method: 'POST',
+        url: '/internal/workspaces',
+        headers: { cookie: ownerCookie },
+        payload: {
+          name,
+          slug: `bug-acl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        },
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      const ws = WorkspaceSchema.parse(res.json());
+      createdWorkspaceIds.push(ws.id);
+      return ws.id;
+    }
+    const id = createUuidV7();
+    await db
+      .insertInto('workspace')
+      .values({
+        id,
+        name,
+        slug: `bug-acl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      })
+      .execute();
+    createdWorkspaceIds.push(id);
+    return id;
   }
 
   beforeAll(async () => {
@@ -102,7 +119,7 @@ describe('BUG-001 & BUG-002 — Anonymous API ACL & Strict WebSocket Auth Regres
 
   it('BUG-001: enforces ACL for anonymous API requests even when REQUIRE_AUTH=false', async () => {
     const owner = await signUpUser('owner', 'ACL Owner');
-    const wsId = await createWorkspace('Private Membered Workspace');
+    const wsId = await createWorkspace('Private Membered Workspace', owner.cookie);
 
     // Add owner as workspace member so workspace is no longer legacy-open
     const addMember = await nonStrictApp.inject({
@@ -279,7 +296,7 @@ describe('BUG-001 & BUG-002 — Anonymous API ACL & Strict WebSocket Auth Regres
   it('BUG-002: rejects anonymous and spoofed-token WebSocket room connections in strict auth mode for legacy and member workspaces', async () => {
     const member = await signUpUser('ws-member', 'WS Member');
     const legacyWsId = await createWorkspace('Legacy Open WS Workspace');
-    const memberWsId = await createWorkspace('Membered WS Workspace');
+    const memberWsId = await createWorkspace('Membered WS Workspace', member.cookie);
 
     const addMember = await nonStrictApp.inject({
       method: 'POST',

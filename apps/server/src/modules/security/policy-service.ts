@@ -1,18 +1,24 @@
+import crypto from 'node:crypto';
 import {
   AllowedEmailDomainSchema,
   TeamspaceSecurityPolicySchema,
   createUuidV7,
   type AllowedEmailDomain,
+  type BootstrapStatusResponse,
   type EffectiveSecurityPolicy,
+  type InstanceBootstrapRequest,
+  type InstanceBootstrapResponse,
   type SecurityPolicySource,
   type SecurityToggleKey,
   type TeamspaceSecurityPolicy,
   type UpdateWorkspaceSecurityPolicyRequest,
+  type WorkspaceBootstrapAdminResponse,
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { Database, WorkspaceSecurityPolicyRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import type { AuthAdapter } from '../identity/auth-adapter.js';
 import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 
 function toIso(value: Date | string): string {
@@ -75,8 +81,47 @@ function defaultPolicy(workspaceId: string): WorkspaceSecurityPolicy {
   };
 }
 
+export interface SecurityPolicyServiceOptions {
+  bootstrapToken?: string;
+}
+
+function slugifyWorkspaceName(name: string): string {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 64);
+  return base.length > 0 ? base : 'workspace';
+}
+
 export class SecurityPolicyService {
-  constructor(private readonly db: Kysely<Database>) {}
+  private readonly bootstrapToken: string | undefined;
+
+  constructor(
+    private readonly db: Kysely<Database>,
+    options: SecurityPolicyServiceOptions = {},
+  ) {
+    this.bootstrapToken = options.bootstrapToken?.trim() || undefined;
+  }
+
+  private assertBootstrapTokenValid(providedToken?: string): void {
+    if (!this.bootstrapToken) {
+      return;
+    }
+    const candidate = providedToken?.trim() ?? '';
+    const expectedBuf = Buffer.from(this.bootstrapToken, 'utf8');
+    const candidateBuf = Buffer.from(candidate, 'utf8');
+    if (
+      candidateBuf.length !== expectedBuf.length ||
+      !crypto.timingSafeEqual(candidateBuf, expectedBuf)
+    ) {
+      throw new HttpError(403, 'forbidden', 'Invalid or missing bootstrap token', {
+        reason: 'invalid_bootstrap_token',
+      });
+    }
+  }
 
   async assertWorkspaceExists(workspaceId: string): Promise<void> {
     const ws = await this.db
@@ -91,22 +136,11 @@ export class SecurityPolicyService {
 
   /**
    * Enforces workspace admin authorization (`workspace_owner` or `membership_admin`).
-   * Legacy-open workspaces (with 0 active members) remain accessible for single-user / dev flows.
+   * Fail-closed: zero-member workspaces are NEVER granted silent admin access —
+   * they must complete the explicit one-time First-Admin Bootstrap flow.
    */
   async assertWorkspaceAdmin(workspaceId: string, actorId: string | null): Promise<void> {
     await this.assertWorkspaceExists(workspaceId);
-
-    const anyMember = await this.db
-      .selectFrom('workspace_member')
-      .select('id')
-      .where('workspace_id', '=', workspaceId)
-      .where('status', '=', 'active')
-      .limit(1)
-      .executeTakeFirst();
-
-    if (!anyMember) {
-      return;
-    }
 
     if (!actorId) {
       throw new HttpError(403, 'forbidden', 'Workspace administrator privileges required');
@@ -126,6 +160,237 @@ export class SecurityPolicyService {
     ) {
       throw new HttpError(403, 'forbidden', 'Workspace administrator privileges required');
     }
+  }
+
+  /**
+   * Returns whether this Yesson instance has already completed First-Admin Bootstrap
+   * (at least one active `workspace_owner` exists).
+   */
+  async getBootstrapStatus(): Promise<BootstrapStatusResponse> {
+    const anyOwner = await this.db
+      .selectFrom('workspace_member')
+      .select('id')
+      .where('role', '=', 'workspace_owner')
+      .where('status', '=', 'active')
+      .limit(1)
+      .executeTakeFirst();
+
+    const bootstrapped = Boolean(anyOwner);
+    return {
+      bootstrapped,
+      needs_bootstrap: !bootstrapped,
+      bootstrap_token_required: Boolean(this.bootstrapToken),
+    };
+  }
+
+  /**
+   * Explicit one-time Instance First-Admin Bootstrap (`P-M13-01` / `P-M13-03`).
+   * Atomically creates the initial owner account, initial workspace, and `workspace_owner`
+   * membership when zero active owners exist, then permanently locks with HTTP 409.
+   */
+  async bootstrapFirstInstanceAdmin(
+    input: InstanceBootstrapRequest,
+    authAdapter: AuthAdapter,
+  ): Promise<{ response: InstanceBootstrapResponse; setCookieHeaders: string[] }> {
+    this.assertBootstrapTokenValid(input.bootstrap_token);
+
+    return this.db.transaction().execute(async (trx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext('yesson:instance-bootstrap'))`.execute(trx);
+
+      const existingOwner = await trx
+        .selectFrom('workspace_member')
+        .select('id')
+        .where('role', '=', 'workspace_owner')
+        .where('status', '=', 'active')
+        .limit(1)
+        .executeTakeFirst();
+
+      if (existingOwner) {
+        throw new HttpError(
+          409,
+          'conflict',
+          'Instance has already been bootstrapped; first-admin bootstrap is permanently locked',
+          { reason: 'already_bootstrapped' },
+        );
+      }
+
+      const authResult = await authAdapter.signUpEmail({
+        email: input.email,
+        password: input.password,
+        name: input.name,
+      });
+
+      const workspaceId = createUuidV7();
+      const baseSlug = input.workspace_slug ?? slugifyWorkspaceName(input.workspace_name);
+      const slugTaken = await trx
+        .selectFrom('workspace')
+        .select('id')
+        .where('slug', '=', baseSlug)
+        .executeTakeFirst();
+      const slug = slugTaken ? `${baseSlug}-${workspaceId.slice(-6)}` : baseSlug;
+      const now = new Date();
+
+      const wsRow = await trx
+        .insertInto('workspace')
+        .values({
+          id: workspaceId,
+          slug,
+          name: input.workspace_name.trim(),
+          created_at: now,
+          updated_at: now,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      const memberRow = await trx
+        .insertInto('workspace_member')
+        .values({
+          id: createUuidV7(),
+          workspace_id: wsRow.id,
+          user_id: authResult.user.id,
+          role: 'workspace_owner',
+          status: 'active',
+          scim_managed: false,
+          external_id: null,
+          suspended_at: null,
+          invited_by: authResult.user.id,
+          joined_at: now,
+          created_at: now,
+          updated_at: now,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await autoJoinDefaultTeamspaces(trx, wsRow.id, authResult.user.id, 'workspace_owner', now);
+
+      await trx
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: wsRow.id,
+          event_type: 'instance.first_admin_bootstrapped',
+          actor_id: authResult.user.id,
+          payload: JSON.stringify({
+            workspace_id: wsRow.id,
+            user_id: authResult.user.id,
+            email: authResult.user.email,
+          }),
+        })
+        .execute();
+
+      return {
+        response: {
+          user: authResult.user,
+          session: authResult.session,
+          workspace: {
+            id: wsRow.id,
+            slug: wsRow.slug,
+            name: wsRow.name,
+            created_at: toIso(wsRow.created_at),
+            updated_at: toIso(wsRow.updated_at),
+          },
+          member: {
+            id: memberRow.id,
+            workspace_id: memberRow.workspace_id,
+            user_id: memberRow.user_id,
+            role: memberRow.role,
+            status: memberRow.status ?? 'active',
+            scim_managed: Boolean(memberRow.scim_managed),
+            external_id: memberRow.external_id ?? null,
+            invited_by: memberRow.invited_by,
+            joined_at: toIso(memberRow.joined_at),
+            created_at: toIso(memberRow.created_at),
+            updated_at: toIso(memberRow.updated_at),
+          },
+        },
+        setCookieHeaders: authResult.setCookieHeaders,
+      };
+    });
+  }
+
+  /**
+   * Explicit one-time Workspace First-Admin Bootstrap replacing the silent 0-member
+   * `assertWorkspaceAdmin` bypass. Atomically assigns the authenticated caller as
+   * `workspace_owner` ONLY if the workspace has zero `workspace_member` rows, then
+   * permanently locks with HTTP 409.
+   */
+  async bootstrapWorkspaceFirstAdmin(
+    workspaceId: string,
+    actorId: string,
+    bootstrapToken?: string,
+  ): Promise<WorkspaceBootstrapAdminResponse> {
+    this.assertBootstrapTokenValid(bootstrapToken);
+
+    return this.db.transaction().execute(async (trx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`yesson:ws-bootstrap:${workspaceId}`}))`.execute(
+        trx,
+      );
+
+      const ws = await trx
+        .selectFrom('workspace')
+        .select('id')
+        .where('id', '=', workspaceId)
+        .executeTakeFirst();
+      if (!ws) {
+        throw new HttpError(404, 'not_found', `Workspace ${workspaceId} not found`);
+      }
+
+      const anyMember = await trx
+        .selectFrom('workspace_member')
+        .select('id')
+        .where('workspace_id', '=', workspaceId)
+        .limit(1)
+        .executeTakeFirst();
+
+      if (anyMember) {
+        throw new HttpError(
+          409,
+          'conflict',
+          'Workspace already has members; first-admin bootstrap is permanently locked',
+          { reason: 'workspace_already_bootstrapped' },
+        );
+      }
+
+      const now = new Date();
+      await trx
+        .insertInto('workspace_member')
+        .values({
+          id: createUuidV7(),
+          workspace_id: workspaceId,
+          user_id: actorId,
+          role: 'workspace_owner',
+          status: 'active',
+          scim_managed: false,
+          external_id: null,
+          suspended_at: null,
+          invited_by: actorId,
+          joined_at: now,
+          created_at: now,
+          updated_at: now,
+        })
+        .execute();
+
+      await autoJoinDefaultTeamspaces(trx, workspaceId, actorId, 'workspace_owner', now);
+
+      await trx
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: workspaceId,
+          event_type: 'workspace.first_admin_bootstrapped',
+          actor_id: actorId,
+          payload: JSON.stringify({
+            workspace_id: workspaceId,
+            user_id: actorId,
+          }),
+        })
+        .execute();
+
+      return {
+        workspace_id: workspaceId,
+        user_id: actorId,
+        role: 'workspace_owner',
+        bootstrapped_at: now.toISOString(),
+      };
+    });
   }
 
   async getPolicy(workspaceId: string): Promise<WorkspaceSecurityPolicy> {

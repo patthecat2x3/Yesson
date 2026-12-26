@@ -39,6 +39,27 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
         })
         .execute();
       await db
+        .insertInto('user')
+        .values({
+          id: userId,
+          email: `bug009-${workspaceId.slice(-8)}@yesson.test`,
+          email_verified: true,
+          name: 'BUG-009 Owner',
+          avatar_url: null,
+          is_bot: false,
+        })
+        .execute();
+      await db
+        .insertInto('workspace_member')
+        .values({
+          id: createUuidV7(),
+          workspace_id: workspaceId,
+          user_id: userId,
+          role: 'workspace_owner',
+          status: 'active',
+        })
+        .execute();
+      await db
         .insertInto('block')
         .values({
           id: pageId,
@@ -106,6 +127,7 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
     const db = createDatabase(DATABASE_URL);
     try {
       await db.deleteFrom('workspace').where('id', '=', workspaceId).execute();
+      await db.deleteFrom('user').where('id', '=', userId).execute();
     } finally {
       await db.destroy();
     }
@@ -127,12 +149,13 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
 
     const securityPolicyRes = await fetch(
       `${viteUrl}/api/workspaces/${workspaceId}/security/policy`,
+      { headers: { 'x-actor-id': userId } },
     );
     expect(securityPolicyRes.status).toBe(200);
 
     const pageViewsRes = await fetch(`${viteUrl}/api/pages/${pageId}/views`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-actor-id': userId },
       body: JSON.stringify({ workspace_id: workspaceId, viewer_id: userId }),
     });
     expect(pageViewsRes.status).not.toBe(404);
@@ -140,6 +163,7 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
 
     const verificationRes = await fetch(
       `${viteUrl}/api/pages/${pageId}/verification?workspace_id=${workspaceId}`,
+      { headers: { 'x-actor-id': userId } },
     );
     expect(verificationRes.status).not.toBe(404);
   });

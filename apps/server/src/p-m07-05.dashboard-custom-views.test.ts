@@ -69,10 +69,11 @@ describe.skipIf(!pgAvailable)(
       return { id: body.user.id, cookie };
     }
 
-    async function createWorkspace(name: string): Promise<string> {
+    async function createWorkspace(name: string, ownerCookie: string): Promise<string> {
       const res = await app.inject({
         method: 'POST',
         url: '/internal/workspaces',
+        headers: { cookie: ownerCookie },
         payload: { name, slug: `m0705-ws-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` },
       });
       expect(res.statusCode, res.body).toBe(201);
@@ -105,13 +106,13 @@ describe.skipIf(!pgAvailable)(
         enableAutomationWorker: false,
       });
 
-      workspaceA = await createWorkspace('P-M07-05 Workspace A');
-      workspaceB = await createWorkspace('P-M07-05 Workspace B');
-
       ownerUser = await signUp('owner', 'Owner');
       editorUser = await signUp('editor', 'Editor');
       contentEditorUser = await signUp('content', 'Content Editor');
       viewerUser = await signUp('viewer', 'Viewer');
+
+      workspaceA = await createWorkspace('P-M07-05 Workspace A', ownerUser.cookie);
+      workspaceB = await createWorkspace('P-M07-05 Workspace B', ownerUser.cookie);
 
       const addMember = async (userId: string, role: 'workspace_owner' | 'member') => {
         const res = await app.inject({

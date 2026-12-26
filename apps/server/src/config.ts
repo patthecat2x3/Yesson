@@ -27,6 +27,7 @@ export interface ServerConfig {
   blobStoreGdriveUploadBaseUrl?: string;
   authSecret: string;
   authBaseUrl: string;
+  bootstrapToken?: string;
   googleClientId?: string;
   googleClientSecret?: string;
   requireAuth: boolean;
@@ -101,6 +102,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL']) {
     config.blobStoreGdriveUploadBaseUrl = env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL'];
+  }
+  if (env['BOOTSTRAP_TOKEN'] && env['BOOTSTRAP_TOKEN'].trim().length > 0) {
+    config.bootstrapToken = env['BOOTSTRAP_TOKEN'].trim();
   }
   if (env['GOOGLE_CLIENT_ID']) {
     config.googleClientId = env['GOOGLE_CLIENT_ID'];

@@ -1,4 +1,5 @@
 import {
+  type PermissionAction,
   SyncedBlockStateSchema,
   UnsyncAllResponseSchema,
   UpsertSyncedBlockRequestSchema,
@@ -9,6 +10,8 @@ import type { Kysely } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../../db/types.js';
 import { YjsPersistenceService } from '../../realtime/yjs-persistence.js';
+import { resolveRequestActorId } from '../permissions/request-context.js';
+import type { PermissionsService } from '../permissions/service.js';
 import { HttpError } from './errors.js';
 
 interface SyncedMemoryRecord {
@@ -36,12 +39,53 @@ function resolveWorkspaceId(request: FastifyRequest): string {
   return parseUuidV7OrThrow(raw);
 }
 
+async function assertSyncedBlockAccess(
+  db: Kysely<Database> | null,
+  permissionsService: PermissionsService | undefined,
+  request: FastifyRequest,
+  workspaceId: string,
+  syncGroupId: string,
+  action: PermissionAction,
+  fallbackActorId?: unknown,
+): Promise<void> {
+  if (!db || !permissionsService) {
+    return;
+  }
+
+  const actorId = resolveRequestActorId(request, fallbackActorId);
+  const backingBlock = await db
+    .selectFrom('block')
+    .select('id')
+    .where('workspace_id', '=', workspaceId)
+    .where('id', '=', syncGroupId)
+    .executeTakeFirst();
+
+  if (backingBlock) {
+    await permissionsService.assertCan(workspaceId, syncGroupId, actorId, action);
+    return;
+  }
+
+  if (!actorId) {
+    throw new HttpError(401, 'unauthorized', 'Authentication required');
+  }
+
+  const actor = await permissionsService.resolveActor(workspaceId, actorId);
+  if (!actor.isNonGuestMember) {
+    throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
+  }
+}
+
 /**
  * Internal Synced Block resolution endpoints (SDD-01 §2.4, R2 workspace-scoped).
+ * Enforces inherited `PermissionsService` ACLs on GET / PUT / unsync-all.
  * Persists shared Yjs sub-doc state in Postgres (`yjs_doc`) when configured, with a
  * clean workspace-scoped in-memory fallback when running without a database.
  */
-export function registerSyncedBlockRoutes(app: FastifyInstance, db: Kysely<Database> | null): void {
+export function registerSyncedBlockRoutes(
+  app: FastifyInstance,
+  db: Kysely<Database> | null,
+  permissionsService?: PermissionsService,
+): void {
   const persistence = db ? new YjsPersistenceService(db) : null;
   const memoryStore = new Map<string, SyncedMemoryRecord>();
   const unsyncedGroups = new Set<string>();
@@ -50,8 +94,18 @@ export function registerSyncedBlockRoutes(app: FastifyInstance, db: Kysely<Datab
 
   app.get('/internal/synced-blocks/:syncGroupId', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
     const workspaceId = resolveWorkspaceId(request);
+    await assertSyncedBlockAccess(
+      db,
+      permissionsService,
+      request,
+      workspaceId,
+      syncGroupId,
+      'read',
+      query?.['actor_id'],
+    );
     const key = keyFor(workspaceId, syncGroupId);
 
     if (persistence) {
@@ -88,6 +142,7 @@ export function registerSyncedBlockRoutes(app: FastifyInstance, db: Kysely<Datab
   app.put('/internal/synced-blocks/:syncGroupId', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
     const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
+    const rawBody = (request.body ?? {}) as Record<string, unknown>;
     const parsed = UpsertSyncedBlockRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       throw new HttpError(400, 'validation_error', 'Invalid synced block payload', {
@@ -96,6 +151,15 @@ export function registerSyncedBlockRoutes(app: FastifyInstance, db: Kysely<Datab
     }
 
     const { workspace_id: workspaceId, state_base64: stateBase64 } = parsed.data;
+    await assertSyncedBlockAccess(
+      db,
+      permissionsService,
+      request,
+      workspaceId,
+      syncGroupId,
+      'edit_content',
+      rawBody['actor_id'],
+    );
     const incomingUpdate = new Uint8Array(Buffer.from(stateBase64, 'base64'));
     const key = keyFor(workspaceId, syncGroupId);
     const now = new Date().toISOString();
@@ -142,8 +206,18 @@ export function registerSyncedBlockRoutes(app: FastifyInstance, db: Kysely<Datab
 
   app.post('/internal/synced-blocks/:syncGroupId/unsync-all', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
+    const query = request.query as Record<string, unknown> | undefined;
     const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
     const workspaceId = resolveWorkspaceId(request);
+    await assertSyncedBlockAccess(
+      db,
+      permissionsService,
+      request,
+      workspaceId,
+      syncGroupId,
+      'edit',
+      query?.['actor_id'],
+    );
     const key = keyFor(workspaceId, syncGroupId);
 
     unsyncedGroups.add(key);

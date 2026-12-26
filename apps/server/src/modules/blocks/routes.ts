@@ -61,8 +61,12 @@ export function registerBlockRoutes(
 ): void {
   // Workspaces CRUD (registered under /internal/workspaces and /api/workspaces)
   for (const wsPrefix of ['/internal/workspaces', '/api/workspaces'] as const) {
-    app.get(wsPrefix, async (_request, reply) => {
-      const results = await blocksService.listWorkspaces();
+    app.get(wsPrefix, async (request, reply) => {
+      const actorId = resolveRequestActorId(request);
+      const results = await blocksService.listWorkspaces({
+        actorId,
+        includeLegacyOpen: !request.authSession,
+      });
       return reply.status(200).send(
         WorkspaceListResponseSchema.parse({
           object: 'list',
@@ -72,14 +76,28 @@ export function registerBlockRoutes(
     });
 
     app.post(wsPrefix, async (request, reply) => {
+      if (!request.authSession) {
+        throw new HttpError(
+          401,
+          'unauthorized',
+          'Authenticated session required to create a workspace',
+        );
+      }
       const body = parseOrThrow(CreateWorkspaceRequestSchema, request.body);
-      const workspace = await blocksService.createWorkspace(body);
+      const workspace = await blocksService.createWorkspace(body, request.authSession.user.id);
       return reply.status(201).send(WorkspaceSchema.parse(workspace));
     });
 
     app.get(`${wsPrefix}/:workspaceId`, async (request, reply) => {
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const actorId = resolveRequestActorId(request);
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        const actor = await permissionsService.resolveActor(workspaceId, actorId);
+        if (!actor.isLegacyOpenWorkspace && !actor.isWorkspaceMember) {
+          throw new HttpError(404, 'not_found', `Workspace ${workspaceId} not found`);
+        }
+      }
       const workspace = await blocksService.getWorkspace(workspaceId);
       return reply.status(200).send(WorkspaceSchema.parse(workspace));
     });
@@ -87,6 +105,10 @@ export function registerBlockRoutes(
     app.patch(`${wsPrefix}/:workspaceId`, async (request, reply) => {
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
+      const actorId = resolveRequestActorId(request);
+      if (securityPolicyService) {
+        await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+      }
       const body = parseOrThrow(UpdateWorkspaceRequestSchema, request.body);
       const workspace = await blocksService.updateWorkspace(workspaceId, body);
       return reply.status(200).send(WorkspaceSchema.parse(workspace));

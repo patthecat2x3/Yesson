@@ -123,10 +123,11 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
     await db.destroy();
   });
 
-  async function createWorkspace(name: string): Promise<string> {
+  async function createWorkspace(name: string, ownerCookie: string): Promise<string> {
     const res = await app.inject({
       method: 'POST',
       url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
       payload: {
         slug: `ws-${createUuidV7().slice(0, 12)}`,
         name,
@@ -281,8 +282,8 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
   });
 
   it('supports unlimited workspace members, groups, and guests with zero seat-limit checks (R1)', async () => {
-    const workspaceId = await createWorkspace('Unlimited Team');
     const owner = await signUpUser('owner-r1', 'Owner R1');
+    const workspaceId = await createWorkspace('Unlimited Team', owner.cookie);
 
     // Add owner + 12 members (zero seat limits)
     const addOwner = await app.inject({
@@ -352,8 +353,8 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
   });
 
   it('proves recursive tree inheritance, explicit overrides, restrict_access isolation, public_link, and zero leaks across REST, Search, Backlinks, Graph, Relations/Rollups & Hocuspocus', async () => {
-    const workspaceId = await createWorkspace('ACL Inheritance Workspace');
     const alice = await signUpUser('alice-acl', 'Alice Owner');
+    const workspaceId = await createWorkspace('ACL Inheritance Workspace', alice.cookie);
     const bob = await signUpUser('bob-acl', 'Bob Member');
     const engMember = await signUpUser('eng-acl', 'Eng Member');
     const outsider = await signUpUser('outsider-acl', 'Outsider');
@@ -832,8 +833,8 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
   });
 
   it('enforces can_edit_content vs can_edit vs full_access on databases', async () => {
-    const workspaceId = await createWorkspace('DB ACL Workspace');
     const owner = await signUpUser('db-owner', 'DB Owner');
+    const workspaceId = await createWorkspace('DB ACL Workspace', owner.cookie);
     const contentEditor = await signUpUser('db-content', 'Content Editor');
     const schemaEditor = await signUpUser('db-schema', 'Schema Editor');
 
@@ -985,8 +986,8 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
   });
 
   it('strictly scopes external guests to invited pages and their non-restricted subtrees', async () => {
-    const workspaceId = await createWorkspace('Guest Scoping Workspace');
     const owner = await signUpUser('guest-owner', 'Workspace Owner');
+    const workspaceId = await createWorkspace('Guest Scoping Workspace', owner.cookie);
     const guest = await signUpUser('external-guest', 'External Guest');
 
     await identityService.addMember({

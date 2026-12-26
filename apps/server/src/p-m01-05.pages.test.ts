@@ -4,7 +4,6 @@ import {
   PageSnapshotListResponseSchema,
   PageSnapshotSummarySchema,
   RestoreSnapshotResponseSchema,
-  WorkspaceSchema,
   createUuidV7,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
@@ -39,13 +38,11 @@ describe('P-M01-05: Server-Side Page Lock, Duplicate Page & Unlimited Page Histo
     });
 
     const slug = `test-m01-05-${createUuidV7().slice(0, 8)}`;
-    const wsRes = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: { slug, name: 'P-M01-05 Test Workspace' },
-    });
-    expect(wsRes.statusCode).toBe(201);
-    workspaceId = WorkspaceSchema.parse(wsRes.json()).id;
+    workspaceId = createUuidV7();
+    await db
+      .insertInto('workspace')
+      .values({ id: workspaceId, slug, name: 'P-M01-05 Test Workspace' })
+      .execute();
   });
 
   afterAll(async () => {

@@ -184,7 +184,18 @@ describe('P-M04-04 / TC-M04 / ISS-02 — 50 Simultaneous Yjs Co-Editors 30-Secon
     await new Promise((r) => setTimeout(r, 200));
     if (db) {
       for (const wsId of createdWorkspaceIds) {
-        await db.deleteFrom('workspace').where('id', '=', wsId).execute();
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            await db.deleteFrom('workspace').where('id', '=', wsId).execute();
+            break;
+          } catch (err) {
+            if ((err as { code?: string }).code === '40P01' && attempt < 2) {
+              await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+              continue;
+            }
+            throw err;
+          }
+        }
       }
       if (createdUserIds.length > 0) {
         await db.deleteFrom('user').where('id', 'in', createdUserIds).execute();

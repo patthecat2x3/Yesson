@@ -2,7 +2,6 @@ import {
   BacklinksResponseSchema,
   BlockSchema,
   GraphResponseSchema,
-  WorkspaceSchema,
   createUuidV7,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
@@ -79,27 +78,23 @@ describe('P-M02-03: Backlinks Engine, Link Projections & Permission-Filtered /ap
       },
     });
 
-    const wsRes = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: {
-        slug: `test-m02-03-${createUuidV7().slice(0, 8)}`,
-        name: 'P-M02-03 Graph & Backlinks Workspace',
-      },
-    });
-    expect(wsRes.statusCode).toBe(201);
-    workspaceId = WorkspaceSchema.parse(wsRes.json()).id;
-
-    const otherRes = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: {
-        slug: `test-m02-03-other-${createUuidV7().slice(0, 8)}`,
-        name: 'Isolated Other Workspace',
-      },
-    });
-    expect(otherRes.statusCode).toBe(201);
-    otherWorkspaceId = WorkspaceSchema.parse(otherRes.json()).id;
+    workspaceId = createUuidV7();
+    otherWorkspaceId = createUuidV7();
+    await db
+      .insertInto('workspace')
+      .values([
+        {
+          id: workspaceId,
+          slug: `test-m02-03-${createUuidV7().slice(0, 8)}`,
+          name: 'P-M02-03 Graph & Backlinks Workspace',
+        },
+        {
+          id: otherWorkspaceId,
+          slug: `test-m02-03-other-${createUuidV7().slice(0, 8)}`,
+          name: 'Isolated Other Workspace',
+        },
+      ])
+      .execute();
   });
 
   afterAll(async () => {

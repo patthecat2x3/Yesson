@@ -1,5 +1,7 @@
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { WorkspaceSchema } from './blocks.js';
+import { AuthSessionInfoSchema, UserSchema, WorkspaceMemberSchema } from './identity.js';
 import { uuidV7Schema } from './uuidv7.js';
 
 extendZodWithOpenApi(z);
@@ -482,3 +484,79 @@ export const ScimErrorSchema = z
   .openapi('ScimError');
 
 export type ScimError = z.infer<typeof ScimErrorSchema>;
+
+// ---------------------------------------------------------------------------
+// Runtime Route/WS/MCP Security Classifications & First-Admin Bootstrap (MS-13)
+// ---------------------------------------------------------------------------
+
+export const RouteSecurityClassificationSchema = z
+  .enum([
+    'public_unauthenticated',
+    'workspace_acl',
+    'workspace_admin',
+    'host_admin',
+    'bot_acl',
+    'scim_bearer',
+  ])
+  .openapi('RouteSecurityClassification');
+
+export type RouteSecurityClassification = z.infer<typeof RouteSecurityClassificationSchema>;
+
+export const BootstrapStatusResponseSchema = z
+  .object({
+    bootstrapped: z.boolean(),
+    needs_bootstrap: z.boolean(),
+    bootstrap_token_required: z.boolean(),
+  })
+  .openapi('BootstrapStatusResponse');
+
+export type BootstrapStatusResponse = z.infer<typeof BootstrapStatusResponseSchema>;
+
+export const InstanceBootstrapRequestSchema = z
+  .object({
+    email: z.string().trim().email().max(320),
+    password: z.string().min(8).max(256),
+    name: z.string().trim().min(1).max(200),
+    workspace_name: z.string().trim().min(1).max(200).default('My Workspace'),
+    workspace_slug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with hyphens')
+      .optional(),
+    bootstrap_token: z.string().min(1).max(512).optional(),
+  })
+  .openapi('InstanceBootstrapRequest');
+
+export type InstanceBootstrapRequest = z.infer<typeof InstanceBootstrapRequestSchema>;
+
+export const InstanceBootstrapResponseSchema = z
+  .object({
+    user: UserSchema,
+    session: AuthSessionInfoSchema,
+    workspace: WorkspaceSchema,
+    member: WorkspaceMemberSchema,
+  })
+  .openapi('InstanceBootstrapResponse');
+
+export type InstanceBootstrapResponse = z.infer<typeof InstanceBootstrapResponseSchema>;
+
+export const WorkspaceBootstrapAdminRequestSchema = z
+  .object({
+    bootstrap_token: z.string().min(1).max(512).optional(),
+  })
+  .openapi('WorkspaceBootstrapAdminRequest');
+
+export type WorkspaceBootstrapAdminRequest = z.infer<typeof WorkspaceBootstrapAdminRequestSchema>;
+
+export const WorkspaceBootstrapAdminResponseSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    user_id: uuidV7Schema,
+    role: z.literal('workspace_owner'),
+    bootstrapped_at: z.string().datetime(),
+  })
+  .openapi('WorkspaceBootstrapAdminResponse');
+
+export type WorkspaceBootstrapAdminResponse = z.infer<typeof WorkspaceBootstrapAdminResponseSchema>;

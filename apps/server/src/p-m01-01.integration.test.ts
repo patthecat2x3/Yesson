@@ -8,7 +8,6 @@ import {
   BlockListResponseSchema,
   BlockSchema,
   PermanentDeleteResponseSchema,
-  WorkspaceSchema,
   createUuidV7,
   isUuidV7,
 } from '@yesson/contracts';
@@ -47,14 +46,11 @@ describe('P-M01-01: Block Data Model, Yjs/Hocuspocus Persistence & Projections W
     });
 
     const slug = `test-ws-${createUuidV7().slice(0, 8)}`;
-    const wsRes = await app.inject({
-      method: 'POST',
-      url: '/internal/workspaces',
-      payload: { slug, name: 'P-M01-01 Integration Workspace' },
-    });
-    expect(wsRes.statusCode).toBe(201);
-    const ws = WorkspaceSchema.parse(wsRes.json());
-    workspaceId = ws.id;
+    workspaceId = createUuidV7();
+    await db
+      .insertInto('workspace')
+      .values({ id: workspaceId, slug, name: 'P-M01-01 Integration Workspace' })
+      .execute();
   });
 
   afterAll(async () => {

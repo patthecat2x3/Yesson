@@ -39,7 +39,26 @@ function isDedicatedBearerRoute(url: string): boolean {
 
 function isPublicRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
+  // Authenticated mutations on published pages must never bypass `requireAuth`.
+  if (
+    (pathOnly.startsWith('/api/public/') || pathOnly.startsWith('/public-data/')) &&
+    (pathOnly.endsWith('/duplicate') || pathOnly.endsWith('/content'))
+  ) {
+    return false;
+  }
   return PUBLIC_ROUTE_PREFIXES.some((prefix) => pathOnly === prefix || pathOnly.startsWith(prefix));
+}
+
+function isSignedBlobFetchRequest(request: FastifyRequest): boolean {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return false;
+  }
+  const pathOnly = request.url.split('?')[0] ?? request.url;
+  if (!pathOnly.startsWith('/internal/blobs/')) {
+    return false;
+  }
+  const query = request.query as Record<string, unknown> | undefined;
+  return typeof query?.['token'] === 'string' && query['token'].trim().length > 0;
 }
 
 /**
@@ -87,7 +106,8 @@ export function registerAuthContextHook(
       options.requireAuth &&
       !request.actorId &&
       !request.isPublicLinkRequest &&
-      !isPublicRoute(request.url)
+      !isPublicRoute(request.url) &&
+      !isSignedBlobFetchRequest(request)
     ) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
     }

@@ -27,6 +27,8 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
   let tmpBlobDir: string;
   let workspaceId: string;
   let otherWorkspaceId: string;
+  let ownerUserId: string;
+  let ownerCookie: string;
 
   beforeAll(async () => {
     await runMigrations(TEST_DATABASE_URL);
@@ -113,9 +115,27 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
       },
     });
 
+    const signUpRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sign-up/email',
+      payload: {
+        email: `media-owner-${createUuidV7().slice(-8)}@yesson.test`,
+        password: 'StrongPassword123!',
+        name: 'Media Owner',
+      },
+    });
+    expect(signUpRes.statusCode).toBe(201);
+    ownerUserId = (signUpRes.json() as { user: { id: string } }).user.id;
+    const rawCookies = signUpRes.headers['set-cookie'];
+    ownerCookie = (Array.isArray(rawCookies) ? rawCookies : [rawCookies ?? ''])
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
+
     const ws1 = await app.inject({
       method: 'POST',
       url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
       payload: { slug: `media-ws-1-${createUuidV7().slice(-8)}`, name: 'Media WS 1' },
     });
     expect(ws1.statusCode).toBe(201);
@@ -124,6 +144,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const ws2 = await app.inject({
       method: 'POST',
       url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
       payload: { slug: `media-ws-2-${createUuidV7().slice(-8)}`, name: 'Media WS 2' },
     });
     expect(ws2.statusCode).toBe(201);
@@ -136,6 +157,9 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     }
     if (otherWorkspaceId) {
       await db.deleteFrom('workspace').where('id', '=', otherWorkspaceId).execute();
+    }
+    if (ownerUserId) {
+      await db.deleteFrom('user').where('id', '=', ownerUserId).execute();
     }
     await app.close();
     await db.destroy();
@@ -157,7 +181,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const firstRes = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=sample.bin`,
-      headers: { 'content-type': 'application/octet-stream' },
+      headers: { cookie: ownerCookie, 'content-type': 'application/octet-stream' },
       payload,
     });
     expect(firstRes.statusCode).toBe(201);
@@ -173,7 +197,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const secondRes = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=duplicate.bin`,
-      headers: { 'content-type': 'application/octet-stream' },
+      headers: { cookie: ownerCookie, 'content-type': 'application/octet-stream' },
       payload,
     });
     expect(secondRes.statusCode).toBe(201);
@@ -186,6 +210,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const crossWsRes = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${first.id}?workspace_id=${otherWorkspaceId}`,
+      headers: { cookie: ownerCookie },
     });
     expect(crossWsRes.statusCode).toBe(404);
   });
@@ -198,7 +223,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const uploadRes = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=clip.mp4`,
-      headers: { 'content-type': 'video/mp4' },
+      headers: { cookie: ownerCookie, 'content-type': 'video/mp4' },
       payload: mediaBytes,
     });
     expect(uploadRes.statusCode).toBe(201);
@@ -208,6 +233,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const fullRes = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${asset.id}`,
+      headers: { cookie: ownerCookie },
     });
     expect(fullRes.statusCode).toBe(200);
     expect(fullRes.headers['accept-ranges']).toBe('bytes');
@@ -219,7 +245,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const cachedRes = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${asset.id}`,
-      headers: { 'if-none-match': `"sha256-${asset.sha256}"` },
+      headers: { cookie: ownerCookie, 'if-none-match': `"sha256-${asset.sha256}"` },
     });
     expect(cachedRes.statusCode).toBe(304);
 
@@ -227,7 +253,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const range1 = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${asset.id}`,
-      headers: { range: 'bytes=0-9' },
+      headers: { cookie: ownerCookie, range: 'bytes=0-9' },
     });
     expect(range1.statusCode).toBe(206);
     expect(range1.headers['content-range']).toBe(`bytes 0-9/${mediaBytes.byteLength}`);
@@ -237,7 +263,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const range2 = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${asset.id}`,
-      headers: { range: 'bytes=-6' },
+      headers: { cookie: ownerCookie, range: 'bytes=-6' },
     });
     expect(range2.statusCode).toBe(206);
     expect(range2.body).toBe('uvwxyz');
@@ -246,7 +272,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const rangeInvalid = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${asset.id}`,
-      headers: { range: 'bytes=9999-10000' },
+      headers: { cookie: ownerCookie, range: 'bytes=9999-10000' },
     });
     expect(rangeInvalid.statusCode).toBe(416);
     expect(rangeInvalid.headers['content-range']).toBe(`bytes */${mediaBytes.byteLength}`);
@@ -257,7 +283,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const htmlUp = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=evil.html`,
-      headers: { 'content-type': 'text/html' },
+      headers: { cookie: ownerCookie, 'content-type': 'text/html' },
       payload: xssHtml,
     });
     expect(htmlUp.statusCode).toBe(201);
@@ -266,6 +292,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const htmlServe = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${htmlAsset.id}`,
+      headers: { cookie: ownerCookie },
     });
     expect(htmlServe.statusCode).toBe(200);
     expect(htmlServe.headers['content-disposition']).toBe('attachment; filename="evil.html"');
@@ -279,7 +306,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const svgUp = await app.inject({
       method: 'POST',
       url: `/internal/blobs?workspace_id=${workspaceId}&filename=icon.svg`,
-      headers: { 'content-type': 'image/svg+xml' },
+      headers: { cookie: ownerCookie, 'content-type': 'image/svg+xml' },
       payload: xssSvg,
     });
     expect(svgUp.statusCode).toBe(201);
@@ -288,6 +315,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const svgServe = await app.inject({
       method: 'GET',
       url: `/internal/blobs/${svgAsset.id}`,
+      headers: { cookie: ownerCookie },
     });
     expect(svgServe.statusCode).toBe(200);
     expect(svgServe.headers['content-disposition']).toBe('attachment; filename="icon.svg"');
@@ -337,6 +365,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
       const res = await app.inject({
         method: 'POST',
         url: '/internal/unfurl',
+        headers: { cookie: ownerCookie },
         payload: { url },
       });
       expect(res.statusCode, `Expected SSRF block for ${url}`).toBe(400);
@@ -347,6 +376,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const res = await app.inject({
       method: 'POST',
       url: '/internal/unfurl',
+      headers: { cookie: ownerCookie },
       payload: { url: 'https://docs.example.com/guide' },
     });
     expect(res.statusCode).toBe(200);
@@ -363,6 +393,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const ytRes = await app.inject({
       method: 'POST',
       url: '/internal/unfurl',
+      headers: { cookie: ownerCookie },
       payload: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
     expect(ytRes.statusCode).toBe(200);

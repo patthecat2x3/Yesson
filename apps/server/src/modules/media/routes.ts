@@ -1,23 +1,38 @@
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
-import { UnfurlRequestSchema } from '@yesson/contracts';
+import { UnfurlRequestSchema, isUuidV7 } from '@yesson/contracts';
 import type { BlobStore } from '@yesson/storage';
 import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
-import { BlobAssetService, buildSafeServeHeaders, parseByteRangeHeader } from './blobs.js';
+import { resolveRequestActorId } from '../permissions/request-context.js';
+import type { PermissionsService } from '../permissions/service.js';
+import {
+  BlobAssetService,
+  buildSafeServeHeaders,
+  parseByteRangeHeader,
+  verifyBlobAccessToken,
+} from './blobs.js';
 import { type UnfurlOptions, unfurlUrl } from './unfurl.js';
 
 export interface MediaRoutesOptions {
   db: Kysely<Database> | null;
   blobStore: BlobStore;
+  permissionsService?: PermissionsService;
+  authSecret?: string;
   unfurlOptions?: UnfurlOptions;
 }
 
 export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOptions): void {
-  // 1. SSRF-hardened URL Unfurler (works with or without Postgres)
+  const { permissionsService, authSecret = '' } = options;
+
+  // 1. SSRF-hardened URL Unfurler — requires an authenticated actor
   app.post('/internal/unfurl', async (request, reply) => {
+    const actorId = resolveRequestActorId(request);
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
     const parsed = UnfurlRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       throw new HttpError(
@@ -32,6 +47,10 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
   });
 
   app.get<{ Querystring: { url?: string } }>('/internal/unfurl', async (request, reply) => {
+    const actorId = resolveRequestActorId(request);
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
     const parsed = UnfurlRequestSchema.safeParse({ url: request.query.url });
     if (!parsed.success) {
       throw new HttpError(400, 'validation_error', 'Invalid unfurl URL', parsed.error.flatten());
@@ -54,25 +73,61 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
     });
 
     mediaScope.post<{
-      Querystring: { workspace_id?: string; filename?: string; created_by?: string };
+      Querystring: {
+        workspace_id?: string;
+        filename?: string;
+        created_by?: string;
+        block_id?: string;
+        page_id?: string;
+      };
     }>(
       '/internal/blobs',
       {
         bodyLimit: Number.MAX_SAFE_INTEGER,
       },
       async (request, reply) => {
+        const actorId = resolveRequestActorId(request);
+        if (!actorId) {
+          throw new HttpError(401, 'unauthorized', 'Authentication required');
+        }
+
         const workspaceId =
           request.query.workspace_id ??
           (typeof request.headers['x-workspace-id'] === 'string'
             ? request.headers['x-workspace-id']
             : undefined);
 
-        if (!workspaceId) {
+        if (!workspaceId || !isUuidV7(workspaceId)) {
           throw new HttpError(
             400,
             'validation_error',
-            'workspace_id query param or x-workspace-id header is required',
+            'Valid workspace_id query param or x-workspace-id header is required',
           );
+        }
+
+        const targetBlockId =
+          request.query.block_id ??
+          request.query.page_id ??
+          (typeof request.headers['x-block-id'] === 'string'
+            ? request.headers['x-block-id']
+            : undefined);
+
+        if (permissionsService) {
+          if (targetBlockId) {
+            if (!isUuidV7(targetBlockId)) {
+              throw new HttpError(400, 'validation_error', 'block_id must be a valid UUIDv7');
+            }
+            await permissionsService.assertCan(workspaceId, targetBlockId, actorId, 'edit_content');
+          } else {
+            const actor = await permissionsService.resolveActor(workspaceId, actorId);
+            if (!actor.isNonGuestMember) {
+              throw new HttpError(
+                403,
+                'forbidden',
+                'Workspace member access or page edit permission is required to upload blobs',
+              );
+            }
+          }
         }
 
         const headerFilename =
@@ -84,11 +139,7 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
           typeof request.headers['content-type'] === 'string'
             ? request.headers['content-type']
             : 'application/octet-stream';
-        const createdBy =
-          request.query.created_by ??
-          (typeof request.headers['x-actor-id'] === 'string'
-            ? request.headers['x-actor-id']
-            : null);
+        const createdBy = actorId;
 
         const bodyStream = request.body as NodeJS.ReadableStream | Buffer | string | undefined;
         const stream: NodeJS.ReadableStream =
@@ -116,7 +167,14 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
 
     mediaScope.get<{
       Params: { id: string };
-      Querystring: { workspace_id?: string; download?: string };
+      Querystring: {
+        workspace_id?: string;
+        download?: string;
+        token?: string;
+        block_id?: string;
+        page_id?: string;
+        actor_id?: string;
+      };
     }>('/internal/blobs/:id', async (request, reply) => {
       const workspaceId =
         request.query.workspace_id ??
@@ -127,6 +185,50 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
       const asset = await blobService.getAssetById(request.params.id, workspaceId);
       if (!asset) {
         throw new HttpError(404, 'not_found', 'Blob asset not found');
+      }
+
+      const signedToken = typeof request.query.token === 'string' ? request.query.token.trim() : '';
+      let authorized = false;
+
+      if (signedToken.length > 0) {
+        if (
+          !verifyBlobAccessToken(
+            signedToken,
+            { blobId: asset.id, workspaceId: asset.workspace_id },
+            authSecret,
+          )
+        ) {
+          throw new HttpError(403, 'forbidden', 'Invalid or expired blob access token');
+        }
+        authorized = true;
+      }
+
+      if (!authorized && permissionsService) {
+        const actorId = resolveRequestActorId(request, request.query.actor_id);
+        const targetBlockId =
+          request.query.block_id ??
+          request.query.page_id ??
+          (typeof request.headers['x-block-id'] === 'string'
+            ? request.headers['x-block-id']
+            : undefined);
+
+        if (targetBlockId) {
+          if (!isUuidV7(targetBlockId)) {
+            throw new HttpError(400, 'validation_error', 'block_id must be a valid UUIDv7');
+          }
+          await permissionsService.assertCan(asset.workspace_id, targetBlockId, actorId, 'read');
+          authorized = true;
+        } else {
+          if (!actorId) {
+            throw new HttpError(401, 'unauthorized', 'Authentication required');
+          }
+          const actor = await permissionsService.resolveActor(asset.workspace_id, actorId);
+          if (!actor.isNonGuestMember) {
+            // Zero-leak: outsiders, bots, and guests without an authorized block_id get 404
+            throw new HttpError(404, 'not_found', 'Blob asset not found');
+          }
+          authorized = true;
+        }
       }
 
       const forceDownload = request.query.download === '1' || request.query.download === 'true';

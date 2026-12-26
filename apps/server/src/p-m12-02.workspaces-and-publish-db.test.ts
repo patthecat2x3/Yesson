@@ -19,6 +19,8 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
   let app: FastifyInstance;
   let db: ReturnType<typeof createDatabase>;
   let tmpBlobDir: string;
+  let ownerUserId: string;
+  let ownerCookie: string;
   const createdWorkspaceIds: string[] = [];
 
   beforeAll(async () => {
@@ -43,6 +45,23 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
       enableRetentionScheduler: false,
       enableBulkExportWorker: false,
     });
+
+    const signUpRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/sign-up/email',
+      payload: {
+        email: `ms12-owner-${createUuidV7().slice(-8)}@yesson.test`,
+        password: 'StrongPassword123!',
+        name: 'MS12 Owner',
+      },
+    });
+    expect(signUpRes.statusCode).toBe(201);
+    ownerUserId = (signUpRes.json() as { user: { id: string } }).user.id;
+    const rawCookies = signUpRes.headers['set-cookie'];
+    ownerCookie = (Array.isArray(rawCookies) ? rawCookies : [rawCookies ?? ''])
+      .map((c) => c.split(';')[0] ?? '')
+      .filter(Boolean)
+      .join('; ');
   });
 
   afterAll(async () => {
@@ -54,6 +73,13 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
         .execute()
         .catch(() => {});
     }
+    if (ownerUserId) {
+      await db
+        .deleteFrom('user')
+        .where('id', '=', ownerUserId)
+        .execute()
+        .catch(() => {});
+    }
     await db?.destroy();
     await rm(tmpBlobDir, { recursive: true, force: true });
   });
@@ -62,6 +88,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const createRes = await app.inject({
       method: 'POST',
       url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
       payload: {
         name: 'MS12 Workspace',
         slug: `ms12-ws-${createUuidV7().slice(-8)}`,
@@ -71,7 +98,11 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const ws = createRes.json() as { id: string; name: string; slug: string };
     createdWorkspaceIds.push(ws.id);
 
-    const listRes = await app.inject({ method: 'GET', url: '/internal/workspaces' });
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
+    });
     expect(listRes.statusCode).toBe(200);
     const listBody = listRes.json() as { object: string; results: Array<{ id: string }> };
     expect(listBody.results.some((item) => item.id === ws.id)).toBe(true);
@@ -79,6 +110,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const patchRes = await app.inject({
       method: 'PATCH',
       url: `/internal/workspaces/${ws.id}`,
+      headers: { cookie: ownerCookie },
       payload: { name: 'MS12 Workspace Renamed' },
     });
     expect(patchRes.statusCode).toBe(200);
@@ -88,6 +120,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const pageRes = await app.inject({
       method: 'POST',
       url: '/internal/pages',
+      headers: { cookie: ownerCookie },
       payload: {
         id: explicitPageId,
         workspace_id: ws.id,
@@ -102,6 +135,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const wsRes = await app.inject({
       method: 'POST',
       url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
       payload: {
         name: 'Publish DB Workspace',
         slug: `ms12-pub-${createUuidV7().slice(-8)}`,
@@ -115,6 +149,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const dbRes = await app.inject({
       method: 'POST',
       url: '/api/databases',
+      headers: { cookie: ownerCookie },
       payload: {
         workspace_id: ws.id,
         title: 'Release Tracker',
@@ -137,6 +172,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const rowRes = await app.inject({
       method: 'POST',
       url: `/api/databases/${colDetail.id}/rows`,
+      headers: { cookie: ownerCookie },
       payload: {
         workspace_id: ws.id,
         title: 'Ship MS-12 Part 2',
@@ -149,6 +185,7 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     const pubRes = await app.inject({
       method: 'PUT',
       url: `/api/pages/${colDetail.block_id}/publish`,
+      headers: { cookie: ownerCookie },
       payload: {
         workspace_id: ws.id,
         slug,

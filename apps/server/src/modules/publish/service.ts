@@ -19,6 +19,7 @@ import { type Kysely, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { BlockRow, Database, PublishedPageRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { signBlobAccessToken } from '../media/blobs.js';
 import type { PermissionsService } from '../permissions/service.js';
 import {
   collectEmbeddedCollectionIdsFromYDoc,
@@ -108,6 +109,7 @@ export class PublishService {
     private readonly db: Kysely<Database>,
     private readonly permissionsService: PermissionsService,
     private readonly securityPolicyService: SecurityPolicyService,
+    private readonly authSecret?: string,
   ) {}
 
   private async appendOutbox(
@@ -656,7 +658,12 @@ export class PublishService {
             : `/public/${publish.slug}?page_id=${match.id}`;
         return { href, label: match.title };
       },
-      resolveBlobSrc: (blobId) => `/internal/blobs/${blobId}`,
+      resolveBlobSrc: (blobId) =>
+        this.authSecret
+          ? `/internal/blobs/${blobId}?token=${encodeURIComponent(
+              signBlobAccessToken({ blobId, workspaceId: publish.workspace_id }, this.authSecret),
+            )}`
+          : `/internal/blobs/${blobId}`,
       resolveDatabaseHtml: (cid) => dbSnapshots.byCollectionId.get(cid) ?? null,
     });
     const html = [dbSnapshots.fullPageDbHtml, bodyHtml].filter(Boolean).join('\n');
