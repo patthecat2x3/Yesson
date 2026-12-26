@@ -93,6 +93,21 @@ export interface ServerConfig {
   exportMirrorSchedule: string;
   publicApiRateLimitMax: number;
   publicApiRateLimitWindowMs: number;
+  authRateLimitMax: number;
+  authRateLimitWindowMs: number;
+  internalApiRateLimitMax: number;
+  internalApiRateLimitWindowMs: number;
+  searchRateLimitMax: number;
+  searchRateLimitWindowMs: number;
+  uploadsRateLimitMax: number;
+  uploadsRateLimitWindowMs: number;
+  publicFormRateLimitMax: number;
+  publicFormRateLimitWindowMs: number;
+  wsUpgradeRateLimitMax: number;
+  wsUpgradeRateLimitWindowMs: number;
+  authLockoutThreshold: number;
+  authLockoutBaseSeconds: number;
+  authLockoutMaxSeconds: number;
 }
 
 export function isLoopbackHost(host: string): boolean {
@@ -380,6 +395,77 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     exportMirrorSchedule: env['EXPORT_MIRROR_SCHEDULE'] ?? '0 2 * * *',
     publicApiRateLimitMax: Number(env['PUBLIC_API_RATE_LIMIT_MAX'] ?? '180'),
     publicApiRateLimitWindowMs: Number(env['PUBLIC_API_RATE_LIMIT_WINDOW_MS'] ?? '60000'),
+    authRateLimitMax: parsePositiveInt(env['AUTH_RATE_LIMIT_MAX'], 30, 'AUTH_RATE_LIMIT_MAX'),
+    authRateLimitWindowMs: parsePositiveInt(
+      env['AUTH_RATE_LIMIT_WINDOW_MS'],
+      60_000,
+      'AUTH_RATE_LIMIT_WINDOW_MS',
+    ),
+    internalApiRateLimitMax: parsePositiveInt(
+      env['INTERNAL_API_RATE_LIMIT_MAX'],
+      600,
+      'INTERNAL_API_RATE_LIMIT_MAX',
+    ),
+    internalApiRateLimitWindowMs: parsePositiveInt(
+      env['INTERNAL_API_RATE_LIMIT_WINDOW_MS'],
+      60_000,
+      'INTERNAL_API_RATE_LIMIT_WINDOW_MS',
+    ),
+    searchRateLimitMax: parsePositiveInt(
+      env['SEARCH_RATE_LIMIT_MAX'],
+      120,
+      'SEARCH_RATE_LIMIT_MAX',
+    ),
+    searchRateLimitWindowMs: parsePositiveInt(
+      env['SEARCH_RATE_LIMIT_WINDOW_MS'],
+      60_000,
+      'SEARCH_RATE_LIMIT_WINDOW_MS',
+    ),
+    uploadsRateLimitMax: parsePositiveInt(
+      env['UPLOADS_RATE_LIMIT_MAX'],
+      60,
+      'UPLOADS_RATE_LIMIT_MAX',
+    ),
+    uploadsRateLimitWindowMs: parsePositiveInt(
+      env['UPLOADS_RATE_LIMIT_WINDOW_MS'],
+      60_000,
+      'UPLOADS_RATE_LIMIT_WINDOW_MS',
+    ),
+    publicFormRateLimitMax: parsePositiveInt(
+      env['PUBLIC_FORM_RATE_LIMIT_MAX'],
+      20,
+      'PUBLIC_FORM_RATE_LIMIT_MAX',
+    ),
+    publicFormRateLimitWindowMs: parsePositiveInt(
+      env['PUBLIC_FORM_RATE_LIMIT_WINDOW_MS'],
+      60_000,
+      'PUBLIC_FORM_RATE_LIMIT_WINDOW_MS',
+    ),
+    wsUpgradeRateLimitMax: parsePositiveInt(
+      env['WS_UPGRADE_RATE_LIMIT_MAX'],
+      120,
+      'WS_UPGRADE_RATE_LIMIT_MAX',
+    ),
+    wsUpgradeRateLimitWindowMs: parsePositiveInt(
+      env['WS_UPGRADE_RATE_LIMIT_WINDOW_MS'],
+      60_000,
+      'WS_UPGRADE_RATE_LIMIT_WINDOW_MS',
+    ),
+    authLockoutThreshold: parsePositiveInt(
+      env['AUTH_LOCKOUT_THRESHOLD'],
+      5,
+      'AUTH_LOCKOUT_THRESHOLD',
+    ),
+    authLockoutBaseSeconds: parsePositiveInt(
+      env['AUTH_LOCKOUT_BASE_SECONDS'],
+      60,
+      'AUTH_LOCKOUT_BASE_SECONDS',
+    ),
+    authLockoutMaxSeconds: parsePositiveInt(
+      env['AUTH_LOCKOUT_MAX_SECONDS'],
+      3_600,
+      'AUTH_LOCKOUT_MAX_SECONDS',
+    ),
   };
 
   if (env['DATABASE_URL']) {

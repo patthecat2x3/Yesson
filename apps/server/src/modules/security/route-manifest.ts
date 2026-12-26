@@ -554,6 +554,12 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     ['GET', '/:workspaceId/audit-log', 'workspace_admin', 'Query immutable workspace audit log'],
     ['GET', '/:workspaceId/audit-log/export', 'workspace_admin', 'Export workspace audit log'],
     ['POST', '/:workspaceId/audit-log/process', 'workspace_admin', 'Drain audit log outbox worker'],
+    [
+      'GET',
+      '/:workspaceId/audit/verify',
+      'workspace_admin',
+      'Verify SHA-256 hash-chain integrity of workspace audit log',
+    ],
     ['GET', '/:workspaceId/retention', 'workspace_admin', 'Read workspace trash retention policy'],
     [
       'PUT',

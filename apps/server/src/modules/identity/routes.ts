@@ -50,6 +50,7 @@ import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import type { RateLimitService } from '../security/rate-limit-service.js';
 import type { AuthAdapter } from './auth-adapter.js';
 import type { MfaService } from './mfa-service.js';
 import type { IdentityService } from './service.js';
@@ -103,6 +104,7 @@ export function registerIdentityRoutes(
   permissionsService?: PermissionsService,
   securityPolicyService?: SecurityPolicyService,
   mfaService?: MfaService,
+  rateLimitService?: RateLimitService,
 ): void {
   // ---------------------------------------------------------------------------
   // Authentication (Better Auth behind AuthAdapter)
@@ -125,20 +127,89 @@ export function registerIdentityRoutes(
 
   app.post('/api/auth/sign-in/email', async (request, reply) => {
     const body = parseOrThrow(SignInEmailRequestSchema, request.body);
+    const ipAddress = request.ip || null;
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null;
+
+    // Progressive brute-force account lockout check BEFORE verifying credentials
+    if (rateLimitService) {
+      const lock = await rateLimitService.checkLockout('login', body.email);
+      if (lock.locked) {
+        reply.header('Retry-After', String(lock.retryAfterSeconds));
+        await identityService
+          .recordAuthSecurityAudit('auth.account_locked', {
+            email: body.email,
+            ipAddress,
+            userAgent,
+            failureCount: lock.failures,
+            lockoutSeconds: lock.retryAfterSeconds,
+            lockoutCount: lock.lockoutCount,
+            reason: 'brute_force_lockout_active',
+          })
+          .catch(() => {});
+        throw new HttpError(
+          429,
+          'rate_limited',
+          `Account temporarily locked due to repeated failed sign-in attempts. Retry after ${lock.retryAfterSeconds} second(s).`,
+          {
+            surface: 'auth',
+            reason: 'account_locked',
+            retry_after_seconds: lock.retryAfterSeconds,
+            lockout_count: lock.lockoutCount,
+          },
+        );
+      }
+    }
+
     if (securityPolicyService) {
       await securityPolicyService.assertEmailPasswordSignInAllowed(body.email, {
         ...(body.workspace_id ? { workspaceId: body.workspace_id } : {}),
         ...(body.break_glass !== undefined ? { breakGlass: body.break_glass } : {}),
       });
     }
-    const result = await authAdapter.signInEmail(body);
-    const forwarded = request.headers['x-forwarded-for'];
-    const ipAddress =
-      typeof forwarded === 'string' && forwarded.trim() !== ''
-        ? forwarded.split(',')[0]!.trim()
-        : request.ip || null;
-    const userAgent =
-      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null;
+
+    let result;
+    try {
+      result = await authAdapter.signInEmail(body);
+    } catch (err) {
+      if (err instanceof HttpError && err.statusCode === 401 && rateLimitService) {
+        const failure = await rateLimitService.recordAuthFailure('login', body.email);
+        await identityService
+          .recordAuthSecurityAudit(
+            failure.newlyLocked ? 'auth.account_locked' : 'auth.login_failed',
+            {
+              email: body.email,
+              ipAddress,
+              userAgent,
+              failureCount: failure.failures,
+              ...(failure.locked ? { lockoutSeconds: failure.retryAfterSeconds } : {}),
+              lockoutCount: failure.lockoutCount,
+              reason: failure.newlyLocked ? 'brute_force_lockout_triggered' : 'invalid_credentials',
+            },
+          )
+          .catch(() => {});
+        if (failure.locked) {
+          reply.header('Retry-After', String(failure.retryAfterSeconds));
+          throw new HttpError(
+            429,
+            'rate_limited',
+            `Account temporarily locked due to repeated failed sign-in attempts. Retry after ${failure.retryAfterSeconds} second(s).`,
+            {
+              surface: 'auth',
+              reason: 'account_locked',
+              retry_after_seconds: failure.retryAfterSeconds,
+              lockout_count: failure.lockoutCount,
+            },
+          );
+        }
+      }
+      throw err;
+    }
+
+    if (rateLimitService) {
+      await rateLimitService.clearAuthFailures('login', body.email);
+    }
+
     await identityService.recordEmailLoginAudit(result.user.id, result.user.email, {
       ipAddress,
       userAgent,
@@ -266,12 +337,82 @@ export function registerIdentityRoutes(
     app.post('/api/auth/mfa/totp/verify', async (request, reply) => {
       const authSession = requireAuthenticatedSession(request);
       const body = parseOrThrow(TotpCodeRequestSchema, request.body);
-      const result = await mfaService.verifyTotp(
-        authSession.user.id,
-        body.code,
-        authSession.session.id,
-      );
-      return reply.status(200).send(TotpVerifyResponseSchema.parse(result));
+      const ipAddress = request.ip || null;
+      const userAgent =
+        typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null;
+
+      if (rateLimitService) {
+        const lock = await rateLimitService.checkLockout('mfa', authSession.user.id);
+        if (lock.locked) {
+          reply.header('Retry-After', String(lock.retryAfterSeconds));
+          await identityService
+            .recordAuthSecurityAudit('auth.mfa_locked', {
+              userId: authSession.user.id,
+              email: authSession.user.email,
+              ipAddress,
+              userAgent,
+              failureCount: lock.failures,
+              lockoutSeconds: lock.retryAfterSeconds,
+              lockoutCount: lock.lockoutCount,
+              reason: 'mfa_lockout_active',
+            })
+            .catch(() => {});
+          throw new HttpError(
+            429,
+            'rate_limited',
+            `MFA verification temporarily locked. Retry after ${lock.retryAfterSeconds} second(s).`,
+            {
+              surface: 'auth',
+              reason: 'mfa_locked',
+              retry_after_seconds: lock.retryAfterSeconds,
+              lockout_count: lock.lockoutCount,
+            },
+          );
+        }
+      }
+
+      try {
+        const result = await mfaService.verifyTotp(
+          authSession.user.id,
+          body.code,
+          authSession.session.id,
+        );
+        if (rateLimitService) {
+          await rateLimitService.clearAuthFailures('mfa', authSession.user.id);
+        }
+        return reply.status(200).send(TotpVerifyResponseSchema.parse(result));
+      } catch (err) {
+        if (err instanceof HttpError && err.statusCode === 401 && rateLimitService) {
+          const failure = await rateLimitService.recordAuthFailure('mfa', authSession.user.id);
+          await identityService
+            .recordAuthSecurityAudit(failure.newlyLocked ? 'auth.mfa_locked' : 'auth.mfa_failed', {
+              userId: authSession.user.id,
+              email: authSession.user.email,
+              ipAddress,
+              userAgent,
+              failureCount: failure.failures,
+              ...(failure.locked ? { lockoutSeconds: failure.retryAfterSeconds } : {}),
+              lockoutCount: failure.lockoutCount,
+              reason: failure.newlyLocked ? 'mfa_lockout_triggered' : 'invalid_totp_code',
+            })
+            .catch(() => {});
+          if (failure.locked) {
+            reply.header('Retry-After', String(failure.retryAfterSeconds));
+            throw new HttpError(
+              429,
+              'rate_limited',
+              `MFA verification temporarily locked. Retry after ${failure.retryAfterSeconds} second(s).`,
+              {
+                surface: 'auth',
+                reason: 'mfa_locked',
+                retry_after_seconds: failure.retryAfterSeconds,
+                lockout_count: failure.lockoutCount,
+              },
+            );
+          }
+        }
+        throw err;
+      }
     });
 
     app.post('/api/auth/mfa/totp/disable', async (request, reply) => {
@@ -291,12 +432,70 @@ export function registerIdentityRoutes(
     app.post('/api/auth/mfa/recovery-codes/verify', async (request, reply) => {
       const authSession = requireAuthenticatedSession(request);
       const body = parseOrThrow(RecoveryCodeVerifyRequestSchema, request.body);
-      const result = await mfaService.verifyRecoveryCode(
-        authSession.user.id,
-        body.code,
-        authSession.session.id,
-      );
-      return reply.status(200).send(RecoveryCodeVerifyResponseSchema.parse(result));
+      const ipAddress = request.ip || null;
+      const userAgent =
+        typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null;
+
+      if (rateLimitService) {
+        const lock = await rateLimitService.checkLockout('mfa', authSession.user.id);
+        if (lock.locked) {
+          reply.header('Retry-After', String(lock.retryAfterSeconds));
+          throw new HttpError(
+            429,
+            'rate_limited',
+            `MFA verification temporarily locked. Retry after ${lock.retryAfterSeconds} second(s).`,
+            {
+              surface: 'auth',
+              reason: 'mfa_locked',
+              retry_after_seconds: lock.retryAfterSeconds,
+              lockout_count: lock.lockoutCount,
+            },
+          );
+        }
+      }
+
+      try {
+        const result = await mfaService.verifyRecoveryCode(
+          authSession.user.id,
+          body.code,
+          authSession.session.id,
+        );
+        if (rateLimitService) {
+          await rateLimitService.clearAuthFailures('mfa', authSession.user.id);
+        }
+        return reply.status(200).send(RecoveryCodeVerifyResponseSchema.parse(result));
+      } catch (err) {
+        if (err instanceof HttpError && err.statusCode === 401 && rateLimitService) {
+          const failure = await rateLimitService.recordAuthFailure('mfa', authSession.user.id);
+          await identityService
+            .recordAuthSecurityAudit(failure.newlyLocked ? 'auth.mfa_locked' : 'auth.mfa_failed', {
+              userId: authSession.user.id,
+              email: authSession.user.email,
+              ipAddress,
+              userAgent,
+              failureCount: failure.failures,
+              ...(failure.locked ? { lockoutSeconds: failure.retryAfterSeconds } : {}),
+              lockoutCount: failure.lockoutCount,
+              reason: failure.newlyLocked ? 'mfa_lockout_triggered' : 'invalid_recovery_code',
+            })
+            .catch(() => {});
+          if (failure.locked) {
+            reply.header('Retry-After', String(failure.retryAfterSeconds));
+            throw new HttpError(
+              429,
+              'rate_limited',
+              `MFA verification temporarily locked. Retry after ${failure.retryAfterSeconds} second(s).`,
+              {
+                surface: 'auth',
+                reason: 'mfa_locked',
+                retry_after_seconds: failure.retryAfterSeconds,
+                lockout_count: failure.lockoutCount,
+              },
+            );
+          }
+        }
+        throw err;
+      }
     });
 
     app.post('/api/auth/mfa/passkeys/register/options', async (request, reply) => {

@@ -4,6 +4,7 @@ import {
   type Extension,
   type onAuthenticatePayload,
   type onChangePayload,
+  type onConnectPayload,
   type onLoadDocumentPayload,
   type onStoreDocumentPayload,
 } from '@hocuspocus/server';
@@ -18,51 +19,20 @@ import {
   isUuidV7,
   parseRealtimeRoomName,
 } from '@yesson/contracts';
-import { Redis as IoRedis, type RedisOptions } from 'ioredis';
+import { Redis as IoRedis } from 'ioredis';
 import type { Kysely } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../db/types.js';
 import type { AuthAdapter } from '../modules/identity/auth-adapter.js';
 import type { PermissionsService } from '../modules/permissions/service.js';
+import type { RateLimitService } from '../modules/security/rate-limit-service.js';
+import { type ParsedValkeyConnectionConfig, parseValkeyUrl } from '../valkey.js';
 import { YjsPersistenceService, type YjsPersistenceOptions } from './yjs-persistence.js';
+
+export { parseValkeyUrl, type ParsedValkeyConnectionConfig };
 
 export const YESSON_PG_LOAD_ORIGIN = 'yesson-pg-load';
 export const HOCUSPOCUS_REDIS_ORIGIN = '__hocuspocus__redis__origin__';
-
-export interface ParsedValkeyConnectionConfig {
-  host: string;
-  port: number;
-  options: RedisOptions;
-}
-
-/**
- * Parses a Valkey / Redis connection URL (`redis://` or `rediss://`) into
- * `ioredis` / `@hocuspocus/extension-redis` connection parameters.
- */
-export function parseValkeyUrl(valkeyUrl: string): ParsedValkeyConnectionConfig {
-  const parsed = new URL(valkeyUrl);
-  const host = parsed.hostname || '127.0.0.1';
-  const port = parsed.port ? Number(parsed.port) : 6379;
-  const options: RedisOptions = {};
-
-  if (parsed.username) {
-    options.username = decodeURIComponent(parsed.username);
-  }
-  if (parsed.password) {
-    options.password = decodeURIComponent(parsed.password);
-  }
-  if (parsed.pathname && parsed.pathname.length > 1) {
-    const dbNum = Number(parsed.pathname.slice(1));
-    if (Number.isInteger(dbNum) && dbNum >= 0) {
-      options.db = dbNum;
-    }
-  }
-  if (parsed.protocol === 'rediss:') {
-    options.tls = {};
-  }
-
-  return { host, port, options };
-}
 
 export interface RealtimeServerOptions extends YjsPersistenceOptions {
   db?: Kysely<Database>;
@@ -95,6 +65,8 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
   maxDebounce?: number;
   address?: string;
   port?: number;
+  /** Optional unified RateLimitService enforcing `ws_upgrade` sliding-window limits. */
+  rateLimitService?: RateLimitService;
   /**
    * Optional hook invoked right after `persistence.storeDocument` commits to PostgreSQL
    * (used to trigger `ProjectionsWorker.processPendingEvents` within <500ms per ADR-0003).
@@ -238,6 +210,27 @@ export async function authenticateHocuspocusRoom(
     ...(collectionId !== undefined ? { collectionId } : {}),
     permissionLevel: eff.level,
     readOnly,
+  };
+}
+
+/**
+ * Hocuspocus WebSocket upgrade/connect rate-limiting extension (`P-M15-01`).
+ * Rejects excessive WS connection upgrades per client IP using the unified
+ * `RateLimitService` (`ws_upgrade` surface) before document loading.
+ */
+export function createWsUpgradeRateLimitExtension(rateLimitService: RateLimitService): Extension {
+  return {
+    extensionName: 'yesson-ws-rate-limit',
+
+    async onConnect(data: onConnectPayload): Promise<void> {
+      const remoteAddr = data.request?.socket?.remoteAddress?.trim() || '127.0.0.1';
+      const decision = await rateLimitService.consume('ws_upgrade', `ip:${remoteAddr}`);
+      if (!decision.allowed) {
+        throw new Error(
+          `Rate limit exceeded for WebSocket upgrades. Retry after ${decision.retryAfterSeconds} second(s).`,
+        );
+      }
+    },
   };
 }
 
@@ -564,6 +557,9 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
     (options.db ? new YjsPersistenceService(options.db, options) : undefined);
 
   const extensions: Extension[] = [];
+  if (options.rateLimitService) {
+    extensions.push(createWsUpgradeRateLimitExtension(options.rateLimitService));
+  }
   if (options.permissionsService) {
     extensions.push(
       createAclAuthExtension(options.permissionsService, options.authAdapter, options.db, {

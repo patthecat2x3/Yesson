@@ -6,6 +6,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { type FetchLike, YessonApiClientError, YessonPublicApiClient } from '../api-client.js';
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION, createYessonMcpServer } from '../server.js';
+import { McpHttpRateLimiter, type McpRateLimitOptions } from './rate-limit.js';
 
 export const DEFAULT_MCP_MAX_BODY_BYTES = 1024 * 1024; // 1 MiB
 export const DEFAULT_MCP_SESSION_IDLE_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -40,6 +41,8 @@ export interface HttpMcpServerOptions {
   requireExplicitAudience?: boolean;
   /** When true (or when YESSON_LOCAL_ONLY=true / YESSON_SECURITY_PRESET=local_only), refuses remote MCP HTTP startup. */
   localOnly?: boolean;
+  /** Optional sliding-window rate limiter configuration (Valkey + bounded in-memory fallback). */
+  rateLimit?: McpRateLimitOptions;
   /** Injectable clock for deterministic TTL tests. */
   now?: () => number;
 }
@@ -340,6 +343,11 @@ export async function createHttpMcpServer(
   );
   const requireExplicitAudience = Boolean(options.requireExplicitAudience);
   const nowFn = options.now ?? (() => Date.now());
+  const rateLimiter = new McpHttpRateLimiter({
+    valkeyUrl: options.rateLimit?.valkeyUrl ?? process.env['VALKEY_URL'],
+    ...(options.rateLimit ?? {}),
+    now: options.rateLimit?.now ?? nowFn,
+  });
 
   const configuredAllowedOrigins = options.allowedOrigins
     ? Array.from(new Set(options.allowedOrigins.map(normalizeOriginStrict)))
@@ -529,6 +537,32 @@ export async function createHttpMcpServer(
           error: 'not_found',
           message: `Route ${req.method} ${pathname} not found`,
         });
+        return;
+      }
+
+      // 2b. Sliding-window rate limit for MCP HTTP requests (Valkey + bounded in-memory fallback)
+      const bearerForRateLimit = extractBearer(req.headers.authorization);
+      const clientKey = bearerForRateLimit
+        ? `tok:${hashToken(bearerForRateLimit).slice(0, 16)}`
+        : `ip:${req.socket.remoteAddress ?? '127.0.0.1'}`;
+      const rlDecision = await rateLimiter.consume(clientKey);
+      res.setHeader('x-ratelimit-limit', String(rlDecision.limit));
+      res.setHeader('x-ratelimit-remaining', String(rlDecision.remaining));
+      res.setHeader('x-ratelimit-reset', String(Math.ceil(rlDecision.resetAtMs / 1_000)));
+      if (!rlDecision.allowed) {
+        sendJson(
+          res,
+          429,
+          {
+            jsonrpc: '2.0',
+            error: {
+              code: -32000,
+              message: `Rate limit exceeded. Retry after ${rlDecision.retryAfterSeconds} second(s).`,
+            },
+            id: null,
+          },
+          { 'retry-after': String(rlDecision.retryAfterSeconds) },
+        );
         return;
       }
 

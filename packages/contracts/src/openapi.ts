@@ -7,6 +7,7 @@ import {
   WorkspaceAnalyticsResponseSchema,
 } from './analytics.js';
 import {
+  AuditChainVerificationResponseSchema,
   AuditEventSchema,
   AuditLogListResponseSchema,
   AuditLogProcessResponseSchema,
@@ -3259,6 +3260,18 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Audit worker processing summary',
         content: { 'application/json': { schema: AuditLogProcessResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/audit/verify',
+    summary: 'Verify SHA-256 hash-chain integrity across workspace audit_event records',
+    tags: ['Audit Log'],
+    responses: {
+      200: {
+        description: 'Hash-chain integrity verification result',
+        content: { 'application/json': { schema: AuditChainVerificationResponseSchema } },
       },
     },
   });

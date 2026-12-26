@@ -169,7 +169,7 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
   app.register(async (v1) => {
     v1.setErrorHandler((err, request, reply) => sendNotionError(reply, request, err));
 
-    v1.addHook('preHandler', async (request) => {
+    v1.addHook('preHandler', async (request, reply) => {
       // 1. Validate Notion-Version header
       const version = negotiateNotionVersion(request.headers['notion-version']);
 
@@ -183,8 +183,11 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
         throw new NotionApiError(401, 'unauthorized', 'API token is invalid.');
       }
 
-      // 3. Enforce per-integration fair-use rate limit
-      deps.rateLimiter.consume(auth.integrationAppId);
+      // 3. Enforce per-integration fair-use sliding-window rate limit (Valkey + fallback)
+      const decision = await deps.rateLimiter.consumeAsync(auth.integrationAppId);
+      reply.header('X-RateLimit-Limit', String(decision.limit));
+      reply.header('X-RateLimit-Remaining', String(decision.remaining));
+      reply.header('X-RateLimit-Reset', String(Math.ceil(decision.resetAtMs / 1_000)));
 
       request.publicApiAuth = auth;
       request.notionVersion = version;

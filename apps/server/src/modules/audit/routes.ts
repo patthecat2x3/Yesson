@@ -1,4 +1,5 @@
 import {
+  AuditChainVerificationResponseSchema,
   AuditLogListResponseSchema,
   AuditLogProcessResponseSchema,
   AuditLogQuerySchema,
@@ -103,6 +104,18 @@ export function registerAuditRoutes(
 
       const result = await auditWorker.processPendingEvents(workspaceId);
       return reply.status(200).send(AuditLogProcessResponseSchema.parse(result));
+    });
+
+    app.get(`${prefix}/:workspaceId/audit/verify`, async (request, reply) => {
+      const { workspaceId: rawWs } = request.params as { workspaceId: string };
+      const workspaceId = parseOrThrow(uuidV7Schema, rawWs);
+      const queryObj = (request.query ?? {}) as Record<string, unknown>;
+      const actorId = resolveRequestActorId(request, queryObj['request_actor_id']);
+      await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+
+      await auditWorker.processPendingEvents(workspaceId);
+      const result = await auditService.verifyAuditChain(workspaceId);
+      return reply.status(200).send(AuditChainVerificationResponseSchema.parse(result));
     });
   }
 }

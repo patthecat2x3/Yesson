@@ -498,4 +498,51 @@ describe('P-M14-01: MCP Streamable HTTP Transport Hardening', () => {
       }
     }
   });
+
+  it('6. Enforces sliding-window rate limiting on /mcp with 429, Retry-After and X-RateLimit-* headers (P-M15-01)', async () => {
+    let clockMs = 1_750_000_000_000;
+    const srv = await createHttpMcpServer({
+      apiBaseUrl: 'http://127.0.0.1:3001',
+      host: '127.0.0.1',
+      port: 0,
+      now: () => clockMs,
+      rateLimit: {
+        maxRequests: 2,
+        windowMs: 30_000,
+        valkeyUrl: '',
+        now: () => clockMs,
+      },
+      fetchImpl: mockValidApiFetch(),
+    });
+    servers.push(srv);
+
+    const reqInit = {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer mcp-rl-test-token',
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify(makeInitializePayload()),
+    };
+
+    const r1 = await fetch(srv.mcpUrl, reqInit);
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get('x-ratelimit-limit')).toBe('2');
+    expect(r1.headers.get('x-ratelimit-remaining')).toBe('1');
+
+    const r2 = await fetch(srv.mcpUrl, reqInit);
+    expect(r2.status).toBe(200);
+    expect(r2.headers.get('x-ratelimit-remaining')).toBe('0');
+
+    const r3 = await fetch(srv.mcpUrl, reqInit);
+    expect(r3.status).toBe(429);
+    expect(Number(r3.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    expect(r3.headers.get('x-ratelimit-remaining')).toBe('0');
+
+    // Window slides forward -> request allowed again
+    clockMs += 30_001;
+    const r4 = await fetch(srv.mcpUrl, reqInit);
+    expect(r4.status).toBe(200);
+  });
 });

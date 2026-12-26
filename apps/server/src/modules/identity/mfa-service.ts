@@ -301,6 +301,7 @@ export class MfaService {
         .updateTable('auth_totp_factor')
         .set({
           secret_encrypted: secretEncrypted,
+          secret_kid: this.keyring.activeKid,
           status: 'pending',
           last_used_step: null,
           verified_at: null,
@@ -315,6 +316,7 @@ export class MfaService {
           id: factorId,
           user_id: userId,
           secret_encrypted: secretEncrypted,
+          secret_kid: this.keyring.activeKid,
           status: 'pending',
           last_used_step: null,
           verified_at: null,

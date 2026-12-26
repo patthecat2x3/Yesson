@@ -11,6 +11,8 @@ import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
 import { ExportMirrorService } from './modules/portability/export-mirror.js';
 import { ProjectionsWorker } from './modules/projections/worker.js';
+import { createCryptoKeyring } from './modules/security/crypto-keyring.js';
+import { rotateStoredSecrets } from './modules/security/key-rotation.js';
 
 export interface CliResult {
   exitCode: number;
@@ -224,6 +226,88 @@ export async function runCli(
     }
   }
 
+  if (group === 'security' && command === 'rotate-keys') {
+    const databaseUrl = env['DATABASE_URL'];
+    if (!databaseUrl) {
+      return { exitCode: 1, output: 'Error: DATABASE_URL is required for security rotate-keys' };
+    }
+
+    let toKid: string | undefined;
+    let workspaceId: string | undefined;
+    let dryRun = false;
+    let batchSize = 100;
+
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i];
+      if ((arg === '--to-kid' || arg === '--kid') && rest[i + 1]) {
+        toKid = rest[i + 1];
+        i += 1;
+      } else if (arg === '--workspace' && rest[i + 1]) {
+        workspaceId = rest[i + 1];
+        i += 1;
+      } else if (arg === '--dry-run') {
+        dryRun = true;
+      } else if (arg === '--batch-size' && rest[i + 1]) {
+        const parsed = Number(rest[i + 1]);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1_000) {
+          return {
+            exitCode: 1,
+            output: `Error: --batch-size must be an integer between 1 and 1000, received "${rest[i + 1]}"`,
+          };
+        }
+        batchSize = parsed;
+        i += 1;
+      }
+    }
+
+    if (workspaceId !== undefined && !isUuidV7(workspaceId)) {
+      return {
+        exitCode: 1,
+        output: `Error: --workspace must be a valid UUIDv7, received "${workspaceId}"`,
+      };
+    }
+
+    const effectiveEnv: NodeJS.ProcessEnv = {
+      ...env,
+      ...(toKid ? { ENCRYPTION_ACTIVE_KID: toKid } : {}),
+    };
+
+    let config;
+    let keyring;
+    try {
+      config = loadConfig(effectiveEnv);
+      keyring = createCryptoKeyring({
+        authSecret: config.authSecret,
+        encryptionKeys: config.encryptionKeys,
+        activeKid: toKid ?? config.encryptionActiveKid,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        exitCode: 1,
+        output: `Error: security rotate-keys configuration invalid: ${message}`,
+      };
+    }
+
+    const db = createDatabase(databaseUrl);
+    try {
+      const summary = await rotateStoredSecrets(db, keyring, {
+        ...(workspaceId ? { workspaceId } : {}),
+        dryRun,
+        batchSize,
+      });
+      return {
+        exitCode: summary.total_failed === 0 ? 0 : 1,
+        output: JSON.stringify({
+          command: 'security rotate-keys',
+          ...summary,
+        }),
+      };
+    } finally {
+      await db.destroy();
+    }
+  }
+
   if (group === 'health') {
     const config = loadConfig({ ...env, NODE_ENV: 'test' });
     const app = await buildServer({
@@ -264,7 +348,7 @@ export async function runCli(
   return {
     exitCode: 1,
     output:
-      'Usage:\n  yesson health\n  yesson projections rebuild [--workspace <uuidv7>]\n  yesson export mirror --workspace <uuidv7> --out <dir>\n  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]',
+      'Usage:\n  yesson health\n  yesson projections rebuild [--workspace <uuidv7>]\n  yesson export mirror --workspace <uuidv7> --out <dir>\n  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]\n  yesson security rotate-keys [--to-kid <kid>] [--workspace <uuidv7>] [--dry-run] [--batch-size <1-1000>]',
   };
 }
 

@@ -6,6 +6,7 @@ import {
 } from '@yesson/contracts';
 import { type Kysely, type Transaction, sql } from 'kysely';
 import type { Database } from '../../db/types.js';
+import { AUDIT_CHAIN_GENESIS_HASH, computeAuditEventHash } from './hash-chain.js';
 
 export const AUDIT_LOG_WORKER_NAME = 'audit_log';
 
@@ -46,17 +47,29 @@ export function classifyOutboxEvent(
   const ipAddress = asString(payload['ip_address']);
   const userAgent = asString(payload['user_agent']);
 
-  // Auth & Logins
+  // Auth & Logins (incl. brute-force failures, lockouts & rate limits)
   if (
     eventType === 'auth.login_succeeded' ||
+    eventType === 'auth.login_failed' ||
+    eventType === 'auth.account_locked' ||
+    eventType === 'auth.mfa_failed' ||
+    eventType === 'auth.mfa_locked' ||
+    eventType === 'auth.rate_limited' ||
     eventType === 'sso.login_succeeded' ||
     eventType === 'sso.break_glass_login' ||
     eventType === 'domain.auto_joined'
   ) {
     const email = asString(payload['email']) ?? 'user';
     const targetId = asString(payload['user_id']) ?? asString(payload['provider_id']);
+    const lockoutSec =
+      typeof payload['lockout_seconds'] === 'number' ? ` (${payload['lockout_seconds']}s)` : '';
     const summaryMap: Record<string, string> = {
       'auth.login_succeeded': `Signed in with email (${email})`,
+      'auth.login_failed': `Failed email sign-in attempt (${email})`,
+      'auth.account_locked': `Account locked after repeated failed sign-ins (${email})${lockoutSec}`,
+      'auth.mfa_failed': `Failed MFA verification attempt (${email})`,
+      'auth.mfa_locked': `MFA verification locked after repeated failures (${email})${lockoutSec}`,
+      'auth.rate_limited': `Auth rate limit exceeded (${email})`,
       'sso.login_succeeded': `Signed in via SSO (${asString(payload['protocol']) ?? 'sso'}) as ${email}`,
       'sso.break_glass_login': `Workspace Owner break-glass login (${email})`,
       'domain.auto_joined': `Auto-joined workspace via verified domain (${asString(payload['domain']) ?? email})`,
@@ -66,6 +79,19 @@ export function classifyOutboxEvent(
       targetType: 'user',
       targetId,
       summary: summaryMap[eventType] ?? eventType,
+      ipAddress,
+      userAgent,
+    };
+  }
+
+  // Encryption key rotation & security operations
+  if (eventType === 'security.keys_rotated') {
+    const targetKid = asString(payload['target_kid']) ?? 'unknown';
+    return {
+      category: 'security',
+      targetType: 'workspace',
+      targetId: asString(payload['workspace_id']),
+      summary: `Rotated encrypted workspace secrets to key "${targetKid}"`,
       ipAddress,
       userAgent,
     };
@@ -338,12 +364,37 @@ export class AuditLogWorker {
             }
           }
 
+          const latestChainRow = await sql<{ chain_seq: string; event_hash: string }>`
+            SELECT chain_seq, event_hash
+            FROM audit_event
+            WHERE workspace_id = ${ws.id}::uuid
+            ORDER BY chain_seq DESC
+            LIMIT 1
+          `.execute(trx);
+
+          let currentChainSeq = latestChainRow.rows[0]
+            ? BigInt(latestChainRow.rows[0].chain_seq)
+            : 0n;
+          let currentPrevHash = latestChainRow.rows[0]?.event_hash ?? AUDIT_CHAIN_GENESIS_HASH;
+
           let maxSeq = lastSeq;
           let createdCount = 0;
 
           for (const ev of events) {
             const seqVal = BigInt(ev.seq);
             if (seqVal > maxSeq) maxSeq = seqVal;
+
+            // Skip already-ingested outbox sequence numbers before advancing hash chain
+            const existingRow = await sql<{ id: string }>`
+              SELECT id
+              FROM audit_event
+              WHERE workspace_id = ${ws.id}::uuid
+                AND source_outbox_seq = ${ev.seq}::bigint
+              LIMIT 1
+            `.execute(trx);
+            if (existingRow.rows.length > 0) {
+              continue;
+            }
 
             const payload = parsePayload(ev.payload);
             const classified = classifyOutboxEvent(ev.event_type, payload);
@@ -353,11 +404,36 @@ export class AuditLogWorker {
               asString(payload['email']) ??
               null;
 
+            const eventId = createUuidV7();
+            const nextChainSeq = currentChainSeq + 1n;
+            const occurredAt = new Date(ev.created_at);
+            const eventHash = computeAuditEventHash({
+              id: eventId,
+              workspace_id: ws.id,
+              chain_seq: nextChainSeq,
+              prev_hash: currentPrevHash,
+              source_outbox_seq: ev.seq,
+              event_type: ev.event_type,
+              category: classified.category,
+              actor_id: actorId,
+              actor_email: actorEmail,
+              target_type: classified.targetType,
+              target_id: classified.targetId,
+              ip_address: classified.ipAddress,
+              user_agent: classified.userAgent,
+              summary: classified.summary,
+              metadata: payload,
+              occurred_at: occurredAt,
+            });
+
             const inserted = await sql<{ id: string }>`
               INSERT INTO audit_event (
                 id,
                 workspace_id,
                 source_outbox_seq,
+                chain_seq,
+                prev_hash,
+                event_hash,
                 event_type,
                 category,
                 actor_id,
@@ -371,9 +447,12 @@ export class AuditLogWorker {
                 occurred_at
               )
               VALUES (
-                ${createUuidV7()}::uuid,
+                ${eventId}::uuid,
                 ${ws.id}::uuid,
                 ${ev.seq}::bigint,
+                ${nextChainSeq.toString()}::bigint,
+                ${currentPrevHash},
+                ${eventHash},
                 ${ev.event_type},
                 ${classified.category},
                 ${actorId}::uuid,
@@ -384,7 +463,7 @@ export class AuditLogWorker {
                 ${classified.userAgent},
                 ${classified.summary},
                 ${JSON.stringify(payload)}::jsonb,
-                ${ev.created_at}
+                ${occurredAt}
               )
               ON CONFLICT (workspace_id, source_outbox_seq)
               WHERE source_outbox_seq IS NOT NULL
@@ -393,6 +472,8 @@ export class AuditLogWorker {
             `.execute(trx);
 
             if (inserted.rows.length > 0) {
+              currentChainSeq = nextChainSeq;
+              currentPrevHash = eventHash;
               createdCount += 1;
             }
           }

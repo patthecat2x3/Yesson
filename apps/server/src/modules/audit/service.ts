@@ -1,4 +1,5 @@
 import {
+  type AuditChainVerificationResponse,
   type AuditEvent,
   type AuditEventCategory,
   type AuditLogListResponse,
@@ -8,6 +9,7 @@ import {
 import { type Kysely, sql } from 'kysely';
 import type { AuditEventRow, Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { AUDIT_CHAIN_GENESIS_HASH, computeAuditEventHash } from './hash-chain.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -37,6 +39,9 @@ function serializeAuditEvent(row: AuditEventRow): AuditEvent {
     id: row.id,
     workspace_id: row.workspace_id,
     source_outbox_seq: row.source_outbox_seq !== null ? String(row.source_outbox_seq) : null,
+    chain_seq: String(row.chain_seq),
+    prev_hash: row.prev_hash,
+    event_hash: row.event_hash,
     event_type: row.event_type,
     category,
     actor_id: row.actor_id,
@@ -240,6 +245,151 @@ export class AuditLogService {
         null,
         2,
       ),
+    };
+  }
+
+  /**
+   * Verifies the complete per-workspace SHA-256 hash chain across `audit_event`.
+   * Streams in batches of 1,000 rows ordered by `(chain_seq ASC, id ASC)` and
+   * detects any 1-bit tampering, broken predecessor hash link, or missing/reordered row.
+   */
+  async verifyAuditChain(workspaceId: string): Promise<AuditChainVerificationResponse> {
+    const countRow = await this.db
+      .selectFrom('audit_event')
+      .select((eb) => eb.fn.count<string>('id').as('cnt'))
+      .where('workspace_id', '=', workspaceId)
+      .executeTakeFirst();
+    const totalEvents = Number(countRow?.cnt ?? 0);
+
+    let verifiedEvents = 0;
+    let expectedSeq = 1n;
+    let expectedPrevHash = AUDIT_CHAIN_GENESIS_HASH;
+    let headHash: string | null = null;
+    let headChainSeq: string | null = null;
+    let cursorSeq: string | null = null;
+    let cursorId: string | null = null;
+
+    const batchSize = 1_000;
+
+    while (true) {
+      let query = this.db
+        .selectFrom('audit_event')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId);
+
+      if (cursorSeq !== null && cursorId !== null) {
+        query = query.where(
+          sql<boolean>`(chain_seq, id) > (${cursorSeq}::bigint, ${cursorId}::uuid)`,
+        );
+      }
+
+      const rows = await query
+        .orderBy('chain_seq', 'asc')
+        .orderBy('id', 'asc')
+        .limit(batchSize)
+        .execute();
+
+      if (rows.length === 0) {
+        break;
+      }
+
+      for (const row of rows) {
+        const rowSeq = BigInt(row.chain_seq);
+        if (rowSeq !== expectedSeq) {
+          return {
+            workspace_id: workspaceId,
+            valid: false,
+            total_events: totalEvents,
+            verified_events: verifiedEvents,
+            genesis_hash: AUDIT_CHAIN_GENESIS_HASH,
+            head_hash: headHash,
+            head_chain_seq: headChainSeq,
+            first_corrupted_event_id: row.id,
+            first_corrupted_chain_seq: String(row.chain_seq),
+            failure_reason: `chain_seq_gap: expected ${expectedSeq.toString()}, found ${rowSeq.toString()}`,
+            verified_at: new Date().toISOString(),
+          };
+        }
+
+        if (row.prev_hash !== expectedPrevHash) {
+          return {
+            workspace_id: workspaceId,
+            valid: false,
+            total_events: totalEvents,
+            verified_events: verifiedEvents,
+            genesis_hash: AUDIT_CHAIN_GENESIS_HASH,
+            head_hash: headHash,
+            head_chain_seq: headChainSeq,
+            first_corrupted_event_id: row.id,
+            first_corrupted_chain_seq: String(row.chain_seq),
+            failure_reason: 'prev_hash_mismatch',
+            verified_at: new Date().toISOString(),
+          };
+        }
+
+        const expectedHash = computeAuditEventHash({
+          id: row.id,
+          workspace_id: row.workspace_id,
+          chain_seq: row.chain_seq,
+          prev_hash: row.prev_hash,
+          source_outbox_seq: row.source_outbox_seq,
+          event_type: row.event_type,
+          category: row.category,
+          actor_id: row.actor_id,
+          actor_email: row.actor_email,
+          target_type: row.target_type,
+          target_id: row.target_id,
+          ip_address: row.ip_address,
+          user_agent: row.user_agent,
+          summary: row.summary,
+          metadata: row.metadata,
+          occurred_at: row.occurred_at,
+        });
+
+        if (row.event_hash !== expectedHash) {
+          return {
+            workspace_id: workspaceId,
+            valid: false,
+            total_events: totalEvents,
+            verified_events: verifiedEvents,
+            genesis_hash: AUDIT_CHAIN_GENESIS_HASH,
+            head_hash: headHash,
+            head_chain_seq: headChainSeq,
+            first_corrupted_event_id: row.id,
+            first_corrupted_chain_seq: String(row.chain_seq),
+            failure_reason: 'event_hash_mismatch',
+            verified_at: new Date().toISOString(),
+          };
+        }
+
+        verifiedEvents += 1;
+        headHash = row.event_hash;
+        headChainSeq = String(row.chain_seq);
+        expectedPrevHash = row.event_hash;
+        expectedSeq += 1n;
+      }
+
+      const lastRow = rows[rows.length - 1]!;
+      cursorSeq = String(lastRow.chain_seq);
+      cursorId = lastRow.id;
+
+      if (rows.length < batchSize) {
+        break;
+      }
+    }
+
+    return {
+      workspace_id: workspaceId,
+      valid: true,
+      total_events: totalEvents,
+      verified_events: verifiedEvents,
+      genesis_hash: AUDIT_CHAIN_GENESIS_HASH,
+      head_hash: headHash,
+      head_chain_seq: headChainSeq,
+      first_corrupted_event_id: null,
+      first_corrupted_chain_seq: null,
+      failure_reason: null,
+      verified_at: new Date().toISOString(),
     };
   }
 }

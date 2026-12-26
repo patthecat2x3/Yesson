@@ -631,6 +631,96 @@ export class IdentityService {
     }
   }
 
+  /**
+   * Emits non-sensitive auth security events (`auth.login_failed`, `auth.account_locked`,
+   * `auth.mfa_failed`, `auth.mfa_locked`, `auth.rate_limited`) to `event_outbox` for all
+   * active workspaces of the targeted user so they flow into the hash-chained audit log.
+   */
+  async recordAuthSecurityAudit(
+    eventType:
+      | 'auth.login_failed'
+      | 'auth.account_locked'
+      | 'auth.mfa_failed'
+      | 'auth.mfa_locked'
+      | 'auth.rate_limited',
+    input: {
+      userId?: string | null;
+      email?: string | null;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+      failureCount?: number;
+      lockoutSeconds?: number;
+      lockoutCount?: number;
+      reason?: string;
+    },
+  ): Promise<number> {
+    let resolvedUserId = input.userId ?? null;
+    let resolvedEmail = input.email ? input.email.trim().toLowerCase() : null;
+
+    if (!resolvedUserId && resolvedEmail) {
+      const userRow = await this.db
+        .selectFrom('user')
+        .select(['id', 'email'])
+        .where(sql`lower(email)`, '=', resolvedEmail)
+        .executeTakeFirst();
+      if (userRow) {
+        resolvedUserId = userRow.id;
+        resolvedEmail = userRow.email;
+      }
+    } else if (resolvedUserId && !resolvedEmail) {
+      const userRow = await this.db
+        .selectFrom('user')
+        .select(['email'])
+        .where('id', '=', resolvedUserId)
+        .executeTakeFirst();
+      if (userRow) {
+        resolvedEmail = userRow.email;
+      }
+    }
+
+    if (!resolvedUserId) {
+      return 0;
+    }
+
+    const memberships = await this.db
+      .selectFrom('workspace_member')
+      .select('workspace_id')
+      .where('user_id', '=', resolvedUserId)
+      .where('status', '=', 'active')
+      .execute();
+
+    if (memberships.length === 0) {
+      return 0;
+    }
+
+    const now = new Date();
+    const payload = JSON.stringify({
+      user_id: resolvedUserId,
+      email: resolvedEmail,
+      ip_address: input.ipAddress ?? null,
+      user_agent: input.userAgent ?? null,
+      ...(input.failureCount !== undefined ? { failure_count: input.failureCount } : {}),
+      ...(input.lockoutSeconds !== undefined ? { lockout_seconds: input.lockoutSeconds } : {}),
+      ...(input.lockoutCount !== undefined ? { lockout_count: input.lockoutCount } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
+    });
+
+    for (const m of memberships) {
+      await this.db
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: m.workspace_id,
+          event_type: eventType,
+          actor_id: resolvedUserId,
+          payload,
+          created_at: now,
+        })
+        .execute();
+    }
+
+    return memberships.length;
+  }
+
   private async assertTeamspaceVisibilityAndManageAccess(
     workspaceId: string,
     teamspaceId: string,

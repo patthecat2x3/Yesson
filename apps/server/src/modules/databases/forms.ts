@@ -16,21 +16,59 @@ import { type Kysely, sql } from 'kysely';
 import type { CollectionRow, CollectionViewRow, Database, PropertyDefRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { RateLimitService } from '../security/rate-limit-service.js';
 import type { DatabasesService } from './service.js';
 
 export interface PublicFormRateLimitOptions {
   maxRequests?: number;
   windowMs?: number;
+  rateLimitService?: RateLimitService;
 }
 
 export class PublicFormRateLimiter {
   private readonly maxRequests: number;
   private readonly windowMs: number;
+  private readonly rateLimitService: RateLimitService | undefined;
   private readonly buckets = new Map<string, number[]>();
 
   constructor(options: PublicFormRateLimitOptions = {}) {
     this.maxRequests = options.maxRequests ?? 20;
     this.windowMs = options.windowMs ?? 60_000;
+    this.rateLimitService = options.rateLimitService;
+  }
+
+  async checkAsync(
+    formKey: string,
+    clientIp: string,
+    nowMs = Date.now(),
+  ): Promise<{
+    allowed: boolean;
+    retryAfterSeconds: number;
+    remaining: number;
+    limit: number;
+    resetAtMs: number;
+  }> {
+    if (this.rateLimitService) {
+      const decision = await this.rateLimitService.consume(
+        'public_forms',
+        `${formKey}::${clientIp || 'unknown'}`,
+        { maxRequests: this.maxRequests, windowMs: this.windowMs },
+        nowMs,
+      );
+      return {
+        allowed: decision.allowed,
+        retryAfterSeconds: decision.retryAfterSeconds,
+        remaining: decision.remaining,
+        limit: decision.limit,
+        resetAtMs: decision.resetAtMs,
+      };
+    }
+    const sync = this.check(formKey, clientIp, nowMs);
+    return {
+      ...sync,
+      limit: this.maxRequests,
+      resetAtMs: nowMs + (sync.allowed ? this.windowMs : sync.retryAfterSeconds * 1_000),
+    };
   }
 
   check(
@@ -317,13 +355,17 @@ export async function submitFormResponse(
   }
 
   if (ctx.formConfig.is_public) {
-    const rate = options.rateLimiter.check(ctx.view.id, options.clientIp);
+    const rate = await options.rateLimiter.checkAsync(ctx.view.id, options.clientIp);
     if (!rate.allowed) {
       throw new HttpError(
         429,
         'rate_limited',
         'Too many form submissions. Please try again later.',
-        { retry_after_seconds: rate.retryAfterSeconds },
+        {
+          surface: 'public_forms',
+          retry_after_seconds: rate.retryAfterSeconds,
+          limit: rate.limit,
+        },
       );
     }
   } else if (options.permissionsService) {

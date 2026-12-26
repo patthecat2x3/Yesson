@@ -27,6 +27,9 @@ export const AuditEventSchema = z
     id: uuidV7Schema,
     workspace_id: uuidV7Schema,
     source_outbox_seq: z.string().nullable(),
+    chain_seq: z.string(),
+    prev_hash: z.string().min(64).max(64),
+    event_hash: z.string().min(64).max(64),
     event_type: z.string().min(1).max(160),
     category: AuditEventCategorySchema,
     actor_id: uuidV7Schema.nullable(),
@@ -80,3 +83,21 @@ export const AuditLogProcessResponseSchema = z
   .openapi('AuditLogProcessResponse');
 
 export type AuditLogProcessResponse = z.infer<typeof AuditLogProcessResponseSchema>;
+
+export const AuditChainVerificationResponseSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    valid: z.boolean(),
+    total_events: z.number().int().nonnegative(),
+    verified_events: z.number().int().nonnegative(),
+    genesis_hash: z.string().min(64).max(64),
+    head_hash: z.string().min(64).max(64).nullable(),
+    head_chain_seq: z.string().nullable(),
+    first_corrupted_event_id: uuidV7Schema.nullable(),
+    first_corrupted_chain_seq: z.string().nullable(),
+    failure_reason: z.string().nullable(),
+    verified_at: z.string().datetime(),
+  })
+  .openapi('AuditChainVerificationResponse');
+
+export type AuditChainVerificationResponse = z.infer<typeof AuditChainVerificationResponseSchema>;

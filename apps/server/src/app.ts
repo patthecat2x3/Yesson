@@ -80,7 +80,13 @@ import {
   assertLocalOnlyBootSafe,
   registerLocalOnlyGuard,
 } from './modules/security/local-only-guard.js';
+import { buildFastifyLoggerOptions } from './modules/security/log-redaction.js';
 import { SecurityPolicyService } from './modules/security/policy-service.js';
+import {
+  RateLimitService,
+  type RateLimitServiceOptions,
+  registerRateLimiting,
+} from './modules/security/rate-limit-service.js';
 import { attachRuntimeRouteRegistry } from './modules/security/route-manifest.js';
 import { registerSecurityRoutes } from './modules/security/routes.js';
 import { ScimService } from './modules/security/scim-service.js';
@@ -132,6 +138,8 @@ export interface BuildServerOptions {
   notionRetryBaseDelayMs?: number;
   publicFormRateLimit?: PublicFormRateLimitOptions;
   publicApiRateLimit?: Partial<PublicApiRateLimitOptions>;
+  rateLimit?: RateLimitServiceOptions;
+  loggerStream?: NodeJS.WritableStream;
   enableAutomationWorker?: boolean;
   webhookOptions?: WebhookDeliveryOptions;
   enableWebhookWorker?: boolean;
@@ -178,9 +186,77 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       : config.trustProxy;
 
   const app = Fastify({
-    logger: config.nodeEnv === 'test' ? false : { level: config.logLevel },
+    logger: buildFastifyLoggerOptions({
+      nodeEnv: config.nodeEnv,
+      logLevel: config.logLevel,
+      ...(options.loggerStream ? { stream: options.loggerStream } : {}),
+    }),
     trustProxy: resolvedTrustProxy,
   });
+
+  const isTestEnv = config.nodeEnv === 'test';
+  const rateLimitService = new RateLimitService(
+    {
+      ...(options.rateLimit?.valkeyUrl !== undefined
+        ? { valkeyUrl: options.rateLimit.valkeyUrl }
+        : config.valkeyUrl
+          ? { valkeyUrl: config.valkeyUrl }
+          : {}),
+      ...(options.rateLimit?.valkeyClient ? { valkeyClient: options.rateLimit.valkeyClient } : {}),
+      keyPrefix: options.rateLimit?.keyPrefix ?? `${config.valkeyPrefix}:rl`,
+      rules: {
+        ...(!isTestEnv
+          ? {
+              auth: {
+                maxRequests: config.authRateLimitMax,
+                windowMs: config.authRateLimitWindowMs,
+              },
+              internal_api: {
+                maxRequests: config.internalApiRateLimitMax,
+                windowMs: config.internalApiRateLimitWindowMs,
+              },
+              public_api: {
+                maxRequests: config.publicApiRateLimitMax,
+                windowMs: config.publicApiRateLimitWindowMs,
+              },
+              search: {
+                maxRequests: config.searchRateLimitMax,
+                windowMs: config.searchRateLimitWindowMs,
+              },
+              uploads: {
+                maxRequests: config.uploadsRateLimitMax,
+                windowMs: config.uploadsRateLimitWindowMs,
+              },
+              public_forms: {
+                maxRequests: config.publicFormRateLimitMax,
+                windowMs: config.publicFormRateLimitWindowMs,
+              },
+              ws_upgrade: {
+                maxRequests: config.wsUpgradeRateLimitMax,
+                windowMs: config.wsUpgradeRateLimitWindowMs,
+              },
+            }
+          : {}),
+        ...(options.rateLimit?.rules ?? {}),
+      },
+      lockout: {
+        threshold: config.authLockoutThreshold,
+        baseLockoutSeconds: config.authLockoutBaseSeconds,
+        maxLockoutSeconds: config.authLockoutMaxSeconds,
+        ...(options.rateLimit?.lockout ?? {}),
+      },
+      ...(options.rateLimit?.maxMemoryBuckets !== undefined
+        ? { maxMemoryBuckets: options.rateLimit.maxMemoryBuckets }
+        : {}),
+      ...(options.rateLimit?.now ? { now: options.rateLimit.now } : {}),
+      onValkeyFallback:
+        options.rateLimit?.onValkeyFallback ??
+        ((err) => {
+          app.log.warn({ err }, 'RateLimitService falling back to bounded in-memory store');
+        }),
+    },
+    isTestEnv,
+  );
 
   attachRuntimeRouteRegistry(app);
 
@@ -288,6 +364,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       await realtimeBundle.close();
       realtimeBundle = null;
     }
+    rateLimitService.close();
     if (db) {
       await db.destroy();
     }
@@ -307,6 +384,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HttpError) {
+      if (
+        error.statusCode === 429 &&
+        !reply.getHeader('retry-after') &&
+        error.details &&
+        typeof error.details['retry_after_seconds'] === 'number'
+      ) {
+        reply.header('Retry-After', String(error.details['retry_after_seconds']));
+      }
       const envelope = createApiError(error.statusCode, error.code, error.message, {
         requestId: request.id,
         ...(error.details !== undefined ? { details: error.details } : {}),
@@ -424,6 +509,40 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       instanceConfigService,
     });
     const identityService = new IdentityService(db, securityPolicyService);
+
+    registerRateLimiting(app, {
+      rateLimitService,
+      ...(!isTestEnv && !options.rateLimit?.rules?.auth
+        ? {
+            getAuthRateLimitOverride: () => {
+              const snapshot = instanceConfigService.getSnapshot();
+              const presetVal = snapshot.controls.auth_rate_limit_per_minute?.effectiveValue;
+              return typeof presetVal === 'number' && presetVal > 0 ? presetVal : undefined;
+            },
+          }
+        : {}),
+      onAuthRateLimited: async (request) => {
+        const body =
+          request.body && typeof request.body === 'object'
+            ? (request.body as Record<string, unknown>)
+            : null;
+        const email = typeof body?.['email'] === 'string' ? body['email'] : null;
+        const userId = request.actorId ?? null;
+        if (email || userId) {
+          await identityService.recordAuthSecurityAudit('auth.rate_limited', {
+            userId,
+            email,
+            ipAddress: request.ip || null,
+            userAgent:
+              typeof request.headers['user-agent'] === 'string'
+                ? request.headers['user-agent']
+                : null,
+            reason: 'auth_rate_limit_exceeded',
+          });
+        }
+      },
+    });
+
     const permissionsService = new PermissionsService(db, identityService, securityPolicyService);
     resolvedPermissionsService = permissionsService;
 
@@ -444,6 +563,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       permissionsService,
       securityPolicyService,
       mfaService,
+      rateLimitService,
     );
     registerPermissionRoutes(app, permissionsService);
     registerSharingRoutes(
@@ -549,6 +669,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         db,
         permissionsService,
         authAdapter,
+        rateLimitService,
         requireAuth: config.requireAuth,
         allowActorSpoofing: config.allowActorSpoofing,
         ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
@@ -581,7 +702,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       databasesService,
       permissionsService,
       databaseBroadcaster,
-      options.publicFormRateLimit,
+      {
+        ...(options.publicFormRateLimit ?? {}),
+        rateLimitService,
+      },
       recurringTemplateScheduler,
       securityPolicyService,
     );
@@ -612,8 +736,15 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     registerIntegrationRoutes(app, integrationsService, oauthService);
 
     const publicApiRateLimiter = new PublicApiRateLimiter({
-      maxRequests: options.publicApiRateLimit?.maxRequests ?? config.publicApiRateLimitMax,
-      windowMs: options.publicApiRateLimit?.windowMs ?? config.publicApiRateLimitWindowMs,
+      maxRequests:
+        options.publicApiRateLimit?.maxRequests ??
+        options.rateLimit?.rules?.public_api?.maxRequests ??
+        config.publicApiRateLimitMax,
+      windowMs:
+        options.publicApiRateLimit?.windowMs ??
+        options.rateLimit?.rules?.public_api?.windowMs ??
+        config.publicApiRateLimitWindowMs,
+      rateLimitService,
     });
     registerPublicApiRoutes(app, {
       db,
@@ -790,6 +921,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       requireAuth: config.requireAuth,
       allowActorSpoofing: config.allowActorSpoofing,
     });
+    registerRateLimiting(app, { rateLimitService });
     if (options.searchAdapter) {
       registerSearchRoutes(app, options.searchAdapter);
     }

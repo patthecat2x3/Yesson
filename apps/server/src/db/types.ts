@@ -346,6 +346,7 @@ export interface AuthTotpFactorTable {
   id: string;
   user_id: string;
   secret_encrypted: string;
+  secret_kid: ColumnType<string | null, string | null | undefined, string | null>;
   status: 'pending' | 'enabled';
   last_used_step: ColumnType<
     string | number | null,
@@ -929,6 +930,7 @@ export interface WebhookSubscriptionTable {
   description: ColumnType<string, string | undefined, string>;
   events: ColumnType<string[], string[] | string | undefined, string[] | string>;
   secret_encrypted: string;
+  secret_kid: ColumnType<string | null, string | null | undefined, string | null>;
   secret_prefix: string;
   is_active: ColumnType<boolean, boolean | undefined, boolean>;
   created_by: ColumnType<string | null, string | null | undefined, string | null>;
@@ -1032,6 +1034,7 @@ export interface SsoProviderTable {
   oidc_issuer_url: ColumnType<string | null, string | null | undefined, string | null>;
   oidc_client_id: ColumnType<string | null, string | null | undefined, string | null>;
   oidc_client_secret_encrypted: ColumnType<string | null, string | null | undefined, string | null>;
+  oidc_client_secret_kid: ColumnType<string | null, string | null | undefined, string | null>;
   oidc_client_secret_prefix: ColumnType<string | null, string | null | undefined, string | null>;
   oidc_authorization_endpoint: ColumnType<string | null, string | null | undefined, string | null>;
   oidc_token_endpoint: ColumnType<string | null, string | null | undefined, string | null>;
@@ -1124,6 +1127,9 @@ export interface AuditEventTable {
   id: string;
   workspace_id: string;
   source_outbox_seq: ColumnType<string | null, string | number | bigint | null | undefined, never>;
+  chain_seq: ColumnType<string, string | number | bigint, never>;
+  prev_hash: string;
+  event_hash: string;
   event_type: string;
   category: string;
   actor_id: ColumnType<string | null, string | null | undefined, never>;

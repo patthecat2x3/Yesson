@@ -48,6 +48,7 @@ const USAGE_TEXT = [
   '  yesson export mirror --workspace <uuidv7> --out <dir>',
   '  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]',
   '  yesson projections rebuild [--workspace <uuidv7>]',
+  '  yesson security rotate-keys [--to-kid <kid>] [--workspace <uuidv7>] [--dry-run] [--batch-size <1-1000>]',
   '  yesson mcp stdio [--api-url <url>] [--token <token>]',
   '  yesson health [--url <url>]',
 ].join('\n');
@@ -677,6 +678,22 @@ export async function runSdkCli(
         exitCode: 1,
         output: `Error: --workspace must be a valid UUIDv7, received "${workspaceId}"`,
       };
+    }
+    const delegate = deps.delegateServerCli ?? defaultDelegateServerCli;
+    return delegate(argv, env);
+  }
+
+  if (group === 'security' && command === 'rotate-keys') {
+    const workspaceId = getFlagValue(rest, '--workspace');
+    if (workspaceId !== undefined && !isUuidV7(workspaceId)) {
+      return {
+        exitCode: 1,
+        output: `Error: --workspace must be a valid UUIDv7, received "${workspaceId}"`,
+      };
+    }
+    const batchParsed = parseOptionalIntFlag(rest, '--batch-size', 1, 1_000);
+    if (batchParsed.error) {
+      return { exitCode: 1, output: batchParsed.error };
     }
     const delegate = deps.delegateServerCli ?? defaultDelegateServerCli;
     return delegate(argv, env);

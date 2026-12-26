@@ -1,4 +1,40 @@
 import net from 'node:net';
+import type { RedisOptions } from 'ioredis';
+
+export interface ParsedValkeyConnectionConfig {
+  host: string;
+  port: number;
+  options: RedisOptions;
+}
+
+/**
+ * Parses a Valkey / Redis connection URL (`redis://` or `rediss://`) into
+ * `ioredis` / `@hocuspocus/extension-redis` connection parameters.
+ */
+export function parseValkeyUrl(valkeyUrl: string): ParsedValkeyConnectionConfig {
+  const parsed = new URL(valkeyUrl);
+  const host = parsed.hostname || '127.0.0.1';
+  const port = parsed.port ? Number(parsed.port) : 6379;
+  const options: RedisOptions = {};
+
+  if (parsed.username) {
+    options.username = decodeURIComponent(parsed.username);
+  }
+  if (parsed.password) {
+    options.password = decodeURIComponent(parsed.password);
+  }
+  if (parsed.pathname && parsed.pathname.length > 1) {
+    const dbNum = Number(parsed.pathname.slice(1));
+    if (Number.isInteger(dbNum) && dbNum >= 0) {
+      options.db = dbNum;
+    }
+  }
+  if (parsed.protocol === 'rediss:') {
+    options.tls = {};
+  }
+
+  return { host, port, options };
+}
 
 export async function checkValkeyHealth(valkeyUrl: string, timeoutMs = 1_000): Promise<boolean> {
   let parsed: URL;

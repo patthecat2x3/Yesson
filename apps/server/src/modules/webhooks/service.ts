@@ -140,6 +140,8 @@ export class WebhooksService {
     const validatedUrl = await this.validateTargetUrl(input.url);
     const { secret, prefix } = generateWebhookSecret();
     const encrypted = encryptWebhookSecret(secret, this.authSecretOrKeyring);
+    const activeKid =
+      typeof this.authSecretOrKeyring === 'string' ? 'default' : this.authSecretOrKeyring.activeKid;
     const now = new Date();
     const id = createUuidV7();
 
@@ -153,6 +155,7 @@ export class WebhooksService {
         description: input.description,
         events: JSON.stringify(input.events),
         secret_encrypted: encrypted,
+        secret_kid: activeKid,
         secret_prefix: prefix,
         is_active: true,
         created_by: actorId ?? input.actor_id ?? null,
@@ -244,11 +247,14 @@ export class WebhooksService {
 
     const { secret, prefix } = generateWebhookSecret();
     const encrypted = encryptWebhookSecret(secret, this.authSecretOrKeyring);
+    const activeKid =
+      typeof this.authSecretOrKeyring === 'string' ? 'default' : this.authSecretOrKeyring.activeKid;
 
     await this.db
       .updateTable('webhook_subscription')
       .set({
         secret_encrypted: encrypted,
+        secret_kid: activeKid,
         secret_prefix: prefix,
         updated_at: new Date(),
       })

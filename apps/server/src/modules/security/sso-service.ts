@@ -233,6 +233,7 @@ export class SsoService {
           oidc_issuer_url: oidcIssuer,
           oidc_client_id: input.oidc_client_id ?? null,
           oidc_client_secret_encrypted: encryptedSecret,
+          oidc_client_secret_kid: encryptedSecret ? this.keyring.activeKid : null,
           oidc_client_secret_prefix: secretPrefix,
           oidc_authorization_endpoint: input.oidc_authorization_endpoint ?? null,
           oidc_token_endpoint: input.oidc_token_endpoint ?? null,
@@ -340,6 +341,7 @@ export class SsoService {
         patch['oidc_client_secret_encrypted'] = input.oidc_client_secret
           ? encryptSsoSecret(input.oidc_client_secret, this.keyring)
           : null;
+        patch['oidc_client_secret_kid'] = input.oidc_client_secret ? this.keyring.activeKid : null;
         patch['oidc_client_secret_prefix'] = input.oidc_client_secret
           ? `${input.oidc_client_secret.slice(0, 4)}***`
           : null;

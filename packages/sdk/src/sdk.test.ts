@@ -452,7 +452,29 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
       },
     });
     expect(rebuildRes.exitCode).toBe(0);
-    expect(delegatedCalls).toHaveLength(2);
+
+    const rotateRes = await runSdkCli(
+      ['security', 'rotate-keys', '--to-kid', 'k2', '--workspace', wsId, '--dry-run'],
+      env,
+      {
+        delegateServerCli: async (argv) => {
+          delegatedCalls.push(argv);
+          return {
+            exitCode: 0,
+            output: JSON.stringify({ command: 'security rotate-keys', target_kid: 'k2' }),
+          };
+        },
+      },
+    );
+    expect(rotateRes.exitCode).toBe(0);
+    expect(delegatedCalls).toHaveLength(3);
+
+    const badRotateRes = await runSdkCli(
+      ['security', 'rotate-keys', '--workspace', 'not-a-uuid'],
+      env,
+    );
+    expect(badRotateRes.exitCode).toBe(1);
+    expect(badRotateRes.output).toContain('UUIDv7');
 
     // 8. auth logout clears config & mcp stdio fails cleanly without token
     const logoutRes = await runSdkCli(['auth', 'logout'], env);
