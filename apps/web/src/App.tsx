@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { AppShellModals } from './components/AppShellModals';
+import { AuthGateView, FirstRunBootstrapView } from './components/auth';
 import { DesktopTabBar } from './components/DesktopTabBar';
 import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PublicPageView } from './components/PublicPageView';
 import { StandaloneFormView } from './components/StandaloneFormView';
 import { TopBar } from './components/TopBar';
 import { WorkspaceCanvas } from './components/WorkspaceCanvas';
+import { useAuthSession } from './hooks/useAuthSession';
 import { useCollaborationController } from './hooks/useCollaborationController';
 import { useDesktopIntegration } from './hooks/useDesktopIntegration';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
@@ -32,6 +34,10 @@ export function App() {
 
   const [currentUser, setCurrentUser] = useState<WorkspacePerson>(DEFAULT_WORKSPACE_PEOPLE[0]!);
 
+  const auth = useAuthSession({
+    onAuthenticatedUser: (person) => setCurrentUser(person),
+  });
+
   const overlay = useOverlayManager({
     initialPageId: initialBootstrap.defaultPageId,
     prefs,
@@ -42,12 +48,14 @@ export function App() {
   const workspace = useWorkspaceStore({
     initialBootstrap,
     isOnline: networkStatus.isOnline,
+    authReady: auth.canHydrateWorkspace,
     activeView: overlay.activeView,
     activePageId: overlay.activePageId,
     currentUserId: currentUser.id,
     currentUserName: currentUser.name,
     onNavigate: overlay.nav.navigate,
     pushToast: overlay.pushToast,
+    onAuthUnauthorized: auth.handleSessionInvalidated,
   });
 
   const resolvedActivePage =
@@ -181,6 +189,50 @@ export function App() {
     );
   }
 
+  if (auth.gate === 'checking') {
+    return (
+      <div
+        data-testid="auth-session-checking"
+        data-theme={resolvedTheme}
+        className="flex h-screen w-screen items-center justify-center text-xs"
+        style={{
+          backgroundColor: 'var(--yesson-bg)',
+          color: 'var(--yesson-text-muted)',
+        }}
+      >
+        Loading workspace...
+      </div>
+    );
+  }
+
+  if (auth.gate === 'bootstrap_required') {
+    return (
+      <FirstRunBootstrapView
+        bootstrapStatus={auth.bootstrapStatus}
+        resolvedTheme={resolvedTheme}
+        onToggleTheme={toggleThemeQuick}
+        onBootstrapComplete={auth.handleBootstrapComplete}
+        onAlreadyBootstrapped={auth.handleAlreadyBootstrapped}
+      />
+    );
+  }
+
+  if (auth.gate === 'auth_required' || auth.gate === 'mfa_challenge') {
+    return (
+      <AuthGateView
+        resolvedTheme={resolvedTheme}
+        onToggleTheme={toggleThemeQuick}
+        mfaRequired={auth.gate === 'mfa_challenge'}
+        mfaStatus={auth.mfaStatus}
+        pendingUser={auth.authenticatedUser}
+        initialResetToken={auth.initialResetToken}
+        onAuthSessionEstablished={auth.handleAuthSessionEstablished}
+        onMfaVerified={auth.handleMfaVerified}
+        onSignOut={auth.handleSignOut}
+      />
+    );
+  }
+
   const activePage = pagesCtrl.activePage;
   const workspaceTeamspaces = workspace.teamspaces.filter(
     (t) => t.workspaceId === workspace.activeWorkspaceId,
@@ -297,6 +349,7 @@ export function App() {
           isMobile={overlay.viewport.isMobile}
           mobileDrawerOpen={overlay.mobileSidebarOpen}
           onMobileDrawerOpenChange={overlay.handleMobileSidebarOpenChange}
+          onSignOut={auth.authenticatedUser ? () => void auth.handleSignOut() : undefined}
         />
 
         <div className="flex flex-1 min-w-0 flex-col">
@@ -438,6 +491,7 @@ export function App() {
         </div>
 
         <AppShellModals
+          auth={auth}
           workspace={workspace}
           pagesCtrl={pagesCtrl}
           collab={collab}

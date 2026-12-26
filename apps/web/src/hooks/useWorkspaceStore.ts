@@ -37,6 +37,7 @@ import {
   LOCAL_INITIAL_PAGES,
   LOCAL_INITIAL_TEAMSPACES,
   LOCAL_INITIAL_WORKSPACES,
+  WorkspaceAdapterError,
   WorkspaceDataAdapter,
   blockToWorkspacePageRecord,
   isExplicitLocalModeRequested,
@@ -136,23 +137,27 @@ export function computeInitialWorkspaceBootstrap(): InitialWorkspaceBootstrap {
 export interface UseWorkspaceStoreOptions {
   initialBootstrap: InitialWorkspaceBootstrap;
   isOnline: boolean;
+  authReady?: boolean;
   activeView: ShellPrimaryView;
   activePageId: string;
   currentUserId: string;
   currentUserName: string;
   onNavigate: (next: Partial<NavLocation>, options?: { replace?: boolean }) => void;
   pushToast: (toast: { message: string; action?: { label: string; onClick: () => void } }) => void;
+  onAuthUnauthorized?: () => void;
 }
 
 export function useWorkspaceStore({
   initialBootstrap,
   isOnline,
+  authReady = true,
   activeView,
   activePageId,
   currentUserId,
   currentUserName,
   onNavigate,
   pushToast,
+  onAuthUnauthorized,
 }: UseWorkspaceStoreOptions) {
   const dbStore = useDatabaseStore();
   const [adapter, setAdapter] = useState<WorkspaceDataAdapter>(
@@ -192,6 +197,8 @@ export function useWorkspaceStore({
   const hydrationEpochRef = useRef(0);
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
+  const onAuthUnauthorizedRef = useRef(onAuthUnauthorized);
+  onAuthUnauthorizedRef.current = onAuthUnauthorized;
 
   const loadStatus = useCallback(async () => {
     setStatusLoading(true);
@@ -299,7 +306,11 @@ export function useWorkspaceStore({
         setNavTreeHydrated(true);
         setServerHydrated(true);
         void loadStatus();
-      } catch {
+      } catch (err) {
+        if (err instanceof WorkspaceAdapterError && err.status === 401) {
+          onAuthUnauthorizedRef.current?.();
+          return;
+        }
         if (epoch === hydrationEpochRef.current) {
           setServerHydrated(true);
         }
@@ -314,15 +325,15 @@ export function useWorkspaceStore({
     ],
   );
 
-  // Full-stack adapter probe & real UUIDv7 workspace hydration on boot
+  // Full-stack adapter probe & real UUIDv7 workspace hydration whenever auth unlocks
   useEffect(() => {
+    if (!authReady) return;
     void reloadWorkspaceAdapter();
     return () => {
       hydrationEpochRef.current += 1;
     };
-    // Run once on initial mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authReady]);
 
   // Persist local published pages snapshot
   useEffect(() => {
@@ -431,7 +442,7 @@ export function useWorkspaceStore({
   );
 
   useEffect(() => {
-    if (!isUuidV7(activeWorkspaceId)) return;
+    if (!authReady || !isUuidV7(activeWorkspaceId)) return;
     let cancelled = false;
     const rawActor = adapterRef.current.actorId ?? currentUserId;
     const actorForApi = isUuidV7(rawActor) ? rawActor : undefined;
@@ -445,11 +456,11 @@ export function useWorkspaceStore({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId, currentUserId]);
+  }, [authReady, activeWorkspaceId, currentUserId]);
 
   // Record privacy-respecting page view & hydrate Wiki Verification on active page change
   useEffect(() => {
-    if (activeView !== 'page' || !activePageId) return;
+    if (!authReady || activeView !== 'page' || !activePageId) return;
     const pid = activePageId;
     setLocalViewsByPage((prev) => ({ ...prev, [pid]: (prev[pid] ?? 0) + 1 }));
     if (serverHydrated && isUuidV7(activeWorkspaceId) && isUuidV7(pid)) {
@@ -464,7 +475,7 @@ export function useWorkspaceStore({
         })
         .catch(() => {});
     }
-  }, [activeView, activePageId, activeWorkspaceId, currentUserId, serverHydrated]);
+  }, [authReady, activeView, activePageId, activeWorkspaceId, currentUserId, serverHydrated]);
 
   // Derived selectors
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;

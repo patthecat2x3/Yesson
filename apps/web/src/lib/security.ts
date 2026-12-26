@@ -106,6 +106,7 @@ export async function getWorkspaceSecurityPolicy(
   actorId?: string,
 ): Promise<WorkspaceSecurityPolicy> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
+    credentials: 'include',
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<WorkspaceSecurityPolicy>(res);
@@ -118,6 +119,7 @@ export async function updateWorkspaceSecurityPolicy(
 ): Promise<WorkspaceSecurityPolicy> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
     method: 'PUT',
+    credentials: 'include',
     headers: actorHeaders(actorId),
     body: JSON.stringify(patch),
   });
@@ -133,6 +135,7 @@ export async function getEffectiveSecurityPolicy(
   const res = await fetch(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/security/effective-policy${qs}`,
     {
+      credentials: 'include',
       headers: actorHeaders(actorId),
     },
   );
@@ -144,6 +147,7 @@ export async function listSsoProviders(
   actorId?: string,
 ): Promise<SsoProvider[]> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
+    credentials: 'include',
     headers: actorHeaders(actorId),
   });
   const data = await parseJsonOrThrow<SsoProviderListResponse>(res);
@@ -157,6 +161,7 @@ export async function createSsoProvider(
 ): Promise<SsoProvider> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
     method: 'POST',
+    credentials: 'include',
     headers: actorHeaders(actorId),
     body: JSON.stringify(input),
   });
@@ -173,6 +178,7 @@ export async function updateSsoProvider(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`,
     {
       method: 'PATCH',
+      credentials: 'include',
       headers: actorHeaders(actorId),
       body: JSON.stringify(patch),
     },
@@ -189,6 +195,7 @@ export async function deleteSsoProvider(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`,
     {
       method: 'DELETE',
+      credentials: 'include',
       headers: actorHeaders(actorId),
     },
   );
@@ -202,6 +209,7 @@ export async function parseSamlMetadata(
 ): Promise<ParseSamlMetadataResponse> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/saml/parse-metadata`, {
     method: 'POST',
+    credentials: 'include',
     headers: actorHeaders(actorId),
     body: JSON.stringify({ metadata_xml: metadataXml }),
   });
@@ -213,6 +221,7 @@ export async function listScimTokens(
   actorId?: string,
 ): Promise<ScimTokenSummary[]> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
+    credentials: 'include',
     headers: actorHeaders(actorId),
   });
   const data = await parseJsonOrThrow<ScimTokenListResponse>(res);
@@ -226,6 +235,7 @@ export async function createScimToken(
 ): Promise<CreateScimTokenResponse> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
     method: 'POST',
+    credentials: 'include',
     headers: actorHeaders(actorId),
     body: JSON.stringify({ name }),
   });
@@ -239,6 +249,7 @@ export async function revokeScimToken(
 ): Promise<ScimTokenSummary> {
   const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens/${tokenId}`, {
     method: 'DELETE',
+    credentials: 'include',
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<ScimTokenSummary>(res);
@@ -252,6 +263,7 @@ export async function updateTeamspaceSecurityPolicy(
 ): Promise<void> {
   const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}`, {
     method: 'PATCH',
+    credentials: 'include',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
       workspace_id: workspaceId,
@@ -264,6 +276,7 @@ export async function updateTeamspaceSecurityPolicy(
 export async function discoverSso(input: SsoDiscoverRequest): Promise<SsoDiscoverResponse> {
   const res = await fetch(`${getApiBaseUrl()}/auth/sso/discover`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
@@ -276,6 +289,7 @@ export async function initiateSso(
 ): Promise<SsoInitiateResponse> {
   const res = await fetch(`${getApiBaseUrl()}/auth/sso/${providerId}/initiate`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(redirectTo ? { redirect_to: redirectTo } : {}),
   });

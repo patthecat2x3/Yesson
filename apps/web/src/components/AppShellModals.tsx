@@ -1,4 +1,5 @@
 import type { EffectiveSecurityPolicy } from '@yesson/contracts';
+import type { AuthSessionController } from '../hooks/useAuthSession';
 import type { CollaborationController } from '../hooks/useCollaborationController';
 import type { DesktopIntegration } from '../hooks/useDesktopIntegration';
 import type { OverlayManager } from '../hooks/useOverlayManager';
@@ -25,6 +26,7 @@ import { ShortcutsModal } from './ShortcutsModal';
 import { UpdatesDrawer } from './UpdatesDrawer';
 
 export interface AppShellModalsProps {
+  auth: AuthSessionController;
   workspace: WorkspaceStore;
   pagesCtrl: PagesController;
   collab: CollaborationController;
@@ -40,6 +42,7 @@ export interface AppShellModalsProps {
 }
 
 export function AppShellModals({
+  auth,
   workspace,
   pagesCtrl,
   collab,
@@ -261,6 +264,16 @@ export function AppShellModals({
         onUpdateDesktopShortcuts={
           desktop.isDesktop ? desktop.handleUpdateDesktopShortcuts : undefined
         }
+        authenticatedUser={auth.authenticatedUser}
+        serverOnline={auth.serverOnline}
+        onSessionRevoked={() => {
+          overlay.setSettingsOpen(false);
+          auth.handleSessionInvalidated();
+        }}
+        onRequestSignIn={() => {
+          overlay.setSettingsOpen(false);
+          auth.openSignInPrompt();
+        }}
       />
 
       <BulkExportModal

@@ -133,6 +133,8 @@ export interface PageTreeSidebarProps {
   isMobile?: boolean;
   mobileDrawerOpen?: boolean;
   onMobileDrawerOpenChange?: (open: boolean) => void;
+  /** Authenticated account sign-out handler when connected to a live server. */
+  onSignOut?: (() => void) | undefined;
 }
 
 function getDescendantIds(pages: readonly WorkspacePageRecord[], rootId: string): Set<string> {
@@ -195,6 +197,7 @@ export function PageTreeSidebar({
   isMobile = false,
   mobileDrawerOpen = false,
   onMobileDrawerOpenChange,
+  onSignOut,
 }: PageTreeSidebarProps) {
   const { pushToast } = useToast();
 
@@ -1610,7 +1613,11 @@ export function PageTreeSidebar({
             className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer"
             onClick={() => {
               setSwitcherOpen(false);
-              pushToast({ message: 'Signed out of local session.' });
+              if (onSignOut) {
+                onSignOut();
+              } else {
+                pushToast({ message: 'Signed out of local session.' });
+              }
             }}
           >
             <LogOut size={13} className="opacity-70" />

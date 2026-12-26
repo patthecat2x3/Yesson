@@ -3,6 +3,7 @@ import type {
   MetaResponse,
   SecurityToggleKey,
   TeamspaceSecurityPolicy,
+  User as AuthUser,
   WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import {
@@ -59,6 +60,7 @@ import { AuditLogSettingsPanel } from './AuditLogSettingsPanel';
 import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
+import { AccountSecuritySection } from './auth/AccountSecuritySection';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 import type { DesktopConfig } from '../lib/desktop-bridge';
 import {
@@ -127,6 +129,10 @@ export interface SettingsModalProps {
   onSaveDesktopConfig?: ((next: DesktopConfig) => Promise<void> | void) | undefined;
   onUpdateDesktopShortcuts?:
     ((quickSearch: string, quickCapture: string) => Promise<void>) | undefined;
+  authenticatedUser?: AuthUser | null;
+  serverOnline?: boolean;
+  onSessionRevoked?: (() => void) | undefined;
+  onRequestSignIn?: (() => void) | undefined;
 }
 
 const LANGUAGES = [
@@ -192,6 +198,10 @@ export function SettingsModal({
   onOpenServerPicker,
   onSaveDesktopConfig,
   onUpdateDesktopShortcuts,
+  authenticatedUser = null,
+  serverOnline = false,
+  onSessionRevoked,
+  onRequestSignIn,
 }: SettingsModalProps) {
   const escapeId = useId();
   const headingId = `settings-modal-heading-${escapeId}`;
@@ -264,7 +274,8 @@ export function SettingsModal({
         label: 'Profile',
         group: 'Account',
         icon: <User size={14} />,
-        keywords: 'account profile name email avatar',
+        keywords:
+          'account profile name email avatar mfa totp authenticator passkey webauthn sessions recovery codes two-factor security',
         testId: 'settings-tab-profile',
       },
       {
@@ -746,38 +757,47 @@ export function SettingsModal({
           >
             {/* ACCOUNT -> PROFILE */}
             {tab === 'profile' && (
-              <section className="space-y-4">
-                <div className="flex items-center gap-3.5">
+              <div className="space-y-6">
+                <section className="space-y-4">
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      className="flex h-12 w-12 items-center justify-center rounded-full border text-xl"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                      }}
+                    >
+                      {currentUser?.avatar ?? '👤'}
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="text-sm font-semibold">
+                        {authenticatedUser?.name ?? currentUser?.name ?? 'Workspace Member'}
+                      </div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                        {authenticatedUser?.email ?? `@${currentUser?.handle ?? 'member'}`} ·{' '}
+                        {PERMISSION_LEVEL_LABELS[permissionLevel]}
+                      </div>
+                    </div>
+                  </div>
                   <div
-                    className="flex h-12 w-12 items-center justify-center rounded-full border text-xl"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      backgroundColor: 'var(--yesson-bg-subtle)',
-                    }}
+                    className="rounded-lg border p-3.5 space-y-1.5"
+                    style={{ borderColor: 'var(--yesson-border)' }}
                   >
-                    {currentUser?.avatar ?? '👤'}
+                    <div className="font-medium">Account identity</div>
+                    <p style={{ color: 'var(--yesson-text-muted)' }}>
+                      Your display name and avatar appear in comments, @mentions, page activity, and
+                      collaborator presence across {activeWorkspace.name}.
+                    </p>
                   </div>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-semibold">
-                      {currentUser?.name ?? 'Workspace Member'}
-                    </div>
-                    <div style={{ color: 'var(--yesson-text-muted)' }}>
-                      @{currentUser?.handle ?? 'member'} ·{' '}
-                      {PERMISSION_LEVEL_LABELS[permissionLevel]}
-                    </div>
-                  </div>
-                </div>
-                <div
-                  className="rounded-lg border p-3.5 space-y-1.5"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <div className="font-medium">Account identity</div>
-                  <p style={{ color: 'var(--yesson-text-muted)' }}>
-                    Your display name and avatar appear in comments, @mentions, page activity, and
-                    collaborator presence across {activeWorkspace.name}.
-                  </p>
-                </div>
-              </section>
+                </section>
+
+                <AccountSecuritySection
+                  authenticatedUser={authenticatedUser}
+                  serverOnline={serverOnline}
+                  onSessionRevoked={onSessionRevoked}
+                  onRequestSignIn={onRequestSignIn}
+                />
+              </div>
             )}
 
             {/* ACCOUNT -> PREFERENCES */}
