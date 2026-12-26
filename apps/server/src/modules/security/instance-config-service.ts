@@ -12,6 +12,7 @@ import {
 import type { ServerConfig } from '../../config.js';
 import { HttpError } from '../blocks/errors.js';
 import { isLoopbackOrUnixSocketHost } from './local-only-guard.js';
+import { extractPolicyFileControlOverrides, loadSecurityPolicyFile } from './policy-file-loader.js';
 import {
   type LiveExposureRuntimeContext,
   type ResolvedActivePreset,
@@ -22,32 +23,7 @@ import {
 } from './policy-precedence.js';
 
 export function loadInstanceSecurityPolicyFile(filePath: string): InstanceSecurityConfigFile {
-  const resolved = path.resolve(filePath);
-  let rawText: string;
-  try {
-    rawText = fs.readFileSync(resolved, 'utf8');
-  } catch (err) {
-    throw new Error(
-      `Failed to read YESSON_SECURITY_POLICY_FILE "${resolved}": ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-
-  let rawJson: unknown;
-  try {
-    rawJson = JSON.parse(rawText);
-  } catch (err) {
-    throw new Error(
-      `Invalid JSON in YESSON_SECURITY_POLICY_FILE "${resolved}": ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-
-  const parsed = InstanceSecurityConfigFileSchema.safeParse(rawJson);
-  if (!parsed.success) {
-    throw new Error(
-      `Invalid schema in YESSON_SECURITY_POLICY_FILE "${resolved}": ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
-    );
-  }
-  return parsed.data;
+  return loadSecurityPolicyFile(filePath).policy;
 }
 
 export function extractInstanceEnvOverrides(config: ServerConfig): {
@@ -155,7 +131,10 @@ export class InstanceSecurityConfigService {
 
     let fileCfg: InstanceSecurityConfigFile | null = null;
     if (serverConfig.securityPolicyFile) {
-      fileCfg = loadInstanceSecurityPolicyFile(serverConfig.securityPolicyFile);
+      fileCfg = loadSecurityPolicyFile(serverConfig.securityPolicyFile, {
+        runtimeHost: serverConfig.host,
+        nodeEnv: serverConfig.nodeEnv,
+      }).policy;
     } else if (options.initialConfig && options.lockedByPolicyFile) {
       fileCfg = InstanceSecurityConfigFileSchema.parse(options.initialConfig);
     }
@@ -214,7 +193,9 @@ export class InstanceSecurityConfigService {
     localOnly: boolean;
     overrides: SecurityControlOverrides;
   } {
-    const fileControls = this.policyFileConfig?.controls ?? {};
+    const fileControls = this.policyFileConfig
+      ? extractPolicyFileControlOverrides(this.policyFileConfig)
+      : {};
     const mutableControls = this.mutableConfig.controls ?? {};
     const mergedControls: SecurityControlOverrides = {
       ...mutableControls,
@@ -225,6 +206,7 @@ export class InstanceSecurityConfigService {
     const localOnly =
       this.policyFileConfig?.local_only === true ||
       this.policyFileConfig?.preset === 'local_only' ||
+      this.policyFileConfig?.controls?.local_only_loopback_enforced === true ||
       this.mutableConfig.local_only === true ||
       this.mutableConfig.preset === 'local_only';
 

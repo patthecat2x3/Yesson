@@ -1,0 +1,47 @@
+# VCS, caches, local data & secrets
+.git
+.gitignore
+.githooks
+.github
+.codegraph
+.turbo
+.yesson-data
+.yesson-backups
+.env
+.env.*
+!.env.example
+
+# Dependencies & build outputs
+node_modules
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+dist-consumer
+test-results
+playwright-report
+coverage
+
+# Non-container test, benchmark & docs trees
+e2e
+benchmarks
+README.md
+AGENTS.md
+playwright.config.ts
+vitest.config.ts
+eslint.config.mjs
+.prettierrc.json
+.prettierignore
+.editorconfig
+
+# Exclude non-backend workspace sources while retaining manifests for pnpm --frozen-lockfile
+apps/desktop/*
+!apps/desktop/package.json
+apps/web/*
+!apps/web/package.json
+packages/editor/*
+!packages/editor/package.json
+packages/sdk/*
+!packages/sdk/package.json
+packages/ui/*
+!packages/ui/package.json
+infra

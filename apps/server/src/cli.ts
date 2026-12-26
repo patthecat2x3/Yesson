@@ -13,6 +13,7 @@ import { ExportMirrorService } from './modules/portability/export-mirror.js';
 import { ProjectionsWorker } from './modules/projections/worker.js';
 import { createCryptoKeyring } from './modules/security/crypto-keyring.js';
 import { rotateStoredSecrets } from './modules/security/key-rotation.js';
+import { validateSecurityPolicyFile } from './modules/security/policy-file-loader.js';
 
 export interface CliResult {
   exitCode: number;
@@ -226,6 +227,49 @@ export async function runCli(
     }
   }
 
+  if (group === 'security' && command === 'validate-policy') {
+    let filePath: string | undefined;
+    let runtimeHost: string | undefined;
+
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i]!;
+      if (arg === '--file' && rest[i + 1]) {
+        filePath = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith('--file=')) {
+        filePath = arg.slice('--file='.length);
+      } else if (arg === '--host' && rest[i + 1]) {
+        runtimeHost = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith('--host=')) {
+        runtimeHost = arg.slice('--host='.length);
+      }
+    }
+
+    const resolvedInput = filePath?.trim() || env['YESSON_SECURITY_POLICY_FILE']?.trim();
+    if (!resolvedInput) {
+      return {
+        exitCode: 1,
+        output:
+          'Error: --file <path> (or YESSON_SECURITY_POLICY_FILE) is required for security validate-policy',
+      };
+    }
+
+    const effectiveRuntimeHost = runtimeHost?.trim() || env['HOST']?.trim() || undefined;
+    const result = validateSecurityPolicyFile(resolvedInput, {
+      ...(effectiveRuntimeHost !== undefined ? { runtimeHost: effectiveRuntimeHost } : {}),
+      ...(env['NODE_ENV'] ? { nodeEnv: env['NODE_ENV'] } : {}),
+    });
+
+    return {
+      exitCode: result.valid ? 0 : 1,
+      output: JSON.stringify({
+        command: 'security validate-policy',
+        ...result,
+      }),
+    };
+  }
+
   if (group === 'security' && command === 'rotate-keys') {
     const databaseUrl = env['DATABASE_URL'];
     if (!databaseUrl) {
@@ -348,7 +392,7 @@ export async function runCli(
   return {
     exitCode: 1,
     output:
-      'Usage:\n  yesson health\n  yesson projections rebuild [--workspace <uuidv7>]\n  yesson export mirror --workspace <uuidv7> --out <dir>\n  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]\n  yesson security rotate-keys [--to-kid <kid>] [--workspace <uuidv7>] [--dry-run] [--batch-size <1-1000>]',
+      'Usage:\n  yesson health\n  yesson projections rebuild [--workspace <uuidv7>]\n  yesson export mirror --workspace <uuidv7> --out <dir>\n  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]\n  yesson security validate-policy --file <path> [--host <host>]\n  yesson security rotate-keys [--to-kid <kid>] [--workspace <uuidv7>] [--dry-run] [--batch-size <1-1000>]',
   };
 }
 

@@ -5,12 +5,15 @@ import { SecurityPresetSchema, type SecurityPreset } from '@yesson/contracts';
 import { parseEncryptionKeysEnv } from './modules/security/crypto-keyring.js';
 import {
   type TrustProxyConfig,
+  normalizeDomainPattern,
+  normalizeOrigin,
   parseCidrListEnv,
+  parseCidrRule,
   parseDomainListEnv,
   parseOriginAllowlistEnv,
   parseTrustProxyEnv,
 } from './modules/security/http-hardening.js';
-import { loadInstanceSecurityPolicyFile } from './modules/security/instance-config-service.js';
+import { loadSecurityPolicyFile } from './modules/security/policy-file-loader.js';
 import {
   assertLocalOnlyBootSafe,
   isLoopbackOrUnixSocketHost,
@@ -259,21 +262,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     securityPreset = parsedPreset.data;
   }
 
+  const rawHost = env['HOST']?.trim();
   const rawPolicyFile = env['YESSON_SECURITY_POLICY_FILE']?.trim();
   const securityPolicyFile =
     rawPolicyFile && rawPolicyFile.length > 0 ? path.resolve(rawPolicyFile) : undefined;
   const loadedPolicyFile = securityPolicyFile
-    ? loadInstanceSecurityPolicyFile(securityPolicyFile)
+    ? loadSecurityPolicyFile(securityPolicyFile, {
+        ...(rawHost && rawHost.length > 0 ? { runtimeHost: rawHost } : {}),
+        nodeEnv,
+      }).policy
     : null;
 
   const localOnly =
     env['YESSON_LOCAL_ONLY'] === 'true' ||
     securityPreset === 'local_only' ||
     loadedPolicyFile?.local_only === true ||
-    loadedPolicyFile?.preset === 'local_only';
+    loadedPolicyFile?.preset === 'local_only' ||
+    loadedPolicyFile?.controls?.local_only_loopback_enforced === true;
 
-  const rawHost = env['HOST']?.trim();
-  const host = rawHost && rawHost.length > 0 ? rawHost : localOnly ? '127.0.0.1' : '0.0.0.0';
+  const policyHost = loadedPolicyFile?.host ?? loadedPolicyFile?.network?.host;
+  const host =
+    rawHost && rawHost.length > 0 ? rawHost : policyHost || (localOnly ? '127.0.0.1' : '0.0.0.0');
   assertLocalOnlyBootSafe(host, localOnly);
 
   const port = Number(env['PORT'] ?? '3001');
@@ -283,8 +292,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   );
 
   // Fail-closed auth default: REQUIRE_AUTH defaults to `true` unless explicitly set to `'false'`.
-  const requireAuth = env['REQUIRE_AUTH'] !== 'false';
-  if (nodeEnv === 'production' && !requireAuth) {
+  // Policy file `controls.require_auth: true` tightens above env; `false` is forbidden in production.
+  const policyRequireAuth = loadedPolicyFile?.controls?.require_auth;
+  const requireAuth = policyRequireAuth === true ? true : env['REQUIRE_AUTH'] !== 'false';
+  if (nodeEnv === 'production' && (!requireAuth || policyRequireAuth === false)) {
     throw new Error('REQUIRE_AUTH=false is forbidden when NODE_ENV=production');
   }
 
@@ -302,7 +313,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     localDataDir,
   });
 
-  const authBaseUrl = env['AUTH_BASE_URL'] ?? `http://localhost:${port}`;
+  const policyNet = loadedPolicyFile?.network;
+  const policyRl = loadedPolicyFile?.rate_limits;
+  const policyControls = loadedPolicyFile?.controls;
+
+  const authBaseUrl =
+    env['AUTH_BASE_URL'] ?? policyNet?.auth_base_url ?? `http://localhost:${port}`;
   const encryptionKeys = parseEncryptionKeysEnv(env['ENCRYPTION_KEYS']);
   const configuredKids = Object.keys(encryptionKeys);
   const encryptionActiveKid =
@@ -315,35 +331,130 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     );
   }
 
-  const sessionIdleTtlSeconds = parsePositiveInt(
+  const envSessionIdleTtlSeconds = parsePositiveInt(
     env['SESSION_IDLE_TTL_SECONDS'],
     DEFAULT_SESSION_IDLE_TTL_SECONDS,
     'SESSION_IDLE_TTL_SECONDS',
   );
-  const sessionAbsoluteTtlSeconds = parsePositiveInt(
+  const sessionIdleTtlSeconds =
+    policyControls?.session_idle_ttl_seconds !== undefined
+      ? Math.min(policyControls.session_idle_ttl_seconds, envSessionIdleTtlSeconds)
+      : envSessionIdleTtlSeconds;
+
+  const envSessionAbsoluteTtlSeconds = parsePositiveInt(
     env['SESSION_ABSOLUTE_TTL_SECONDS'],
     DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
     'SESSION_ABSOLUTE_TTL_SECONDS',
   );
-  const blobSignedUrlTtlSeconds = parsePositiveInt(
+  const sessionAbsoluteTtlSeconds =
+    policyControls?.session_absolute_ttl_seconds !== undefined
+      ? Math.min(policyControls.session_absolute_ttl_seconds, envSessionAbsoluteTtlSeconds)
+      : envSessionAbsoluteTtlSeconds;
+
+  const envBlobSignedUrlTtlSeconds = parsePositiveInt(
     env['BLOB_SIGNED_URL_TTL_SECONDS'],
     DEFAULT_BLOB_SIGNED_URL_TTL_SECONDS,
     'BLOB_SIGNED_URL_TTL_SECONDS',
   );
-  const hstsMaxAgeSeconds = parsePositiveInt(
+  const blobSignedUrlTtlSeconds =
+    policyControls?.blob_signed_url_ttl_seconds !== undefined
+      ? Math.min(policyControls.blob_signed_url_ttl_seconds, envBlobSignedUrlTtlSeconds)
+      : envBlobSignedUrlTtlSeconds;
+
+  const envHstsMaxAgeSeconds = parsePositiveInt(
     env['HSTS_MAX_AGE_SECONDS'],
     DEFAULT_HSTS_MAX_AGE_SECONDS,
     'HSTS_MAX_AGE_SECONDS',
   );
-  const corsAllowedOrigins = parseOriginAllowlistEnv(env['CORS_ALLOWED_ORIGINS']);
-  const trustProxy: TrustProxyConfig = localOnly ? false : parseTrustProxyEnv(env['TRUST_PROXY']);
-  const ipAllowlist = parseCidrListEnv(env['IP_ALLOWLIST']);
-  const ipDenylist = parseCidrListEnv(env['IP_DENYLIST']);
-  const egressAllowedDomains = parseDomainListEnv(env['EGRESS_ALLOWED_DOMAINS']);
-  const egressDeniedDomains = parseDomainListEnv(env['EGRESS_DENIED_DOMAINS']);
-  const csrfRequireDoubleSubmit =
+  const policyHsts =
+    policyNet?.hsts_max_age_seconds ?? policyControls?.hsts_max_age_seconds ?? undefined;
+  const hstsMaxAgeSeconds =
+    policyHsts !== undefined ? Math.max(policyHsts, envHstsMaxAgeSeconds) : envHstsMaxAgeSeconds;
+
+  const envCorsOrigins = parseOriginAllowlistEnv(env['CORS_ALLOWED_ORIGINS']);
+  const policyCorsOrigins = policyNet?.cors_allowed_origins
+    ? Array.from(new Set(policyNet.cors_allowed_origins.map((o) => normalizeOrigin(o))))
+    : [];
+  const corsAllowedOrigins = policyCorsOrigins.length > 0 ? policyCorsOrigins : envCorsOrigins;
+
+  const trustProxy: TrustProxyConfig = localOnly
+    ? false
+    : policyNet?.trust_proxy !== undefined
+      ? policyNet.trust_proxy
+      : parseTrustProxyEnv(env['TRUST_PROXY']);
+
+  const envIpAllowlist = parseCidrListEnv(env['IP_ALLOWLIST']);
+  const policyIpAllowlist = policyNet?.ip_allowlist ?? [];
+  for (const cidr of policyIpAllowlist) {
+    parseCidrRule(cidr);
+  }
+  const ipAllowlist = policyIpAllowlist.length > 0 ? [...policyIpAllowlist] : envIpAllowlist;
+
+  const envIpDenylist = parseCidrListEnv(env['IP_DENYLIST']);
+  const policyIpDenylist = policyNet?.ip_denylist ?? [];
+  for (const cidr of policyIpDenylist) {
+    parseCidrRule(cidr);
+  }
+  const ipDenylist = Array.from(new Set([...policyIpDenylist, ...envIpDenylist]));
+
+  const envEgressAllowed = parseDomainListEnv(env['EGRESS_ALLOWED_DOMAINS']);
+  const policyEgressAllowed = (policyNet?.egress_allowed_domains ?? []).map(normalizeDomainPattern);
+  const egressAllowedDomains =
+    policyEgressAllowed.length > 0 ? Array.from(new Set(policyEgressAllowed)) : envEgressAllowed;
+
+  const envEgressDenied = parseDomainListEnv(env['EGRESS_DENIED_DOMAINS']);
+  const policyEgressDenied = (policyNet?.egress_denied_domains ?? []).map(normalizeDomainPattern);
+  const egressDeniedDomains = Array.from(new Set([...policyEgressDenied, ...envEgressDenied]));
+
+  const envCsrfRequireDoubleSubmit =
     env['CSRF_PROTECTION'] !== undefined ? env['CSRF_PROTECTION'] !== 'false' : nodeEnv !== 'test';
-  const usercontentOrigin = parseUsercontentOrigin(env['USERCONTENT_ORIGIN']);
+  const policyCsrfRequireDoubleSubmit =
+    policyNet?.csrf_double_submit_required ?? policyControls?.csrf_double_submit_required;
+  const csrfRequireDoubleSubmit =
+    policyCsrfRequireDoubleSubmit === true
+      ? true
+      : policyCsrfRequireDoubleSubmit === false && env['CSRF_PROTECTION'] === undefined
+        ? false
+        : envCsrfRequireDoubleSubmit;
+
+  const usercontentOrigin = parseUsercontentOrigin(
+    policyNet?.usercontent_origin ?? env['USERCONTENT_ORIGIN'],
+  );
+
+  const tightenLimit = (envVal: number, policyVal: number | undefined): number =>
+    policyVal !== undefined ? Math.min(envVal, policyVal) : envVal;
+
+  const envPublicApiRateLimitMax = Number(env['PUBLIC_API_RATE_LIMIT_MAX'] ?? '180');
+  const envAuthRateLimitMax = parsePositiveInt(
+    env['AUTH_RATE_LIMIT_MAX'],
+    30,
+    'AUTH_RATE_LIMIT_MAX',
+  );
+  const envInternalApiRateLimitMax = parsePositiveInt(
+    env['INTERNAL_API_RATE_LIMIT_MAX'],
+    600,
+    'INTERNAL_API_RATE_LIMIT_MAX',
+  );
+  const envSearchRateLimitMax = parsePositiveInt(
+    env['SEARCH_RATE_LIMIT_MAX'],
+    120,
+    'SEARCH_RATE_LIMIT_MAX',
+  );
+  const envUploadsRateLimitMax = parsePositiveInt(
+    env['UPLOADS_RATE_LIMIT_MAX'],
+    60,
+    'UPLOADS_RATE_LIMIT_MAX',
+  );
+  const envPublicFormRateLimitMax = parsePositiveInt(
+    env['PUBLIC_FORM_RATE_LIMIT_MAX'],
+    20,
+    'PUBLIC_FORM_RATE_LIMIT_MAX',
+  );
+  const envWsUpgradeRateLimitMax = parsePositiveInt(
+    env['WS_UPGRADE_RATE_LIMIT_MAX'],
+    120,
+    'WS_UPGRADE_RATE_LIMIT_MAX',
+  );
 
   const config: ServerConfig = {
     nodeEnv,
@@ -393,59 +504,51 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     smtpFrom: env['SMTP_FROM'] ?? 'noreply@yesson.local',
     exportMirrorEnabled: env['EXPORT_MIRROR_ENABLED'] === 'true',
     exportMirrorSchedule: env['EXPORT_MIRROR_SCHEDULE'] ?? '0 2 * * *',
-    publicApiRateLimitMax: Number(env['PUBLIC_API_RATE_LIMIT_MAX'] ?? '180'),
+    publicApiRateLimitMax: tightenLimit(
+      envPublicApiRateLimitMax,
+      policyRl?.public_api_per_minute ?? policyControls?.public_api_rate_limit_per_minute,
+    ),
     publicApiRateLimitWindowMs: Number(env['PUBLIC_API_RATE_LIMIT_WINDOW_MS'] ?? '60000'),
-    authRateLimitMax: parsePositiveInt(env['AUTH_RATE_LIMIT_MAX'], 30, 'AUTH_RATE_LIMIT_MAX'),
+    authRateLimitMax: tightenLimit(
+      envAuthRateLimitMax,
+      policyRl?.auth_per_minute ?? policyControls?.auth_rate_limit_per_minute,
+    ),
     authRateLimitWindowMs: parsePositiveInt(
       env['AUTH_RATE_LIMIT_WINDOW_MS'],
       60_000,
       'AUTH_RATE_LIMIT_WINDOW_MS',
     ),
-    internalApiRateLimitMax: parsePositiveInt(
-      env['INTERNAL_API_RATE_LIMIT_MAX'],
-      600,
-      'INTERNAL_API_RATE_LIMIT_MAX',
+    internalApiRateLimitMax: tightenLimit(
+      envInternalApiRateLimitMax,
+      policyRl?.internal_api_per_minute,
     ),
     internalApiRateLimitWindowMs: parsePositiveInt(
       env['INTERNAL_API_RATE_LIMIT_WINDOW_MS'],
       60_000,
       'INTERNAL_API_RATE_LIMIT_WINDOW_MS',
     ),
-    searchRateLimitMax: parsePositiveInt(
-      env['SEARCH_RATE_LIMIT_MAX'],
-      120,
-      'SEARCH_RATE_LIMIT_MAX',
-    ),
+    searchRateLimitMax: tightenLimit(envSearchRateLimitMax, policyRl?.search_per_minute),
     searchRateLimitWindowMs: parsePositiveInt(
       env['SEARCH_RATE_LIMIT_WINDOW_MS'],
       60_000,
       'SEARCH_RATE_LIMIT_WINDOW_MS',
     ),
-    uploadsRateLimitMax: parsePositiveInt(
-      env['UPLOADS_RATE_LIMIT_MAX'],
-      60,
-      'UPLOADS_RATE_LIMIT_MAX',
-    ),
+    uploadsRateLimitMax: tightenLimit(envUploadsRateLimitMax, policyRl?.uploads_per_minute),
     uploadsRateLimitWindowMs: parsePositiveInt(
       env['UPLOADS_RATE_LIMIT_WINDOW_MS'],
       60_000,
       'UPLOADS_RATE_LIMIT_WINDOW_MS',
     ),
-    publicFormRateLimitMax: parsePositiveInt(
-      env['PUBLIC_FORM_RATE_LIMIT_MAX'],
-      20,
-      'PUBLIC_FORM_RATE_LIMIT_MAX',
+    publicFormRateLimitMax: tightenLimit(
+      envPublicFormRateLimitMax,
+      policyRl?.public_forms_per_minute,
     ),
     publicFormRateLimitWindowMs: parsePositiveInt(
       env['PUBLIC_FORM_RATE_LIMIT_WINDOW_MS'],
       60_000,
       'PUBLIC_FORM_RATE_LIMIT_WINDOW_MS',
     ),
-    wsUpgradeRateLimitMax: parsePositiveInt(
-      env['WS_UPGRADE_RATE_LIMIT_MAX'],
-      120,
-      'WS_UPGRADE_RATE_LIMIT_MAX',
-    ),
+    wsUpgradeRateLimitMax: tightenLimit(envWsUpgradeRateLimitMax, policyRl?.ws_upgrade_per_minute),
     wsUpgradeRateLimitWindowMs: parsePositiveInt(
       env['WS_UPGRADE_RATE_LIMIT_WINDOW_MS'],
       60_000,

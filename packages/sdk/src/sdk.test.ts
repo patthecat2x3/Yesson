@@ -476,6 +476,65 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
     expect(badRotateRes.exitCode).toBe(1);
     expect(badRotateRes.output).toContain('UUIDv7');
 
+    // 7b. security validate-policy (YAML & JSON, valid & fail-closed invalid)
+    const validYamlPath = path.join(tmp, 'policy-valid.yaml');
+    await writeFile(
+      validYamlPath,
+      [
+        'version: 1',
+        'preset: high',
+        'network:',
+        '  ip_allowlist:',
+        '    - 10.0.0.0/8',
+        '    - 2001:db8::/32',
+        'controls:',
+        '  mfa_enforcement: all',
+      ].join('\n'),
+      'utf8',
+    );
+    const validPolicyRes = await runSdkCli(
+      ['security', 'validate-policy', '--file', validYamlPath],
+      env,
+    );
+    expect(validPolicyRes.exitCode, validPolicyRes.output).toBe(0);
+    expect(JSON.parse(validPolicyRes.output)).toMatchObject({
+      command: 'security validate-policy',
+      valid: true,
+      format: 'yaml',
+      preset: 'high',
+      local_only: false,
+    });
+
+    const invalidCidrPath = path.join(tmp, 'policy-bad-cidr.json');
+    await writeFile(
+      invalidCidrPath,
+      JSON.stringify({ preset: 'high', network: { ip_allowlist: ['10.0.0.0/99'] } }),
+      'utf8',
+    );
+    const badCidrRes = await runSdkCli(
+      ['security', 'validate-policy', '--file', invalidCidrPath],
+      env,
+    );
+    expect(badCidrRes.exitCode).toBe(1);
+    expect(JSON.parse(badCidrRes.output)).toMatchObject({
+      command: 'security validate-policy',
+      valid: false,
+      format: 'json',
+    });
+
+    const localOnlyYamlPath = path.join(tmp, 'policy-local.yaml');
+    await writeFile(localOnlyYamlPath, 'preset: local_only\nhost: 127.0.0.1\n', 'utf8');
+    const localWithPublicHostRes = await runSdkCli(
+      ['security', 'validate-policy', '--file', localOnlyYamlPath, '--host', '0.0.0.0'],
+      env,
+    );
+    expect(localWithPublicHostRes.exitCode).toBe(1);
+    expect(localWithPublicHostRes.output).toMatch(/refuses to boot/i);
+
+    const missingFileFlagRes = await runSdkCli(['security', 'validate-policy'], env);
+    expect(missingFileFlagRes.exitCode).toBe(1);
+    expect(missingFileFlagRes.output).toContain('--file');
+
     // 8. auth logout clears config & mcp stdio fails cleanly without token
     const logoutRes = await runSdkCli(['auth', 'logout'], env);
     expect(logoutRes.exitCode).toBe(0);

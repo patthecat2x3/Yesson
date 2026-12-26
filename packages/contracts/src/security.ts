@@ -1,4 +1,5 @@
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
+import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { WorkspaceSchema } from './blocks.js';
 import { AuthSessionInfoSchema, UserSchema, WorkspaceMemberSchema } from './identity.js';
@@ -216,6 +217,7 @@ export const SecurityProfileControlsSchema = z
     audit_retention_min_days: z.number().int().min(0).max(3_650),
     require_audit_log_immutability: z.boolean(),
   })
+  .strict()
   .openapi('SecurityProfileControls');
 
 export type SecurityProfileControls = z.infer<typeof SecurityProfileControlsSchema>;
@@ -258,9 +260,9 @@ export const SecurityControlKeySchema = z.enum(SECURITY_CONTROL_KEYS).openapi('S
 
 export type SecurityControlKey = z.infer<typeof SecurityControlKeySchema>;
 
-export const SecurityControlOverridesSchema = SecurityProfileControlsSchema.partial().openapi(
-  'SecurityControlOverrides',
-);
+export const SecurityControlOverridesSchema = SecurityProfileControlsSchema.partial()
+  .strict()
+  .openapi('SecurityControlOverrides');
 
 export type SecurityControlOverrides = z.infer<typeof SecurityControlOverridesSchema>;
 
@@ -757,16 +759,563 @@ export const ResolvedSecurityProfileSchema = z
 
 export type ResolvedSecurityProfile = z.infer<typeof ResolvedSecurityProfileSchema>;
 
+// ---------------------------------------------------------------------------
+// Declarative Host Policy-as-Code Helpers & Strict Schema (MS-15 Part 2)
+// ---------------------------------------------------------------------------
+
+const POLICY_TRUST_PROXY_KEYWORDS = new Set(['loopback', 'linklocal', 'uniquelocal']);
+const POLICY_TAURI_ORIGINS = new Set([
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+]);
+
+function parsePolicyIpv4ToBigInt(ip: string): bigint | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  let value = 0n;
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return null;
+    const octet = Number(part);
+    if (octet < 0 || octet > 255) return null;
+    value = (value << 8n) | BigInt(octet);
+  }
+  return value;
+}
+
+function parsePolicyIpv6ToBigInt(ip: string): bigint | null {
+  if (!ip || ip.includes('%') || /\s/.test(ip)) return null;
+  let clean = ip.toLowerCase();
+  if (clean.startsWith('[') && clean.endsWith(']')) {
+    clean = clean.slice(1, -1);
+  }
+  if (!clean.includes(':')) return null;
+
+  const lastColon = clean.lastIndexOf(':');
+  if (lastColon !== -1 && clean.slice(lastColon + 1).includes('.')) {
+    const v4 = parsePolicyIpv4ToBigInt(clean.slice(lastColon + 1));
+    if (v4 === null) return null;
+    const hi = Number((v4 >> 16n) & 0xffffn).toString(16);
+    const lo = Number(v4 & 0xffffn).toString(16);
+    clean = `${clean.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+
+  const halves = clean.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  if (left.some((g) => g === '') || right.some((g) => g === '')) return null;
+
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 && missing !== 0) return null;
+  if (halves.length === 2 && missing < 1) return null;
+
+  const groups = [...left, ...Array.from({ length: Math.max(0, missing) }, () => '0'), ...right];
+  if (groups.length !== 8) return null;
+
+  let value = 0n;
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    value = (value << 16n) | BigInt(parseInt(g, 16));
+  }
+  return value;
+}
+
+export function isValidPolicyCidr(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+
+  const slashIdx = trimmed.indexOf('/');
+  if (slashIdx !== -1 && trimmed.indexOf('/', slashIdx + 1) !== -1) {
+    return false;
+  }
+
+  const addrPart = slashIdx === -1 ? trimmed : trimmed.slice(0, slashIdx);
+  const prefixPart = slashIdx === -1 ? null : trimmed.slice(slashIdx + 1);
+  if (!addrPart) return false;
+  if (prefixPart !== null && !/^(?:0|[1-9]\d{0,2})$/.test(prefixPart)) {
+    return false;
+  }
+
+  const v4 = parsePolicyIpv4ToBigInt(addrPart);
+  if (v4 !== null) {
+    if (prefixPart === null) return true;
+    const prefix = Number(prefixPart);
+    return Number.isInteger(prefix) && prefix >= 0 && prefix <= 32;
+  }
+
+  const v6 = parsePolicyIpv6ToBigInt(addrPart);
+  if (v6 !== null) {
+    if (prefixPart === null) return true;
+    const prefix = Number(prefixPart);
+    return Number.isInteger(prefix) && prefix >= 0 && prefix <= 128;
+  }
+
+  return false;
+}
+
+export function isLoopbackHostnameValue(rawHostname: string | undefined | null): boolean {
+  if (!rawHostname) return false;
+  let normalized = rawHostname.trim().toLowerCase();
+  if (!normalized || /\s/.test(normalized)) return false;
+  if (normalized.startsWith('[') && normalized.endsWith(']')) {
+    normalized = normalized.slice(1, -1);
+  }
+  if (normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1') {
+    return true;
+  }
+  const v4 = parsePolicyIpv4ToBigInt(normalized);
+  if (v4 !== null) {
+    return v4 >> 24n === 127n;
+  }
+  const v6 = parsePolicyIpv6ToBigInt(normalized);
+  if (v6 !== null) {
+    if (v6 === 1n) return true;
+    // ::ffff:127.0.0.0/104
+    if (v6 >> 32n === 0xffffn) {
+      const mappedV4 = v6 & 0xffffffffn;
+      return mappedV4 >> 24n === 127n;
+    }
+  }
+  return false;
+}
+
+export function isLoopbackOrUnixSocketHostValue(rawHost: string | undefined | null): boolean {
+  if (!rawHost) return false;
+  const trimmed = rawHost.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('unix:') ||
+    trimmed.startsWith('\\\\.\\pipe\\')
+  ) {
+    return true;
+  }
+  return isLoopbackHostnameValue(trimmed);
+}
+
+export function isValidPolicyOrigin(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '*' || trimmed.toLowerCase() === 'null') return false;
+  const lower = trimmed.toLowerCase();
+  if (POLICY_TAURI_ORIGINS.has(lower)) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  if ((parsed.pathname !== '/' && parsed.pathname !== '') || parsed.search || parsed.hash) {
+    return false;
+  }
+  return true;
+}
+
+export function isLoopbackOriginValue(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (POLICY_TAURI_ORIGINS.has(lower)) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  return isLoopbackHostnameValue(parsed.hostname);
+}
+
+export function isValidPolicyDomainPattern(raw: string): boolean {
+  const cleaned = raw.trim().toLowerCase().replace(/\.+$/, '');
+  if (!cleaned) return false;
+  if (/[\s/:?@#]/.test(cleaned)) return false;
+  if (cleaned === '*') return true;
+  const target = cleaned.startsWith('*.') ? cleaned.slice(2) : cleaned;
+  if (!target || target.includes('*')) return false;
+  return DOMAIN_REGEX.test(target) || target === 'localhost';
+}
+
+export function isValidPolicyTrustProxyEntry(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (POLICY_TRUST_PROXY_KEYWORDS.has(trimmed.toLowerCase())) return true;
+  return isValidPolicyCidr(trimmed);
+}
+
+export const PolicyCidrSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isValidPolicyCidr, {
+    message:
+      'Must be a valid IPv4 or IPv6 IP address or CIDR range (e.g. 10.0.0.0/8, 2001:db8::/32)',
+  })
+  .openapi('PolicyCidr');
+
+export const PolicyOriginSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .refine(isValidPolicyOrigin, {
+    message:
+      'Must be a valid http(s) origin (or tauri://localhost) without wildcard "*", path, or query',
+  })
+  .openapi('PolicyOrigin');
+
+export const PolicyDomainPatternSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .refine(isValidPolicyDomainPattern, {
+    message: 'Must be a valid domain pattern (e.g. api.example.com, *.acme.com, or *)',
+  })
+  .openapi('PolicyDomainPattern');
+
+export const PolicyTrustProxyEntrySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(isValidPolicyTrustProxyEntry, {
+    message: 'Must be a valid CIDR range or trust-proxy keyword (loopback, linklocal, uniquelocal)',
+  })
+  .openapi('PolicyTrustProxyEntry');
+
+export const PolicyTrustProxySchema = z
+  .union([
+    z.boolean(),
+    z.number().int().min(1).max(64),
+    PolicyTrustProxyEntrySchema,
+    z.array(PolicyTrustProxyEntrySchema).min(1).max(128),
+  ])
+  .openapi('PolicyTrustProxy');
+
+export const InstanceSecurityNetworkPolicySchema = z
+  .object({
+    host: z.string().trim().min(1).max(255).optional(),
+    auth_base_url: z
+      .string()
+      .trim()
+      .url()
+      .refine((v) => v.startsWith('http://') || v.startsWith('https://'), {
+        message: 'auth_base_url must use http:// or https://',
+      })
+      .optional(),
+    cors_allowed_origins: z.array(PolicyOriginSchema).max(128).optional(),
+    trust_proxy: PolicyTrustProxySchema.optional(),
+    ip_allowlist: z.array(PolicyCidrSchema).max(256).optional(),
+    ip_denylist: z.array(PolicyCidrSchema).max(256).optional(),
+    egress_allowed_domains: z.array(PolicyDomainPatternSchema).max(256).optional(),
+    egress_denied_domains: z.array(PolicyDomainPatternSchema).max(256).optional(),
+    usercontent_origin: PolicyOriginSchema.optional(),
+    hsts_max_age_seconds: z.number().int().min(0).max(63_072_000).optional(),
+    csrf_double_submit_required: z.boolean().optional(),
+  })
+  .strict()
+  .openapi('InstanceSecurityNetworkPolicy');
+
+export type InstanceSecurityNetworkPolicy = z.infer<typeof InstanceSecurityNetworkPolicySchema>;
+
+export const InstanceSecurityRateLimitsPolicySchema = z
+  .object({
+    auth_per_minute: z.number().int().min(1).max(1_000).optional(),
+    public_api_per_minute: z.number().int().min(1).max(10_000).optional(),
+    internal_api_per_minute: z.number().int().min(1).max(100_000).optional(),
+    search_per_minute: z.number().int().min(1).max(10_000).optional(),
+    uploads_per_minute: z.number().int().min(1).max(10_000).optional(),
+    public_forms_per_minute: z.number().int().min(1).max(10_000).optional(),
+    ws_upgrade_per_minute: z.number().int().min(1).max(10_000).optional(),
+  })
+  .strict()
+  .openapi('InstanceSecurityRateLimitsPolicy');
+
+export type InstanceSecurityRateLimitsPolicy = z.infer<
+  typeof InstanceSecurityRateLimitsPolicySchema
+>;
+
 export const InstanceSecurityConfigFileSchema = z
   .object({
+    version: z.literal(1).optional(),
     preset: SecurityPresetSchema.optional(),
     local_only: z.boolean().optional(),
+    host: z.string().trim().min(1).max(255).optional(),
+    network: InstanceSecurityNetworkPolicySchema.optional(),
+    rate_limits: InstanceSecurityRateLimitsPolicySchema.optional(),
     controls: SecurityControlOverridesSchema.optional(),
   })
   .strict()
+  .superRefine((data, ctx) => {
+    if (data.local_only === false && data.preset === 'local_only') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['local_only'],
+        message: 'local_only cannot be false when preset is "local_only"',
+      });
+    }
+
+    if (
+      data.host !== undefined &&
+      data.network?.host !== undefined &&
+      data.host.trim() !== data.network.host.trim()
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['network', 'host'],
+        message: `network.host ("${data.network.host}") conflicts with top-level host ("${data.host}")`,
+      });
+    }
+
+    const effectiveLocalOnly =
+      data.local_only === true ||
+      data.preset === 'local_only' ||
+      data.controls?.local_only_loopback_enforced === true;
+
+    if (effectiveLocalOnly) {
+      if (data.host !== undefined && !isLoopbackOrUnixSocketHostValue(data.host)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['host'],
+          message: `local_only policy forbids non-loopback host "${data.host}". Bind strictly to 127.0.0.1, ::1, localhost, or a Unix socket.`,
+        });
+      }
+
+      if (data.network?.host !== undefined && !isLoopbackOrUnixSocketHostValue(data.network.host)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['network', 'host'],
+          message: `local_only policy forbids non-loopback network.host "${data.network.host}". Bind strictly to 127.0.0.1, ::1, localhost, or a Unix socket.`,
+        });
+      }
+
+      if (data.network?.auth_base_url !== undefined) {
+        try {
+          const parsedUrl = new URL(data.network.auth_base_url);
+          if (!isLoopbackHostnameValue(parsedUrl.hostname)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['network', 'auth_base_url'],
+              message: `local_only policy forbids non-loopback auth_base_url "${data.network.auth_base_url}"`,
+            });
+          }
+        } catch {
+          // URL format issue already reported by url() check
+        }
+      }
+
+      if (data.network?.trust_proxy !== undefined && data.network.trust_proxy !== false) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['network', 'trust_proxy'],
+          message: 'local_only policy forbids enabling trust_proxy (proxy headers are rejected)',
+        });
+      }
+
+      if (data.network?.cors_allowed_origins) {
+        for (let i = 0; i < data.network.cors_allowed_origins.length; i += 1) {
+          const origin = data.network.cors_allowed_origins[i]!;
+          if (!isLoopbackOriginValue(origin)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['network', 'cors_allowed_origins', i],
+              message: `local_only policy forbids non-loopback CORS origin "${origin}"`,
+            });
+          }
+        }
+      }
+
+      const forbiddenLoosened: Array<keyof SecurityControlOverrides> = [
+        'local_only_loopback_enforced',
+        'disable_public_api',
+        'disable_remote_mcp_http',
+        'disable_public_page_sharing',
+      ];
+      for (const controlKey of forbiddenLoosened) {
+        if (data.controls?.[controlKey] === false) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['controls', controlKey],
+            message: `local_only policy forbids setting controls.${controlKey} to false`,
+          });
+        }
+      }
+    }
+
+    if (
+      data.controls?.session_idle_ttl_seconds !== undefined &&
+      data.controls?.session_absolute_ttl_seconds !== undefined &&
+      data.controls.session_idle_ttl_seconds > data.controls.session_absolute_ttl_seconds
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['controls', 'session_idle_ttl_seconds'],
+        message:
+          'controls.session_idle_ttl_seconds must not exceed controls.session_absolute_ttl_seconds',
+      });
+    }
+
+    if (
+      data.controls?.ip_allowlist_required === true &&
+      data.network?.ip_allowlist !== undefined &&
+      data.network.ip_allowlist.length === 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['network', 'ip_allowlist'],
+        message:
+          'network.ip_allowlist must not be empty when controls.ip_allowlist_required is true',
+      });
+    }
+  })
   .openapi('InstanceSecurityConfigFile');
 
 export type InstanceSecurityConfigFile = z.infer<typeof InstanceSecurityConfigFileSchema>;
+
+export interface SecurityPolicyValidationIssue {
+  path: string;
+  message: string;
+}
+
+export type ParseSecurityPolicyDocumentResult =
+  | {
+      ok: true;
+      format: 'yaml' | 'json';
+      policy: InstanceSecurityConfigFile;
+    }
+  | {
+      ok: false;
+      format: 'yaml' | 'json';
+      errorKind: 'syntax' | 'schema';
+      message: string;
+      issues: SecurityPolicyValidationIssue[];
+    };
+
+export function detectSecurityPolicyFormat(
+  rawText: string,
+  filePath?: string,
+  formatHint: 'yaml' | 'json' | 'auto' = 'auto',
+): 'yaml' | 'json' {
+  if (formatHint === 'yaml' || formatHint === 'json') {
+    return formatHint;
+  }
+  if (filePath) {
+    const lower = filePath.trim().toLowerCase();
+    if (lower.endsWith('.json')) return 'json';
+    if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
+  }
+  const trimmed = rawText.trimStart();
+  return trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'yaml';
+}
+
+export function parseSecurityPolicyDocument(
+  rawText: string,
+  options: { filePath?: string; format?: 'yaml' | 'json' | 'auto' } = {},
+): ParseSecurityPolicyDocumentResult {
+  const format = detectSecurityPolicyFormat(rawText, options.filePath, options.format ?? 'auto');
+  if (rawText.trim().length === 0) {
+    return {
+      ok: false,
+      format,
+      errorKind: 'schema',
+      message: 'Security policy document is empty',
+      issues: [
+        { path: '', message: 'Security policy document must be a non-empty YAML/JSON object' },
+      ],
+    };
+  }
+
+  let rawValue: unknown;
+  try {
+    if (format === 'json') {
+      rawValue = JSON.parse(rawText) as unknown;
+    } else {
+      rawValue = parseYaml(rawText, { uniqueKeys: true, strict: true }) as unknown;
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      format,
+      errorKind: 'syntax',
+      message: `Invalid ${format.toUpperCase()} syntax: ${msg}`,
+      issues: [{ path: '', message: msg }],
+    };
+  }
+
+  if (rawValue === null || typeof rawValue !== 'object' || Array.isArray(rawValue)) {
+    return {
+      ok: false,
+      format,
+      errorKind: 'schema',
+      message: 'Security policy root must be a key-value object',
+      issues: [{ path: '', message: 'Expected a YAML/JSON mapping object at root' }],
+    };
+  }
+
+  const parsed = InstanceSecurityConfigFileSchema.safeParse(rawValue);
+  if (!parsed.success) {
+    const issues: SecurityPolicyValidationIssue[] = parsed.error.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    }));
+    return {
+      ok: false,
+      format,
+      errorKind: 'schema',
+      message: issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; '),
+      issues,
+    };
+  }
+
+  return {
+    ok: true,
+    format,
+    policy: parsed.data,
+  };
+}
+
+export function isPolicyLocalOnly(policy: InstanceSecurityConfigFile): boolean {
+  return (
+    policy.local_only === true ||
+    policy.preset === 'local_only' ||
+    policy.controls?.local_only_loopback_enforced === true
+  );
+}
+
+export function validateSecurityPolicyWithRuntime(
+  policy: InstanceSecurityConfigFile,
+  options: { runtimeHost?: string; nodeEnv?: string } = {},
+): SecurityPolicyValidationIssue[] {
+  const issues: SecurityPolicyValidationIssue[] = [];
+  const localOnly = isPolicyLocalOnly(policy);
+  const declaredHost = policy.host ?? policy.network?.host;
+  const runtimeHost = options.runtimeHost?.trim() || undefined;
+  const effectiveHost = runtimeHost ?? declaredHost ?? (localOnly ? '127.0.0.1' : '0.0.0.0');
+
+  if (localOnly && !isLoopbackOrUnixSocketHostValue(effectiveHost)) {
+    issues.push({
+      path: runtimeHost ? 'HOST' : policy.host !== undefined ? 'host' : 'network.host',
+      message: `Local-only mode refuses to boot on non-loopback HOST "${effectiveHost}". Bind strictly to 127.0.0.1, ::1, localhost, or a Unix socket.`,
+    });
+  }
+
+  if (options.nodeEnv === 'production' && policy.controls?.require_auth === false) {
+    issues.push({
+      path: 'controls.require_auth',
+      message: 'controls.require_auth=false is forbidden when NODE_ENV=production',
+    });
+  }
+
+  return issues;
+}
 
 export const InstanceSecurityConfigSnapshotSchema = z
   .object({

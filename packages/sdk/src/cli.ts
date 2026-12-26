@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_NOTION_API_VERSION,
   NOTION_API_VERSIONS,
+  isPolicyLocalOnly,
   isUuidV7,
+  parseSecurityPolicyDocument,
+  validateSecurityPolicyWithRuntime,
   type NotionApiVersion,
 } from '@yesson/contracts';
 import { startStdioMcpServer, type StdioMcpOptions } from '@yesson/mcp';
@@ -48,15 +52,24 @@ const USAGE_TEXT = [
   '  yesson export mirror --workspace <uuidv7> --out <dir>',
   '  yesson storage migrate --from <driver-uri> --to <driver-uri> [--verify] [--prefix <prefix>] [--concurrency <1-32>] [--dry-run]',
   '  yesson projections rebuild [--workspace <uuidv7>]',
+  '  yesson security validate-policy --file <path> [--host <host>]',
   '  yesson security rotate-keys [--to-kid <kid>] [--workspace <uuidv7>] [--dry-run] [--batch-size <1-1000>]',
   '  yesson mcp stdio [--api-url <url>] [--token <token>]',
   '  yesson health [--url <url>]',
 ].join('\n');
 
 function getFlagValue(args: string[], flag: string): string | undefined {
-  const idx = args.indexOf(flag);
-  if (idx === -1) return undefined;
-  return args[idx + 1];
+  const prefix = `${flag}=`;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === flag) {
+      return args[i + 1];
+    }
+    if (arg.startsWith(prefix)) {
+      return arg.slice(prefix.length);
+    }
+  }
+  return undefined;
 }
 
 function hasFlag(args: string[], flag: string): boolean {
@@ -681,6 +694,97 @@ export async function runSdkCli(
     }
     const delegate = deps.delegateServerCli ?? defaultDelegateServerCli;
     return delegate(argv, env);
+  }
+
+  if (group === 'security' && command === 'validate-policy') {
+    const fileArg =
+      getFlagValue(rest, '--file')?.trim() || env['YESSON_SECURITY_POLICY_FILE']?.trim();
+    if (!fileArg) {
+      return {
+        exitCode: 1,
+        output:
+          'Error: --file <path> (or YESSON_SECURITY_POLICY_FILE) is required for security validate-policy',
+      };
+    }
+
+    const resolvedFile = path.resolve(fileArg);
+    let rawText: string;
+    try {
+      const stat = fs.statSync(resolvedFile);
+      if (!stat.isFile()) {
+        throw new Error('path is not a regular file');
+      }
+      rawText = fs.readFileSync(resolvedFile, 'utf8');
+    } catch (err) {
+      return {
+        exitCode: 1,
+        output: JSON.stringify({
+          command: 'security validate-policy',
+          valid: false,
+          file: resolvedFile,
+          errors: [
+            {
+              path: '',
+              message: `Failed to read security policy file "${resolvedFile}": ${err instanceof Error ? err.message : String(err)}`,
+            },
+          ],
+        }),
+      };
+    }
+
+    const parsed = parseSecurityPolicyDocument(rawText, { filePath: resolvedFile });
+    if (!parsed.ok) {
+      return {
+        exitCode: 1,
+        output: JSON.stringify({
+          command: 'security validate-policy',
+          valid: false,
+          file: resolvedFile,
+          format: parsed.format,
+          errors: parsed.issues,
+        }),
+      };
+    }
+
+    const runtimeHost = getFlagValue(rest, '--host')?.trim() || env['HOST']?.trim() || undefined;
+    const runtimeIssues = validateSecurityPolicyWithRuntime(parsed.policy, {
+      ...(runtimeHost !== undefined ? { runtimeHost } : {}),
+      ...(env['NODE_ENV'] ? { nodeEnv: env['NODE_ENV'] } : {}),
+    });
+    if (runtimeIssues.length > 0) {
+      return {
+        exitCode: 1,
+        output: JSON.stringify({
+          command: 'security validate-policy',
+          valid: false,
+          file: resolvedFile,
+          format: parsed.format,
+          errors: runtimeIssues,
+        }),
+      };
+    }
+
+    const localOnly = isPolicyLocalOnly(parsed.policy);
+    const effectiveHost =
+      runtimeHost ??
+      parsed.policy.host ??
+      parsed.policy.network?.host ??
+      (localOnly ? '127.0.0.1' : '0.0.0.0');
+
+    return {
+      exitCode: 0,
+      output: JSON.stringify({
+        command: 'security validate-policy',
+        valid: true,
+        file: resolvedFile,
+        format: parsed.format,
+        preset: localOnly ? 'local_only' : (parsed.policy.preset ?? 'medium'),
+        local_only: localOnly,
+        effective_host: effectiveHost,
+        override_count: Object.keys(parsed.policy.controls ?? {}).length,
+        policy: parsed.policy,
+      }),
+    };
   }
 
   if (group === 'security' && command === 'rotate-keys') {

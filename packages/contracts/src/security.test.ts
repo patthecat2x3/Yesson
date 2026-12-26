@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AllowedEmailDomainSchema,
   CreateSsoProviderRequestSchema,
+  InstanceSecurityConfigFileSchema,
   SECURITY_CONTROL_DEFINITIONS,
   SECURITY_CONTROL_KEYS,
   SECURITY_PRESET_BASELINES,
@@ -14,6 +15,10 @@ import {
   SecurityProfileControlsSchema,
   UpdateWorkspaceSecurityPolicyRequestSchema,
   buildOpenApiDocument,
+  isLoopbackOrUnixSocketHostValue,
+  isValidPolicyCidr,
+  parseSecurityPolicyDocument,
+  validateSecurityPolicyWithRuntime,
 } from './index.js';
 
 describe('@yesson/contracts security, SSO & SCIM schemas (P-M09-01)', () => {
@@ -131,5 +136,148 @@ describe('@yesson/contracts security, SSO & SCIM schemas (P-M09-01)', () => {
     for (const key of SECURITY_CONTROL_KEYS) {
       expect(SECURITY_CONTROL_DEFINITIONS[key]).toBeDefined();
     }
+  });
+
+  it('strictly validates YAML/JSON host Policy-as-Code documents and fails closed on unknown keys, invalid CIDRs, and local_only + public host combos (P-M15-02)', () => {
+    // CIDR helper sanity
+    expect(isValidPolicyCidr('10.0.0.0/8')).toBe(true);
+    expect(isValidPolicyCidr('192.168.1.5')).toBe(true);
+    expect(isValidPolicyCidr('2001:db8::/32')).toBe(true);
+    expect(isValidPolicyCidr('::1/128')).toBe(true);
+    expect(isValidPolicyCidr('::ffff:127.0.0.1/128')).toBe(true);
+    expect(isValidPolicyCidr('999.0.0.1/24')).toBe(false);
+    expect(isValidPolicyCidr('10.0.0.0/33')).toBe(false);
+    expect(isValidPolicyCidr('2001:db8::/129')).toBe(false);
+    expect(isValidPolicyCidr('10.0.0.0/-1')).toBe(false);
+    expect(isValidPolicyCidr('not-a-cidr')).toBe(false);
+
+    expect(isLoopbackOrUnixSocketHostValue('127.0.0.1')).toBe(true);
+    expect(isLoopbackOrUnixSocketHostValue('::1')).toBe(true);
+    expect(isLoopbackOrUnixSocketHostValue('/run/yesson.sock')).toBe(true);
+    expect(isLoopbackOrUnixSocketHostValue('0.0.0.0')).toBe(false);
+    expect(isLoopbackOrUnixSocketHostValue('127.0.0.1.evil.com')).toBe(false);
+
+    // Valid YAML enterprise policy
+    const validYaml = `
+version: 1
+preset: high
+host: 0.0.0.0
+network:
+  auth_base_url: https://notes.acme.com
+  cors_allowed_origins:
+    - https://notes.acme.com
+  trust_proxy:
+    - loopback
+    - 10.0.0.0/8
+  ip_allowlist:
+    - 10.0.0.0/8
+    - 2001:db8::/32
+  ip_denylist:
+    - 203.0.113.0/24
+  egress_allowed_domains:
+    - api.acme.com
+    - "*.trusted.example"
+  usercontent_origin: https://usercontent.acme.com
+  hsts_max_age_seconds: 63072000
+  csrf_double_submit_required: true
+rate_limits:
+  auth_per_minute: 10
+  public_api_per_minute: 60
+controls:
+  mfa_enforcement: all
+  session_idle_ttl_seconds: 3600
+  session_absolute_ttl_seconds: 86400
+  disable_export: true
+`;
+    const okYaml = parseSecurityPolicyDocument(validYaml, { filePath: 'policy.yaml' });
+    expect(okYaml.ok).toBe(true);
+    if (okYaml.ok) {
+      expect(okYaml.format).toBe('yaml');
+      expect(okYaml.policy.preset).toBe('high');
+      expect(okYaml.policy.network?.ip_allowlist).toEqual(['10.0.0.0/8', '2001:db8::/32']);
+      expect(validateSecurityPolicyWithRuntime(okYaml.policy, { nodeEnv: 'production' })).toEqual(
+        [],
+      );
+    }
+
+    // Reject unknown keys at root, network, rate_limits, and controls
+    expect(InstanceSecurityConfigFileSchema.safeParse({ unknown_top: true }).success).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({ network: { unknown_net: true } }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({ rate_limits: { unknown_rl: 5 } }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({ controls: { unknown_ctrl: true } }).success,
+    ).toBe(false);
+
+    // Reject duplicate keys in YAML
+    const dupYaml = parseSecurityPolicyDocument('preset: high\npreset: low\n', {
+      filePath: 'dup.yaml',
+    });
+    expect(dupYaml.ok).toBe(false);
+
+    // Reject invalid CIDRs & wildcard CORS origins
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        network: { ip_allowlist: ['10.0.0.0/33'] },
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        network: { ip_denylist: ['2001:db8::/129'] },
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        network: { cors_allowed_origins: ['*'] },
+      }).success,
+    ).toBe(false);
+
+    // Reject invalid local_only + public host / proxy / origin / loosened invariant combinations
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        preset: 'local_only',
+        host: '0.0.0.0',
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        local_only: true,
+        network: { host: '192.168.1.20' },
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        local_only: true,
+        network: { auth_base_url: 'https://notes.acme.com' },
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        local_only: true,
+        network: { trust_proxy: true },
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        local_only: true,
+        network: { cors_allowed_origins: ['https://notes.acme.com'] },
+      }).success,
+    ).toBe(false);
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        preset: 'local_only',
+        controls: { disable_public_api: false },
+      }).success,
+    ).toBe(false);
+
+    // Reject idle TTL > absolute TTL
+    expect(
+      InstanceSecurityConfigFileSchema.safeParse({
+        controls: { session_idle_ttl_seconds: 86_400, session_absolute_ttl_seconds: 3_600 },
+      }).success,
+    ).toBe(false);
   });
 });

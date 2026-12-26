@@ -1,0 +1,85 @@
+# syntax=docker/dockerfile:1.7
+# Hardened least-privilege multi-stage production Dockerfile for @yesson/mcp
+# Compatible with: read_only: true, cap_drop: [ALL], security_opt: [no-new-privileges:true]
+
+# ---------------------------------------------------------------------------
+# Stage 1: Builder (compile TypeScript & assemble pruned production deployment)
+# ---------------------------------------------------------------------------
+FROM node:22-alpine AS builder
+
+WORKDIR /workspace
+
+ENV COREPACK_ENABLE_STRICT=0
+RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
+
+# Copy workspace manifests first for deterministic dependency layer caching
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/formula/package.json packages/formula/package.json
+COPY packages/storage/package.json packages/storage/package.json
+COPY packages/editor/package.json packages/editor/package.json
+COPY packages/sdk/package.json packages/sdk/package.json
+COPY packages/ui/package.json packages/ui/package.json
+COPY apps/server/package.json apps/server/package.json
+COPY apps/mcp/package.json apps/mcp/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY apps/desktop/package.json apps/desktop/package.json
+
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @yesson/mcp...
+
+# Copy only source files required to compile @yesson/mcp and its workspace dependencies
+COPY packages/contracts packages/contracts
+COPY apps/mcp apps/mcp
+
+RUN pnpm --filter @yesson/mcp... build \
+  && pnpm --filter @yesson/mcp deploy --prod --ignore-scripts /prod/mcp \
+  && rm -rf \
+    /prod/mcp/src \
+    /prod/mcp/tsconfig*.json \
+    /prod/mcp/node_modules/@yesson/*/src \
+    /prod/mcp/node_modules/@yesson/*/tsconfig*.json \
+  && find /prod/mcp/dist /prod/mcp/node_modules/@yesson -type f \
+    \( -name '*.test.js' -o -name '*.test.d.ts' -o -name '*.map' \) -delete \
+  && chmod -R a-w /prod/mcp
+
+# ---------------------------------------------------------------------------
+# Stage 2: Minimal Hardened Runtime (non-root UID 10001, read-only rootfs ready)
+# ---------------------------------------------------------------------------
+FROM node:22-alpine AS runtime
+
+LABEL org.opencontainers.image.title="yesson-mcp" \
+      org.opencontainers.image.description="Yesson MCP Streamable HTTP server (hardened least-privilege runtime)" \
+      org.opencontainers.image.source="https://github.com/HoThanhKhoi/Yesson" \
+      org.opencontainers.image.licenses="MIT"
+
+# Strip package managers from runtime layer to minimize attack surface
+RUN rm -rf \
+    /usr/local/lib/node_modules/npm \
+    /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm \
+    /usr/local/bin/npx \
+    /usr/local/bin/corepack \
+  && addgroup -g 10001 -S yesson \
+  && adduser -u 10001 -S -G yesson -H -h /app -s /sbin/nologin yesson \
+  && mkdir -p /app
+
+WORKDIR /app
+
+# Application files are owned by root and read-only to UID 10001
+COPY --from=builder --chown=root:root /prod/mcp /app
+
+ENV NODE_ENV=production \
+    MCP_HOST=0.0.0.0 \
+    MCP_PORT=3002 \
+    TMPDIR=/tmp
+
+EXPOSE 3002
+
+USER 10001:10001
+
+STOPSIGNAL SIGTERM
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "const port = process.env.MCP_PORT || '3002'; fetch(`http://127.0.0.1:${port}/health`).then(async (r) => { if (!r.ok) process.exit(1); const b = await r.json(); process.exit(b && b.status === 'ok' ? 0 : 1); }).catch(() => process.exit(1));"]
+
+CMD ["node", "dist/bin.js", "http"]
