@@ -15,6 +15,7 @@ import type { Database, WebhookDeliveryRow, WebhookSubscriptionRow } from '../..
 import { HttpError } from '../blocks/errors.js';
 import { type DnsResolver, validateExternalUrl } from '../media/ssrf.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import { encryptWebhookSecret, generateWebhookSecret } from './crypto.js';
 
 const VALID_EVENT_SET = new Set<string>(WEBHOOK_EVENT_TYPES);
@@ -88,6 +89,7 @@ export function serializeWebhookDelivery(row: WebhookDeliveryRow): WebhookDelive
 
 export interface WebhooksServiceOptions {
   resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
 }
 
 export class WebhooksService {
@@ -112,6 +114,7 @@ export class WebhooksService {
   private async validateTargetUrl(url: string): Promise<string> {
     const validated = await validateExternalUrl(url, {
       ...(this.options.resolveDns ? { resolveDns: this.options.resolveDns } : {}),
+      ...(this.options.egressPolicy ? { egressPolicy: this.options.egressPolicy } : {}),
     });
     return validated.toString();
   }

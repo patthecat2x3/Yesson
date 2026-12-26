@@ -21,6 +21,16 @@ const UNTRUSTED_ACTIVE_MIME_TYPES = new Set([
   'application/xml',
   'text/xsl',
   'application/x-shockwave-flash',
+  'application/vnd.microsoft.portable-executable',
+  'application/x-dosexec',
+  'application/x-msdownload',
+  'application/x-elf',
+  'application/x-mach-binary',
+  'application/x-executable',
+  'application/x-shellscript',
+  'application/x-sh',
+  'application/wasm',
+  'application/java-archive',
 ]);
 
 const UNTRUSTED_ACTIVE_EXTENSIONS = new Set([
@@ -35,7 +45,204 @@ const UNTRUSTED_ACTIVE_EXTENSIONS = new Set([
   '.xml',
   '.xsl',
   '.swf',
+  '.exe',
+  '.dll',
+  '.bat',
+  '.cmd',
+  '.com',
+  '.msi',
+  '.ps1',
+  '.sh',
+  '.elf',
+  '.dmg',
+  '.jar',
+  '.wasm',
+  '.vbs',
+  '.scr',
+  '.hta',
 ]);
+
+const SNIFF_HEADER_MAX_BYTES = 4096;
+
+export type SniffedContentCategory =
+  'untrusted_active' | 'untrusted_executable' | 'safe_media' | 'archive';
+
+export interface SniffedMagicResult {
+  mimeType: string;
+  category: SniffedContentCategory;
+}
+
+function startsWithBytes(buf: Buffer, bytes: readonly number[], offset = 0): boolean {
+  if (buf.length < offset + bytes.length) return false;
+  for (let i = 0; i < bytes.length; i += 1) {
+    if (buf[offset + i] !== bytes[i]) return false;
+  }
+  return true;
+}
+
+function decodeHeaderPrefixForTextSniff(header: Buffer): string {
+  // Handle UTF-16 LE/BE BOMs so obfuscated HTML/SVG cannot evade UTF-8 checks
+  if (header.length >= 2 && header[0] === 0xff && header[1] === 0xfe) {
+    return header.subarray(2).toString('utf16le');
+  }
+  if (header.length >= 2 && header[0] === 0xfe && header[1] === 0xff) {
+    const swapped = Buffer.alloc(header.length - 2);
+    for (let i = 2; i + 1 < header.length; i += 2) {
+      swapped[i - 2] = header[i + 1]!;
+      swapped[i - 1] = header[i]!;
+    }
+    return swapped.toString('utf16le');
+  }
+  const withoutUtf8Bom =
+    header.length >= 3 && header[0] === 0xef && header[1] === 0xbb && header[2] === 0xbf
+      ? header.subarray(3)
+      : header;
+  return withoutUtf8Bom.toString('utf8');
+}
+
+/**
+ * Inspects leading magic bytes of an upload stream header to detect disguised
+ * HTML, SVG, XML, executables (PE/ELF/Mach-O/WASM/shebang), Flash SWF, and
+ * standard binary media signatures without buffering large payloads in RAM.
+ */
+export function sniffMagicBytes(header: Buffer): SniffedMagicResult | null {
+  if (header.length === 0) return null;
+
+  // 1. Executables & active binary formats (untrusted)
+  if (startsWithBytes(header, [0x4d, 0x5a])) {
+    return {
+      mimeType: 'application/vnd.microsoft.portable-executable',
+      category: 'untrusted_executable',
+    };
+  }
+  if (startsWithBytes(header, [0x7f, 0x45, 0x4c, 0x46])) {
+    return { mimeType: 'application/x-elf', category: 'untrusted_executable' };
+  }
+  if (
+    startsWithBytes(header, [0xfe, 0xed, 0xfa, 0xce]) ||
+    startsWithBytes(header, [0xfe, 0xed, 0xfa, 0xcf]) ||
+    startsWithBytes(header, [0xce, 0xfa, 0xed, 0xfe]) ||
+    startsWithBytes(header, [0xcf, 0xfa, 0xed, 0xfe]) ||
+    startsWithBytes(header, [0xca, 0xfe, 0xba, 0xbe])
+  ) {
+    return { mimeType: 'application/x-mach-binary', category: 'untrusted_executable' };
+  }
+  if (startsWithBytes(header, [0x00, 0x61, 0x73, 0x6d])) {
+    return { mimeType: 'application/wasm', category: 'untrusted_executable' };
+  }
+  if (startsWithBytes(header, [0x23, 0x21])) {
+    return { mimeType: 'application/x-shellscript', category: 'untrusted_executable' };
+  }
+  if (
+    startsWithBytes(header, [0x46, 0x57, 0x53]) ||
+    startsWithBytes(header, [0x43, 0x57, 0x53]) ||
+    startsWithBytes(header, [0x5a, 0x57, 0x53])
+  ) {
+    return { mimeType: 'application/x-shockwave-flash', category: 'untrusted_active' };
+  }
+
+  // 2. Known safe binary media & archive formats
+  if (startsWithBytes(header, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return { mimeType: 'image/png', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0xff, 0xd8, 0xff])) {
+    return { mimeType: 'image/jpeg', category: 'safe_media' };
+  }
+  if (
+    startsWithBytes(header, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) ||
+    startsWithBytes(header, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61])
+  ) {
+    return { mimeType: 'image/gif', category: 'safe_media' };
+  }
+  if (
+    header.length >= 12 &&
+    startsWithBytes(header, [0x52, 0x49, 0x46, 0x46]) &&
+    startsWithBytes(header, [0x57, 0x45, 0x42, 0x50], 8)
+  ) {
+    return { mimeType: 'image/webp', category: 'safe_media' };
+  }
+  if (
+    header.length >= 12 &&
+    startsWithBytes(header, [0x52, 0x49, 0x46, 0x46]) &&
+    startsWithBytes(header, [0x57, 0x41, 0x56, 0x45], 8)
+  ) {
+    return { mimeType: 'audio/wav', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
+    return { mimeType: 'application/pdf', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x42, 0x4d])) {
+    return { mimeType: 'image/bmp', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x00, 0x00, 0x01, 0x00])) {
+    return { mimeType: 'image/x-icon', category: 'safe_media' };
+  }
+  if (header.length >= 12 && startsWithBytes(header, [0x66, 0x74, 0x79, 0x70], 4)) {
+    const brand = header.subarray(8, 12).toString('ascii').toLowerCase();
+    if (brand === 'avif' || brand === 'avis') {
+      return { mimeType: 'image/avif', category: 'safe_media' };
+    }
+    return { mimeType: 'video/mp4', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x1a, 0x45, 0xdf, 0xa3])) {
+    return { mimeType: 'video/webm', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x4f, 0x67, 0x67, 0x53])) {
+    return { mimeType: 'audio/ogg', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x66, 0x4c, 0x61, 0x43])) {
+    return { mimeType: 'audio/flac', category: 'safe_media' };
+  }
+  if (
+    startsWithBytes(header, [0x49, 0x44, 0x33]) ||
+    startsWithBytes(header, [0xff, 0xfb]) ||
+    startsWithBytes(header, [0xff, 0xf3]) ||
+    startsWithBytes(header, [0xff, 0xf2])
+  ) {
+    return { mimeType: 'audio/mpeg', category: 'safe_media' };
+  }
+  if (startsWithBytes(header, [0x50, 0x4b, 0x03, 0x04])) {
+    return { mimeType: 'application/zip', category: 'archive' };
+  }
+  if (startsWithBytes(header, [0x1f, 0x8b])) {
+    return { mimeType: 'application/gzip', category: 'archive' };
+  }
+
+  // 3. Text-based active web/XML signatures (HTML, SVG, XML)
+  const decoded = decodeHeaderPrefixForTextSniff(header)
+    .replace(/^\uFEFF/, '')
+    .trimStart();
+  if (decoded.length === 0) return null;
+  const lower = decoded.toLowerCase();
+
+  if (lower.startsWith('<svg') || (/^<\?xml\b/.test(lower) && /<svg[\s>]/i.test(lower))) {
+    return { mimeType: 'image/svg+xml', category: 'untrusted_active' };
+  }
+
+  if (
+    /^<!doctype\s+html\b/.test(lower) ||
+    /^<(html|head|body|script|iframe|object|embed|style|meta|title|form|frameset|base|link)\b/.test(
+      lower,
+    ) ||
+    (lower.startsWith('<!--') && /<(html|script|svg|iframe|body|head|object|embed)\b/i.test(lower))
+  ) {
+    return { mimeType: 'text/html', category: 'untrusted_active' };
+  }
+
+  if (/^<\?xml\b/.test(lower) || /^<!(doctype|entity|element)\b/.test(lower)) {
+    return { mimeType: 'application/xml', category: 'untrusted_active' };
+  }
+
+  return null;
+}
+
+function isSafeInlineMime(mime: string): boolean {
+  const normalized = normalizeMimeType(mime);
+  return (
+    SAFE_INLINE_MIME_TYPES.has(normalized) ||
+    SAFE_INLINE_MIME_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  );
+}
 
 const SAFE_INLINE_MIME_PREFIXES = ['video/', 'audio/'];
 const SAFE_INLINE_MIME_TYPES = new Set([
@@ -68,17 +275,28 @@ export function normalizeMimeType(raw: string | undefined): string {
   return base || 'application/octet-stream';
 }
 
-export function isUntrustedActiveContent(mimeType: string, filename: string): boolean {
-  const normalizedMime = normalizeMimeType(mimeType);
-  if (UNTRUSTED_ACTIVE_MIME_TYPES.has(normalizedMime)) {
-    return true;
+export function isUntrustedActiveContent(
+  mimeType: string,
+  filename: string,
+  sniffedMimeType?: string | null,
+): boolean {
+  const candidates = [normalizeMimeType(mimeType)];
+  if (sniffedMimeType) {
+    candidates.push(normalizeMimeType(sniffedMimeType));
   }
-  if (
-    normalizedMime.includes('svg') ||
-    normalizedMime.includes('html') ||
-    normalizedMime.includes('javascript')
-  ) {
-    return true;
+  for (const normalizedMime of candidates) {
+    if (UNTRUSTED_ACTIVE_MIME_TYPES.has(normalizedMime)) {
+      return true;
+    }
+    if (
+      normalizedMime.includes('svg') ||
+      normalizedMime.includes('html') ||
+      normalizedMime.includes('javascript') ||
+      normalizedMime.includes('executable') ||
+      normalizedMime.includes('shellscript')
+    ) {
+      return true;
+    }
   }
   const ext = path.extname(filename).toLowerCase();
   if (UNTRUSTED_ACTIVE_EXTENSIONS.has(ext)) {
@@ -89,11 +307,15 @@ export function isUntrustedActiveContent(mimeType: string, filename: string): bo
 
 export function buildSafeServeHeaders(
   asset: Pick<BlobAsset, 'mime_type' | 'original_filename' | 'sha256'>,
-  options: { forceDownload?: boolean } = {},
+  options: {
+    forceDownload?: boolean;
+    sniffedMimeType?: string | null;
+    usercontentOrigin?: string;
+  } = {},
 ): Record<string, string> {
   const safeName = sanitizeFilename(asset.original_filename);
   const mime = normalizeMimeType(asset.mime_type);
-  const untrusted = isUntrustedActiveContent(mime, safeName);
+  const untrusted = isUntrustedActiveContent(mime, safeName, options.sniffedMimeType);
 
   const canRenderInline =
     !options.forceDownload &&
@@ -114,6 +336,8 @@ export function buildSafeServeHeaders(
     'Content-Disposition': disposition,
     'Content-Security-Policy': csp,
     'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...(options.usercontentOrigin ? { 'Cross-Origin-Resource-Policy': 'cross-origin' } : {}),
     'Cache-Control': 'private, max-age=31536000, immutable',
     ETag: `"sha256-${asset.sha256}"`,
     'Accept-Ranges': 'bytes',
@@ -179,7 +403,34 @@ export function parseByteRangeHeader(
   return { start, end };
 }
 
-function toBlobAsset(row: BlobAssetRow, deduplicated?: boolean): BlobAsset {
+export interface BlobUrlBuilderOptions {
+  usercontentOrigin?: string;
+  authSecret?: string;
+  signedUrlTtlSeconds?: number;
+  nowMs?: number;
+}
+
+function toBlobAsset(
+  row: BlobAssetRow,
+  deduplicated?: boolean,
+  urlOptions?: BlobUrlBuilderOptions,
+): BlobAsset {
+  const url =
+    urlOptions?.usercontentOrigin && urlOptions?.authSecret
+      ? buildSignedBlobUrl(
+          {
+            blobId: row.id,
+            workspaceId: row.workspace_id,
+            usercontentOrigin: urlOptions.usercontentOrigin,
+            ...(urlOptions.signedUrlTtlSeconds !== undefined
+              ? { expiresInSeconds: urlOptions.signedUrlTtlSeconds }
+              : {}),
+            ...(urlOptions.nowMs !== undefined ? { nowMs: urlOptions.nowMs } : {}),
+          },
+          urlOptions.authSecret,
+        )
+      : `/internal/blobs/${row.id}`;
+
   return BlobAssetSchema.parse({
     id: row.id,
     workspace_id: row.workspace_id,
@@ -191,13 +442,86 @@ function toBlobAsset(row: BlobAssetRow, deduplicated?: boolean): BlobAsset {
     created_by: row.created_by,
     created_at:
       row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
-    url: `/internal/blobs/${row.id}`,
+    url,
     ...(deduplicated !== undefined ? { deduplicated } : {}),
   });
 }
 
 const BLOB_TOKEN_DOMAIN = 'yesson:blob-token:v1';
 const DEFAULT_BLOB_TOKEN_TTL_SECONDS = 3600;
+const BLOB_URL_SIG_DOMAIN = 'yesson:blob-url:v1';
+const DEFAULT_BLOB_SIGNED_URL_TTL_SECONDS = 900;
+
+export interface SignedBlobUrlParams {
+  exp: string;
+  sig: string;
+}
+
+/**
+ * Generates short-lived HMAC-SHA256 `?exp=...&sig=...` query parameters bound to
+ * `(blobId, workspaceId, exp)` for serving blobs from an isolated `USERCONTENT_ORIGIN`.
+ */
+export function signBlobUrlParams(
+  input: { blobId: string; workspaceId: string; expiresInSeconds?: number; nowMs?: number },
+  secret: string,
+): SignedBlobUrlParams {
+  const nowSec = Math.floor((input.nowMs ?? Date.now()) / 1000);
+  const ttl = Math.max(
+    1,
+    Math.floor(input.expiresInSeconds ?? DEFAULT_BLOB_SIGNED_URL_TTL_SECONDS),
+  );
+  const exp = String(nowSec + ttl);
+  const sig = createHmac('sha256', secret)
+    .update(`${BLOB_URL_SIG_DOMAIN}:${input.blobId}:${input.workspaceId}:${exp}`)
+    .digest('base64url');
+  return { exp, sig };
+}
+
+/**
+ * Constant-time verification of `?exp=...&sig=...` signed blob URL parameters.
+ */
+export function verifyBlobUrlSignature(
+  input: { blobId: string; workspaceId: string; exp: string; sig: string; nowMs?: number },
+  secret: string,
+): boolean {
+  if (!secret || !input.exp || !input.sig || !/^\d+$/.test(input.exp)) {
+    return false;
+  }
+  const expSec = Number(input.exp);
+  if (!Number.isSafeInteger(expSec)) {
+    return false;
+  }
+  const expectedSig = createHmac('sha256', secret)
+    .update(`${BLOB_URL_SIG_DOMAIN}:${input.blobId}:${input.workspaceId}:${input.exp}`)
+    .digest('base64url');
+
+  const providedBuf = Buffer.from(input.sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    return false;
+  }
+
+  const nowSec = Math.floor((input.nowMs ?? Date.now()) / 1000);
+  return expSec > nowSec;
+}
+
+/**
+ * Builds an HMAC-signed blob URL (`<USERCONTENT_ORIGIN?>/internal/blobs/<id>?exp=...&sig=...`).
+ */
+export function buildSignedBlobUrl(
+  input: {
+    blobId: string;
+    workspaceId: string;
+    usercontentOrigin?: string;
+    expiresInSeconds?: number;
+    nowMs?: number;
+  },
+  secret: string,
+): string {
+  const { exp, sig } = signBlobUrlParams(input, secret);
+  const originPrefix = input.usercontentOrigin ? input.usercontentOrigin.replace(/\/+$/, '') : '';
+  return `${originPrefix}/internal/blobs/${input.blobId}?exp=${encodeURIComponent(exp)}&sig=${encodeURIComponent(sig)}`;
+}
 
 export interface BlobAccessTokenPayload {
   bid: string;
@@ -291,12 +615,13 @@ export class BlobAssetService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly blobStore: BlobStore,
+    private readonly urlOptions: BlobUrlBuilderOptions = {},
   ) {}
 
   /**
    * Streams an arbitrarily large upload to a temporary file while computing its SHA-256
-   * digest and exact byte length (no artificial size cap per R1), deduplicates in BlobStore
-   * via content-addressed SHA-256 keys, and persists workspace-scoped ownership in `blob_asset`.
+   * digest, exact byte length (no artificial size cap per R1), and sniffing leading magic
+   * bytes so disguised HTML/SVG/XML/executables cannot bypass `isUntrustedActiveContent`.
    */
   async uploadStream(input: StreamUploadInput): Promise<BlobAsset> {
     if (!isUuidV7(input.workspaceId)) {
@@ -307,10 +632,12 @@ export class BlobAssetService {
     }
 
     const safeFilename = sanitizeFilename(input.originalFilename);
-    const mimeType = normalizeMimeType(input.mimeType);
+    const declaredMimeType = normalizeMimeType(input.mimeType);
 
     const tmpPath = path.join(os.tmpdir(), `yesson-upload-${randomUUID()}.tmp`);
     const hash = createHash('sha256');
+    const sniffChunks: Buffer[] = [];
+    let sniffBytesCollected = 0;
     let byteSize = 0;
 
     try {
@@ -321,6 +648,13 @@ export class BlobAssetService {
           const buf = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
           hash.update(buf);
           byteSize += buf.byteLength;
+          if (sniffBytesCollected < SNIFF_HEADER_MAX_BYTES) {
+            const take = Math.min(buf.byteLength, SNIFF_HEADER_MAX_BYTES - sniffBytesCollected);
+            if (take > 0) {
+              sniffChunks.push(buf.subarray(0, take));
+              sniffBytesCollected += take;
+            }
+          }
         });
 
         input.stream.on('error', (err) => {
@@ -333,6 +667,33 @@ export class BlobAssetService {
         input.stream.pipe(writer);
       });
 
+      const headerBuf =
+        sniffChunks.length > 0 ? Buffer.concat(sniffChunks, sniffBytesCollected) : Buffer.alloc(0);
+      const sniffed = sniffMagicBytes(headerBuf);
+      let effectiveMimeType = declaredMimeType;
+
+      if (
+        sniffed &&
+        (sniffed.category === 'untrusted_active' || sniffed.category === 'untrusted_executable')
+      ) {
+        const declaredClaimsSafeInline =
+          !isUntrustedActiveContent(declaredMimeType, safeFilename) &&
+          isSafeInlineMime(declaredMimeType);
+        if (declaredClaimsSafeInline) {
+          throw new HttpError(
+            415,
+            'validation_error',
+            `Uploaded content signature (${sniffed.mimeType}) does not match declared inline media type (${declaredMimeType})`,
+            {
+              reason: 'spoofed_magic_bytes',
+              declared_mime: declaredMimeType,
+              sniffed_mime: sniffed.mimeType,
+            },
+          );
+        }
+        effectiveMimeType = sniffed.mimeType;
+      }
+
       const sha256 = hash.digest('hex');
       const storageKey = buildContentAddressedKey(sha256);
 
@@ -342,7 +703,7 @@ export class BlobAssetService {
       if (!deduplicated) {
         const readStream = Readable.toWeb(createReadStream(tmpPath)) as ReadableStream<Uint8Array>;
         await this.blobStore.put(storageKey, readStream, {
-          contentType: mimeType,
+          contentType: effectiveMimeType,
           contentLength: byteSize,
           sha256,
           originalFilename: safeFilename,
@@ -358,14 +719,14 @@ export class BlobAssetService {
           sha256,
           storage_key: storageKey,
           original_filename: safeFilename,
-          mime_type: mimeType,
+          mime_type: effectiveMimeType,
           byte_size: byteSize,
           created_by: input.createdBy ?? null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      return toBlobAsset(inserted, deduplicated);
+      return toBlobAsset(inserted, deduplicated, this.urlOptions);
     } finally {
       await rm(tmpPath, { force: true }).catch(() => undefined);
     }
@@ -383,7 +744,7 @@ export class BlobAssetService {
       query = query.where('workspace_id', '=', workspaceId);
     }
     const row = await query.executeTakeFirst();
-    return row ? toBlobAsset(row) : null;
+    return row ? toBlobAsset(row, undefined, this.urlOptions) : null;
   }
 
   async openAssetStream(asset: BlobAsset, range?: BlobRange): Promise<ReadableStream<Uint8Array>> {

@@ -17,11 +17,50 @@ async function main(): Promise<void> {
   if (mode === 'http') {
     const portRaw = getArgValue(args, '--port') ?? process.env['MCP_PORT'] ?? '3002';
     const port = Number(portRaw);
-    const host = getArgValue(args, '--host') ?? process.env['MCP_HOST'] ?? '0.0.0.0';
+    const host = getArgValue(args, '--host') ?? process.env['MCP_HOST'] ?? '127.0.0.1';
+    const allowedOriginsRaw =
+      getArgValue(args, '--allowed-origins') ?? process.env['MCP_ALLOWED_ORIGINS'];
+    const allowedHostsRaw =
+      getArgValue(args, '--allowed-hosts') ?? process.env['MCP_ALLOWED_HOSTS'];
+    const maxBodyBytesRaw = process.env['MCP_MAX_BODY_BYTES'];
+    const idleTtlRaw = process.env['MCP_SESSION_IDLE_TTL_MS'];
+    const absoluteTtlRaw = process.env['MCP_SESSION_ABSOLUTE_TTL_MS'];
+    const maxSessionsRaw = process.env['MCP_MAX_SESSIONS'];
+    const expectedAudience = process.env['MCP_EXPECTED_AUDIENCE'];
+    const requireExplicitAudience = process.env['MCP_REQUIRE_TOKEN_AUDIENCE'] === 'true';
+
+    const parseCsv = (raw: string | undefined): string[] | undefined => {
+      if (!raw || raw.trim() === '') return undefined;
+      return raw
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+    };
+    const parseOptPositiveInt = (raw: string | undefined): number | undefined => {
+      if (!raw || raw.trim() === '') return undefined;
+      const n = Number(raw);
+      return Number.isInteger(n) && n > 0 ? n : undefined;
+    };
+
+    const allowedOrigins = parseCsv(allowedOriginsRaw);
+    const allowedHosts = parseCsv(allowedHostsRaw);
+    const maxBodyBytes = parseOptPositiveInt(maxBodyBytesRaw);
+    const sessionIdleTtlMs = parseOptPositiveInt(idleTtlRaw);
+    const sessionAbsoluteTtlMs = parseOptPositiveInt(absoluteTtlRaw);
+    const maxSessions = parseOptPositiveInt(maxSessionsRaw);
+
     const running = await createHttpMcpServer({
       apiBaseUrl,
       host,
       port: Number.isFinite(port) ? port : 3002,
+      ...(allowedOrigins ? { allowedOrigins } : {}),
+      ...(allowedHosts ? { allowedHosts } : {}),
+      ...(maxBodyBytes !== undefined ? { maxBodyBytes } : {}),
+      ...(sessionIdleTtlMs !== undefined ? { sessionIdleTtlMs } : {}),
+      ...(sessionAbsoluteTtlMs !== undefined ? { sessionAbsoluteTtlMs } : {}),
+      ...(maxSessions !== undefined ? { maxSessions } : {}),
+      ...(expectedAudience ? { expectedAudience } : {}),
+      requireExplicitAudience,
     });
     console.error(`[yesson-mcp] Streamable HTTP listening at ${running.mcpUrl} -> ${apiBaseUrl}`);
 

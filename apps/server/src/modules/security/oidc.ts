@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import type { SsoPreset } from '@yesson/contracts';
 import { HttpError } from '../blocks/errors.js';
-import { type FetchLike, validateExternalUrl } from '../media/ssrf.js';
+import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
+import { type OutboundEgressPolicy, assertEgressDomainAllowed } from './http-hardening.js';
 
 export interface OidcDiscoveryDocument {
   issuer: string;
@@ -13,6 +14,8 @@ export interface OidcDiscoveryDocument {
 
 export interface OidcRuntimeOptions {
   fetchFn?: FetchLike;
+  resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
   allowPrivateSsoUrls?: boolean;
 }
 
@@ -39,7 +42,19 @@ async function guardedFetch(
   opts: OidcRuntimeOptions,
 ): Promise<Response> {
   if (!opts.allowPrivateSsoUrls) {
-    await validateExternalUrl(url);
+    await validateExternalUrl(url, {
+      ...(opts.resolveDns ? { resolveDns: opts.resolveDns } : {}),
+      ...(opts.egressPolicy ? { egressPolicy: opts.egressPolicy } : {}),
+      ...(opts.fetchFn && !opts.resolveDns ? { skipDnsLookup: true } : {}),
+    });
+  } else if (opts.egressPolicy) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new HttpError(400, 'validation_error', 'Invalid URL format', { reason: 'invalid_url' });
+    }
+    assertEgressDomainAllowed(parsed.hostname, opts.egressPolicy);
   }
   const fetchFn: FetchLike = opts.fetchFn ?? ((u, i) => fetch(u, i));
   return fetchFn(url, init);

@@ -19,7 +19,7 @@ import { type Kysely, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { BlockRow, Database, PublishedPageRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
-import { signBlobAccessToken } from '../media/blobs.js';
+import { buildSignedBlobUrl, signBlobAccessToken } from '../media/blobs.js';
 import type { PermissionsService } from '../permissions/service.js';
 import {
   collectEmbeddedCollectionIdsFromYDoc,
@@ -104,12 +104,18 @@ interface ResolvedPublishedSubtree {
   targetBlock: BlockRow;
 }
 
+export interface PublishServiceOptions {
+  usercontentOrigin?: string;
+  blobSignedUrlTtlSeconds?: number;
+}
+
 export class PublishService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly permissionsService: PermissionsService,
     private readonly securityPolicyService: SecurityPolicyService,
     private readonly authSecret?: string,
+    private readonly options: PublishServiceOptions = {},
   ) {}
 
   private async appendOutbox(
@@ -658,12 +664,27 @@ export class PublishService {
             : `/public/${publish.slug}?page_id=${match.id}`;
         return { href, label: match.title };
       },
-      resolveBlobSrc: (blobId) =>
-        this.authSecret
-          ? `/internal/blobs/${blobId}?token=${encodeURIComponent(
-              signBlobAccessToken({ blobId, workspaceId: publish.workspace_id }, this.authSecret),
-            )}`
-          : `/internal/blobs/${blobId}`,
+      resolveBlobSrc: (blobId) => {
+        if (!this.authSecret) {
+          return `/internal/blobs/${blobId}`;
+        }
+        if (this.options.usercontentOrigin) {
+          return buildSignedBlobUrl(
+            {
+              blobId,
+              workspaceId: publish.workspace_id,
+              usercontentOrigin: this.options.usercontentOrigin,
+              ...(this.options.blobSignedUrlTtlSeconds !== undefined
+                ? { expiresInSeconds: this.options.blobSignedUrlTtlSeconds }
+                : {}),
+            },
+            this.authSecret,
+          );
+        }
+        return `/internal/blobs/${blobId}?token=${encodeURIComponent(
+          signBlobAccessToken({ blobId, workspaceId: publish.workspace_id }, this.authSecret),
+        )}`;
+      },
       resolveDatabaseHtml: (cid) => dbSnapshots.byCollectionId.get(cid) ?? null,
     });
     const html = [dbSnapshots.fullPageDbHtml, bodyHtml].filter(Boolean).join('\n');

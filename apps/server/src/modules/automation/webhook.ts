@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import { HttpError } from '../blocks/errors.js';
 import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 
 export interface WebhookDeliveryOptions {
   resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
   fetchImpl?: FetchLike;
   timeoutMs?: number;
   maxRedirects?: number;
@@ -98,6 +100,7 @@ export async function sendSignedWebhook(
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const validated = await validateExternalUrl(currentUrl, {
       ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
+      ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
     });
 
     const controller = new AbortController();

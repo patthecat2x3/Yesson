@@ -28,6 +28,8 @@ import { HttpError } from '../blocks/errors.js';
 import { evaluateFormulasForRows, validateFormulaPropertyConfig } from '../databases/formulas.js';
 import { evaluateRollupsForRows } from '../databases/rollups.js';
 import { BlobAssetService } from '../media/blobs.js';
+import type { DnsResolver } from '../media/ssrf.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import { extractProjectionsFromYDoc } from '../projections/extractor.js';
 import { type FetchLike, NotionApiClient } from './notion-client.js';
 import {
@@ -351,6 +353,8 @@ export interface RunNotionApiImportOptions {
   notionVersion?: string;
   apiBaseUrl?: string;
   fetchFn?: FetchLike;
+  resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
   retryBaseDelayMs?: number;
   /** Optional hook invoked right after each checkpoint write (used for crash-resume tests). */
   onCheckpoint?: (phase: ImportJobPhase, detail?: string) => void | Promise<void>;
@@ -635,6 +639,8 @@ export class PortabilityImportService {
       ...(options.apiBaseUrl ? { baseUrl: options.apiBaseUrl } : {}),
       ...(options.notionVersion ? { notionVersion: options.notionVersion } : {}),
       ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+      ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
+      ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
       ...(options.retryBaseDelayMs !== undefined
         ? { retryBaseDelayMs: options.retryBaseDelayMs }
         : {}),

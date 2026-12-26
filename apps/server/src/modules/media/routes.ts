@@ -13,6 +13,7 @@ import {
   buildSafeServeHeaders,
   parseByteRangeHeader,
   verifyBlobAccessToken,
+  verifyBlobUrlSignature,
 } from './blobs.js';
 import { type UnfurlOptions, unfurlUrl } from './unfurl.js';
 
@@ -21,6 +22,8 @@ export interface MediaRoutesOptions {
   blobStore: BlobStore;
   permissionsService?: PermissionsService;
   authSecret?: string;
+  usercontentOrigin?: string;
+  blobSignedUrlTtlSeconds?: number;
   unfurlOptions?: UnfurlOptions;
 }
 
@@ -63,7 +66,13 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
     return;
   }
 
-  const blobService = new BlobAssetService(options.db, options.blobStore);
+  const blobService = new BlobAssetService(options.db, options.blobStore, {
+    ...(options.usercontentOrigin ? { usercontentOrigin: options.usercontentOrigin } : {}),
+    ...(authSecret ? { authSecret } : {}),
+    ...(options.blobSignedUrlTtlSeconds !== undefined
+      ? { signedUrlTtlSeconds: options.blobSignedUrlTtlSeconds }
+      : {}),
+  });
 
   // 2. Scoped streaming upload & safe serve routes (no artificial upload size caps per R1)
   app.register(async (mediaScope) => {
@@ -171,6 +180,8 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
         workspace_id?: string;
         download?: string;
         token?: string;
+        exp?: string;
+        sig?: string;
         block_id?: string;
         page_id?: string;
         actor_id?: string;
@@ -188,9 +199,26 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
       }
 
       const signedToken = typeof request.query.token === 'string' ? request.query.token.trim() : '';
+      const expParam = typeof request.query.exp === 'string' ? request.query.exp.trim() : '';
+      const sigParam = typeof request.query.sig === 'string' ? request.query.sig.trim() : '';
       let authorized = false;
 
-      if (signedToken.length > 0) {
+      if (expParam.length > 0 || sigParam.length > 0) {
+        if (
+          !verifyBlobUrlSignature(
+            {
+              blobId: asset.id,
+              workspaceId: asset.workspace_id,
+              exp: expParam,
+              sig: sigParam,
+            },
+            authSecret,
+          )
+        ) {
+          throw new HttpError(403, 'forbidden', 'Invalid or expired signed blob URL');
+        }
+        authorized = true;
+      } else if (signedToken.length > 0) {
         if (
           !verifyBlobAccessToken(
             signedToken,
@@ -232,7 +260,10 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
       }
 
       const forceDownload = request.query.download === '1' || request.query.download === 'true';
-      const headers = buildSafeServeHeaders(asset, { forceDownload });
+      const headers = buildSafeServeHeaders(asset, {
+        forceDownload,
+        ...(options.usercontentOrigin ? { usercontentOrigin: options.usercontentOrigin } : {}),
+      });
       const etag = headers['ETag']!;
 
       const ifNoneMatch = request.headers['if-none-match'];

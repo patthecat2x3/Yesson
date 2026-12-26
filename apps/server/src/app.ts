@@ -1,4 +1,3 @@
-import cors from '@fastify/cors';
 import scalarApiReference from '@scalar/fastify-api-reference';
 import {
   HealthResponseSchema,
@@ -69,6 +68,10 @@ import { PermissionsService } from './modules/permissions/service.js';
 import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
 import { SharingService } from './modules/permissions/sharing.js';
 import { createCryptoKeyring } from './modules/security/crypto-keyring.js';
+import {
+  type OutboundEgressPolicy,
+  registerHttpHardening,
+} from './modules/security/http-hardening.js';
 import { SecurityPolicyService } from './modules/security/policy-service.js';
 import { attachRuntimeRouteRegistry } from './modules/security/route-manifest.js';
 import { registerSecurityRoutes } from './modules/security/routes.js';
@@ -153,16 +156,37 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     activeKid: config.encryptionActiveKid,
   });
 
+  const resolvedTrustProxy =
+    typeof config.trustProxy === 'number'
+      ? (_address: string, hop: number) => hop < (config.trustProxy as number)
+      : config.trustProxy;
+
   const app = Fastify({
     logger: config.nodeEnv === 'test' ? false : { level: config.logLevel },
+    trustProxy: resolvedTrustProxy,
   });
 
   attachRuntimeRouteRegistry(app);
 
-  await app.register(cors, {
-    origin: true,
-    credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  const egressPolicy: OutboundEgressPolicy | undefined =
+    config.egressAllowedDomains.length > 0 || config.egressDeniedDomains.length > 0
+      ? {
+          allowedDomains: config.egressAllowedDomains,
+          deniedDomains: config.egressDeniedDomains,
+        }
+      : undefined;
+
+  await registerHttpHardening(app, {
+    authSecret: config.authSecret,
+    authBaseUrl: config.authBaseUrl,
+    nodeEnv: config.nodeEnv,
+    corsAllowedOrigins: config.corsAllowedOrigins,
+    authTrustedOrigins: config.authTrustedOrigins,
+    ipAllowlist: config.ipAllowlist,
+    ipDenylist: config.ipDenylist,
+    csrfRequireDoubleSubmit: config.csrfRequireDoubleSubmit,
+    hstsMaxAgeSeconds: config.hstsMaxAgeSeconds,
+    ...(config.usercontentOrigin ? { usercontentOrigin: config.usercontentOrigin } : {}),
   });
 
   const db: Kysely<Database> | null = config.databaseUrl
@@ -415,6 +439,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         ...(options.allowPrivateSsoUrls !== undefined
           ? { allowPrivateSsoUrls: options.allowPrivateSsoUrls }
           : {}),
+        ...(egressPolicy ? { egressPolicy } : {}),
       },
     });
     const scimService = new ScimService(db, authAdapter, securityPolicyService, config.authBaseUrl);
@@ -541,7 +566,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     );
 
     const automationService = new AutomationService(db, databasesService, {
-      ...(options.webhookOptions ? { webhookOptions: options.webhookOptions } : {}),
+      ...(options.webhookOptions || egressPolicy
+        ? {
+            webhookOptions: {
+              ...(egressPolicy ? { egressPolicy } : {}),
+              ...(options.webhookOptions ?? {}),
+            },
+          }
+        : {}),
     });
     registerAutomationRoutes(app, db, automationService, permissionsService);
 
@@ -572,13 +604,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       ...(options.outboundWebhookOptions?.resolveDns
         ? { resolveDns: options.outboundWebhookOptions.resolveDns }
         : {}),
+      ...(egressPolicy ? { egressPolicy } : {}),
     });
-    const webhookWorker = new WebhookWorker(
-      db,
-      permissionsService,
-      keyring,
-      options.outboundWebhookOptions,
-    );
+    const webhookWorker = new WebhookWorker(db, permissionsService, keyring, {
+      ...(egressPolicy ? { egressPolicy } : {}),
+      ...(options.outboundWebhookOptions ?? {}),
+    });
     registerWebhookRoutes(app, webhooksService, webhookWorker);
 
     const shouldRunWebhookWorker = options.enableWebhookWorker ?? config.nodeEnv !== 'test';
@@ -627,6 +658,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       bulkExportService,
       ...(bulkExportWorker ? { bulkExportWorker } : {}),
       ...(options.notionFetchFn ? { notionFetchFn: options.notionFetchFn } : {}),
+      ...(egressPolicy ? { egressPolicy } : {}),
       ...(options.notionRetryBaseDelayMs !== undefined
         ? { retryBaseDelayMs: options.notionRetryBaseDelayMs }
         : {}),
@@ -638,6 +670,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       permissionsService,
       securityPolicyService,
       config.authSecret,
+      {
+        ...(config.usercontentOrigin ? { usercontentOrigin: config.usercontentOrigin } : {}),
+        blobSignedUrlTtlSeconds: config.blobSignedUrlTtlSeconds,
+      },
     );
     registerPublishRoutes(app, publishService);
 
@@ -735,7 +771,16 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     blobStore,
     ...(resolvedPermissionsService ? { permissionsService: resolvedPermissionsService } : {}),
     authSecret: config.authSecret,
-    ...(options.unfurlOptions ? { unfurlOptions: options.unfurlOptions } : {}),
+    ...(config.usercontentOrigin ? { usercontentOrigin: config.usercontentOrigin } : {}),
+    blobSignedUrlTtlSeconds: config.blobSignedUrlTtlSeconds,
+    ...(options.unfurlOptions || egressPolicy
+      ? {
+          unfurlOptions: {
+            ...(egressPolicy ? { egressPolicy } : {}),
+            ...(options.unfurlOptions ?? {}),
+          },
+        }
+      : {}),
   });
 
   return app;

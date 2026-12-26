@@ -4,7 +4,10 @@ import { createRoot } from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import { App } from './App.js';
 import { DatabaseStoreProvider } from './features/databases/store';
+import { installCsrfFetchInterceptor } from './lib/csrf';
 import './index.css';
+
+installCsrfFetchInterceptor();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

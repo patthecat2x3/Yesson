@@ -71,7 +71,13 @@ function isSignedBlobFetchRequest(request: FastifyRequest): boolean {
     return false;
   }
   const query = request.query as Record<string, unknown> | undefined;
-  return typeof query?.['token'] === 'string' && query['token'].trim().length > 0;
+  const hasToken = typeof query?.['token'] === 'string' && query['token'].trim().length > 0;
+  const hasSignedUrl =
+    typeof query?.['exp'] === 'string' &&
+    query['exp'].trim().length > 0 &&
+    typeof query?.['sig'] === 'string' &&
+    query['sig'].trim().length > 0;
+  return hasToken || hasSignedUrl;
 }
 
 /**

@@ -1,3 +1,5 @@
+import { type DnsResolver, validateExternalUrl } from '../media/ssrf.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import type {
   NotionBlock,
   NotionComment,
@@ -13,6 +15,8 @@ export interface NotionClientOptions {
   baseUrl?: string;
   notionVersion?: string;
   fetchFn?: FetchLike;
+  resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
   /** Base delay in ms for retries (kept small in tests for deterministic speed). */
   retryBaseDelayMs?: number;
   maxRetries?: number;
@@ -62,6 +66,9 @@ export class NotionApiClient {
   private readonly baseUrl: string;
   private readonly notionVersion: string;
   private readonly fetchFn: FetchLike;
+  private readonly hasCustomFetch: boolean;
+  private readonly resolveDns?: DnsResolver;
+  private readonly egressPolicy?: OutboundEgressPolicy;
   private readonly retryBaseDelayMs: number;
   private readonly maxRetries: number;
   private readonly onRateLimitRetry?: NotionClientOptions['onRateLimitRetry'];
@@ -69,10 +76,22 @@ export class NotionApiClient {
   constructor(private readonly options: NotionClientOptions) {
     this.baseUrl = (options.baseUrl ?? 'https://api.notion.com').replace(/\/+$/, '');
     this.notionVersion = options.notionVersion ?? '2022-06-28';
+    this.hasCustomFetch = options.fetchFn !== undefined;
     this.fetchFn = options.fetchFn ?? fetch;
+    if (options.resolveDns) this.resolveDns = options.resolveDns;
+    if (options.egressPolicy) this.egressPolicy = options.egressPolicy;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
     this.maxRetries = options.maxRetries ?? 5;
     this.onRateLimitRetry = options.onRateLimitRetry;
+  }
+
+  private async validateOutboundUrl(url: string): Promise<string> {
+    const validated = await validateExternalUrl(url, {
+      ...(this.resolveDns ? { resolveDns: this.resolveDns } : {}),
+      ...(this.egressPolicy ? { egressPolicy: this.egressPolicy } : {}),
+      ...(this.hasCustomFetch && !this.resolveDns ? { skipDnsLookup: true } : {}),
+    });
+    return validated.toString();
   }
 
   private async requestJson<T>(
@@ -80,7 +99,7 @@ export class NotionApiClient {
     endpointPath: string,
     body?: Record<string, unknown>,
   ): Promise<T> {
-    const url = `${this.baseUrl}${endpointPath}`;
+    const url = await this.validateOutboundUrl(`${this.baseUrl}${endpointPath}`);
     let attempt = 0;
 
     while (true) {
@@ -213,9 +232,29 @@ export class NotionApiClient {
 
   async downloadFile(url: string): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
     let attempt = 0;
+    const maxRedirects = 5;
     while (true) {
       attempt += 1;
-      const response = await this.fetchFn(url, { method: 'GET' });
+      let currentUrl = url;
+      let response: Response | null = null;
+      for (let hop = 0; hop <= maxRedirects; hop += 1) {
+        const validatedUrl = await this.validateOutboundUrl(currentUrl);
+        const hopRes = await this.fetchFn(validatedUrl, { method: 'GET', redirect: 'manual' });
+        if (hopRes.status >= 300 && hopRes.status < 400) {
+          const location = hopRes.headers.get('location');
+          if (!location || hop === maxRedirects) {
+            response = hopRes;
+            break;
+          }
+          currentUrl = new URL(location, validatedUrl).toString();
+          continue;
+        }
+        response = hopRes;
+        break;
+      }
+      if (!response) {
+        throw new NotionApiError(502, 'file_download_failed', `Failed to download ${url}`);
+      }
       if (response.ok) {
         const arrayBuf = await response.arrayBuffer();
         const buffer = Buffer.from(arrayBuf);

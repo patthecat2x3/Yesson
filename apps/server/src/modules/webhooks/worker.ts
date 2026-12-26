@@ -11,12 +11,14 @@ import { HttpError } from '../blocks/errors.js';
 import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import { decryptWebhookSecret } from './crypto.js';
 
 const WEBHOOKS_WORKER_NAME = 'outbound_webhooks';
 
 export interface WebhookWorkerOptions {
   resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
   fetchImpl?: FetchLike;
   timeoutMs?: number;
   maxRedirects?: number;
@@ -67,7 +69,11 @@ function isRetryableStatus(status: number): boolean {
 function isSsrfError(err: unknown): boolean {
   if (!(err instanceof HttpError)) return false;
   const details = err.details as { reason?: unknown } | undefined;
-  return details?.reason === 'ssrf_blocked' || details?.reason === 'invalid_url';
+  return (
+    details?.reason === 'ssrf_blocked' ||
+    details?.reason === 'egress_denied' ||
+    details?.reason === 'invalid_url'
+  );
 }
 
 export class WebhookWorker {
@@ -421,6 +427,7 @@ export class WebhookWorker {
     for (let hop = 0; hop <= this.maxRedirects; hop += 1) {
       const validated = await validateExternalUrl(currentUrl, {
         ...(this.options.resolveDns ? { resolveDns: this.options.resolveDns } : {}),
+        ...(this.options.egressPolicy ? { egressPolicy: this.options.egressPolicy } : {}),
       });
 
       const controller = new AbortController();

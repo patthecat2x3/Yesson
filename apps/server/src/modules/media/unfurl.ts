@@ -10,9 +10,11 @@ import {
   safeFetchExternalUrl,
   validateExternalUrl,
 } from './ssrf.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 
 export interface UnfurlOptions {
   resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
   fetchImpl?: FetchLike;
   timeoutMs?: number;
 }
@@ -257,13 +259,15 @@ export async function unfurlUrl(
   rawUrl: string,
   options: UnfurlOptions = {},
 ): Promise<UnfurlResponse> {
-  // Always run SSRF check before any network activity
+  // Always run SSRF + unified egress policy check before any network activity
   await validateExternalUrl(rawUrl, {
     ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
+    ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
   });
 
   const { response, finalUrl } = await safeFetchExternalUrl(rawUrl, {
     ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
+    ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
   });
@@ -339,6 +343,7 @@ export async function unfurlUrl(
     try {
       const { response: oembedRes } = await safeFetchExternalUrl(oembedEndpointUrl, {
         ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
+        ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
         ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
         timeoutMs: Math.min(options.timeoutMs ?? 5000, 3000),
         headers: { Accept: 'application/json' },

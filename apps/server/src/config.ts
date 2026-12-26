@@ -2,6 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseEncryptionKeysEnv } from './modules/security/crypto-keyring.js';
+import {
+  type TrustProxyConfig,
+  parseCidrListEnv,
+  parseDomainListEnv,
+  parseOriginAllowlistEnv,
+  parseTrustProxyEnv,
+} from './modules/security/http-hardening.js';
 
 export const LEGACY_DEV_AUTH_SECRET =
   'yesson-dev-auth-secret-please-override-in-production-32bytes';
@@ -11,6 +18,8 @@ export const TEST_FALLBACK_AUTH_SECRET = 'yesson-test-only-auth-secret-minimum-3
 const MIN_AUTH_SECRET_BYTES = 32;
 const DEFAULT_SESSION_IDLE_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const DEFAULT_BLOB_SIGNED_URL_TTL_SECONDS = 900; // 15 minutes
+const DEFAULT_HSTS_MAX_AGE_SECONDS = 31_536_000; // 1 year
 
 export interface ServerConfig {
   nodeEnv: string;
@@ -42,6 +51,16 @@ export interface ServerConfig {
   authSecret: string;
   authBaseUrl: string;
   authTrustedOrigins: string[];
+  corsAllowedOrigins: string[];
+  trustProxy: TrustProxyConfig;
+  ipAllowlist: string[];
+  ipDenylist: string[];
+  egressAllowedDomains: string[];
+  egressDeniedDomains: string[];
+  csrfRequireDoubleSubmit: boolean;
+  hstsMaxAgeSeconds: number;
+  usercontentOrigin?: string;
+  blobSignedUrlTtlSeconds: number;
   encryptionKeys: Record<string, Buffer>;
   encryptionActiveKid: string;
   sessionIdleTtlSeconds: number;
@@ -177,6 +196,23 @@ function deriveRpIdFromBaseUrl(authBaseUrl: string): string {
   }
 }
 
+function parseUsercontentOrigin(raw: string | undefined): string | undefined {
+  if (!raw || raw.trim() === '') {
+    return undefined;
+  }
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`USERCONTENT_ORIGIN must be a valid http(s) origin (received "${raw}")`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`USERCONTENT_ORIGIN must use http: or https: (received "${raw}")`);
+  }
+  return parsed.origin;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const rawDriver = env['BLOB_STORE_DRIVER'];
   const storageDriver: 'local-fs' | 's3' | 'gdrive' =
@@ -231,6 +267,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
     'SESSION_ABSOLUTE_TTL_SECONDS',
   );
+  const blobSignedUrlTtlSeconds = parsePositiveInt(
+    env['BLOB_SIGNED_URL_TTL_SECONDS'],
+    DEFAULT_BLOB_SIGNED_URL_TTL_SECONDS,
+    'BLOB_SIGNED_URL_TTL_SECONDS',
+  );
+  const hstsMaxAgeSeconds = parsePositiveInt(
+    env['HSTS_MAX_AGE_SECONDS'],
+    DEFAULT_HSTS_MAX_AGE_SECONDS,
+    'HSTS_MAX_AGE_SECONDS',
+  );
+  const corsAllowedOrigins = parseOriginAllowlistEnv(env['CORS_ALLOWED_ORIGINS']);
+  const trustProxy = parseTrustProxyEnv(env['TRUST_PROXY']);
+  const ipAllowlist = parseCidrListEnv(env['IP_ALLOWLIST']);
+  const ipDenylist = parseCidrListEnv(env['IP_DENYLIST']);
+  const egressAllowedDomains = parseDomainListEnv(env['EGRESS_ALLOWED_DOMAINS']);
+  const egressDeniedDomains = parseDomainListEnv(env['EGRESS_DENIED_DOMAINS']);
+  const csrfRequireDoubleSubmit =
+    env['CSRF_PROTECTION'] !== undefined ? env['CSRF_PROTECTION'] !== 'false' : nodeEnv !== 'test';
+  const usercontentOrigin = parseUsercontentOrigin(env['USERCONTENT_ORIGIN']);
 
   const config: ServerConfig = {
     nodeEnv,
@@ -254,6 +309,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     authSecret,
     authBaseUrl,
     authTrustedOrigins: parseTrustedOrigins(env['AUTH_TRUSTED_ORIGINS']),
+    corsAllowedOrigins,
+    trustProxy,
+    ipAllowlist,
+    ipDenylist,
+    egressAllowedDomains,
+    egressDeniedDomains,
+    csrfRequireDoubleSubmit,
+    hstsMaxAgeSeconds,
+    ...(usercontentOrigin ? { usercontentOrigin } : {}),
+    blobSignedUrlTtlSeconds,
     encryptionKeys,
     encryptionActiveKid,
     sessionIdleTtlSeconds,

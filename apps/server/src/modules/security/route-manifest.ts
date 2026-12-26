@@ -245,6 +245,12 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'Returns null session when unauthenticated so web client can route to login',
   ),
   pub(
+    'GET',
+    '/api/auth/csrf',
+    'Issue or refresh signed double-submit CSRF cookie and token',
+    'Pre-mutation CSRF token bootstrap endpoint required by browser/SPA clients',
+  ),
+  pub(
     'POST',
     '/api/auth/password-reset/request',
     'Request password reset email',

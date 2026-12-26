@@ -1,6 +1,10 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
 import net from 'node:net';
 import { HttpError } from '../blocks/errors.js';
+import {
+  type OutboundEgressPolicy,
+  assertEgressDomainAllowed,
+} from '../security/http-hardening.js';
 
 export interface ResolvedAddress {
   address: string;
@@ -202,6 +206,8 @@ const defaultDnsResolver: DnsResolver = async (hostname: string) => {
 
 export interface ValidateUrlOptions {
   resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
+  skipDnsLookup?: boolean;
 }
 
 /**
@@ -252,6 +258,8 @@ export async function validateExternalUrl(
     });
   }
 
+  assertEgressDomainAllowed(hostname, options.egressPolicy);
+
   const bareHost = hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(bareHost) !== 0) {
     if (isPrivateOrReservedIp(bareHost)) {
@@ -262,6 +270,10 @@ export async function validateExternalUrl(
         { reason: 'ssrf_blocked' },
       );
     }
+    return parsed;
+  }
+
+  if (options.skipDnsLookup && !options.resolveDns) {
     return parsed;
   }
 
@@ -297,6 +309,8 @@ export async function validateExternalUrl(
 
 export interface SafeFetchOptions {
   resolveDns?: DnsResolver;
+  egressPolicy?: OutboundEgressPolicy;
+  skipDnsLookup?: boolean;
   fetchImpl?: FetchLike;
   maxRedirects?: number;
   timeoutMs?: number;
@@ -318,6 +332,8 @@ export async function safeFetchExternalUrl(
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     const validated = await validateExternalUrl(currentUrl, {
       ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
+      ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
+      ...(options.skipDnsLookup !== undefined ? { skipDnsLookup: options.skipDnsLookup } : {}),
     });
 
     const response = await fetchImpl(validated.toString(), {

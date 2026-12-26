@@ -14,6 +14,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
+import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { BulkExportService, BulkExportWorker } from './bulk-export-service.js';
 import type { ExportMirrorService } from './export-mirror.js';
@@ -26,6 +27,7 @@ import { formatParityReportMarkdown } from './parity-report.js';
 
 export interface PortabilityRoutesOptions {
   notionFetchFn?: FetchLike;
+  egressPolicy?: OutboundEgressPolicy;
   retryBaseDelayMs?: number;
   exportMirrorService?: ExportMirrorService;
   securityPolicyService?: SecurityPolicyService;
@@ -64,6 +66,7 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
+        ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
         ...(options.retryBaseDelayMs !== undefined
           ? { retryBaseDelayMs: options.retryBaseDelayMs }
           : {}),
@@ -91,6 +94,7 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
+        ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
         ...(options.retryBaseDelayMs !== undefined
           ? { retryBaseDelayMs: options.retryBaseDelayMs }
           : {}),
@@ -178,6 +182,7 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
+        ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
         ...(options.retryBaseDelayMs !== undefined
           ? { retryBaseDelayMs: options.retryBaseDelayMs }
           : {}),
@@ -195,6 +200,7 @@ export function registerPortabilityRoutes(
         notionVersion: data.notion_version,
         ...(data.api_base_url ? { apiBaseUrl: data.api_base_url } : {}),
         ...(options.notionFetchFn ? { fetchFn: options.notionFetchFn } : {}),
+        ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
         ...(options.retryBaseDelayMs !== undefined
           ? { retryBaseDelayMs: options.retryBaseDelayMs }
           : {}),
