@@ -59,6 +59,7 @@ describe.skipIf(!pgAvailable)(
           port: 0,
           host: '127.0.0.1',
           databaseUrl: DATABASE_URL,
+          requireAuth: false,
           valkeyUrl: 'redis://localhost:6379',
           storageDriver: 'local-fs',
           blobStoreLocalDir: './data/blobs',

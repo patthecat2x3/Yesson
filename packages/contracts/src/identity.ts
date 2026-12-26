@@ -79,6 +79,9 @@ export const AuthSessionInfoSchema = z
     id: z.string().min(1),
     user_id: uuidV7Schema,
     expires_at: z.string().datetime(),
+    last_activity_at: z.string().datetime().optional(),
+    absolute_expires_at: z.string().datetime().optional(),
+    mfa_verified_at: z.string().datetime().nullable().optional(),
   })
   .openapi('AuthSessionInfo');
 
@@ -312,3 +315,207 @@ export const AddTeamspaceMemberRequestSchema = z
   .openapi('AddTeamspaceMemberRequest');
 
 export type AddTeamspaceMemberRequest = z.infer<typeof AddTeamspaceMemberRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// Session Management & MFA (TOTP, Recovery Codes, WebAuthn/Passkeys) — P-M13-02
+// ---------------------------------------------------------------------------
+
+export const SessionSummarySchema = z
+  .object({
+    id: z.string().min(1),
+    user_id: uuidV7Schema,
+    created_at: z.string().datetime(),
+    last_activity_at: z.string().datetime(),
+    expires_at: z.string().datetime(),
+    absolute_expires_at: z.string().datetime(),
+    ip_address: z.string().nullable(),
+    user_agent: z.string().nullable(),
+    mfa_verified_at: z.string().datetime().nullable(),
+    is_current: z.boolean(),
+  })
+  .openapi('SessionSummary');
+
+export type SessionSummary = z.infer<typeof SessionSummarySchema>;
+
+export const ListSessionsResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(SessionSummarySchema),
+  })
+  .openapi('ListSessionsResponse');
+
+export type ListSessionsResponse = z.infer<typeof ListSessionsResponseSchema>;
+
+export const RevokeSessionResponseSchema = z
+  .object({
+    revoked: z.literal(true),
+    session_id: z.string().min(1),
+  })
+  .openapi('RevokeSessionResponse');
+
+export type RevokeSessionResponse = z.infer<typeof RevokeSessionResponseSchema>;
+
+export const RevokeAllSessionsRequestSchema = z
+  .object({
+    except_current: z.boolean().optional().default(true),
+  })
+  .openapi('RevokeAllSessionsRequest');
+
+export type RevokeAllSessionsRequest = z.infer<typeof RevokeAllSessionsRequestSchema>;
+
+export const RevokeAllSessionsResponseSchema = z
+  .object({
+    revoked_count: z.number().int().nonnegative(),
+    except_current: z.boolean(),
+  })
+  .openapi('RevokeAllSessionsResponse');
+
+export type RevokeAllSessionsResponse = z.infer<typeof RevokeAllSessionsResponseSchema>;
+
+export const MfaStatusResponseSchema = z
+  .object({
+    totp_enabled: z.boolean(),
+    totp_pending: z.boolean(),
+    passkey_count: z.number().int().nonnegative(),
+    recovery_codes_remaining: z.number().int().nonnegative(),
+    mfa_enrolled: z.boolean(),
+    session_mfa_verified: z.boolean(),
+    session_mfa_verified_at: z.string().datetime().nullable(),
+  })
+  .openapi('MfaStatusResponse');
+
+export type MfaStatusResponse = z.infer<typeof MfaStatusResponseSchema>;
+
+export const TotpEnrollResponseSchema = z
+  .object({
+    factor_id: uuidV7Schema,
+    secret: z.string().min(16),
+    otpauth_uri: z.string().min(1),
+  })
+  .openapi('TotpEnrollResponse');
+
+export type TotpEnrollResponse = z.infer<typeof TotpEnrollResponseSchema>;
+
+export const TotpCodeRequestSchema = z
+  .object({
+    code: z.string().trim().min(6).max(32),
+  })
+  .openapi('TotpCodeRequest');
+
+export type TotpCodeRequest = z.infer<typeof TotpCodeRequestSchema>;
+
+export const TotpVerifyResponseSchema = z
+  .object({
+    verified: z.literal(true),
+    enabled: z.literal(true),
+    mfa_verified_at: z.string().datetime(),
+    recovery_codes: z.array(z.string()).optional(),
+  })
+  .openapi('TotpVerifyResponse');
+
+export type TotpVerifyResponse = z.infer<typeof TotpVerifyResponseSchema>;
+
+export const TotpDisableResponseSchema = z
+  .object({
+    disabled: z.literal(true),
+  })
+  .openapi('TotpDisableResponse');
+
+export type TotpDisableResponse = z.infer<typeof TotpDisableResponseSchema>;
+
+export const RecoveryCodesResponseSchema = z
+  .object({
+    recovery_codes: z.array(z.string().min(8)).min(1),
+  })
+  .openapi('RecoveryCodesResponse');
+
+export type RecoveryCodesResponse = z.infer<typeof RecoveryCodesResponseSchema>;
+
+export const RecoveryCodeVerifyRequestSchema = z
+  .object({
+    code: z.string().trim().min(6).max(64),
+  })
+  .openapi('RecoveryCodeVerifyRequest');
+
+export type RecoveryCodeVerifyRequest = z.infer<typeof RecoveryCodeVerifyRequestSchema>;
+
+export const RecoveryCodeVerifyResponseSchema = z
+  .object({
+    verified: z.literal(true),
+    recovery_codes_remaining: z.number().int().nonnegative(),
+    mfa_verified_at: z.string().datetime(),
+  })
+  .openapi('RecoveryCodeVerifyResponse');
+
+export type RecoveryCodeVerifyResponse = z.infer<typeof RecoveryCodeVerifyResponseSchema>;
+
+export const PasskeySummarySchema = z
+  .object({
+    id: uuidV7Schema,
+    credential_id: z.string().min(1),
+    label: z.string().min(1).max(120),
+    device_type: z.string().min(1),
+    backed_up: z.boolean(),
+    transports: z.array(z.string()),
+    last_used_at: z.string().datetime().nullable(),
+    created_at: z.string().datetime(),
+  })
+  .openapi('PasskeySummary');
+
+export type PasskeySummary = z.infer<typeof PasskeySummarySchema>;
+
+export const PasskeyListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(PasskeySummarySchema),
+  })
+  .openapi('PasskeyListResponse');
+
+export type PasskeyListResponse = z.infer<typeof PasskeyListResponseSchema>;
+
+export const PasskeyChallengeOptionsResponseSchema = z
+  .object({
+    challenge_id: uuidV7Schema,
+    options: z.record(z.unknown()),
+  })
+  .openapi('PasskeyChallengeOptionsResponse');
+
+export type PasskeyChallengeOptionsResponse = z.infer<typeof PasskeyChallengeOptionsResponseSchema>;
+
+export const PasskeyRegisterVerifyRequestSchema = z
+  .object({
+    challenge_id: uuidV7Schema,
+    label: z.string().trim().min(1).max(120).optional().default('Passkey'),
+    response: z.record(z.unknown()),
+  })
+  .openapi('PasskeyRegisterVerifyRequest');
+
+export type PasskeyRegisterVerifyRequest = z.infer<typeof PasskeyRegisterVerifyRequestSchema>;
+
+export const PasskeyAuthVerifyRequestSchema = z
+  .object({
+    challenge_id: uuidV7Schema,
+    response: z.record(z.unknown()),
+  })
+  .openapi('PasskeyAuthVerifyRequest');
+
+export type PasskeyAuthVerifyRequest = z.infer<typeof PasskeyAuthVerifyRequestSchema>;
+
+export const PasskeyAuthVerifyResponseSchema = z
+  .object({
+    verified: z.literal(true),
+    credential_id: z.string().min(1),
+    mfa_verified_at: z.string().datetime(),
+  })
+  .openapi('PasskeyAuthVerifyResponse');
+
+export type PasskeyAuthVerifyResponse = z.infer<typeof PasskeyAuthVerifyResponseSchema>;
+
+export const DeletePasskeyResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    id: uuidV7Schema,
+  })
+  .openapi('DeletePasskeyResponse');
+
+export type DeletePasskeyResponse = z.infer<typeof DeletePasskeyResponseSchema>;

@@ -58,6 +58,7 @@ describe.skipIf(!pgAvailable)(
           enableHocuspocus: false,
           enablePgBoss: false,
           nodeEnv: 'test',
+          requireAuth: false,
         },
         enableReminderScheduler: false,
         enableNotificationWorker: false,

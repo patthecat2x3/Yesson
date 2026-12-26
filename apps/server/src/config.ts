@@ -1,4 +1,16 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
+import { parseEncryptionKeysEnv } from './modules/security/crypto-keyring.js';
+
+export const LEGACY_DEV_AUTH_SECRET =
+  'yesson-dev-auth-secret-please-override-in-production-32bytes';
+
+export const TEST_FALLBACK_AUTH_SECRET = 'yesson-test-only-auth-secret-minimum-32-bytes-len';
+
+const MIN_AUTH_SECRET_BYTES = 32;
+const DEFAULT_SESSION_IDLE_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+const DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 export interface ServerConfig {
   nodeEnv: string;
@@ -25,12 +37,22 @@ export interface ServerConfig {
   blobStoreGdriveAccessToken?: string;
   blobStoreGdriveApiBaseUrl?: string;
   blobStoreGdriveUploadBaseUrl?: string;
+  localOnly: boolean;
+  localDataDir: string;
   authSecret: string;
   authBaseUrl: string;
+  authTrustedOrigins: string[];
+  encryptionKeys: Record<string, Buffer>;
+  encryptionActiveKid: string;
+  sessionIdleTtlSeconds: number;
+  sessionAbsoluteTtlSeconds: number;
+  webauthnRpId: string;
+  webauthnRpName: string;
   bootstrapToken?: string;
   googleClientId?: string;
   googleClientSecret?: string;
   requireAuth: boolean;
+  allowActorSpoofing: boolean;
   smtpHost?: string;
   smtpPort: number;
   smtpSecure: boolean;
@@ -45,14 +67,175 @@ export interface ServerConfig {
   publicApiRateLimitWindowMs: number;
 }
 
+export function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase();
+  return (
+    normalized === '127.0.0.1' ||
+    normalized === 'localhost' ||
+    normalized === '::1' ||
+    normalized === '[::1]'
+  );
+}
+
+function loadOrCreateLocalOnlyAuthSecret(localDataDir: string): string {
+  const secretPath = path.join(localDataDir, '.auth-secret');
+  fs.mkdirSync(localDataDir, { recursive: true, mode: 0o700 });
+
+  if (fs.existsSync(secretPath)) {
+    const existing = fs.readFileSync(secretPath, 'utf8').trim();
+    if (
+      Buffer.byteLength(existing, 'utf8') >= MIN_AUTH_SECRET_BYTES &&
+      existing !== LEGACY_DEV_AUTH_SECRET
+    ) {
+      return existing;
+    }
+  }
+
+  const generated = crypto.randomBytes(32).toString('base64url');
+  try {
+    fs.writeFileSync(secretPath, `${generated}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    try {
+      fs.chmodSync(secretPath, 0o600);
+    } catch {
+      // Best-effort chmod on platforms (such as Windows) without POSIX mode bits.
+    }
+    return generated;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'EEXIST') {
+      const existing = fs.readFileSync(secretPath, 'utf8').trim();
+      if (Buffer.byteLength(existing, 'utf8') >= MIN_AUTH_SECRET_BYTES) {
+        return existing;
+      }
+    }
+    throw err;
+  }
+}
+
+function resolveAuthSecret(params: {
+  rawSecret: string | undefined;
+  nodeEnv: string;
+  host: string;
+  localOnly: boolean;
+  localDataDir: string;
+}): string {
+  const { rawSecret, nodeEnv, host, localOnly, localDataDir } = params;
+
+  if (rawSecret !== undefined && rawSecret.length > 0) {
+    if (Buffer.byteLength(rawSecret, 'utf8') < MIN_AUTH_SECRET_BYTES) {
+      throw new Error(
+        `AUTH_SECRET must be at least ${MIN_AUTH_SECRET_BYTES} bytes (fail-closed startup policy)`,
+      );
+    }
+    if (rawSecret === LEGACY_DEV_AUTH_SECRET && nodeEnv !== 'test') {
+      throw new Error(
+        'AUTH_SECRET must not match the legacy development placeholder secret (set a high-entropy secret >= 32 bytes)',
+      );
+    }
+    return rawSecret;
+  }
+
+  if (nodeEnv === 'test') {
+    return TEST_FALLBACK_AUTH_SECRET;
+  }
+
+  if (localOnly || (nodeEnv !== 'production' && isLoopbackHost(host))) {
+    return loadOrCreateLocalOnlyAuthSecret(localDataDir);
+  }
+
+  throw new Error(
+    'AUTH_SECRET is required on startup (>= 32 bytes). Set AUTH_SECRET, or run in explicit local-only loopback mode (YESSON_LOCAL_ONLY=true with loopback HOST).',
+  );
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number, name: string): number {
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer (received "${raw}")`);
+  }
+  return parsed;
+}
+
+function parseTrustedOrigins(raw: string | undefined): string[] {
+  if (!raw || raw.trim() === '') {
+    return [];
+  }
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function deriveRpIdFromBaseUrl(authBaseUrl: string): string {
+  try {
+    return new URL(authBaseUrl).hostname;
+  } catch {
+    return 'localhost';
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const rawDriver = env['BLOB_STORE_DRIVER'];
   const storageDriver: 'local-fs' | 's3' | 'gdrive' =
     rawDriver === 's3' ? 's3' : rawDriver === 'gdrive' ? 'gdrive' : 'local-fs';
+
+  const nodeEnv = env['NODE_ENV'] ?? 'development';
+  const host = env['HOST'] ?? '0.0.0.0';
+  const port = Number(env['PORT'] ?? '3001');
+  const localOnly = env['YESSON_LOCAL_ONLY'] === 'true';
+  const blobStoreLocalDir = path.resolve(env['BLOB_STORE_LOCAL_DIR'] ?? './.yesson-data/blobs');
+  const localDataDir = path.resolve(
+    env['YESSON_DATA_DIR'] ?? env['DATA_DIR'] ?? path.dirname(blobStoreLocalDir),
+  );
+
+  // Fail-closed auth default: REQUIRE_AUTH defaults to `true` unless explicitly set to `'false'`.
+  const requireAuth = env['REQUIRE_AUTH'] !== 'false';
+  if (nodeEnv === 'production' && !requireAuth) {
+    throw new Error('REQUIRE_AUTH=false is forbidden when NODE_ENV=production');
+  }
+
+  // Actor spoofing (`x-actor-id`, body/query `actor_id`, WS `actor:`) is strictly test-only.
+  const allowActorSpoofing = nodeEnv === 'test' && !requireAuth;
+
+  const authSecret = resolveAuthSecret({
+    rawSecret: env['AUTH_SECRET'],
+    nodeEnv,
+    host,
+    localOnly,
+    localDataDir,
+  });
+
+  const authBaseUrl = env['AUTH_BASE_URL'] ?? `http://localhost:${port}`;
+  const encryptionKeys = parseEncryptionKeysEnv(env['ENCRYPTION_KEYS']);
+  const configuredKids = Object.keys(encryptionKeys);
+  const encryptionActiveKid =
+    env['ENCRYPTION_ACTIVE_KID']?.trim() ||
+    (configuredKids.length > 0 ? configuredKids[0]! : 'default');
+
+  if (encryptionActiveKid !== 'default' && !encryptionKeys[encryptionActiveKid]) {
+    throw new Error(
+      `ENCRYPTION_ACTIVE_KID "${encryptionActiveKid}" is not present in ENCRYPTION_KEYS`,
+    );
+  }
+
+  const sessionIdleTtlSeconds = parsePositiveInt(
+    env['SESSION_IDLE_TTL_SECONDS'],
+    DEFAULT_SESSION_IDLE_TTL_SECONDS,
+    'SESSION_IDLE_TTL_SECONDS',
+  );
+  const sessionAbsoluteTtlSeconds = parsePositiveInt(
+    env['SESSION_ABSOLUTE_TTL_SECONDS'],
+    DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
+    'SESSION_ABSOLUTE_TTL_SECONDS',
+  );
+
   const config: ServerConfig = {
-    nodeEnv: env['NODE_ENV'] ?? 'development',
-    host: env['HOST'] ?? '0.0.0.0',
-    port: Number(env['PORT'] ?? '3001'),
+    nodeEnv,
+    host,
+    port,
     logLevel: env['LOG_LEVEL'] ?? 'info',
     version: env['APP_VERSION'] ?? '0.1.0',
     apiVersion: '2026-01-01',
@@ -61,15 +244,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     hocuspocusPort: Number(env['HOCUSPOCUS_PORT'] ?? '1234'),
     valkeyPrefix: env['VALKEY_PREFIX'] ?? 'yesson:hp',
     storageDriver,
-    blobStoreLocalDir: path.resolve(env['BLOB_STORE_LOCAL_DIR'] ?? './.yesson-data/blobs'),
+    blobStoreLocalDir,
     blobStoreS3Region: env['BLOB_STORE_S3_REGION'] ?? 'us-east-1',
     blobStoreS3Bucket: env['BLOB_STORE_S3_BUCKET'] ?? 'yesson-blobs',
     blobStoreS3ForcePathStyle: env['BLOB_STORE_S3_FORCE_PATH_STYLE'] !== 'false',
     blobStoreGdriveFolderId: env['BLOB_STORE_GDRIVE_FOLDER_ID'] ?? 'root',
-    authSecret:
-      env['AUTH_SECRET'] ?? 'yesson-dev-auth-secret-please-override-in-production-32bytes',
-    authBaseUrl: env['AUTH_BASE_URL'] ?? `http://localhost:${Number(env['PORT'] ?? '3001')}`,
-    requireAuth: env['REQUIRE_AUTH'] === 'true',
+    localOnly,
+    localDataDir,
+    authSecret,
+    authBaseUrl,
+    authTrustedOrigins: parseTrustedOrigins(env['AUTH_TRUSTED_ORIGINS']),
+    encryptionKeys,
+    encryptionActiveKid,
+    sessionIdleTtlSeconds,
+    sessionAbsoluteTtlSeconds,
+    webauthnRpId: env['WEBAUTHN_RP_ID']?.trim() || deriveRpIdFromBaseUrl(authBaseUrl),
+    webauthnRpName: env['WEBAUTHN_RP_NAME']?.trim() || 'Yesson',
+    requireAuth,
+    allowActorSpoofing,
     smtpPort: Number(env['SMTP_PORT'] ?? '587'),
     smtpSecure: env['SMTP_SECURE'] === 'true',
     smtpFrom: env['SMTP_FROM'] ?? 'noreply@yesson.local',

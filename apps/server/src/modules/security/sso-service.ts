@@ -31,36 +31,26 @@ import {
   verifySamlResponse,
 } from './saml.js';
 
-const SECRET_CIPHER_VERSION = 'v1';
+import { type CryptoKeyring, createCryptoKeyring } from './crypto-keyring.js';
 
-function deriveSsoSecretKey(authSecret: string): Buffer {
-  return crypto.createHash('sha256').update(`yesson:sso-secret:${authSecret}`, 'utf8').digest();
+function resolveSsoKeyring(secretOrKeyring: string | CryptoKeyring): CryptoKeyring {
+  return typeof secretOrKeyring === 'string'
+    ? createCryptoKeyring({ authSecret: secretOrKeyring })
+    : secretOrKeyring;
 }
 
-export function encryptSsoSecret(plain: string, authSecret: string): string {
-  const key = deriveSsoSecretKey(authSecret);
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return `${SECRET_CIPHER_VERSION}:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+export function encryptSsoSecret(
+  plain: string,
+  authSecretOrKeyring: string | CryptoKeyring,
+): string {
+  return resolveSsoKeyring(authSecretOrKeyring).encrypt(plain, 'sso-secret');
 }
 
-export function decryptSsoSecret(payload: string, authSecret: string): string {
-  const parts = payload.split(':');
-  if (parts.length !== 4 || parts[0] !== SECRET_CIPHER_VERSION) {
-    throw new Error('Invalid encrypted SSO secret payload');
-  }
-  const [, ivB64, tagB64, ctB64] = parts;
-  if (!ivB64 || !tagB64 || !ctB64) {
-    throw new Error('Malformed encrypted SSO secret payload');
-  }
-  const key = deriveSsoSecretKey(authSecret);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
-  decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
-  return Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64')), decipher.final()]).toString(
-    'utf8',
-  );
+export function decryptSsoSecret(
+  payload: string,
+  authSecretOrKeyring: string | CryptoKeyring,
+): string {
+  return resolveSsoKeyring(authSecretOrKeyring).decrypt(payload, 'sso-secret');
 }
 
 function toIso(value: Date | string): string {
@@ -74,6 +64,8 @@ export interface SsoCallbackResult extends AuthSignInResult {
 }
 
 export class SsoService {
+  private readonly keyring: CryptoKeyring;
+
   constructor(
     private readonly db: Kysely<Database>,
     private readonly authAdapter: AuthAdapter,
@@ -81,9 +73,12 @@ export class SsoService {
     private readonly options: {
       baseUrl: string;
       authSecret: string;
+      keyring?: CryptoKeyring;
       oidcOptions?: OidcRuntimeOptions;
     },
-  ) {}
+  ) {
+    this.keyring = options.keyring ?? createCryptoKeyring({ authSecret: options.authSecret });
+  }
 
   private normalizeBaseUrl(): string {
     return this.options.baseUrl.replace(/\/+$/, '');
@@ -211,7 +206,7 @@ export class SsoService {
     }
 
     const encryptedSecret = input.oidc_client_secret
-      ? encryptSsoSecret(input.oidc_client_secret, this.options.authSecret)
+      ? encryptSsoSecret(input.oidc_client_secret, this.keyring)
       : null;
     const secretPrefix = input.oidc_client_secret
       ? `${input.oidc_client_secret.slice(0, 4)}***`
@@ -343,7 +338,7 @@ export class SsoService {
       if (input.oidc_client_id !== undefined) patch['oidc_client_id'] = input.oidc_client_id;
       if (input.oidc_client_secret !== undefined) {
         patch['oidc_client_secret_encrypted'] = input.oidc_client_secret
-          ? encryptSsoSecret(input.oidc_client_secret, this.options.authSecret)
+          ? encryptSsoSecret(input.oidc_client_secret, this.keyring)
           : null;
         patch['oidc_client_secret_prefix'] = input.oidc_client_secret
           ? `${input.oidc_client_secret.slice(0, 4)}***`
@@ -966,7 +961,7 @@ export class SsoService {
     }
 
     const clientSecret = provider.oidc_client_secret_encrypted
-      ? decryptSsoSecret(provider.oidc_client_secret_encrypted, this.options.authSecret)
+      ? decryptSsoSecret(provider.oidc_client_secret_encrypted, this.keyring)
       : null;
 
     const claims = await exchangeOidcCodeAndVerify({

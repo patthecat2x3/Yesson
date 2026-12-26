@@ -20,6 +20,7 @@
     "@hocuspocus/extension-redis": "2.15.2",
     "@hocuspocus/server": "^2.15.2",
     "@scalar/fastify-api-reference": "^1.89.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@yesson/contracts": "workspace:*",
     "@yesson/formula": "workspace:*",
     "@yesson/storage": "workspace:*",

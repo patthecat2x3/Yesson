@@ -20,6 +20,7 @@ describe('@yesson/server HTTP routes', () => {
         nodeEnv: 'test',
         version: '0.1.0-test',
         storageDriver: 'local-fs',
+        requireAuth: false,
       },
     });
   });

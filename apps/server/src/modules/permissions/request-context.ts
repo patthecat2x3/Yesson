@@ -9,6 +9,7 @@ declare module 'fastify' {
     authSession: AuthSessionResponse | null;
     actorId: string | null;
     isPublicLinkRequest: boolean;
+    allowActorSpoofing: boolean;
   }
 }
 
@@ -26,6 +27,8 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/public-data/',
 ] as const;
 
+const PROTECTED_AUTH_PREFIXES = ['/api/auth/sessions', '/api/auth/mfa/'] as const;
+
 function isDedicatedBearerRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
   return (
@@ -37,8 +40,18 @@ function isDedicatedBearerRoute(url: string): boolean {
   );
 }
 
+function isProtectedAuthRoute(pathOnly: string): boolean {
+  return PROTECTED_AUTH_PREFIXES.some(
+    (prefix) => pathOnly === prefix || pathOnly.startsWith(prefix),
+  );
+}
+
 function isPublicRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
+  // Authenticated session & MFA management routes under `/api/auth/` must never bypass `requireAuth`.
+  if (isProtectedAuthRoute(pathOnly)) {
+    return false;
+  }
   // Authenticated mutations on published pages must never bypass `requireAuth`.
   if (
     (pathOnly.startsWith('/api/public/') || pathOnly.startsWith('/public-data/')) &&
@@ -63,20 +76,25 @@ function isSignedBlobFetchRequest(request: FastifyRequest): boolean {
 
 /**
  * Registers Fastify preHandler hook that resolves the authenticated actor from
- * Better Auth session cookies (or `x-actor-id` header in non-strict mode).
+ * Better Auth session cookies (or `x-actor-id` header strictly in `NODE_ENV=test`
+ * non-strict test harness mode when `allowActorSpoofing` is enabled).
  */
 export function registerAuthContextHook(
   app: FastifyInstance,
   authAdapter: AuthAdapter | null,
-  options: { requireAuth: boolean },
+  options: { requireAuth: boolean; allowActorSpoofing?: boolean },
 ): void {
+  const allowActorSpoofing = Boolean(options.allowActorSpoofing);
+
   app.decorateRequest('authSession', null);
   app.decorateRequest('actorId', null);
   app.decorateRequest('isPublicLinkRequest', false);
+  app.decorateRequest('allowActorSpoofing', false);
 
   app.addHook('preHandler', async (request) => {
     request.authSession = null;
     request.actorId = null;
+    request.allowActorSpoofing = allowActorSpoofing;
     request.isPublicLinkRequest =
       request.headers['x-public-link'] === 'true' ||
       (request.query as Record<string, unknown> | undefined)?.['public_link'] === 'true';
@@ -94,8 +112,8 @@ export function registerAuthContextHook(
       }
     }
 
-    // Allow explicit x-actor-id header when not in strict session-only mode
-    if (!request.actorId && !options.requireAuth) {
+    // Allow explicit x-actor-id header ONLY in `NODE_ENV=test` non-strict mode
+    if (!request.actorId && allowActorSpoofing) {
       const headerActor = request.headers['x-actor-id'];
       if (typeof headerActor === 'string' && isUuidV7(headerActor)) {
         request.actorId = headerActor;
@@ -117,8 +135,8 @@ export function registerAuthContextHook(
 /**
  * Resolves the authoritative actor ID for a request:
  * 1. Authenticated Better Auth session user ID (cannot be spoofed via query/body).
- * 2. `x-actor-id` header (non-strict mode).
- * 3. Optional fallback `actor_id` from query/body (when no session is present).
+ * 2. `x-actor-id` header (strictly when `allowActorSpoofing === true` in `NODE_ENV=test`).
+ * 3. Optional fallback `actor_id` from query/body (strictly when `allowActorSpoofing === true`).
  */
 export function resolveRequestActorId(
   request: FastifyRequest,
@@ -130,7 +148,11 @@ export function resolveRequestActorId(
   if (request.actorId) {
     return request.actorId;
   }
-  if (typeof fallbackActorId === 'string' && isUuidV7(fallbackActorId)) {
+  if (
+    request.allowActorSpoofing &&
+    typeof fallbackActorId === 'string' &&
+    isUuidV7(fallbackActorId)
+  ) {
     return fallbackActorId;
   }
   return null;

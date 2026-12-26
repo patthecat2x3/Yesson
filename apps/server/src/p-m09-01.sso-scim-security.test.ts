@@ -282,6 +282,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
         enablePgBoss: false,
         authBaseUrl: 'http://localhost:3001',
         authSecret: 'yesson-p-m09-01-test-secret-32-chars-minimum',
+        requireAuth: false,
       },
       enableReminderScheduler: false,
       enableNotificationWorker: false,

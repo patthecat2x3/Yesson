@@ -14,6 +14,7 @@ import type { Kysely } from 'kysely';
 import type { Database, WebhookDeliveryRow, WebhookSubscriptionRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { type DnsResolver, validateExternalUrl } from '../media/ssrf.js';
+import type { CryptoKeyring } from '../security/crypto-keyring.js';
 import { encryptWebhookSecret, generateWebhookSecret } from './crypto.js';
 
 const VALID_EVENT_SET = new Set<string>(WEBHOOK_EVENT_TYPES);
@@ -92,7 +93,7 @@ export interface WebhooksServiceOptions {
 export class WebhooksService {
   constructor(
     private readonly db: Kysely<Database>,
-    private readonly authSecret: string,
+    private readonly authSecretOrKeyring: string | CryptoKeyring,
     private readonly options: WebhooksServiceOptions = {},
   ) {}
 
@@ -135,7 +136,7 @@ export class WebhooksService {
     await this.assertIntegrationExists(input.workspace_id, appId);
     const validatedUrl = await this.validateTargetUrl(input.url);
     const { secret, prefix } = generateWebhookSecret();
-    const encrypted = encryptWebhookSecret(secret, this.authSecret);
+    const encrypted = encryptWebhookSecret(secret, this.authSecretOrKeyring);
     const now = new Date();
     const id = createUuidV7();
 
@@ -239,7 +240,7 @@ export class WebhooksService {
     }
 
     const { secret, prefix } = generateWebhookSecret();
-    const encrypted = encryptWebhookSecret(secret, this.authSecret);
+    const encrypted = encryptWebhookSecret(secret, this.authSecretOrKeyring);
 
     await this.db
       .updateTable('webhook_subscription')

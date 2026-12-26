@@ -313,16 +313,36 @@ import {
   AuthSessionResponseSchema,
   CreateGuestInviteRequestSchema,
   CreateWorkspaceGroupRequestSchema,
+  DeletePasskeyResponseSchema,
   GoogleOidcSignInRequestSchema,
   GuestInviteListResponseSchema,
   GuestInviteSchema,
   GuestInviteStatusSchema,
+  ListSessionsResponseSchema,
+  MfaStatusResponseSchema,
+  PasskeyAuthVerifyRequestSchema,
+  PasskeyAuthVerifyResponseSchema,
+  PasskeyChallengeOptionsResponseSchema,
+  PasskeyListResponseSchema,
+  PasskeyRegisterVerifyRequestSchema,
+  PasskeySummarySchema,
   PasswordResetConfirmRequestSchema,
   PasswordResetRequestSchema,
+  RecoveryCodesResponseSchema,
+  RecoveryCodeVerifyRequestSchema,
+  RecoveryCodeVerifyResponseSchema,
+  RevokeAllSessionsRequestSchema,
+  RevokeAllSessionsResponseSchema,
+  RevokeSessionResponseSchema,
+  SessionSummarySchema,
   SignInEmailRequestSchema,
   SignUpEmailRequestSchema,
   TeamspaceMemberRoleSchema,
   TeamspaceMemberSchema,
+  TotpCodeRequestSchema,
+  TotpDisableResponseSchema,
+  TotpEnrollResponseSchema,
+  TotpVerifyResponseSchema,
   UpdateWorkspaceGroupRequestSchema,
   UpdateWorkspaceMemberRequestSchema,
   UserSchema,
@@ -3504,6 +3524,312 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       201: {
         description: 'Workspace first admin bootstrapped',
         content: { 'application/json': { schema: WorkspaceBootstrapAdminResponseSchema } },
+      },
+    },
+  });
+
+  // Session Management & MFA (TOTP, Recovery Codes, WebAuthn/Passkeys) — MS-13 Part 2
+  registry.register('SessionSummary', SessionSummarySchema);
+  registry.register('ListSessionsResponse', ListSessionsResponseSchema);
+  registry.register('RevokeSessionResponse', RevokeSessionResponseSchema);
+  registry.register('RevokeAllSessionsRequest', RevokeAllSessionsRequestSchema);
+  registry.register('RevokeAllSessionsResponse', RevokeAllSessionsResponseSchema);
+  registry.register('MfaStatusResponse', MfaStatusResponseSchema);
+  registry.register('TotpEnrollResponse', TotpEnrollResponseSchema);
+  registry.register('TotpCodeRequest', TotpCodeRequestSchema);
+  registry.register('TotpVerifyResponse', TotpVerifyResponseSchema);
+  registry.register('TotpDisableResponse', TotpDisableResponseSchema);
+  registry.register('RecoveryCodesResponse', RecoveryCodesResponseSchema);
+  registry.register('RecoveryCodeVerifyRequest', RecoveryCodeVerifyRequestSchema);
+  registry.register('RecoveryCodeVerifyResponse', RecoveryCodeVerifyResponseSchema);
+  registry.register('PasskeySummary', PasskeySummarySchema);
+  registry.register('PasskeyListResponse', PasskeyListResponseSchema);
+  registry.register('PasskeyChallengeOptionsResponse', PasskeyChallengeOptionsResponseSchema);
+  registry.register('PasskeyRegisterVerifyRequest', PasskeyRegisterVerifyRequestSchema);
+  registry.register('PasskeyAuthVerifyRequest', PasskeyAuthVerifyRequestSchema);
+  registry.register('PasskeyAuthVerifyResponse', PasskeyAuthVerifyResponseSchema);
+  registry.register('DeletePasskeyResponse', DeletePasskeyResponseSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/sessions',
+    summary: 'List active sessions owned by the authenticated user',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'Active sessions list (omitting raw tokens)',
+        content: { 'application/json': { schema: ListSessionsResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sessions/{id}/revoke',
+    summary: 'Revoke a single active session owned by the authenticated user',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'Session revoked',
+        content: { 'application/json': { schema: RevokeSessionResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      404: {
+        description: 'Session not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/sessions/revoke-all',
+    summary: 'Revoke all sessions owned by the authenticated user (optionally keeping current)',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: RevokeAllSessionsRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Sessions revoked',
+        content: { 'application/json': { schema: RevokeAllSessionsResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/mfa/status',
+    summary: 'Get MFA enrollment and current-session MFA verification status',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'Current MFA status',
+        content: { 'application/json': { schema: MfaStatusResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/totp/enroll',
+    summary: 'Start RFC 6238 TOTP enrollment and receive otpauth URI',
+    tags: ['Auth', 'Security'],
+    responses: {
+      201: {
+        description: 'Pending TOTP enrollment secret and otpauth URI',
+        content: { 'application/json': { schema: TotpEnrollResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      409: {
+        description: 'TOTP already enabled',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/totp/verify',
+    summary: 'Verify a 6-digit RFC 6238 TOTP code (activates pending factor or completes step-up)',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: TotpCodeRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'TOTP verified (includes 10 recovery codes on initial activation)',
+        content: { 'application/json': { schema: TotpVerifyResponseSchema } },
+      },
+      401: {
+        description: 'Invalid or replayed TOTP code',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/totp/disable',
+    summary: 'Disable TOTP authenticator after verifying a TOTP or recovery code',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: TotpCodeRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'TOTP disabled and recovery codes cleared',
+        content: { 'application/json': { schema: TotpDisableResponseSchema } },
+      },
+      401: {
+        description: 'Invalid verification code',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/recovery-codes/regenerate',
+    summary: 'Regenerate 10 single-use recovery codes after verifying a TOTP code',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: TotpCodeRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Freshly generated single-use recovery codes (shown once)',
+        content: { 'application/json': { schema: RecoveryCodesResponseSchema } },
+      },
+      401: {
+        description: 'Invalid verification code',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/recovery-codes/verify',
+    summary: 'Consume a single-use recovery code to satisfy MFA step-up',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: RecoveryCodeVerifyRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Recovery code accepted and session marked MFA-verified',
+        content: { 'application/json': { schema: RecoveryCodeVerifyResponseSchema } },
+      },
+      401: {
+        description: 'Invalid or already-used recovery code',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/passkeys/register/options',
+    summary: 'Generate WebAuthn/Passkey registration options and challenge',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'WebAuthn registration options',
+        content: { 'application/json': { schema: PasskeyChallengeOptionsResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/passkeys/register/verify',
+    summary: 'Verify WebAuthn registration attestation and save Passkey credential',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: PasskeyRegisterVerifyRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Passkey registered',
+        content: { 'application/json': { schema: PasskeySummarySchema } },
+      },
+      400: {
+        description: 'Invalid challenge or attestation response',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/auth/mfa/passkeys',
+    summary: 'List WebAuthn/Passkey credentials registered for the current user',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'Registered passkeys',
+        content: { 'application/json': { schema: PasskeyListResponseSchema } },
+      },
+      401: {
+        description: 'Authentication required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/auth/mfa/passkeys/{id}',
+    summary: 'Delete a Passkey credential owned by the current user',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'Passkey deleted',
+        content: { 'application/json': { schema: DeletePasskeyResponseSchema } },
+      },
+      404: {
+        description: 'Passkey not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/passkeys/authenticate/options',
+    summary: 'Generate WebAuthn/Passkey assertion options and challenge',
+    tags: ['Auth', 'Security'],
+    responses: {
+      200: {
+        description: 'WebAuthn authentication options',
+        content: { 'application/json': { schema: PasskeyChallengeOptionsResponseSchema } },
+      },
+      404: {
+        description: 'No passkeys registered',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/auth/mfa/passkeys/authenticate/verify',
+    summary: 'Verify WebAuthn/Passkey assertion and mark current session MFA-verified',
+    tags: ['Auth', 'Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: PasskeyAuthVerifyRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Passkey verified and session marked MFA-verified',
+        content: { 'application/json': { schema: PasskeyAuthVerifyResponseSchema } },
+      },
+      401: {
+        description: 'Invalid assertion',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
       },
     },
   });

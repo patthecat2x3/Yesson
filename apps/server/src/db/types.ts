@@ -333,10 +333,64 @@ export interface AuthSessionTable {
   user_id: string;
   token: string;
   expires_at: ColumnType<Date, Date | string, Date | string>;
+  last_activity_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  absolute_expires_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  mfa_verified_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   ip_address: ColumnType<string | null, string | null | undefined, string | null>;
   user_agent: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AuthTotpFactorTable {
+  id: string;
+  user_id: string;
+  secret_encrypted: string;
+  status: 'pending' | 'enabled';
+  last_used_step: ColumnType<
+    string | number | null,
+    string | number | bigint | null | undefined,
+    string | number | bigint | null
+  >;
+  verified_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AuthRecoveryCodeTable {
+  id: string;
+  user_id: string;
+  code_hash: string;
+  used_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface AuthWebauthnCredentialTable {
+  id: string;
+  user_id: string;
+  credential_id: string;
+  public_key: string;
+  counter: ColumnType<
+    string | number,
+    string | number | bigint | undefined,
+    string | number | bigint
+  >;
+  transports: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  device_type: string;
+  backed_up: ColumnType<boolean, boolean | undefined, boolean>;
+  label: string;
+  last_used_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface AuthMfaChallengeTable {
+  id: string;
+  user_id: string;
+  kind: 'passkey_register' | 'passkey_auth' | 'mfa_step_up';
+  challenge: string;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+  consumed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
 export interface AuthAccountTable {
@@ -585,6 +639,10 @@ export interface Database {
   workspace_retention_policy: WorkspaceRetentionPolicyTable;
   published_page: PublishedPageTable;
   export_job: ExportJobTable;
+  auth_totp_factor: AuthTotpFactorTable;
+  auth_recovery_code: AuthRecoveryCodeTable;
+  auth_webauthn_credential: AuthWebauthnCredentialTable;
+  auth_mfa_challenge: AuthMfaChallengeTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;

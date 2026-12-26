@@ -75,6 +75,7 @@ describe('P-M02-03: Backlinks Engine, Link Projections & Permission-Filtered /ap
         version: '0.1.0-test',
         databaseUrl: TEST_DATABASE_URL,
         storageDriver: 'local-fs',
+        requireAuth: false,
       },
     });
 

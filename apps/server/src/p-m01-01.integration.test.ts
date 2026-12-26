@@ -42,6 +42,7 @@ describe('P-M01-01: Block Data Model, Yjs/Hocuspocus Persistence & Projections W
         version: '0.1.0-test',
         databaseUrl: TEST_DATABASE_URL,
         storageDriver: 'local-fs',
+        requireAuth: false,
       },
     });
 

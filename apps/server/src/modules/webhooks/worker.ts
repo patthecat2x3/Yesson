@@ -10,6 +10,7 @@ import { computeWebhookSignature } from '../automation/webhook.js';
 import { HttpError } from '../blocks/errors.js';
 import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { CryptoKeyring } from '../security/crypto-keyring.js';
 import { decryptWebhookSecret } from './crypto.js';
 
 const WEBHOOKS_WORKER_NAME = 'outbound_webhooks';
@@ -78,7 +79,7 @@ export class WebhookWorker {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly permissionsService: PermissionsService,
-    private readonly authSecret: string,
+    private readonly authSecretOrKeyring: string | CryptoKeyring,
     private readonly options: WebhookWorkerOptions = {},
   ) {
     this.timeoutMs = options.timeoutMs ?? 10_000;
@@ -588,7 +589,10 @@ export class WebhookWorker {
       const started = performance.now();
 
       try {
-        const signingSecret = decryptWebhookSecret(row.sub_secret_encrypted, this.authSecret);
+        const signingSecret = decryptWebhookSecret(
+          row.sub_secret_encrypted,
+          this.authSecretOrKeyring,
+        );
         const result = await this.postSignedPayload(
           row.sub_url,
           signingSecret,

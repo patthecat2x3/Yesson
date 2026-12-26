@@ -34,6 +34,7 @@ describe('P-M01-05: Server-Side Page Lock, Duplicate Page & Unlimited Page Histo
         version: '0.1.0-test',
         databaseUrl: TEST_DATABASE_URL,
         storageDriver: 'local-fs',
+        requireAuth: false,
       },
     });
 

@@ -161,6 +161,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         valkeyUrl: VALKEY_URL,
         enableHocuspocus: false,
         enablePgBoss: false,
+        requireAuth: false,
       },
       enableReminderScheduler: false,
       databaseBroadcaster: bundleA.broadcaster,

@@ -69,6 +69,7 @@ describe.skipIf(!pgAvailable)(
           nodeEnv: 'test',
           enableHocuspocus: false,
           enablePgBoss: false,
+          requireAuth: false,
         },
         publicFormRateLimit: {
           maxRequests: 3,

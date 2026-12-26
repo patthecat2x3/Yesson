@@ -62,6 +62,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
       config: {
         nodeEnv: 'test',
         databaseUrl: DATABASE_URL,
+        requireAuth: false,
       },
       enableReminderScheduler: false,
       enableNotificationWorker: false,
@@ -303,7 +304,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
       .where('id', '=', createdSub.subscription.id)
       .executeTakeFirstOrThrow();
     expect(dbSubRow.secret_encrypted).not.toContain(createdSub.signing_secret);
-    expect(dbSubRow.secret_encrypted.startsWith('v1:')).toBe(true);
+    expect(dbSubRow.secret_encrypted).toMatch(/^[a-zA-Z0-9_-]+:v1:/);
 
     // Trigger all 6 events on connected resources
     // 1. page.created

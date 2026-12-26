@@ -55,6 +55,7 @@ describe.skipIf(!pgAvailable)(
           nodeEnv: 'test',
           enableHocuspocus: false,
           enablePgBoss: false,
+          requireAuth: false,
         },
       });
     });

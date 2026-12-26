@@ -47,6 +47,7 @@ describe.skipIf(!pgAvailable)('P-M02-04 Basic Teamspaces CRUD & Page Moves (Post
         nodeEnv: 'test',
         enableHocuspocus: false,
         enablePgBoss: false,
+        requireAuth: false,
       },
       enableReminderScheduler: false,
     });

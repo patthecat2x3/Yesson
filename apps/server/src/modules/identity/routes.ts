@@ -6,14 +6,33 @@ import {
   AuthSessionResponseSchema,
   CreateGuestInviteRequestSchema,
   CreateWorkspaceGroupRequestSchema,
+  DeletePasskeyResponseSchema,
   GoogleOidcSignInRequestSchema,
   GuestInviteListResponseSchema,
   GuestInviteSchema,
+  ListSessionsResponseSchema,
+  MfaStatusResponseSchema,
+  PasskeyAuthVerifyRequestSchema,
+  PasskeyAuthVerifyResponseSchema,
+  PasskeyChallengeOptionsResponseSchema,
+  PasskeyListResponseSchema,
+  PasskeyRegisterVerifyRequestSchema,
+  PasskeySummarySchema,
   PasswordResetConfirmRequestSchema,
   PasswordResetRequestSchema,
+  RecoveryCodesResponseSchema,
+  RecoveryCodeVerifyRequestSchema,
+  RecoveryCodeVerifyResponseSchema,
+  RevokeAllSessionsRequestSchema,
+  RevokeAllSessionsResponseSchema,
+  RevokeSessionResponseSchema,
   SignInEmailRequestSchema,
   SignUpEmailRequestSchema,
   TeamspaceMemberDetailSchema,
+  TotpCodeRequestSchema,
+  TotpDisableResponseSchema,
+  TotpEnrollResponseSchema,
+  TotpVerifyResponseSchema,
   UpdateTeamspaceMemberRoleRequestSchema,
   UpdateWorkspaceGroupRequestSchema,
   UpdateWorkspaceMemberRequestSchema,
@@ -32,6 +51,7 @@ import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { AuthAdapter } from './auth-adapter.js';
+import type { MfaService } from './mfa-service.js';
 import type { IdentityService } from './service.js';
 
 function parseOrThrow<T>(
@@ -69,12 +89,20 @@ function applySetCookieHeaders(reply: FastifyReply, cookies: string[]): void {
   reply.header('set-cookie', cookies.length === 1 ? cookies[0]! : cookies);
 }
 
+function requireAuthenticatedSession(request: FastifyRequest) {
+  if (!request.authSession) {
+    throw new HttpError(401, 'unauthorized', 'Authentication required');
+  }
+  return request.authSession;
+}
+
 export function registerIdentityRoutes(
   app: FastifyInstance,
   identityService: IdentityService,
   authAdapter: AuthAdapter,
   permissionsService?: PermissionsService,
   securityPolicyService?: SecurityPolicyService,
+  mfaService?: MfaService,
 ): void {
   // ---------------------------------------------------------------------------
   // Authentication (Better Auth behind AuthAdapter)
@@ -187,6 +215,147 @@ export function registerIdentityRoutes(
     const text = await webResponse.text();
     return reply.status(webResponse.status).send(text);
   });
+
+  // ---------------------------------------------------------------------------
+  // Active Session Management & MFA (TOTP + Recovery Codes + Passkeys) — P-M13-02
+  // ---------------------------------------------------------------------------
+
+  if (mfaService) {
+    app.get('/api/auth/sessions', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const results = await mfaService.listUserSessions(
+        authSession.user.id,
+        authSession.session.id,
+      );
+      return reply.status(200).send(ListSessionsResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.post('/api/auth/sessions/:id/revoke', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const sessionId = String((request.params as Record<string, unknown>)['id'] ?? '').trim();
+      if (!sessionId) {
+        throw new HttpError(400, 'validation_error', 'Session id is required');
+      }
+      const result = await mfaService.revokeSession(authSession.user.id, sessionId);
+      return reply.status(200).send(RevokeSessionResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/sessions/revoke-all', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(RevokeAllSessionsRequestSchema, request.body ?? {});
+      const result = await mfaService.revokeAllSessions(
+        authSession.user.id,
+        authSession.session.id,
+        body.except_current,
+      );
+      return reply.status(200).send(RevokeAllSessionsResponseSchema.parse(result));
+    });
+
+    app.get('/api/auth/mfa/status', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const status = await mfaService.getStatus(authSession.user.id, authSession.session.id);
+      return reply.status(200).send(MfaStatusResponseSchema.parse(status));
+    });
+
+    app.post('/api/auth/mfa/totp/enroll', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const result = await mfaService.enrollTotp(authSession.user.id, authSession.user.email);
+      return reply.status(201).send(TotpEnrollResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/totp/verify', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(TotpCodeRequestSchema, request.body);
+      const result = await mfaService.verifyTotp(
+        authSession.user.id,
+        body.code,
+        authSession.session.id,
+      );
+      return reply.status(200).send(TotpVerifyResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/totp/disable', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(TotpCodeRequestSchema, request.body);
+      const result = await mfaService.disableTotp(authSession.user.id, body.code);
+      return reply.status(200).send(TotpDisableResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/recovery-codes/regenerate', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(TotpCodeRequestSchema, request.body);
+      const result = await mfaService.regenerateRecoveryCodes(authSession.user.id, body.code);
+      return reply.status(200).send(RecoveryCodesResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/recovery-codes/verify', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(RecoveryCodeVerifyRequestSchema, request.body);
+      const result = await mfaService.verifyRecoveryCode(
+        authSession.user.id,
+        body.code,
+        authSession.session.id,
+      );
+      return reply.status(200).send(RecoveryCodeVerifyResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/passkeys/register/options', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const result = await mfaService.startPasskeyRegistration(
+        authSession.user.id,
+        authSession.user.email,
+        authSession.user.name,
+      );
+      return reply.status(200).send(PasskeyChallengeOptionsResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/passkeys/register/verify', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(PasskeyRegisterVerifyRequestSchema, request.body);
+      const created = await mfaService.finishPasskeyRegistration({
+        userId: authSession.user.id,
+        challengeId: body.challenge_id,
+        response: body.response,
+        label: body.label,
+        sessionId: authSession.session.id,
+      });
+      return reply.status(201).send(PasskeySummarySchema.parse(created));
+    });
+
+    app.get('/api/auth/mfa/passkeys', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const results = await mfaService.listPasskeys(authSession.user.id);
+      return reply.status(200).send(PasskeyListResponseSchema.parse({ object: 'list', results }));
+    });
+
+    app.delete('/api/auth/mfa/passkeys/:id', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const passkeyId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['id'],
+      );
+      const result = await mfaService.deletePasskey(authSession.user.id, passkeyId);
+      return reply.status(200).send(DeletePasskeyResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/passkeys/authenticate/options', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const result = await mfaService.startPasskeyAuthentication(authSession.user.id);
+      return reply.status(200).send(PasskeyChallengeOptionsResponseSchema.parse(result));
+    });
+
+    app.post('/api/auth/mfa/passkeys/authenticate/verify', async (request, reply) => {
+      const authSession = requireAuthenticatedSession(request);
+      const body = parseOrThrow(PasskeyAuthVerifyRequestSchema, request.body);
+      const result = await mfaService.finishPasskeyAuthentication({
+        userId: authSession.user.id,
+        challengeId: body.challenge_id,
+        response: body.response,
+        sessionId: authSession.session.id,
+      });
+      return reply.status(200).send(PasskeyAuthVerifyResponseSchema.parse(result));
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Users

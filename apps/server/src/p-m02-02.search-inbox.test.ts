@@ -39,6 +39,7 @@ describe('P-M02-02: Postgres Search (FTS + pg_trgm + unaccent), Reminders Schedu
         version: '0.1.0-test',
         databaseUrl: TEST_DATABASE_URL,
         storageDriver: 'local-fs',
+        requireAuth: false,
       },
     });
 
@@ -256,7 +257,7 @@ describe('P-M02-02: Postgres Search (FTS + pg_trgm + unaccent), Reminders Schedu
     };
 
     const customApp = await buildServer({
-      config: { nodeEnv: 'test', databaseUrl: '' },
+      config: { nodeEnv: 'test', databaseUrl: '', requireAuth: false },
       searchAdapter: stubAdapter,
     });
 

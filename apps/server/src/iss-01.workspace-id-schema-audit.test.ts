@@ -22,6 +22,11 @@ const APPROVED_GLOBAL_TABLES = new Set<string>([
   'auth_account',
   'auth_session',
   'auth_verification',
+  // User-scoped global MFA & WebAuthn tables (ISS-01 Option A / P-M13-02)
+  'auth_totp_factor',
+  'auth_recovery_code',
+  'auth_webauthn_credential',
+  'auth_mfa_challenge',
   'kysely_migration',
   'kysely_migration_lock',
 ]);

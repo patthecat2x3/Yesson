@@ -107,6 +107,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
         databaseUrl: TEST_DATABASE_URL,
         storageDriver: 'local-fs',
         blobStoreLocalDir: tmpBlobDir,
+        requireAuth: false,
       },
       blobStore,
       unfurlOptions: {

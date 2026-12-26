@@ -58,7 +58,9 @@ import {
   type AuthAdapter,
   type AuthResetEmailPayload,
   BetterAuthAdapter,
+  buildTrustedOrigins,
 } from './modules/identity/auth-adapter.js';
+import { MfaService } from './modules/identity/mfa-service.js';
 import { registerIdentityRoutes } from './modules/identity/routes.js';
 import { IdentityService } from './modules/identity/service.js';
 import { registerAuthContextHook } from './modules/permissions/request-context.js';
@@ -66,6 +68,7 @@ import { registerPermissionRoutes } from './modules/permissions/routes.js';
 import { PermissionsService } from './modules/permissions/service.js';
 import { registerSharingRoutes } from './modules/permissions/sharing-routes.js';
 import { SharingService } from './modules/permissions/sharing.js';
+import { createCryptoKeyring } from './modules/security/crypto-keyring.js';
 import { SecurityPolicyService } from './modules/security/policy-service.js';
 import { attachRuntimeRouteRegistry } from './modules/security/route-manifest.js';
 import { registerSecurityRoutes } from './modules/security/routes.js';
@@ -132,10 +135,23 @@ export interface BuildServerOptions {
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
+  const baseConfig = loadConfig();
   const config: ServerConfig = {
-    ...loadConfig(),
+    ...baseConfig,
     ...options.config,
   };
+  if (config.nodeEnv === 'production' && !config.requireAuth) {
+    throw new Error('REQUIRE_AUTH=false is forbidden when NODE_ENV=production');
+  }
+  if (options.config?.allowActorSpoofing === undefined) {
+    config.allowActorSpoofing = config.nodeEnv === 'test' && !config.requireAuth;
+  }
+
+  const keyring = createCryptoKeyring({
+    authSecret: config.authSecret,
+    encryptionKeys: config.encryptionKeys,
+    activeKid: config.encryptionActiveKid,
+  });
 
   const app = Fastify({
     logger: config.nodeEnv === 'test' ? false : { level: config.logLevel },
@@ -343,6 +359,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         db,
         secret: config.authSecret,
         baseUrl: config.authBaseUrl,
+        nodeEnv: config.nodeEnv,
+        trustedOrigins: config.authTrustedOrigins,
+        sessionIdleTtlSeconds: config.sessionIdleTtlSeconds,
+        sessionAbsoluteTtlSeconds: config.sessionAbsoluteTtlSeconds,
         ...(config.googleClientId ? { googleClientId: config.googleClientId } : {}),
         ...(config.googleClientSecret ? { googleClientSecret: config.googleClientSecret } : {}),
         ...(options.onSendResetPassword
@@ -350,7 +370,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
           : {}),
       });
 
-    registerAuthContextHook(app, authAdapter, { requireAuth: config.requireAuth });
+    registerAuthContextHook(app, authAdapter, {
+      requireAuth: config.requireAuth,
+      allowActorSpoofing: config.allowActorSpoofing,
+    });
 
     const securityPolicyService = new SecurityPolicyService(db, {
       ...(config.bootstrapToken ? { bootstrapToken: config.bootstrapToken } : {}),
@@ -359,12 +382,23 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const permissionsService = new PermissionsService(db, identityService, securityPolicyService);
     resolvedPermissionsService = permissionsService;
 
+    const mfaService = new MfaService(db, keyring, {
+      rpId: config.webauthnRpId,
+      rpName: config.webauthnRpName,
+      expectedOrigins: buildTrustedOrigins({
+        baseUrl: config.authBaseUrl,
+        nodeEnv: config.nodeEnv,
+        extraOrigins: config.authTrustedOrigins,
+      }),
+    });
+
     registerIdentityRoutes(
       app,
       identityService,
       authAdapter,
       permissionsService,
       securityPolicyService,
+      mfaService,
     );
     registerPermissionRoutes(app, permissionsService);
     registerSharingRoutes(
@@ -375,6 +409,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const ssoService = new SsoService(db, authAdapter, securityPolicyService, {
       baseUrl: config.authBaseUrl,
       authSecret: config.authSecret,
+      keyring,
       oidcOptions: {
         ...(options.ssoFetchFn ? { fetchFn: options.ssoFetchFn } : {}),
         ...(options.allowPrivateSsoUrls !== undefined
@@ -462,6 +497,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         permissionsService,
         authAdapter,
         requireAuth: config.requireAuth,
+        allowActorSpoofing: config.allowActorSpoofing,
         ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
         valkeyPrefix: config.valkeyPrefix,
         port: config.hocuspocusPort,
@@ -531,8 +567,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       rateLimiter: publicApiRateLimiter,
     });
 
-    // Signed Outbound Webhooks (MS-08 Part 2)
-    const webhooksService = new WebhooksService(db, config.authSecret, {
+    // Signed Outbound Webhooks (MS-08 Part 2 — migrated to unified keyring in P-M13-02)
+    const webhooksService = new WebhooksService(db, keyring, {
       ...(options.outboundWebhookOptions?.resolveDns
         ? { resolveDns: options.outboundWebhookOptions.resolveDns }
         : {}),
@@ -540,7 +576,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const webhookWorker = new WebhookWorker(
       db,
       permissionsService,
-      config.authSecret,
+      keyring,
       options.outboundWebhookOptions,
     );
     registerWebhookRoutes(app, webhooksService, webhookWorker);
@@ -685,7 +721,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         });
     }
   } else {
-    registerAuthContextHook(app, options.authAdapter ?? null, { requireAuth: config.requireAuth });
+    registerAuthContextHook(app, options.authAdapter ?? null, {
+      requireAuth: config.requireAuth,
+      allowActorSpoofing: config.allowActorSpoofing,
+    });
     if (options.searchAdapter) {
       registerSearchRoutes(app, options.searchAdapter);
     }

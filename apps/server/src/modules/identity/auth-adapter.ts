@@ -15,6 +15,10 @@ import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 
+const DEFAULT_IDLE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const DEFAULT_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SLIDING_ACTIVITY_DEBOUNCE_MS = 60_000;
+
 export interface AuthResetEmailPayload {
   email: string;
   url: string;
@@ -69,6 +73,10 @@ export interface BetterAuthAdapterOptions {
   db: Kysely<Database>;
   secret: string;
   baseUrl: string;
+  nodeEnv?: string;
+  trustedOrigins?: string[];
+  sessionIdleTtlSeconds?: number;
+  sessionAbsoluteTtlSeconds?: number;
   googleClientId?: string;
   googleClientSecret?: string;
   onSendResetPassword?: (payload: AuthResetEmailPayload) => void | Promise<void>;
@@ -76,6 +84,10 @@ export interface BetterAuthAdapterOptions {
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function toDate(value: Date | string): Date {
+  return value instanceof Date ? value : new Date(value);
 }
 
 function extractSetCookies(headers: Headers): string[] {
@@ -107,19 +119,57 @@ function normalizeUser(raw: {
   };
 }
 
+export function buildTrustedOrigins(params: {
+  baseUrl: string;
+  nodeEnv: string;
+  extraOrigins?: string[];
+}): string[] {
+  const origins = [
+    params.baseUrl,
+    'tauri://localhost',
+    'http://tauri.localhost',
+    'https://tauri.localhost',
+    ...(params.extraOrigins ?? []),
+  ];
+
+  // Dev Vite origins are NEVER trusted in production (`P-M13-02`).
+  if (params.nodeEnv !== 'production') {
+    origins.push('http://localhost:5173', 'http://127.0.0.1:5173');
+  }
+
+  return Array.from(new Set(origins.filter((origin) => origin.trim().length > 0)));
+}
+
 export class BetterAuthAdapter implements AuthAdapter {
   readonly provider = 'better-auth';
+  readonly trustedOrigins: readonly string[];
+  readonly useSecureCookies: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private readonly auth: ReturnType<typeof betterAuth<any>>;
   private readonly db: Kysely<Database>;
   private readonly secret: string;
+  private readonly sessionIdleTtlSeconds: number;
+  private readonly sessionAbsoluteTtlSeconds: number;
   private readonly lastResetTokens = new Map<string, string>();
   private readonly googleConfigured: boolean;
 
   constructor(options: BetterAuthAdapterOptions) {
     this.db = options.db;
     this.secret = options.secret;
+    this.sessionIdleTtlSeconds = options.sessionIdleTtlSeconds ?? DEFAULT_IDLE_TTL_SECONDS;
+    this.sessionAbsoluteTtlSeconds =
+      options.sessionAbsoluteTtlSeconds ?? DEFAULT_ABSOLUTE_TTL_SECONDS;
     this.googleConfigured = Boolean(options.googleClientId && options.googleClientSecret);
+
+    const nodeEnv = options.nodeEnv ?? process.env['NODE_ENV'] ?? 'development';
+    this.useSecureCookies = options.baseUrl.trim().toLowerCase().startsWith('https://');
+    this.trustedOrigins = Object.freeze(
+      buildTrustedOrigins({
+        baseUrl: options.baseUrl,
+        nodeEnv,
+        ...(options.trustedOrigins ? { extraOrigins: options.trustedOrigins } : {}),
+      }),
+    );
 
     const socialProviders =
       options.googleClientId && options.googleClientSecret
@@ -140,14 +190,7 @@ export class BetterAuthAdapter implements AuthAdapter {
       secret: options.secret,
       baseURL: options.baseUrl,
       basePath: '/api/auth',
-      trustedOrigins: [
-        options.baseUrl,
-        'tauri://localhost',
-        'http://tauri.localhost',
-        'https://tauri.localhost',
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-      ],
+      trustedOrigins: [...this.trustedOrigins],
       user: {
         modelName: 'user',
         fields: {
@@ -159,6 +202,7 @@ export class BetterAuthAdapter implements AuthAdapter {
       },
       session: {
         modelName: 'auth_session',
+        expiresIn: Math.min(this.sessionIdleTtlSeconds, this.sessionAbsoluteTtlSeconds),
         fields: {
           userId: 'user_id',
           expiresAt: 'expires_at',
@@ -192,6 +236,7 @@ export class BetterAuthAdapter implements AuthAdapter {
         },
       },
       advanced: {
+        useSecureCookies: this.useSecureCookies,
         database: {
           generateId: () => createUuidV7(),
         },
@@ -218,6 +263,24 @@ export class BetterAuthAdapter implements AuthAdapter {
     });
   }
 
+  private async syncNewSessionTtls(sessionId: string): Promise<void> {
+    const now = new Date();
+    const absoluteExpiresAt = new Date(now.getTime() + this.sessionAbsoluteTtlSeconds * 1000);
+    const effectiveExpiresAt = new Date(
+      Math.min(now.getTime() + this.sessionIdleTtlSeconds * 1000, absoluteExpiresAt.getTime()),
+    );
+    await this.db
+      .updateTable('auth_session')
+      .set({
+        last_activity_at: now,
+        absolute_expires_at: absoluteExpiresAt,
+        expires_at: effectiveExpiresAt,
+        updated_at: now,
+      })
+      .where('id', '=', sessionId)
+      .execute();
+  }
+
   async signUpEmail(input: SignUpEmailRequest): Promise<AuthSignInResult> {
     try {
       const response = await this.auth.api.signUpEmail({
@@ -242,11 +305,17 @@ export class BetterAuthAdapter implements AuthAdapter {
             .join('; '),
         );
       }
-      const sessionInfo = await this.getSession(sessionHeaders);
+      let sessionInfo = await this.getSession(sessionHeaders);
+      if (sessionInfo?.session.id) {
+        await this.syncNewSessionTtls(sessionInfo.session.id);
+        sessionInfo = await this.getSession(sessionHeaders);
+      }
       const session: AuthSessionResponse['session'] = sessionInfo?.session ?? {
         id: response.response.token ?? createUuidV7(),
         user_id: user.id,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        expires_at: new Date(
+          Date.now() + Math.min(this.sessionIdleTtlSeconds, this.sessionAbsoluteTtlSeconds) * 1000,
+        ).toISOString(),
       };
 
       return {
@@ -294,11 +363,17 @@ export class BetterAuthAdapter implements AuthAdapter {
             .join('; '),
         );
       }
-      const sessionInfo = await this.getSession(sessionHeaders);
+      let sessionInfo = await this.getSession(sessionHeaders);
+      if (sessionInfo?.session.id) {
+        await this.syncNewSessionTtls(sessionInfo.session.id);
+        sessionInfo = await this.getSession(sessionHeaders);
+      }
       const session: AuthSessionResponse['session'] = sessionInfo?.session ?? {
         id: response.response.token ?? createUuidV7(),
         user_id: user.id,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        expires_at: new Date(
+          Date.now() + Math.min(this.sessionIdleTtlSeconds, this.sessionAbsoluteTtlSeconds) * 1000,
+        ).toISOString(),
       };
 
       return {
@@ -334,12 +409,57 @@ export class BetterAuthAdapter implements AuthAdapter {
       if (!result || !result.user || !result.session) {
         return null;
       }
+
+      const row = await this.db
+        .selectFrom('auth_session')
+        .select(['id', 'expires_at', 'last_activity_at', 'absolute_expires_at', 'mfa_verified_at'])
+        .where('id', '=', result.session.id)
+        .executeTakeFirst();
+
+      if (!row) {
+        return null;
+      }
+
+      const now = new Date();
+      const nowMs = now.getTime();
+      const lastActivity = toDate(row.last_activity_at);
+      const absoluteExpires = toDate(row.absolute_expires_at);
+      const idleExpired = nowMs - lastActivity.getTime() > this.sessionIdleTtlSeconds * 1000;
+      const absoluteExpired = nowMs > absoluteExpires.getTime();
+
+      if (idleExpired || absoluteExpired) {
+        await this.db.deleteFrom('auth_session').where('id', '=', row.id).execute();
+        return null;
+      }
+
+      let effectiveLastActivity = lastActivity;
+      let effectiveExpiresAt = toDate(row.expires_at);
+
+      if (nowMs - lastActivity.getTime() >= SLIDING_ACTIVITY_DEBOUNCE_MS) {
+        effectiveLastActivity = now;
+        effectiveExpiresAt = new Date(
+          Math.min(nowMs + this.sessionIdleTtlSeconds * 1000, absoluteExpires.getTime()),
+        );
+        await this.db
+          .updateTable('auth_session')
+          .set({
+            last_activity_at: effectiveLastActivity,
+            expires_at: effectiveExpiresAt,
+            updated_at: now,
+          })
+          .where('id', '=', row.id)
+          .execute();
+      }
+
       return {
         user: normalizeUser(result.user),
         session: {
           id: result.session.id,
           user_id: result.session.userId,
-          expires_at: toIso(result.session.expiresAt),
+          expires_at: effectiveExpiresAt.toISOString(),
+          last_activity_at: effectiveLastActivity.toISOString(),
+          absolute_expires_at: absoluteExpires.toISOString(),
+          mfa_verified_at: row.mfa_verified_at ? toIso(row.mfa_verified_at) : null,
         },
       };
     } catch {
@@ -433,8 +553,9 @@ export class BetterAuthAdapter implements AuthAdapter {
     const sessionId = createUuidV7();
     const rawToken = crypto.randomBytes(32).toString('base64url');
     const now = new Date();
-    const ttlSeconds = 7 * 24 * 60 * 60;
+    const ttlSeconds = Math.min(this.sessionIdleTtlSeconds, this.sessionAbsoluteTtlSeconds);
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+    const absoluteExpiresAt = new Date(now.getTime() + this.sessionAbsoluteTtlSeconds * 1000);
 
     await this.db
       .insertInto('auth_session')
@@ -443,6 +564,9 @@ export class BetterAuthAdapter implements AuthAdapter {
         user_id: userId,
         token: rawToken,
         expires_at: expiresAt,
+        last_activity_at: now,
+        absolute_expires_at: absoluteExpiresAt,
+        mfa_verified_at: null,
         ip_address: meta.ipAddress ?? null,
         user_agent: meta.userAgent ?? null,
         created_at: now,
@@ -452,7 +576,11 @@ export class BetterAuthAdapter implements AuthAdapter {
 
     const signature = await makeSignature(rawToken, this.secret);
     const signedCookieValue = encodeURIComponent(`${rawToken}.${signature}`);
-    const setCookieHeader = `better-auth.session_token=${signedCookieValue}; Max-Age=${ttlSeconds}; Path=/; HttpOnly; SameSite=Lax`;
+    const cookieName = this.useSecureCookies
+      ? '__Secure-better-auth.session_token'
+      : 'better-auth.session_token';
+    const secureFlag = this.useSecureCookies ? '; Secure' : '';
+    const setCookieHeader = `${cookieName}=${signedCookieValue}; Max-Age=${ttlSeconds}; Path=/; HttpOnly; SameSite=Lax${secureFlag}`;
 
     return {
       user: {
@@ -468,6 +596,9 @@ export class BetterAuthAdapter implements AuthAdapter {
         id: sessionId,
         user_id: userId,
         expires_at: expiresAt.toISOString(),
+        last_activity_at: now.toISOString(),
+        absolute_expires_at: absoluteExpiresAt.toISOString(),
+        mfa_verified_at: null,
       },
       token: rawToken,
       setCookieHeaders: [setCookieHeader],

@@ -34,6 +34,7 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
       config: {
         nodeEnv: 'test',
         databaseUrl: DATABASE_URL,
+        requireAuth: false,
       },
       enableReminderScheduler: false,
       enableNotificationWorker: false,

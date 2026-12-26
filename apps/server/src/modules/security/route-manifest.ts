@@ -373,6 +373,88 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     ],
   ]),
 
+  // Authenticated Session Management & MFA (TOTP, Recovery Codes, WebAuthn/Passkeys) — P-M13-02
+  secured('GET', '/api/auth/sessions', 'workspace_acl', 'List active sessions for current user'),
+  secured(
+    'POST',
+    '/api/auth/sessions/:id/revoke',
+    'workspace_acl',
+    'Revoke a single active session owned by current user',
+  ),
+  secured(
+    'POST',
+    '/api/auth/sessions/revoke-all',
+    'workspace_acl',
+    'Revoke all sessions for current user (optionally keeping current session)',
+  ),
+  secured(
+    'GET',
+    '/api/auth/mfa/status',
+    'workspace_acl',
+    'Read MFA enrollment & verification status',
+  ),
+  secured('POST', '/api/auth/mfa/totp/enroll', 'workspace_acl', 'Start RFC 6238 TOTP enrollment'),
+  secured(
+    'POST',
+    '/api/auth/mfa/totp/verify',
+    'workspace_acl',
+    'Verify TOTP code to enable TOTP or complete step-up MFA',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/totp/disable',
+    'workspace_acl',
+    'Disable TOTP authenticator after code verification',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/recovery-codes/regenerate',
+    'workspace_acl',
+    'Regenerate 10 single-use recovery codes after TOTP verification',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/recovery-codes/verify',
+    'workspace_acl',
+    'Verify and consume a single-use recovery code for MFA step-up',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/passkeys/register/options',
+    'workspace_acl',
+    'Generate WebAuthn passkey registration challenge options',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/passkeys/register/verify',
+    'workspace_acl',
+    'Verify WebAuthn registration attestation and persist passkey',
+  ),
+  secured(
+    'GET',
+    '/api/auth/mfa/passkeys',
+    'workspace_acl',
+    'List passkeys registered by current user',
+  ),
+  secured(
+    'DELETE',
+    '/api/auth/mfa/passkeys/:id',
+    'workspace_acl',
+    'Delete a passkey owned by current user',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/passkeys/authenticate/options',
+    'workspace_acl',
+    'Generate WebAuthn passkey authentication challenge options',
+  ),
+  secured(
+    'POST',
+    '/api/auth/mfa/passkeys/authenticate/verify',
+    'workspace_acl',
+    'Verify WebAuthn passkey assertion and mark session MFA-verified',
+  ),
+
   // ---------------------------------------------------------------------------
   // 2. Workspaces, Admin Security, SSO, SCIM Tokens, Audit, Analytics & Retention
   // ---------------------------------------------------------------------------

@@ -41,6 +41,7 @@ describe('P-M08-03 — @notionhq/client Drop-In Compatibility Suite (TC-M08) & O
       config: {
         nodeEnv: 'test',
         databaseUrl: DATABASE_URL,
+        requireAuth: false,
       },
       enableReminderScheduler: false,
       enableNotificationWorker: false,

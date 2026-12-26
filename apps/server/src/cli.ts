@@ -225,7 +225,7 @@ export async function runCli(
   }
 
   if (group === 'health') {
-    const config = loadConfig(env);
+    const config = loadConfig({ ...env, NODE_ENV: 'test' });
     const app = await buildServer({
       config: {
         ...config,

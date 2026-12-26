@@ -18,6 +18,7 @@ import * as m0015 from './migrations/0015_sso_scim_and_security_policies.js';
 import * as m0016 from './migrations/0016_teamspaces_wiki_audit_analytics_retention.js';
 import * as m0017 from './migrations/0017_publish_to_web_and_bulk_exports.js';
 import * as m0018 from './migrations/0018_cleanup_orphan_property_expression_indexes.js';
+import * as m0019 from './migrations/0019_mfa_and_session_controls.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -38,6 +39,7 @@ export const migrations: Record<string, Migration> = {
   '0016_teamspaces_wiki_audit_analytics_retention': m0016,
   '0017_publish_to_web_and_bulk_exports': m0017,
   '0018_cleanup_orphan_property_expression_indexes': m0018,
+  '0019_mfa_and_session_controls': m0019,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

@@ -76,6 +76,11 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
    */
   requireAuth?: boolean;
   /**
+   * Permits `actor:<uuidv7>` tokens strictly in `NODE_ENV=test` non-strict test harnesses.
+   * Defaults to `false` outside `NODE_ENV=test`.
+   */
+  allowActorSpoofing?: boolean;
+  /**
    * Optional Valkey/Redis URL (`VALKEY_URL`). When provided, activates the
    * Hocuspocus Redis horizontal sync extension so edits and awareness
    * propagate seamlessly across multiple server replicas.
@@ -109,6 +114,7 @@ export interface HocuspocusRoomAuthContext {
 export interface AuthenticateHocuspocusOptions {
   db?: Kysely<Database>;
   requireAuth?: boolean;
+  allowActorSpoofing?: boolean;
 }
 
 /**
@@ -151,7 +157,9 @@ export async function authenticateHocuspocusRoom(
     }
   }
 
-  // 2. Resolve from Hocuspocus token (`actor:<uuidv7>` in non-strict mode, or raw session cookie/token)
+  // 2. Resolve from Hocuspocus token (`actor:<uuidv7>` strictly in test-only spoofing mode, or raw session cookie/token)
+  const allowActorSpoofing =
+    options.allowActorSpoofing ?? (process.env['NODE_ENV'] === 'test' && !options.requireAuth);
   if (
     !actorId &&
     typeof data.token === 'string' &&
@@ -159,7 +167,7 @@ export async function authenticateHocuspocusRoom(
     data.token !== 'cookie-session'
   ) {
     if (data.token.startsWith('actor:')) {
-      if (!options.requireAuth) {
+      if (allowActorSpoofing && !options.requireAuth) {
         const candidate = data.token.slice('actor:'.length).trim();
         if (isUuidV7(candidate)) {
           actorId = candidate;
@@ -241,7 +249,7 @@ export function createAclAuthExtension(
   permissionsService: PermissionsService,
   authAdapter?: AuthAdapter,
   db?: Kysely<Database>,
-  options: { requireAuth?: boolean } = {},
+  options: { requireAuth?: boolean; allowActorSpoofing?: boolean } = {},
 ): Extension {
   return {
     extensionName: 'yesson-acl-auth',
@@ -250,6 +258,9 @@ export function createAclAuthExtension(
       return authenticateHocuspocusRoom(permissionsService, authAdapter, data, {
         ...(db ? { db } : {}),
         ...(options.requireAuth !== undefined ? { requireAuth: options.requireAuth } : {}),
+        ...(options.allowActorSpoofing !== undefined
+          ? { allowActorSpoofing: options.allowActorSpoofing }
+          : {}),
       });
     },
 
@@ -556,6 +567,9 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
     extensions.push(
       createAclAuthExtension(options.permissionsService, options.authAdapter, options.db, {
         ...(options.requireAuth !== undefined ? { requireAuth: options.requireAuth } : {}),
+        ...(options.allowActorSpoofing !== undefined
+          ? { allowActorSpoofing: options.allowActorSpoofing }
+          : {}),
       }),
     );
   }

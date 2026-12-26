@@ -46,6 +46,7 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
         databaseUrl: DATABASE_URL,
         enableHocuspocus: false,
         enablePgBoss: false,
+        requireAuth: false,
       },
       enableReminderScheduler: false,
       enableNotificationWorker: false,
