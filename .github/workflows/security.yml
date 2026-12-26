@@ -1,0 +1,205 @@
+name: Security & Supply-Chain
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL SAST (JavaScript / TypeScript)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:javascript-typescript'
+
+  dependency-audit:
+    name: Dependency Audit (pnpm audit + cargo audit + OSI licenses)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run pnpm production audit (hard gate on critical advisories)
+        run: |
+          pnpm audit --prod --json > pnpm-audit-prod.json || true
+          pnpm audit --prod --audit-level=critical
+
+      - name: Run Rust cargo audit (apps/desktop/src-tauri/Cargo.lock)
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          lockfile-path: apps/desktop/src-tauri/Cargo.lock
+
+      - name: Verify 100% OSI licenses (pnpm + Cargo)
+        run: pnpm check:licenses
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: pnpm-audit-prod.json
+          retention-days: 30
+
+  sbom:
+    name: CycloneDX SBOM Generation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate CycloneDX JSON SBOM (pnpm + Cargo)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: yesson-sbom.cdx.json
+          upload-artifact: false
+
+      - name: Validate CycloneDX SBOM structure
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const sbom = JSON.parse(fs.readFileSync('yesson-sbom.cdx.json', 'utf8'));
+            if (sbom.bomFormat !== 'CycloneDX') {
+              throw new Error('Expected bomFormat=CycloneDX, got ' + sbom.bomFormat);
+            }
+            const count = Array.isArray(sbom.components) ? sbom.components.length : 0;
+            if (count === 0) {
+              throw new Error('CycloneDX SBOM contains 0 components');
+            }
+            console.log('Validated CycloneDX SBOM (' + sbom.specVersion + '): ' + count + ' components');
+          "
+
+      - name: Upload CycloneDX SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yesson-cyclonedx-sbom
+          path: yesson-sbom.cdx.json
+          retention-days: 90
+
+  secret-scan-history:
+    name: Full Git-History Secret Scan (gitleaks + check:secrets)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks (open-source MIT binary)
+        env:
+          GITLEAKS_VERSION: '8.24.2'
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run full git-history gitleaks scan (0 findings required)
+        run: gitleaks detect --source=. --redact --no-banner --exit-code=1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Run repository secret scanner (pnpm check:secrets)
+        run: pnpm check:secrets
+
+  redteam-suite:
+    name: Automated Adversarial Red-Team & Route Inventory Suite
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: yesson
+          POSTGRES_PASSWORD: yesson_dev_password_change_me
+          POSTGRES_DB: yesson_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U yesson -d yesson_dev"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev
+      VALKEY_URL: redis://localhost:6379
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run database migrations
+        run: pnpm db:migrate
+
+      - name: Run Security Route Inventory & Adversarial Red-Team Tests
+        run: pnpm exec vitest run apps/server/src/security-route-inventory.test.ts apps/server/src/security-redteam.test.ts

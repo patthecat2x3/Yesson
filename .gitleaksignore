@@ -1,0 +1,15 @@
+# Audited Gitleaks false-positive fingerprints (exact commit:file:rule:line matches only).
+# No broad path or regex exclusions are permitted.
+
+# Redaction header allowlist entries in log-redaction.ts
+68f69375a4220380cb74a6becd554dd2cc727054:apps/server/src/modules/security/log-redaction.ts:generic-api-key:47
+cc55c048b1a678a58b703bbb939fbe699998f6ca:apps/server/src/modules/security/log-redaction.ts:generic-api-key:47
+
+# Benign browser storage key constant in workspace-adapter.ts
+1af9d9d11df64900dda55c605d88869517cc3585:apps/web/src/lib/workspace-adapter.ts:generic-api-key:54
+
+# XML element tag name lookup in saml.ts
+c5d5d98d06d8f4bb53402311a99767850b713e2f:apps/server/src/modules/security/saml.ts:generic-api-key:448
+
+# Synthetic ACL test canary label in p-m04-04.zero-leak-matrix.test.ts
+18f5acf0ed8a7df965a78e2c8b9d71b8fcb0c997:apps/server/src/p-m04-04.zero-leak-matrix.test.ts:generic-api-key:178
