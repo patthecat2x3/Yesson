@@ -28,6 +28,9 @@ async function main(): Promise<void> {
     const maxSessionsRaw = process.env['MCP_MAX_SESSIONS'];
     const expectedAudience = process.env['MCP_EXPECTED_AUDIENCE'];
     const requireExplicitAudience = process.env['MCP_REQUIRE_TOKEN_AUDIENCE'] === 'true';
+    const localOnly =
+      process.env['YESSON_LOCAL_ONLY'] === 'true' ||
+      process.env['YESSON_SECURITY_PRESET'] === 'local_only';
 
     const parseCsv = (raw: string | undefined): string[] | undefined => {
       if (!raw || raw.trim() === '') return undefined;
@@ -61,6 +64,7 @@ async function main(): Promise<void> {
       ...(maxSessions !== undefined ? { maxSessions } : {}),
       ...(expectedAudience ? { expectedAudience } : {}),
       requireExplicitAudience,
+      localOnly,
     });
     console.error(`[yesson-mcp] Streamable HTTP listening at ${running.mcpUrl} -> ${apiBaseUrl}`);
 

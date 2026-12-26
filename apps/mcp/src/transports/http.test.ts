@@ -467,4 +467,35 @@ describe('P-M14-01: MCP Streamable HTTP Transport Hardening', () => {
     });
     expect(upstreamMismatch.status).toBe(401);
   });
+
+  it('5. Refuses remote MCP Streamable HTTP startup when local_only security mode is active (P-M14-02)', async () => {
+    await expect(
+      createHttpMcpServer({
+        apiBaseUrl: 'http://127.0.0.1:3001',
+        host: '127.0.0.1',
+        port: 0,
+        localOnly: true,
+        fetchImpl: mockValidApiFetch(),
+      }),
+    ).rejects.toThrow(/local_only/i);
+
+    const prevLocalOnly = process.env['YESSON_LOCAL_ONLY'];
+    try {
+      process.env['YESSON_LOCAL_ONLY'] = 'true';
+      await expect(
+        createHttpMcpServer({
+          apiBaseUrl: 'http://127.0.0.1:3001',
+          host: '127.0.0.1',
+          port: 0,
+          fetchImpl: mockValidApiFetch(),
+        }),
+      ).rejects.toThrow(/local_only/i);
+    } finally {
+      if (prevLocalOnly === undefined) {
+        delete process.env['YESSON_LOCAL_ONLY'];
+      } else {
+        process.env['YESSON_LOCAL_ONLY'] = prevLocalOnly;
+      }
+    }
+  });
 });

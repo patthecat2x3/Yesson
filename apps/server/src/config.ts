@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SecurityPresetSchema, type SecurityPreset } from '@yesson/contracts';
 import { parseEncryptionKeysEnv } from './modules/security/crypto-keyring.js';
 import {
   type TrustProxyConfig,
@@ -9,6 +10,11 @@ import {
   parseOriginAllowlistEnv,
   parseTrustProxyEnv,
 } from './modules/security/http-hardening.js';
+import { loadInstanceSecurityPolicyFile } from './modules/security/instance-config-service.js';
+import {
+  assertLocalOnlyBootSafe,
+  isLoopbackOrUnixSocketHost,
+} from './modules/security/local-only-guard.js';
 
 export const LEGACY_DEV_AUTH_SECRET =
   'yesson-dev-auth-secret-please-override-in-production-32bytes';
@@ -47,6 +53,9 @@ export interface ServerConfig {
   blobStoreGdriveApiBaseUrl?: string;
   blobStoreGdriveUploadBaseUrl?: string;
   localOnly: boolean;
+  securityPreset?: SecurityPreset;
+  securityPolicyFile?: string;
+  explicitEnvKeys: ReadonlySet<string>;
   localDataDir: string;
   authSecret: string;
   authBaseUrl: string;
@@ -87,13 +96,7 @@ export interface ServerConfig {
 }
 
 export function isLoopbackHost(host: string): boolean {
-  const normalized = host.trim().toLowerCase();
-  return (
-    normalized === '127.0.0.1' ||
-    normalized === 'localhost' ||
-    normalized === '::1' ||
-    normalized === '[::1]'
-  );
+  return isLoopbackOrUnixSocketHost(host);
 }
 
 function loadOrCreateLocalOnlyAuthSecret(localDataDir: string): string {
@@ -136,6 +139,9 @@ function resolveAuthSecret(params: {
   nodeEnv: string;
   host: string;
   localOnly: boolean;
+  securityPreset?: SecurityPreset;
+  securityPolicyFile?: string;
+  explicitEnvKeys: ReadonlySet<string>;
   localDataDir: string;
 }): string {
   const { rawSecret, nodeEnv, host, localOnly, localDataDir } = params;
@@ -214,14 +220,48 @@ function parseUsercontentOrigin(raw: string | undefined): string | undefined {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const explicitEnvKeys = new Set<string>();
+  for (const [k, v] of Object.entries(env)) {
+    if (v !== undefined && v.trim() !== '') {
+      explicitEnvKeys.add(k);
+    }
+  }
+
   const rawDriver = env['BLOB_STORE_DRIVER'];
   const storageDriver: 'local-fs' | 's3' | 'gdrive' =
     rawDriver === 's3' ? 's3' : rawDriver === 'gdrive' ? 'gdrive' : 'local-fs';
 
   const nodeEnv = env['NODE_ENV'] ?? 'development';
-  const host = env['HOST'] ?? '0.0.0.0';
+  const rawPreset = env['YESSON_SECURITY_PRESET']?.trim();
+  let securityPreset: SecurityPreset | undefined;
+  if (rawPreset && rawPreset.length > 0) {
+    const parsedPreset = SecurityPresetSchema.safeParse(rawPreset);
+    if (!parsedPreset.success) {
+      throw new Error(
+        `Invalid YESSON_SECURITY_PRESET "${rawPreset}". Expected one of: local_only, low, medium, high, extreme.`,
+      );
+    }
+    securityPreset = parsedPreset.data;
+  }
+
+  const rawPolicyFile = env['YESSON_SECURITY_POLICY_FILE']?.trim();
+  const securityPolicyFile =
+    rawPolicyFile && rawPolicyFile.length > 0 ? path.resolve(rawPolicyFile) : undefined;
+  const loadedPolicyFile = securityPolicyFile
+    ? loadInstanceSecurityPolicyFile(securityPolicyFile)
+    : null;
+
+  const localOnly =
+    env['YESSON_LOCAL_ONLY'] === 'true' ||
+    securityPreset === 'local_only' ||
+    loadedPolicyFile?.local_only === true ||
+    loadedPolicyFile?.preset === 'local_only';
+
+  const rawHost = env['HOST']?.trim();
+  const host = rawHost && rawHost.length > 0 ? rawHost : localOnly ? '127.0.0.1' : '0.0.0.0';
+  assertLocalOnlyBootSafe(host, localOnly);
+
   const port = Number(env['PORT'] ?? '3001');
-  const localOnly = env['YESSON_LOCAL_ONLY'] === 'true';
   const blobStoreLocalDir = path.resolve(env['BLOB_STORE_LOCAL_DIR'] ?? './.yesson-data/blobs');
   const localDataDir = path.resolve(
     env['YESSON_DATA_DIR'] ?? env['DATA_DIR'] ?? path.dirname(blobStoreLocalDir),
@@ -241,6 +281,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     nodeEnv,
     host,
     localOnly,
+    ...(securityPreset ? { securityPreset } : {}),
+    ...(securityPolicyFile ? { securityPolicyFile } : {}),
+    explicitEnvKeys,
     localDataDir,
   });
 
@@ -278,7 +321,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     'HSTS_MAX_AGE_SECONDS',
   );
   const corsAllowedOrigins = parseOriginAllowlistEnv(env['CORS_ALLOWED_ORIGINS']);
-  const trustProxy = parseTrustProxyEnv(env['TRUST_PROXY']);
+  const trustProxy: TrustProxyConfig = localOnly ? false : parseTrustProxyEnv(env['TRUST_PROXY']);
   const ipAllowlist = parseCidrListEnv(env['IP_ALLOWLIST']);
   const ipDenylist = parseCidrListEnv(env['IP_DENYLIST']);
   const egressAllowedDomains = parseDomainListEnv(env['EGRESS_ALLOWED_DOMAINS']);
@@ -305,6 +348,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     blobStoreS3ForcePathStyle: env['BLOB_STORE_S3_FORCE_PATH_STYLE'] !== 'false',
     blobStoreGdriveFolderId: env['BLOB_STORE_GDRIVE_FOLDER_ID'] ?? 'root',
     localOnly,
+    ...(securityPreset ? { securityPreset } : {}),
+    ...(securityPolicyFile ? { securityPolicyFile } : {}),
+    explicitEnvKeys,
     localDataDir,
     authSecret,
     authBaseUrl,

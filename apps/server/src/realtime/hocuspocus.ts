@@ -93,6 +93,7 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
   name?: string;
   debounce?: number;
   maxDebounce?: number;
+  address?: string;
   port?: number;
   /**
    * Optional hook invoked right after `persistence.storeDocument` commits to PostgreSQL
@@ -590,6 +591,7 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
     quiet: true,
     debounce: options.debounce ?? 2_000,
     maxDebounce: options.maxDebounce ?? 10_000,
+    ...(options.address !== undefined ? { address: options.address } : {}),
     ...(options.port !== undefined ? { port: options.port } : {}),
     extensions,
   });

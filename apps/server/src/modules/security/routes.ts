@@ -7,8 +7,10 @@ import {
   EffectiveSecurityPolicySchema,
   InstanceBootstrapRequestSchema,
   InstanceBootstrapResponseSchema,
+  InstanceSecurityConfigSnapshotSchema,
   ParseSamlMetadataRequestSchema,
   ParseSamlMetadataResponseSchema,
+  ResolvedSecurityProfileSchema,
   ScimGroupSchema,
   ScimPatchRequestSchema,
   ScimTokenListResponseSchema,
@@ -20,6 +22,7 @@ import {
   SsoInitiateResponseSchema,
   SsoProviderListResponseSchema,
   SsoProviderSchema,
+  UpdateInstanceSecurityConfigRequestSchema,
   UpdateSsoProviderRequestSchema,
   UpdateWorkspaceSecurityPolicyRequestSchema,
   WorkspaceBootstrapAdminRequestSchema,
@@ -31,6 +34,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import type { AuthAdapter } from '../identity/auth-adapter.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
+import type { InstanceSecurityConfigService } from './instance-config-service.js';
+import { isRemoteRequest } from './local-only-guard.js';
 import type { SecurityPolicyService } from './policy-service.js';
 import { parseSamlIdpMetadataXml } from './saml.js';
 import { ScimHttpError, type ScimService } from './scim-service.js';
@@ -101,6 +106,7 @@ export function registerSecurityRoutes(
   ssoService: SsoService,
   scimService: ScimService,
   authAdapter?: AuthAdapter,
+  instanceConfigService?: InstanceSecurityConfigService,
 ): void {
   // Content-type parsers for SCIM (`application/scim+json`) and SAML HTTP-POST (`application/x-www-form-urlencoded`)
   if (!app.hasContentTypeParser('application/scim+json')) {
@@ -163,7 +169,12 @@ export function registerSecurityRoutes(
       const body = parseOrThrow(UpdateWorkspaceSecurityPolicyRequestSchema, request.body ?? {});
       const actorId = resolveRequestActorId(request, body.actor_id);
       await policyService.assertWorkspaceAdmin(workspaceId, actorId);
-      const updated = await policyService.updatePolicy(workspaceId, body, actorId);
+      const remoteCheck = isRemoteRequest(request, {
+        ...(instanceConfigService ? { serverHost: instanceConfigService.getServerHost() } : {}),
+      });
+      const updated = await policyService.updatePolicy(workspaceId, body, actorId, {
+        isRemoteSession: remoteCheck.isRemote,
+      });
       return reply.status(200).send(WorkspaceSecurityPolicySchema.parse(updated));
     });
 
@@ -177,8 +188,44 @@ export function registerSecurityRoutes(
       const rawTs = query?.['teamspace_id'];
       const teamspaceId =
         typeof rawTs === 'string' && rawTs.length > 0 ? parseOrThrow(uuidV7Schema, rawTs) : null;
-      const effective = await policyService.resolveEffectivePolicy(workspaceId, teamspaceId);
+      const remoteCheck = isRemoteRequest(request, {
+        ...(instanceConfigService ? { serverHost: instanceConfigService.getServerHost() } : {}),
+      });
+      const effective = await policyService.resolveEffectivePolicy(workspaceId, teamspaceId, {
+        isRemoteSession: remoteCheck.isRemote,
+      });
       return reply.status(200).send(EffectiveSecurityPolicySchema.parse(effective));
+    });
+
+    // Full 5-tier tightening-only security profile matrix + live exposure warnings (MS-14 Part 2)
+    app.get(`${prefix}/:workspaceId/security/profile`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const query = request.query as Record<string, unknown>;
+      const rawTs = query?.['teamspace_id'];
+      const teamspaceId =
+        typeof rawTs === 'string' && rawTs.length > 0 ? parseOrThrow(uuidV7Schema, rawTs) : null;
+      const remoteCheck = isRemoteRequest(request, {
+        ...(instanceConfigService ? { serverHost: instanceConfigService.getServerHost() } : {}),
+      });
+      const profile = await policyService.resolveFullSecurityProfile(workspaceId, teamspaceId, {
+        isRemoteSession: remoteCheck.isRemote,
+      });
+      return reply.status(200).send(ResolvedSecurityProfileSchema.parse(profile));
+    });
+
+    app.post(`${prefix}/:workspaceId/security/profile/reset`, async (request, reply) => {
+      const workspaceId = parseOrThrow(
+        uuidV7Schema,
+        (request.params as Record<string, unknown>)['workspaceId'],
+      );
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const actorId = resolveRequestActorId(request, body['actor_id']);
+      await policyService.assertWorkspaceAdmin(workspaceId, actorId);
+      const reset = await policyService.resetWorkspaceOverrides(workspaceId, actorId);
+      return reply.status(200).send(WorkspaceSecurityPolicySchema.parse(reset));
     });
 
     // Explicit one-time First-Admin Bootstrap for a 0-member workspace (replaces silent bypass)
@@ -321,6 +368,48 @@ export function registerSecurityRoutes(
       return reply.status(200).send(ScimTokenSummarySchema.parse(revoked));
     });
   }
+
+  // ---------------------------------------------------------------------------
+  // Host / Instance Security Profile Configuration (/api/security/instance-config)
+  // ---------------------------------------------------------------------------
+
+  app.get('/api/security/instance-config', async (request, reply) => {
+    if (!instanceConfigService) {
+      throw new HttpError(
+        503,
+        'service_unavailable',
+        'Instance security config service unavailable',
+      );
+    }
+    const remoteCheck = isRemoteRequest(request, {
+      serverHost: instanceConfigService.getServerHost(),
+    });
+    const snapshot = instanceConfigService.getSnapshot({
+      isRemoteSession: remoteCheck.isRemote,
+    });
+    return reply.status(200).send(InstanceSecurityConfigSnapshotSchema.parse(snapshot));
+  });
+
+  app.put('/api/security/instance-config', async (request, reply) => {
+    if (!instanceConfigService) {
+      throw new HttpError(
+        503,
+        'service_unavailable',
+        'Instance security config service unavailable',
+      );
+    }
+    const actorId = resolveRequestActorId(request);
+    await policyService.assertInstanceOwner(actorId);
+    const body = parseOrThrow(UpdateInstanceSecurityConfigRequestSchema, request.body ?? {});
+    const remoteCheck = isRemoteRequest(request, {
+      serverHost: instanceConfigService.getServerHost(),
+    });
+    const updated = instanceConfigService.updateInstanceConfig(body, {
+      isRemoteSession: remoteCheck.isRemote,
+      actorId,
+    });
+    return reply.status(200).send(InstanceSecurityConfigSnapshotSchema.parse(updated));
+  });
 
   // ---------------------------------------------------------------------------
   // Explicit One-Time First-Admin Instance Bootstrap (/api/auth/bootstrap*)

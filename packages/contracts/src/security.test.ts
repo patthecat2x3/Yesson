@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   AllowedEmailDomainSchema,
   CreateSsoProviderRequestSchema,
+  SECURITY_CONTROL_DEFINITIONS,
+  SECURITY_CONTROL_KEYS,
+  SECURITY_PRESET_BASELINES,
+  SECURITY_PRESET_LIST,
   ScimGroupSchema,
   ScimPatchRequestSchema,
   ScimUserSchema,
+  SecurityPolicySourceSchema,
+  SecurityPresetSchema,
+  SecurityProfileControlsSchema,
   UpdateWorkspaceSecurityPolicyRequestSchema,
   buildOpenApiDocument,
 } from './index.js';
@@ -84,5 +91,45 @@ describe('@yesson/contracts security, SSO & SCIM schemas (P-M09-01)', () => {
 
     const components = doc.components as { securitySchemes?: Record<string, unknown> };
     expect(components.securitySchemes?.['scimBearerAuth']).toBeDefined();
+    expect(paths['/api/workspaces/{workspaceId}/security/profile']).toBeDefined();
+    expect(paths['/api/workspaces/{workspaceId}/security/profile/reset']).toBeDefined();
+    expect(paths['/api/security/instance-config']).toBeDefined();
+  });
+
+  it('validates 6-source precedence enum, 5-tier security presets, and complete declarative baseline matrix (P-M14-02)', () => {
+    expect(SecurityPolicySourceSchema.options).toEqual([
+      'instance_config',
+      'instance_env',
+      'preset',
+      'workspace',
+      'teamspace',
+      'default',
+    ]);
+
+    expect(SecurityPresetSchema.options).toEqual([
+      'local_only',
+      'low',
+      'medium',
+      'high',
+      'extreme',
+    ]);
+
+    expect(SECURITY_PRESET_LIST).toEqual(['local_only', 'low', 'medium', 'high', 'extreme']);
+
+    for (const preset of SECURITY_PRESET_LIST) {
+      const parsed = SecurityProfileControlsSchema.parse(SECURITY_PRESET_BASELINES[preset]);
+      expect(Object.keys(parsed).sort()).toEqual([...SECURITY_CONTROL_KEYS].sort());
+    }
+
+    // Verify local_only architectural invariants in baseline matrix
+    expect(SECURITY_PRESET_BASELINES.local_only.local_only_loopback_enforced).toBe(true);
+    expect(SECURITY_PRESET_BASELINES.local_only.disable_public_api).toBe(true);
+    expect(SECURITY_PRESET_BASELINES.local_only.disable_remote_mcp_http).toBe(true);
+    expect(SECURITY_PRESET_BASELINES.local_only.disable_public_page_sharing).toBe(true);
+
+    // Every control key has a metadata definition
+    for (const key of SECURITY_CONTROL_KEYS) {
+      expect(SECURITY_CONTROL_DEFINITIONS[key]).toBeDefined();
+    }
   });
 });

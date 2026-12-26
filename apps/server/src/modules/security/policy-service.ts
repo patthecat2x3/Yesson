@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import {
   AllowedEmailDomainSchema,
+  SecurityControlOverridesSchema,
+  SecurityPresetSchema,
   TeamspaceSecurityPolicySchema,
   createUuidV7,
   type AllowedEmailDomain,
@@ -8,7 +10,10 @@ import {
   type EffectiveSecurityPolicy,
   type InstanceBootstrapRequest,
   type InstanceBootstrapResponse,
+  type ResolvedSecurityProfile,
+  type SecurityControlOverrides,
   type SecurityPolicySource,
+  type SecurityPreset,
   type SecurityToggleKey,
   type TeamspaceSecurityPolicy,
   type UpdateWorkspaceSecurityPolicyRequest,
@@ -20,6 +25,13 @@ import type { Database, WorkspaceSecurityPolicyRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { AuthAdapter } from '../identity/auth-adapter.js';
 import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
+import type { InstanceSecurityConfigService } from './instance-config-service.js';
+import {
+  evaluateLiveExposureWarnings,
+  isPresetAtLeastAsStrict,
+  resolveActivePreset,
+  resolveSecurityPolicyMatrix,
+} from './policy-precedence.js';
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -46,10 +58,23 @@ export function parseTeamspaceSecurityPolicy(raw: unknown): TeamspaceSecurityPol
   return parsed.success ? parsed.data : {};
 }
 
+export function parseSecurityControlOverrides(raw: unknown): SecurityControlOverrides {
+  const parsed = SecurityControlOverridesSchema.safeParse(raw ?? {});
+  return parsed.success ? parsed.data : {};
+}
+
+function parseOptionalPreset(raw: unknown): SecurityPreset | null {
+  if (raw === null || raw === undefined) return null;
+  const parsed = SecurityPresetSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 function serializePolicy(row: WorkspaceSecurityPolicyRow): WorkspaceSecurityPolicy {
   return {
     id: row.id,
     workspace_id: row.workspace_id,
+    security_preset: parseOptionalPreset(row.security_preset),
+    control_overrides: parseSecurityControlOverrides(row.control_overrides),
     enforce_sso: row.enforce_sso,
     owner_break_glass_enabled: row.owner_break_glass_enabled,
     allowed_email_domains: parseAllowedEmailDomains(row.allowed_email_domains),
@@ -68,6 +93,8 @@ function defaultPolicy(workspaceId: string): WorkspaceSecurityPolicy {
   return {
     id: workspaceId,
     workspace_id: workspaceId,
+    security_preset: null,
+    control_overrides: {},
     enforce_sso: false,
     owner_break_glass_enabled: true,
     allowed_email_domains: [],
@@ -83,6 +110,7 @@ function defaultPolicy(workspaceId: string): WorkspaceSecurityPolicy {
 
 export interface SecurityPolicyServiceOptions {
   bootstrapToken?: string;
+  instanceConfigService?: InstanceSecurityConfigService;
 }
 
 function slugifyWorkspaceName(name: string): string {
@@ -98,12 +126,39 @@ function slugifyWorkspaceName(name: string): string {
 
 export class SecurityPolicyService {
   private readonly bootstrapToken: string | undefined;
+  private readonly instanceConfigService: InstanceSecurityConfigService | undefined;
 
   constructor(
     private readonly db: Kysely<Database>,
     options: SecurityPolicyServiceOptions = {},
   ) {
     this.bootstrapToken = options.bootstrapToken?.trim() || undefined;
+    this.instanceConfigService = options.instanceConfigService;
+  }
+
+  /**
+   * Verifies that `actorId` is an active `workspace_owner` on at least one workspace
+   * (host-admin authority until MS-16 adds dedicated `/host-admin` tokens).
+   */
+  async assertInstanceOwner(actorId: string | null): Promise<void> {
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required for host configuration');
+    }
+    const owner = await this.db
+      .selectFrom('workspace_member')
+      .select('id')
+      .where('user_id', '=', actorId)
+      .where('role', '=', 'workspace_owner')
+      .where('status', '=', 'active')
+      .limit(1)
+      .executeTakeFirst();
+    if (!owner) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Host administrator (workspace_owner) privileges required',
+      );
+    }
   }
 
   private assertBootstrapTokenValid(providedToken?: string): void {
@@ -407,8 +462,56 @@ export class SecurityPolicyService {
     workspaceId: string,
     input: UpdateWorkspaceSecurityPolicyRequest,
     actorId: string | null = null,
+    options: { isRemoteSession?: boolean } = {},
   ): Promise<WorkspaceSecurityPolicy> {
     await this.assertWorkspaceExists(workspaceId);
+
+    // Forbid switching to local_only from any remote session or non-loopback server binding
+    if (input.security_preset === 'local_only') {
+      if (options.isRemoteSession) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Switching to local_only security mode is forbidden from a remote session',
+          { reason: 'local_only_remote_session_forbidden' },
+        );
+      }
+      if (this.instanceConfigService && !this.instanceConfigService.isHostBoundLoopback()) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Cannot enable local_only mode while server HOST is bound to a non-loopback interface',
+          { reason: 'local_only_non_loopback_host' },
+        );
+      }
+      throw new HttpError(
+        403,
+        'forbidden',
+        'local_only mode is an instance-level transport profile and must be enabled via host configuration on a loopback interface',
+        { reason: 'local_only_instance_only' },
+      );
+    }
+
+    // Forbid loosening workspace preset below a host-locked preset floor
+    if (input.security_preset && this.instanceConfigService) {
+      const hostRes = this.instanceConfigService.resolveHostPreset();
+      if (
+        hostRes.presetLockedByHost &&
+        hostRes.hostFloorPreset &&
+        !isPresetAtLeastAsStrict(input.security_preset, hostRes.hostFloorPreset)
+      ) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          `Cannot loosen workspace security preset below host-locked preset "${hostRes.hostFloorPreset}"`,
+          {
+            reason: 'preset_locked_by_higher_layer',
+            locked_by: hostRes.presetSource,
+            host_preset: hostRes.hostFloorPreset,
+          },
+        );
+      }
+    }
 
     if (input.enforce_sso === true) {
       const enabledProvider = await this.db
@@ -443,7 +546,23 @@ export class SecurityPolicyService {
           ? parseAllowedEmailDomains(existing.allowed_email_domains)
           : [];
 
+    const existingOverrides = existing
+      ? parseSecurityControlOverrides(existing.control_overrides)
+      : {};
+    const nextOverrides: SecurityControlOverrides = input.reset_overrides
+      ? { ...(input.control_overrides ?? {}) }
+      : input.control_overrides !== undefined
+        ? { ...existingOverrides, ...input.control_overrides }
+        : existingOverrides;
+
+    const nextPreset =
+      input.security_preset !== undefined
+        ? input.security_preset
+        : parseOptionalPreset(existing?.security_preset);
+
     const nextValues = {
+      security_preset: nextPreset,
+      control_overrides: JSON.stringify(nextOverrides),
       enforce_sso: input.enforce_sso ?? existing?.enforce_sso ?? false,
       owner_break_glass_enabled:
         input.owner_break_glass_enabled ?? existing?.owner_break_glass_enabled ?? true,
@@ -487,6 +606,8 @@ export class SecurityPolicyService {
           event_type: 'workspace_security_policy.updated',
           actor_id: actorId ?? input.actor_id ?? null,
           payload: JSON.stringify({
+            security_preset: row.security_preset,
+            override_keys: Object.keys(nextOverrides),
             enforce_sso: row.enforce_sso,
             owner_break_glass_enabled: row.owner_break_glass_enabled,
             disable_public_page_sharing: row.disable_public_page_sharing,
@@ -505,16 +626,69 @@ export class SecurityPolicyService {
   }
 
   /**
-   * Resolves effective workspace + teamspace security policy using hard-floor OR precedence:
-   * `effective[flag] = Boolean(workspace[flag]) || Boolean(teamspace?.[flag])`.
-   * Teamspaces can tighten restrictions, never weaken a workspace-wide lock.
+   * 1-click Reset-to-Preset: clears workspace-level custom overrides and resets
+   * workspace toggles so the active preset baseline (and any host locks) govern cleanly.
    */
-  async resolveEffectivePolicy(
+  async resetWorkspaceOverrides(
+    workspaceId: string,
+    actorId: string | null = null,
+  ): Promise<WorkspaceSecurityPolicy> {
+    return this.updatePolicy(
+      workspaceId,
+      {
+        reset_overrides: true,
+        control_overrides: {},
+        enforce_sso: false,
+        owner_break_glass_enabled: true,
+        disable_public_page_sharing: false,
+        disable_guest_invites: false,
+        disable_export: false,
+        disable_duplicate_to_other_workspaces: false,
+      },
+      actorId,
+    );
+  }
+
+  private buildWorkspaceControlOverrides(
+    wsPolicy: WorkspaceSecurityPolicy,
+  ): SecurityControlOverrides {
+    const merged: SecurityControlOverrides = {
+      ...(wsPolicy.control_overrides ?? {}),
+    };
+    if (wsPolicy.enforce_sso) {
+      merged.enforce_sso = true;
+    }
+    if (!wsPolicy.owner_break_glass_enabled) {
+      merged.owner_break_glass_enabled = false;
+    }
+    if (wsPolicy.disable_public_page_sharing) {
+      merged.disable_public_page_sharing = true;
+    }
+    if (wsPolicy.disable_guest_invites) {
+      merged.disable_guest_invites = true;
+    }
+    if (wsPolicy.disable_export) {
+      merged.disable_export = true;
+    }
+    if (wsPolicy.disable_duplicate_to_other_workspaces) {
+      merged.disable_duplicate_to_other_workspaces = true;
+    }
+    return merged;
+  }
+
+  /**
+   * Resolves the full 5-tier tightening-only security profile matrix across:
+   * `instance_config` > `instance_env` > `preset` > `workspace` > `teamspace` > `default`
+   * returning `{ effectiveValue, presetValue, source, lockedByHigherLayer, deviatesFromPreset }`
+   * per control plus live exposure warnings.
+   */
+  async resolveFullSecurityProfile(
     workspaceId: string,
     teamspaceId: string | null = null,
-  ): Promise<EffectiveSecurityPolicy> {
+    options: { isRemoteSession?: boolean } = {},
+  ): Promise<ResolvedSecurityProfile> {
     const wsPolicy = await this.getPolicy(workspaceId);
-    let tsPolicy: TeamspaceSecurityPolicy = {};
+    let tsPolicy: TeamspaceSecurityPolicy | null = null;
 
     if (teamspaceId) {
       const ts = await this.db
@@ -528,38 +702,111 @@ export class SecurityPolicyService {
       }
     }
 
-    const resolveFlag = (
-      key: SecurityToggleKey,
-    ): { enabled: boolean; source: SecurityPolicySource } => {
-      if (wsPolicy[key]) {
-        return { enabled: true, source: 'workspace' };
-      }
-      if (tsPolicy[key] === true) {
-        return { enabled: true, source: 'teamspace' };
-      }
-      return { enabled: false, source: 'default' };
+    const cfgLayer = this.instanceConfigService?.getInstanceConfigLayer() ?? {
+      preset: null,
+      localOnly: false,
+      overrides: {},
+    };
+    const envLayer = this.instanceConfigService?.getInstanceEnvLayer() ?? {
+      preset: null,
+      localOnly: false,
+      overrides: {},
     };
 
-    const pub = resolveFlag('disable_public_page_sharing');
-    const guest = resolveFlag('disable_guest_invites');
-    const exp = resolveFlag('disable_export');
-    const dup = resolveFlag('disable_duplicate_to_other_workspaces');
+    const presetResolution = resolveActivePreset({
+      instanceConfigPreset: cfgLayer.preset,
+      instanceConfigLocalOnly: cfgLayer.localOnly,
+      instanceEnvPreset: envLayer.preset,
+      instanceEnvLocalOnly: envLayer.localOnly,
+      workspacePreset: wsPolicy.security_preset ?? null,
+    });
+
+    const workspaceOverrides = this.buildWorkspaceControlOverrides(wsPolicy);
+    const matrix = resolveSecurityPolicyMatrix({
+      presetResolution,
+      instanceConfigOverrides: cfgLayer.overrides,
+      instanceConfigLockedByFile: this.instanceConfigService?.isLockedByPolicyFile() ?? false,
+      instanceEnvOverrides: envLayer.overrides,
+      workspaceOverrides,
+      teamspaceOverrides: tsPolicy,
+      perspective: teamspaceId ? 'teamspace' : 'workspace',
+    });
+
+    const isRemoteSession = Boolean(options.isRemoteSession);
+    const runtimeCtx = this.instanceConfigService
+      ? this.instanceConfigService.buildRuntimeContext({
+          activePreset: presetResolution.activePreset,
+          localOnlyActive: presetResolution.localOnlyActive,
+          isRemoteSession,
+        })
+      : {
+          nodeEnv: process.env['NODE_ENV'] ?? 'test',
+          host: '127.0.0.1',
+          authBaseUrl: 'http://127.0.0.1:3001',
+          requireAuth: true,
+          csrfRequireDoubleSubmit: true,
+          hasExternalEncryptionKeys: false,
+          hasIpAllowlist: false,
+          hasEgressAllowlist: false,
+          localOnlyActive: presetResolution.localOnlyActive,
+          activePreset: presetResolution.activePreset,
+          isRemoteSession,
+        };
+
+    const warnings = evaluateLiveExposureWarnings(matrix.controls, runtimeCtx);
 
     return {
       workspace_id: workspaceId,
       teamspace_id: teamspaceId,
-      enforce_sso: wsPolicy.enforce_sso,
-      owner_break_glass_enabled: wsPolicy.owner_break_glass_enabled,
-      disable_public_page_sharing: pub.enabled,
-      disable_guest_invites: guest.enabled,
-      disable_export: exp.enabled,
-      disable_duplicate_to_other_workspaces: dup.enabled,
+      active_preset: presetResolution.activePreset,
+      preset_source: presetResolution.presetSource,
+      preset_locked_by_host: presetResolution.presetLockedByHost,
+      local_only_active: presetResolution.localOnlyActive,
+      is_remote_session: isRemoteSession,
+      custom_override_count: matrix.customOverrideCount,
+      controls: matrix.controls,
+      warnings,
+    };
+  }
+
+  /**
+   * Resolves effective workspace + teamspace security policy using strict tightening-only
+   * precedence across `instance_config` > `instance_env` > `preset` > `workspace` > `teamspace` > `default`.
+   */
+  async resolveEffectivePolicy(
+    workspaceId: string,
+    teamspaceId: string | null = null,
+    options: { isRemoteSession?: boolean } = {},
+  ): Promise<EffectiveSecurityPolicy> {
+    const profile = await this.resolveFullSecurityProfile(workspaceId, teamspaceId, options);
+    const c = profile.controls;
+
+    return {
+      workspace_id: workspaceId,
+      teamspace_id: teamspaceId,
+      enforce_sso: Boolean(c['enforce_sso']?.effectiveValue),
+      owner_break_glass_enabled: Boolean(c['owner_break_glass_enabled']?.effectiveValue),
+      disable_public_page_sharing: Boolean(c['disable_public_page_sharing']?.effectiveValue),
+      disable_guest_invites: Boolean(c['disable_guest_invites']?.effectiveValue),
+      disable_export: Boolean(c['disable_export']?.effectiveValue),
+      disable_duplicate_to_other_workspaces: Boolean(
+        c['disable_duplicate_to_other_workspaces']?.effectiveValue,
+      ),
       sources: {
-        disable_public_page_sharing: pub.source,
-        disable_guest_invites: guest.source,
-        disable_export: exp.source,
-        disable_duplicate_to_other_workspaces: dup.source,
+        disable_public_page_sharing: c['disable_public_page_sharing']?.source ?? 'default',
+        disable_guest_invites: c['disable_guest_invites']?.source ?? 'default',
+        disable_export: c['disable_export']?.source ?? 'default',
+        disable_duplicate_to_other_workspaces:
+          c['disable_duplicate_to_other_workspaces']?.source ?? 'default',
       },
+      active_preset: profile.active_preset,
+      preset_source: profile.preset_source,
+      preset_locked_by_host: profile.preset_locked_by_host,
+      local_only_active: profile.local_only_active,
+      is_remote_session: profile.is_remote_session,
+      custom_override_count: profile.custom_override_count,
+      controls: profile.controls,
+      warnings: profile.warnings,
     };
   }
 
@@ -585,9 +832,29 @@ export class SecurityPolicyService {
     source: SecurityPolicySource,
     label: string,
   ): never {
-    const scopeLabel = source === 'teamspace' ? 'teamspace' : 'workspace';
+    const scopeLabel =
+      source === 'instance_config'
+        ? 'instance configuration'
+        : source === 'instance_env'
+          ? 'host environment'
+          : source === 'preset'
+            ? 'security preset'
+            : source === 'teamspace'
+              ? 'teamspace'
+              : 'workspace';
+    const reason =
+      source === 'instance_config'
+        ? 'instance_config_policy'
+        : source === 'instance_env'
+          ? 'instance_env_policy'
+          : source === 'preset'
+            ? 'preset_policy'
+            : source === 'teamspace'
+              ? 'teamspace_policy'
+              : 'workspace_policy';
     throw new HttpError(403, 'forbidden', `${label} is disabled by ${scopeLabel} security policy`, {
-      reason: source === 'teamspace' ? 'teamspace_policy' : 'workspace_policy',
+      reason,
+      source,
       toggle,
     });
   }
@@ -805,7 +1072,7 @@ export class SecurityPolicyService {
     const [wsPolicy, teamspaces] = await Promise.all([
       this.db
         .selectFrom('workspace_security_policy')
-        .select('disable_public_page_sharing')
+        .select(['disable_public_page_sharing', 'security_preset', 'control_overrides'])
         .where('workspace_id', '=', workspaceId)
         .executeTakeFirst(),
       this.db
@@ -816,6 +1083,36 @@ export class SecurityPolicyService {
         .execute(),
     ]);
 
+    const cfgLayer = this.instanceConfigService?.getInstanceConfigLayer() ?? {
+      preset: null,
+      localOnly: false,
+      overrides: {},
+    };
+    const envLayer = this.instanceConfigService?.getInstanceEnvLayer() ?? {
+      preset: null,
+      localOnly: false,
+      overrides: {},
+    };
+    const presetResolution = resolveActivePreset({
+      instanceConfigPreset: cfgLayer.preset,
+      instanceConfigLocalOnly: cfgLayer.localOnly,
+      instanceEnvPreset: envLayer.preset,
+      instanceEnvLocalOnly: envLayer.localOnly,
+      workspacePreset: parseOptionalPreset(wsPolicy?.security_preset),
+    });
+    const wsOverrides = parseSecurityControlOverrides(wsPolicy?.control_overrides);
+    if (wsPolicy?.disable_public_page_sharing) {
+      wsOverrides.disable_public_page_sharing = true;
+    }
+    const matrix = resolveSecurityPolicyMatrix({
+      presetResolution,
+      instanceConfigOverrides: cfgLayer.overrides,
+      instanceConfigLockedByFile: this.instanceConfigService?.isLockedByPolicyFile() ?? false,
+      instanceEnvOverrides: envLayer.overrides,
+      workspaceOverrides: wsOverrides,
+      perspective: 'workspace',
+    });
+
     const disabledTeamspaceIds: string[] = [];
     for (const ts of teamspaces) {
       const parsed = parseTeamspaceSecurityPolicy(ts.security_policy);
@@ -825,7 +1122,9 @@ export class SecurityPolicyService {
     }
 
     return {
-      disablePublicLinkWorkspace: Boolean(wsPolicy?.disable_public_page_sharing),
+      disablePublicLinkWorkspace: Boolean(
+        matrix.controls.disable_public_page_sharing.effectiveValue,
+      ),
       disabledPublicLinkTeamspaceIds: disabledTeamspaceIds,
     };
   }

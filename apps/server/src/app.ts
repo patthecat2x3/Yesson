@@ -72,6 +72,14 @@ import {
   type OutboundEgressPolicy,
   registerHttpHardening,
 } from './modules/security/http-hardening.js';
+import {
+  InstanceSecurityConfigService,
+  type InstanceSecurityConfigServiceOptions,
+} from './modules/security/instance-config-service.js';
+import {
+  assertLocalOnlyBootSafe,
+  registerLocalOnlyGuard,
+} from './modules/security/local-only-guard.js';
 import { SecurityPolicyService } from './modules/security/policy-service.js';
 import { attachRuntimeRouteRegistry } from './modules/security/route-manifest.js';
 import { registerSecurityRoutes } from './modules/security/routes.js';
@@ -135,6 +143,7 @@ export interface BuildServerOptions {
   enableRetentionScheduler?: boolean;
   enableBulkExportWorker?: boolean;
   pdfRenderer?: PdfRenderer;
+  instanceSecurityConfig?: InstanceSecurityConfigServiceOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -150,14 +159,21 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     config.allowActorSpoofing = config.nodeEnv === 'test' && !config.requireAuth;
   }
 
+  const instanceConfigService = new InstanceSecurityConfigService(
+    config,
+    options.instanceSecurityConfig,
+  );
+  assertLocalOnlyBootSafe(config.host, instanceConfigService.isLocalOnlyActive());
+
   const keyring = createCryptoKeyring({
     authSecret: config.authSecret,
     encryptionKeys: config.encryptionKeys,
     activeKid: config.encryptionActiveKid,
   });
 
-  const resolvedTrustProxy =
-    typeof config.trustProxy === 'number'
+  const resolvedTrustProxy = instanceConfigService.isLocalOnlyActive()
+    ? false
+    : typeof config.trustProxy === 'number'
       ? (_address: string, hop: number) => hop < (config.trustProxy as number)
       : config.trustProxy;
 
@@ -167,6 +183,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   });
 
   attachRuntimeRouteRegistry(app);
+
+  registerLocalOnlyGuard(app, {
+    isLocalOnlyActive: () => instanceConfigService.isLocalOnlyActive(),
+  });
 
   const egressPolicy: OutboundEgressPolicy | undefined =
     config.egressAllowedDomains.length > 0 || config.egressDeniedDomains.length > 0
@@ -401,6 +421,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const securityPolicyService = new SecurityPolicyService(db, {
       ...(config.bootstrapToken ? { bootstrapToken: config.bootstrapToken } : {}),
+      instanceConfigService,
     });
     const identityService = new IdentityService(db, securityPolicyService);
     const permissionsService = new PermissionsService(db, identityService, securityPolicyService);
@@ -443,7 +464,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       },
     });
     const scimService = new ScimService(db, authAdapter, securityPolicyService, config.authBaseUrl);
-    registerSecurityRoutes(app, securityPolicyService, ssoService, scimService, authAdapter);
+    registerSecurityRoutes(
+      app,
+      securityPolicyService,
+      ssoService,
+      scimService,
+      authAdapter,
+      instanceConfigService,
+    );
 
     const teamspacesService = new TeamspacesService(db, identityService);
     registerTeamspaceRoutes(app, teamspacesService);
@@ -525,6 +553,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         allowActorSpoofing: config.allowActorSpoofing,
         ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
         valkeyPrefix: config.valkeyPrefix,
+        ...(instanceConfigService.isLocalOnlyActive() ? { address: config.host } : {}),
         port: config.hocuspocusPort,
         onAfterStoreDocument: async (workspaceId) => {
           try {

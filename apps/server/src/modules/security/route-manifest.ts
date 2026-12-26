@@ -504,6 +504,18 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
       'Read effective workspace/teamspace policy',
     ],
     [
+      'GET',
+      '/:workspaceId/security/profile',
+      'workspace_acl',
+      'Read resolved 5-tier tightening-only security profile matrix and warnings',
+    ],
+    [
+      'POST',
+      '/:workspaceId/security/profile/reset',
+      'workspace_admin',
+      'Reset workspace custom security overrides to active preset baseline',
+    ],
+    [
       'POST',
       '/:workspaceId/security/bootstrap-admin',
       'workspace_admin',
@@ -579,6 +591,18 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     '/workspaces/:workspaceId/published-pages',
     'workspace_acl',
     'List published pages in workspace (direct alias)',
+  ),
+  secured(
+    'GET',
+    '/api/security/instance-config',
+    'workspace_acl',
+    'Inspect host/instance security preset, locks, and live exposure warnings',
+  ),
+  secured(
+    'PUT',
+    '/api/security/instance-config',
+    'host_admin',
+    'Update host/instance security preset or overrides (forbids remote local_only toggle)',
   ),
   secured('GET', '/api/users/:userId', 'workspace_acl', 'Read user profile'),
   secured('POST', '/api/guest-invites/accept', 'workspace_acl', 'Accept guest invite'),

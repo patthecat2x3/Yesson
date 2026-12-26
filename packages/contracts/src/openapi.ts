@@ -36,8 +36,12 @@ import {
   EffectiveSecurityPolicySchema,
   InstanceBootstrapRequestSchema,
   InstanceBootstrapResponseSchema,
+  InstanceSecurityConfigFileSchema,
+  InstanceSecurityConfigSnapshotSchema,
   ParseSamlMetadataRequestSchema,
   ParseSamlMetadataResponseSchema,
+  ResolvedSecurityControlSchema,
+  ResolvedSecurityProfileSchema,
   RouteSecurityClassificationSchema,
   ScimErrorSchema,
   ScimGroupSchema,
@@ -45,12 +49,17 @@ import {
   ScimPatchRequestSchema,
   ScimTokenListResponseSchema,
   ScimUserSchema,
+  SecurityExposureWarningSchema,
+  SecurityPolicySourceSchema,
+  SecurityPresetSchema,
+  SecurityProfileControlsSchema,
   SsoDiscoverRequestSchema,
   SsoDiscoverResponseSchema,
   SsoInitiateRequestSchema,
   SsoInitiateResponseSchema,
   SsoProviderListResponseSchema,
   SsoProviderSchema,
+  UpdateInstanceSecurityConfigRequestSchema,
   UpdateSsoProviderRequestSchema,
   UpdateWorkspaceSecurityPolicyRequestSchema,
   WorkspaceBootstrapAdminRequestSchema,
@@ -2793,6 +2802,76 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Effective resolved security policy',
         content: { 'application/json': { schema: EffectiveSecurityPolicySchema } },
+      },
+    },
+  });
+
+  // 5-Tier Security Profiles & Instance Security Config (MS-14 Part 2)
+  registry.register('SecurityPolicySource', SecurityPolicySourceSchema);
+  registry.register('SecurityPreset', SecurityPresetSchema);
+  registry.register('SecurityProfileControls', SecurityProfileControlsSchema);
+  registry.register('ResolvedSecurityControl', ResolvedSecurityControlSchema);
+  registry.register('SecurityExposureWarning', SecurityExposureWarningSchema);
+  registry.register('ResolvedSecurityProfile', ResolvedSecurityProfileSchema);
+  registry.register('InstanceSecurityConfigFile', InstanceSecurityConfigFileSchema);
+  registry.register('InstanceSecurityConfigSnapshot', InstanceSecurityConfigSnapshotSchema);
+  registry.register(
+    'UpdateInstanceSecurityConfigRequest',
+    UpdateInstanceSecurityConfigRequestSchema,
+  );
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/security/profile',
+    summary:
+      'Resolve the complete 5-tier tightening-only security profile matrix with per-control provenance and live exposure warnings',
+    tags: ['Security & SSO'],
+    responses: {
+      200: {
+        description: 'Resolved 5-tier security profile',
+        content: { 'application/json': { schema: ResolvedSecurityProfileSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/security/profile/reset',
+    summary: 'Reset workspace custom security overrides back to the active preset baseline',
+    tags: ['Security & SSO'],
+    responses: {
+      200: {
+        description: 'Workspace security policy reset to preset baseline',
+        content: { 'application/json': { schema: WorkspaceSecurityPolicySchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/security/instance-config',
+    summary: 'Inspect host/instance security preset, env/config locks, and live exposure warnings',
+    tags: ['Security'],
+    responses: {
+      200: {
+        description: 'Instance security configuration snapshot',
+        content: { 'application/json': { schema: InstanceSecurityConfigSnapshotSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/security/instance-config',
+    summary:
+      'Update host/instance security preset or overrides (forbids switching to local_only from remote sessions)',
+    tags: ['Security'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateInstanceSecurityConfigRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated instance security configuration snapshot',
+        content: { 'application/json': { schema: InstanceSecurityConfigSnapshotSchema } },
       },
     },
   });

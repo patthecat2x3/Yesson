@@ -984,6 +984,16 @@ export type WebhookDeliveryUpdate = Updateable<WebhookDeliveryTable>;
 export interface WorkspaceSecurityPolicyTable {
   id: string;
   workspace_id: string;
+  security_preset: ColumnType<
+    'local_only' | 'low' | 'medium' | 'high' | 'extreme' | null,
+    'local_only' | 'low' | 'medium' | 'high' | 'extreme' | null | undefined,
+    'local_only' | 'low' | 'medium' | 'high' | 'extreme' | null
+  >;
+  control_overrides: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
   enforce_sso: ColumnType<boolean, boolean | undefined, boolean>;
   owner_break_glass_enabled: ColumnType<boolean, boolean | undefined, boolean>;
   allowed_email_domains: ColumnType<

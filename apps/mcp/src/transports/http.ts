@@ -38,6 +38,8 @@ export interface HttpMcpServerOptions {
   expectedAudience?: string;
   /** When true, rejects tokens lacking an explicit matching `aud`/`audience`/`resource` claim. */
   requireExplicitAudience?: boolean;
+  /** When true (or when YESSON_LOCAL_ONLY=true / YESSON_SECURITY_PRESET=local_only), refuses remote MCP HTTP startup. */
+  localOnly?: boolean;
   /** Injectable clock for deterministic TTL tests. */
   now?: () => number;
 }
@@ -309,6 +311,16 @@ function sendJson(
 export async function createHttpMcpServer(
   options: HttpMcpServerOptions,
 ): Promise<RunningHttpMcpServer> {
+  const effectiveLocalOnly =
+    options.localOnly ??
+    (process.env['YESSON_LOCAL_ONLY'] === 'true' ||
+      process.env['YESSON_SECURITY_PRESET'] === 'local_only');
+  if (effectiveLocalOnly) {
+    throw new Error(
+      'Remote MCP HTTP transport is disabled in local_only security mode; use stdio transport instead.',
+    );
+  }
+
   const apiBaseUrl = options.apiBaseUrl.replace(/\/+$/, '');
   const host = options.host ?? '127.0.0.1';
   const requestedPort = options.port ?? 3002;
