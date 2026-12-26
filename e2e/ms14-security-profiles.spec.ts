@@ -1,0 +1,401 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import net from 'node:net';
+import path from 'node:path';
+import { Pool } from 'pg';
+
+const REPO_ROOT = path.resolve(process.cwd());
+const BASE_DATABASE_URL =
+  process.env['DATABASE_URL'] ??
+  'postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev';
+const E2E_AUTH_SECRET = 'yesson-e2e-ms14-high-entropy-auth-secret-32bytes-minimum';
+const WCAG_21_AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+async function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      if (!addr || typeof addr === 'string') {
+        srv.close(() => reject(new Error('Could not allocate free port')));
+        return;
+      }
+      const { port } = addr;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForHttpOk(url: string, timeoutMs = 25_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // Server still booting
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+async function runPnpmCommand(
+  args: string[],
+  env: Record<string, string | undefined>,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', args, {
+      cwd: REPO_ROOT,
+      shell: process.platform === 'win32',
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr?.on('data', (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on('exit', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`pnpm ${args.join(' ')} failed (${code}): ${stderr}`));
+    });
+    child.on('error', reject);
+  });
+}
+
+async function stopChildProcess(child: ChildProcess | null): Promise<void> {
+  if (!child || child.killed || child.pid === undefined) return;
+  if (process.platform === 'win32') {
+    await new Promise<void>((resolve) => {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+      });
+      killer.on('exit', () => resolve());
+      killer.on('error', () => resolve());
+    });
+  } else {
+    child.kill('SIGTERM');
+  }
+}
+
+function buildEphemeralDbUrl(
+  baseUrl: string,
+  dbName: string,
+): {
+  adminUrl: string;
+  ephemeralUrl: string;
+} {
+  const parsed = new URL(baseUrl);
+  const admin = new URL(baseUrl);
+  admin.pathname = '/postgres';
+  parsed.pathname = `/${dbName}`;
+  return {
+    adminUrl: admin.toString(),
+    ephemeralUrl: parsed.toString(),
+  };
+}
+
+async function openSecuritySettings(page: Page): Promise<void> {
+  await page.getByTestId('sidebar-more-btn').click();
+  await page.getByTestId('open-settings-btn').click();
+  await expect(page.getByTestId('settings-modal')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('settings-tab-security').click();
+  await expect(page.getByTestId('security-settings-panel')).toBeVisible({ timeout: 10_000 });
+}
+
+test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overrides, Host Locks & Exposure Warnings', () => {
+  test('verifies single consolidated tab, 5-tier preset switching, custom override tracking, 1-click reset, search, host-locked read-only network controls, and remote Local-only disablement', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+
+    const dbName = `yesson_e2e_ms14_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const { adminUrl, ephemeralUrl } = buildEphemeralDbUrl(BASE_DATABASE_URL, dbName);
+    const adminPool = new Pool({ connectionString: adminUrl });
+    const loopbackPort = await getFreePort();
+    const remotePort = await getFreePort();
+    const loopbackOrigin = `http://localhost:${loopbackPort}`;
+    const remoteOrigin = `http://localhost:${remotePort}`;
+
+    let loopbackServer: ChildProcess | null = null;
+    let remoteServer: ChildProcess | null = null;
+    const context = await browser.newContext();
+    const remoteContext = await browser.newContext();
+
+    const ownerEmail = 'sec-owner@acme.example.com';
+    const ownerPassword = 'OwnerStrongPassword123!';
+    const ownerName = 'Security Owner';
+    const workspaceName = 'Acme Hardened HQ';
+
+    try {
+      // 1. Provision isolated empty Postgres 17 database and run migrations
+      await adminPool.query(`CREATE DATABASE "${dbName}"`);
+      await runPnpmCommand(['--filter', '@yesson/server', 'db:migrate'], {
+        DATABASE_URL: ephemeralUrl,
+      });
+
+      // 2. Boot loopback live server (HOST=127.0.0.1, REQUIRE_AUTH=true)
+      loopbackServer = spawn(
+        process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
+        ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
+        {
+          cwd: REPO_ROOT,
+          shell: process.platform === 'win32',
+          env: {
+            ...process.env,
+            NODE_ENV: 'development',
+            HOST: '127.0.0.1',
+            PORT: String(loopbackPort),
+            DATABASE_URL: ephemeralUrl,
+            REQUIRE_AUTH: 'true',
+            AUTH_SECRET: E2E_AUTH_SECRET,
+            AUTH_BASE_URL: loopbackOrigin,
+            AUTH_TRUSTED_ORIGINS: 'http://localhost:5173',
+            WEBAUTHN_RP_ID: 'localhost',
+            WEBAUTHN_RP_NAME: 'Yesson',
+            ENABLE_HOCUSPOCUS: 'false',
+            ENABLE_PG_BOSS: 'false',
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      await waitForHttpOk(`${loopbackOrigin}/health`, 25_000);
+
+      const page = await context.newPage();
+      const pageErrors: string[] = [];
+      const unexpectedConsoleErrors: string[] = [];
+      page.on('pageerror', (err) => {
+        pageErrors.push(err.message);
+      });
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') {
+          const text = msg.text();
+          if (!text.includes('401 (Unauthorized)') && !text.includes('WebSocket connection to')) {
+            unexpectedConsoleErrors.push(text);
+          }
+        }
+      });
+
+      // Bootstrap owner account & workspace
+      const loopbackAppUrl = `/?api=${encodeURIComponent(loopbackOrigin)}`;
+      await page.goto(loopbackAppUrl);
+      await expect(page.getByTestId('first-run-bootstrap-view')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('bootstrap-name-input').fill(ownerName);
+      await page.getByTestId('bootstrap-email-input').fill(ownerEmail);
+      await page.getByTestId('bootstrap-password-input').fill(ownerPassword);
+      await page.getByTestId('bootstrap-confirm-password-input').fill(ownerPassword);
+      await page.getByTestId('bootstrap-workspace-name-input').fill(workspaceName);
+      await page.getByTestId('bootstrap-submit-btn').click();
+
+      await expect(page.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('[data-adapter-mode="server-api"]')).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // -----------------------------------------------------------------------
+      // Step 1: Consolidated Single Security Tab, R1 Guard, 5-Tier Presets & 31 Controls
+      // -----------------------------------------------------------------------
+      await openSecuritySettings(page);
+
+      // Zero duplicate security tabs in SettingsModal
+      await expect(page.locator('[data-testid="settings-tab-security"]')).toHaveCount(1);
+      await expect(
+        page.locator('[data-testid^="settings-tab-"][data-testid*="security"]'),
+      ).toHaveCount(1);
+
+      const panel = page.getByTestId('security-settings-panel');
+      // R1: Zero billing, paywall, or embedded AI text
+      await expect(panel).not.toContainText(
+        /Upgrade|Billing|Enterprise Plan|Seat limit|Notion AI/i,
+      );
+
+      // All 5 tier preset cards render, Medium active by default on fresh workspace
+      await expect(page.getByTestId('security-preset-selector')).toBeVisible();
+      for (const presetId of ['local_only', 'low', 'medium', 'high', 'extreme']) {
+        await expect(page.getByTestId(`security-preset-card-${presetId}`)).toBeVisible();
+      }
+      await expect(page.getByTestId('security-preset-card-medium')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('security-custom-overrides-badge')).toHaveCount(0);
+
+      // All 5 UI categories & all 31 controls render with valid effective source badges
+      for (const catId of [
+        'auth_mfa_sso_scim',
+        'network_tls_cors_ip_egress',
+        'access_sharing_sandboxing',
+        'crypto_signed_urls_logs',
+        'rate_limits_audit',
+      ]) {
+        await expect(page.getByTestId(`security-category-section-${catId}`)).toBeVisible();
+      }
+      await expect(page.locator('[data-testid^="security-control-row-"]')).toHaveCount(31);
+      const sourceBadges = page.locator('[data-testid^="security-control-source-"]');
+      await expect(sourceBadges).toHaveCount(31);
+      const badgeTexts = await sourceBadges.allTextContents();
+      for (const txt of badgeTexts) {
+        expect(['Host Config', 'Preset', 'Workspace', 'Teamspace']).toContain(txt.trim());
+      }
+
+      // -----------------------------------------------------------------------
+      // Step 2: Live Search & Host-Locked Read-Only Network Controls
+      // -----------------------------------------------------------------------
+      await page.getByTestId('security-controls-search').fill('CORS');
+      await expect(page.getByTestId('security-control-row-strict_cors_allowlist')).toBeVisible();
+      await expect(page.getByTestId('security-control-locked-strict_cors_allowlist')).toBeVisible();
+      await expect(page.getByTestId('security-control-input-strict_cors_allowlist')).toBeDisabled();
+      await expect(page.getByTestId('security-control-row-disable_export')).toHaveCount(0);
+
+      // Clear search restores all 31 controls
+      await page.getByTestId('security-controls-search-clear').click();
+      await expect(page.locator('[data-testid^="security-control-row-"]')).toHaveCount(31);
+
+      // -----------------------------------------------------------------------
+      // Step 3: Preset Switching (Low -> Exposure Warnings, High -> Persist Reload)
+      // -----------------------------------------------------------------------
+      await page.getByTestId('security-preset-card-low').click();
+      await expect(page.getByTestId('security-preset-card-low')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+        { timeout: 10_000 },
+      );
+      await expect(page.getByTestId('security-exposure-banner')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('security-warning-mfa_disabled_for_admins')).toBeVisible();
+
+      // Switch to High preset -> verify live warnings & persistence across full page reload
+      await page.getByTestId('security-preset-card-high').click();
+      await expect(page.getByTestId('security-preset-card-high')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+        { timeout: 10_000 },
+      );
+      await expect(page.getByTestId('security-exposure-banner')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('security-warning-missing_usercontent_origin')).toBeVisible();
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
+      await openSecuritySettings(page);
+      await expect(page.getByTestId('security-preset-card-high')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+        { timeout: 10_000 },
+      );
+
+      // -----------------------------------------------------------------------
+      // Step 4: Custom Override Tracking & 1-Click Reset-to-Preset
+      // -----------------------------------------------------------------------
+      // On High, disable_export defaults to false; tightening to true produces 1 Workspace override
+      await page.getByTestId('security-toggle-disable-export').click();
+      await expect(page.getByTestId('security-toggle-disable-export')).toHaveAttribute(
+        'aria-checked',
+        'true',
+        { timeout: 10_000 },
+      );
+      await expect(page.getByTestId('security-custom-overrides-badge')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.getByTestId('security-custom-overrides-badge')).toHaveText(
+        'Custom (1 override from High)',
+      );
+      await expect(page.getByTestId('security-control-source-disable_export')).toHaveText(
+        'Workspace',
+      );
+      await expect(page.getByTestId('security-reset-preset-btn')).toBeEnabled();
+
+      // WCAG 2.1 AA audit on upgraded Security Settings Panel (zero severe violations)
+      const axeResults = await new AxeBuilder({ page })
+        .include('[data-testid="security-settings-panel"]')
+        .withTags(WCAG_21_AA_TAGS)
+        .analyze();
+      const severeViolations = axeResults.violations.filter(
+        (v) => v.impact === 'critical' || v.impact === 'serious',
+      );
+      expect(severeViolations, 'WCAG 2.1 AA violations on SecuritySettingsPanel').toEqual([]);
+
+      // 1-click Reset-to-Preset clears override badge, reverts toggle, and persists across reload
+      await page.getByTestId('security-reset-preset-btn').click();
+      await expect(page.getByTestId('security-custom-overrides-badge')).toHaveCount(0, {
+        timeout: 10_000,
+      });
+      await expect(page.getByTestId('security-toggle-disable-export')).toHaveAttribute(
+        'aria-checked',
+        'false',
+        { timeout: 10_000 },
+      );
+      await expect(page.getByTestId('security-reset-preset-btn')).toBeDisabled();
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
+      await openSecuritySettings(page);
+      await expect(page.getByTestId('security-custom-overrides-badge')).toHaveCount(0);
+      await expect(page.getByTestId('security-toggle-disable-export')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      );
+
+      // -----------------------------------------------------------------------
+      // Step 5: Remote / Non-Loopback Server Disables Local-only Preset with Explanation
+      // -----------------------------------------------------------------------
+      remoteServer = spawn(
+        process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
+        ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
+        {
+          cwd: REPO_ROOT,
+          shell: process.platform === 'win32',
+          env: {
+            ...process.env,
+            NODE_ENV: 'development',
+            HOST: '0.0.0.0',
+            PORT: String(remotePort),
+            DATABASE_URL: ephemeralUrl,
+            REQUIRE_AUTH: 'true',
+            AUTH_SECRET: E2E_AUTH_SECRET,
+            AUTH_BASE_URL: remoteOrigin,
+            AUTH_TRUSTED_ORIGINS: 'http://localhost:5173',
+            WEBAUTHN_RP_ID: 'localhost',
+            WEBAUTHN_RP_NAME: 'Yesson',
+            ENABLE_HOCUSPOCUS: 'false',
+            ENABLE_PG_BOSS: 'false',
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      await waitForHttpOk(`${remoteOrigin}/health`, 25_000);
+
+      const remotePage = await remoteContext.newPage();
+      await remotePage.goto(`/?api=${encodeURIComponent(remoteOrigin)}`);
+      await expect(remotePage.getByTestId('auth-gate-view')).toBeVisible({ timeout: 15_000 });
+      await remotePage.getByTestId('auth-email-input').fill(ownerEmail);
+      await remotePage.getByTestId('auth-password-input').fill(ownerPassword);
+      await remotePage.getByTestId('auth-submit-btn').click();
+      await expect(remotePage.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
+
+      await openSecuritySettings(remotePage);
+      await expect(remotePage.getByTestId('security-preset-card-local_only')).toBeDisabled({
+        timeout: 10_000,
+      });
+      await expect(remotePage.getByTestId('security-preset-local-only-reason')).toBeVisible();
+      await expect(remotePage.getByTestId('security-preset-local-only-reason')).toContainText(
+        /remote|loopback/i,
+      );
+      await expect(
+        remotePage.getByTestId('security-warning-local_only_remote_toggle_blocked'),
+      ).toBeVisible();
+
+      expect(pageErrors).toEqual([]);
+      expect(unexpectedConsoleErrors).toEqual([]);
+    } finally {
+      await context.close();
+      await remoteContext.close();
+      await stopChildProcess(loopbackServer);
+      await stopChildProcess(remoteServer);
+      await adminPool.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`).catch(() => {});
+      await adminPool.end();
+    }
+  });
+});
