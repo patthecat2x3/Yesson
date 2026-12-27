@@ -29,6 +29,11 @@ const PUBLIC_ROUTE_PREFIXES = [
 
 const PROTECTED_AUTH_PREFIXES = ['/api/auth/sessions', '/api/auth/mfa/'] as const;
 
+function isHostAdminRoute(url: string): boolean {
+  const pathOnly = url.split('?')[0] ?? url;
+  return pathOnly === '/host-admin' || pathOnly.startsWith('/host-admin/');
+}
+
 function isDedicatedBearerRoute(url: string): boolean {
   const pathOnly = url.split('?')[0] ?? url;
   return (
@@ -36,7 +41,8 @@ function isDedicatedBearerRoute(url: string): boolean {
     pathOnly === '/scim/v2' ||
     pathOnly.startsWith('/scim/v2/') ||
     pathOnly === '/oauth/token' ||
-    pathOnly === '/oauth/revoke'
+    pathOnly === '/oauth/revoke' ||
+    isHostAdminRoute(pathOnly)
   );
 }
 
@@ -131,6 +137,7 @@ export function registerAuthContextHook(
       !request.actorId &&
       !request.isPublicLinkRequest &&
       !isPublicRoute(request.url) &&
+      !isHostAdminRoute(request.url) &&
       !isSignedBlobFetchRequest(request)
     ) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');

@@ -567,6 +567,21 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
           anonRes.statusCode,
           `Expected 401 anonymous on ${entry.classification} ${entry.method} ${entry.url} (got ${anonRes.statusCode}: ${anonRes.body})`,
         ).toBe(401);
+
+        // Machine-level `/host-admin/*` control plane must NEVER accept Workspace Owner/Admin cookies (ADR-0009)
+        if (entry.classification === 'host_admin' && entry.url.startsWith('/host-admin')) {
+          const ownerRes = await strictApp.inject({
+            method: injectMethod,
+            url,
+            headers: { cookie: ownerA.cookie },
+            ...(hasBody ? { payload: {} } : {}),
+          });
+          expect(
+            ownerRes.statusCode,
+            `Expected 403 for Workspace Owner cookie on ${entry.method} ${entry.url} (got ${ownerRes.statusCode}: ${ownerRes.body})`,
+          ).toBe(403);
+        }
+
         executedNegativeTestIds.add(entry.negativeTestId!);
       }
     }

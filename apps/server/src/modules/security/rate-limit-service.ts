@@ -653,9 +653,11 @@ export function classifyHttpRateLimitSurface(
     return null;
   }
 
-  // Auth surface (login, signup, password reset, MFA verification, SSO, OAuth token)
+  // Auth surface (login, signup, password reset, MFA verification, SSO, OAuth token, /host-admin/*)
   if (
     AUTH_EXACT_PATHS.has(pathOnly) ||
+    pathOnly === '/host-admin' ||
+    pathOnly.startsWith('/host-admin/') ||
     /^\/api\/auth\/sso\/[^/]+\/initiate$/.test(pathOnly) ||
     /^\/api\/auth\/sso\/saml\/[^/]+\/acs$/.test(pathOnly) ||
     /^\/api\/auth\/sso\/oidc\/[^/]+\/callback$/.test(pathOnly)

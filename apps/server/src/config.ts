@@ -37,8 +37,8 @@ export interface ServerConfig {
   logLevel: string;
   version: string;
   apiVersion: string;
-  databaseUrl?: string;
-  valkeyUrl?: string;
+  databaseUrl?: string | undefined;
+  valkeyUrl?: string | undefined;
   valkeyPrefix: string;
   enablePgBoss: boolean;
   enableHocuspocus: boolean;
@@ -60,6 +60,10 @@ export interface ServerConfig {
   securityPolicyFile?: string;
   explicitEnvKeys: ReadonlySet<string>;
   localDataDir: string;
+  backupRoot: string;
+  hostAdminToken?: string | undefined;
+  hostAdminAllowLoopback: boolean;
+  hostAdminLoopbackOnly: boolean;
   authSecret: string;
   authBaseUrl: string;
   authTrustedOrigins: string[];
@@ -290,6 +294,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const localDataDir = path.resolve(
     env['YESSON_DATA_DIR'] ?? env['DATA_DIR'] ?? path.dirname(blobStoreLocalDir),
   );
+  const backupRoot = path.resolve(env['BACKUP_ROOT'] ?? path.join(localDataDir, 'backups'));
+
+  const rawHostAdminToken = env['HOST_ADMIN_TOKEN']?.trim();
+  if (
+    rawHostAdminToken !== undefined &&
+    rawHostAdminToken.length > 0 &&
+    Buffer.byteLength(rawHostAdminToken, 'utf8') < MIN_AUTH_SECRET_BYTES
+  ) {
+    throw new Error(
+      `HOST_ADMIN_TOKEN must be at least ${MIN_AUTH_SECRET_BYTES} bytes (fail-closed startup policy)`,
+    );
+  }
+  const hostAdminAllowLoopback = env['HOST_ADMIN_ALLOW_LOOPBACK'] === 'true';
+  const hostAdminLoopbackOnly = env['HOST_ADMIN_LOOPBACK_ONLY'] === 'true' || localOnly;
 
   // Fail-closed auth default: REQUIRE_AUTH defaults to `true` unless explicitly set to `'false'`.
   // Policy file `controls.require_auth: true` tightens above env; `false` is forbidden in production.
@@ -478,6 +496,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ...(securityPolicyFile ? { securityPolicyFile } : {}),
     explicitEnvKeys,
     localDataDir,
+    backupRoot,
+    hostAdminAllowLoopback,
+    hostAdminLoopbackOnly,
     authSecret,
     authBaseUrl,
     authTrustedOrigins: parseTrustedOrigins(env['AUTH_TRUSTED_ORIGINS']),
@@ -594,6 +615,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL']) {
     config.blobStoreGdriveUploadBaseUrl = env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL'];
+  }
+  if (rawHostAdminToken && rawHostAdminToken.length > 0) {
+    config.hostAdminToken = rawHostAdminToken;
   }
   if (env['BOOTSTRAP_TOKEN'] && env['BOOTSTRAP_TOKEN'].trim().length > 0) {
     config.bootstrapToken = env['BOOTSTRAP_TOKEN'].trim();

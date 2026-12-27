@@ -30,6 +30,18 @@ import {
   VerifyPageRequestSchema,
 } from './wiki.js';
 import {
+  CreateHostBackupRequestSchema,
+  CreateHostBackupResponseSchema,
+  HostBackupListResponseSchema,
+  HostNetworkDiagnosticsResponseSchema,
+  HostStatusResponseSchema,
+  HostUpgradeStatusResponseSchema,
+  PrepareHostUpgradeRequestSchema,
+  PrepareHostUpgradeResponseSchema,
+  RollbackHostUpgradeRequestSchema,
+  RollbackHostUpgradeResponseSchema,
+} from './hosting.js';
+import {
   BootstrapStatusResponseSchema,
   CreateScimTokenRequestSchema,
   CreateScimTokenResponseSchema,
@@ -3939,6 +3951,197 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     bearerFormat: 'SCIM Token',
     description:
       'Workspace-scoped SCIM 2.0 Provisioning Bearer Token (`Authorization: Bearer scim_...`).',
+  });
+  registry.registerComponent('securitySchemes', 'hostAdminBearerAuth', {
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'Host Admin Token',
+    description:
+      'Machine-level Host Control Plane Token (`Authorization: Bearer <HOST_ADMIN_TOKEN>` or `X-Host-Admin-Token`). Never accepts workspace session cookies.',
+  });
+
+  // -------------------------------------------------------------------------
+  // Host Control Plane (`/host-admin/*` — ADR-0009 / MS-16)
+  // -------------------------------------------------------------------------
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/status',
+    summary:
+      'Inspect host-level runtime status, Postgres engine health, disk usage, and control-plane trust boundary posture (works in bootstrap mode when DB is stopped)',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Host control-plane status',
+        content: { 'application/json': { schema: HostStatusResponseSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/diagnostics/network',
+    summary:
+      'Inspect bind address, LAN interfaces, TLS posture, and LAN HTTPS PWA/WebAuthn readiness',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Host network and TLS diagnostics',
+        content: { 'application/json': { schema: HostNetworkDiagnosticsResponseSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/backups',
+    summary: 'List verified host backup snapshots under BACKUP_ROOT',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Host backup snapshots',
+        content: { 'application/json': { schema: HostBackupListResponseSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/backups',
+    summary: 'Create a SHA-256 verified host backup snapshot',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: CreateHostBackupRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Host backup snapshot created',
+        content: { 'application/json': { schema: CreateHostBackupResponseSchema } },
+      },
+      400: {
+        description: 'Invalid backup request',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/upgrade/status',
+    summary: 'Read host upgrade and rollback state',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Host upgrade state',
+        content: { 'application/json': { schema: HostUpgradeStatusResponseSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/upgrade/prepare',
+    summary: 'Create mandatory pre-upgrade backup snapshot and prepare safe upgrade plan',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: PrepareHostUpgradeRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Pre-upgrade backup created and upgrade prepared',
+        content: { 'application/json': { schema: PrepareHostUpgradeResponseSchema } },
+      },
+      400: {
+        description: 'Invalid upgrade target version',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/upgrade/rollback',
+    summary: 'Verify snapshot manifest integrity and execute 1-click rollback to a previous backup',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: RollbackHostUpgradeRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Rollback verified and applied',
+        content: { 'application/json': { schema: RollbackHostUpgradeResponseSchema } },
+      },
+      400: {
+        description: 'Invalid backup identifier',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      404: {
+        description: 'Backup snapshot not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
   });
 
   const generator = new OpenApiGeneratorV31(registry.definitions);

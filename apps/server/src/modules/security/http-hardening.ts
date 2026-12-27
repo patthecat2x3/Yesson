@@ -492,7 +492,9 @@ function isCsrfExemptPath(url: string): boolean {
     pathOnly === '/scim/v2' ||
     pathOnly.startsWith('/scim/v2/') ||
     pathOnly === '/oauth/token' ||
-    pathOnly === '/oauth/revoke'
+    pathOnly === '/oauth/revoke' ||
+    pathOnly === '/host-admin' ||
+    pathOnly.startsWith('/host-admin/')
   ) {
     return true;
   }
@@ -577,6 +579,8 @@ export async function registerHttpHardening(
       'Content-Type',
       'Authorization',
       'X-CSRF-Token',
+      'X-Host-Admin-Token',
+      'X-Yesson-Host-Ipc',
       'X-Workspace-Id',
       'X-Block-Id',
       'X-Filename',

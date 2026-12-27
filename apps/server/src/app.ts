@@ -18,6 +18,11 @@ import { BlocksService } from './modules/blocks/service.js';
 import { registerSyncedBlockRoutes } from './modules/blocks/synced-routes.js';
 import { registerGraphRoutes } from './modules/graph/routes.js';
 import { GraphService } from './modules/graph/service.js';
+import { registerHostingRoutes } from './modules/hosting/routes.js';
+import {
+  HostingControlPlaneService,
+  type HostingControlPlaneServiceOptions,
+} from './modules/hosting/service.js';
 import { registerCommentRoutes } from './modules/comments/routes.js';
 import { CommentsService } from './modules/comments/service.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
@@ -152,6 +157,7 @@ export interface BuildServerOptions {
   enableBulkExportWorker?: boolean;
   pdfRenderer?: PdfRenderer;
   instanceSecurityConfig?: InstanceSecurityConfigServiceOptions;
+  hosting?: HostingControlPlaneServiceOptions;
 }
 
 export async function buildServer(options: BuildServerOptions = {}): Promise<FastifyInstance> {
@@ -272,7 +278,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         }
       : undefined;
 
-  await registerHttpHardening(app, {
+  const { allowedOrigins } = await registerHttpHardening(app, {
     authSecret: config.authSecret,
     authBaseUrl: config.authBaseUrl,
     nodeEnv: config.nodeEnv,
@@ -926,6 +932,24 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       registerSearchRoutes(app, options.searchAdapter);
     }
   }
+  // Dedicated machine-level Host Control Plane (`/host-admin/*` — ADR-0009).
+  // Registered unconditionally outside `if (db)` so bootstrap diagnostics, backup listing,
+  // and rollback remain operational even when PostgreSQL is stopped or unconfigured.
+  const hostingService = new HostingControlPlaneService(
+    config,
+    instanceConfigService,
+    db,
+    blobStore,
+    options.hosting,
+  );
+  await registerHostingRoutes(app, hostingService, {
+    ...(config.hostAdminToken ? { hostAdminToken: config.hostAdminToken } : {}),
+    allowLoopbackIpc: config.hostAdminAllowLoopback,
+    isLoopbackOnlyEnforced: () =>
+      config.hostAdminLoopbackOnly || instanceConfigService.isLocalOnlyActive(),
+    allowedOrigins,
+  });
+
   registerSyncedBlockRoutes(app, db, resolvedPermissionsService);
   registerMediaRoutes(app, {
     db,

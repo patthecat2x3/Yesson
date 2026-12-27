@@ -16,6 +16,7 @@ const SENSITIVE_FIELD_NAMES = [
   'session_token',
   'csrf_token',
   'bootstrap_token',
+  'host_admin_token',
   'reset_token',
   'code_verifier',
   'bearer',
@@ -44,6 +45,7 @@ const SENSITIVE_HEADER_NAMES = new Set<string>([
   'set-cookie',
   'x-csrf-token',
   'x-bootstrap-token',
+  'x-host-admin-token',
   'x-api-key',
   'x-yesson-signature-256',
 ]);
@@ -60,6 +62,7 @@ const SENSITIVE_QUERY_PARAMS = new Set<string>([
   'secret',
   'api_key',
   'bootstrap_token',
+  'host_admin_token',
   'csrf_token',
 ]);
 
@@ -75,6 +78,7 @@ export const PINO_REDACT_PATHS: readonly string[] = [
   'req.headers["set-cookie"]',
   'req.headers["x-csrf-token"]',
   'req.headers["x-bootstrap-token"]',
+  'req.headers["x-host-admin-token"]',
   'req.headers["x-api-key"]',
   'res.headers["set-cookie"]',
   'headers.authorization',
@@ -83,6 +87,7 @@ export const PINO_REDACT_PATHS: readonly string[] = [
   'headers["set-cookie"]',
   'headers["x-csrf-token"]',
   'headers["x-bootstrap-token"]',
+  'headers["x-host-admin-token"]',
   'headers["x-api-key"]',
   '["set-cookie"]',
   '*.["set-cookie"]',
