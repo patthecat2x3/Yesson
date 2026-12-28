@@ -6174,6 +6174,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/host-admin/gdrive/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Google Drive Tier-2/3 configuration (redacted), zero-CASA attestation, and copy-ready snippets */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Google Drive Tier-2/3 configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GDriveConfigResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        /** Save Google Drive Tier-2/3 configuration with AES-256-GCM keyring-encrypted BYO OAuth or rclone S3 bridge secrets */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpsertGDriveConfigRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated Google Drive Tier-2/3 configuration (all secrets redacted) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GDriveConfigResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/gdrive/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run live Google Drive connectivity, folder writeability, and storage quota test (or rclone serve s3 probe) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TestGDriveConnectivityRequest"];
+                };
+            };
+            responses: {
+                /** @description Live Google Drive connectivity & quota test result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GDriveTestResult"] & Record<string, never>;
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/host-admin/mode-switch/execute": {
         parameters: {
             query?: never;
@@ -10347,6 +10501,72 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
+        GDriveAuthMode: "byo_oauth" | "rclone_s3_bridge";
+        GDriveConfigResponse: {
+            api_base_url: string | null;
+            backup_target_path: string;
+            configured: boolean;
+            dr_remote_id: string | null;
+            encrypt_with_crypt: boolean;
+            folder_id: string;
+            has_secrets: boolean;
+            last_test: components["schemas"]["GDriveTestResult"];
+            mode: components["schemas"]["GDriveAuthMode"];
+            oauth_client_id: string | null;
+            oauth_token_url: string | null;
+            obsidian_mirror_enabled: boolean;
+            obsidian_mirror_path: string;
+            rclone_remote_name: string;
+            rclone_s3_bucket: string;
+            rclone_s3_endpoint: string | null;
+            secret_keys_configured: string[];
+            snippets: components["schemas"]["GDriveGeneratedSnippets"];
+            tier2_enabled: boolean;
+            tier3_rclone_enabled: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
+            upload_base_url: string | null;
+            zero_casa_attestation: string;
+        };
+        GDriveConfigSecretsInput: {
+            access_token?: string;
+            client_secret?: string;
+            crypt_password?: string;
+            rclone_s3_access_key_id?: string;
+            rclone_s3_secret_access_key?: string;
+            refresh_token?: string;
+        };
+        GDriveGeneratedSnippets: {
+            backup_and_mirror_command: string;
+            env_snippet_redacted: string;
+            rclone_crypt_config_redacted: string;
+            rclone_serve_s3_command: string;
+            storage_migrate_command: string;
+        };
+        GDriveQuotaInfo: {
+            free_bytes: number | null;
+            limit_bytes: number | null;
+            usage_bytes: number | null;
+            usage_in_drive_bytes: number | null;
+            usage_in_drive_trash_bytes: number | null;
+            used_percent: number | null;
+        } | null;
+        GDriveTestResult: {
+            account_email: string | null;
+            /** Format: date-time */
+            checked_at: string;
+            detail: string;
+            folder_id: string | null;
+            folder_name: string | null;
+            folder_writable: boolean | null;
+            latency_ms: number;
+            mode: components["schemas"]["GDriveAuthMode"];
+            ok: boolean;
+            quota: components["schemas"]["GDriveQuotaInfo"];
+            /** @enum {boolean} */
+            zero_casa_verified: true;
+        } | null;
+        /** @enum {string} */
         GeneralAccessMode: "private" | "workspace" | "public_link";
         GoogleOidcSignInRequest: {
             /** Format: uri */
@@ -12511,21 +12731,33 @@ export interface components {
             value: string;
         };
         /** @enum {string} */
+        SearchBlockType: "page" | "database" | "row";
+        /** @enum {string} */
         SearchMatchSource: "title" | "content" | "both";
+        SearchPropertyFilter: {
+            property_id: string;
+            value?: string | number | boolean;
+            values?: (string | number | boolean)[];
+        };
         SearchQuery: {
+            block_types?: components["schemas"]["SearchBlockType"][];
             created_by?: string | null;
             /** Format: date-time */
             date_from?: string | null;
             /** Format: date-time */
             date_to?: string | null;
+            fuzzy?: boolean;
             in_page_id?: string | null;
             /** @default 20 */
             limit: number;
             /** @default 0 */
             offset: number;
+            property_filters?: components["schemas"]["SearchPropertyFilter"][];
             /** @default  */
             query: string;
+            search_cursor?: string | null;
             sort?: components["schemas"]["SearchSort"] & unknown;
+            tags?: string[];
             teamspace_id?: string | null;
             /** @default false */
             title_only: boolean;
@@ -12533,11 +12765,19 @@ export interface components {
         };
         SearchResponse: {
             engine: string;
+            /** @default false */
+            has_more: boolean;
             items: components["schemas"]["SearchResultItem"][];
+            /** @default null */
+            next_cursor: string | null;
             query: string;
             total: number;
+            /** @default false */
+            total_is_estimate: boolean;
+            used_fuzzy_fallback?: boolean;
         };
         SearchResultItem: {
+            block_type?: string;
             block_uuid: string | null;
             breadcrumb_titles: string[];
             /** Format: date-time */
@@ -12549,6 +12789,7 @@ export interface components {
             parent_id: string | null;
             score: number;
             snippet: string;
+            snippet_html?: string;
             teamspace_id: string | null;
             title: string;
             /** Format: date-time */
@@ -13054,6 +13295,11 @@ export interface components {
             /** @enum {string} */
             driver: "gdrive";
             folder_id: string;
+            oauth_client_id?: string;
+            oauth_client_secret?: string;
+            oauth_refresh_token?: string;
+            /** Format: uri */
+            oauth_token_url?: string;
             /** Format: uri */
             upload_base_url?: string;
         };
@@ -13185,6 +13431,13 @@ export interface components {
             /** @default UTC */
             timezone: string;
         } | null;
+        TestGDriveConnectivityRequest: {
+            folder_id?: string;
+            mode?: components["schemas"]["GDriveAuthMode"];
+            rclone_s3_bucket?: string;
+            /** Format: uri */
+            rclone_s3_endpoint?: string;
+        };
         ToggleCommentReactionRequest: {
             emoji: string;
             user_id?: string;
@@ -13489,6 +13742,39 @@ export interface components {
             owner_break_glass_enabled?: boolean;
             reset_overrides?: boolean;
             security_preset?: components["schemas"]["SecurityPreset"] & (string | null);
+        };
+        UpsertGDriveConfigRequest: {
+            /** Format: uri */
+            api_base_url?: string | null;
+            /** @default yesson-backups */
+            backup_target_path: string;
+            /** @default true */
+            encrypt_with_crypt: boolean;
+            /** @default root */
+            folder_id: string;
+            mode: components["schemas"]["GDriveAuthMode"];
+            oauth_client_id?: string | null;
+            /** Format: uri */
+            oauth_token_url?: string | null;
+            /** @default true */
+            obsidian_mirror_enabled: boolean;
+            /** @default yesson-obsidian-mirror */
+            obsidian_mirror_path: string;
+            /** @default gdrive */
+            rclone_remote_name: string;
+            /** @default yesson-blobs */
+            rclone_s3_bucket: string;
+            /** Format: uri */
+            rclone_s3_endpoint?: string | null;
+            secrets?: components["schemas"]["GDriveConfigSecretsInput"];
+            /** @default true */
+            sync_dr_remote: boolean;
+            /** @default true */
+            tier2_enabled: boolean;
+            /** @default true */
+            tier3_rclone_enabled: boolean;
+            /** Format: uri */
+            upload_base_url?: string | null;
         };
         UpsertPermissionRuleRequest: {
             actor_id?: string | null;

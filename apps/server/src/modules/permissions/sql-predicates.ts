@@ -1,6 +1,15 @@
 import { type RawBuilder, sql } from 'kysely';
 import type { ResolvedActorContext } from '../identity/service.js';
 
+const SAFE_SQL_IDENT_RE = /^[a-z_][a-z0-9_]*$/i;
+
+function assertSafeSqlIdent(ident: string, label: string): string {
+  if (!SAFE_SQL_IDENT_RE.test(ident)) {
+    throw new Error(`Invalid SQL identifier for ${label}: "${ident}"`);
+  }
+  return ident;
+}
+
 function uuidArraySql(ids: readonly string[]): RawBuilder<unknown> {
   if (ids.length === 0) {
     return sql`ARRAY[]::uuid[]`;
@@ -8,9 +17,88 @@ function uuidArraySql(ids: readonly string[]): RawBuilder<unknown> {
   return sql`ARRAY[${sql.join(ids.map((id) => sql`${id}::uuid`))}]::uuid[]`;
 }
 
+export interface AclCteOptions {
+  targetBlockId?: string;
+  candidateBlockIds?: readonly string[];
+  /**
+   * Optional CTE already present in the enclosing `WITH RECURSIVE` clause
+   * containing candidate block IDs. Restricts `acl_ancestors` to walk ONLY
+   * those candidate IDs instead of scanning every block in the workspace.
+   */
+  candidateCte?: {
+    name: string;
+    idColumn?: string;
+  };
+}
+
+/**
+ * Builds an indexed explicit-access seed CTE for non-member actors (guests, bots,
+ * anonymous/public_link readers) who cannot inherit implicit workspace/teamspace
+ * access. Returns a superset of readable block IDs in O(shared_pages) time so
+ * downstream canonical `acl_effective` evaluation never scans a 1M-row workspace.
+ */
+export function buildExplicitAccessSeedCte(
+  actor: ResolvedActorContext,
+  cteName = 'acl_explicit_seed',
+): RawBuilder<unknown> {
+  const safeName = assertSafeSqlIdent(cteName, 'cteName');
+  const rootsName = `${safeName}_roots`;
+  const wsId = actor.workspaceId;
+  const userIdSql = actor.userId ? sql`${actor.userId}::uuid` : sql`NULL::uuid`;
+  const isBotSql = actor.isBot ? sql`true` : sql`false`;
+  const disablePublicLinkWsSql = actor.disablePublicLinkWorkspace ? sql`true` : sql`false`;
+
+  return sql`
+    ${sql.raw(rootsName)} AS (
+      SELECT DISTINCT pr.block_id AS id
+      FROM permission_rule pr
+      WHERE pr.workspace_id = ${wsId}::uuid
+        AND (
+          (pr.subject_type = 'public_link' AND NOT ${isBotSql} AND NOT ${disablePublicLinkWsSql})
+          OR (pr.subject_type = 'user' AND ${userIdSql} IS NOT NULL AND pr.subject_id = ${userIdSql})
+          OR (pr.subject_type = 'guest' AND ${userIdSql} IS NOT NULL AND pr.subject_id = ${userIdSql})
+        )
+      UNION
+      SELECT b.id
+      FROM block b
+      WHERE b.workspace_id = ${wsId}::uuid
+        AND b.deleted_at IS NULL
+        AND ${userIdSql} IS NOT NULL
+        AND NOT ${isBotSql}
+        AND b.created_by = ${userIdSql}
+    ),
+    ${sql.raw(safeName)} AS (
+      SELECT
+        b.id,
+        0 AS depth,
+        ARRAY[b.id] AS path
+      FROM block b
+      INNER JOIN ${sql.raw(rootsName)} r ON r.id = b.id
+      WHERE b.workspace_id = ${wsId}::uuid
+        AND b.deleted_at IS NULL
+
+      UNION ALL
+
+      SELECT
+        c.id,
+        t.depth + 1 AS depth,
+        t.path || c.id
+      FROM ${sql.raw(safeName)} t
+      INNER JOIN block c
+        ON c.parent_id = t.id
+       AND c.workspace_id = ${wsId}::uuid
+       AND c.deleted_at IS NULL
+      WHERE c.restrict_access = false
+        AND t.depth < 64
+        AND NOT (c.id = ANY(t.path))
+    )
+  `;
+}
+
 /**
  * Builds the canonical recursive PostgreSQL CTE evaluating Yesson's inherited
- * Notion-parity ACL model for either a single `targetBlockId` or all blocks in
+ * Notion-parity ACL model for a single `targetBlockId`, a list of
+ * `candidateBlockIds`, a pre-filtered `candidateCte`, or all blocks in
  * `actor.workspaceId`.
  *
  * Guarantees:
@@ -24,7 +112,7 @@ function uuidArraySql(ids: readonly string[]): RawBuilder<unknown> {
  */
 export function buildAclCteBody(
   actor: ResolvedActorContext,
-  options: { targetBlockId?: string; candidateBlockIds?: readonly string[] } = {},
+  options: AclCteOptions = {},
 ): RawBuilder<unknown> {
   const wsId = actor.workspaceId;
   const userIdSql = actor.userId ? sql`${actor.userId}::uuid` : sql`NULL::uuid`;
@@ -35,6 +123,14 @@ export function buildAclCteBody(
   const isBotSql = actor.isBot ? sql`true` : sql`false`;
   const disablePublicLinkWsSql = actor.disablePublicLinkWorkspace ? sql`true` : sql`false`;
   const disabledPublicLinkTsIdsSql = uuidArraySql(actor.disabledPublicLinkTeamspaceIds ?? []);
+
+  const candidateJoin = options.candidateCte
+    ? sql`INNER JOIN (SELECT DISTINCT ${sql.raw(
+        assertSafeSqlIdent(options.candidateCte.idColumn ?? 'id', 'candidateCte.idColumn'),
+      )} AS id FROM ${sql.raw(
+        assertSafeSqlIdent(options.candidateCte.name, 'candidateCte.name'),
+      )}) acl_cand ON acl_cand.id = b.id`
+    : sql``;
 
   const baseFilter = options.targetBlockId
     ? sql`b.workspace_id = ${wsId}::uuid AND b.id = ${options.targetBlockId}::uuid`
@@ -54,6 +150,7 @@ export function buildAclCteBody(
         0 AS depth,
         ARRAY[b.id] AS path
       FROM block b
+      ${candidateJoin}
       WHERE ${baseFilter}
 
       UNION ALL

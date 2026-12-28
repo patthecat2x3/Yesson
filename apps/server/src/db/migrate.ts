@@ -21,6 +21,7 @@ import * as m0018 from './migrations/0018_cleanup_orphan_property_expression_ind
 import * as m0019 from './migrations/0019_mfa_and_session_controls.js';
 import * as m0020 from './migrations/0020_security_profiles.js';
 import * as m0021 from './migrations/0021_audit_hash_chain_and_key_metadata.js';
+import * as m0022 from './migrations/0022_search_scale_indexes.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -44,6 +45,7 @@ export const migrations: Record<string, Migration> = {
   '0019_mfa_and_session_controls': m0019,
   '0020_security_profiles': m0020,
   '0021_audit_hash_chain_and_key_metadata': m0021,
+  '0022_search_scale_indexes': m0022,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

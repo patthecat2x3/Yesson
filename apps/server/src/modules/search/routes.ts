@@ -21,6 +21,30 @@ function parseOrThrow<T>(
   return parsed.data;
 }
 
+function parseStringListParam(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const parts = Array.isArray(raw) ? raw : [raw];
+  const out: string[] = [];
+  for (const part of parts) {
+    if (typeof part !== 'string') continue;
+    for (const piece of part.split(',')) {
+      const trimmed = piece.trim();
+      if (trimmed) out.push(trimmed);
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function parseJsonParam(raw: unknown, fieldName: string): unknown {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, 'validation_error', `Invalid JSON in query parameter "${fieldName}"`);
+  }
+}
+
 export function registerSearchRoutes(app: FastifyInstance, adapter: SearchAdapter): void {
   app.post('/internal/search', async (request, reply) => {
     const rawBody = (request.body ?? {}) as Record<string, unknown>;
@@ -35,7 +59,11 @@ export function registerSearchRoutes(app: FastifyInstance, adapter: SearchAdapte
 
   app.get('/internal/search', async (request, reply) => {
     const q = request.query as Record<string, unknown>;
-    const normalized = {
+    const blockTypes = parseStringListParam(q['block_types'] ?? q['type']);
+    const tags = parseStringListParam(q['tags'] ?? q['tag']);
+    const propertyFilters = parseJsonParam(q['property_filters'], 'property_filters');
+
+    const normalized: Record<string, unknown> = {
       workspace_id: q['workspace_id'],
       query: typeof q['query'] === 'string' ? q['query'] : typeof q['q'] === 'string' ? q['q'] : '',
       title_only: q['title_only'] === 'true' || q['title_only'] === true,
@@ -53,7 +81,17 @@ export function registerSearchRoutes(app: FastifyInstance, adapter: SearchAdapte
       sort: typeof q['sort'] === 'string' && q['sort'].length > 0 ? q['sort'] : 'relevance',
       limit: q['limit'] !== undefined ? Number(q['limit']) : 20,
       offset: q['offset'] !== undefined ? Number(q['offset']) : 0,
+      search_cursor:
+        typeof q['search_cursor'] === 'string' && q['search_cursor'].length > 0
+          ? q['search_cursor']
+          : null,
+      fuzzy: q['fuzzy'] === 'false' || q['fuzzy'] === false ? false : true,
     };
+
+    if (blockTypes) normalized['block_types'] = blockTypes;
+    if (tags) normalized['tags'] = tags;
+    if (propertyFilters !== undefined) normalized['property_filters'] = propertyFilters;
+
     const input = parseOrThrow(SearchQuerySchema, normalized);
     const actorId = resolveRequestActorId(request, q['actor_id']);
     const result = await adapter.search(input, {

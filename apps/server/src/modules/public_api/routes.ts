@@ -1551,12 +1551,21 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
       const offset = decodeOffsetCursor(body.start_cursor);
       const sort = body.sort?.direction === 'ascending' ? 'edited_asc' : 'edited_desc';
 
+      const filterValue = body.filter?.value;
+      const blockTypes: Array<'page' | 'database' | 'row'> =
+        filterValue === 'page'
+          ? ['page', 'row']
+          : filterValue === 'database' || filterValue === 'data_source'
+            ? ['database']
+            : ['page', 'database', 'row'];
+
       // Search strictly with `actorId: auth.botUserId, enforceAcl: true` so ZERO unauthorized objects leak
       const searchRes = await deps.searchAdapter.search(
         {
           workspace_id: auth.workspaceId,
           query: body.query,
           title_only: true,
+          block_types: blockTypes,
           sort,
           limit: 500,
           offset: 0,
@@ -1593,7 +1602,6 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
         .map((id) => blockById.get(id))
         .filter((b): b is BlockRow => b !== undefined);
 
-      const filterValue = body.filter?.value;
       const filteredBlocks = orderedBlocks.filter((b) => {
         if (!filterValue) return b.type === 'page' || b.type === 'row' || b.type === 'database';
         if (filterValue === 'page') return b.type === 'page' || b.type === 'row';

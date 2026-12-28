@@ -298,6 +298,8 @@ import {
 } from './publish.js';
 import { HealthResponseSchema, MetaResponseSchema } from './routes.js';
 import {
+  SearchBlockTypeSchema,
+  SearchPropertyFilterSchema,
   SearchQuerySchema,
   SearchResponseSchema,
   SearchResultItemSchema,
@@ -523,6 +525,8 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('RestoreSnapshotRequest', RestoreSnapshotRequestSchema);
   registry.register('RestoreSnapshotResponse', RestoreSnapshotResponseSchema);
   registry.register('SearchSort', SearchSortSchema);
+  registry.register('SearchBlockType', SearchBlockTypeSchema);
+  registry.register('SearchPropertyFilter', SearchPropertyFilterSchema);
   registry.register('SearchQuery', SearchQuerySchema);
   registry.register('SearchResultItem', SearchResultItemSchema);
   registry.register('SearchResponse', SearchResponseSchema);
