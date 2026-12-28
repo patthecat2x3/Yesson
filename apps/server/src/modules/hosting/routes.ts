@@ -1,7 +1,14 @@
 import {
   CreateHostBackupRequestSchema,
+  HostModeSwitchExecuteRequestSchema,
+  HostModeSwitchPlanRequestSchema,
   PrepareHostUpgradeRequestSchema,
   RollbackHostUpgradeRequestSchema,
+  RunRestoreDrillRequestSchema,
+  StartStorageMigrationRequestSchema,
+  StorageCutoverRequestSchema,
+  UpdateHostDrScheduleRequestSchema,
+  UpsertRcloneRemoteRequestSchema,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
@@ -78,6 +85,84 @@ export async function registerHostingRoutes(
         const body = parseOrThrow(RollbackHostUpgradeRequestSchema, request.body ?? {});
         const rolledBack = await hostingService.rollbackUpgrade(body);
         return reply.status(200).send(rolledBack);
+      });
+
+      // MS-17 Part 2: Visual Storage Migration Wizard
+      hostAdminApp.get('/storage/migrations', async (_request, reply) => {
+        const listed = hostingService.listStorageMigrations();
+        return reply.status(200).send(listed);
+      });
+
+      hostAdminApp.post('/storage/migrations', async (request, reply) => {
+        const body = parseOrThrow(StartStorageMigrationRequestSchema, request.body ?? {});
+        const job = await hostingService.startStorageMigration(body);
+        return reply.status(body.async ? 202 : 201).send(job);
+      });
+
+      hostAdminApp.get('/storage/migrations/:jobId', async (request, reply) => {
+        const { jobId } = request.params as { jobId: string };
+        const job = hostingService.getStorageMigrationJob(jobId);
+        return reply.status(200).send(job);
+      });
+
+      hostAdminApp.post('/storage/cutover', async (request, reply) => {
+        const body = parseOrThrow(StorageCutoverRequestSchema, request.body ?? {});
+        const switched = await hostingService.cutoverStorageDriver(body);
+        return reply.status(200).send(switched);
+      });
+
+      // MS-17 Part 2: Tier-3 rclone Remotes, Backup/Mirror Schedule & 5-Gate Restore Drill
+      hostAdminApp.get('/dr/config', async (_request, reply) => {
+        const config = hostingService.getDrConfig();
+        return reply.status(200).send(config);
+      });
+
+      hostAdminApp.put('/dr/config', async (request, reply) => {
+        const body = parseOrThrow(UpdateHostDrScheduleRequestSchema, request.body ?? {});
+        const updated = await hostingService.updateDrSchedule(body);
+        return reply.status(200).send(updated);
+      });
+
+      hostAdminApp.post('/dr/remotes', async (request, reply) => {
+        const body = parseOrThrow(UpsertRcloneRemoteRequestSchema, request.body ?? {});
+        const remote = await hostingService.upsertRcloneRemote(body);
+        return reply.status(201).send(remote);
+      });
+
+      hostAdminApp.delete('/dr/remotes/:remoteId', async (request, reply) => {
+        const { remoteId } = request.params as { remoteId: string };
+        const deleted = await hostingService.deleteRcloneRemote(remoteId);
+        return reply.status(200).send(deleted);
+      });
+
+      hostAdminApp.post('/dr/remotes/:remoteId/test', async (request, reply) => {
+        const { remoteId } = request.params as { remoteId: string };
+        const tested = await hostingService.testRcloneRemote(remoteId);
+        return reply.status(200).send(tested);
+      });
+
+      hostAdminApp.get('/dr/restore-drills', async (_request, reply) => {
+        const drills = hostingService.listRestoreDrills();
+        return reply.status(200).send(drills);
+      });
+
+      hostAdminApp.post('/dr/restore-drill', async (request, reply) => {
+        const body = parseOrThrow(RunRestoreDrillRequestSchema, request.body ?? {});
+        const report = await hostingService.runRestoreDrill(body);
+        return reply.status(201).send(report);
+      });
+
+      // MS-17 Part 2: Guided Host Mode Switcher (Offline -> Local Host -> NAS/VPS)
+      hostAdminApp.post('/mode-switch/plan', async (request, reply) => {
+        const body = parseOrThrow(HostModeSwitchPlanRequestSchema, request.body ?? {});
+        const plan = await hostingService.planHostModeSwitch(body);
+        return reply.status(201).send(plan);
+      });
+
+      hostAdminApp.post('/mode-switch/execute', async (request, reply) => {
+        const body = parseOrThrow(HostModeSwitchExecuteRequestSchema, request.body ?? {});
+        const executed = await hostingService.executeHostModeSwitch(body);
+        return reply.status(200).send(executed);
       });
     },
     { prefix: '/host-admin' },

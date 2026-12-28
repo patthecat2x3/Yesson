@@ -384,7 +384,16 @@ describe('@yesson/storage — migrateBlobs across local-fs, s3, and gdrive', () 
     expect(await s3Store.head(expectedKeys[0]!)).toBeNull();
 
     // 1. local-fs -> s3 with SHA-256 verification
-    const step1 = await migrateBlobs({ from: localSrc, to: s3Store, verify: true });
+    let scannedTotal = -1;
+    const step1 = await migrateBlobs({
+      from: localSrc,
+      to: s3Store,
+      verify: true,
+      onScanComplete: ({ totalKeys }) => {
+        scannedTotal = totalKeys;
+      },
+    });
+    expect(scannedTotal).toBe(3);
     expect(step1.failed).toBe(0);
     expect(step1.migrated).toBe(3);
     expect(step1.skipped).toBe(0);

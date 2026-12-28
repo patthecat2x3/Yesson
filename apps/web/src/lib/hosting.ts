@@ -1,23 +1,54 @@
 import {
   CreateHostBackupResponseSchema,
+  DeleteRcloneRemoteResponseSchema,
   HostBackupListResponseSchema,
+  HostDrConfigResponseSchema,
+  HostDrScheduleConfigSchema,
+  HostModeSwitchExecuteResponseSchema,
+  HostModeSwitchPlanResponseSchema,
   HostNetworkDiagnosticsResponseSchema,
+  HostRestoreDrillListResponseSchema,
+  HostRestoreDrillReportSchema,
   HostStatusResponseSchema,
   HostUpgradeStatusResponseSchema,
   PrepareHostUpgradeResponseSchema,
+  RcloneRemoteSummarySchema,
+  RcloneRemoteTestResponseSchema,
   RollbackHostUpgradeResponseSchema,
+  StorageCutoverResponseSchema,
+  StorageMigrationJobSchema,
+  StorageMigrationListResponseSchema,
   type CreateHostBackupRequest,
   type CreateHostBackupResponse,
+  type DeleteRcloneRemoteResponse,
   type HostBackupListResponse,
+  type HostDrConfigResponse,
+  type HostDrScheduleConfig,
+  type HostModeSwitchExecuteRequest,
+  type HostModeSwitchExecuteResponse,
+  type HostModeSwitchPlanRequest,
+  type HostModeSwitchPlanResponse,
   type HostNetworkDiagnosticsResponse,
+  type HostRestoreDrillListResponse,
+  type HostRestoreDrillReport,
   type HostStatusResponse,
   type HostUpgradeStatusResponse,
   type LanTlsPath,
   type PrepareHostUpgradeRequest,
   type PrepareHostUpgradeResponse,
+  type RcloneRemoteSummary,
+  type RcloneRemoteTestResponse,
   type RollbackHostUpgradeRequest,
   type RollbackHostUpgradeResponse,
+  type RunRestoreDrillRequest,
   type SecurityPreset,
+  type StartStorageMigrationRequest,
+  type StorageCutoverRequest,
+  type StorageCutoverResponse,
+  type StorageMigrationJob,
+  type StorageMigrationListResponse,
+  type UpdateHostDrScheduleRequest,
+  type UpsertRcloneRemoteRequest,
 } from '@yesson/contracts';
 import { desktopTestServer, type ServerProbeResult } from './desktop-bridge';
 import { renderQrSvg } from './qr-svg';
@@ -73,7 +104,7 @@ async function hostAdminRequest<T>(
   path: string,
   auth: HostPortalAuthConfig,
   options: {
-    method?: 'GET' | 'POST';
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: unknown;
     baseUrl?: string | null | undefined;
     fetchImpl?: typeof fetch | undefined;
@@ -214,6 +245,193 @@ export async function rollbackHostUpgrade(
     baseUrl,
     ...(fetchImpl ? { fetchImpl } : {}),
     parse: (raw) => RollbackHostUpgradeResponseSchema.parse(raw),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// MS-17 Part 2: Storage Migration, rclone DR, 5-Gate Restore Drill & Mode Switch
+// ---------------------------------------------------------------------------
+
+export async function fetchStorageMigrations(
+  auth: HostPortalAuthConfig,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<StorageMigrationListResponse> {
+  return hostAdminRequest('/host-admin/storage/migrations', auth, {
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => StorageMigrationListResponseSchema.parse(raw),
+  });
+}
+
+export async function startStorageMigration(
+  auth: HostPortalAuthConfig,
+  payload: StartStorageMigrationRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<StorageMigrationJob> {
+  return hostAdminRequest('/host-admin/storage/migrations', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => StorageMigrationJobSchema.parse(raw),
+  });
+}
+
+export async function fetchStorageMigrationJob(
+  auth: HostPortalAuthConfig,
+  jobId: string,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<StorageMigrationJob> {
+  return hostAdminRequest(`/host-admin/storage/migrations/${encodeURIComponent(jobId)}`, auth, {
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => StorageMigrationJobSchema.parse(raw),
+  });
+}
+
+export async function cutoverStorageDriver(
+  auth: HostPortalAuthConfig,
+  payload: StorageCutoverRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<StorageCutoverResponse> {
+  return hostAdminRequest('/host-admin/storage/cutover', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => StorageCutoverResponseSchema.parse(raw),
+  });
+}
+
+export async function fetchHostDrConfig(
+  auth: HostPortalAuthConfig,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostDrConfigResponse> {
+  return hostAdminRequest('/host-admin/dr/config', auth, {
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostDrConfigResponseSchema.parse(raw),
+  });
+}
+
+export async function updateHostDrSchedule(
+  auth: HostPortalAuthConfig,
+  payload: UpdateHostDrScheduleRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostDrScheduleConfig> {
+  return hostAdminRequest('/host-admin/dr/config', auth, {
+    method: 'PUT',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostDrScheduleConfigSchema.parse(raw),
+  });
+}
+
+export async function upsertRcloneRemote(
+  auth: HostPortalAuthConfig,
+  payload: UpsertRcloneRemoteRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<RcloneRemoteSummary> {
+  return hostAdminRequest('/host-admin/dr/remotes', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => RcloneRemoteSummarySchema.parse(raw),
+  });
+}
+
+export async function deleteRcloneRemote(
+  auth: HostPortalAuthConfig,
+  remoteId: string,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<DeleteRcloneRemoteResponse> {
+  return hostAdminRequest(`/host-admin/dr/remotes/${encodeURIComponent(remoteId)}`, auth, {
+    method: 'DELETE',
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => DeleteRcloneRemoteResponseSchema.parse(raw),
+  });
+}
+
+export async function testRcloneRemote(
+  auth: HostPortalAuthConfig,
+  remoteId: string,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<RcloneRemoteTestResponse> {
+  return hostAdminRequest(`/host-admin/dr/remotes/${encodeURIComponent(remoteId)}/test`, auth, {
+    method: 'POST',
+    body: {},
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => RcloneRemoteTestResponseSchema.parse(raw),
+  });
+}
+
+export async function fetchRestoreDrills(
+  auth: HostPortalAuthConfig,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostRestoreDrillListResponse> {
+  return hostAdminRequest('/host-admin/dr/restore-drills', auth, {
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostRestoreDrillListResponseSchema.parse(raw),
+  });
+}
+
+export async function runRestoreDrill(
+  auth: HostPortalAuthConfig,
+  payload: RunRestoreDrillRequest = {},
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostRestoreDrillReport> {
+  return hostAdminRequest('/host-admin/dr/restore-drill', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostRestoreDrillReportSchema.parse(raw),
+  });
+}
+
+export async function planHostModeSwitch(
+  auth: HostPortalAuthConfig,
+  payload: HostModeSwitchPlanRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostModeSwitchPlanResponse> {
+  return hostAdminRequest('/host-admin/mode-switch/plan', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostModeSwitchPlanResponseSchema.parse(raw),
+  });
+}
+
+export async function executeHostModeSwitch(
+  auth: HostPortalAuthConfig,
+  payload: HostModeSwitchExecuteRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostModeSwitchExecuteResponse> {
+  return hostAdminRequest('/host-admin/mode-switch/execute', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostModeSwitchExecuteResponseSchema.parse(raw),
   });
 }
 

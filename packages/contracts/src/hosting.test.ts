@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateHostBackupRequestSchema,
+  HostModeSwitchPlanRequestSchema,
   HostStatusResponseSchema,
   PrepareHostUpgradeRequestSchema,
   RollbackHostUpgradeRequestSchema,
+  StartStorageMigrationRequestSchema,
+  UpsertRcloneRemoteRequestSchema,
   buildOpenApiDocument,
 } from './index.js';
 
@@ -73,6 +76,42 @@ describe('@yesson/contracts hosting control plane', () => {
     ).toBe(true);
   });
 
+  it('enforces mandatory SHA-256 --verify on live storage migrations and validates DR / mode-switch schemas', () => {
+    // Reject live migration with verify: false
+    const badLive = StartStorageMigrationRequestSchema.safeParse({
+      destination: { driver: 's3', bucket: 'yesson-blobs' },
+      dry_run: false,
+      verify: false,
+    });
+    expect(badLive.success).toBe(false);
+
+    // Allow dry-run scan
+    const okDry = StartStorageMigrationRequestSchema.parse({
+      destination: { driver: 's3', bucket: 'yesson-blobs' },
+      dry_run: true,
+    });
+    expect(okDry.verify).toBe(true);
+    expect(okDry.dry_run).toBe(true);
+
+    // Reject same source & target host mode
+    expect(
+      HostModeSwitchPlanRequestSchema.safeParse({
+        source_mode: 'offline_local_only',
+        target_mode: 'offline_local_only',
+      }).success,
+    ).toBe(false);
+
+    // Validate rclone remote input
+    const remote = UpsertRcloneRemoteRequestSchema.parse({
+      name: 'offsite-r2',
+      type: 'r2',
+      target_path: 'yesson/prod',
+      bucket: 'yesson-dr',
+      secrets: { secret_access_key: 'super-secret' },
+    });
+    expect(remote.encrypt_with_crypt).toBe(true);
+  });
+
   it('registers all /host-admin/* endpoints and hostAdminBearerAuth in OpenAPI 3.1', () => {
     const doc = buildOpenApiDocument({ version: '0.1.0' });
     expect(doc.paths?.['/host-admin/status']?.get).toBeDefined();
@@ -82,5 +121,18 @@ describe('@yesson/contracts hosting control plane', () => {
     expect(doc.paths?.['/host-admin/upgrade/status']?.get).toBeDefined();
     expect(doc.paths?.['/host-admin/upgrade/prepare']?.post).toBeDefined();
     expect(doc.paths?.['/host-admin/upgrade/rollback']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/storage/migrations']?.get).toBeDefined();
+    expect(doc.paths?.['/host-admin/storage/migrations']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/storage/migrations/{jobId}']?.get).toBeDefined();
+    expect(doc.paths?.['/host-admin/storage/cutover']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/config']?.get).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/config']?.put).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/remotes']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/remotes/{remoteId}']?.delete).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/remotes/{remoteId}/test']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/restore-drills']?.get).toBeDefined();
+    expect(doc.paths?.['/host-admin/dr/restore-drill']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/mode-switch/plan']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/mode-switch/execute']?.post).toBeDefined();
   });
 });

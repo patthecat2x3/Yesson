@@ -111,6 +111,8 @@ function materializeRouteUrl(
     .replace(':webhookId', ids.webhookId)
     .replace(':deliveryId', ids.deliveryId)
     .replace(':grantId', ids.grantId)
+    .replace(':jobId', ids.jobId)
+    .replace(':remoteId', ids.jobId)
     .replace(':slug', ids.slug)
     .replace(':identifier', ids.slug)
     .replace(':id', urlTemplate.includes('/blobs/') ? ids.blobId : ids.pageId)

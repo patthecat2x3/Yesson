@@ -15,3 +15,5 @@ export {
   HostHealthUpgradeConsole,
   type HostHealthUpgradeConsoleProps,
 } from './HostHealthUpgradeConsole';
+export { StorageMigrationWizard, type StorageMigrationWizardProps } from './StorageMigrationWizard';
+export { DrAndModeSwitchPanel, type DrAndModeSwitchPanelProps } from './DrAndModeSwitchPanel';

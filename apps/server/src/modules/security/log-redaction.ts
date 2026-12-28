@@ -36,6 +36,12 @@ const SENSITIVE_FIELD_NAMES = [
   'encryption_key',
   'encryption_keys',
   'recovery_codes',
+  'access_key_id',
+  'secret_access_key',
+  'crypt_password',
+  'rclone_password',
+  's3_secret_access_key',
+  'gdrive_access_token',
 ] as const;
 
 const SENSITIVE_HEADER_NAMES = new Set<string>([

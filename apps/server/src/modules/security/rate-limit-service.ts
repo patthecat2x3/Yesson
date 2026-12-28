@@ -653,11 +653,11 @@ export function classifyHttpRateLimitSurface(
     return null;
   }
 
-  // Auth surface (login, signup, password reset, MFA verification, SSO, OAuth token, /host-admin/*)
+  // Auth surface (login, signup, password reset, MFA verification, SSO, OAuth token, mutating /host-admin/*)
   if (
     AUTH_EXACT_PATHS.has(pathOnly) ||
-    pathOnly === '/host-admin' ||
-    pathOnly.startsWith('/host-admin/') ||
+    ((pathOnly === '/host-admin' || pathOnly.startsWith('/host-admin/')) &&
+      upperMethod !== 'GET') ||
     /^\/api\/auth\/sso\/[^/]+\/initiate$/.test(pathOnly) ||
     /^\/api\/auth\/sso\/saml\/[^/]+\/acs$/.test(pathOnly) ||
     /^\/api\/auth\/sso\/oidc\/[^/]+\/callback$/.test(pathOnly)
@@ -682,8 +682,10 @@ export function classifyHttpRateLimitSurface(
     return 'search';
   }
 
-  // Internal & workspace API surface
+  // Internal, workspace & read-only host-admin API surface
   if (
+    pathOnly === '/host-admin' ||
+    pathOnly.startsWith('/host-admin/') ||
     pathOnly.startsWith('/api/') ||
     pathOnly.startsWith('/internal/') ||
     pathOnly.startsWith('/pages/') ||

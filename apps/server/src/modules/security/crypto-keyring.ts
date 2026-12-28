@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 
 export type KeyringPurpose =
-  'sso-secret' | 'webhook-secret' | 'mfa-totp-secret' | 'rag-provider-key' | 'blob-signing';
+  | 'sso-secret'
+  | 'webhook-secret'
+  | 'mfa-totp-secret'
+  | 'rag-provider-key'
+  | 'blob-signing'
+  | 'host-storage-secret'
+  | 'host-dr-secret';
 
 export interface CryptoKeyringOptions {
   authSecret: string;

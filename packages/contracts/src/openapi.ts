@@ -32,14 +32,33 @@ import {
 import {
   CreateHostBackupRequestSchema,
   CreateHostBackupResponseSchema,
+  DeleteRcloneRemoteResponseSchema,
   HostBackupListResponseSchema,
+  HostDrConfigResponseSchema,
+  HostDrScheduleConfigSchema,
+  HostModeSwitchExecuteRequestSchema,
+  HostModeSwitchExecuteResponseSchema,
+  HostModeSwitchPlanRequestSchema,
+  HostModeSwitchPlanResponseSchema,
   HostNetworkDiagnosticsResponseSchema,
+  HostRestoreDrillListResponseSchema,
+  HostRestoreDrillReportSchema,
   HostStatusResponseSchema,
   HostUpgradeStatusResponseSchema,
   PrepareHostUpgradeRequestSchema,
   PrepareHostUpgradeResponseSchema,
+  RcloneRemoteSummarySchema,
+  RcloneRemoteTestResponseSchema,
   RollbackHostUpgradeRequestSchema,
   RollbackHostUpgradeResponseSchema,
+  RunRestoreDrillRequestSchema,
+  StartStorageMigrationRequestSchema,
+  StorageCutoverRequestSchema,
+  StorageCutoverResponseSchema,
+  StorageMigrationJobSchema,
+  StorageMigrationListResponseSchema,
+  UpdateHostDrScheduleRequestSchema,
+  UpsertRcloneRemoteRequestSchema,
 } from './hosting.js';
 import {
   BootstrapStatusResponseSchema,
@@ -4151,6 +4170,279 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
         description: 'Backup snapshot not found',
         content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
       },
+    },
+  });
+
+  // MS-17 Part 2: Storage Migration, rclone DR, 5-Gate Restore Drill & Host Mode Switcher
+  const hostAdminErrorResponses = {
+    401: {
+      description: 'Missing or invalid host-admin credentials',
+      content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+    },
+    403: {
+      description: 'Workspace session cookie forbidden or loopback constraint violated',
+      content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+    },
+  };
+
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/storage/migrations',
+    summary: 'List storage migration jobs and active BlobStore driver summary',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Active storage config and migration job list',
+        content: { 'application/json': { schema: StorageMigrationListResponseSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/storage/migrations',
+    summary: 'Run dry-run scan or mandatory SHA-256 verified BlobStore migration',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: StartStorageMigrationRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Completed storage migration job result',
+        content: { 'application/json': { schema: StorageMigrationJobSchema } },
+      },
+      202: {
+        description: 'Accepted asynchronous storage migration job',
+        content: { 'application/json': { schema: StorageMigrationJobSchema } },
+      },
+      400: {
+        description: 'Invalid storage target configuration or verify=false on live migration',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/storage/migrations/{jobId}',
+    summary: 'Poll live byte/count progress and failure diagnostics for a storage migration job',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      params: z.object({ jobId: z.string().min(1) }),
+    },
+    responses: {
+      200: {
+        description: 'Storage migration job state',
+        content: { 'application/json': { schema: StorageMigrationJobSchema } },
+      },
+      404: {
+        description: 'Storage migration job not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/storage/cutover',
+    summary:
+      'Switch active BlobStore driver (hard-locked with 409 if failed > 0 or SHA-256 verification incomplete)',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: StorageCutoverRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Active storage driver switched after verified migration',
+        content: { 'application/json': { schema: StorageCutoverResponseSchema } },
+      },
+      409: {
+        description: 'Cutover refused because migration failed or lacks SHA-256 verification',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/dr/config',
+    summary: 'Read Tier-3 rclone remotes (redacted), backup/mirror schedule, and recent drills',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Host DR configuration and recent restore drill reports',
+        content: { 'application/json': { schema: HostDrConfigResponseSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/host-admin/dr/config',
+    summary: 'Update nightly backup and Obsidian export mirror schedule configuration',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateHostDrScheduleRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated DR schedule configuration',
+        content: { 'application/json': { schema: HostDrScheduleConfigSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/dr/remotes',
+    summary: 'Create or update an encrypted Tier-3 rclone remote (secrets redacted in responses)',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpsertRcloneRemoteRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Saved Tier-3 rclone remote summary (secrets redacted)',
+        content: { 'application/json': { schema: RcloneRemoteSummarySchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/host-admin/dr/remotes/{remoteId}',
+    summary: 'Delete a configured Tier-3 rclone remote',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      params: z.object({ remoteId: z.string().min(1) }),
+    },
+    responses: {
+      200: {
+        description: 'Remote deleted',
+        content: { 'application/json': { schema: DeleteRcloneRemoteResponseSchema } },
+      },
+      404: {
+        description: 'Remote not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/dr/remotes/{remoteId}/test',
+    summary: 'Validate and test connectivity to a configured Tier-3 rclone remote (redacted)',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      params: z.object({ remoteId: z.string().min(1) }),
+    },
+    responses: {
+      200: {
+        description: 'Connectivity test result',
+        content: { 'application/json': { schema: RcloneRemoteTestResponseSchema } },
+      },
+      404: {
+        description: 'Remote not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/dr/restore-drills',
+    summary: 'List historical 5-gate disaster recovery restore drill reports',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Restore drill history',
+        content: { 'application/json': { schema: HostRestoreDrillListResponseSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/dr/restore-drill',
+    summary: 'Trigger an on-demand 5-gate disaster recovery restore drill on a backup snapshot',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: RunRestoreDrillRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: '5-gate restore drill report',
+        content: { 'application/json': { schema: HostRestoreDrillReportSchema } },
+      },
+      404: {
+        description: 'Backup snapshot not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/mode-switch/plan',
+    summary:
+      'Generate a verified Offline -> Local Host -> NAS/VPS mode-switch plan with SHA-256 snapshot',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: HostModeSwitchPlanRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Verified host mode switch plan',
+        content: { 'application/json': { schema: HostModeSwitchPlanResponseSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/mode-switch/execute',
+    summary: 'Verify transfer snapshot + migration integrity and execute a guided host mode switch',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: HostModeSwitchExecuteRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Verified host mode switch completed',
+        content: { 'application/json': { schema: HostModeSwitchExecuteResponseSchema } },
+      },
+      409: {
+        description: 'Snapshot or blob migration integrity check failed',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
     },
   });
 

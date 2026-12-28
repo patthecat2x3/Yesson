@@ -14,20 +14,39 @@ import {
   RollbackHostUpgradeResponseSchema,
   type CreateHostBackupRequest,
   type CreateHostBackupResponse,
+  type DeleteRcloneRemoteResponse,
   type HostBackupListResponse,
   type HostBackupSnapshotSummary,
+  type HostDrConfigResponse,
+  type HostDrScheduleConfig,
+  type HostModeSwitchExecuteRequest,
+  type HostModeSwitchExecuteResponse,
+  type HostModeSwitchPlanRequest,
+  type HostModeSwitchPlanResponse,
   type HostNetworkDiagnosticCheck,
   type HostNetworkDiagnosticsResponse,
   type HostNetworkInterfaceAddress,
+  type HostRestoreDrillListResponse,
+  type HostRestoreDrillReport,
   type HostStatusResponse,
   type HostUpgradeStatusResponse,
   type HostingDeploymentMode,
   type LanTlsStatus,
   type PrepareHostUpgradeRequest,
   type PrepareHostUpgradeResponse,
+  type RcloneRemoteSummary,
+  type RcloneRemoteTestResponse,
   type RollbackHostUpgradeRequest,
   type RollbackHostUpgradeResponse,
+  type RunRestoreDrillRequest,
   type ServiceStatus,
+  type StartStorageMigrationRequest,
+  type StorageCutoverRequest,
+  type StorageCutoverResponse,
+  type StorageMigrationJob,
+  type StorageMigrationListResponse,
+  type UpdateHostDrScheduleRequest,
+  type UpsertRcloneRemoteRequest,
 } from '@yesson/contracts';
 import type { BlobStore } from '@yesson/storage';
 import { type Kysely, sql } from 'kysely';
@@ -36,9 +55,20 @@ import { checkPostgresHealth } from '../../db/client.js';
 import type { Database } from '../../db/types.js';
 import { checkValkeyHealth } from '../../valkey.js';
 import { HttpError } from '../blocks/errors.js';
+import { createCryptoKeyring, type CryptoKeyring } from '../security/crypto-keyring.js';
 import type { InstanceSecurityConfigService } from '../security/instance-config-service.js';
 import { isLoopbackHostname, isLoopbackOrUnixSocketHost } from '../security/local-only-guard.js';
+import {
+  HostDrManager,
+  type HostRestoreDrillExecutor,
+  type RcloneRemoteTester,
+} from './dr-manager.js';
 import type { HostAdminAuthContext } from './guard.js';
+import { HostModeSwitcher } from './mode-switcher.js';
+import {
+  HostStorageMigrationManager,
+  type HostStorageBlobStoreFactory,
+} from './storage-migration.js';
 
 const UPGRADE_STATE_FILENAME = 'host-upgrade-state.json';
 const BACKUP_MANIFEST_FILENAME = 'backup-manifest.json';
@@ -111,6 +141,14 @@ export interface HostingControlPlaneServiceOptions {
   backupExecutor?: HostBackupExecutor | undefined;
   /** Optional custom rollback executor (e.g. invoking `pg_restore` or `host_manager.rs`). */
   rollbackExecutor?: HostRollbackExecutor | undefined;
+  /** Injectable CryptoKeyring for encrypting Tier-3 rclone & storage credentials at rest. */
+  keyring?: CryptoKeyring | undefined;
+  /** Injectable BlobStore factory for storage migration tests (local-fs/s3/gdrive). */
+  blobStoreFactory?: HostStorageBlobStoreFactory | undefined;
+  /** Injectable Tier-3 rclone remote connectivity tester. */
+  rcloneRemoteTester?: RcloneRemoteTester | undefined;
+  /** Injectable 5-gate restore drill executor (e.g. Docker clean-container pg_restore). */
+  restoreDrillExecutor?: HostRestoreDrillExecutor | undefined;
   /** Injectable network interface reader for deterministic tests. */
   networkInterfacesProvider?: (() => NodeJS.Dict<os.NetworkInterfaceInfo[]>) | undefined;
   /** Injectable clock for deterministic tests. */
@@ -233,6 +271,10 @@ export class HostingControlPlaneService {
   private readonly upgradeStatePath: string;
   private readonly nowFn: () => Date;
   private readonly networkInterfacesProvider: () => NodeJS.Dict<os.NetworkInterfaceInfo[]>;
+  private readonly keyring: CryptoKeyring;
+  private readonly storageMigrationManager: HostStorageMigrationManager;
+  private readonly drManager: HostDrManager;
+  private readonly modeSwitcher: HostModeSwitcher;
 
   constructor(
     private readonly config: ServerConfig,
@@ -247,6 +289,30 @@ export class HostingControlPlaneService {
     );
     this.nowFn = options.now ?? (() => new Date());
     this.networkInterfacesProvider = options.networkInterfacesProvider ?? os.networkInterfaces;
+    this.keyring =
+      options.keyring ??
+      createCryptoKeyring({
+        authSecret: config.authSecret,
+        encryptionKeys: config.encryptionKeys,
+        activeKid: config.encryptionActiveKid,
+      });
+    this.storageMigrationManager = new HostStorageMigrationManager(
+      config,
+      this.keyring,
+      blobStore,
+      {
+        blobStoreFactory: options.blobStoreFactory,
+        now: this.nowFn,
+      },
+    );
+    this.drManager = new HostDrManager(config, this.keyring, db, blobStore, {
+      rcloneRemoteTester: options.rcloneRemoteTester,
+      restoreDrillExecutor: options.restoreDrillExecutor,
+      now: this.nowFn,
+    });
+    this.modeSwitcher = new HostModeSwitcher(config, this.storageMigrationManager, {
+      now: this.nowFn,
+    });
   }
 
   private async probePostgres(): Promise<{ status: ServiceStatus; version: string | null }> {
@@ -337,7 +403,7 @@ export class HostingControlPlaneService {
         host: this.config.host,
         port: this.config.port,
         auth_base_url: this.config.authBaseUrl,
-        storage_driver: this.config.storageDriver,
+        storage_driver: this.storageMigrationManager.getActiveStorageDriver(),
         data_dir: this.config.localDataDir,
         blob_dir: this.config.blobStoreLocalDir,
         backup_root: this.backupRoot,
@@ -661,7 +727,17 @@ export class HostingControlPlaneService {
       extraSizeBytes = execResult.extraSizeBytes ?? 0;
     } else {
       databaseIncluded = !bootstrapMode;
-      blobsIncluded = request.include_blobs && fs.existsSync(this.config.blobStoreLocalDir);
+      if (request.include_blobs && fs.existsSync(this.config.blobStoreLocalDir)) {
+        const destBlobsDir = path.join(snapshotDir, 'blobs');
+        const copiedBytes = await this.copyDirectoryFiles(
+          this.config.blobStoreLocalDir,
+          destBlobsDir,
+        );
+        blobsIncluded = true;
+        extraSizeBytes += copiedBytes;
+      } else {
+        blobsIncluded = false;
+      }
       if (!bootstrapMode) {
         tableCounts = await this.collectLiveTableCounts();
       }
@@ -883,6 +959,97 @@ export class HostingControlPlaneService {
         ...nextState,
         rollback_available: true,
       },
+    });
+  }
+
+  private async copyDirectoryFiles(srcDir: string, destDir: string): Promise<number> {
+    let copiedBytes = 0;
+    const entries = await fs.promises.readdir(srcDir, { withFileTypes: true });
+    if (entries.length === 0) return 0;
+    await fs.promises.mkdir(destDir, { recursive: true, mode: 0o700 });
+    for (const entry of entries) {
+      const srcPath = path.join(srcDir, entry.name);
+      const dstPath = path.join(destDir, entry.name);
+      if (entry.isDirectory()) {
+        copiedBytes += await this.copyDirectoryFiles(srcPath, dstPath);
+      } else if (entry.isFile()) {
+        const stat = await fs.promises.stat(srcPath);
+        await fs.promises.copyFile(srcPath, dstPath);
+        copiedBytes += stat.size;
+      }
+    }
+    return copiedBytes;
+  }
+
+  // -------------------------------------------------------------------------
+  // MS-17 Part 2: Storage Migration, rclone DR, 5-Gate Restore Drill & Mode Switch
+  // -------------------------------------------------------------------------
+
+  listStorageMigrations(): StorageMigrationListResponse {
+    return this.storageMigrationManager.listMigrations();
+  }
+
+  getStorageMigrationJob(jobId: string): StorageMigrationJob {
+    return this.storageMigrationManager.getMigrationJob(jobId);
+  }
+
+  async startStorageMigration(request: StartStorageMigrationRequest): Promise<StorageMigrationJob> {
+    return this.storageMigrationManager.startMigration(request);
+  }
+
+  async cutoverStorageDriver(request: StorageCutoverRequest): Promise<StorageCutoverResponse> {
+    return this.storageMigrationManager.cutoverStorageDriver(request);
+  }
+
+  getDrConfig(): HostDrConfigResponse {
+    return this.drManager.getDrConfig();
+  }
+
+  async updateDrSchedule(request: UpdateHostDrScheduleRequest): Promise<HostDrScheduleConfig> {
+    return this.drManager.updateSchedule(request);
+  }
+
+  async upsertRcloneRemote(request: UpsertRcloneRemoteRequest): Promise<RcloneRemoteSummary> {
+    return this.drManager.upsertRemote(request);
+  }
+
+  async deleteRcloneRemote(remoteId: string): Promise<DeleteRcloneRemoteResponse> {
+    return this.drManager.deleteRemote(remoteId);
+  }
+
+  async testRcloneRemote(remoteId: string): Promise<RcloneRemoteTestResponse> {
+    return this.drManager.testRemote(remoteId);
+  }
+
+  listRestoreDrills(): HostRestoreDrillListResponse {
+    return this.drManager.listRestoreDrills();
+  }
+
+  async runRestoreDrill(request: RunRestoreDrillRequest): Promise<HostRestoreDrillReport> {
+    return this.drManager.runRestoreDrill(request, {
+      resolveSnapshotDir: (backupId) => resolveSnapshotPath(this.backupRoot, backupId),
+      listBackups: () => this.listBackups(),
+      readVerifiedSnapshot: (dir, id) => this.readVerifiedSnapshotFromDir(dir, id),
+      probePostgres: () => this.probePostgres(),
+    });
+  }
+
+  async planHostModeSwitch(
+    request: HostModeSwitchPlanRequest,
+  ): Promise<HostModeSwitchPlanResponse> {
+    return this.modeSwitcher.planModeSwitch(request, {
+      createBackup: (req) => this.createBackup(req),
+      resolveSnapshotDir: (backupId) => resolveSnapshotPath(this.backupRoot, backupId),
+      readVerifiedSnapshot: (dir, id) => this.readVerifiedSnapshotFromDir(dir, id),
+    });
+  }
+
+  async executeHostModeSwitch(
+    request: HostModeSwitchExecuteRequest,
+  ): Promise<HostModeSwitchExecuteResponse> {
+    return this.modeSwitcher.executeModeSwitch(request, {
+      resolveSnapshotDir: (backupId) => resolveSnapshotPath(this.backupRoot, backupId),
+      readVerifiedSnapshot: (dir, id) => this.readVerifiedSnapshotFromDir(dir, id),
     });
   }
 }

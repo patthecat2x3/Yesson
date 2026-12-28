@@ -304,3 +304,517 @@ export const RollbackHostUpgradeResponseSchema = z
   .openapi('RollbackHostUpgradeResponse');
 
 export type RollbackHostUpgradeResponse = z.infer<typeof RollbackHostUpgradeResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// 5. Visual Storage Migration Wizard (`local-fs` <-> `s3` <-> `gdrive`)
+//    (`GET/POST /host-admin/storage/migrations`, `POST /host-admin/storage/cutover`)
+// ---------------------------------------------------------------------------
+
+export const HOST_ENTITY_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+
+export const StorageDriverSchema = z.enum(['local-fs', 's3', 'gdrive']).openapi('StorageDriver');
+
+export type StorageDriver = z.infer<typeof StorageDriverSchema>;
+
+export const StorageTargetConfigSchema = z
+  .discriminatedUnion('driver', [
+    z.object({
+      driver: z.literal('local-fs'),
+      root_dir: z.string().trim().min(1).max(512),
+    }),
+    z.object({
+      driver: z.literal('s3'),
+      bucket: z
+        .string()
+        .trim()
+        .min(1)
+        .max(128)
+        .regex(/^[a-zA-Z0-9._-]+$/, 'S3 bucket contains invalid characters'),
+      region: z.string().trim().min(1).max(64).default('us-east-1'),
+      endpoint: z.string().trim().url().max(512).optional(),
+      access_key_id: z.string().trim().min(1).max(256).optional(),
+      secret_access_key: z.string().min(1).max(512).optional(),
+      force_path_style: z.boolean().default(true),
+    }),
+    z.object({
+      driver: z.literal('gdrive'),
+      folder_id: z.string().trim().min(1).max(256),
+      access_token: z.string().min(1).max(4096).optional(),
+      api_base_url: z.string().trim().url().max(512).optional(),
+      upload_base_url: z.string().trim().url().max(512).optional(),
+    }),
+  ])
+  .openapi('StorageTargetConfig');
+
+export type StorageTargetConfig = z.infer<typeof StorageTargetConfigSchema>;
+
+export const HostStorageActiveConfigSchema = z
+  .object({
+    driver: StorageDriverSchema,
+    redacted_uri: z.string().min(1),
+    has_secrets: z.boolean(),
+    updated_at: z.string().datetime().nullable(),
+    cutover_from_job_id: z.string().regex(HOST_ENTITY_ID_REGEX).nullable(),
+    env_snippet_redacted: z.string().min(1),
+  })
+  .openapi('HostStorageActiveConfig');
+
+export type HostStorageActiveConfig = z.infer<typeof HostStorageActiveConfigSchema>;
+
+export const StartStorageMigrationRequestSchema = z
+  .object({
+    source: StorageTargetConfigSchema.optional(),
+    destination: StorageTargetConfigSchema,
+    prefix: z.string().trim().min(1).max(256).default('blobs/sha256/'),
+    dry_run: z.boolean().default(false),
+    verify: z.boolean().default(true),
+    concurrency: z.number().int().min(1).max(16).default(4),
+    async: z.boolean().default(false),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (!val.dry_run && !val.verify) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['verify'],
+        message:
+          'Mandatory SHA-256 readback verification (verify: true) is required for live storage migrations',
+      });
+    }
+  })
+  .openapi('StartStorageMigrationRequest');
+
+export type StartStorageMigrationRequest = z.infer<typeof StartStorageMigrationRequestSchema>;
+
+export const StorageMigrationJobStatusSchema = z
+  .enum(['running', 'completed', 'failed'])
+  .openapi('StorageMigrationJobStatus');
+
+export type StorageMigrationJobStatus = z.infer<typeof StorageMigrationJobStatusSchema>;
+
+export const StorageMigrationFailureSchema = z
+  .object({
+    key: z.string().min(1),
+    error: z.string().min(1),
+  })
+  .openapi('StorageMigrationFailure');
+
+export type StorageMigrationFailure = z.infer<typeof StorageMigrationFailureSchema>;
+
+export const StorageMigrationEventSchema = z
+  .object({
+    key: z.string().min(1),
+    action: z.enum(['migrated', 'skipped', 'verified', 'failed']),
+    bytes: z.number().int().nonnegative().optional(),
+    error: z.string().optional(),
+    timestamp: z.string().datetime(),
+  })
+  .openapi('StorageMigrationEvent');
+
+export type StorageMigrationEvent = z.infer<typeof StorageMigrationEventSchema>;
+
+export const StorageMigrationJobSchema = z
+  .object({
+    id: z.string().regex(HOST_ENTITY_ID_REGEX),
+    status: StorageMigrationJobStatusSchema,
+    source_driver: StorageDriverSchema,
+    destination_driver: StorageDriverSchema,
+    source_uri_redacted: z.string().min(1),
+    destination_uri_redacted: z.string().min(1),
+    prefix: z.string().min(1),
+    dry_run: z.boolean(),
+    verify: z.boolean(),
+    total_scanned: z.number().int().nonnegative(),
+    processed_count: z.number().int().nonnegative(),
+    migrated: z.number().int().nonnegative(),
+    skipped: z.number().int().nonnegative(),
+    verified: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    bytes_transferred: z.number().int().nonnegative(),
+    percent: z.number().min(0).max(100),
+    duration_ms: z.number().int().nonnegative(),
+    started_at: z.string().datetime(),
+    completed_at: z.string().datetime().nullable(),
+    cutover_eligible: z.boolean(),
+    cutover_block_reason: z.string().nullable(),
+    failures: z.array(StorageMigrationFailureSchema),
+    recent_events: z.array(StorageMigrationEventSchema),
+  })
+  .openapi('StorageMigrationJob');
+
+export type StorageMigrationJob = z.infer<typeof StorageMigrationJobSchema>;
+
+export const StorageMigrationListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    active_storage: HostStorageActiveConfigSchema,
+    results: z.array(StorageMigrationJobSchema),
+  })
+  .openapi('StorageMigrationListResponse');
+
+export type StorageMigrationListResponse = z.infer<typeof StorageMigrationListResponseSchema>;
+
+export const StorageCutoverRequestSchema = z
+  .object({
+    job_id: z.string().trim().regex(HOST_ENTITY_ID_REGEX, 'Invalid migration job identifier'),
+    confirm_driver: StorageDriverSchema,
+  })
+  .strict()
+  .openapi('StorageCutoverRequest');
+
+export type StorageCutoverRequest = z.infer<typeof StorageCutoverRequestSchema>;
+
+export const StorageCutoverResponseSchema = z
+  .object({
+    switched: z.literal(true),
+    previous_driver: StorageDriverSchema,
+    active_storage: HostStorageActiveConfigSchema,
+    verified_job_id: z.string().regex(HOST_ENTITY_ID_REGEX),
+    verified_blob_count: z.number().int().nonnegative(),
+    restart_required: z.boolean(),
+    env_snippet_redacted: z.string().min(1),
+  })
+  .openapi('StorageCutoverResponse');
+
+export type StorageCutoverResponse = z.infer<typeof StorageCutoverResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// 6. Tier-3 `rclone` Remotes, Backup/Mirror Schedule & 5-Gate Restore Drill
+//    (`GET/PUT /host-admin/dr/config`, `POST/DELETE /host-admin/dr/remotes/*`,
+//     `GET/POST /host-admin/dr/restore-drill*`)
+// ---------------------------------------------------------------------------
+
+export const CRON_5_FIELD_REGEX = /^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/;
+
+export const RcloneRemoteTypeSchema = z
+  .enum(['s3', 'r2', 'b2', 'gdrive', 'sftp', 'webdav', 'local'])
+  .openapi('RcloneRemoteType');
+
+export type RcloneRemoteType = z.infer<typeof RcloneRemoteTypeSchema>;
+
+export const RcloneRemoteSecretsInputSchema = z
+  .object({
+    access_key_id: z.string().min(1).max(256).optional(),
+    secret_access_key: z.string().min(1).max(512).optional(),
+    password: z.string().min(1).max(512).optional(),
+    token: z.string().min(1).max(4096).optional(),
+    client_secret: z.string().min(1).max(512).optional(),
+    crypt_password: z.string().min(1).max(512).optional(),
+  })
+  .strict()
+  .openapi('RcloneRemoteSecretsInput');
+
+export type RcloneRemoteSecretsInput = z.infer<typeof RcloneRemoteSecretsInputSchema>;
+
+export const UpsertRcloneRemoteRequestSchema = z
+  .object({
+    id: z.string().trim().regex(HOST_ENTITY_ID_REGEX).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/, 'Remote name must be alphanumeric with - or _'),
+    type: RcloneRemoteTypeSchema,
+    target_path: z.string().trim().min(1).max(256),
+    endpoint: z.string().trim().url().max(512).optional(),
+    region: z.string().trim().min(1).max(64).optional(),
+    bucket: z.string().trim().min(1).max(128).optional(),
+    folder_id: z.string().trim().min(1).max(256).optional(),
+    host: z.string().trim().min(1).max(256).optional(),
+    username: z.string().trim().min(1).max(128).optional(),
+    encrypt_with_crypt: z.boolean().default(true),
+    secrets: RcloneRemoteSecretsInputSchema.optional(),
+  })
+  .strict()
+  .openapi('UpsertRcloneRemoteRequest');
+
+export type UpsertRcloneRemoteRequest = z.infer<typeof UpsertRcloneRemoteRequestSchema>;
+
+export const RcloneRemoteSummarySchema = z
+  .object({
+    id: z.string().regex(HOST_ENTITY_ID_REGEX),
+    name: z.string().min(1).max(64),
+    type: RcloneRemoteTypeSchema,
+    target_path: z.string().min(1),
+    endpoint: z.string().nullable(),
+    region: z.string().nullable(),
+    bucket: z.string().nullable(),
+    folder_id: z.string().nullable(),
+    host: z.string().nullable(),
+    username: z.string().nullable(),
+    encrypt_with_crypt: z.boolean(),
+    has_secrets: z.boolean(),
+    secret_keys_configured: z.array(z.string()),
+    redacted_target: z.string().min(1),
+    last_tested_at: z.string().datetime().nullable(),
+    last_test_ok: z.boolean().nullable(),
+    last_test_detail: z.string().nullable(),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('RcloneRemoteSummary');
+
+export type RcloneRemoteSummary = z.infer<typeof RcloneRemoteSummarySchema>;
+
+export const RcloneRemoteTestResponseSchema = z
+  .object({
+    remote_id: z.string().regex(HOST_ENTITY_ID_REGEX),
+    ok: z.boolean(),
+    redacted_target: z.string().min(1),
+    checked_at: z.string().datetime(),
+    detail: z.string().min(1),
+    command_preview: z.string().min(1),
+  })
+  .openapi('RcloneRemoteTestResponse');
+
+export type RcloneRemoteTestResponse = z.infer<typeof RcloneRemoteTestResponseSchema>;
+
+export const HostDrScheduleConfigSchema = z
+  .object({
+    nightly_backup_enabled: z.boolean().default(true),
+    nightly_backup_cron: z
+      .string()
+      .trim()
+      .regex(CRON_5_FIELD_REGEX, 'Expected a standard 5-field cron expression (e.g. "0 2 * * *")')
+      .default('0 2 * * *'),
+    include_blobs: z.boolean().default(true),
+    retention_days: z.number().int().min(1).max(3650).default(30),
+    rclone_sync_enabled: z.boolean().default(false),
+    rclone_remote_id: z.string().regex(HOST_ENTITY_ID_REGEX).nullable().default(null),
+    obsidian_mirror_enabled: z.boolean().default(false),
+    obsidian_mirror_cron: z
+      .string()
+      .trim()
+      .regex(CRON_5_FIELD_REGEX, 'Expected a standard 5-field cron expression (e.g. "30 2 * * *")')
+      .default('30 2 * * *'),
+    obsidian_mirror_workspace_id: z.string().trim().max(128).nullable().default(null),
+    obsidian_mirror_out_dir: z.string().trim().max(512).nullable().default(null),
+    updated_at: z.string().datetime().nullable().optional(),
+  })
+  .openapi('HostDrScheduleConfig');
+
+export type HostDrScheduleConfig = z.infer<typeof HostDrScheduleConfigSchema>;
+
+export const UpdateHostDrScheduleRequestSchema = z
+  .object({
+    nightly_backup_enabled: z.boolean().optional(),
+    nightly_backup_cron: z
+      .string()
+      .trim()
+      .regex(CRON_5_FIELD_REGEX, 'Expected a standard 5-field cron expression')
+      .optional(),
+    include_blobs: z.boolean().optional(),
+    retention_days: z.number().int().min(1).max(3650).optional(),
+    rclone_sync_enabled: z.boolean().optional(),
+    rclone_remote_id: z.string().regex(HOST_ENTITY_ID_REGEX).nullable().optional(),
+    obsidian_mirror_enabled: z.boolean().optional(),
+    obsidian_mirror_cron: z
+      .string()
+      .trim()
+      .regex(CRON_5_FIELD_REGEX, 'Expected a standard 5-field cron expression')
+      .optional(),
+    obsidian_mirror_workspace_id: z.string().trim().max(128).nullable().optional(),
+    obsidian_mirror_out_dir: z.string().trim().max(512).nullable().optional(),
+  })
+  .strict()
+  .openapi('UpdateHostDrScheduleRequest');
+
+export type UpdateHostDrScheduleRequest = z.infer<typeof UpdateHostDrScheduleRequestSchema>;
+
+export const RestoreDrillGateIdSchema = z
+  .enum([
+    'dump_checksum',
+    'pg_restore',
+    'row_counts_match',
+    'blob_integrity',
+    'yesson_health_check',
+  ])
+  .openapi('RestoreDrillGateId');
+
+export type RestoreDrillGateId = z.infer<typeof RestoreDrillGateIdSchema>;
+
+export const RestoreDrillGateResultSchema = z
+  .object({
+    id: RestoreDrillGateIdSchema,
+    label: z.string().min(1),
+    status: z.enum(['pass', 'fail']),
+    detail: z.string().min(1),
+    duration_ms: z.number().int().nonnegative(),
+  })
+  .openapi('RestoreDrillGateResult');
+
+export type RestoreDrillGateResult = z.infer<typeof RestoreDrillGateResultSchema>;
+
+export const RunRestoreDrillRequestSchema = z
+  .object({
+    backup_id: z
+      .string()
+      .trim()
+      .regex(HOST_BACKUP_ID_REGEX, 'backup_id must be a safe snapshot identifier')
+      .optional(),
+  })
+  .strict()
+  .openapi('RunRestoreDrillRequest');
+
+export type RunRestoreDrillRequest = z.infer<typeof RunRestoreDrillRequestSchema>;
+
+export const HostRestoreDrillReportSchema = z
+  .object({
+    id: z.string().regex(HOST_ENTITY_ID_REGEX),
+    snapshot_id: z.string().regex(HOST_BACKUP_ID_REGEX),
+    status: z.enum(['pass', 'fail']),
+    started_at: z.string().datetime(),
+    completed_at: z.string().datetime(),
+    duration_ms: z.number().int().nonnegative(),
+    verified_blobs: z.number().int().nonnegative(),
+    gates: z.array(RestoreDrillGateResultSchema).length(5),
+    errors: z.array(z.string()),
+    summary: z.string().min(1),
+  })
+  .openapi('HostRestoreDrillReport');
+
+export type HostRestoreDrillReport = z.infer<typeof HostRestoreDrillReportSchema>;
+
+export const HostRestoreDrillListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    results: z.array(HostRestoreDrillReportSchema),
+  })
+  .openapi('HostRestoreDrillListResponse');
+
+export type HostRestoreDrillListResponse = z.infer<typeof HostRestoreDrillListResponseSchema>;
+
+export const HostDrConfigResponseSchema = z
+  .object({
+    schedule: HostDrScheduleConfigSchema,
+    remotes: z.array(RcloneRemoteSummarySchema),
+    rclone_binary_available: z.boolean(),
+    rclone_version: z.string().nullable(),
+    recent_drills: z.array(HostRestoreDrillReportSchema),
+  })
+  .openapi('HostDrConfigResponse');
+
+export type HostDrConfigResponse = z.infer<typeof HostDrConfigResponseSchema>;
+
+export const DeleteRcloneRemoteResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    remote_id: z.string().regex(HOST_ENTITY_ID_REGEX),
+  })
+  .openapi('DeleteRcloneRemoteResponse');
+
+export type DeleteRcloneRemoteResponse = z.infer<typeof DeleteRcloneRemoteResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// 7. Guided Host Mode Switcher (`Offline -> Local Host -> NAS/VPS`)
+//    (`POST /host-admin/mode-switch/plan`, `POST /host-admin/mode-switch/execute`)
+// ---------------------------------------------------------------------------
+
+export const HostSwitchModeSchema = z
+  .enum(['offline_local_only', 'local_lan', 'nas_server', 'cloud_vps'])
+  .openapi('HostSwitchMode');
+
+export type HostSwitchMode = z.infer<typeof HostSwitchModeSchema>;
+
+export const HostModeSwitchStepSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().min(1),
+    status: z.enum(['completed', 'ready', 'action_required', 'blocked']),
+    detail: z.string().min(1),
+    command: z.string().optional(),
+  })
+  .openapi('HostModeSwitchStep');
+
+export type HostModeSwitchStep = z.infer<typeof HostModeSwitchStepSchema>;
+
+export const HostModeSwitchPlanRequestSchema = z
+  .object({
+    source_mode: HostSwitchModeSchema,
+    target_mode: HostSwitchModeSchema,
+    target_origin: z.string().trim().url().max(256).optional(),
+    target_storage_driver: StorageDriverSchema.optional(),
+    target_storage_uri: z.string().trim().min(1).max(512).optional(),
+    include_blobs: z.boolean().default(true),
+    create_verified_snapshot: z.boolean().default(true),
+    existing_backup_id: z.string().trim().regex(HOST_BACKUP_ID_REGEX).optional(),
+    migration_job_id: z.string().trim().regex(HOST_ENTITY_ID_REGEX).optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.source_mode === val.target_mode) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['target_mode'],
+        message: 'Target host mode must differ from source host mode',
+      });
+    }
+  })
+  .openapi('HostModeSwitchPlanRequest');
+
+export type HostModeSwitchPlanRequest = z.infer<typeof HostModeSwitchPlanRequestSchema>;
+
+export const HostModeSwitchPlanResponseSchema = z
+  .object({
+    plan_id: z.string().regex(HOST_ENTITY_ID_REGEX),
+    created_at: z.string().datetime(),
+    source_mode: HostSwitchModeSchema,
+    target_mode: HostSwitchModeSchema,
+    target_origin: z.string().min(1),
+    target_storage_driver: StorageDriverSchema,
+    target_storage_uri_redacted: z.string().nullable(),
+    transfer_snapshot: HostBackupSnapshotSummarySchema,
+    migration_job_id: z.string().regex(HOST_ENTITY_ID_REGEX).nullable(),
+    migration_verified: z.boolean().nullable(),
+    security_changes: z.array(z.string()),
+    steps: z.array(HostModeSwitchStepSchema),
+    env_template_redacted: z.string().min(1),
+    ready_to_execute: z.boolean(),
+    block_reason: z.string().nullable(),
+  })
+  .openapi('HostModeSwitchPlanResponse');
+
+export type HostModeSwitchPlanResponse = z.infer<typeof HostModeSwitchPlanResponseSchema>;
+
+export const HostModeSwitchExecuteRequestSchema = z
+  .object({
+    backup_id: z
+      .string()
+      .trim()
+      .regex(HOST_BACKUP_ID_REGEX, 'backup_id must be a safe snapshot identifier'),
+    source_mode: HostSwitchModeSchema,
+    target_mode: HostSwitchModeSchema,
+    target_origin: z.string().trim().url().max(256).optional(),
+    migration_job_id: z.string().trim().regex(HOST_ENTITY_ID_REGEX).optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.source_mode === val.target_mode) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['target_mode'],
+        message: 'Target host mode must differ from source host mode',
+      });
+    }
+  })
+  .openapi('HostModeSwitchExecuteRequest');
+
+export type HostModeSwitchExecuteRequest = z.infer<typeof HostModeSwitchExecuteRequestSchema>;
+
+export const HostModeSwitchExecuteResponseSchema = z
+  .object({
+    switched_at: z.string().datetime(),
+    source_mode: HostSwitchModeSchema,
+    target_mode: HostSwitchModeSchema,
+    verified_backup_id: z.string().regex(HOST_BACKUP_ID_REGEX),
+    verified_manifest_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    verified_blob_count: z.number().int().nonnegative(),
+    target_origin: z.string().min(1),
+    post_switch_health_url: z.literal('/health'),
+    rollback_backup_id: z.string().regex(HOST_BACKUP_ID_REGEX),
+    next_actions: z.array(z.string()),
+  })
+  .openapi('HostModeSwitchExecuteResponse');
+
+export type HostModeSwitchExecuteResponse = z.infer<typeof HostModeSwitchExecuteResponseSchema>;

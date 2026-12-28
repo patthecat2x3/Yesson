@@ -6,12 +6,16 @@ import {
   buildLanHttpsGuide,
   buildObsidianMirrorCliCommand,
   createDefaultNasBundleConfig,
+  cutoverStorageDriver,
   fetchHostStatus,
   formatBytes,
   formatUptime,
   generateNasDeploymentBundle,
+  type HostingApiError,
   probeWorkspaceCookieIsolation,
   renderLanQrSvg,
+  runRestoreDrill,
+  startStorageMigration,
   suggestNextReleaseVersion,
 } from './hosting';
 
@@ -196,5 +200,118 @@ describe('P-M16-03: Hosting Portal Client, QR, Guides & NAS Bundle Generator', (
     expect(formatBytes(1024 * 1024 * 5)).toBe('5.0 MiB');
     expect(formatUptime(3665)).toBe('1h 1m');
     expect(suggestNextReleaseVersion('0.1.0')).toBe('0.1.1');
+  });
+
+  it('calls P-M17-02 storage migration, cutover lock, and 5-gate restore drill endpoints with credentials: omit', async () => {
+    const tokenAuth = {
+      mode: 'host_token' as const,
+      token: '0123456789abcdef0123456789abcdef',
+    };
+
+    const migFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'mig-20261228-120000-abc123',
+          status: 'completed',
+          source_driver: 'local-fs',
+          destination_driver: 's3',
+          source_uri_redacted: 'local-fs:///data/blobs',
+          destination_uri_redacted: 's3://yesson-blobs?region=us-east-1',
+          prefix: 'blobs/sha256/',
+          dry_run: false,
+          verify: true,
+          total_scanned: 2,
+          processed_count: 2,
+          migrated: 2,
+          skipped: 0,
+          verified: 2,
+          failed: 0,
+          bytes_transferred: 1024,
+          percent: 100,
+          duration_ms: 15,
+          started_at: '2026-12-28T12:00:00.000Z',
+          completed_at: '2026-12-28T12:00:01.000Z',
+          cutover_eligible: true,
+          cutover_block_reason: null,
+          failures: [],
+          recent_events: [],
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const job = await startStorageMigration(
+      tokenAuth,
+      {
+        destination: {
+          driver: 's3',
+          bucket: 'yesson-blobs',
+          region: 'us-east-1',
+          force_path_style: true,
+        },
+        prefix: 'blobs/sha256/',
+        dry_run: false,
+        verify: true,
+        concurrency: 4,
+        async: false,
+      },
+      'http://127.0.0.1:3001',
+      migFetch as unknown as typeof fetch,
+    );
+    expect(job.cutover_eligible).toBe(true);
+    expect((migFetch.mock.calls[0]?.[1] as RequestInit).credentials).toBe('omit');
+
+    // Cutover conflict (409) raises HostingApiError with status=409
+    const conflictFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: 'conflict',
+          message: 'Cutover locked: 1 blob(s) failed SHA-256 verification.',
+          details: { reason: 'migration_verification_failed', failed: 1 },
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await expect(
+      cutoverStorageDriver(
+        tokenAuth,
+        { job_id: 'mig-corrupt-1', confirm_driver: 's3' },
+        'http://127.0.0.1:3001',
+        conflictFetch as unknown as typeof fetch,
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'conflict' } satisfies Partial<HostingApiError>);
+
+    // 5-gate restore drill response parsing
+    const drillFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'drill-20261228-120000-aa11bb',
+          snapshot_id: '20261228-120000-000-full-abc123',
+          status: 'pass',
+          started_at: '2026-12-28T12:00:00.000Z',
+          completed_at: '2026-12-28T12:00:01.000Z',
+          duration_ms: 42,
+          verified_blobs: 3,
+          gates: [
+            { id: 'dump_checksum', label: '1', status: 'pass', detail: 'ok', duration_ms: 5 },
+            { id: 'pg_restore', label: '2', status: 'pass', detail: 'ok', duration_ms: 10 },
+            { id: 'row_counts_match', label: '3', status: 'pass', detail: 'ok', duration_ms: 8 },
+            { id: 'blob_integrity', label: '4', status: 'pass', detail: 'ok', duration_ms: 12 },
+            { id: 'yesson_health_check', label: '5', status: 'pass', detail: 'ok', duration_ms: 7 },
+          ],
+          errors: [],
+          summary: 'RESTORE DRILL PASS',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const drill = await runRestoreDrill(
+      tokenAuth,
+      {},
+      'http://127.0.0.1:3001',
+      drillFetch as unknown as typeof fetch,
+    );
+    expect(drill.status).toBe('pass');
+    expect(drill.gates).toHaveLength(5);
   });
 });

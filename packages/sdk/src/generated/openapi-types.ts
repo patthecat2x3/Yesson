@@ -5769,6 +5769,536 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/host-admin/dr/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Tier-3 rclone remotes (redacted), backup/mirror schedule, and recent drills */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host DR configuration and recent restore drill reports */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostDrConfigResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        /** Update nightly backup and Obsidian export mirror schedule configuration */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateHostDrScheduleRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated DR schedule configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostDrScheduleConfig"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/dr/remotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update an encrypted Tier-3 rclone remote (secrets redacted in responses) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpsertRcloneRemoteRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved Tier-3 rclone remote summary (secrets redacted) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RcloneRemoteSummary"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/dr/remotes/{remoteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a configured Tier-3 rclone remote */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    remoteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Remote deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteRcloneRemoteResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Remote not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/dr/remotes/{remoteId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and test connectivity to a configured Tier-3 rclone remote (redacted) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    remoteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Connectivity test result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RcloneRemoteTestResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Remote not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/dr/restore-drill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger an on-demand 5-gate disaster recovery restore drill on a backup snapshot */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RunRestoreDrillRequest"];
+                };
+            };
+            responses: {
+                /** @description 5-gate restore drill report */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostRestoreDrillReport"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Backup snapshot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/dr/restore-drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List historical 5-gate disaster recovery restore drill reports */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Restore drill history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostRestoreDrillListResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/mode-switch/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify transfer snapshot + migration integrity and execute a guided host mode switch */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["HostModeSwitchExecuteRequest"];
+                };
+            };
+            responses: {
+                /** @description Verified host mode switch completed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostModeSwitchExecuteResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Snapshot or blob migration integrity check failed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/mode-switch/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a verified Offline -> Local Host -> NAS/VPS mode-switch plan with SHA-256 snapshot */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["HostModeSwitchPlanRequest"];
+                };
+            };
+            responses: {
+                /** @description Verified host mode switch plan */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostModeSwitchPlanResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/host-admin/status": {
         parameters: {
             query?: never;
@@ -5806,6 +6336,252 @@ export interface paths {
                 };
                 /** @description Workspace session cookie forbidden or loopback constraint violated */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/storage/cutover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch active BlobStore driver (hard-locked with 409 if failed > 0 or SHA-256 verification incomplete) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["StorageCutoverRequest"];
+                };
+            };
+            responses: {
+                /** @description Active storage driver switched after verified migration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageCutoverResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Cutover refused because migration failed or lacks SHA-256 verification */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/storage/migrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List storage migration jobs and active BlobStore driver summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active storage config and migration job list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageMigrationListResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Run dry-run scan or mandatory SHA-256 verified BlobStore migration */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["StartStorageMigrationRequest"];
+                };
+            };
+            responses: {
+                /** @description Completed storage migration job result */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageMigrationJob"];
+                    };
+                };
+                /** @description Accepted asynchronous storage migration job */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageMigrationJob"];
+                    };
+                };
+                /** @description Invalid storage target configuration or verify=false on live migration */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/storage/migrations/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll live byte/count progress and failure diagnostics for a storage migration job */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    jobId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Storage migration job state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageMigrationJob"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Storage migration job not found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9332,6 +10108,11 @@ export interface components {
             deleted: true;
             id: string;
         };
+        DeleteRcloneRemoteResponse: {
+            /** @enum {boolean} */
+            deleted: true;
+            remote_id: string;
+        };
         /** @default null */
         DependenciesConfig: {
             blocked_by_property_id: string;
@@ -9702,6 +10483,37 @@ export interface components {
             path: string;
             total_bytes: number | null;
         };
+        HostDrConfigResponse: {
+            rclone_binary_available: boolean;
+            rclone_version: string | null;
+            recent_drills: components["schemas"]["HostRestoreDrillReport"][];
+            remotes: components["schemas"]["RcloneRemoteSummary"][];
+            schedule: components["schemas"]["HostDrScheduleConfig"];
+        };
+        HostDrScheduleConfig: {
+            /** @default true */
+            include_blobs: boolean;
+            /** @default 0 2 * * * */
+            nightly_backup_cron: string;
+            /** @default true */
+            nightly_backup_enabled: boolean;
+            /** @default 30 2 * * * */
+            obsidian_mirror_cron: string;
+            /** @default false */
+            obsidian_mirror_enabled: boolean;
+            /** @default null */
+            obsidian_mirror_out_dir: string | null;
+            /** @default null */
+            obsidian_mirror_workspace_id: string | null;
+            /** @default null */
+            rclone_remote_id: string | null;
+            /** @default false */
+            rclone_sync_enabled: boolean;
+            /** @default 30 */
+            retention_days: number;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
         HostEngineStatus: {
             /** @enum {string} */
             dialect: "postgresql";
@@ -9713,6 +10525,68 @@ export interface components {
         };
         /** @enum {string} */
         HostingDeploymentMode: "offline_local_only" | "local_lan" | "nas_server" | "cloud_vps" | "bootstrap";
+        HostModeSwitchExecuteRequest: {
+            backup_id: string;
+            migration_job_id?: string;
+            source_mode: components["schemas"]["HostSwitchMode"];
+            target_mode: components["schemas"]["HostSwitchMode"];
+            /** Format: uri */
+            target_origin?: string;
+        };
+        HostModeSwitchExecuteResponse: {
+            next_actions: string[];
+            /** @enum {string} */
+            post_switch_health_url: "/health";
+            rollback_backup_id: string;
+            source_mode: components["schemas"]["HostSwitchMode"];
+            /** Format: date-time */
+            switched_at: string;
+            target_mode: components["schemas"]["HostSwitchMode"];
+            target_origin: string;
+            verified_backup_id: string;
+            verified_blob_count: number;
+            verified_manifest_sha256: string;
+        };
+        HostModeSwitchPlanRequest: {
+            /** @default true */
+            create_verified_snapshot: boolean;
+            existing_backup_id?: string;
+            /** @default true */
+            include_blobs: boolean;
+            migration_job_id?: string;
+            source_mode: components["schemas"]["HostSwitchMode"];
+            target_mode: components["schemas"]["HostSwitchMode"];
+            /** Format: uri */
+            target_origin?: string;
+            target_storage_driver?: components["schemas"]["StorageDriver"];
+            target_storage_uri?: string;
+        };
+        HostModeSwitchPlanResponse: {
+            block_reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+            env_template_redacted: string;
+            migration_job_id: string | null;
+            migration_verified: boolean | null;
+            plan_id: string;
+            ready_to_execute: boolean;
+            security_changes: string[];
+            source_mode: components["schemas"]["HostSwitchMode"];
+            steps: components["schemas"]["HostModeSwitchStep"][];
+            target_mode: components["schemas"]["HostSwitchMode"];
+            target_origin: string;
+            target_storage_driver: components["schemas"]["StorageDriver"];
+            target_storage_uri_redacted: string | null;
+            transfer_snapshot: components["schemas"]["HostBackupSnapshotSummary"];
+        };
+        HostModeSwitchStep: {
+            command?: string;
+            detail: string;
+            id: string;
+            /** @enum {string} */
+            status: "completed" | "ready" | "action_required" | "blocked";
+            title: string;
+        };
         HostNetworkDiagnosticCheck: {
             detail: string;
             id: string;
@@ -9745,6 +10619,26 @@ export interface components {
             family: "IPv4" | "IPv6";
             interface_name: string;
         };
+        HostRestoreDrillListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["HostRestoreDrillReport"][];
+        };
+        HostRestoreDrillReport: {
+            /** Format: date-time */
+            completed_at: string;
+            duration_ms: number;
+            errors: string[];
+            gates: components["schemas"]["RestoreDrillGateResult"][];
+            id: string;
+            snapshot_id: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "pass" | "fail";
+            summary: string;
+            verified_blobs: number;
+        };
         HostServerInfo: {
             active_security_preset: components["schemas"]["SecurityPreset"];
             api_version: string;
@@ -9773,6 +10667,17 @@ export interface components {
             timestamp: string;
             trust_boundary: components["schemas"]["HostTrustBoundaryPosture"];
         };
+        HostStorageActiveConfig: {
+            cutover_from_job_id: string | null;
+            driver: components["schemas"]["StorageDriver"];
+            env_snippet_redacted: string;
+            has_secrets: boolean;
+            redacted_uri: string;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        /** @enum {string} */
+        HostSwitchMode: "offline_local_only" | "local_lan" | "nas_server" | "cloud_vps";
         HostTrustBoundaryPosture: {
             auth_method: components["schemas"]["HostAdminAuthMethod"];
             loopback_ipc_enabled: boolean;
@@ -11272,6 +12177,49 @@ export interface components {
         PublishSlug: string;
         /** @description Group or nested sub-group bucket with matched row IDs and count */
         QueryGroupBucket: Record<string, never>;
+        RcloneRemoteSecretsInput: {
+            access_key_id?: string;
+            client_secret?: string;
+            crypt_password?: string;
+            password?: string;
+            secret_access_key?: string;
+            token?: string;
+        };
+        RcloneRemoteSummary: {
+            bucket: string | null;
+            /** Format: date-time */
+            created_at: string;
+            encrypt_with_crypt: boolean;
+            endpoint: string | null;
+            folder_id: string | null;
+            has_secrets: boolean;
+            host: string | null;
+            id: string;
+            last_test_detail: string | null;
+            last_test_ok: boolean | null;
+            /** Format: date-time */
+            last_tested_at: string | null;
+            name: string;
+            redacted_target: string;
+            region: string | null;
+            secret_keys_configured: string[];
+            target_path: string;
+            type: components["schemas"]["RcloneRemoteType"];
+            /** Format: date-time */
+            updated_at: string;
+            username: string | null;
+        };
+        RcloneRemoteTestResponse: {
+            /** Format: date-time */
+            checked_at: string;
+            command_preview: string;
+            detail: string;
+            ok: boolean;
+            redacted_target: string;
+            remote_id: string;
+        };
+        /** @enum {string} */
+        RcloneRemoteType: "s3" | "r2" | "b2" | "gdrive" | "sftp" | "webdav" | "local";
         RecordPageViewRequest: {
             actor_id?: string | null;
             viewer_token?: string;
@@ -11375,6 +12323,16 @@ export interface components {
             warnings: components["schemas"]["SecurityExposureWarning"][];
             workspace_id: string;
         };
+        /** @enum {string} */
+        RestoreDrillGateId: "dump_checksum" | "pg_restore" | "row_counts_match" | "blob_integrity" | "yesson_health_check";
+        RestoreDrillGateResult: {
+            detail: string;
+            duration_ms: number;
+            id: components["schemas"]["RestoreDrillGateId"];
+            label: string;
+            /** @enum {string} */
+            status: "pass" | "fail";
+        };
         RestoreSnapshotRequest: {
             actor_id?: string | null;
             workspace_id: string;
@@ -11442,6 +12400,9 @@ export interface components {
         };
         /** @enum {string} */
         RouteSecurityClassification: "public_unauthenticated" | "workspace_acl" | "workspace_admin" | "host_admin" | "bot_acl" | "scim_bearer";
+        RunRestoreDrillRequest: {
+            backup_id?: string;
+        };
         RunTrashRetentionPurgeResponse: {
             /** Format: date-time */
             cutoff_iso: string | null;
@@ -11977,6 +12938,20 @@ export interface components {
             workspace_id: string;
             zip_base64: string;
         };
+        StartStorageMigrationRequest: {
+            /** @default false */
+            async: boolean;
+            /** @default 4 */
+            concurrency: number;
+            destination: components["schemas"]["StorageTargetConfig"];
+            /** @default false */
+            dry_run: boolean;
+            /** @default blobs/sha256/ */
+            prefix: string;
+            source?: components["schemas"]["StorageTargetConfig"];
+            /** @default true */
+            verify: boolean;
+        };
         StatusGroup: {
             color?: components["schemas"]["PropertyOptionColor"] & unknown;
             key: components["schemas"]["StatusGroupKey"];
@@ -11990,6 +12965,97 @@ export interface components {
         StatusPropertyConfig: {
             groups: components["schemas"]["StatusGroup"][];
             options: components["schemas"]["SelectOption"][];
+        };
+        StorageCutoverRequest: {
+            confirm_driver: components["schemas"]["StorageDriver"];
+            job_id: string;
+        };
+        StorageCutoverResponse: {
+            active_storage: components["schemas"]["HostStorageActiveConfig"];
+            env_snippet_redacted: string;
+            previous_driver: components["schemas"]["StorageDriver"];
+            restart_required: boolean;
+            /** @enum {boolean} */
+            switched: true;
+            verified_blob_count: number;
+            verified_job_id: string;
+        };
+        /** @enum {string} */
+        StorageDriver: "local-fs" | "s3" | "gdrive";
+        StorageMigrationEvent: {
+            /** @enum {string} */
+            action: "migrated" | "skipped" | "verified" | "failed";
+            bytes?: number;
+            error?: string;
+            key: string;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        StorageMigrationFailure: {
+            error: string;
+            key: string;
+        };
+        StorageMigrationJob: {
+            bytes_transferred: number;
+            /** Format: date-time */
+            completed_at: string | null;
+            cutover_block_reason: string | null;
+            cutover_eligible: boolean;
+            destination_driver: components["schemas"]["StorageDriver"];
+            destination_uri_redacted: string;
+            dry_run: boolean;
+            duration_ms: number;
+            failed: number;
+            failures: components["schemas"]["StorageMigrationFailure"][];
+            id: string;
+            migrated: number;
+            percent: number;
+            prefix: string;
+            processed_count: number;
+            recent_events: components["schemas"]["StorageMigrationEvent"][];
+            skipped: number;
+            source_driver: components["schemas"]["StorageDriver"];
+            source_uri_redacted: string;
+            /** Format: date-time */
+            started_at: string;
+            status: components["schemas"]["StorageMigrationJobStatus"];
+            total_scanned: number;
+            verified: number;
+            verify: boolean;
+        };
+        /** @enum {string} */
+        StorageMigrationJobStatus: "running" | "completed" | "failed";
+        StorageMigrationListResponse: {
+            active_storage: components["schemas"]["HostStorageActiveConfig"];
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["StorageMigrationJob"][];
+        };
+        StorageTargetConfig: {
+            /** @enum {string} */
+            driver: "local-fs";
+            root_dir: string;
+        } | {
+            access_key_id?: string;
+            bucket: string;
+            /** @enum {string} */
+            driver: "s3";
+            /** Format: uri */
+            endpoint?: string;
+            /** @default true */
+            force_path_style: boolean;
+            /** @default us-east-1 */
+            region: string;
+            secret_access_key?: string;
+        } | {
+            access_token?: string;
+            /** Format: uri */
+            api_base_url?: string;
+            /** @enum {string} */
+            driver: "gdrive";
+            folder_id: string;
+            /** Format: uri */
+            upload_base_url?: string;
         };
         /** @default null */
         SubItemsConfig: {
@@ -12253,6 +13319,18 @@ export interface components {
             mode: components["schemas"]["GeneralAccessMode"];
             workspace_id: string;
         };
+        UpdateHostDrScheduleRequest: {
+            include_blobs?: boolean;
+            nightly_backup_cron?: string;
+            nightly_backup_enabled?: boolean;
+            obsidian_mirror_cron?: string;
+            obsidian_mirror_enabled?: boolean;
+            obsidian_mirror_out_dir?: string | null;
+            obsidian_mirror_workspace_id?: string | null;
+            rclone_remote_id?: string | null;
+            rclone_sync_enabled?: boolean;
+            retention_days?: number;
+        };
         UpdateInboxNotificationRequest: {
             is_archived?: boolean;
             is_read?: boolean;
@@ -12420,6 +13498,22 @@ export interface components {
             subject_id: string | null;
             subject_type: components["schemas"]["PermissionSubjectType"];
             workspace_id: string;
+        };
+        UpsertRcloneRemoteRequest: {
+            bucket?: string;
+            /** @default true */
+            encrypt_with_crypt: boolean;
+            /** Format: uri */
+            endpoint?: string;
+            folder_id?: string;
+            host?: string;
+            id?: string;
+            name: string;
+            region?: string;
+            secrets?: components["schemas"]["RcloneRemoteSecretsInput"];
+            target_path: string;
+            type: components["schemas"]["RcloneRemoteType"];
+            username?: string;
         };
         User: {
             /** Format: uri */

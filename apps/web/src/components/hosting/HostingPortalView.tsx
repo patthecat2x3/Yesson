@@ -9,6 +9,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   CheckCircle2,
   Cloud,
   KeyRound,
@@ -17,6 +18,7 @@ import {
   Moon,
   Server,
   Shield,
+  ShieldCheck,
   Sun,
   Wifi,
 } from 'lucide-react';
@@ -44,12 +46,21 @@ import {
 } from '../../lib/hosting';
 import { getServerRootUrl } from '../../lib/server-config';
 import { CloudPresetsPanel } from './CloudPresetsPanel';
+import { DrAndModeSwitchPanel } from './DrAndModeSwitchPanel';
 import { HostHealthUpgradeConsole } from './HostHealthUpgradeConsole';
 import { LocalLanHostPanel } from './LocalLanHostPanel';
 import { NasBundlePanel } from './NasBundlePanel';
 import { OfflineModePanel } from './OfflineModePanel';
+import { StorageMigrationWizard } from './StorageMigrationWizard';
 
-export type HostingPortalTab = 'console' | 'offline' | 'local_lan' | 'nas_server' | 'cloud_presets';
+export type HostingPortalTab =
+  | 'console'
+  | 'storage_migration'
+  | 'dr_and_switch'
+  | 'offline'
+  | 'local_lan'
+  | 'nas_server'
+  | 'cloud_presets';
 
 export interface HostingPortalViewProps {
   resolvedTheme: 'light' | 'dark';
@@ -64,6 +75,8 @@ const PORTAL_TABS: ReadonlyArray<{
   shortLabel: string;
 }> = [
   { id: 'console', label: 'Health, Backup & Upgrade', shortLabel: 'Health & Upgrade' },
+  { id: 'storage_migration', label: 'Storage Migration', shortLabel: 'Storage' },
+  { id: 'dr_and_switch', label: 'DR, rclone & Mode Switch', shortLabel: 'DR & Switch' },
   { id: 'offline', label: 'Mode 1: Offline (Local-Only)', shortLabel: 'Offline' },
   { id: 'local_lan', label: 'Mode 2: Host Right Here (LAN)', shortLabel: 'Local / LAN' },
   { id: 'nas_server', label: 'Mode 3: Own NAS / Server', shortLabel: 'NAS / Docker' },
@@ -81,6 +94,8 @@ export function HostingPortalView({
   const isDesktop = isDesktopApp();
   const tabRefs = useRef<Record<HostingPortalTab, HTMLButtonElement | null>>({
     console: null,
+    storage_migration: null,
+    dr_and_switch: null,
     offline: null,
     local_lan: null,
     nas_server: null,
@@ -265,6 +280,10 @@ export function HostingPortalView({
     switch (tabId) {
       case 'console':
         return <Activity size={14} aria-hidden="true" />;
+      case 'storage_migration':
+        return <ArrowRightLeft size={14} aria-hidden="true" />;
+      case 'dr_and_switch':
+        return <ShieldCheck size={14} aria-hidden="true" />;
       case 'offline':
         return <Laptop size={14} aria-hidden="true" />;
       case 'local_lan':
@@ -624,6 +643,31 @@ export function HostingPortalView({
               onVerifyHealth={handleVerifyHealth}
               onRollbackToBackup={handleRollbackToBackup}
               onProbeWorkspaceIsolation={handleProbeWorkspaceIsolation}
+            />
+          )}
+
+          {activeTab === 'storage_migration' && (
+            <StorageMigrationWizard
+              auth={activeAuth}
+              serverBaseUrl={serverBaseOverride}
+              canCallHostAdmin={activeAuth.mode !== 'none'}
+              onStorageSwitched={handleRefreshAll}
+              onNotify={(message) => pushToast({ message })}
+            />
+          )}
+
+          {activeTab === 'dr_and_switch' && (
+            <DrAndModeSwitchPanel
+              auth={activeAuth}
+              serverBaseUrl={serverBaseOverride}
+              canCallHostAdmin={activeAuth.mode !== 'none'}
+              backups={backups}
+              activeWorkspaceId={activeWorkspaceId}
+              onRefreshBackups={handleRefreshAll}
+              onCreateQuickBackup={async (label) => {
+                await handleCreateBackup({ label, include_blobs: true });
+              }}
+              onNotify={(message) => pushToast({ message })}
             />
           )}
 

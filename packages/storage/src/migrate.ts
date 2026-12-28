@@ -17,6 +17,7 @@ export interface MigrateBlobsOptions {
   verify?: boolean;
   dryRun?: boolean;
   concurrency?: number;
+  onScanComplete?: (info: { totalKeys: number }) => void;
   onProgress?: (event: MigrateBlobProgressEvent) => void;
 }
 
@@ -81,6 +82,7 @@ export async function migrateBlobs(options: MigrateBlobsOptions): Promise<Migrat
   for await (const key of options.from.list(prefix)) {
     keys.push(key);
   }
+  options.onScanComplete?.({ totalKeys: keys.length });
 
   let migrated = 0;
   let skipped = 0;
