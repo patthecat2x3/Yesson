@@ -25,7 +25,13 @@ import { BlobAssetService, sanitizeFilename } from '../media/blobs.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import { yDocToObsidianMarkdown } from './export-mirror.js';
-import type { PdfRenderer } from './pdf-renderer.js';
+import {
+  buildPdfExportUnavailableHttpError,
+  evaluatePdfExportCapability,
+  isChromiumUnavailableRuntimeError,
+  type PdfExportCapabilityStatus,
+  type PdfRenderer,
+} from './pdf-renderer.js';
 import { serializeYamlFrontmatter } from './yaml-frontmatter.js';
 import {
   escapeHtml,
@@ -131,6 +137,7 @@ function deduplicatePath(candidate: string, used: Set<string>): string {
 
 export class BulkExportService {
   private readonly blobAssetService: BlobAssetService;
+  private readonly getPdfCapability: () => PdfExportCapabilityStatus;
 
   constructor(
     private readonly db: Kysely<Database>,
@@ -138,8 +145,41 @@ export class BulkExportService {
     private readonly permissionsService: PermissionsService,
     private readonly securityPolicyService: SecurityPolicyService,
     private readonly pdfRenderer: PdfRenderer,
+    getPdfCapability?: () => PdfExportCapabilityStatus,
   ) {
     this.blobAssetService = new BlobAssetService(db, blobStore);
+    this.getPdfCapability = getPdfCapability ?? (() => evaluatePdfExportCapability());
+  }
+
+  private assertPdfExportAvailable(): PdfExportCapabilityStatus {
+    const cap = this.getPdfCapability();
+    if (!cap.available) {
+      throw buildPdfExportUnavailableHttpError(cap);
+    }
+    return cap;
+  }
+
+  private async renderPdfOrThrow503(html: string, format: 'A4' | 'Letter'): Promise<Buffer> {
+    const cap = this.assertPdfExportAvailable();
+    try {
+      return await this.pdfRenderer.renderHtmlToPdf(html, { format });
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      if (isChromiumUnavailableRuntimeError(err)) {
+        throw buildPdfExportUnavailableHttpError(
+          {
+            ...cap,
+            available: false,
+            reason: 'chromium_launch_failed',
+            message: null,
+            chromiumAvailable: false,
+            guidance: [],
+          },
+          err instanceof Error ? err.message : undefined,
+        );
+      }
+      throw err;
+    }
   }
 
   private async appendOutbox(
@@ -177,6 +217,10 @@ export class BulkExportService {
       if (!actor.isLegacyOpenWorkspace && !actor.workspaceRole) {
         throw new HttpError(403, 'forbidden', 'Workspace membership required to export workspace');
       }
+    }
+
+    if (input.format === 'pdf') {
+      this.assertPdfExportAvailable();
     }
 
     const jobId = createUuidV7();
@@ -388,6 +432,9 @@ export class BulkExportService {
 
     try {
       await this.securityPolicyService.assertExportAllowed(workspaceId, existing.root_block_id);
+      if (existing.format === 'pdf') {
+        this.assertPdfExportAvailable();
+      }
 
       const blocks = await this.collectExportBlocks(
         workspaceId,
@@ -590,9 +637,7 @@ export class BulkExportService {
             pdfPageFormat: existing.pdf_page_format,
             bodyHtml,
           });
-          const pdfBuf = await this.pdfRenderer.renderHtmlToPdf(htmlDoc, {
-            format: existing.pdf_page_format,
-          });
+          const pdfBuf = await this.renderPdfOrThrow503(htmlDoc, existing.pdf_page_format);
           zipFiles.push({ name: entryPath, content: pdfBuf });
         }
 
@@ -664,9 +709,7 @@ export class BulkExportService {
             tocEntries.push({ title: dbBlock.title, href: htmlPath, kind: 'database' });
           } else {
             const pdfPath = deduplicatePath(`${dbFolder}/${dbName}.pdf`, usedEntryPaths);
-            const pdfBuf = await this.pdfRenderer.renderHtmlToPdf(docHtml, {
-              format: existing.pdf_page_format,
-            });
+            const pdfBuf = await this.renderPdfOrThrow503(docHtml, existing.pdf_page_format);
             zipFiles.push({ name: pdfPath, content: pdfBuf });
           }
         }
@@ -819,6 +862,7 @@ export class BulkExportService {
   ): Promise<{ buffer: Buffer; filename: string }> {
     await this.securityPolicyService.assertExportAllowed(workspaceId, blockId);
     await this.permissionsService.assertCan(workspaceId, blockId, actorId, 'read');
+    this.assertPdfExportAvailable();
 
     const block = await this.db
       .selectFrom('block')
@@ -857,9 +901,7 @@ export class BulkExportService {
       bodyHtml,
     });
 
-    const buffer = await this.pdfRenderer.renderHtmlToPdf(htmlDoc, {
-      format: input.pdf_page_format,
-    });
+    const buffer = await this.renderPdfOrThrow503(htmlDoc, input.pdf_page_format);
     const filename = `${sanitizeExportSegment(block.title, 'page')}.pdf`;
 
     await this.appendOutbox(workspaceId, 'export.pdf_completed', {

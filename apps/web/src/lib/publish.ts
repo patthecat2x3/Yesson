@@ -398,8 +398,17 @@ export async function exportSinglePagePdfApi(input: {
   if (!res.ok) {
     let message = `PDF export failed (${res.status})`;
     try {
-      const err = (await res.json()) as { message?: string };
-      if (err.message) message = err.message;
+      const err = (await res.json()) as {
+        message?: string;
+        details?: { guidance?: string[] };
+      };
+      if (err.message) {
+        message = err.message;
+        const firstTip = err.details?.guidance?.[0];
+        if (firstTip && !message.includes(firstTip)) {
+          message = `${message} ${firstTip}`;
+        }
+      }
     } catch {
       // ignore
     }

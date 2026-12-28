@@ -30,11 +30,15 @@ export const MetaResponseSchema = z
     version: z.string().min(1),
     api_version: z.string().min(1),
     node_version: z.string().min(1),
-    storage_driver: z.enum(['local-fs', 's3']),
+    storage_driver: z.enum(['local-fs', 's3', 'gdrive']),
     capabilities: z.object({
       realtime: z.boolean(),
       jobs: z.boolean(),
       openapi: z.boolean(),
+      pdf_export: z.boolean(),
+      pdf_export_reason: z.string().nullable().optional(),
+      valkey: z.boolean(),
+      memory_limit_mb: z.number().int().nonnegative(),
     }),
   })
   .openapi('MetaResponse');

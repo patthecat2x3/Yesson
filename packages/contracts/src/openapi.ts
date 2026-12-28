@@ -3522,6 +3522,11 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
         description: 'Queued bulk export job',
         content: { 'application/json': { schema: BulkExportJobSchema } },
       },
+      503: {
+        description:
+          'PDF export unavailable (headless Chromium missing or host memory < 1024 MiB); Markdown, HTML, and CSV exports remain available',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
     },
   });
   registry.registerPath({
@@ -3572,6 +3577,11 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     responses: {
       200: {
         description: 'PDF document bytes',
+      },
+      503: {
+        description:
+          'PDF export unavailable (headless Chromium missing or host memory < 1024 MiB); Markdown, HTML, and CSV exports remain available',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
       },
     },
   });

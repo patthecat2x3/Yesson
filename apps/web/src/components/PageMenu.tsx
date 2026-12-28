@@ -6,6 +6,7 @@ import {
   IconButton,
   Popover,
   Switch,
+  Tooltip,
 } from '@yesson/ui';
 import {
   Activity,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { InlineCommentsDisplayMode, PageFont, PageSettingsState } from '../types/page';
+import { formatPdfDegradedTooltip } from '../lib/hosting';
 import { PageConnectionsMenu } from './PageConnectionsMenu';
 
 export interface PageMenuProps {
@@ -56,6 +58,8 @@ export interface PageMenuProps {
   onExportMarkdown: () => void;
   onExportHtml: () => void;
   onExportPdf?: (() => void) | undefined;
+  pdfExportAvailable?: boolean | undefined;
+  pdfExportUnavailableReason?: string | null | undefined;
   onOpenBulkExport?: (() => void) | undefined;
   onOpenImport?: (() => void) | undefined;
   onDeleteToTrash: () => void;
@@ -130,6 +134,8 @@ export function PageMenu({
   onExportMarkdown,
   onExportHtml,
   onExportPdf,
+  pdfExportAvailable = true,
+  pdfExportUnavailableReason = null,
   onOpenBulkExport,
   onOpenImport,
   onDeleteToTrash,
@@ -157,6 +163,13 @@ export function PageMenu({
   onToggleIncludeSubpagesOffline,
 }: PageMenuProps) {
   const exportDisabled = Boolean(securityPolicy?.disable_export);
+  const pdfDegraded = !exportDisabled && !pdfExportAvailable;
+  const pdfDisabled = exportDisabled || !pdfExportAvailable;
+  const pdfTooltip = exportDisabled
+    ? 'Export is disabled by security policy'
+    : !pdfExportAvailable
+      ? formatPdfDegradedTooltip(pdfExportUnavailableReason)
+      : undefined;
   const crossWorkspaceDuplicateDisabled = Boolean(
     securityPolicy?.disable_duplicate_to_other_workspaces,
   );
@@ -871,21 +884,33 @@ export function PageMenu({
               >
                 Export HTML
               </DropdownMenuItem>
-              {onExportPdf && (
-                <DropdownMenuItem
-                  data-testid="page-action-export-pdf"
-                  icon={<FileText size={14} />}
-                  disabled={exportDisabled}
-                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                  onClick={() => {
-                    if (exportDisabled) return;
-                    onExportPdf();
-                    closeMenu();
-                  }}
-                >
-                  Export PDF
-                </DropdownMenuItem>
-              )}
+              {onExportPdf &&
+                (() => {
+                  const pdfItem = (
+                    <DropdownMenuItem
+                      data-testid="page-action-export-pdf"
+                      data-pdf-degraded={pdfDegraded ? 'true' : 'false'}
+                      icon={<FileText size={14} />}
+                      disabled={pdfDisabled}
+                      title={pdfTooltip}
+                      shortcut={pdfDegraded ? 'Unavailable' : undefined}
+                      onClick={() => {
+                        if (pdfDisabled) return;
+                        onExportPdf();
+                        closeMenu();
+                      }}
+                    >
+                      Export PDF
+                    </DropdownMenuItem>
+                  );
+                  return pdfDegraded && pdfTooltip ? (
+                    <Tooltip content={pdfTooltip} side="left" delayMs={150}>
+                      <div className="w-full">{pdfItem}</div>
+                    </Tooltip>
+                  ) : (
+                    pdfItem
+                  );
+                })()}
               {onOpenBulkExport && (
                 <DropdownMenuItem
                   data-testid="page-action-export-bulk"
@@ -973,21 +998,34 @@ export function PageMenu({
                   Export HTML
                 </DropdownMenuItem>
               )}
-              {onExportPdf && matches('Export PDF', 'download print pdf') && (
-                <DropdownMenuItem
-                  data-testid="page-action-export-pdf"
-                  icon={<FileText size={14} />}
-                  disabled={exportDisabled}
-                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                  onClick={() => {
-                    if (exportDisabled) return;
-                    onExportPdf();
-                    closeMenu();
-                  }}
-                >
-                  Export PDF
-                </DropdownMenuItem>
-              )}
+              {onExportPdf &&
+                matches('Export PDF', 'download print pdf') &&
+                (() => {
+                  const pdfItem = (
+                    <DropdownMenuItem
+                      data-testid="page-action-export-pdf"
+                      data-pdf-degraded={pdfDegraded ? 'true' : 'false'}
+                      icon={<FileText size={14} />}
+                      disabled={pdfDisabled}
+                      title={pdfTooltip}
+                      shortcut={pdfDegraded ? 'Unavailable' : undefined}
+                      onClick={() => {
+                        if (pdfDisabled) return;
+                        onExportPdf();
+                        closeMenu();
+                      }}
+                    >
+                      Export PDF
+                    </DropdownMenuItem>
+                  );
+                  return pdfDegraded && pdfTooltip ? (
+                    <Tooltip content={pdfTooltip} side="left" delayMs={150}>
+                      <div className="w-full">{pdfItem}</div>
+                    </Tooltip>
+                  ) : (
+                    pdfItem
+                  );
+                })()}
               {onOpenBulkExport &&
                 matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
                   <DropdownMenuItem

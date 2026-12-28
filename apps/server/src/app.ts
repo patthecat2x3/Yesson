@@ -102,7 +102,13 @@ import { ExportMirrorService } from './modules/portability/export-mirror.js';
 import { ExportMirrorScheduler } from './modules/portability/export-mirror-scheduler.js';
 import type { FetchLike } from './modules/portability/notion-client.js';
 import { PortabilityImportService } from './modules/portability/notion-importer.js';
-import { type PdfRenderer, PlaywrightPdfRenderer } from './modules/portability/pdf-renderer.js';
+import {
+  evaluatePdfExportCapability,
+  type PdfCapabilityProbeOptions,
+  type PdfExportCapabilityStatus,
+  type PdfRenderer,
+  PlaywrightPdfRenderer,
+} from './modules/portability/pdf-renderer.js';
 import { registerPortabilityRoutes } from './modules/portability/routes.js';
 import { registerPublishRoutes } from './modules/publish/routes.js';
 import { PublishService } from './modules/publish/service.js';
@@ -157,6 +163,7 @@ export interface BuildServerOptions {
   enableRetentionScheduler?: boolean;
   enableBulkExportWorker?: boolean;
   pdfRenderer?: PdfRenderer;
+  runtimeCapabilities?: PdfCapabilityProbeOptions;
   instanceSecurityConfig?: InstanceSecurityConfigServiceOptions;
   hosting?: HostingControlPlaneServiceOptions;
 }
@@ -454,7 +461,16 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     return reply.status(200).send(payload);
   });
 
+  const resolvePdfCapability = (): PdfExportCapabilityStatus =>
+    evaluatePdfExportCapability({
+      ...(options.runtimeCapabilities ?? {}),
+      ...(options.pdfRenderer && options.runtimeCapabilities?.chromiumAvailable === undefined
+        ? { chromiumAvailable: true }
+        : {}),
+    });
+
   app.get('/v1/meta', async (_request, reply) => {
+    const pdfCapability = resolvePdfCapability();
     const payload = MetaResponseSchema.parse({
       name: 'Yesson',
       version: config.version,
@@ -465,6 +481,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         realtime: config.enableHocuspocus,
         jobs: config.enablePgBoss,
         openapi: true,
+        pdf_export: pdfCapability.available,
+        pdf_export_reason: pdfCapability.message,
+        valkey: Boolean(config.valkeyUrl),
+        memory_limit_mb: pdfCapability.memoryLimitMb,
       },
     });
 
@@ -810,6 +830,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       permissionsService,
       securityPolicyService,
       pdfRenderer,
+      resolvePdfCapability,
     );
     const shouldRunBulkExportWorker = options.enableBulkExportWorker ?? config.nodeEnv !== 'test';
     if (shouldRunBulkExportWorker) {

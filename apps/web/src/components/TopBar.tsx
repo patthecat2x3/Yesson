@@ -88,6 +88,8 @@ export interface TopBarProps {
   onExportMarkdown: () => void;
   onExportHtml: () => void;
   onExportPdf?: (() => void) | undefined;
+  pdfExportAvailable?: boolean | undefined;
+  pdfExportUnavailableReason?: string | null | undefined;
   onOpenBulkExport?: (() => void) | undefined;
   onOpenImport?: (() => void) | undefined;
   onDeleteToTrash: () => void;
@@ -198,6 +200,8 @@ export function TopBar({
   onExportMarkdown,
   onExportHtml,
   onExportPdf,
+  pdfExportAvailable = true,
+  pdfExportUnavailableReason = null,
   onOpenBulkExport,
   onOpenImport,
   onDeleteToTrash,
@@ -798,6 +802,8 @@ export function TopBar({
               onExportMarkdown={onExportMarkdown}
               onExportHtml={onExportHtml}
               onExportPdf={onExportPdf}
+              pdfExportAvailable={pdfExportAvailable}
+              pdfExportUnavailableReason={pdfExportUnavailableReason}
               onOpenBulkExport={onOpenBulkExport}
               onOpenImport={onOpenImport}
               onDeleteToTrash={onDeleteToTrash}

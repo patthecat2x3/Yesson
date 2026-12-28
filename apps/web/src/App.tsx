@@ -421,6 +421,8 @@ export function App() {
             onExportMarkdown={() => pagesCtrl.primaryEditorHandleRef.current?.exportMarkdown()}
             onExportHtml={() => pagesCtrl.primaryEditorHandleRef.current?.exportHtml()}
             onExportPdf={() => void pagesCtrl.handleExportSinglePdf()}
+            pdfExportAvailable={workspace.meta?.capabilities.pdf_export ?? true}
+            pdfExportUnavailableReason={workspace.meta?.capabilities.pdf_export_reason ?? null}
             onOpenBulkExport={() =>
               overlay.setBulkExportState({
                 open: true,

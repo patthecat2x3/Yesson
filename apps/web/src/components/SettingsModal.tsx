@@ -1159,6 +1159,29 @@ export function SettingsModal({
                             <dt style={{ color: 'var(--yesson-text-muted)' }}>API Version</dt>
                             <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
                           </div>
+                          {meta && (
+                            <>
+                              <div>
+                                <dt style={{ color: 'var(--yesson-text-muted)' }}>PDF Export</dt>
+                                <dd
+                                  data-testid="settings-diag-pdf-capability"
+                                  className="font-mono"
+                                  title={meta.capabilities.pdf_export_reason ?? undefined}
+                                >
+                                  {meta.capabilities.pdf_export ? 'enabled' : 'degraded (503)'}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                  Host Memory / Valkey
+                                </dt>
+                                <dd className="font-mono">
+                                  {meta.capabilities.memory_limit_mb} MiB ·{' '}
+                                  {meta.capabilities.valkey ? 'valkey' : 'single-node'}
+                                </dd>
+                              </div>
+                            </>
+                          )}
                         </dl>
                       )}
                     </div>

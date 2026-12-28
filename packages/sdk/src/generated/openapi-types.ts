@@ -1,6 +1,655 @@
 // AUTO-GENERATED from @yesson/contracts buildOpenApiDocument() — DO NOT EDIT DIRECTLY.
 // Regenerate with: pnpm --filter @yesson/sdk generate
 export interface paths {
+    "/api/auth/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One-time First-Admin Bootstrap creating the initial instance owner and workspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["InstanceBootstrapRequest"];
+                };
+            };
+            responses: {
+                /** @description Initial owner, session, and workspace created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstanceBootstrapResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/bootstrap/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check whether the instance requires one-time First-Admin Bootstrap */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current instance bootstrap status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BootstrapStatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List WebAuthn/Passkey credentials registered for the current user */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Registered passkeys */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyListResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a Passkey credential owned by the current user */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Passkey deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeletePasskeyResponse"];
+                    };
+                };
+                /** @description Passkey not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkeys/authenticate/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate WebAuthn/Passkey assertion options and challenge */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description WebAuthn authentication options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyChallengeOptionsResponse"];
+                    };
+                };
+                /** @description No passkeys registered */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkeys/authenticate/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify WebAuthn/Passkey assertion and mark current session MFA-verified */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyAuthVerifyRequest"];
+                };
+            };
+            responses: {
+                /** @description Passkey verified and session marked MFA-verified */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyAuthVerifyResponse"];
+                    };
+                };
+                /** @description Invalid assertion */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkeys/register/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate WebAuthn/Passkey registration options and challenge */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description WebAuthn registration options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyChallengeOptionsResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkeys/register/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify WebAuthn registration attestation and save Passkey credential */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyRegisterVerifyRequest"];
+                };
+            };
+            responses: {
+                /** @description Passkey registered */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeySummary"];
+                    };
+                };
+                /** @description Invalid challenge or attestation response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/recovery-codes/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate 10 single-use recovery codes after verifying a TOTP code */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TotpCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Freshly generated single-use recovery codes (shown once) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
+                };
+                /** @description Invalid verification code */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/recovery-codes/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume a single-use recovery code to satisfy MFA step-up */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodeVerifyRequest"];
+                };
+            };
+            responses: {
+                /** @description Recovery code accepted and session marked MFA-verified */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodeVerifyResponse"];
+                    };
+                };
+                /** @description Invalid or already-used recovery code */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get MFA enrollment and current-session MFA verification status */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current MFA status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaStatusResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable TOTP authenticator after verifying a TOTP or recovery code */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TotpCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description TOTP disabled and recovery codes cleared */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TotpDisableResponse"];
+                    };
+                };
+                /** @description Invalid verification code */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/totp/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start RFC 6238 TOTP enrollment and receive otpauth URI */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending TOTP enrollment secret and otpauth URI */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TotpEnrollResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description TOTP already enabled */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/totp/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify a 6-digit RFC 6238 TOTP code (activates pending factor or completes step-up) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TotpCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description TOTP verified (includes 10 recovery codes on initial activation) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TotpVerifyResponse"];
+                    };
+                };
+                /** @description Invalid or replayed TOTP code */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/session": {
         parameters: {
             query?: never;
@@ -31,6 +680,154 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active sessions owned by the authenticated user */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active sessions list (omitting raw tokens) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListSessionsResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a single active session owned by the authenticated user */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Session revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevokeSessionResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Session not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke all sessions owned by the authenticated user (optionally keeping current) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RevokeAllSessionsRequest"];
+                };
+            };
+            responses: {
+                /** @description Sessions revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevokeAllSessionsResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -111,6 +908,188 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sso/{providerId}/initiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Initiate SAML 2.0 or OIDC SSO authentication flow */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SsoInitiateRequest"];
+                };
+            };
+            responses: {
+                /** @description SSO initiation redirect URL and state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SsoInitiateResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sso/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discover enabled SSO providers for an email domain or workspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SsoDiscoverRequest"];
+                };
+            };
+            responses: {
+                /** @description SSO discovery response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SsoDiscoverResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sso/oidc/{providerId}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** OIDC authorization code callback */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Authenticated session established */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sso/saml/{providerId}/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** SAML 2.0 Assertion Consumer Service (ACS) callback */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Authenticated session established */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sso/saml/{providerId}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download SAML 2.0 Service Provider (SP) metadata XML */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SAML SP metadata XML */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1357,6 +2336,154 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/export/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List bulk export jobs for a workspace */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bulk export jobs list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkExportJobListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create an async bulk workspace or subtree export job (Markdown/CSV, HTML, or Bulk PDF ZIP) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateBulkExportRequest"];
+                };
+            };
+            responses: {
+                /** @description Completed bulk export job (wait=true) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkExportJob"];
+                    };
+                };
+                /** @description Queued bulk export job */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkExportJob"];
+                    };
+                };
+                /** @description PDF export unavailable (headless Chromium missing or host memory < 1024 MiB); Markdown, HTML, and CSV exports remain available */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/export/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get status and metadata for a bulk export job */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bulk export job details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkExportJob"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/export/jobs/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the completed ZIP archive for a bulk export job from BlobStore */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description ZIP archive stream */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/export/mirror": {
         parameters: {
             query?: never;
@@ -2224,6 +3351,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pages/{id}/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Page Analytics (views, unique viewers, and edit trend) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page analytics summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageAnalyticsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pages/{id}/backlinks": {
         parameters: {
             query?: never;
@@ -2315,6 +3478,133 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pages/{id}/export/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render and download a print-fidelity single-page PDF via headless Chromium */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["SinglePagePdfExportRequest"];
+                };
+            };
+            responses: {
+                /** @description PDF document bytes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description PDF export unavailable (headless Chromium missing or host memory < 1024 MiB); Markdown, HTML, and CSV exports remain available */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pages/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Publish to Web configuration and effective workspace policy for a page */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Publish state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublishedPage"];
+                    };
+                };
+            };
+        };
+        /** Publish or update a page on the public web (/public/{slug}) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PublishPageRequest"];
+                };
+            };
+            responses: {
+                /** @description Published page settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublishedPage"] & Record<string, never>;
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Unpublish a page from the public web */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Unpublished page state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublishedPage"] & Record<string, never>;
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2426,6 +3716,124 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ShareInviteResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pages/{id}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Wiki Verification metadata for a page or database */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page verification state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageVerificationResponse"];
+                    };
+                };
+            };
+        };
+        /** Verify or re-verify a page or database with an owner and optional expiry */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["VerifyPageRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved page verification */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageVerification"] & Record<string, never>;
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove Wiki Verification from a page or database */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pages/{id}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a privacy-respecting page view into daily aggregated counts */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RecordPageViewRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated daily view counters */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecordPageViewResponse"];
                     };
                 };
             };
@@ -2688,6 +4096,260 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch published web page content, breadcrumbs, children, and robots metadata */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public page payload */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicPageViewResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/{slug}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post a comment on a published page when allow_comments is enabled */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PublicCommentRequest"];
+                };
+            };
+            responses: {
+                /** @description Created comment thread */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/{slug}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit a published page when allow_editing is enabled (logged-in users only) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["EditPublicPageContentRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated public page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicPageViewResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/{slug}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate a published page (and published sub-pages) as a template into a target workspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["DuplicatePublicPageRequest"];
+                };
+            };
+            responses: {
+                /** @description Duplicated page result */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DuplicatePublicPageResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/{slug}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search pages strictly inside a published page subtree */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Public subtree search results */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicSubtreeSearchResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/security/instance-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect host/instance security preset, env/config locks, and live exposure warnings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Instance security configuration snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstanceSecurityConfigSnapshot"];
+                    };
+                };
+            };
+        };
+        /** Update host/instance security preset or overrides (forbids switching to local_only from remote sessions) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateInstanceSecurityConfigRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated instance security configuration snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InstanceSecurityConfigSnapshot"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teamspaces": {
         parameters: {
             query?: never;
@@ -2828,6 +4490,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teamspaces/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Self-join an Open teamspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Teamspace membership record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamspaceMemberDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teamspaces/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave a teamspace (blocked if last owner) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Leave confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teamspaces/{id}/restore": {
         parameters: {
             query?: never;
@@ -2866,6 +4598,46 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/teamspaces/{teamspaceId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a teamspace member role (owner/member) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateTeamspaceMemberRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated teamspace member */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamspaceMemberDetail"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/templates/system": {
@@ -2984,6 +4756,812 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace Content Analytics dashboard summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace content analytics */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceAnalyticsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Query immutable append-only workspace Audit Log with filters */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Filtered audit log page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditLogListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/audit-log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export filtered workspace Audit Log as CSV or JSON */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV or JSON audit log export */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/audit-log/process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Drain pending event_outbox records into immutable audit_event rows */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Audit worker processing summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditLogProcessResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Verify SHA-256 hash-chain integrity across workspace audit_event records */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hash-chain integrity verification result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditChainVerificationResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/published-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all published web pages in a workspace */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Published pages list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublishedPageListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get workspace Trash auto-purge / data retention policy (defaults to unlimited) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace retention policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceRetentionPolicy"];
+                    };
+                };
+            };
+        };
+        /** Update workspace Trash auto-purge / data retention policy */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateWorkspaceRetentionPolicyRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated workspace retention policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceRetentionPolicy"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/retention/purge-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run configured Trash retention auto-purge job for a workspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Trash purge summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RunTrashRetentionPurgeResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/scim/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List workspace SCIM 2.0 provisioning tokens */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SCIM tokens list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScimTokenListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a workspace-scoped SCIM 2.0 Bearer token (returned once) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateScimTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description Created SCIM token */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreateScimTokenResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/scim/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a SCIM 2.0 Bearer token */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked token confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/security/bootstrap-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One-time First-Admin Bootstrap assigning the authenticated caller as workspace_owner on an unowned 0-member workspace */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["WorkspaceBootstrapAdminRequest"];
+                };
+            };
+            responses: {
+                /** @description Workspace first admin bootstrapped */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceBootstrapAdminResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/security/effective-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve effective security toggles for a workspace (and optional teamspace) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Effective resolved security policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EffectiveSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/security/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get workspace security policy, domain controls, and SSO enforcement settings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace security policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        /** Update workspace security policy, domain controls, and SSO enforcement settings */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateWorkspaceSecurityPolicyRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated workspace security policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/security/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve the complete 5-tier tightening-only security profile matrix with per-control provenance and live exposure warnings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Resolved 5-tier security profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResolvedSecurityProfile"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/security/profile/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset workspace custom security overrides back to the active preset baseline */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace security policy reset to preset baseline */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/sso/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List SAML 2.0 and OIDC SSO providers for a workspace */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SSO providers list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SsoProviderListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a SAML 2.0 or generic OIDC SSO provider */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateSsoProviderRequest"];
+                };
+            };
+            responses: {
+                /** @description Created SSO provider */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SsoProvider"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/sso/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an SSO provider */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Update a SAML 2.0 or OIDC SSO provider */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateSsoProviderRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated SSO provider */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SsoProvider"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/sso/saml/parse-metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse and validate SAML 2.0 IdP metadata XML and X.509 certificate */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ParseSamlMetadataRequest"];
+                };
+            };
+            responses: {
+                /** @description Parsed SAML IdP metadata */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ParseSamlMetadataResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/wiki/process-expirations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Process expired Wiki Verifications and send Inbox reminders to verification owners */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Expiration processing summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProcessVerificationExpiryResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -3015,6 +5593,416 @@ export interface paths {
                 };
                 /** @description Service unavailable */
                 503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List verified host backup snapshots under BACKUP_ROOT */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host backup snapshots */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostBackupListResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a SHA-256 verified host backup snapshot */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateHostBackupRequest"];
+                };
+            };
+            responses: {
+                /** @description Host backup snapshot created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreateHostBackupResponse"];
+                    };
+                };
+                /** @description Invalid backup request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/diagnostics/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect bind address, LAN interfaces, TLS posture, and LAN HTTPS PWA/WebAuthn readiness */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host network and TLS diagnostics */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostNetworkDiagnosticsResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect host-level runtime status, Postgres engine health, disk usage, and control-plane trust boundary posture (works in bootstrap mode when DB is stopped) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host control-plane status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostStatusResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/upgrade/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create mandatory pre-upgrade backup snapshot and prepare safe upgrade plan */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PrepareHostUpgradeRequest"];
+                };
+            };
+            responses: {
+                /** @description Pre-upgrade backup created and upgrade prepared */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PrepareHostUpgradeResponse"];
+                    };
+                };
+                /** @description Invalid upgrade target version */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/upgrade/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify snapshot manifest integrity and execute 1-click rollback to a previous backup */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RollbackHostUpgradeRequest"];
+                };
+            };
+            responses: {
+                /** @description Rollback verified and applied */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RollbackHostUpgradeResponse"];
+                    };
+                };
+                /** @description Invalid backup identifier */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Backup snapshot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/upgrade/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read host upgrade and rollback state */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host upgrade state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostUpgradeStatusResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3941,6 +6929,249 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List or filter workspace permission groups via SCIM 2.0 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SCIM ListResponse of Groups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a workspace permission group via SCIM 2.0 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/scim+json": components["schemas"]["ScimGroup"];
+                };
+            };
+            responses: {
+                /** @description Created SCIM Group */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimGroup"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Sync permission group name or membership via SCIM 2.0 PATCH */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/scim+json": components["schemas"]["ScimPatchRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated SCIM Group */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimGroup"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/scim/v2/ServiceProviderConfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SCIM 2.0 ServiceProviderConfig discovery document (RFC 7643) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SCIM ServiceProviderConfig */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List or filter workspace members via SCIM 2.0 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SCIM ListResponse of Users */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Provision a workspace member via SCIM 2.0 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/scim+json": components["schemas"]["ScimUser"];
+                };
+            };
+            responses: {
+                /** @description Provisioned SCIM User */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimUser"];
+                    };
+                };
+                /** @description SCIM uniqueness conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update, suspend, or reactivate a workspace member via SCIM 2.0 PATCH */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/scim+json": components["schemas"]["ScimPatchRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated SCIM User */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/scim+json": components["schemas"]["ScimUser"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/blocks/{block_id}": {
@@ -4933,6 +8164,21 @@ export interface components {
             user_id: string;
             workspace_id: string;
         };
+        AllowedEmailDomain: {
+            /** @default true */
+            auto_join: boolean;
+            /**
+             * @default member
+             * @enum {string}
+             */
+            default_role: "member";
+            domain: string;
+            verification_token?: string;
+            /** @default true */
+            verified: boolean;
+            /** Format: date-time */
+            verified_at?: string | null;
+        };
         /** @enum {string} */
         ApiErrorCode: "validation_error" | "unauthorized" | "forbidden" | "locked" | "not_found" | "conflict" | "rate_limited" | "internal_error" | "service_unavailable";
         ApiErrorEnvelope: {
@@ -4946,10 +8192,82 @@ export interface components {
             request_id?: string;
             status: number;
         };
+        AuditChainVerificationResponse: {
+            failure_reason: string | null;
+            first_corrupted_chain_seq: string | null;
+            first_corrupted_event_id: string | null;
+            genesis_hash: string;
+            head_chain_seq: string | null;
+            head_hash: string | null;
+            total_events: number;
+            valid: boolean;
+            /** Format: date-time */
+            verified_at: string;
+            verified_events: number;
+            workspace_id: string;
+        };
+        AuditEvent: {
+            actor_email: string | null;
+            actor_id: string | null;
+            category: components["schemas"]["AuditEventCategory"];
+            chain_seq: string;
+            /** Format: date-time */
+            created_at: string;
+            event_hash: string;
+            event_type: string;
+            id: string;
+            ip_address: string | null;
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            occurred_at: string;
+            prev_hash: string;
+            source_outbox_seq: string | null;
+            summary: string;
+            target_id: string | null;
+            target_type: string | null;
+            user_agent: string | null;
+            workspace_id: string;
+        };
+        /** @enum {string} */
+        AuditEventCategory: "auth" | "sso_scim" | "permissions" | "teamspace" | "wiki" | "content" | "export" | "publish" | "api_token" | "retention" | "security";
+        AuditLogListResponse: {
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["AuditEvent"][];
+            total_count: number;
+        };
+        AuditLogProcessResponse: {
+            audit_events_created: number;
+            events_processed: number;
+        };
+        AuditLogQuery: {
+            actor_id?: string;
+            category?: components["schemas"]["AuditEventCategory"];
+            cursor?: string;
+            /** Format: date-time */
+            date_from?: string;
+            /** Format: date-time */
+            date_to?: string;
+            event_type?: string;
+            /** @default 50 */
+            limit: number;
+            search?: string;
+            target_id?: string;
+        };
         AuthSessionInfo: {
+            /** Format: date-time */
+            absolute_expires_at?: string;
             /** Format: date-time */
             expires_at: string;
             id: string;
+            /** Format: date-time */
+            last_activity_at?: string;
+            /** Format: date-time */
+            mfa_verified_at?: string | null;
             user_id: string;
         };
         AuthSessionResponse: {
@@ -5149,6 +8467,48 @@ export interface components {
         };
         /** @enum {string} */
         BlockType: "page" | "database" | "row" | "block_ref";
+        BootstrapStatusResponse: {
+            bootstrap_token_required: boolean;
+            bootstrapped: boolean;
+            needs_bootstrap: boolean;
+        };
+        /** @enum {string} */
+        BulkExportFormat: "markdown_csv" | "html" | "pdf";
+        BulkExportJob: {
+            archive_blob_id: string | null;
+            archive_byte_size: number | null;
+            archive_filename: string | null;
+            assets_bundled: number;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string | null;
+            databases_exported: number;
+            download_url: string | null;
+            error_message: string | null;
+            format: components["schemas"]["BulkExportFormat"];
+            id: string;
+            include_subpages: boolean;
+            pages_exported: number;
+            pdf_page_format: components["schemas"]["PdfPageFormat"];
+            progress_percent: number;
+            root_block_id: string | null;
+            scope: components["schemas"]["BulkExportScope"];
+            /** Format: date-time */
+            started_at: string | null;
+            status: components["schemas"]["BulkExportJobStatus"];
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        };
+        BulkExportJobListResponse: {
+            items: components["schemas"]["BulkExportJob"][];
+        };
+        /** @enum {string} */
+        BulkExportJobStatus: "queued" | "running" | "completed" | "failed";
+        /** @enum {string} */
+        BulkExportScope: "workspace" | "page";
         ButtonAction: components["schemas"]["EditPropertyAction"] | components["schemas"]["AddPageAction"] | components["schemas"]["EditPagesAction"] | components["schemas"]["SendNotificationAction"] | components["schemas"]["SendWebhookAction"] | components["schemas"]["InsertBlocksAction"] | components["schemas"]["ShowConfirmationAction"] | components["schemas"]["OpenPageAction"];
         ButtonExecutionResponse: {
             created_page_ids: string[];
@@ -5405,14 +8765,28 @@ export interface components {
             trigger: components["schemas"]["AutomationTrigger"];
             workspace_id: string;
         };
+        CreateBulkExportRequest: {
+            actor_id?: string;
+            format?: components["schemas"]["BulkExportFormat"] & unknown;
+            /** @default true */
+            include_subpages: boolean;
+            pdf_page_format?: components["schemas"]["PdfPageFormat"] & unknown;
+            root_block_id?: string | null;
+            scope?: components["schemas"]["BulkExportScope"] & unknown;
+            /** @default false */
+            wait: boolean;
+            workspace_id: string;
+        };
         CreateCollectionRequest: {
             actor_id?: string | null;
+            block_id?: string;
             /** @default Table */
             default_view_name: string;
             default_view_type?: components["schemas"]["CollectionViewType"] & unknown;
             /** @default  */
             description: string;
             icon_cover?: components["schemas"]["IconCover"] & unknown;
+            id?: string;
             /** @default false */
             is_inline: boolean;
             parent_id?: string | null;
@@ -5421,6 +8795,7 @@ export interface components {
             teamspace_id?: string | null;
             /** @default Untitled Database */
             title: string;
+            title_property_id?: string;
             /** @default Name */
             title_property_name: string;
             workspace_id: string;
@@ -5484,6 +8859,7 @@ export interface components {
             after_row_id?: string | null;
             before_row_id?: string | null;
             icon_cover?: components["schemas"]["IconCover"] & unknown;
+            id?: string;
             page_settings?: components["schemas"]["PageSettings"] & unknown;
             /** @default {} */
             properties: {
@@ -5505,6 +8881,16 @@ export interface components {
             expires_in_days: number;
             permission_level?: components["schemas"]["PermissionLevel"] & unknown;
             workspace_id: string;
+        };
+        CreateHostBackupRequest: {
+            /** @default true */
+            include_blobs: boolean;
+            kind?: components["schemas"]["HostBackupKind"] & unknown;
+            label?: string;
+        };
+        CreateHostBackupResponse: {
+            bootstrap_mode: boolean;
+            snapshot: components["schemas"]["HostBackupSnapshotSummary"];
         };
         CreateInboxNotificationRequest: {
             actor_id?: string | null;
@@ -5541,6 +8927,7 @@ export interface components {
             after_block_id?: string | null;
             before_block_id?: string | null;
             icon_cover?: components["schemas"]["IconCover"] & unknown;
+            id?: string;
             page_settings?: components["schemas"]["PageSettings"] & unknown;
             parent_id?: string | null;
             teamspace_id?: string | null;
@@ -5559,10 +8946,54 @@ export interface components {
             user_id: string;
             workspace_id: string;
         };
+        CreateScimTokenRequest: {
+            actor_id?: string | null;
+            name: string;
+        };
+        CreateScimTokenResponse: {
+            bearer_token: string;
+            token: components["schemas"]["ScimTokenSummary"];
+        };
         CreateSnapshotRequest: {
             actor_id?: string | null;
             title?: string;
             workspace_id: string;
+        };
+        CreateSsoProviderRequest: {
+            actor_id?: string | null;
+            default_role?: components["schemas"]["SsoDefaultRole"] & unknown;
+            /** @default true */
+            enabled: boolean;
+            /** @default true */
+            jit_provisioning: boolean;
+            name: string;
+            /** Format: uri */
+            oidc_authorization_endpoint?: string | null;
+            oidc_client_id?: string | null;
+            oidc_client_secret?: string | null;
+            /** Format: uri */
+            oidc_issuer_url?: string | null;
+            /** Format: uri */
+            oidc_jwks_uri?: string | null;
+            /** @default openid email profile */
+            oidc_scopes: string;
+            /** Format: uri */
+            oidc_token_endpoint?: string | null;
+            /** Format: uri */
+            oidc_userinfo_endpoint?: string | null;
+            preset?: components["schemas"]["SsoPreset"] & unknown;
+            protocol: components["schemas"]["SsoProtocol"];
+            /** @default 120 */
+            saml_clock_skew_seconds: number;
+            saml_idp_certificate_pem?: string | null;
+            saml_idp_entity_id?: string | null;
+            saml_metadata_xml?: string | null;
+            saml_name_id_format?: string | null;
+            saml_sp_entity_id?: string | null;
+            /** Format: uri */
+            saml_sso_url?: string | null;
+            /** @default true */
+            saml_want_assertions_signed: boolean;
         };
         CreateTeamspaceRequest: {
             actor_id?: string | null;
@@ -5570,9 +9001,11 @@ export interface components {
             description: string;
             /** @default 🏛️ */
             icon: string;
+            id?: string;
             /** @default false */
             is_default: boolean;
             name: string;
+            security_policy?: components["schemas"]["TeamspaceSecurityPolicy"];
             visibility?: components["schemas"]["TeamspaceVisibility"] & unknown;
             workspace_id: string;
         };
@@ -5894,6 +9327,11 @@ export interface components {
             deleted: true;
             id: string;
         };
+        DeletePasskeyResponse: {
+            /** @enum {boolean} */
+            deleted: true;
+            id: string;
+        };
         /** @default null */
         DependenciesConfig: {
             blocked_by_property_id: string;
@@ -5918,8 +9356,20 @@ export interface components {
         DuplicatePageRequest: {
             actor_id?: string | null;
             parent_id?: string | null;
+            target_workspace_id?: string;
             title?: string;
             workspace_id: string;
+        };
+        DuplicatePublicPageRequest: {
+            actor_id?: string;
+            target_parent_id?: string | null;
+            target_workspace_id: string;
+        };
+        DuplicatePublicPageResponse: {
+            cloned_block_count: number;
+            cloned_block_ids: string[];
+            root_block_id: string;
+            target_workspace_id: string;
         };
         EditPagesAction: {
             assignments: components["schemas"]["AutomationPropertyAssignment"][];
@@ -5943,6 +9393,12 @@ export interface components {
              */
             type: "edit_property";
         };
+        EditPublicPageContentRequest: {
+            actor_id?: string;
+            markdown?: string;
+            page_id?: string;
+            title?: string;
+        };
         EffectivePermissionCapabilities: {
             can_comment: boolean;
             can_delete: boolean;
@@ -5962,6 +9418,34 @@ export interface components {
             restrict_access_boundary_id: string | null;
             workspace_id: string;
         };
+        EffectiveSecurityPolicy: {
+            active_preset?: components["schemas"]["SecurityPreset"];
+            controls?: {
+                [key: string]: components["schemas"]["ResolvedSecurityControl"];
+            };
+            custom_override_count?: number;
+            disable_duplicate_to_other_workspaces: boolean;
+            disable_export: boolean;
+            disable_guest_invites: boolean;
+            disable_public_page_sharing: boolean;
+            enforce_sso: boolean;
+            is_remote_session?: boolean;
+            local_only_active?: boolean;
+            owner_break_glass_enabled: boolean;
+            preset_locked_by_host?: boolean;
+            preset_source?: components["schemas"]["SecurityPolicySource"];
+            sources: {
+                disable_duplicate_to_other_workspaces: components["schemas"]["SecurityPolicySource"];
+                disable_export: components["schemas"]["SecurityPolicySource"];
+                disable_guest_invites: components["schemas"]["SecurityPolicySource"];
+                disable_public_page_sharing: components["schemas"]["SecurityPolicySource"];
+            };
+            teamspace_id: string | null;
+            warnings?: components["schemas"]["SecurityExposureWarning"][];
+            workspace_id: string;
+        };
+        /** @enum {string} */
+        EgressPolicyMode: "ssrf_blocklist" | "domain_allowlist" | "deny_all";
         EnableDependenciesRequest: {
             actor_id?: string | null;
             /** @default Blocked by */
@@ -6183,6 +9667,133 @@ export interface components {
             uptime_seconds: number;
             version: string;
         };
+        /** @enum {string} */
+        HostAdminAuthMethod: "host_token" | "local_ipc";
+        /** @enum {string} */
+        HostBackupKind: "full" | "pre_upgrade" | "bootstrap_metadata";
+        HostBackupListResponse: {
+            backup_root: string;
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["HostBackupSnapshotSummary"][];
+        };
+        HostBackupSnapshotSummary: {
+            app_version: string;
+            blobs_included: boolean;
+            /** Format: date-time */
+            created_at: string;
+            database_included: boolean;
+            id: string;
+            kind: components["schemas"]["HostBackupKind"];
+            label: string | null;
+            manifest_sha256: string;
+            size_bytes: number;
+            table_counts?: {
+                [key: string]: number;
+            };
+            verified: boolean;
+        };
+        /** @enum {string} */
+        HostDiagnosticSeverity: "pass" | "warn" | "fail";
+        HostDiskUsage: {
+            available_percent: number | null;
+            exists: boolean;
+            free_bytes: number | null;
+            path: string;
+            total_bytes: number | null;
+        };
+        HostEngineStatus: {
+            /** @enum {string} */
+            dialect: "postgresql";
+            local_engine: components["schemas"]["LocalDatabaseEngine"];
+            postgres_status: components["schemas"]["ServiceStatus"];
+            postgres_version: string | null;
+            storage_status: components["schemas"]["ServiceStatus"];
+            valkey_status: components["schemas"]["ServiceStatus"];
+        };
+        /** @enum {string} */
+        HostingDeploymentMode: "offline_local_only" | "local_lan" | "nas_server" | "cloud_vps" | "bootstrap";
+        HostNetworkDiagnosticCheck: {
+            detail: string;
+            id: string;
+            remediation?: string;
+            status: components["schemas"]["HostDiagnosticSeverity"];
+            title: string;
+        };
+        HostNetworkDiagnosticsResponse: {
+            auth_base_url: string;
+            bind_host: string;
+            bind_port: number;
+            checks: components["schemas"]["HostNetworkDiagnosticCheck"][];
+            is_loopback_bind: boolean;
+            is_wildcard_bind: boolean;
+            lan_addresses: components["schemas"]["HostNetworkInterfaceAddress"][];
+            local_only_active: boolean;
+            pwa_and_webauthn_ready: boolean;
+            require_auth: boolean;
+            supported_lan_tls_paths: components["schemas"]["LanTlsPath"][];
+            /** Format: date-time */
+            timestamp: string;
+            tls_status: components["schemas"]["LanTlsStatus"];
+            trust_proxy_configured: boolean;
+            usercontent_origin: string | null;
+        };
+        HostNetworkInterfaceAddress: {
+            address: string;
+            cidr: string | null;
+            /** @enum {string} */
+            family: "IPv4" | "IPv6";
+            interface_name: string;
+        };
+        HostServerInfo: {
+            active_security_preset: components["schemas"]["SecurityPreset"];
+            api_version: string;
+            auth_base_url: string;
+            backup_root: string;
+            blob_dir: string;
+            data_dir: string;
+            host: string;
+            local_only_active: boolean;
+            node_version: string;
+            pid: number;
+            port: number;
+            require_auth: boolean;
+            /** @enum {string} */
+            storage_driver: "local-fs" | "s3" | "gdrive";
+            uptime_seconds: number;
+            version: string;
+        };
+        HostStatusResponse: {
+            bootstrap_mode: boolean;
+            disk: components["schemas"]["HostDiskUsage"];
+            engine: components["schemas"]["HostEngineStatus"];
+            mode: components["schemas"]["HostingDeploymentMode"];
+            server: components["schemas"]["HostServerInfo"];
+            /** Format: date-time */
+            timestamp: string;
+            trust_boundary: components["schemas"]["HostTrustBoundaryPosture"];
+        };
+        HostTrustBoundaryPosture: {
+            auth_method: components["schemas"]["HostAdminAuthMethod"];
+            loopback_ipc_enabled: boolean;
+            loopback_only_enforced: boolean;
+            token_configured: boolean;
+            /** @enum {boolean} */
+            workspace_cookies_accepted: false;
+        };
+        /** @enum {string} */
+        HostUpgradePhase: "idle" | "backup_created" | "applying" | "verified" | "rolled_back" | "failed";
+        HostUpgradeStatusResponse: {
+            current_version: string;
+            error_message: string | null;
+            last_health_check_ok: boolean | null;
+            /** Format: date-time */
+            last_updated_at: string | null;
+            phase: components["schemas"]["HostUpgradePhase"];
+            pre_upgrade_backup_id: string | null;
+            rollback_available: boolean;
+            target_version: string | null;
+        };
         IconCover: {
             cover?: {
                 position?: number;
@@ -6277,6 +9888,7 @@ export interface components {
             config?: {
                 [key: string]: unknown;
             };
+            id?: string;
             is_visible?: boolean;
             name: string;
             type: components["schemas"]["PropertyType"];
@@ -6308,6 +9920,71 @@ export interface components {
             root_title: string;
             tasks_collection_ids: string[];
             template_id: components["schemas"]["SystemTemplateId"];
+        };
+        InstanceBootstrapRequest: {
+            bootstrap_token?: string;
+            /** Format: email */
+            email: string;
+            name: string;
+            password: string;
+            /** @default My Workspace */
+            workspace_name: string;
+            workspace_slug?: string;
+        };
+        InstanceBootstrapResponse: {
+            member: components["schemas"]["WorkspaceMember"];
+            session: components["schemas"]["AuthSessionInfo"];
+            user: components["schemas"]["User"];
+            workspace: components["schemas"]["Workspace"];
+        };
+        InstanceSecurityConfigFile: {
+            controls?: components["schemas"]["SecurityControlOverrides"];
+            host?: string;
+            local_only?: boolean;
+            network?: components["schemas"]["InstanceSecurityNetworkPolicy"];
+            preset?: components["schemas"]["SecurityPreset"];
+            rate_limits?: components["schemas"]["InstanceSecurityRateLimitsPolicy"];
+            /** @enum {number} */
+            version?: 1;
+        };
+        InstanceSecurityConfigSnapshot: {
+            active_preset: components["schemas"]["SecurityPreset"];
+            controls: {
+                [key: string]: components["schemas"]["ResolvedSecurityControl"];
+            };
+            custom_override_count: number;
+            host_bound_loopback: boolean;
+            instance_config_overrides: components["schemas"]["SecurityControlOverrides"];
+            instance_env_overrides: components["schemas"]["SecurityControlOverrides"];
+            is_remote_session: boolean;
+            local_only_active: boolean;
+            preset_locked_by_env: boolean;
+            preset_locked_by_file: boolean;
+            preset_source: components["schemas"]["SecurityPolicySource"];
+            warnings: components["schemas"]["SecurityExposureWarning"][];
+        };
+        InstanceSecurityNetworkPolicy: {
+            /** Format: uri */
+            auth_base_url?: string;
+            cors_allowed_origins?: components["schemas"]["PolicyOrigin"][];
+            csrf_double_submit_required?: boolean;
+            egress_allowed_domains?: components["schemas"]["PolicyDomainPattern"][];
+            egress_denied_domains?: components["schemas"]["PolicyDomainPattern"][];
+            host?: string;
+            hsts_max_age_seconds?: number;
+            ip_allowlist?: components["schemas"]["PolicyCidr"][];
+            ip_denylist?: components["schemas"]["PolicyCidr"][];
+            trust_proxy?: components["schemas"]["PolicyTrustProxy"];
+            usercontent_origin?: components["schemas"]["PolicyOrigin"];
+        };
+        InstanceSecurityRateLimitsPolicy: {
+            auth_per_minute?: number;
+            internal_api_per_minute?: number;
+            public_api_per_minute?: number;
+            public_forms_per_minute?: number;
+            search_per_minute?: number;
+            uploads_per_minute?: number;
+            ws_upgrade_per_minute?: number;
         };
         IntegrationApp: {
             active_grants?: components["schemas"]["OAuthGrant"][];
@@ -6363,6 +10040,10 @@ export interface components {
             /** @enum {string} */
             token_type: "internal_secret" | "oauth_access" | "oauth_refresh";
         };
+        /** @enum {string} */
+        LanTlsPath: "caddy_local_ca" | "custom_tls_cert" | "tailscale_wireguard";
+        /** @enum {string} */
+        LanTlsStatus: "https_verified" | "loopback_secure_origin" | "insecure_lan_http" | "unconfigured";
         Link: {
             /** Format: date-time */
             created_at: string;
@@ -6380,6 +10061,13 @@ export interface components {
             open_count: number;
             resolved_count: number;
         };
+        ListSessionsResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["SessionSummary"][];
+        };
+        /** @enum {string} */
+        LocalDatabaseEngine: "postgres_17_sidecar" | "external_postgres";
         MarkdownVaultFileInput: {
             content_base64: string;
             path: string;
@@ -6388,15 +10076,31 @@ export interface components {
             api_version: string;
             capabilities: {
                 jobs: boolean;
+                memory_limit_mb: number;
                 openapi: boolean;
+                pdf_export: boolean;
+                pdf_export_reason?: string | null;
                 realtime: boolean;
+                valkey: boolean;
             };
             /** @enum {string} */
             name: "Yesson";
             node_version: string;
             /** @enum {string} */
-            storage_driver: "local-fs" | "s3";
+            storage_driver: "local-fs" | "s3" | "gdrive";
             version: string;
+        };
+        /** @enum {string} */
+        MfaEnforcement: "optional" | "admins" | "all";
+        MfaStatusResponse: {
+            mfa_enrolled: boolean;
+            passkey_count: number;
+            recovery_codes_remaining: number;
+            session_mfa_verified: boolean;
+            /** Format: date-time */
+            session_mfa_verified_at: string | null;
+            totp_enabled: boolean;
+            totp_pending: boolean;
         };
         MoveBlockRequest: {
             actor_id?: string | null;
@@ -6433,7 +10137,7 @@ export interface components {
             total: number;
         };
         /** @enum {string} */
-        NotificationKind: "reminder" | "mention" | "comment_reply" | "suggestion" | "page_update";
+        NotificationKind: "reminder" | "mention" | "comment_reply" | "suggestion" | "page_update" | "verification_expired";
         NotionAnnotations: {
             /** @default false */
             bold: boolean;
@@ -7053,6 +10757,17 @@ export interface components {
             summary: string;
             workspace_id: string;
         };
+        PageAnalyticsResponse: {
+            block_id: string;
+            daily: components["schemas"]["PageViewDailyPoint"][];
+            days: number;
+            /** Format: date-time */
+            last_edited_at: string | null;
+            total_edits: number;
+            total_views: number;
+            unique_viewers: number;
+            workspace_id: string;
+        };
         PageConnection: {
             bot_user_id: string;
             /** Format: date-time */
@@ -7141,6 +10856,37 @@ export interface components {
             items: components["schemas"]["PageActivityItem"][];
             page_id: string;
         };
+        PageVerification: {
+            block_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            expiry_notified_at: string | null;
+            id: string;
+            /** Format: email */
+            owner_email?: string | null;
+            owner_id: string;
+            owner_name?: string | null;
+            preset: components["schemas"]["VerificationPreset"];
+            status: components["schemas"]["VerificationStatus"];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            verified_at: string;
+            verified_by: string | null;
+            workspace_id: string;
+        } | null;
+        PageVerificationResponse: {
+            verification: components["schemas"]["PageVerification"];
+        };
+        PageViewDailyPoint: {
+            date: string;
+            edits: number;
+            unique_viewers: number;
+            views: number;
+        };
         PaginationQuery: {
             /** @default 50 */
             page_size: number;
@@ -7197,6 +10943,62 @@ export interface components {
             message: string;
             yesson_id: string | null;
         };
+        ParseSamlMetadataRequest: {
+            metadata_xml: string;
+        };
+        ParseSamlMetadataResponse: {
+            certificate_pem: string;
+            certificate_subject: string;
+            certificate_valid_to: string;
+            idp_entity_id: string;
+            name_id_format: string | null;
+            /** Format: uri */
+            sso_url: string;
+        };
+        PasskeyAuthVerifyRequest: {
+            challenge_id: string;
+            response: {
+                [key: string]: unknown;
+            };
+        };
+        PasskeyAuthVerifyResponse: {
+            credential_id: string;
+            /** Format: date-time */
+            mfa_verified_at: string;
+            /** @enum {boolean} */
+            verified: true;
+        };
+        PasskeyChallengeOptionsResponse: {
+            challenge_id: string;
+            options: {
+                [key: string]: unknown;
+            };
+        };
+        PasskeyListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["PasskeySummary"][];
+        };
+        PasskeyRegisterVerifyRequest: {
+            challenge_id: string;
+            /** @default Passkey */
+            label: string;
+            response: {
+                [key: string]: unknown;
+            };
+        };
+        PasskeySummary: {
+            backed_up: boolean;
+            /** Format: date-time */
+            created_at: string;
+            credential_id: string;
+            device_type: string;
+            id: string;
+            label: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            transports: string[];
+        };
         PasswordResetConfirmRequest: {
             new_password: string;
             token: string;
@@ -7207,6 +11009,8 @@ export interface components {
             /** Format: uri */
             redirect_to?: string;
         };
+        /** @enum {string} */
+        PdfPageFormat: "A4" | "Letter";
         PermanentDeleteResponse: {
             /** @enum {boolean} */
             deleted: true;
@@ -7253,6 +11057,23 @@ export interface components {
             longitude?: number | null;
             name: string;
         };
+        PolicyCidr: string;
+        PolicyDomainPattern: string;
+        PolicyOrigin: string;
+        PolicyTrustProxy: boolean | number | components["schemas"]["PolicyTrustProxyEntry"] | components["schemas"]["PolicyTrustProxyEntry"][];
+        PolicyTrustProxyEntry: string;
+        PrepareHostUpgradeRequest: {
+            label?: string;
+            target_version: string;
+        };
+        PrepareHostUpgradeResponse: {
+            /** @enum {string} */
+            health_check_url: "/health";
+            pre_upgrade_backup: components["schemas"]["HostBackupSnapshotSummary"];
+            /** @enum {boolean} */
+            rollback_ready: true;
+            upgrade: components["schemas"]["HostUpgradeStatusResponse"];
+        };
         ProcessAutomationsRequest: {
             /** @default 15 */
             max_passes: number;
@@ -7272,6 +11093,11 @@ export interface components {
         ProcessNotificationsResponse: {
             activities_recorded: number;
             events_processed: number;
+            notifications_created: number;
+        };
+        ProcessVerificationExpiryResponse: {
+            block_ids: string[];
+            expired_count: number;
             notifications_created: number;
         };
         ProcessWebhooksRequest: {
@@ -7308,6 +11134,16 @@ export interface components {
         PropertyOptionColor: "default" | "gray" | "brown" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink" | "red";
         /** @enum {string} */
         PropertyType: "title" | "text" | "number" | "select" | "multi_select" | "status" | "date" | "person" | "files" | "checkbox" | "url" | "email" | "phone" | "created_time" | "created_by" | "last_edited_time" | "last_edited_by" | "unique_id" | "place" | "relation" | "rollup" | "formula" | "button";
+        PublicBreadcrumbItem: {
+            icon?: string | null;
+            id: string;
+            title: string;
+        };
+        PublicCommentRequest: {
+            actor_id?: string;
+            body: string;
+            page_id?: string;
+        };
         PublicFormMetaResponse: {
             accept_responses: boolean;
             collection_id: string;
@@ -7328,8 +11164,126 @@ export interface components {
             property_type: components["schemas"]["PropertyType"];
             required: boolean;
         };
+        PublicPageHeaderConfig: {
+            /** @default true */
+            show_breadcrumbs: boolean;
+            /** @default true */
+            show_icon: boolean;
+            /** @default true */
+            show_search: boolean;
+        };
+        PublicPageViewerCapabilities: {
+            can_comment: boolean;
+            can_duplicate: boolean;
+            can_edit: boolean;
+        };
+        PublicPageViewResponse: {
+            breadcrumbs: components["schemas"]["PublicBreadcrumbItem"][];
+            children: components["schemas"]["PublicSubpageSummary"][];
+            page: {
+                html: string;
+                icon_cover: {
+                    [key: string]: unknown;
+                };
+                id: string;
+                page_settings: {
+                    [key: string]: unknown;
+                };
+                title: string;
+                /** Format: date-time */
+                updated_at: string;
+            };
+            publish: {
+                allow_comments: boolean;
+                allow_duplicate_as_template: boolean;
+                allow_editing: boolean;
+                allow_search_indexing: boolean;
+                /** Format: date-time */
+                expires_at: string | null;
+                header_config: components["schemas"]["PublicPageHeaderConfig"];
+                include_subpages: boolean;
+                root_block_id: string;
+                slug: components["schemas"]["PublishSlug"];
+            };
+            /** @enum {string} */
+            robots_meta: "index, follow" | "noindex, nofollow";
+            viewer_capabilities: components["schemas"]["PublicPageViewerCapabilities"];
+        };
+        PublicSubpageSummary: {
+            icon?: string | null;
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PublicSubtreeSearchHit: {
+            block_id: string;
+            breadcrumb_titles: string[];
+            snippet: string;
+            title: string;
+        };
+        PublicSubtreeSearchResponse: {
+            hits: components["schemas"]["PublicSubtreeSearchHit"][];
+            query: string;
+            slug: components["schemas"]["PublishSlug"];
+            total: number;
+        };
+        PublishedPage: {
+            allow_comments: boolean;
+            allow_duplicate_as_template: boolean;
+            allow_editing: boolean;
+            allow_search_indexing: boolean;
+            block_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            header_config: components["schemas"]["PublicPageHeaderConfig"];
+            id: string;
+            include_subpages: boolean;
+            is_published: boolean;
+            page_title?: string;
+            public_url: string;
+            /** Format: date-time */
+            published_at: string;
+            published_by: string | null;
+            slug: components["schemas"]["PublishSlug"];
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        } | null;
+        PublishedPageListResponse: {
+            items: (components["schemas"]["PublishedPage"] & Record<string, never>)[];
+        };
+        PublishPageRequest: {
+            actor_id?: string;
+            allow_comments?: boolean;
+            allow_duplicate_as_template?: boolean;
+            allow_editing?: boolean;
+            allow_search_indexing?: boolean;
+            /** Format: date-time */
+            expires_at?: string | null;
+            header_config?: components["schemas"]["PublicPageHeaderConfig"];
+            include_subpages?: boolean;
+            is_published?: boolean;
+            slug?: components["schemas"]["PublishSlug"];
+            workspace_id: string;
+        };
+        PublishSlug: string;
         /** @description Group or nested sub-group bucket with matched row IDs and count */
         QueryGroupBucket: Record<string, never>;
+        RecordPageViewRequest: {
+            actor_id?: string | null;
+            viewer_token?: string;
+            workspace_id: string;
+        };
+        RecordPageViewResponse: {
+            /** @enum {boolean} */
+            recorded: true;
+            unique_viewer_count: number;
+            view_count: number;
+            view_date: string;
+        };
         RecordSuggestionEventRequest: {
             action: components["schemas"]["SuggestionAction"];
             author_id?: string;
@@ -7340,6 +11294,19 @@ export interface components {
             inserted_text: string;
             suggestion_id: string;
             workspace_id: string;
+        };
+        RecoveryCodesResponse: {
+            recovery_codes: string[];
+        };
+        RecoveryCodeVerifyRequest: {
+            code: string;
+        };
+        RecoveryCodeVerifyResponse: {
+            /** Format: date-time */
+            mfa_verified_at: string;
+            recovery_codes_remaining: number;
+            /** @enum {boolean} */
+            verified: true;
         };
         /** @enum {string} */
         RecurrenceFrequency: "daily" | "weekly" | "monthly" | "yearly";
@@ -7381,6 +11348,33 @@ export interface components {
             status: components["schemas"]["CommentThreadStatus"];
             workspace_id: string;
         };
+        ResolvedSecurityControl: {
+            category: components["schemas"]["SecurityControlCategory"];
+            description: string;
+            deviatesFromPreset: boolean;
+            effectiveValue: boolean | number | string;
+            key: components["schemas"]["SecurityControlKey"];
+            label: string;
+            lockedByHigherLayer: boolean;
+            lockedBySource: components["schemas"]["SecurityPolicySource"] & (string | null);
+            presetValue: boolean | number | string;
+            scope: components["schemas"]["SecurityControlScope"];
+            source: components["schemas"]["SecurityPolicySource"];
+        };
+        ResolvedSecurityProfile: {
+            active_preset: components["schemas"]["SecurityPreset"];
+            controls: {
+                [key: string]: components["schemas"]["ResolvedSecurityControl"];
+            };
+            custom_override_count: number;
+            is_remote_session: boolean;
+            local_only_active: boolean;
+            preset_locked_by_host: boolean;
+            preset_source: components["schemas"]["SecurityPolicySource"];
+            teamspace_id: string | null;
+            warnings: components["schemas"]["SecurityExposureWarning"][];
+            workspace_id: string;
+        };
         RestoreSnapshotRequest: {
             actor_id?: string | null;
             workspace_id: string;
@@ -7403,6 +11397,28 @@ export interface components {
             wait: boolean;
             workspace_id: string;
         };
+        RevokeAllSessionsRequest: {
+            /** @default true */
+            except_current: boolean;
+        };
+        RevokeAllSessionsResponse: {
+            except_current: boolean;
+            revoked_count: number;
+        };
+        RevokeSessionResponse: {
+            /** @enum {boolean} */
+            revoked: true;
+            session_id: string;
+        };
+        RollbackHostUpgradeRequest: {
+            backup_id: string;
+            reason?: string;
+        };
+        RollbackHostUpgradeResponse: {
+            rolled_back_to_backup_id: string;
+            upgrade: components["schemas"]["HostUpgradeStatusResponse"];
+            verified_manifest_sha256: string;
+        };
         /**
          * @default show_original
          * @enum {string}
@@ -7423,6 +11439,115 @@ export interface components {
             id: string;
             secret_prefix: string;
             signing_secret: string;
+        };
+        /** @enum {string} */
+        RouteSecurityClassification: "public_unauthenticated" | "workspace_acl" | "workspace_admin" | "host_admin" | "bot_acl" | "scim_bearer";
+        RunTrashRetentionPurgeResponse: {
+            /** Format: date-time */
+            cutoff_iso: string | null;
+            purged_blocks: number;
+            workspaces_scanned: number;
+        };
+        ScimEmail: {
+            primary?: boolean;
+            type?: string;
+            /** Format: email */
+            value: string;
+        };
+        ScimError: {
+            detail: string;
+            schemas: string[];
+            scimType?: string;
+            status: string;
+        };
+        ScimGroup: {
+            displayName: string;
+            externalId?: string | null;
+            id?: string;
+            /** @default [] */
+            members: components["schemas"]["ScimGroupMember"][];
+            meta?: components["schemas"]["ScimMeta"];
+            /**
+             * @default [
+             *       "urn:ietf:params:scim:schemas:core:2.0:Group"
+             *     ]
+             */
+            schemas: string[];
+        };
+        ScimGroupMember: {
+            $ref?: string;
+            display?: string;
+            value: string;
+        };
+        ScimListResponse: {
+            itemsPerPage: number;
+            Resources: unknown[];
+            schemas: string[];
+            startIndex: number;
+            totalResults: number;
+        };
+        ScimMeta: {
+            /** Format: date-time */
+            created?: string;
+            /** Format: date-time */
+            lastModified?: string;
+            location?: string;
+            resourceType: string;
+        };
+        ScimName: {
+            familyName?: string;
+            formatted?: string;
+            givenName?: string;
+        };
+        ScimPatchOperation: {
+            op: string;
+            path?: string;
+            value?: unknown;
+        };
+        ScimPatchRequest: {
+            Operations: components["schemas"]["ScimPatchOperation"][];
+            schemas?: string[];
+        };
+        ScimTokenListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["ScimTokenSummary"][];
+        };
+        ScimTokenSummary: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string | null;
+            id: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            name: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            token_prefix: string;
+            workspace_id: string;
+        };
+        ScimUser: {
+            /** @default true */
+            active: boolean;
+            displayName?: string;
+            emails?: components["schemas"]["ScimEmail"][];
+            externalId?: string | null;
+            groups?: components["schemas"]["ScimUserGroupRef"][];
+            id?: string;
+            meta?: components["schemas"]["ScimMeta"];
+            name?: components["schemas"]["ScimName"];
+            /**
+             * @default [
+             *       "urn:ietf:params:scim:schemas:core:2.0:User"
+             *     ]
+             */
+            schemas: string[];
+            userName: string;
+        };
+        ScimUserGroupRef: {
+            $ref?: string;
+            display?: string;
+            value: string;
         };
         /** @enum {string} */
         SearchMatchSource: "title" | "content" | "both";
@@ -7470,6 +11595,92 @@ export interface components {
         };
         /** @enum {string} */
         SearchSort: "relevance" | "edited_desc" | "edited_asc" | "created_desc" | "created_asc";
+        /** @enum {string} */
+        SecurityControlCategory: "auth_mfa_sso" | "session_ttls" | "network_egress" | "sharing_sandboxing" | "crypto_signed_urls" | "rate_limits_audit";
+        /** @enum {string} */
+        SecurityControlKey: "require_auth" | "mfa_enforcement" | "enforce_sso" | "owner_break_glass_enabled" | "require_verified_email_domains" | "allow_password_signup" | "session_idle_ttl_seconds" | "session_absolute_ttl_seconds" | "require_secure_cookies" | "local_only_loopback_enforced" | "require_https_tls" | "hsts_max_age_seconds" | "strict_cors_allowlist" | "csrf_double_submit_required" | "ip_allowlist_required" | "egress_policy_mode" | "disable_public_api" | "disable_remote_mcp_http" | "disable_public_page_sharing" | "disable_guest_invites" | "disable_export" | "disable_duplicate_to_other_workspaces" | "disable_custom_html_sandbox" | "strict_upload_magic_bytes" | "require_usercontent_origin" | "blob_signed_url_ttl_seconds" | "require_external_encryption_keyring" | "public_api_rate_limit_per_minute" | "auth_rate_limit_per_minute" | "audit_retention_min_days" | "require_audit_log_immutability";
+        SecurityControlOverrides: {
+            allow_password_signup?: boolean;
+            audit_retention_min_days?: number;
+            auth_rate_limit_per_minute?: number;
+            blob_signed_url_ttl_seconds?: number;
+            csrf_double_submit_required?: boolean;
+            disable_custom_html_sandbox?: boolean;
+            disable_duplicate_to_other_workspaces?: boolean;
+            disable_export?: boolean;
+            disable_guest_invites?: boolean;
+            disable_public_api?: boolean;
+            disable_public_page_sharing?: boolean;
+            disable_remote_mcp_http?: boolean;
+            egress_policy_mode?: components["schemas"]["EgressPolicyMode"];
+            enforce_sso?: boolean;
+            hsts_max_age_seconds?: number;
+            ip_allowlist_required?: boolean;
+            local_only_loopback_enforced?: boolean;
+            mfa_enforcement?: components["schemas"]["MfaEnforcement"];
+            owner_break_glass_enabled?: boolean;
+            public_api_rate_limit_per_minute?: number;
+            require_audit_log_immutability?: boolean;
+            require_auth?: boolean;
+            require_external_encryption_keyring?: boolean;
+            require_https_tls?: boolean;
+            require_secure_cookies?: boolean;
+            require_usercontent_origin?: boolean;
+            require_verified_email_domains?: boolean;
+            session_absolute_ttl_seconds?: number;
+            session_idle_ttl_seconds?: number;
+            strict_cors_allowlist?: boolean;
+            strict_upload_magic_bytes?: boolean;
+        };
+        /** @enum {string} */
+        SecurityControlScope: "instance" | "workspace" | "teamspace";
+        SecurityExposureWarning: {
+            category: components["schemas"]["SecurityControlCategory"];
+            code: string;
+            control_key?: components["schemas"]["SecurityControlKey"] & (string | null);
+            message: string;
+            severity: components["schemas"]["SecurityExposureWarningSeverity"];
+            title: string;
+        };
+        /** @enum {string} */
+        SecurityExposureWarningSeverity: "info" | "warning" | "critical";
+        /** @enum {string} */
+        SecurityPolicySource: "instance_config" | "instance_env" | "preset" | "workspace" | "teamspace" | "default";
+        /** @enum {string} */
+        SecurityPreset: "local_only" | "low" | "medium" | "high" | "extreme";
+        SecurityProfileControls: {
+            allow_password_signup: boolean;
+            audit_retention_min_days: number;
+            auth_rate_limit_per_minute: number;
+            blob_signed_url_ttl_seconds: number;
+            csrf_double_submit_required: boolean;
+            disable_custom_html_sandbox: boolean;
+            disable_duplicate_to_other_workspaces: boolean;
+            disable_export: boolean;
+            disable_guest_invites: boolean;
+            disable_public_api: boolean;
+            disable_public_page_sharing: boolean;
+            disable_remote_mcp_http: boolean;
+            egress_policy_mode: components["schemas"]["EgressPolicyMode"];
+            enforce_sso: boolean;
+            hsts_max_age_seconds: number;
+            ip_allowlist_required: boolean;
+            local_only_loopback_enforced: boolean;
+            mfa_enforcement: components["schemas"]["MfaEnforcement"];
+            owner_break_glass_enabled: boolean;
+            public_api_rate_limit_per_minute: number;
+            require_audit_log_immutability: boolean;
+            require_auth: boolean;
+            require_external_encryption_keyring: boolean;
+            require_https_tls: boolean;
+            require_secure_cookies: boolean;
+            require_usercontent_origin: boolean;
+            require_verified_email_domains: boolean;
+            session_absolute_ttl_seconds: number;
+            session_idle_ttl_seconds: number;
+            strict_cors_allowlist: boolean;
+            strict_upload_magic_bytes: boolean;
+        };
         SelectOption: {
             color?: components["schemas"]["PropertyOptionColor"] & unknown;
             id: string;
@@ -7527,6 +11738,23 @@ export interface components {
         };
         /** @enum {string} */
         ServiceStatus: "up" | "down" | "unconfigured";
+        SessionSummary: {
+            /** Format: date-time */
+            absolute_expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            ip_address: string | null;
+            is_current: boolean;
+            /** Format: date-time */
+            last_activity_at: string;
+            /** Format: date-time */
+            mfa_verified_at: string | null;
+            user_agent: string | null;
+            user_id: string;
+        };
         Sha256Hex: string;
         /** @enum {string} */
         ShareAccessSource: "explicit" | "inherited" | "implicit";
@@ -7605,9 +11833,11 @@ export interface components {
             type: "show_confirmation";
         };
         SignInEmailRequest: {
+            break_glass?: boolean;
             /** Format: email */
             email: string;
             password: string;
+            workspace_id?: string;
         };
         SignUpEmailRequest: {
             /** Format: uri */
@@ -7617,11 +11847,96 @@ export interface components {
             name: string;
             password: string;
         };
+        SinglePagePdfExportRequest: {
+            actor_id?: string;
+            /** @default true */
+            include_cover: boolean;
+            pdf_page_format?: components["schemas"]["PdfPageFormat"] & unknown;
+            workspace_id: string;
+        };
         /**
          * @default ascending
          * @enum {string}
          */
         SortDirection: "ascending" | "descending";
+        /** @enum {string} */
+        SsoDefaultRole: "member" | "guest";
+        SsoDiscoverProviderSummary: {
+            id: string;
+            initiate_url: string;
+            name: string;
+            preset: components["schemas"]["SsoPreset"];
+            protocol: components["schemas"]["SsoProtocol"];
+            workspace_id: string;
+        };
+        SsoDiscoverRequest: {
+            /** Format: email */
+            email?: string;
+            workspace_id?: string;
+        };
+        SsoDiscoverResponse: {
+            owner_break_glass_enabled: boolean;
+            providers: components["schemas"]["SsoDiscoverProviderSummary"][];
+            sso_enforced: boolean;
+        };
+        SsoInitiateRequest: {
+            redirect_to?: string;
+        };
+        SsoInitiateResponse: {
+            protocol: components["schemas"]["SsoProtocol"];
+            provider_id: string;
+            /** Format: uri */
+            redirect_url: string;
+            request_id: string | null;
+            state: string;
+        };
+        /** @enum {string} */
+        SsoPreset: "custom" | "google_workspace" | "authentik" | "keycloak";
+        /** @enum {string} */
+        SsoProtocol: "saml" | "oidc";
+        SsoProvider: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string | null;
+            default_role: components["schemas"]["SsoDefaultRole"];
+            enabled: boolean;
+            id: string;
+            jit_provisioning: boolean;
+            name: string;
+            oidc_authorization_endpoint: string | null;
+            /** Format: uri */
+            oidc_callback_url: string;
+            oidc_client_id: string | null;
+            oidc_client_secret_prefix: string | null;
+            oidc_has_client_secret: boolean;
+            oidc_issuer_url: string | null;
+            oidc_jwks_uri: string | null;
+            oidc_scopes: string;
+            oidc_token_endpoint: string | null;
+            oidc_userinfo_endpoint: string | null;
+            preset: components["schemas"]["SsoPreset"];
+            protocol: components["schemas"]["SsoProtocol"];
+            saml_clock_skew_seconds: number;
+            saml_idp_certificate_pem: string | null;
+            saml_idp_entity_id: string | null;
+            saml_metadata_xml: string | null;
+            saml_name_id_format: string | null;
+            saml_sp_entity_id: string | null;
+            saml_sso_url: string | null;
+            saml_want_assertions_signed: boolean;
+            /** Format: uri */
+            sp_acs_url: string;
+            /** Format: uri */
+            sp_metadata_url: string;
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        };
+        SsoProviderListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["SsoProvider"][];
+        };
         StartHtmlImportRequest: {
             /** @default imported.html */
             filename: string;
@@ -7719,11 +12034,16 @@ export interface components {
             archived_at: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @enum {string|null} */
+            current_user_role?: "owner" | "member" | null;
             description: string;
             icon: string;
             id: string;
             is_default: boolean;
+            is_member?: boolean;
+            member_count?: number;
             name: string;
+            security_policy?: components["schemas"]["TeamspaceSecurityPolicy"];
             /** Format: date-time */
             updated_at: string;
             visibility: components["schemas"]["TeamspaceVisibility"];
@@ -7742,11 +12062,39 @@ export interface components {
             user_id: string;
             workspace_id: string;
         };
+        TeamspaceMemberDetail: {
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            role: "owner" | "member";
+            teamspace_id: string;
+            user?: {
+                avatar_url: string | null;
+                /** Format: email */
+                email: string;
+                id: string;
+                name: string;
+            };
+            user_id: string;
+            workspace_id: string;
+        };
+        TeamspaceMemberDetailListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["TeamspaceMemberDetail"][];
+        };
         /** @enum {string} */
         TeamspaceMemberRole: "owner" | "member";
         TeamspaceMutationWorkspaceBody: {
             actor_id?: string | null;
             workspace_id: string;
+        };
+        /** @default {} */
+        TeamspaceSecurityPolicy: {
+            disable_duplicate_to_other_workspaces?: boolean | null;
+            disable_export?: boolean | null;
+            disable_guest_invites?: boolean | null;
+            disable_public_page_sharing?: boolean | null;
         };
         /** @enum {string} */
         TeamspaceVisibility: "open" | "closed" | "private";
@@ -7786,6 +12134,27 @@ export interface components {
             following: boolean;
             user_id?: string;
             workspace_id: string;
+        };
+        TotpCodeRequest: {
+            code: string;
+        };
+        TotpDisableResponse: {
+            /** @enum {boolean} */
+            disabled: true;
+        };
+        TotpEnrollResponse: {
+            factor_id: string;
+            otpauth_uri: string;
+            secret: string;
+        };
+        TotpVerifyResponse: {
+            /** @enum {boolean} */
+            enabled: true;
+            /** Format: date-time */
+            mfa_verified_at: string;
+            recovery_codes?: string[];
+            /** @enum {boolean} */
+            verified: true;
         };
         UnfurlRequest: {
             /** Format: uri */
@@ -7889,6 +12258,12 @@ export interface components {
             is_read?: boolean;
             workspace_id: string;
         };
+        UpdateInstanceSecurityConfigRequest: {
+            controls?: components["schemas"]["SecurityControlOverrides"];
+            local_only?: boolean;
+            preset?: components["schemas"]["SecurityPreset"];
+            reset_overrides?: boolean;
+        };
         UpdateIntegrationRequest: {
             actor_id?: string | null;
             capabilities?: components["schemas"]["IntegrationCapabilities"];
@@ -7939,6 +12314,36 @@ export interface components {
             restrict_access: boolean;
             workspace_id: string;
         };
+        UpdateSsoProviderRequest: {
+            actor_id?: string | null;
+            default_role?: components["schemas"]["SsoDefaultRole"];
+            enabled?: boolean;
+            jit_provisioning?: boolean;
+            name?: string;
+            /** Format: uri */
+            oidc_authorization_endpoint?: string | null;
+            oidc_client_id?: string | null;
+            oidc_client_secret?: string | null;
+            /** Format: uri */
+            oidc_issuer_url?: string | null;
+            /** Format: uri */
+            oidc_jwks_uri?: string | null;
+            oidc_scopes?: string;
+            /** Format: uri */
+            oidc_token_endpoint?: string | null;
+            /** Format: uri */
+            oidc_userinfo_endpoint?: string | null;
+            preset?: components["schemas"]["SsoPreset"];
+            saml_clock_skew_seconds?: number;
+            saml_idp_certificate_pem?: string | null;
+            saml_idp_entity_id?: string | null;
+            saml_metadata_xml?: string | null;
+            saml_name_id_format?: string | null;
+            saml_sp_entity_id?: string | null;
+            /** Format: uri */
+            saml_sso_url?: string | null;
+            saml_want_assertions_signed?: boolean;
+        };
         UpdateTasksConfigRequest: {
             actor_id?: string | null;
             assignee_property_id: string;
@@ -7947,12 +12352,19 @@ export interface components {
             status_property_id: string;
             workspace_id: string;
         };
+        UpdateTeamspaceMemberRoleRequest: {
+            actor_id?: string | null;
+            /** @enum {string} */
+            role: "owner" | "member";
+            workspace_id: string;
+        };
         UpdateTeamspaceRequest: {
             actor_id?: string | null;
             description?: string;
             icon?: string;
             is_default?: boolean;
             name?: string;
+            security_policy?: components["schemas"]["TeamspaceSecurityPolicy"];
             visibility?: components["schemas"]["TeamspaceVisibility"];
             workspace_id: string;
         };
@@ -7982,6 +12394,24 @@ export interface components {
             role: components["schemas"]["WorkspaceRole"];
             workspace_id: string;
         };
+        UpdateWorkspaceRetentionPolicyRequest: {
+            actor_id?: string | null;
+            auto_purge_enabled?: boolean;
+            trash_retention_days?: number | null;
+        };
+        UpdateWorkspaceSecurityPolicyRequest: {
+            actor_id?: string | null;
+            allowed_email_domains?: components["schemas"]["AllowedEmailDomain"][];
+            control_overrides?: components["schemas"]["SecurityControlOverrides"];
+            disable_duplicate_to_other_workspaces?: boolean;
+            disable_export?: boolean;
+            disable_guest_invites?: boolean;
+            disable_public_page_sharing?: boolean;
+            enforce_sso?: boolean;
+            owner_break_glass_enabled?: boolean;
+            reset_overrides?: boolean;
+            security_preset?: components["schemas"]["SecurityPreset"] & (string | null);
+        };
         UpsertPermissionRuleRequest: {
             actor_id?: string | null;
             block_id: string;
@@ -8009,6 +12439,18 @@ export interface components {
          * @enum {string}
          */
         UserInfoCapability: "none" | "no_email" | "with_email";
+        /** @enum {string} */
+        VerificationPreset: "90_days" | "custom" | "indefinite";
+        /** @enum {string} */
+        VerificationStatus: "verified" | "expired";
+        VerifyPageRequest: {
+            actor_id?: string | null;
+            /** Format: date-time */
+            expires_at?: string | null;
+            owner_id: string;
+            preset?: components["schemas"]["VerificationPreset"] & unknown;
+            workspace_id: string;
+        };
         WebhookDelivery: {
             attempt_count: number;
             /** Format: date-time */
@@ -8084,6 +12526,51 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        WorkspaceAnalyticsResponse: {
+            active_contributors: number;
+            daily_trend: components["schemas"]["PageViewDailyPoint"][];
+            days: number;
+            expired_verifications: number;
+            stale_pages: components["schemas"]["WorkspaceAnalyticsStalePage"][];
+            top_pages: components["schemas"]["WorkspaceAnalyticsTopPage"][];
+            total_pages: number;
+            total_views: number;
+            unique_viewers: number;
+            verified_pages: number;
+            workspace_id: string;
+        };
+        WorkspaceAnalyticsStalePage: {
+            block_id: string;
+            days_since_edit: number;
+            icon: string | null;
+            /** Format: date-time */
+            last_edited_at: string;
+            title: string;
+            /** @enum {string|null} */
+            verification_status: "verified" | "expired" | null;
+        };
+        WorkspaceAnalyticsTopPage: {
+            block_id: string;
+            icon: string | null;
+            /** Format: date-time */
+            last_edited_at: string | null;
+            title: string;
+            unique_viewers: number;
+            /** @enum {string|null} */
+            verification_status: "verified" | "expired" | null;
+            views: number;
+        };
+        WorkspaceBootstrapAdminRequest: {
+            bootstrap_token?: string;
+        };
+        WorkspaceBootstrapAdminResponse: {
+            /** Format: date-time */
+            bootstrapped_at: string;
+            /** @enum {string} */
+            role: "workspace_owner";
+            user_id: string;
+            workspace_id: string;
+        };
         WorkspaceGroup: {
             /** Format: date-time */
             created_at: string;
@@ -8118,11 +12605,16 @@ export interface components {
         WorkspaceMember: {
             /** Format: date-time */
             created_at: string;
+            /** @default null */
+            external_id: string | null;
             id: string;
             invited_by: string | null;
             /** Format: date-time */
             joined_at: string;
             role: components["schemas"]["WorkspaceRole"];
+            /** @default false */
+            scim_managed: boolean;
+            status?: components["schemas"]["WorkspaceMemberStatus"];
             /** Format: date-time */
             updated_at: string;
             user?: components["schemas"]["User"];
@@ -8134,8 +12626,45 @@ export interface components {
             object: "list";
             results: components["schemas"]["WorkspaceMember"][];
         };
+        /**
+         * @default active
+         * @enum {string}
+         */
+        WorkspaceMemberStatus: "active" | "suspended";
+        WorkspaceRetentionPolicy: {
+            auto_purge_enabled: boolean;
+            /** Format: date-time */
+            created_at: string | null;
+            id: string | null;
+            /** Format: date-time */
+            last_purge_at: string | null;
+            last_purge_count: number;
+            trash_retention_days: number | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            updated_by: string | null;
+            workspace_id: string;
+        };
         /** @enum {string} */
         WorkspaceRole: "workspace_owner" | "membership_admin" | "member" | "guest";
+        WorkspaceSecurityPolicy: {
+            allowed_email_domains: components["schemas"]["AllowedEmailDomain"][];
+            control_overrides?: components["schemas"]["SecurityControlOverrides"];
+            /** Format: date-time */
+            created_at: string;
+            disable_duplicate_to_other_workspaces: boolean;
+            disable_export: boolean;
+            disable_guest_invites: boolean;
+            disable_public_page_sharing: boolean;
+            enforce_sso: boolean;
+            id: string;
+            owner_break_glass_enabled: boolean;
+            security_preset?: components["schemas"]["SecurityPreset"] & (string | null);
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string | null;
+            workspace_id: string;
+        };
     };
     responses: never;
     parameters: never;

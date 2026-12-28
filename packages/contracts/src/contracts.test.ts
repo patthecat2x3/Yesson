@@ -83,9 +83,39 @@ describe('@yesson/contracts', () => {
       api_version: '2026-01-01',
       node_version: process.version,
       storage_driver: 'local-fs',
-      capabilities: { realtime: false, jobs: false, openapi: true },
+      capabilities: {
+        realtime: false,
+        jobs: false,
+        openapi: true,
+        pdf_export: true,
+        pdf_export_reason: null,
+        valkey: false,
+        memory_limit_mb: 2048,
+      },
     });
     expect(sampleMeta.name).toBe('Yesson');
+    expect(sampleMeta.capabilities.pdf_export).toBe(true);
+    expect(sampleMeta.capabilities.valkey).toBe(false);
+    expect(sampleMeta.capabilities.memory_limit_mb).toBe(2048);
+
+    const degradedMeta = MetaResponseSchema.parse({
+      name: 'Yesson',
+      version: '0.1.0',
+      api_version: '2026-01-01',
+      node_version: process.version,
+      storage_driver: 'gdrive',
+      capabilities: {
+        realtime: true,
+        jobs: true,
+        openapi: true,
+        pdf_export: false,
+        pdf_export_reason: 'Host memory limit (512 MiB) is below 1024 MiB.',
+        valkey: true,
+        memory_limit_mb: 512,
+      },
+    });
+    expect(degradedMeta.capabilities.pdf_export).toBe(false);
+    expect(degradedMeta.capabilities.memory_limit_mb).toBe(512);
     expect(doc.paths?.['/internal/pages']?.post).toBeDefined();
     expect(doc.paths?.['/internal/blocks/{id}/move']?.post).toBeDefined();
     expect(doc.paths?.['/api/integrations']?.post).toBeDefined();

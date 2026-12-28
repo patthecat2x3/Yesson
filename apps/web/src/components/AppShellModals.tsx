@@ -289,6 +289,8 @@ export function AppShellModals({
         pageCount={workspace.activePages.length}
         actorId={collab.currentUser.id}
         exportDisabled={Boolean(activePagePolicy.disable_export)}
+        pdfExportAvailable={workspace.meta?.capabilities.pdf_export ?? true}
+        pdfExportUnavailableReason={workspace.meta?.capabilities.pdf_export_reason ?? null}
         onJobCompleted={(job) => {
           overlay.pushToast({ message: `Export ready (${job.archive_filename ?? 'archive.zip'})` });
         }}

@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Cloud,
   KeyRound,
   Laptop,
   Lock,
@@ -42,12 +43,13 @@ import {
   verifyServerHealth,
 } from '../../lib/hosting';
 import { getServerRootUrl } from '../../lib/server-config';
+import { CloudPresetsPanel } from './CloudPresetsPanel';
 import { HostHealthUpgradeConsole } from './HostHealthUpgradeConsole';
 import { LocalLanHostPanel } from './LocalLanHostPanel';
 import { NasBundlePanel } from './NasBundlePanel';
 import { OfflineModePanel } from './OfflineModePanel';
 
-export type HostingPortalTab = 'console' | 'offline' | 'local_lan' | 'nas_server';
+export type HostingPortalTab = 'console' | 'offline' | 'local_lan' | 'nas_server' | 'cloud_presets';
 
 export interface HostingPortalViewProps {
   resolvedTheme: 'light' | 'dark';
@@ -65,6 +67,7 @@ const PORTAL_TABS: ReadonlyArray<{
   { id: 'offline', label: 'Mode 1: Offline (Local-Only)', shortLabel: 'Offline' },
   { id: 'local_lan', label: 'Mode 2: Host Right Here (LAN)', shortLabel: 'Local / LAN' },
   { id: 'nas_server', label: 'Mode 3: Own NAS / Server', shortLabel: 'NAS / Docker' },
+  { id: 'cloud_presets', label: 'Mode 4: Cloud, VPS & Tunnels', shortLabel: 'VPS / PaaS' },
 ];
 
 export function HostingPortalView({
@@ -81,6 +84,7 @@ export function HostingPortalView({
     offline: null,
     local_lan: null,
     nas_server: null,
+    cloud_presets: null,
   });
 
   const [activeTab, setActiveTab] = useState<HostingPortalTab>('console');
@@ -267,6 +271,8 @@ export function HostingPortalView({
         return <Wifi size={14} aria-hidden="true" />;
       case 'nas_server':
         return <Server size={14} aria-hidden="true" />;
+      case 'cloud_presets':
+        return <Cloud size={14} aria-hidden="true" />;
     }
   };
 
@@ -653,6 +659,10 @@ export function HostingPortalView({
               defaultTestUrl={defaultNasTestUrl}
               onNotify={(message) => pushToast({ message })}
             />
+          )}
+
+          {activeTab === 'cloud_presets' && (
+            <CloudPresetsPanel onNotify={(message) => pushToast({ message })} />
           )}
         </div>
       </main>

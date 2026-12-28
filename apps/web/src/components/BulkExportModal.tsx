@@ -4,8 +4,9 @@ import {
   type PdfPageFormat,
   isUuidV7,
 } from '@yesson/contracts';
-import { Button, Switch, pushEscapeHandler } from '@yesson/ui';
+import { Button, Switch, Tooltip, pushEscapeHandler } from '@yesson/ui';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   FileArchive,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { formatPdfDegradedTooltip } from '../lib/hosting';
 import {
   type LocalBulkExportJobRecord,
   createBulkExportJobApi,
@@ -36,6 +38,8 @@ export interface BulkExportModalProps {
   pageCount?: number;
   actorId?: string;
   exportDisabled?: boolean;
+  pdfExportAvailable?: boolean;
+  pdfExportUnavailableReason?: string | null;
   onJobCompleted?: (job: LocalBulkExportJobRecord) => void;
 }
 
@@ -76,6 +80,8 @@ export function BulkExportModal({
   pageCount = 1,
   actorId,
   exportDisabled = false,
+  pdfExportAvailable = true,
+  pdfExportUnavailableReason = null,
   onJobCompleted,
 }: BulkExportModalProps) {
   const [format, setFormat] = useState<BulkExportFormat>('markdown_csv');
@@ -84,6 +90,15 @@ export function BulkExportModal({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeJob, setActiveJob] = useState<LocalBulkExportJobRecord | null>(null);
+  const pdfDegradedTooltip = !pdfExportAvailable
+    ? formatPdfDegradedTooltip(pdfExportUnavailableReason)
+    : undefined;
+
+  useEffect(() => {
+    if (!pdfExportAvailable && format === 'pdf') {
+      setFormat('markdown_csv');
+    }
+  }, [pdfExportAvailable, format]);
 
   useEffect(() => {
     if (!open) return;
@@ -260,32 +275,76 @@ export function BulkExportModal({
 
         <div className="space-y-2">
           <div className="text-[12px] font-medium">Export format</div>
+          {!pdfExportAvailable && (
+            <div
+              data-testid="bulk-export-pdf-degraded-banner"
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11.5px]"
+              style={{ color: 'var(--yesson-text)' }}
+            >
+              <AlertTriangle
+                size={14}
+                className="mt-0.5 shrink-0 text-amber-600"
+                aria-hidden="true"
+              />
+              <span>{pdfDegradedTooltip}</span>
+            </div>
+          )}
           <div className="grid gap-2">
             {FORMAT_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const selected = format === opt.id;
-              return (
+              const isPdfDegraded = opt.id === 'pdf' && !pdfExportAvailable;
+              const btn = (
                 <button
                   key={opt.id}
                   type="button"
                   data-testid={`export-format-${opt.id}`}
-                  disabled={exportDisabled || running}
-                  onClick={() => setFormat(opt.id)}
-                  className="flex items-start gap-3 rounded-lg border p-3 text-left transition-colors cursor-pointer disabled:opacity-50"
+                  data-pdf-degraded={isPdfDegraded ? 'true' : undefined}
+                  disabled={exportDisabled || running || isPdfDegraded}
+                  title={isPdfDegraded ? pdfDegradedTooltip : undefined}
+                  onClick={() => {
+                    if (isPdfDegraded) return;
+                    setFormat(opt.id);
+                  }}
+                  className="flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-55"
                   style={{
                     borderColor: selected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
                     backgroundColor: selected ? 'var(--yesson-accent-subtle)' : 'transparent',
                   }}
                 >
                   <Icon size={16} className="mt-0.5 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium">{opt.label}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 text-[13px] font-medium">
+                      <span>{opt.label}</span>
+                      {isPdfDegraded && (
+                        <span
+                          className="rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            borderColor: 'var(--yesson-border)',
+                            color: 'var(--yesson-text-muted)',
+                          }}
+                        >
+                          Unavailable on host
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      {opt.description}
+                      {isPdfDegraded ? pdfDegradedTooltip : opt.description}
                     </div>
                   </div>
                 </button>
               );
+
+              if (isPdfDegraded && pdfDegradedTooltip) {
+                return (
+                  <Tooltip key={opt.id} content={pdfDegradedTooltip} side="top" delayMs={150}>
+                    <div className="w-full">{btn}</div>
+                  </Tooltip>
+                );
+              }
+
+              return btn;
             })}
           </div>
         </div>
