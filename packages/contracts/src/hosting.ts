@@ -340,6 +340,10 @@ export const StorageTargetConfigSchema = z
       driver: z.literal('gdrive'),
       folder_id: z.string().trim().min(1).max(256),
       access_token: z.string().min(1).max(4096).optional(),
+      oauth_client_id: z.string().trim().min(1).max(256).optional(),
+      oauth_client_secret: z.string().min(1).max(512).optional(),
+      oauth_refresh_token: z.string().min(1).max(4096).optional(),
+      oauth_token_url: z.string().trim().url().max(512).optional(),
       api_base_url: z.string().trim().url().max(512).optional(),
       upload_base_url: z.string().trim().url().max(512).optional(),
     }),
@@ -818,3 +822,156 @@ export const HostModeSwitchExecuteResponseSchema = z
   .openapi('HostModeSwitchExecuteResponse');
 
 export type HostModeSwitchExecuteResponse = z.infer<typeof HostModeSwitchExecuteResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// 8. Google Drive Tier-2/3 Production GA (ADR-0010 Option A — Zero CASA)
+//    (`GET/PUT /host-admin/gdrive/config`, `POST /host-admin/gdrive/test`)
+// ---------------------------------------------------------------------------
+
+export const GDriveAuthModeSchema = z
+  .enum(['byo_oauth', 'rclone_s3_bridge'])
+  .openapi('GDriveAuthMode');
+
+export type GDriveAuthMode = z.infer<typeof GDriveAuthModeSchema>;
+
+export const GDriveConfigSecretsInputSchema = z
+  .object({
+    client_secret: z.string().min(1).max(512).optional(),
+    refresh_token: z.string().min(1).max(4096).optional(),
+    access_token: z.string().min(1).max(4096).optional(),
+    rclone_s3_access_key_id: z.string().min(1).max(256).optional(),
+    rclone_s3_secret_access_key: z.string().min(1).max(512).optional(),
+    crypt_password: z.string().min(1).max(512).optional(),
+  })
+  .strict()
+  .openapi('GDriveConfigSecretsInput');
+
+export type GDriveConfigSecretsInput = z.infer<typeof GDriveConfigSecretsInputSchema>;
+
+export const UpsertGDriveConfigRequestSchema = z
+  .object({
+    mode: GDriveAuthModeSchema,
+    tier2_enabled: z.boolean().default(true),
+    tier3_rclone_enabled: z.boolean().default(true),
+    folder_id: z.string().trim().min(1).max(256).default('root'),
+    oauth_client_id: z.string().trim().min(1).max(256).nullable().optional(),
+    oauth_token_url: z.string().trim().url().max(512).nullable().optional(),
+    api_base_url: z.string().trim().url().max(512).nullable().optional(),
+    upload_base_url: z.string().trim().url().max(512).nullable().optional(),
+    rclone_s3_endpoint: z.string().trim().url().max(512).nullable().optional(),
+    rclone_s3_bucket: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[a-zA-Z0-9._-]+$/, 'Bucket name contains invalid characters')
+      .default('yesson-blobs'),
+    rclone_remote_name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/, 'Remote name must be alphanumeric with - or _')
+      .default('gdrive'),
+    backup_target_path: z.string().trim().min(1).max(256).default('yesson-backups'),
+    obsidian_mirror_enabled: z.boolean().default(true),
+    obsidian_mirror_path: z.string().trim().min(1).max(256).default('yesson-obsidian-mirror'),
+    encrypt_with_crypt: z.boolean().default(true),
+    sync_dr_remote: z.boolean().default(true),
+    secrets: GDriveConfigSecretsInputSchema.optional(),
+  })
+  .strict()
+  .openapi('UpsertGDriveConfigRequest');
+
+export type UpsertGDriveConfigRequest = z.infer<typeof UpsertGDriveConfigRequestSchema>;
+
+export const GDriveQuotaInfoSchema = z
+  .object({
+    limit_bytes: z.number().int().nonnegative().nullable(),
+    usage_bytes: z.number().int().nonnegative().nullable(),
+    usage_in_drive_bytes: z.number().int().nonnegative().nullable(),
+    usage_in_drive_trash_bytes: z.number().int().nonnegative().nullable(),
+    free_bytes: z.number().int().nonnegative().nullable(),
+    used_percent: z.number().min(0).max(100).nullable(),
+  })
+  .openapi('GDriveQuotaInfo');
+
+export type GDriveQuotaInfo = z.infer<typeof GDriveQuotaInfoSchema>;
+
+export const GDriveTestResultSchema = z
+  .object({
+    ok: z.boolean(),
+    mode: GDriveAuthModeSchema,
+    checked_at: z.string().datetime(),
+    latency_ms: z.number().int().nonnegative(),
+    account_email: z.string().nullable(),
+    folder_id: z.string().nullable(),
+    folder_name: z.string().nullable(),
+    folder_writable: z.boolean().nullable(),
+    quota: GDriveQuotaInfoSchema.nullable(),
+    detail: z.string().min(1),
+    zero_casa_verified: z.literal(true),
+  })
+  .openapi('GDriveTestResult');
+
+export type GDriveTestResult = z.infer<typeof GDriveTestResultSchema>;
+
+export const GDriveGeneratedSnippetsSchema = z
+  .object({
+    env_snippet_redacted: z.string().min(1),
+    rclone_serve_s3_command: z.string().min(1),
+    rclone_crypt_config_redacted: z.string().min(1),
+    backup_and_mirror_command: z.string().min(1),
+    storage_migrate_command: z.string().min(1),
+  })
+  .openapi('GDriveGeneratedSnippets');
+
+export type GDriveGeneratedSnippets = z.infer<typeof GDriveGeneratedSnippetsSchema>;
+
+export const GDriveConfigResponseSchema = z
+  .object({
+    configured: z.boolean(),
+    mode: GDriveAuthModeSchema,
+    tier2_enabled: z.boolean(),
+    tier3_rclone_enabled: z.boolean(),
+    folder_id: z.string().min(1),
+    oauth_client_id: z.string().nullable(),
+    oauth_token_url: z.string().nullable(),
+    api_base_url: z.string().nullable(),
+    upload_base_url: z.string().nullable(),
+    rclone_s3_endpoint: z.string().nullable(),
+    rclone_s3_bucket: z.string().min(1),
+    rclone_remote_name: z.string().min(1),
+    backup_target_path: z.string().min(1),
+    obsidian_mirror_enabled: z.boolean(),
+    obsidian_mirror_path: z.string().min(1),
+    encrypt_with_crypt: z.boolean(),
+    has_secrets: z.boolean(),
+    secret_keys_configured: z.array(z.string()),
+    dr_remote_id: z.string().regex(HOST_ENTITY_ID_REGEX).nullable(),
+    zero_casa_attestation: z.string().min(1),
+    last_test: GDriveTestResultSchema.nullable(),
+    snippets: GDriveGeneratedSnippetsSchema,
+    updated_at: z.string().datetime().nullable(),
+  })
+  .openapi('GDriveConfigResponse');
+
+export type GDriveConfigResponse = z.infer<typeof GDriveConfigResponseSchema>;
+
+export const TestGDriveConnectivityRequestSchema = z
+  .object({
+    mode: GDriveAuthModeSchema.optional(),
+    folder_id: z.string().trim().min(1).max(256).optional(),
+    rclone_s3_endpoint: z.string().trim().url().max(512).optional(),
+    rclone_s3_bucket: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[a-zA-Z0-9._-]+$/)
+      .optional(),
+  })
+  .strict()
+  .openapi('TestGDriveConnectivityRequest');
+
+export type TestGDriveConnectivityRequest = z.infer<typeof TestGDriveConnectivityRequestSchema>;

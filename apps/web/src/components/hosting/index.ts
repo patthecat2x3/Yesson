@@ -17,3 +17,4 @@ export {
 } from './HostHealthUpgradeConsole';
 export { StorageMigrationWizard, type StorageMigrationWizardProps } from './StorageMigrationWizard';
 export { DrAndModeSwitchPanel, type DrAndModeSwitchPanelProps } from './DrAndModeSwitchPanel';
+export { GoogleDriveWizardPanel, type GoogleDriveWizardPanelProps } from './GoogleDriveWizardPanel';

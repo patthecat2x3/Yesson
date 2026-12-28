@@ -15,6 +15,8 @@ import {
   type CreateHostBackupRequest,
   type CreateHostBackupResponse,
   type DeleteRcloneRemoteResponse,
+  type GDriveConfigResponse,
+  type GDriveTestResult,
   type HostBackupListResponse,
   type HostBackupSnapshotSummary,
   type HostDrConfigResponse,
@@ -45,7 +47,9 @@ import {
   type StorageCutoverResponse,
   type StorageMigrationJob,
   type StorageMigrationListResponse,
+  type TestGDriveConnectivityRequest,
   type UpdateHostDrScheduleRequest,
+  type UpsertGDriveConfigRequest,
   type UpsertRcloneRemoteRequest,
 } from '@yesson/contracts';
 import type { BlobStore } from '@yesson/storage';
@@ -63,6 +67,7 @@ import {
   type HostRestoreDrillExecutor,
   type RcloneRemoteTester,
 } from './dr-manager.js';
+import { HostGDriveManager, type GDriveConnectivityTester } from './gdrive-manager.js';
 import type { HostAdminAuthContext } from './guard.js';
 import { HostModeSwitcher } from './mode-switcher.js';
 import {
@@ -149,6 +154,9 @@ export interface HostingControlPlaneServiceOptions {
   rcloneRemoteTester?: RcloneRemoteTester | undefined;
   /** Injectable 5-gate restore drill executor (e.g. Docker clean-container pg_restore). */
   restoreDrillExecutor?: HostRestoreDrillExecutor | undefined;
+  /** Injectable Google Drive connectivity & quota tester (or fetch impl). */
+  gdriveConnectivityTester?: GDriveConnectivityTester | undefined;
+  gdriveFetchFn?: typeof fetch | undefined;
   /** Injectable network interface reader for deterministic tests. */
   networkInterfacesProvider?: (() => NodeJS.Dict<os.NetworkInterfaceInfo[]>) | undefined;
   /** Injectable clock for deterministic tests. */
@@ -274,6 +282,7 @@ export class HostingControlPlaneService {
   private readonly keyring: CryptoKeyring;
   private readonly storageMigrationManager: HostStorageMigrationManager;
   private readonly drManager: HostDrManager;
+  private readonly gdriveManager: HostGDriveManager;
   private readonly modeSwitcher: HostModeSwitcher;
 
   constructor(
@@ -308,6 +317,11 @@ export class HostingControlPlaneService {
     this.drManager = new HostDrManager(config, this.keyring, db, blobStore, {
       rcloneRemoteTester: options.rcloneRemoteTester,
       restoreDrillExecutor: options.restoreDrillExecutor,
+      now: this.nowFn,
+    });
+    this.gdriveManager = new HostGDriveManager(config, this.keyring, this.drManager, {
+      connectivityTester: options.gdriveConnectivityTester,
+      fetchFn: options.gdriveFetchFn,
       now: this.nowFn,
     });
     this.modeSwitcher = new HostModeSwitcher(config, this.storageMigrationManager, {
@@ -1051,5 +1065,23 @@ export class HostingControlPlaneService {
       resolveSnapshotDir: (backupId) => resolveSnapshotPath(this.backupRoot, backupId),
       readVerifiedSnapshot: (dir, id) => this.readVerifiedSnapshotFromDir(dir, id),
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // MS-17 Part 3: Google Drive Tier-2/3 Production GA (Option A — Zero CASA)
+  // -------------------------------------------------------------------------
+
+  getGDriveConfig(): GDriveConfigResponse {
+    return this.gdriveManager.getConfig();
+  }
+
+  async upsertGDriveConfig(request: UpsertGDriveConfigRequest): Promise<GDriveConfigResponse> {
+    return this.gdriveManager.upsertConfig(request);
+  }
+
+  async testGDriveConnectivity(
+    request: TestGDriveConnectivityRequest = {},
+  ): Promise<GDriveTestResult> {
+    return this.gdriveManager.testConnectivity(request);
   }
 }

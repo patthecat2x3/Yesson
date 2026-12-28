@@ -7,7 +7,8 @@ export type KeyringPurpose =
   | 'rag-provider-key'
   | 'blob-signing'
   | 'host-storage-secret'
-  | 'host-dr-secret';
+  | 'host-dr-secret'
+  | 'host-gdrive-secret';
 
 export interface CryptoKeyringOptions {
   authSecret: string;

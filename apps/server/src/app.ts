@@ -328,6 +328,20 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
             ...(config.blobStoreGdriveAccessToken !== undefined
               ? { accessToken: config.blobStoreGdriveAccessToken }
               : {}),
+            ...(config.blobStoreGdriveClientId &&
+            config.blobStoreGdriveClientSecret &&
+            config.blobStoreGdriveRefreshToken
+              ? {
+                  oauth: {
+                    clientId: config.blobStoreGdriveClientId,
+                    clientSecret: config.blobStoreGdriveClientSecret,
+                    refreshToken: config.blobStoreGdriveRefreshToken,
+                    ...(config.blobStoreGdriveTokenUrl
+                      ? { tokenUrl: config.blobStoreGdriveTokenUrl }
+                      : {}),
+                  },
+                }
+              : {}),
             ...(config.blobStoreGdriveApiBaseUrl !== undefined
               ? { apiBaseUrl: config.blobStoreGdriveApiBaseUrl }
               : {}),

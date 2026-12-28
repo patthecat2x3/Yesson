@@ -7,7 +7,9 @@ import {
   RunRestoreDrillRequestSchema,
   StartStorageMigrationRequestSchema,
   StorageCutoverRequestSchema,
+  TestGDriveConnectivityRequestSchema,
   UpdateHostDrScheduleRequestSchema,
+  UpsertGDriveConfigRequestSchema,
   UpsertRcloneRemoteRequestSchema,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
@@ -163,6 +165,24 @@ export async function registerHostingRoutes(
         const body = parseOrThrow(HostModeSwitchExecuteRequestSchema, request.body ?? {});
         const executed = await hostingService.executeHostModeSwitch(body);
         return reply.status(200).send(executed);
+      });
+
+      // MS-17 Part 3: Google Drive Tier-2/3 Production GA (ADR-0010 Option A — Zero CASA)
+      hostAdminApp.get('/gdrive/config', async (_request, reply) => {
+        const config = hostingService.getGDriveConfig();
+        return reply.status(200).send(config);
+      });
+
+      hostAdminApp.put('/gdrive/config', async (request, reply) => {
+        const body = parseOrThrow(UpsertGDriveConfigRequestSchema, request.body ?? {});
+        const updated = await hostingService.upsertGDriveConfig(body);
+        return reply.status(200).send(updated);
+      });
+
+      hostAdminApp.post('/gdrive/test', async (request, reply) => {
+        const body = parseOrThrow(TestGDriveConnectivityRequestSchema, request.body ?? {});
+        const tested = await hostingService.testGDriveConnectivity(body);
+        return reply.status(200).send(tested);
       });
     },
     { prefix: '/host-admin' },

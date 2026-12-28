@@ -33,6 +33,8 @@ import {
   CreateHostBackupRequestSchema,
   CreateHostBackupResponseSchema,
   DeleteRcloneRemoteResponseSchema,
+  GDriveConfigResponseSchema,
+  GDriveTestResultSchema,
   HostBackupListResponseSchema,
   HostDrConfigResponseSchema,
   HostDrScheduleConfigSchema,
@@ -57,7 +59,9 @@ import {
   StorageCutoverResponseSchema,
   StorageMigrationJobSchema,
   StorageMigrationListResponseSchema,
+  TestGDriveConnectivityRequestSchema,
   UpdateHostDrScheduleRequestSchema,
+  UpsertGDriveConfigRequestSchema,
   UpsertRcloneRemoteRequestSchema,
 } from './hosting.js';
 import {
@@ -4441,6 +4445,62 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       409: {
         description: 'Snapshot or blob migration integrity check failed',
         content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  // MS-17 Part 3: Google Drive Tier-2/3 Production GA (ADR-0010 Option A — Zero CASA)
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/gdrive/config',
+    summary:
+      'Read Google Drive Tier-2/3 configuration (redacted), zero-CASA attestation, and copy-ready snippets',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Google Drive Tier-2/3 configuration',
+        content: { 'application/json': { schema: GDriveConfigResponseSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/host-admin/gdrive/config',
+    summary:
+      'Save Google Drive Tier-2/3 configuration with AES-256-GCM keyring-encrypted BYO OAuth or rclone S3 bridge secrets',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpsertGDriveConfigRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated Google Drive Tier-2/3 configuration (all secrets redacted)',
+        content: { 'application/json': { schema: GDriveConfigResponseSchema } },
+      },
+      ...hostAdminErrorResponses,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/host-admin/gdrive/test',
+    summary:
+      'Run live Google Drive connectivity, folder writeability, and storage quota test (or rclone serve s3 probe)',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    request: {
+      body: {
+        content: { 'application/json': { schema: TestGDriveConnectivityRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Live Google Drive connectivity & quota test result',
+        content: { 'application/json': { schema: GDriveTestResultSchema } },
       },
       ...hostAdminErrorResponses,
     },

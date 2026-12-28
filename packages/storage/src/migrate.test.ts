@@ -285,6 +285,100 @@ describe('@yesson/storage — GDriveBlobStore', () => {
     expect(await store.head(key)).toBeNull();
     await expect(store.get(key)).rejects.toBeInstanceOf(BlobNotFoundError);
   });
+
+  it('supports BYO Google OAuth refresh token exchange/caching and live quota + folder probe', async () => {
+    let tokenExchanges = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      const urlStr =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url = new URL(urlStr);
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+
+      if (url.pathname === '/token') {
+        tokenExchanges += 1;
+        const body = String(init?.body ?? '');
+        expect(body).toContain('grant_type=refresh_token');
+        expect(body).toContain('client_id=byo-client-123');
+        expect(body).toContain('client_secret=byo-secret-456');
+        expect(body).toContain('refresh_token=byo-refresh-789');
+        return new Response(
+          JSON.stringify({ access_token: 'fresh-access-tok', expires_in: 3600 }),
+          { status: 200 },
+        );
+      }
+
+      if (headers['Authorization'] !== 'Bearer fresh-access-tok') {
+        return new Response('Unauthorized', { status: 401 });
+      }
+
+      if (url.pathname.endsWith('/drive/v3/about')) {
+        return new Response(
+          JSON.stringify({
+            user: { emailAddress: 'owner@example.com', displayName: 'Yesson Owner' },
+            storageQuota: {
+              limit: String(15 * 1024 ** 3),
+              usage: String(3 * 1024 ** 3),
+              usageInDrive: String(2 * 1024 ** 3),
+              usageInDriveTrash: String(128 * 1024 ** 2),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.pathname.endsWith('/drive/v3/files/folder-ga-1')) {
+        return new Response(
+          JSON.stringify({
+            id: 'folder-ga-1',
+            name: 'Yesson Blobs',
+            mimeType: 'application/vnd.google-apps.folder',
+            trashed: false,
+            capabilities: { canAddChildren: true },
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const store = new GDriveBlobStore({
+      folderId: 'folder-ga-1',
+      oauth: {
+        clientId: 'byo-client-123',
+        clientSecret: 'byo-secret-456',
+        refreshToken: 'byo-refresh-789',
+        tokenUrl: 'https://oauth.mock.local/token',
+      },
+      apiBaseUrl: 'https://drive.mock.local/drive/v3',
+      fetchFn: mockFetch,
+    });
+
+    const probe1 = await store.probeConnectivity();
+    expect(probe1.ok).toBe(true);
+    expect(probe1.accountEmail).toBe('owner@example.com');
+    expect(probe1.folderName).toBe('Yesson Blobs');
+    expect(probe1.folderWritable).toBe(true);
+    expect(probe1.quota?.limitBytes).toBe(15 * 1024 ** 3);
+    expect(probe1.quota?.usageBytes).toBe(3 * 1024 ** 3);
+    expect(probe1.quota?.freeBytes).toBe(12 * 1024 ** 3);
+    expect(probe1.quota?.usedPercent).toBe(20);
+    expect(tokenExchanges).toBe(1);
+
+    // Second probe reuses cached OAuth access token without hitting /token again
+    const probe2 = await store.probeConnectivity();
+    expect(probe2.ok).toBe(true);
+    expect(tokenExchanges).toBe(1);
+
+    // Redaction covers BYO OAuth query keys
+    const redacted = redactBlobStoreUri(
+      'gdrive://folder-ga-1?clientId=cid&clientSecret=SUPERSECRET&refreshToken=REFRESHTK',
+    );
+    expect(redacted).not.toContain('SUPERSECRET');
+    expect(redacted).not.toContain('REFRESHTK');
+    expect(redacted).toContain('clientSecret=***');
+    expect(redacted).toContain('refreshToken=***');
+  });
 });
 
 describe('@yesson/storage — parseBlobStoreUri & redactBlobStoreUri', () => {

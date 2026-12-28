@@ -54,6 +54,10 @@ export interface ServerConfig {
   blobStoreS3ForcePathStyle: boolean;
   blobStoreGdriveFolderId: string;
   blobStoreGdriveAccessToken?: string;
+  blobStoreGdriveClientId?: string;
+  blobStoreGdriveClientSecret?: string;
+  blobStoreGdriveRefreshToken?: string;
+  blobStoreGdriveTokenUrl?: string;
   blobStoreGdriveApiBaseUrl?: string;
   blobStoreGdriveUploadBaseUrl?: string;
   localOnly: boolean;
@@ -625,6 +629,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   if (env['BLOB_STORE_GDRIVE_ACCESS_TOKEN']) {
     config.blobStoreGdriveAccessToken = env['BLOB_STORE_GDRIVE_ACCESS_TOKEN'];
+  }
+  if (env['BLOB_STORE_GDRIVE_CLIENT_ID']) {
+    config.blobStoreGdriveClientId = env['BLOB_STORE_GDRIVE_CLIENT_ID'];
+  }
+  if (env['BLOB_STORE_GDRIVE_CLIENT_SECRET']) {
+    config.blobStoreGdriveClientSecret = env['BLOB_STORE_GDRIVE_CLIENT_SECRET'];
+  }
+  if (env['BLOB_STORE_GDRIVE_REFRESH_TOKEN']) {
+    config.blobStoreGdriveRefreshToken = env['BLOB_STORE_GDRIVE_REFRESH_TOKEN'];
+  }
+  if (env['BLOB_STORE_GDRIVE_TOKEN_URL']) {
+    config.blobStoreGdriveTokenUrl = env['BLOB_STORE_GDRIVE_TOKEN_URL'];
   }
   if (env['BLOB_STORE_GDRIVE_API_BASE_URL']) {
     config.blobStoreGdriveApiBaseUrl = env['BLOB_STORE_GDRIVE_API_BASE_URL'];

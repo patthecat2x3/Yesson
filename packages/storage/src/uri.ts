@@ -9,6 +9,8 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'accesstoken',
   'token',
   'password',
+  'clientsecret',
+  'refreshtoken',
 ]);
 
 function decodeLocalFsPath(rawRest: string): string {
@@ -92,15 +94,32 @@ export function parseBlobStoreUri(
       'root';
     const accessToken =
       parsed.searchParams.get('accessToken') ?? env['BLOB_STORE_GDRIVE_ACCESS_TOKEN'];
+    const clientId = parsed.searchParams.get('clientId') ?? env['BLOB_STORE_GDRIVE_CLIENT_ID'];
+    const clientSecret =
+      parsed.searchParams.get('clientSecret') ?? env['BLOB_STORE_GDRIVE_CLIENT_SECRET'];
+    const refreshToken =
+      parsed.searchParams.get('refreshToken') ?? env['BLOB_STORE_GDRIVE_REFRESH_TOKEN'];
+    const tokenUrl = parsed.searchParams.get('tokenUrl') ?? env['BLOB_STORE_GDRIVE_TOKEN_URL'];
     const apiBaseUrl =
       parsed.searchParams.get('apiBaseUrl') ?? env['BLOB_STORE_GDRIVE_API_BASE_URL'];
     const uploadBaseUrl =
       parsed.searchParams.get('uploadBaseUrl') ?? env['BLOB_STORE_GDRIVE_UPLOAD_BASE_URL'];
 
+    const oauth =
+      clientId && clientSecret && refreshToken
+        ? {
+            clientId,
+            clientSecret,
+            refreshToken,
+            ...(tokenUrl !== undefined && tokenUrl !== '' ? { tokenUrl } : {}),
+          }
+        : undefined;
+
     return {
       driver: 'gdrive',
       folderId,
       ...(accessToken !== undefined && accessToken !== '' ? { accessToken } : {}),
+      ...(oauth !== undefined ? { oauth } : {}),
       ...(apiBaseUrl !== undefined && apiBaseUrl !== '' ? { apiBaseUrl } : {}),
       ...(uploadBaseUrl !== undefined && uploadBaseUrl !== '' ? { uploadBaseUrl } : {}),
     };

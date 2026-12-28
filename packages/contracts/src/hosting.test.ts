@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateHostBackupRequestSchema,
+  GDriveConfigResponseSchema,
   HostModeSwitchPlanRequestSchema,
   HostStatusResponseSchema,
   PrepareHostUpgradeRequestSchema,
   RollbackHostUpgradeRequestSchema,
   StartStorageMigrationRequestSchema,
+  UpsertGDriveConfigRequestSchema,
   UpsertRcloneRemoteRequestSchema,
   buildOpenApiDocument,
 } from './index.js';
@@ -110,6 +112,30 @@ describe('@yesson/contracts hosting control plane', () => {
       secrets: { secret_access_key: 'super-secret' },
     });
     expect(remote.encrypt_with_crypt).toBe(true);
+
+    // Validate Google Drive Tier-2/3 GA config input (BYO OAuth & rclone S3 bridge)
+    const gdriveOAuth = UpsertGDriveConfigRequestSchema.parse({
+      mode: 'byo_oauth',
+      folder_id: 'folder-abc123',
+      oauth_client_id: '12345.apps.googleusercontent.com',
+      secrets: {
+        client_secret: 'byo-client-secret',
+        refresh_token: 'byo-refresh-token',
+        crypt_password: 'rclone-crypt-password',
+      },
+    });
+    expect(gdriveOAuth.tier2_enabled).toBe(true);
+    expect(gdriveOAuth.tier3_rclone_enabled).toBe(true);
+    expect(gdriveOAuth.encrypt_with_crypt).toBe(true);
+    expect(gdriveOAuth.obsidian_mirror_enabled).toBe(true);
+
+    const gdriveS3 = UpsertGDriveConfigRequestSchema.parse({
+      mode: 'rclone_s3_bridge',
+      rclone_s3_endpoint: 'http://127.0.0.1:8080',
+      rclone_s3_bucket: 'yesson-blobs',
+    });
+    expect(gdriveS3.mode).toBe('rclone_s3_bridge');
+    expect(GDriveConfigResponseSchema).toBeDefined();
   });
 
   it('registers all /host-admin/* endpoints and hostAdminBearerAuth in OpenAPI 3.1', () => {
@@ -134,5 +160,8 @@ describe('@yesson/contracts hosting control plane', () => {
     expect(doc.paths?.['/host-admin/dr/restore-drill']?.post).toBeDefined();
     expect(doc.paths?.['/host-admin/mode-switch/plan']?.post).toBeDefined();
     expect(doc.paths?.['/host-admin/mode-switch/execute']?.post).toBeDefined();
+    expect(doc.paths?.['/host-admin/gdrive/config']?.get).toBeDefined();
+    expect(doc.paths?.['/host-admin/gdrive/config']?.put).toBeDefined();
+    expect(doc.paths?.['/host-admin/gdrive/test']?.post).toBeDefined();
   });
 });

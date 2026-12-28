@@ -82,6 +82,9 @@ export function buildRedactedStorageUri(target: StorageTargetConfig): string {
   const params = new URLSearchParams();
   if (target.api_base_url) params.set('apiBaseUrl', target.api_base_url);
   if (target.upload_base_url) params.set('uploadBaseUrl', target.upload_base_url);
+  if (target.oauth_client_id) params.set('clientId', target.oauth_client_id);
+  if (target.oauth_client_secret) params.set('clientSecret', '***');
+  if (target.oauth_refresh_token) params.set('refreshToken', '***');
   if (target.access_token) params.set('accessToken', '***');
   const qs = params.toString();
   return redactBlobStoreUri(
@@ -115,6 +118,18 @@ export function buildRedactedStorageEnvSnippet(target: StorageTargetConfig): str
     return lines.join('\n');
   }
   const lines = ['BLOB_STORE_DRIVER=gdrive', `BLOB_STORE_GDRIVE_FOLDER_ID=${target.folder_id}`];
+  if (target.oauth_client_id) {
+    lines.push(`BLOB_STORE_GDRIVE_CLIENT_ID=${target.oauth_client_id}`);
+  }
+  if (target.oauth_client_secret) {
+    lines.push('BLOB_STORE_GDRIVE_CLIENT_SECRET=[REDACTED]');
+  }
+  if (target.oauth_refresh_token) {
+    lines.push('BLOB_STORE_GDRIVE_REFRESH_TOKEN=[REDACTED]');
+  }
+  if (target.oauth_token_url) {
+    lines.push(`BLOB_STORE_GDRIVE_TOKEN_URL=${target.oauth_token_url}`);
+  }
   if (target.api_base_url) {
     lines.push(`BLOB_STORE_GDRIVE_API_BASE_URL=${target.api_base_url}`);
   }
@@ -137,6 +152,8 @@ function extractTargetSecrets(target: StorageTargetConfig): Record<string, strin
   if (target.driver === 'gdrive') {
     const secrets: Record<string, string> = {};
     if (target.access_token) secrets['access_token'] = target.access_token;
+    if (target.oauth_client_secret) secrets['oauth_client_secret'] = target.oauth_client_secret;
+    if (target.oauth_refresh_token) secrets['oauth_refresh_token'] = target.oauth_refresh_token;
     return secrets;
   }
   return {};
@@ -158,6 +175,8 @@ function stripTargetSecrets(target: StorageTargetConfig): Record<string, unknown
   return {
     driver: 'gdrive',
     folder_id: target.folder_id,
+    ...(target.oauth_client_id ? { oauth_client_id: target.oauth_client_id } : {}),
+    ...(target.oauth_token_url ? { oauth_token_url: target.oauth_token_url } : {}),
     ...(target.api_base_url ? { api_base_url: target.api_base_url } : {}),
     ...(target.upload_base_url ? { upload_base_url: target.upload_base_url } : {}),
   };
@@ -275,6 +294,18 @@ export class HostStorageMigrationManager {
         ...(this.config.blobStoreGdriveAccessToken
           ? { access_token: this.config.blobStoreGdriveAccessToken }
           : {}),
+        ...(this.config.blobStoreGdriveClientId
+          ? { oauth_client_id: this.config.blobStoreGdriveClientId }
+          : {}),
+        ...(this.config.blobStoreGdriveClientSecret
+          ? { oauth_client_secret: this.config.blobStoreGdriveClientSecret }
+          : {}),
+        ...(this.config.blobStoreGdriveRefreshToken
+          ? { oauth_refresh_token: this.config.blobStoreGdriveRefreshToken }
+          : {}),
+        ...(this.config.blobStoreGdriveTokenUrl
+          ? { oauth_token_url: this.config.blobStoreGdriveTokenUrl }
+          : {}),
         ...(this.config.blobStoreGdriveApiBaseUrl
           ? { api_base_url: this.config.blobStoreGdriveApiBaseUrl }
           : {}),
@@ -349,12 +380,24 @@ export class HostStorageMigrationManager {
             typeof pub['folder_id'] === 'string'
               ? pub['folder_id']
               : this.config.blobStoreGdriveFolderId,
+          ...(typeof pub['oauth_client_id'] === 'string'
+            ? { oauth_client_id: pub['oauth_client_id'] }
+            : {}),
+          ...(typeof pub['oauth_token_url'] === 'string'
+            ? { oauth_token_url: pub['oauth_token_url'] }
+            : {}),
           ...(typeof pub['api_base_url'] === 'string' ? { api_base_url: pub['api_base_url'] } : {}),
           ...(typeof pub['upload_base_url'] === 'string'
             ? { upload_base_url: pub['upload_base_url'] }
             : {}),
           ...(decryptedSecrets['access_token']
             ? { access_token: decryptedSecrets['access_token'] }
+            : {}),
+          ...(decryptedSecrets['oauth_client_secret']
+            ? { oauth_client_secret: decryptedSecrets['oauth_client_secret'] }
+            : {}),
+          ...(decryptedSecrets['oauth_refresh_token']
+            ? { oauth_refresh_token: decryptedSecrets['oauth_refresh_token'] }
             : {}),
         };
       }
@@ -449,6 +492,16 @@ export class HostStorageMigrationManager {
       driver: 'gdrive',
       folderId: target.folder_id,
       ...(target.access_token ? { accessToken: target.access_token } : {}),
+      ...(target.oauth_client_id && target.oauth_client_secret && target.oauth_refresh_token
+        ? {
+            oauth: {
+              clientId: target.oauth_client_id,
+              clientSecret: target.oauth_client_secret,
+              refreshToken: target.oauth_refresh_token,
+              ...(target.oauth_token_url ? { tokenUrl: target.oauth_token_url } : {}),
+            },
+          }
+        : {}),
       ...(target.api_base_url ? { apiBaseUrl: target.api_base_url } : {}),
       ...(target.upload_base_url ? { uploadBaseUrl: target.upload_base_url } : {}),
     });

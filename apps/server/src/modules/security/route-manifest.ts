@@ -732,6 +732,25 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'host_admin',
     'Verify snapshot + migration integrity and execute guided host mode switch',
   ),
+  // MS-17 Part 3: Google Drive Tier-2/3 Production GA (ADR-0010 Option A — Zero CASA)
+  secured(
+    'GET',
+    '/host-admin/gdrive/config',
+    'host_admin',
+    'Read Google Drive Tier-2/3 configuration (redacted) and zero-CASA snippets',
+  ),
+  secured(
+    'PUT',
+    '/host-admin/gdrive/config',
+    'host_admin',
+    'Save Google Drive Tier-2/3 configuration with keyring-encrypted BYO OAuth or rclone S3 secrets',
+  ),
+  secured(
+    'POST',
+    '/host-admin/gdrive/test',
+    'host_admin',
+    'Run live Google Drive connectivity, folder writeability, and storage quota test',
+  ),
   secured('GET', '/api/users/:userId', 'workspace_acl', 'Read user profile'),
   secured('POST', '/api/guest-invites/accept', 'workspace_acl', 'Accept guest invite'),
   secured('POST', '/internal/guest-invites/accept', 'workspace_acl', 'Accept guest invite'),

@@ -7,6 +7,7 @@ import {
   buildObsidianMirrorCliCommand,
   createDefaultNasBundleConfig,
   cutoverStorageDriver,
+  fetchGDriveConfig,
   fetchHostStatus,
   formatBytes,
   formatUptime,
@@ -15,8 +16,10 @@ import {
   probeWorkspaceCookieIsolation,
   renderLanQrSvg,
   runRestoreDrill,
+  saveGDriveConfig,
   startStorageMigration,
   suggestNextReleaseVersion,
+  testGDriveConnectivity,
 } from './hosting';
 
 describe('P-M16-03: Hosting Portal Client, QR, Guides & NAS Bundle Generator', () => {
@@ -313,5 +316,123 @@ describe('P-M16-03: Hosting Portal Client, QR, Guides & NAS Bundle Generator', (
     );
     expect(drill.status).toBe('pass');
     expect(drill.gates).toHaveLength(5);
+  });
+
+  it('calls P-M17-03 Google Drive Tier-2/3 config & live quota test endpoints with credentials: omit', async () => {
+    const tokenAuth = {
+      mode: 'host_token' as const,
+      token: '0123456789abcdef0123456789abcdef',
+    };
+
+    const gdriveConfigPayload = {
+      configured: true,
+      mode: 'byo_oauth',
+      tier2_enabled: true,
+      tier3_rclone_enabled: true,
+      folder_id: 'folder-abc',
+      oauth_client_id: 'client-123.apps.googleusercontent.com',
+      oauth_token_url: null,
+      api_base_url: null,
+      upload_base_url: null,
+      rclone_s3_endpoint: 'http://127.0.0.1:8080',
+      rclone_s3_bucket: 'yesson-blobs',
+      rclone_remote_name: 'gdrive',
+      backup_target_path: 'yesson-backups',
+      obsidian_mirror_enabled: true,
+      obsidian_mirror_path: 'yesson-obsidian-mirror',
+      encrypt_with_crypt: true,
+      has_secrets: true,
+      secret_keys_configured: ['client_secret', 'crypt_password', 'refresh_token'],
+      dr_remote_id: 'rc-gdrive-123abc',
+      zero_casa_attestation: 'Option A Zero-CASA GA ($0 CASA).',
+      last_test: null,
+      snippets: {
+        env_snippet_redacted: 'BLOB_STORE_DRIVER=gdrive\nBLOB_STORE_GDRIVE_FOLDER_ID=folder-abc',
+        rclone_serve_s3_command: 'rclone serve s3 gdrive:yesson-blobs --addr 127.0.0.1:8080',
+        rclone_crypt_config_redacted: '[gdrive-crypt]\ntype = crypt',
+        backup_and_mirror_command:
+          'RCLONE_REMOTE="gdrive-crypt:yesson-backups" ./infra/scripts/backup.sh',
+        storage_migrate_command:
+          'pnpm yesson storage migrate --from local-fs:///blobs --to "gdrive://folder-abc" --verify',
+      },
+      updated_at: '2026-12-28T14:00:00.000Z',
+    };
+
+    const getFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(gdriveConfigPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const loaded = await fetchGDriveConfig(
+      tokenAuth,
+      'http://127.0.0.1:3001',
+      getFetch as unknown as typeof fetch,
+    );
+    expect(loaded.configured).toBe(true);
+    expect(loaded.secret_keys_configured).toContain('refresh_token');
+    expect((getFetch.mock.calls[0]?.[1] as RequestInit).credentials).toBe('omit');
+
+    const saveFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(gdriveConfigPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const saved = await saveGDriveConfig(
+      tokenAuth,
+      {
+        mode: 'byo_oauth',
+        tier2_enabled: true,
+        tier3_rclone_enabled: true,
+        folder_id: 'folder-abc',
+        oauth_client_id: 'client-123.apps.googleusercontent.com',
+        rclone_s3_bucket: 'yesson-blobs',
+        rclone_remote_name: 'gdrive',
+        backup_target_path: 'yesson-backups',
+        obsidian_mirror_enabled: true,
+        obsidian_mirror_path: 'yesson-obsidian-mirror',
+        encrypt_with_crypt: true,
+        sync_dr_remote: true,
+      },
+      'http://127.0.0.1:3001',
+      saveFetch as unknown as typeof fetch,
+    );
+    expect(saved.dr_remote_id).toBe('rc-gdrive-123abc');
+
+    const testFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: 'byo_oauth',
+          checked_at: '2026-12-28T14:01:00.000Z',
+          latency_ms: 42,
+          account_email: 'owner@example.com',
+          folder_id: 'folder-abc',
+          folder_name: 'Yesson Blobs',
+          folder_writable: true,
+          quota: {
+            limit_bytes: 15 * 1024 ** 3,
+            usage_bytes: 3 * 1024 ** 3,
+            usage_in_drive_bytes: 2 * 1024 ** 3,
+            usage_in_drive_trash_bytes: 1024 ** 2,
+            free_bytes: 12 * 1024 ** 3,
+            used_percent: 20,
+          },
+          detail: 'Connected to Google Drive (owner@example.com)',
+          zero_casa_verified: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const probe = await testGDriveConnectivity(
+      tokenAuth,
+      {},
+      'http://127.0.0.1:3001',
+      testFetch as unknown as typeof fetch,
+    );
+    expect(probe.ok).toBe(true);
+    expect(probe.zero_casa_verified).toBe(true);
+    expect(probe.quota?.used_percent).toBe(20);
   });
 });

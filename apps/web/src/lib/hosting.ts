@@ -1,6 +1,8 @@
 import {
   CreateHostBackupResponseSchema,
   DeleteRcloneRemoteResponseSchema,
+  GDriveConfigResponseSchema,
+  GDriveTestResultSchema,
   HostBackupListResponseSchema,
   HostDrConfigResponseSchema,
   HostDrScheduleConfigSchema,
@@ -21,6 +23,8 @@ import {
   type CreateHostBackupRequest,
   type CreateHostBackupResponse,
   type DeleteRcloneRemoteResponse,
+  type GDriveConfigResponse,
+  type GDriveTestResult,
   type HostBackupListResponse,
   type HostDrConfigResponse,
   type HostDrScheduleConfig,
@@ -47,7 +51,9 @@ import {
   type StorageCutoverResponse,
   type StorageMigrationJob,
   type StorageMigrationListResponse,
+  type TestGDriveConnectivityRequest,
   type UpdateHostDrScheduleRequest,
+  type UpsertGDriveConfigRequest,
   type UpsertRcloneRemoteRequest,
 } from '@yesson/contracts';
 import { desktopTestServer, type ServerProbeResult } from './desktop-bridge';
@@ -432,6 +438,52 @@ export async function executeHostModeSwitch(
     baseUrl,
     ...(fetchImpl ? { fetchImpl } : {}),
     parse: (raw) => HostModeSwitchExecuteResponseSchema.parse(raw),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// MS-17 Part 3: Google Drive Tier-2/3 Production GA (ADR-0010 Option A)
+// ---------------------------------------------------------------------------
+
+export async function fetchGDriveConfig(
+  auth: HostPortalAuthConfig,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<GDriveConfigResponse> {
+  return hostAdminRequest('/host-admin/gdrive/config', auth, {
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => GDriveConfigResponseSchema.parse(raw),
+  });
+}
+
+export async function saveGDriveConfig(
+  auth: HostPortalAuthConfig,
+  payload: UpsertGDriveConfigRequest,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<GDriveConfigResponse> {
+  return hostAdminRequest('/host-admin/gdrive/config', auth, {
+    method: 'PUT',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => GDriveConfigResponseSchema.parse(raw),
+  });
+}
+
+export async function testGDriveConnectivity(
+  auth: HostPortalAuthConfig,
+  payload: TestGDriveConnectivityRequest = {},
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<GDriveTestResult> {
+  return hostAdminRequest('/host-admin/gdrive/test', auth, {
+    method: 'POST',
+    body: payload,
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => GDriveTestResultSchema.parse(raw),
   });
 }
 

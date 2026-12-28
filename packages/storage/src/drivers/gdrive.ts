@@ -7,13 +7,281 @@ import {
   type BlobStore,
 } from '../types.js';
 
+export interface GDriveOAuthCredentials {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  tokenUrl?: string;
+}
+
 export interface GDriveBlobStoreOptions {
   folderId?: string;
   accessToken?: string;
+  oauth?: GDriveOAuthCredentials;
   getAccessToken?: () => Promise<string> | string;
   apiBaseUrl?: string;
   uploadBaseUrl?: string;
   fetchFn?: typeof fetch;
+}
+
+export interface GDriveQuotaSummary {
+  limitBytes: number | null;
+  usageBytes: number | null;
+  usageInDriveBytes: number | null;
+  usageInDriveTrashBytes: number | null;
+  freeBytes: number | null;
+  usedPercent: number | null;
+}
+
+export interface GDriveConnectivityProbeResult {
+  ok: boolean;
+  latencyMs: number;
+  accountEmail: string | null;
+  accountDisplayName: string | null;
+  folderId: string;
+  folderName: string | null;
+  folderWritable: boolean | null;
+  quota: GDriveQuotaSummary | null;
+  detail: string;
+}
+
+interface GoogleOAuthTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+  error_description?: string;
+}
+
+interface DriveAboutResponse {
+  user?: {
+    emailAddress?: string;
+    displayName?: string;
+  };
+  storageQuota?: {
+    limit?: string;
+    usage?: string;
+    usageInDrive?: string;
+    usageInDriveTrash?: string;
+  };
+}
+
+interface DriveFolderProbeResponse {
+  id?: string;
+  name?: string;
+  mimeType?: string;
+  trashed?: boolean;
+  capabilities?: {
+    canAddChildren?: boolean;
+  };
+}
+
+function parseOptionalInt(raw: string | undefined): number | null {
+  if (raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
+/**
+ * Exchanges a user-owned (BYO) Google Cloud OAuth 2.0 refresh token for a short-lived
+ * access token. Uses zero centralized Yesson OAuth client credentials ($0 CASA fees).
+ */
+export async function exchangeGoogleRefreshToken(
+  oauth: GDriveOAuthCredentials,
+  fetchFn: typeof fetch = globalThis.fetch,
+): Promise<{ accessToken: string; expiresInSeconds: number }> {
+  const tokenUrl = (oauth.tokenUrl ?? 'https://oauth2.googleapis.com/token').trim();
+  const body = new URLSearchParams({
+    client_id: oauth.clientId,
+    client_secret: oauth.clientSecret,
+    refresh_token: oauth.refreshToken,
+    grant_type: 'refresh_token',
+  });
+
+  const res = await fetchFn(tokenUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as GoogleOAuthTokenResponse;
+  if (!res.ok || !payload.access_token) {
+    const errCode = payload.error ?? `HTTP ${res.status}`;
+    const errDesc = payload.error_description ? `: ${payload.error_description}` : '';
+    throw new Error(`Google OAuth refresh token exchange failed (${errCode}${errDesc})`);
+  }
+
+  const expiresInSeconds =
+    typeof payload.expires_in === 'number' &&
+    Number.isFinite(payload.expires_in) &&
+    payload.expires_in > 0
+      ? Math.floor(payload.expires_in)
+      : 3600;
+
+  return {
+    accessToken: payload.access_token,
+    expiresInSeconds,
+  };
+}
+
+export async function probeGoogleDriveConnectivity(
+  options: GDriveBlobStoreOptions,
+): Promise<GDriveConnectivityProbeResult> {
+  const started = Date.now();
+  const folderId = options.folderId?.trim() || 'root';
+  const apiBaseUrl = (options.apiBaseUrl ?? 'https://www.googleapis.com/drive/v3').replace(
+    /\/+$/,
+    '',
+  );
+  const fetchFn = options.fetchFn ?? globalThis.fetch;
+
+  let accessToken = options.accessToken;
+  if (!accessToken && options.getAccessToken) {
+    accessToken = await options.getAccessToken();
+  }
+  if (!accessToken && options.oauth) {
+    const exchanged = await exchangeGoogleRefreshToken(options.oauth, fetchFn);
+    accessToken = exchanged.accessToken;
+  }
+  if (!accessToken) {
+    return {
+      ok: false,
+      latencyMs: Math.max(1, Date.now() - started),
+      accountEmail: null,
+      accountDisplayName: null,
+      folderId,
+      folderName: null,
+      folderWritable: null,
+      quota: null,
+      detail:
+        'Missing Google Drive credentials: provide BYO OAuth client_id + client_secret + refresh_token or an access_token.',
+    };
+  }
+
+  // 1. Query /about for connected account identity and Drive storage quota
+  const aboutUrl = new URL(`${apiBaseUrl}/about`);
+  aboutUrl.searchParams.set(
+    'fields',
+    'user(emailAddress,displayName),storageQuota(limit,usage,usageInDrive,usageInDriveTrash)',
+  );
+
+  const aboutRes = await fetchFn(aboutUrl.toString(), {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!aboutRes.ok) {
+    const text = await aboutRes.text().catch(() => '');
+    return {
+      ok: false,
+      latencyMs: Math.max(1, Date.now() - started),
+      accountEmail: null,
+      accountDisplayName: null,
+      folderId,
+      folderName: null,
+      folderWritable: null,
+      quota: null,
+      detail: `Google Drive /about probe failed (HTTP ${aboutRes.status}): ${text.slice(0, 240)}`,
+    };
+  }
+
+  const aboutPayload = (await aboutRes.json()) as DriveAboutResponse;
+  const accountEmail = aboutPayload.user?.emailAddress ?? null;
+  const accountDisplayName = aboutPayload.user?.displayName ?? null;
+  const limitBytes = parseOptionalInt(aboutPayload.storageQuota?.limit);
+  const usageBytes = parseOptionalInt(aboutPayload.storageQuota?.usage);
+  const usageInDriveBytes = parseOptionalInt(aboutPayload.storageQuota?.usageInDrive);
+  const usageInDriveTrashBytes = parseOptionalInt(aboutPayload.storageQuota?.usageInDriveTrash);
+  const freeBytes =
+    limitBytes !== null && usageBytes !== null ? Math.max(0, limitBytes - usageBytes) : null;
+  const usedPercent =
+    limitBytes !== null && limitBytes > 0 && usageBytes !== null
+      ? Number(Math.min(100, (usageBytes / limitBytes) * 100).toFixed(2))
+      : null;
+
+  const quota: GDriveQuotaSummary = {
+    limitBytes,
+    usageBytes,
+    usageInDriveBytes,
+    usageInDriveTrashBytes,
+    freeBytes,
+    usedPercent,
+  };
+
+  // 2. Verify target folder existence & writeability
+  const folderUrl = new URL(`${apiBaseUrl}/files/${encodeURIComponent(folderId)}`);
+  folderUrl.searchParams.set('fields', 'id,name,mimeType,trashed,capabilities(canAddChildren)');
+
+  const folderRes = await fetchFn(folderUrl.toString(), {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!folderRes.ok) {
+    const text = await folderRes.text().catch(() => '');
+    return {
+      ok: false,
+      latencyMs: Math.max(1, Date.now() - started),
+      accountEmail,
+      accountDisplayName,
+      folderId,
+      folderName: null,
+      folderWritable: false,
+      quota,
+      detail: `Google Drive folder "${folderId}" lookup failed (HTTP ${folderRes.status}): ${text.slice(0, 240)}`,
+    };
+  }
+
+  const folderPayload = (await folderRes.json()) as DriveFolderProbeResponse;
+  const folderName = folderPayload.name ?? (folderId === 'root' ? 'My Drive' : folderId);
+  const isFolder =
+    folderId === 'root' ||
+    !folderPayload.mimeType ||
+    folderPayload.mimeType === 'application/vnd.google-apps.folder';
+  const isTrashed = Boolean(folderPayload.trashed);
+  const canAddChildren = folderPayload.capabilities?.canAddChildren ?? true;
+
+  if (!isFolder || isTrashed || !canAddChildren) {
+    const reason = isTrashed
+      ? `Target folder "${folderName}" is in Google Drive Trash.`
+      : !isFolder
+        ? `Target id "${folderId}" is not a Google Drive folder (${folderPayload.mimeType}).`
+        : `Target folder "${folderName}" does not grant write access (canAddChildren=false).`;
+    return {
+      ok: false,
+      latencyMs: Math.max(1, Date.now() - started),
+      accountEmail,
+      accountDisplayName,
+      folderId,
+      folderName,
+      folderWritable: false,
+      quota,
+      detail: reason,
+    };
+  }
+
+  const latencyMs = Math.max(1, Date.now() - started);
+  const quotaText =
+    limitBytes !== null && freeBytes !== null
+      ? `${(freeBytes / (1024 * 1024 * 1024)).toFixed(2)} GiB free of ${(limitBytes / (1024 * 1024 * 1024)).toFixed(2)} GiB`
+      : 'quota verified';
+
+  return {
+    ok: true,
+    latencyMs,
+    accountEmail,
+    accountDisplayName,
+    folderId,
+    folderName,
+    folderWritable: true,
+    quota,
+    detail: `Connected to Google Drive${accountEmail ? ` (${accountEmail})` : ''}, folder "${folderName}" writable (${quotaText}) in ${latencyMs} ms.`,
+  };
 }
 
 interface DriveFileResource {
@@ -59,15 +327,20 @@ function buildMultipartRelatedBody(
 export class GDriveBlobStore implements BlobStore {
   private readonly folderId: string;
   private readonly accessToken?: string;
+  private readonly oauth?: GDriveOAuthCredentials;
   private readonly getAccessTokenFn?: () => Promise<string> | string;
   private readonly apiBaseUrl: string;
   private readonly uploadBaseUrl: string;
   private readonly fetchFn: typeof fetch;
+  private cachedOAuthToken: { token: string; expiresAtMs: number } | null = null;
 
   constructor(options: GDriveBlobStoreOptions) {
     this.folderId = options.folderId?.trim() || 'root';
     if (options.accessToken !== undefined) {
       this.accessToken = options.accessToken;
+    }
+    if (options.oauth !== undefined) {
+      this.oauth = options.oauth;
     }
     if (options.getAccessToken !== undefined) {
       this.getAccessTokenFn = options.getAccessToken;
@@ -92,9 +365,31 @@ export class GDriveBlobStore implements BlobStore {
     if (this.accessToken) {
       return this.accessToken;
     }
+    if (this.oauth) {
+      const now = Date.now();
+      if (this.cachedOAuthToken && now < this.cachedOAuthToken.expiresAtMs - 60_000) {
+        return this.cachedOAuthToken.token;
+      }
+      const exchanged = await exchangeGoogleRefreshToken(this.oauth, this.fetchFn);
+      this.cachedOAuthToken = {
+        token: exchanged.accessToken,
+        expiresAtMs: now + exchanged.expiresInSeconds * 1000,
+      };
+      return exchanged.accessToken;
+    }
     throw new Error(
-      'GDriveBlobStore requires an accessToken or getAccessToken callback (or BLOB_STORE_GDRIVE_ACCESS_TOKEN)',
+      'GDriveBlobStore requires an accessToken, BYO oauth credentials, or getAccessToken callback (or BLOB_STORE_GDRIVE_ACCESS_TOKEN / BLOB_STORE_GDRIVE_REFRESH_TOKEN)',
     );
+  }
+
+  async probeConnectivity(): Promise<GDriveConnectivityProbeResult> {
+    return probeGoogleDriveConnectivity({
+      folderId: this.folderId,
+      getAccessToken: () => this.resolveToken(),
+      apiBaseUrl: this.apiBaseUrl,
+      uploadBaseUrl: this.uploadBaseUrl,
+      fetchFn: this.fetchFn,
+    });
   }
 
   private async findFileByKey(safeKey: string): Promise<DriveFileResource | null> {

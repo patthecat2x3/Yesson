@@ -241,6 +241,9 @@ function seedLocalFsBlob(blobDir: string, content: string, filename: string, con
 }
 
 async function assertZeroCriticalOrSeriousA11yViolations(page: Page, surfaceLabel: string) {
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+  );
   const results = await new AxeBuilder({ page }).withTags(WCAG_21_AA_TAGS).analyze();
   const severe = results.violations.filter(
     (v) => v.impact === 'critical' || v.impact === 'serious',
