@@ -12,6 +12,9 @@ import {
   type PropertyDef,
   type PropertyType,
   type PublishedPage,
+  type SearchQueryInput,
+  type SearchResponse,
+  SearchResponseSchema,
   type Teamspace,
   type Workspace,
   createUuidV7,
@@ -1456,20 +1459,38 @@ export class WorkspaceDataAdapter {
 
   // ---- Search ------------------------------------------------------------
 
-  async searchWorkspace(workspaceId: string, query: string): Promise<ServerSearchHit[]> {
-    if (this.mode !== 'server-api' || !isUuidV7(workspaceId) || !query.trim()) return [];
-    const params = new URLSearchParams({
-      workspace_id: workspaceId,
-      q: query.trim(),
-      limit: '25',
-    });
-    try {
-      const res = await this.requestJson<{ results?: ServerSearchHit[] }>(
-        `${getApiBaseUrl()}/search?${params.toString()}`,
-      );
-      return Array.isArray(res.results) ? res.results : [];
-    } catch {
-      return [];
+  async searchWorkspace(
+    workspaceId: string,
+    query: Omit<SearchQueryInput, 'workspace_id'>,
+  ): Promise<SearchResponse | null> {
+    if (this.mode !== 'server-api' || !isUuidV7(workspaceId)) return null;
+    const params = new URLSearchParams({ workspace_id: workspaceId });
+    if (query.query) params.set('q', query.query);
+    if (query.title_only) params.set('title_only', 'true');
+    if (query.created_by) params.set('created_by', query.created_by);
+    if (query.in_page_id) params.set('in_page_id', query.in_page_id);
+    if (query.teamspace_id) params.set('teamspace_id', query.teamspace_id);
+    if (query.date_from) params.set('date_from', query.date_from);
+    if (query.date_to) params.set('date_to', query.date_to);
+    if (query.block_types && query.block_types.length > 0) {
+      params.set('block_types', query.block_types.join(','));
     }
+    if (query.tags && query.tags.length > 0) {
+      params.set('tags', query.tags.join(','));
+    }
+    if (query.property_filters && query.property_filters.length > 0) {
+      params.set('property_filters', JSON.stringify(query.property_filters));
+    }
+    if (query.sort) params.set('sort', query.sort);
+    if (query.limit !== undefined) params.set('limit', String(query.limit));
+    if (query.offset !== undefined && query.offset > 0) params.set('offset', String(query.offset));
+    if (query.search_cursor) params.set('search_cursor', query.search_cursor);
+    if (query.fuzzy === false) params.set('fuzzy', 'false');
+    if (this.actorId && isUuidV7(this.actorId)) params.set('actor_id', this.actorId);
+
+    const res = await this.requestJson<unknown>(
+      `${getServerRootUrl()}/internal/search?${params.toString()}`,
+    );
+    return SearchResponseSchema.parse(res);
   }
 }

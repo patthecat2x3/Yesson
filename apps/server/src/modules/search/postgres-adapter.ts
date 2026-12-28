@@ -29,6 +29,16 @@ const TOTAL_COUNT_CAP = 1000;
 const MAX_BREADCRUMB_DEPTH = 32;
 const MAX_SUBTREE_DEPTH = 64;
 const MAX_BATCH_ITERATIONS = 5;
+const FAST_PATH_PROBE_LIMIT = 200;
+const FAST_PATH_CONTENT_PROBE_LIMIT = 800;
+
+interface FtsProbeRow {
+  page_id: string;
+  block_uuid: string | null;
+  plain_text: string | null;
+  hit_score: string | number;
+  hit_source: 'title' | 'content';
+}
 
 const HEADLINE_OPTIONS = `StartSel=${HEADLINE_START_SENTINEL}, StopSel=${HEADLINE_END_SENTINEL}, MaxWords=28, MinWords=10, ShortWord=2, HighlightAll=false, MaxFragments=2, FragmentDelimiter= … `;
 
@@ -51,13 +61,12 @@ interface RawCandidateRow {
 
 interface RawBatchEnvelopeRow extends RawCandidateRow {
   raw_batch_size?: string | number;
+  is_meta?: boolean;
 }
 
-interface RawBatchTailRow {
-  raw_count: string | number;
-  tail_score: string | null;
-  tail_ts: string | null;
-  tail_page_id: string | null;
+interface PagedCandidatesResult {
+  rows: RawCandidateRow[];
+  hadRawMatches: boolean;
 }
 
 interface BreadcrumbRow {
@@ -311,16 +320,38 @@ export class PostgresSearchAdapter implements SearchAdapter {
       : null;
 
     return this.db.transaction().execute(async (trx) => {
+      // Fast-path zero-leak short-circuit for anonymous or unshared external guests
+      // who have zero explicit ACL seed rows in this workspace.
+      if (needsExplicitAclSeed(actor)) {
+        const seedCheck = await sql<{ has_any: boolean }>`
+          WITH RECURSIVE ${buildExplicitAccessSeedCte(actor!, 'acl_explicit_seed')}
+          SELECT EXISTS (SELECT 1 FROM acl_explicit_seed) AS has_any
+        `.execute(trx);
+        if (!seedCheck.rows[0]?.has_any) {
+          return {
+            items: [],
+            total: 0,
+            total_is_estimate: false,
+            next_cursor: null,
+            has_more: false,
+            used_fuzzy_fallback: false,
+            query: parsed.trimmed,
+            engine: this.engine,
+          };
+        }
+      }
+
       const facetSql = await this.buildFacetFilterSql(trx, input, actor);
       const effectiveOffset = cursor ? 0 : input.offset;
       const targetRows = effectiveOffset + input.limit + 1;
 
       let collected: RawCandidateRow[] = [];
+      let hadRawFtsMatches = false;
       let usedFuzzyFallback = false;
 
       if (parsed.hasPositiveQuery) {
         // Tier 1: Fast GIN FTS (simple unaccented + english stemmed + safe prefix)
-        collected = await this.executePagedCandidates(
+        const tier1 = await this.executePagedCandidates(
           trx,
           input,
           parsed,
@@ -330,15 +361,18 @@ export class PostgresSearchAdapter implements SearchAdapter {
           targetRows,
           'fts',
         );
+        collected = tier1.rows;
+        hadRawFtsMatches = tier1.hadRawMatches;
 
         // Tier 2: Cross-field GIN intersection (title + body) for unquoted multi-term queries
-        // ONLY when Tier 1 returned 0 matches and no cursor/offset is active.
+        // ONLY when Tier 1 found 0 raw workspace matches and no cursor/offset is active.
         if (
           !cursor &&
           effectiveOffset === 0 &&
           !input.title_only &&
           parsed.crossFieldSimpleTokens.length >= 2 &&
-          collected.length === 0
+          collected.length === 0 &&
+          !hadRawFtsMatches
         ) {
           const existingIds = new Set(collected.map((r) => r.page_id));
           const crossField = await this.executeCrossFieldFts(
@@ -358,12 +392,10 @@ export class PostgresSearchAdapter implements SearchAdapter {
           }
         }
 
-        // Tier 3: Selective pg_trgm fuzzy / typo fallback ONLY when FTS returned 0 results
-        // (or when CJK / short substring fallback is needed), fuzzy is enabled, no quotes,
-        // and on the first page. Avoids paying 1M-row trigram scans or injecting fuzzy noise
-        // when exact GIN FTS already returned matches.
-        const shouldRunFuzzyFallback =
-          collected.length === 0 || (parsed.hasCjkOrShortToken && collected.length < input.limit);
+        // Tier 3: Selective two-stage title-first pg_trgm fuzzy / typo fallback ONLY when
+        // Tier 1 + Tier 2 returned 0 matches (and Tier 1 did not already match ACL-hidden
+        // workspace docs), fuzzy is enabled, no quotes, and on the first page.
+        const shouldRunFuzzyFallback = collected.length === 0 && !hadRawFtsMatches;
         if (
           input.fuzzy &&
           !cursor &&
@@ -395,7 +427,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
         }
       } else {
         // Browse mode (empty query or negation-only query) — pure B-Tree index scan on `block`
-        collected = await this.executePagedCandidates(
+        const browse = await this.executePagedCandidates(
           trx,
           input,
           parsed,
@@ -405,6 +437,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
           targetRows,
           'browse',
         );
+        collected = browse.rows;
       }
 
       const sliced = effectiveOffset > 0 ? collected.slice(effectiveOffset) : collected;
@@ -502,19 +535,18 @@ export class PostgresSearchAdapter implements SearchAdapter {
       const facetSql = await this.buildFacetFilterSql(trx, input, actor);
       let querySql: RawBuilder<unknown>;
       if (mode === 'fuzzy') {
-        await sql`SET LOCAL pg_trgm.similarity_threshold = 0.25`.execute(trx);
-        await sql`SET LOCAL pg_trgm.word_similarity_threshold = 0.5`.execute(trx);
-        querySql = this.buildFuzzyFallbackQuery(input, parsed, actor, facetSql, [], input.limit);
-      } else if (parsed.hasPositiveQuery) {
-        querySql = this.buildFtsBatchQuery(
+        await sql`SET LOCAL pg_trgm.word_similarity_threshold = 0.55`.execute(trx);
+        querySql = this.buildFuzzyFallbackQuery(
           input,
           parsed,
-          actor,
+          null,
           facetSql,
-          cursor,
-          Math.max(input.limit * 4, 200),
-          input.limit + 1,
+          [],
+          Math.max(input.limit * 4, 100),
+          'title',
         );
+      } else if (parsed.hasPositiveQuery) {
+        querySql = this.buildFtsProbeQuery(input, parsed, facetSql, FAST_PATH_PROBE_LIMIT + 1);
       } else {
         querySql = this.buildBrowseBatchQuery(
           input,
@@ -1002,11 +1034,15 @@ export class PostgresSearchAdapter implements SearchAdapter {
       raw_batch AS (
         SELECT
           m.*,
-          ${cursorTsM} AS cursor_ts
-        FROM merged_raw m
-        WHERE ${keysetPred}
-        ORDER BY ${orderByM}
-        LIMIT ${batchLimit}
+          ${cursorTsM} AS cursor_ts,
+          row_number() OVER () AS _rn
+        FROM (
+          SELECT m.*
+          FROM merged_raw m
+          WHERE ${keysetPred}
+          ORDER BY ${orderByM}
+          LIMIT ${batchLimit}
+        ) m
       )
     `);
     ctes.push(
@@ -1015,18 +1051,79 @@ export class PostgresSearchAdapter implements SearchAdapter {
       }),
     );
 
-    const orderByRb = buildOrderBySql(input.sort, 'rb', true);
     return sql`
-      WITH RECURSIVE ${sql.join(ctes, sql`, `)}
+      WITH RECURSIVE ${sql.join(ctes, sql`, `)},
+      raw_meta AS (
+        SELECT count(*)::int AS raw_batch_size FROM raw_batch
+      ),
+      visible_hits AS (
+        SELECT
+          rb.page_id,
+          rb.block_uuid,
+          rb.block_type,
+          rb.title,
+          rb.matched_plain_text,
+          rb.icon_cover,
+          rb.parent_id,
+          rb.teamspace_id,
+          rb.created_by,
+          rb.created_at,
+          rb.updated_at,
+          rb.score,
+          rb.cursor_ts,
+          rb.match_source,
+          rb._rn
+        FROM raw_batch rb
+        INNER JOIN acl_effective ae
+          ON ae.target_id = rb.page_id
+         AND ae.effective_rank >= 1
+        ORDER BY rb._rn ASC
+        LIMIT ${outerLimit}
+      )
       SELECT
-        rb.*,
-        (SELECT count(*)::int FROM raw_batch) AS raw_batch_size
-      FROM raw_batch rb
-      INNER JOIN acl_effective ae
-        ON ae.target_id = rb.page_id
-       AND ae.effective_rank >= 1
-      ORDER BY ${orderByRb}
-      LIMIT ${outerLimit}
+        vh.page_id,
+        vh.block_uuid,
+        vh.block_type,
+        vh.title,
+        vh.matched_plain_text,
+        vh.icon_cover,
+        vh.parent_id,
+        vh.teamspace_id,
+        vh.created_by,
+        vh.created_at,
+        vh.updated_at,
+        vh.score,
+        vh.cursor_ts,
+        vh.match_source,
+        rm.raw_batch_size,
+        false AS is_meta
+      FROM visible_hits vh
+      CROSS JOIN raw_meta rm
+      UNION ALL
+      SELECT
+        tail.page_id,
+        NULL::uuid AS block_uuid,
+        ''::text AS block_type,
+        ''::text AS title,
+        NULL::text AS matched_plain_text,
+        NULL::jsonb AS icon_cover,
+        NULL::uuid AS parent_id,
+        NULL::uuid AS teamspace_id,
+        NULL::uuid AS created_by,
+        tail.created_at,
+        tail.updated_at,
+        tail.score,
+        tail.cursor_ts,
+        'title'::text AS match_source,
+        rm.raw_batch_size,
+        true AS is_meta
+      FROM (
+        SELECT page_id, created_at, updated_at, score, cursor_ts
+        FROM raw_batch
+        ORDER BY _rn DESC
+        LIMIT 1
+      ) tail
+      CROSS JOIN raw_meta rm
     `;
   }
 
@@ -1097,13 +1194,26 @@ export class PostgresSearchAdapter implements SearchAdapter {
             b.updated_at,
             1.000000::numeric AS score,
             ${cursorTsB} AS cursor_ts,
-            'title'::text AS match_source
-          FROM block b
-          WHERE ${facetSql.blockWhere}
-            AND ${exclPred}
-            AND ${keysetPred}
-          ORDER BY ${orderByB}
-          LIMIT ${batchLimit}
+            'title'::text AS match_source,
+            row_number() OVER () AS _rn
+          FROM (
+            SELECT
+              b.id,
+              b.type,
+              b.title,
+              b.icon_cover,
+              b.parent_id,
+              b.teamspace_id,
+              b.created_by,
+              b.created_at,
+              b.updated_at
+            FROM block b
+            WHERE ${facetSql.blockWhere}
+              AND ${exclPred}
+              AND ${keysetPred}
+            ORDER BY ${orderByB}
+            LIMIT ${batchLimit}
+          ) b
         )
       `,
       buildAclCteBody(actor, {
@@ -1111,19 +1221,366 @@ export class PostgresSearchAdapter implements SearchAdapter {
       }),
     ];
 
-    const orderByRb = buildOrderBySql(input.sort, 'rb', false);
     return sql`
-      WITH RECURSIVE ${sql.join(ctes, sql`, `)}
+      WITH RECURSIVE ${sql.join(ctes, sql`, `)},
+      raw_meta AS (
+        SELECT count(*)::int AS raw_batch_size FROM raw_batch
+      ),
+      visible_hits AS (
+        SELECT
+          rb.page_id,
+          rb.block_uuid,
+          rb.block_type,
+          rb.title,
+          rb.matched_plain_text,
+          rb.icon_cover,
+          rb.parent_id,
+          rb.teamspace_id,
+          rb.created_by,
+          rb.created_at,
+          rb.updated_at,
+          rb.score,
+          rb.cursor_ts,
+          rb.match_source,
+          rb._rn
+        FROM raw_batch rb
+        INNER JOIN acl_effective ae
+          ON ae.target_id = rb.page_id
+         AND ae.effective_rank >= 1
+        ORDER BY rb._rn ASC
+        LIMIT ${outerLimit}
+      )
       SELECT
-        rb.*,
-        (SELECT count(*)::int FROM raw_batch) AS raw_batch_size
-      FROM raw_batch rb
-      INNER JOIN acl_effective ae
-        ON ae.target_id = rb.page_id
-       AND ae.effective_rank >= 1
-      ORDER BY ${orderByRb}
-      LIMIT ${outerLimit}
+        vh.page_id,
+        vh.block_uuid,
+        vh.block_type,
+        vh.title,
+        vh.matched_plain_text,
+        vh.icon_cover,
+        vh.parent_id,
+        vh.teamspace_id,
+        vh.created_by,
+        vh.created_at,
+        vh.updated_at,
+        vh.score,
+        vh.cursor_ts,
+        vh.match_source,
+        rm.raw_batch_size,
+        false AS is_meta
+      FROM visible_hits vh
+      CROSS JOIN raw_meta rm
+      UNION ALL
+      SELECT
+        tail.page_id,
+        NULL::uuid AS block_uuid,
+        ''::text AS block_type,
+        ''::text AS title,
+        NULL::text AS matched_plain_text,
+        NULL::jsonb AS icon_cover,
+        NULL::uuid AS parent_id,
+        NULL::uuid AS teamspace_id,
+        NULL::uuid AS created_by,
+        tail.created_at,
+        tail.updated_at,
+        tail.score,
+        tail.cursor_ts,
+        'title'::text AS match_source,
+        rm.raw_batch_size,
+        true AS is_meta
+      FROM (
+        SELECT page_id, created_at, updated_at, score, cursor_ts
+        FROM raw_batch
+        ORDER BY _rn DESC
+        LIMIT 1
+      ) tail
+      CROSS JOIN raw_meta rm
     `;
+  }
+
+  private buildFtsProbeQuery(
+    input: NormalizedSearchInput,
+    parsed: ParsedSearchQuery,
+    facetSql: {
+      prefixCtes: RawBuilder<unknown>[];
+      blockWhere: RawBuilder<unknown>;
+      hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
+    },
+    probeCap: number,
+  ): RawBuilder<unknown> {
+    const titlePred = this.buildTitleFtsPredicate(parsed, 'b');
+    const titleScore = this.buildTitleScoreExpr(parsed, 'b');
+    const prefix =
+      facetSql.prefixCtes.length > 0
+        ? sql`${facetSql.hasRecursivePrefix ? sql`WITH RECURSIVE` : sql`WITH`} ${sql.join(facetSql.prefixCtes, sql`, `)}`
+        : sql``;
+
+    if (input.title_only) {
+      return sql`
+        ${prefix}
+        SELECT
+          b.id AS page_id,
+          NULL::uuid AS block_uuid,
+          NULL::text AS plain_text,
+          ${titleScore} AS hit_score,
+          'title'::text AS hit_source
+        FROM block b
+        WHERE ${facetSql.blockWhere}
+          AND ${titlePred}
+        LIMIT ${probeCap}
+      `;
+    }
+
+    const bodyPred = this.buildBodyFtsPredicate(parsed, 'bp');
+    const bodyScore = this.buildBodyScoreExpr(parsed, 'bp');
+    const bpScopePreds: RawBuilder<unknown>[] = [
+      sql`bp.workspace_id = ${input.workspace_id}::uuid`,
+      sql`bp.position > 0`,
+    ];
+    if (input.in_page_id) {
+      bpScopePreds.push(sql`bp.page_block_id IN (SELECT id FROM scoped_pages)`);
+    }
+    if (facetSql.hasExplicitAclSeed) {
+      bpScopePreds.push(sql`bp.page_block_id IN (SELECT id FROM acl_explicit_seed)`);
+    }
+
+    return sql`
+      ${prefix}
+      (
+        SELECT
+          b.id AS page_id,
+          NULL::uuid AS block_uuid,
+          NULL::text AS plain_text,
+          ${titleScore} AS hit_score,
+          'title'::text AS hit_source
+        FROM block b
+        WHERE ${facetSql.blockWhere}
+          AND ${titlePred}
+        LIMIT ${probeCap}
+      )
+      UNION ALL
+      (
+        SELECT
+          bp.page_block_id AS page_id,
+          bp.block_uuid,
+          bp.plain_text,
+          ${bodyScore} AS hit_score,
+          'content'::text AS hit_source
+        FROM block_projection bp
+        WHERE ${sql.join(bpScopePreds, sql` AND `)}
+          AND ${bodyPred}
+        LIMIT ${FAST_PATH_CONTENT_PROBE_LIMIT + 1}
+      )
+    `;
+  }
+
+  private async hydrateExactFtsCandidates(
+    trx: Transaction<Database>,
+    input: NormalizedSearchInput,
+    parsed: ParsedSearchQuery,
+    actor: ResolvedActorContext | null,
+    facetSql: {
+      prefixCtes: RawBuilder<unknown>[];
+      blockWhere: RawBuilder<unknown>;
+      hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
+    },
+    probeRows: readonly FtsProbeRow[],
+    cursor: DecodedSearchCursor | null,
+    targetRows: number,
+  ): Promise<PagedCandidatesResult> {
+    const mergedById = new Map<
+      string,
+      {
+        pageId: string;
+        blockUuid: string | null;
+        plainText: string | null;
+        titleScore: number;
+        contentScore: number;
+        hasTitle: boolean;
+        hasContent: boolean;
+      }
+    >();
+
+    for (const row of probeRows) {
+      const scoreNum = Number(row.hit_score);
+      const existing = mergedById.get(row.page_id);
+      if (!existing) {
+        mergedById.set(row.page_id, {
+          pageId: row.page_id,
+          blockUuid: row.hit_source === 'content' ? row.block_uuid : null,
+          plainText: row.hit_source === 'content' ? row.plain_text : null,
+          titleScore: row.hit_source === 'title' ? scoreNum : 0,
+          contentScore: row.hit_source === 'content' ? scoreNum : 0,
+          hasTitle: row.hit_source === 'title',
+          hasContent: row.hit_source === 'content',
+        });
+      } else if (row.hit_source === 'title') {
+        existing.hasTitle = true;
+        if (scoreNum > existing.titleScore) existing.titleScore = scoreNum;
+      } else {
+        existing.hasContent = true;
+        if (scoreNum > existing.contentScore) {
+          existing.contentScore = scoreNum;
+          existing.blockUuid = row.block_uuid;
+          existing.plainText = row.plain_text;
+        }
+      }
+    }
+
+    const entries = Array.from(mergedById.values());
+    if (entries.length === 0) {
+      return { rows: [], hadRawMatches: false };
+    }
+
+    const pageIds = entries.map((e) => e.pageId);
+    const scoreStrs = entries.map((e) => (e.titleScore + e.contentScore).toFixed(6));
+    const matchSources = entries.map((e) =>
+      e.hasTitle && e.hasContent ? 'both' : e.hasTitle ? 'title' : 'content',
+    );
+    const metaByPageId = new Map(entries.map((e) => [e.pageId, e]));
+
+    const exclPred = this.buildPageExclusionPredicate(parsed, 'b');
+    const keysetPred = buildKeysetPredicate(cursor, input.sort, 'm', true, 'page_id');
+    const orderByM = buildOrderBySql(input.sort, 'm', true);
+    const cursorTsB = buildCursorTsExpr(input.sort, 'b');
+
+    const ctes: RawBuilder<unknown>[] = [
+      ...facetSql.prefixCtes,
+      sql`
+        probe_scores AS (
+          SELECT
+            u.page_id,
+            u.score::numeric(18, 6) AS score,
+            u.match_source
+          FROM unnest(
+            ${uuidArraySql(pageIds)},
+            ${textArraySql(scoreStrs)},
+            ${textArraySql(matchSources)}
+          ) AS u(page_id, score, match_source)
+        ),
+        hydrated AS (
+          SELECT
+            b.id AS page_id,
+            b.type AS block_type,
+            b.title,
+            b.icon_cover,
+            b.parent_id,
+            b.teamspace_id,
+            b.created_by,
+            b.created_at,
+            b.updated_at,
+            ps.score,
+            ${cursorTsB} AS cursor_ts,
+            ps.match_source
+          FROM probe_scores ps
+          INNER JOIN block b
+            ON b.id = ps.page_id
+           AND ${facetSql.blockWhere}
+          WHERE ${exclPred}
+        )
+      `,
+    ];
+
+    if (!actor) {
+      const withKw = facetSql.hasRecursivePrefix ? sql`WITH RECURSIVE` : sql`WITH`;
+      const res = await sql<RawCandidateRow>`
+        ${withKw} ${sql.join(ctes, sql`, `)}
+        SELECT m.*
+        FROM hydrated m
+        WHERE ${keysetPred}
+        ORDER BY ${orderByM}
+        LIMIT ${targetRows}
+      `.execute(trx);
+      return {
+        rows: res.rows.map((r) => {
+          const meta = metaByPageId.get(r.page_id);
+          return {
+            ...r,
+            block_uuid: meta?.blockUuid ?? null,
+            matched_plain_text: meta?.plainText ?? null,
+          };
+        }),
+        hadRawMatches: res.rows.length > 0,
+      };
+    }
+
+    ctes.push(
+      buildAclCteBody(actor, {
+        candidateBlockIds: pageIds,
+      }),
+    );
+
+    const res = await sql<RawBatchEnvelopeRow>`
+      WITH RECURSIVE ${sql.join(ctes, sql`, `)},
+      raw_meta AS (
+        SELECT count(*)::int AS raw_batch_size FROM hydrated
+      ),
+      visible_hits AS (
+        SELECT m.*
+        FROM hydrated m
+        INNER JOIN acl_effective ae
+          ON ae.target_id = m.page_id
+         AND ae.effective_rank >= 1
+        WHERE ${keysetPred}
+        ORDER BY ${orderByM}
+        LIMIT ${targetRows}
+      )
+      SELECT
+        vh.page_id,
+        NULL::uuid AS block_uuid,
+        vh.block_type,
+        vh.title,
+        NULL::text AS matched_plain_text,
+        vh.icon_cover,
+        vh.parent_id,
+        vh.teamspace_id,
+        vh.created_by,
+        vh.created_at,
+        vh.updated_at,
+        vh.score,
+        vh.cursor_ts,
+        vh.match_source,
+        rm.raw_batch_size,
+        false AS is_meta
+      FROM visible_hits vh
+      CROSS JOIN raw_meta rm
+      UNION ALL
+      SELECT
+        NULL::uuid AS page_id,
+        NULL::uuid AS block_uuid,
+        ''::text AS block_type,
+        ''::text AS title,
+        NULL::text AS matched_plain_text,
+        NULL::jsonb AS icon_cover,
+        NULL::uuid AS parent_id,
+        NULL::uuid AS teamspace_id,
+        NULL::uuid AS created_by,
+        now() AS created_at,
+        now() AS updated_at,
+        0::numeric AS score,
+        ''::text AS cursor_ts,
+        'title'::text AS match_source,
+        rm.raw_batch_size,
+        true AS is_meta
+      FROM raw_meta rm
+    `.execute(trx);
+
+    let rawCount = 0;
+    const rows: RawCandidateRow[] = [];
+    for (const row of res.rows) {
+      if (row.is_meta) {
+        rawCount = Number(row.raw_batch_size ?? 0);
+        continue;
+      }
+      const meta = metaByPageId.get(row.page_id);
+      rows.push({
+        ...row,
+        block_uuid: meta?.blockUuid ?? null,
+        matched_plain_text: meta?.plainText ?? null,
+      });
+    }
+    return { rows, hadRawMatches: rawCount > 0 };
   }
 
   private async executePagedCandidates(
@@ -1135,11 +1592,48 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
     initialCursor: DecodedSearchCursor | null,
     targetRows: number,
     mode: 'fts' | 'browse',
-  ): Promise<RawCandidateRow[]> {
+  ): Promise<PagedCandidatesResult> {
+    // Fast-path for selective FTS queries (<= FAST_PATH_PROBE_LIMIT hits per index):
+    // Probes GIN FTS indexes directly without joining `block` or `acl_ancestors` to an
+    // un-bounded CTE, then hydrates + ACL-verifies ONLY the exact matching UUIDs via
+    // `block_pkey` index lookups (eliminating Postgres planner 300k-row `Seq Scan on block`
+    // caused by prefix-query cardinality overestimation). Broad queries (> 200 hits) fall
+    // through transparently to the full sorted `buildFtsBatchQuery` loop.
+    if (mode === 'fts') {
+      const probeCap = FAST_PATH_PROBE_LIMIT + 1;
+      const probeSql = this.buildFtsProbeQuery(input, parsed, facetSql, probeCap);
+      const probeRes = await sql<FtsProbeRow>`${probeSql}`.execute(trx);
+
+      let titleHits = 0;
+      let contentHits = 0;
+      for (const r of probeRes.rows) {
+        if (r.hit_source === 'title') titleHits += 1;
+        else contentHits += 1;
+      }
+
+      if (titleHits === 0 && contentHits === 0) {
+        return { rows: [], hadRawMatches: false };
+      }
+
+      if (titleHits <= FAST_PATH_PROBE_LIMIT && contentHits <= FAST_PATH_CONTENT_PROBE_LIMIT) {
+        return this.hydrateExactFtsCandidates(
+          trx,
+          input,
+          parsed,
+          actor,
+          facetSql,
+          probeRes.rows,
+          initialCursor,
+          targetRows,
+        );
+      }
+    }
+
     // Without ACL, one single SQL query returns the exact `targetRows` slice directly
     if (!actor) {
       const q =
@@ -1163,14 +1657,16 @@ export class PostgresSearchAdapter implements SearchAdapter {
               targetRows,
             );
       const res = await sql<RawCandidateRow>`${q}`.execute(trx);
-      return res.rows;
+      return { rows: res.rows, hadRawMatches: res.rows.length > 0 };
     }
 
     // With ACL: evaluate canonical PermissionsService SQL CTE strictly on bounded
-    // candidate batches inside the same transaction. Most queries finish on iteration 1;
-    // if a batch contains mostly restricted blocks, advance internally up to MAX_BATCH_ITERATIONS.
+    // candidate batches inside the same transaction. The single-query `is_meta` tail row
+    // returns both `raw_batch_size` and the internal keyset tail in ONE query even when
+    // ACL filters every row out, eliminating duplicate FTS re-execution.
     const collected: RawCandidateRow[] = [];
     const seen = new Set<string>();
+    let hadRawMatches = false;
     let batchCursor = initialCursor;
     let batchSize = Math.max(targetRows * 4, mode === 'fts' ? 400 : 200);
 
@@ -1198,166 +1694,42 @@ export class PostgresSearchAdapter implements SearchAdapter {
             );
 
       const res = await sql<RawBatchEnvelopeRow>`${q}`.execute(trx);
+      let metaRow: RawBatchEnvelopeRow | null = null;
       for (const row of res.rows) {
+        if (row.is_meta) {
+          metaRow = row;
+          continue;
+        }
         if (!seen.has(row.page_id)) {
           seen.add(row.page_id);
           collected.push(row);
         }
       }
 
+      const rawCount = metaRow ? Number(metaRow.raw_batch_size ?? 0) : 0;
+      if (rawCount > 0) {
+        hadRawMatches = true;
+      }
+
       if (collected.length >= targetRows) {
         break;
       }
 
-      // Fast exit without re-running the FTS CTE when raw_batch_size is already known
-      // to be strictly smaller than batchSize (all matching workspace candidates exhausted).
-      if (res.rows.length > 0 && res.rows[0]!.raw_batch_size !== undefined) {
-        const knownRawCount = Number(res.rows[0]!.raw_batch_size);
-        if (knownRawCount < batchSize) {
-          break;
-        }
-      }
-
-      // Check whether raw_batch actually hit batchSize (meaning more candidates exist beyond
-      // restricted rows) and obtain the internal keyset tail (never exposed to clients).
-      const tail = await this.fetchRawBatchTail(
-        trx,
-        input,
-        parsed,
-        facetSql,
-        batchCursor,
-        batchSize,
-        mode,
-      );
-      if (tail.rawCount < batchSize || !tail.tailPageId || !tail.tailTs) {
+      if (!metaRow || rawCount < batchSize) {
         break;
       }
 
       batchCursor = {
         v: 1,
         sort: input.sort,
-        score: tail.tailScore ?? '1.000000',
-        ts: tail.tailTs,
-        page_id: tail.tailPageId,
+        score: Number(metaRow.score).toFixed(6),
+        ts: metaRow.cursor_ts,
+        page_id: metaRow.page_id,
       };
       batchSize = Math.min(batchSize * 4, 8000);
     }
 
-    return collected;
-  }
-
-  private async fetchRawBatchTail(
-    trx: Transaction<Database>,
-    input: NormalizedSearchInput,
-    parsed: ParsedSearchQuery,
-    facetSql: {
-      prefixCtes: RawBuilder<unknown>[];
-      blockWhere: RawBuilder<unknown>;
-      hasRecursivePrefix: boolean;
-    },
-    cursor: DecodedSearchCursor | null,
-    batchLimit: number,
-    mode: 'fts' | 'browse',
-  ): Promise<{
-    rawCount: number;
-    tailScore: string | null;
-    tailTs: string | null;
-    tailPageId: string | null;
-  }> {
-    if (mode === 'browse') {
-      const keysetPred = buildKeysetPredicate(cursor, input.sort, 'b', false, 'id');
-      const orderByB = buildBlockOrderBySql(input.sort, 'b');
-      const exclPred = this.buildPageExclusionPredicate(parsed, 'b');
-      const cursorTsB = buildCursorTsExpr(input.sort, 'b');
-      const ctes: RawBuilder<unknown>[] = [
-        ...facetSql.prefixCtes,
-        sql`
-          rb AS (
-            SELECT
-              b.id AS page_id,
-              1.000000::numeric AS score,
-              ${cursorTsB} AS cursor_ts,
-              row_number() OVER () AS rn
-            FROM (
-              SELECT b.id, b.created_at, b.updated_at
-              FROM block b
-              WHERE ${facetSql.blockWhere}
-                AND ${exclPred}
-                AND ${keysetPred}
-              ORDER BY ${orderByB}
-              LIMIT ${batchLimit}
-            ) b
-          )
-        `,
-      ];
-      const withKw = facetSql.hasRecursivePrefix ? sql`WITH RECURSIVE` : sql`WITH`;
-      const res = await sql<RawBatchTailRow>`
-        ${withKw} ${sql.join(ctes, sql`, `)}
-        SELECT
-          (SELECT count(*) FROM rb) AS raw_count,
-          tail.score::text AS tail_score,
-          tail.cursor_ts AS tail_ts,
-          tail.page_id::text AS tail_page_id
-        FROM (SELECT 1) one
-        LEFT JOIN LATERAL (
-          SELECT score, cursor_ts, page_id
-          FROM rb
-          ORDER BY rn DESC
-          LIMIT 1
-        ) tail ON true
-      `.execute(trx);
-      const row = res.rows[0];
-      return {
-        rawCount: Number(row?.raw_count ?? 0),
-        tailScore: row?.tail_score ?? null,
-        tailTs: row?.tail_ts ?? null,
-        tailPageId: row?.tail_page_id ?? null,
-      };
-    }
-
-    const ctes = this.buildFtsMergedCtes(input, parsed, facetSql);
-    const keysetPred = buildKeysetPredicate(cursor, input.sort, 'm', true, 'page_id');
-    const orderByM = buildOrderBySql(input.sort, 'm', true);
-    const cursorTsM = buildCursorTsExpr(input.sort, 'm');
-    ctes.push(sql`
-      rb AS (
-        SELECT
-          m.page_id,
-          m.score,
-          ${cursorTsM} AS cursor_ts,
-          row_number() OVER () AS rn
-        FROM (
-          SELECT m.page_id, m.score, m.created_at, m.updated_at
-          FROM merged_raw m
-          WHERE ${keysetPred}
-          ORDER BY ${orderByM}
-          LIMIT ${batchLimit}
-        ) m
-      )
-    `);
-    const withKw = facetSql.hasRecursivePrefix ? sql`WITH RECURSIVE` : sql`WITH`;
-    const res = await sql<RawBatchTailRow>`
-      ${withKw} ${sql.join(ctes, sql`, `)}
-      SELECT
-        (SELECT count(*) FROM rb) AS raw_count,
-        tail.score::text AS tail_score,
-        tail.cursor_ts AS tail_ts,
-        tail.page_id::text AS tail_page_id
-      FROM (SELECT 1) one
-      LEFT JOIN LATERAL (
-        SELECT score, cursor_ts, page_id
-        FROM rb
-        ORDER BY rn DESC
-        LIMIT 1
-      ) tail ON true
-    `.execute(trx);
-    const row = res.rows[0];
-    return {
-      rawCount: Number(row?.raw_count ?? 0),
-      tailScore: row?.tail_score ?? null,
-      tailTs: row?.tail_ts ?? null,
-      tailPageId: row?.tail_page_id ?? null,
-    };
+    return { rows: collected, hadRawMatches };
   }
 
   // ---------------------------------------------------------------------------
@@ -1517,7 +1889,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
   }
 
   // ---------------------------------------------------------------------------
-  // Tier 3: Selective pg_trgm Fuzzy / Typo Fallback (`%` / `<%` GIN Indexable)
+  // Tier 3: Selective Two-Stage Title-First pg_trgm Fuzzy / Typo Fallback (`<%` GIN)
   // ---------------------------------------------------------------------------
 
   private buildFuzzyFallbackQuery(
@@ -1531,25 +1903,12 @@ export class PostgresSearchAdapter implements SearchAdapter {
     },
     excludePageIds: string[],
     needed: number,
+    stage: 'title' | 'body' = 'title',
   ): RawBuilder<unknown> {
     const qNorm = parsed.normalizedPositiveText;
     const likePattern = `%${escapeLikePattern(qNorm)}%`;
     const useTrgm = qNorm.length >= 3;
     const useLike = parsed.hasCjkOrShortToken || !useTrgm;
-
-    const titlePredBranches: RawBuilder<unknown>[] = [];
-    if (useTrgm) {
-      titlePredBranches.push(
-        sql`lower(yesson_unaccent(coalesce(b.title, ''))) % ${qNorm}`,
-        sql`${qNorm} <% lower(yesson_unaccent(coalesce(b.title, '')))`,
-      );
-    }
-    if (useLike) {
-      titlePredBranches.push(
-        sql`lower(yesson_unaccent(coalesce(b.title, ''))) LIKE ${likePattern} ESCAPE '\\'`,
-      );
-    }
-    const titleFuzzyPred = sql`(${sql.join(titlePredBranches, sql` OR `)})`;
 
     const exclAlready =
       excludePageIds.length > 0
@@ -1557,25 +1916,50 @@ export class PostgresSearchAdapter implements SearchAdapter {
         : sql``;
     const exclPred = this.buildPageExclusionPredicate(parsed, 'b');
 
-    const ctes: RawBuilder<unknown>[] = [
-      ...facetSql.prefixCtes,
-      sql`
-        fuzzy_title_hits AS (
+    const ctes: RawBuilder<unknown>[] = [...facetSql.prefixCtes];
+
+    if (stage === 'title') {
+      const titlePredBranches: RawBuilder<unknown>[] = [];
+      if (useTrgm) {
+        titlePredBranches.push(sql`${qNorm} <% lower(yesson_unaccent(coalesce(b.title, '')))`);
+      }
+      if (useLike) {
+        titlePredBranches.push(
+          sql`lower(yesson_unaccent(coalesce(b.title, ''))) LIKE ${likePattern} ESCAPE '\\'`,
+        );
+      }
+      const titleFuzzyPred = sql`(${sql.join(titlePredBranches, sql` OR `)})`;
+
+      ctes.push(sql`
+        raw_batch AS (
           SELECT
             b.id AS page_id,
-            (
-              similarity(lower(yesson_unaccent(coalesce(b.title, ''))), ${qNorm}) * 1.2
-              + word_similarity(${qNorm}, lower(yesson_unaccent(coalesce(b.title, '')))) * 0.8
-            ) AS title_score
+            NULL::uuid AS block_uuid,
+            b.type AS block_type,
+            b.title,
+            NULL::text AS matched_plain_text,
+            b.icon_cover,
+            b.parent_id,
+            b.teamspace_id,
+            b.created_by,
+            b.created_at,
+            b.updated_at,
+            round((
+              word_similarity(${qNorm}, lower(yesson_unaccent(coalesce(b.title, '')))) * 1.4
+              + similarity(lower(yesson_unaccent(coalesce(b.title, ''))), ${qNorm}) * 0.6
+            )::numeric, 6) AS score,
+            ${buildCursorTsExpr(input.sort, 'b')} AS cursor_ts,
+            'title'::text AS match_source
           FROM block b
           WHERE ${facetSql.blockWhere}
             ${exclAlready}
             AND ${titleFuzzyPred}
+            AND ${exclPred}
+          ORDER BY score DESC, b.updated_at DESC, b.id DESC
+          LIMIT ${Math.max(needed * 4, 100)}
         )
-      `,
-    ];
-
-    if (!input.title_only) {
+      `);
+    } else {
       const bodyPredBranches: RawBuilder<unknown>[] = [];
       if (useTrgm) {
         bodyPredBranches.push(sql`${qNorm} <% lower(yesson_unaccent(coalesce(bp.plain_text, '')))`);
@@ -1610,11 +1994,6 @@ export class PostgresSearchAdapter implements SearchAdapter {
             AND ${bodyFuzzyPred}
           ORDER BY bp.page_block_id, content_score DESC, bp.position ASC
         ),
-        fuzzy_ids AS (
-          SELECT page_id FROM fuzzy_title_hits
-          UNION
-          SELECT page_id FROM fuzzy_content_hits
-        ),
         raw_batch AS (
           SELECT
             b.id AS page_id,
@@ -1628,49 +2007,15 @@ export class PostgresSearchAdapter implements SearchAdapter {
             b.created_by,
             b.created_at,
             b.updated_at,
-            round((coalesce(th.title_score, 0.0) + coalesce(ch.content_score, 0.0))::numeric, 6) AS score,
+            round(ch.content_score::numeric, 6) AS score,
             ${buildCursorTsExpr(input.sort, 'b')} AS cursor_ts,
-            CASE
-              WHEN th.page_id IS NOT NULL AND ch.page_id IS NOT NULL THEN 'both'
-              WHEN th.page_id IS NOT NULL THEN 'title'
-              ELSE 'content'
-            END AS match_source
-          FROM fuzzy_ids fi
+            'content'::text AS match_source
+          FROM fuzzy_content_hits ch
           INNER JOIN block b
-            ON b.id = fi.page_id
+            ON b.id = ch.page_id
            AND ${facetSql.blockWhere}
-          LEFT JOIN fuzzy_title_hits th ON th.page_id = fi.page_id
-          LEFT JOIN fuzzy_content_hits ch ON ch.page_id = fi.page_id
           WHERE ${exclPred}
             ${exclAlready}
-          ORDER BY score DESC, b.updated_at DESC, b.id DESC
-          LIMIT ${Math.max(needed * 4, 100)}
-        )
-      `);
-    } else {
-      ctes.push(sql`
-        raw_batch AS (
-          SELECT
-            b.id AS page_id,
-            NULL::uuid AS block_uuid,
-            b.type AS block_type,
-            b.title,
-            NULL::text AS matched_plain_text,
-            b.icon_cover,
-            b.parent_id,
-            b.teamspace_id,
-            b.created_by,
-            b.created_at,
-            b.updated_at,
-            round(th.title_score::numeric, 6) AS score,
-            ${buildCursorTsExpr(input.sort, 'b')} AS cursor_ts,
-            'title'::text AS match_source
-          FROM fuzzy_title_hits th
-          INNER JOIN block b
-            ON b.id = th.page_id
-           AND b.workspace_id = ${input.workspace_id}::uuid
-           AND b.deleted_at IS NULL
-          WHERE ${exclPred}
           ORDER BY score DESC, b.updated_at DESC, b.id DESC
           LIMIT ${Math.max(needed * 4, 100)}
         )
@@ -1697,15 +2042,78 @@ export class PostgresSearchAdapter implements SearchAdapter {
     );
 
     return sql`
-      WITH RECURSIVE ${sql.join(ctes, sql`, `)}
-      SELECT rb.*
-      FROM raw_batch rb
-      INNER JOIN acl_effective ae
-        ON ae.target_id = rb.page_id
-       AND ae.effective_rank >= 1
-      ORDER BY ${orderByRb}
-      LIMIT ${needed}
+      WITH RECURSIVE ${sql.join(ctes, sql`, `)},
+      raw_meta AS (
+        SELECT count(*)::int AS raw_batch_size FROM raw_batch
+      ),
+      visible_hits AS (
+        SELECT rb.*
+        FROM raw_batch rb
+        INNER JOIN acl_effective ae
+          ON ae.target_id = rb.page_id
+         AND ae.effective_rank >= 1
+        ORDER BY ${orderByRb}
+        LIMIT ${needed}
+      )
+      SELECT
+        vh.*,
+        rm.raw_batch_size,
+        false AS is_meta
+      FROM visible_hits vh
+      CROSS JOIN raw_meta rm
+      UNION ALL
+      SELECT
+        tail.page_id,
+        NULL::uuid AS block_uuid,
+        ''::text AS block_type,
+        ''::text AS title,
+        NULL::text AS matched_plain_text,
+        NULL::jsonb AS icon_cover,
+        NULL::uuid AS parent_id,
+        NULL::uuid AS teamspace_id,
+        NULL::uuid AS created_by,
+        tail.created_at,
+        tail.updated_at,
+        tail.score,
+        tail.cursor_ts,
+        'title'::text AS match_source,
+        rm.raw_batch_size,
+        true AS is_meta
+      FROM (
+        SELECT page_id, created_at, updated_at, score, cursor_ts
+        FROM raw_batch
+        LIMIT 1
+      ) tail
+      CROSS JOIN raw_meta rm
     `;
+  }
+
+  private async filterCandidateRowsByAcl(
+    trx: Transaction<Database>,
+    actor: ResolvedActorContext | null,
+    rows: readonly RawCandidateRow[],
+    needed: number,
+  ): Promise<RawCandidateRow[]> {
+    if (rows.length === 0) return [];
+    if (!actor) return rows.slice(0, needed);
+
+    const candidateIds = Array.from(new Set(rows.map((r) => r.page_id)));
+    const aclCte = buildAclCteBody(actor, { candidateBlockIds: candidateIds });
+    const aclRes = await sql<{ target_id: string }>`
+      WITH RECURSIVE ${aclCte}
+      SELECT target_id
+      FROM acl_effective
+      WHERE effective_rank >= 1
+    `.execute(trx);
+    const readable = new Set(aclRes.rows.map((r) => r.target_id));
+    const filtered: RawCandidateRow[] = [];
+    for (const row of rows) {
+      if (readable.has(row.page_id)) {
+        filtered.push(row);
+        if (filtered.length >= needed) break;
+      }
+    }
+    return filtered;
   }
 
   private async executeFuzzyFallback(
@@ -1722,19 +2130,38 @@ export class PostgresSearchAdapter implements SearchAdapter {
     needed: number,
   ): Promise<RawCandidateRow[]> {
     if (needed <= 0) return [];
-    await sql`SET LOCAL pg_trgm.similarity_threshold = 0.25`.execute(trx);
-    await sql`SET LOCAL pg_trgm.word_similarity_threshold = 0.5`.execute(trx);
+    await sql`SET LOCAL pg_trgm.word_similarity_threshold = 0.55`.execute(trx);
 
-    const querySql = this.buildFuzzyFallbackQuery(
+    const rawCap = Math.max(needed * 4, 100);
+
+    // Stage 3a: Fast title-first pg_trgm lookup on `block.title`, followed by exact-ID
+    // `block_pkey` transactional ACL evaluation (avoids planner Seq Scans & 1M-row body scans).
+    const titleQuerySql = this.buildFuzzyFallbackQuery(
       input,
       parsed,
-      actor,
+      null,
       facetSql,
       excludePageIds,
-      needed,
+      rawCap,
+      'title',
     );
-    const res = await sql<RawCandidateRow>`${querySql}`.execute(trx);
-    return res.rows;
+    const titleRes = await sql<RawCandidateRow>`${titleQuerySql}`.execute(trx);
+    if (titleRes.rows.length > 0 || input.title_only) {
+      return this.filterCandidateRowsByAcl(trx, actor, titleRes.rows, needed);
+    }
+
+    // Stage 3b: Body pg_trgm fallback on `block_projection` ONLY when Stage 3a matched 0 titles
+    const bodyQuerySql = this.buildFuzzyFallbackQuery(
+      input,
+      parsed,
+      null,
+      facetSql,
+      excludePageIds,
+      rawCap,
+      'body',
+    );
+    const bodyRes = await sql<RawCandidateRow>`${bodyQuerySql}`.execute(trx);
+    return this.filterCandidateRowsByAcl(trx, actor, bodyRes.rows, needed);
   }
 
   // ---------------------------------------------------------------------------

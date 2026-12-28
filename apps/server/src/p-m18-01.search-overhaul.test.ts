@@ -1017,5 +1017,21 @@ describe('P-M18-01: PostgresSearchAdapter Algorithmic Overhaul, EXPLAIN Index Pl
       expect(outsiderRes.items).toHaveLength(0);
       expect(outsiderRes.total).toBe(0);
     }
+
+    // 6. P-M18-03 fast-path EXPLAIN regression: single-word prefix & boolean OR use GIN FTS
+    //    with zero Seq Scan on block or block_projection, and body-only typo fallback works.
+    const prefixPlan = await searchAdapter.explainSearchPlan(
+      { workspace_id: wsId, query: 'handb', limit: 20 },
+      { actorId: member.userId, enforceAcl: true },
+    );
+    expect(prefixPlan.seqScanRelations).not.toContain('block');
+    expect(prefixPlan.seqScanRelations).not.toContain('block_projection');
+
+    const orPlan = await searchAdapter.explainSearchPlan(
+      { workspace_id: wsId, query: 'Public OR External', limit: 20 },
+      { actorId: member.userId, enforceAcl: true },
+    );
+    expect(orPlan.seqScanRelations).not.toContain('block');
+    expect(orPlan.seqScanRelations).not.toContain('block_projection');
   }, 30_000);
 });

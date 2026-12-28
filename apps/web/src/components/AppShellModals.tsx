@@ -1,4 +1,5 @@
-import type { EffectiveSecurityPolicy } from '@yesson/contracts';
+import { type EffectiveSecurityPolicy, type SearchQueryInput, isUuidV7 } from '@yesson/contracts';
+import { useCallback, useMemo } from 'react';
 import type { AuthSessionController } from '../hooks/useAuthSession';
 import type { CollaborationController } from '../hooks/useCollaborationController';
 import type { DesktopIntegration } from '../hooks/useDesktopIntegration';
@@ -8,7 +9,7 @@ import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
 import { DEFAULT_WORKSPACE_GROUPS } from '../lib/sharing';
 import { canCommentWithLevel } from '../types/collaboration';
-import { DEFAULT_WORKSPACE_PEOPLE } from '../types/inbox';
+import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
 import { BulkExportModal } from './BulkExportModal';
 import { CommentsSidebarPanel } from './CommentsPanel';
@@ -58,6 +59,55 @@ export function AppShellModals({
 }: AppShellModalsProps) {
   const activePage = pagesCtrl.activePage;
   const peekPage = pagesCtrl.peekPage;
+
+  const quickSearchPeople = useMemo<readonly WorkspacePerson[]>(() => {
+    if (workspace.adapterMode !== 'server-api') {
+      return DEFAULT_WORKSPACE_PEOPLE;
+    }
+    const byId = new Map<string, WorkspacePerson>();
+    if (auth.authenticatedUser && isUuidV7(auth.authenticatedUser.id)) {
+      byId.set(auth.authenticatedUser.id, {
+        id: auth.authenticatedUser.id,
+        name: auth.authenticatedUser.name || auth.authenticatedUser.email,
+        handle: `@${auth.authenticatedUser.email.split('@')[0] ?? 'user'}`,
+        avatar: '👤',
+      });
+    }
+    const actorId = workspace.adapterRef.current.actorId;
+    if (actorId && isUuidV7(actorId) && !byId.has(actorId)) {
+      byId.set(actorId, {
+        id: actorId,
+        name: collab.currentUser.name || 'Workspace member',
+        handle: collab.currentUser.handle || '@member',
+        avatar: collab.currentUser.avatar || '👤',
+      });
+    }
+    for (const p of workspace.activePages) {
+      if (p.createdBy && isUuidV7(p.createdBy) && !byId.has(p.createdBy)) {
+        byId.set(p.createdBy, {
+          id: p.createdBy,
+          name: `Member ${p.createdBy.slice(-6)}`,
+          handle: `@member-${p.createdBy.slice(-6)}`,
+          avatar: '👤',
+        });
+      }
+    }
+    return byId.size > 0 ? Array.from(byId.values()) : DEFAULT_WORKSPACE_PEOPLE;
+  }, [
+    workspace.adapterMode,
+    workspace.adapterRef,
+    workspace.activePages,
+    auth.authenticatedUser,
+    collab.currentUser,
+  ]);
+
+  const handleServerSearch = useCallback(
+    async (query: Omit<SearchQueryInput, 'workspace_id'>) => {
+      if (workspace.adapterMode !== 'server-api' || isOffline) return null;
+      return workspace.adapterRef.current.searchWorkspace(workspace.activeWorkspaceId, query);
+    },
+    [workspace.adapterMode, workspace.adapterRef, workspace.activeWorkspaceId, isOffline],
+  );
 
   return (
     <>
@@ -305,12 +355,15 @@ export function AppShellModals({
         }}
         pages={workspace.activePages}
         teamspaces={workspaceTeamspaces}
-        people={DEFAULT_WORKSPACE_PEOPLE}
+        people={quickSearchPeople}
         recentVisits={collab.recentVisits}
         getPagePlainText={pagesCtrl.getPagePlainText}
         onSelectPage={pagesCtrl.handleJumpToPageAndBlock}
         onOpenPeek={overlay.handleOpenPageInPeek}
         onOpenDatabaseRow={pagesCtrl.handleOpenDatabaseRowPage}
+        {...(workspace.adapterMode === 'server-api' && !isOffline
+          ? { onServerSearch: handleServerSearch }
+          : {})}
         onCreatePage={() => pagesCtrl.handleCreatePage(null)}
         onToggleTheme={onToggleTheme}
         onOpenSettings={() => {

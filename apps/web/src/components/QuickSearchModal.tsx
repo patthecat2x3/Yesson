@@ -1,4 +1,10 @@
-import type { SearchSort } from '@yesson/contracts';
+import type {
+  IconCover,
+  SearchQueryInput,
+  SearchResponse,
+  SearchResultItem,
+  SearchSort,
+} from '@yesson/contracts';
 import { type PeekMode, pushEscapeHandler, Select, useFocusTrap } from '@yesson/ui';
 import {
   ArrowDownUp,
@@ -7,6 +13,7 @@ import {
   Database,
   Filter,
   FolderTree,
+  Layers,
   Moon,
   PanelRight,
   Plus,
@@ -17,13 +24,29 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
 import type { RecentVisitEntry, WorkspacePerson } from '../types/inbox';
-import type { WorkspacePageRecord } from '../types/page';
+import type { PageIcon, WorkspacePageRecord } from '../types/page';
 import type { TeamspaceRecord } from '../types/workspace';
 import { PageIconDisplay } from './PageIconDisplay';
+import {
+  type BlockTypeFilter,
+  type DateRangePreset,
+  buildServerSearchRequest,
+  mergeCursorSearchItems,
+  parseMarkedSnippetHtml,
+} from './quick-search-utils';
 
 export interface QuickSearchModalProps {
   open: boolean;
@@ -42,13 +65,17 @@ export interface QuickSearchModalProps {
     rowTitle: string,
     peekPreference: DatabasePeekPreference,
   ) => void;
+  onServerSearch?: (
+    query: Omit<SearchQueryInput, 'workspace_id'>,
+  ) => Promise<SearchResponse | null>;
+  pageSize?: number;
   onCreatePage?: () => void;
   onToggleTheme?: () => void;
   onOpenSettings?: () => void;
   onOpenTrash?: () => void;
 }
 
-type DateRangePreset = 'any' | 'today' | '7d' | '30d' | 'custom';
+const DEFAULT_PAGE_SIZE = 20;
 
 /**
  * Unicode-safe, diacritic-insensitive normalizer (mirrors Postgres `unaccent` + `lower`).
@@ -106,8 +133,8 @@ function highlightMatch(text: string, rawQuery: string): ReactNode {
     idx % 2 === 1 ? (
       <mark
         key={idx}
-        className="rounded-xs px-0.5 text-inherit"
-        style={{ backgroundColor: 'var(--yesson-accent-subtle)' }}
+        className="rounded-xs px-0.5 font-medium"
+        style={{ backgroundColor: 'var(--yesson-accent-subtle)', color: 'var(--yesson-text)' }}
       >
         {part}
       </mark>
@@ -115,6 +142,38 @@ function highlightMatch(text: string, rawQuery: string): ReactNode {
       <Fragment key={idx}>{part}</Fragment>
     ),
   );
+}
+
+/**
+ * Renders server `ts_headline()` `<mark>` snippets strictly as React nodes
+ * without `dangerouslySetInnerHTML` (zero XSS risk).
+ */
+function renderMarkedSnippetHtml(snippetHtml: string): ReactNode {
+  const segments = parseMarkedSnippetHtml(snippetHtml);
+  if (segments.length === 0) return null;
+  return segments.map((seg, idx) =>
+    seg.marked ? (
+      <mark
+        key={idx}
+        data-testid="quick-search-mark"
+        className="rounded-xs px-0.5 font-medium"
+        style={{ backgroundColor: 'var(--yesson-accent-subtle)', color: 'var(--yesson-text)' }}
+      >
+        {seg.text}
+      </mark>
+    ) : (
+      <Fragment key={idx}>{seg.text}</Fragment>
+    ),
+  );
+}
+
+function iconCoverToPageIcon(iconCover: IconCover | undefined): PageIcon | null {
+  const raw = iconCover?.icon;
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.type === 'emoji' && raw.value) return { type: 'emoji', value: raw.value };
+  if (raw.type === 'lucide' && raw.value) return { type: 'lucide', value: raw.value };
+  if (raw.type === 'url' && raw.value) return { type: 'url', value: raw.value };
+  return null;
 }
 
 function isLocalToday(iso: string | undefined): boolean {
@@ -130,6 +189,13 @@ function isLocalToday(iso: string | undefined): boolean {
 }
 
 type SearchResultEntry =
+  | {
+      kind: 'server_item';
+      key: string;
+      item: SearchResultItem;
+      updatedAt: string;
+      group: 'today' | 'older';
+    }
   | {
       kind: 'page';
       key: string;
@@ -174,6 +240,8 @@ export function QuickSearchModal({
   onSelectPage,
   onOpenPeek,
   onOpenDatabaseRow,
+  onServerSearch,
+  pageSize = DEFAULT_PAGE_SIZE,
   onCreatePage,
   onToggleTheme,
   onOpenSettings,
@@ -187,6 +255,7 @@ export function QuickSearchModal({
   const [query, setQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [titleOnly, setTitleOnly] = useState(false);
+  const [blockTypeFilter, setBlockTypeFilter] = useState<BlockTypeFilter>('all');
   const [createdBy, setCreatedBy] = useState<string>('');
   const [scopeFilter, setScopeFilter] = useState<string>(''); // '' | 'ts:<id>' | 'page:<id>'
   const [datePreset, setDatePreset] = useState<DateRangePreset>('any');
@@ -194,12 +263,25 @@ export function QuickSearchModal({
   const [dateTo, setDateTo] = useState<string>('');
   const [sort, setSort] = useState<SearchSort>('relevance');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [localVisibleLimit, setLocalVisibleLimit] = useState(pageSize);
+
+  // Server-backed search state (activated when `onServerSearch` is provided)
+  const [serverItems, setServerItems] = useState<SearchResultItem[] | null>(null);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [serverTotalIsEstimate, setServerTotalIsEstimate] = useState(false);
+  const [serverNextCursor, setServerNextCursor] = useState<string | null>(null);
+  const [serverHasMore, setServerHasMore] = useState(false);
+  const [serverLoading, setServerLoading] = useState(false);
+  const [serverLoadingMore, setServerLoadingMore] = useState(false);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onServerSearchRef = useRef(onServerSearch);
+  onServerSearchRef.current = onServerSearch;
+  const serverReqSeqRef = useRef(0);
 
   useFocusTrap({
     active: open,
@@ -216,11 +298,163 @@ export function QuickSearchModal({
       setQuery(initialQuery);
     }
     setSelectedIndex(0);
+    setLocalVisibleLimit(pageSize);
     return pushEscapeHandler(`quick-search-${escapeId}`, () => onCloseRef.current());
-  }, [open, escapeId, initialQuery]);
+  }, [open, escapeId, initialQuery, pageSize]);
+
+  // Reset local pagination window whenever query or filters change
+  useEffect(() => {
+    setLocalVisibleLimit(pageSize);
+  }, [
+    query,
+    titleOnly,
+    blockTypeFilter,
+    createdBy,
+    scopeFilter,
+    datePreset,
+    dateFrom,
+    dateTo,
+    sort,
+    pageSize,
+  ]);
+
+  // Server-backed search effect (debounced when typing, instant on open/filter change)
+  useEffect(() => {
+    if (!open || !onServerSearchRef.current) {
+      setServerItems(null);
+      setServerNextCursor(null);
+      setServerHasMore(false);
+      setServerTotal(0);
+      setServerTotalIsEstimate(false);
+      setServerLoading(false);
+      setServerLoadingMore(false);
+      return;
+    }
+
+    const reqId = ++serverReqSeqRef.current;
+    const delayMs = query.trim().length > 0 ? 120 : 0;
+
+    setServerLoading(true);
+    const timer = globalThis.setTimeout(() => {
+      const fn = onServerSearchRef.current;
+      if (!fn) return;
+      const payload = buildServerSearchRequest({
+        query,
+        titleOnly,
+        createdBy,
+        scopeFilter,
+        datePreset,
+        dateFrom,
+        dateTo,
+        blockTypeFilter,
+        sort,
+        limit: pageSize,
+      });
+
+      void fn(payload)
+        .then((res) => {
+          if (serverReqSeqRef.current !== reqId) return;
+          if (!res) {
+            setServerItems(null);
+            setServerNextCursor(null);
+            setServerHasMore(false);
+            setServerTotal(0);
+            setServerTotalIsEstimate(false);
+          } else {
+            setServerItems(res.items);
+            setServerNextCursor(res.next_cursor ?? null);
+            setServerHasMore(Boolean(res.has_more && res.next_cursor));
+            setServerTotal(res.total);
+            setServerTotalIsEstimate(Boolean(res.total_is_estimate));
+          }
+          setServerLoading(false);
+        })
+        .catch(() => {
+          if (serverReqSeqRef.current !== reqId) return;
+          // Graceful fallback to instant local search on transient network errors
+          setServerItems(null);
+          setServerNextCursor(null);
+          setServerHasMore(false);
+          setServerLoading(false);
+        });
+    }, delayMs);
+
+    return () => {
+      globalThis.clearTimeout(timer);
+    };
+  }, [
+    open,
+    onServerSearch,
+    query,
+    titleOnly,
+    blockTypeFilter,
+    createdBy,
+    scopeFilter,
+    datePreset,
+    dateFrom,
+    dateTo,
+    sort,
+    pageSize,
+  ]);
+
+  const handleLoadMore = useCallback(() => {
+    if (serverItems !== null && onServerSearchRef.current) {
+      if (!serverNextCursor || serverLoadingMore) return;
+      const reqId = ++serverReqSeqRef.current;
+      setServerLoadingMore(true);
+      const payload = buildServerSearchRequest({
+        query,
+        titleOnly,
+        createdBy,
+        scopeFilter,
+        datePreset,
+        dateFrom,
+        dateTo,
+        blockTypeFilter,
+        sort,
+        limit: pageSize,
+        cursor: serverNextCursor,
+      });
+      void onServerSearchRef
+        .current(payload)
+        .then((res) => {
+          if (serverReqSeqRef.current !== reqId) return;
+          if (res) {
+            setServerItems((prev) => mergeCursorSearchItems(prev ?? [], res.items));
+            setServerNextCursor(res.next_cursor ?? null);
+            setServerHasMore(Boolean(res.has_more && res.next_cursor));
+            setServerTotal(res.total);
+            setServerTotalIsEstimate(Boolean(res.total_is_estimate));
+          }
+          setServerLoadingMore(false);
+        })
+        .catch(() => {
+          if (serverReqSeqRef.current !== reqId) return;
+          setServerLoadingMore(false);
+        });
+      return;
+    }
+
+    setLocalVisibleLimit((prev) => prev + pageSize);
+  }, [
+    serverItems,
+    serverNextCursor,
+    serverLoadingMore,
+    query,
+    titleOnly,
+    createdBy,
+    scopeFilter,
+    datePreset,
+    dateFrom,
+    dateTo,
+    blockTypeFilter,
+    sort,
+    pageSize,
+  ]);
 
   const activeFilterCount =
     (titleOnly ? 1 : 0) +
+    (blockTypeFilter !== 'all' ? 1 : 0) +
     (createdBy ? 1 : 0) +
     (scopeFilter ? 1 : 0) +
     (datePreset !== 'any' ? 1 : 0);
@@ -241,180 +475,35 @@ export function QuickSearchModal({
     return chain.join(' / ');
   };
 
-  const { todayItems, olderItems, actionItems, flatItems } = useMemo(() => {
+  const {
+    todayItems,
+    olderItems,
+    actionItems,
+    flatItems,
+    hasMoreResults,
+    shownContentCount,
+    totalContentCount,
+    totalIsEstimate,
+  } = useMemo(() => {
     if (!open) {
       return {
-        todayItems: [] as Array<Extract<SearchResultEntry, { kind: 'page' | 'database_row' }>>,
-        olderItems: [] as Array<Extract<SearchResultEntry, { kind: 'page' | 'database_row' }>>,
+        todayItems: [] as Array<
+          Extract<SearchResultEntry, { kind: 'page' | 'database_row' | 'server_item' }>
+        >,
+        olderItems: [] as Array<
+          Extract<SearchResultEntry, { kind: 'page' | 'database_row' | 'server_item' }>
+        >,
         actionItems: [] as Array<Extract<SearchResultEntry, { kind: 'action' }>>,
         flatItems: [] as SearchResultEntry[],
+        hasMoreResults: false,
+        shownContentCount: 0,
+        totalContentCount: 0,
+        totalIsEstimate: false,
       };
     }
+
     const normQuery = normalizeForSearch(query);
     const tokens = normQuery ? normQuery.split(/\s+/).filter(Boolean) : [];
-
-    // Date bounds
-    let fromTs: number | null = null;
-    let toTs: number | null = null;
-    const now = Date.now();
-    if (datePreset === 'today') {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      fromTs = startOfDay.getTime();
-    } else if (datePreset === '7d') {
-      fromTs = now - 7 * 24 * 60 * 60 * 1000;
-    } else if (datePreset === '30d') {
-      fromTs = now - 30 * 24 * 60 * 60 * 1000;
-    } else if (datePreset === 'custom') {
-      if (dateFrom) fromTs = new Date(dateFrom).getTime();
-      if (dateTo) toTs = new Date(`${dateTo}T23:59:59.999Z`).getTime();
-    }
-
-    // Scope filter (teamspace or in-page subtree)
-    let allowedPageIds: Set<string> | null = null;
-    let requiredTeamspaceId: string | null = null;
-    if (scopeFilter.startsWith('page:')) {
-      allowedPageIds = collectSubtreeIds(pages, scopeFilter.slice(5));
-    } else if (scopeFilter.startsWith('ts:')) {
-      requiredTeamspaceId = scopeFilter.slice(3);
-    }
-
-    const recentRank = new Map<string, number>();
-    const recentVisitedAt = new Map<string, string>();
-    recentVisits.forEach((v, idx) => {
-      recentRank.set(v.pageId, idx);
-      recentVisitedAt.set(v.pageId, v.visitedAt);
-    });
-
-    const matchedContent: Array<Extract<SearchResultEntry, { kind: 'page' | 'database_row' }>> = [];
-
-    for (const page of pages) {
-      if (createdBy && page.createdBy !== createdBy) continue;
-      if (allowedPageIds && !allowedPageIds.has(page.id)) continue;
-      if (requiredTeamspaceId && page.teamspaceId !== requiredTeamspaceId) continue;
-
-      const updatedMs = page.updatedAt ? new Date(page.updatedAt).getTime() : now;
-      if (fromTs !== null && updatedMs < fromTs) continue;
-      if (toTs !== null && updatedMs > toTs) continue;
-
-      const normTitle = normalizeForSearch(page.title || 'Untitled');
-      const bodyText = titleOnly ? '' : getPagePlainText(page.id);
-      const normBody = titleOnly ? '' : normalizeForSearch(bodyText);
-
-      const effectiveTs = recentVisitedAt.get(page.id) ?? page.updatedAt ?? '';
-      const group: 'today' | 'older' = isLocalToday(effectiveTs) ? 'today' : 'older';
-
-      if (tokens.length === 0) {
-        const recIdx = recentRank.get(page.id);
-        const recScore = recIdx !== undefined ? 1000 - recIdx : 0;
-        matchedContent.push({
-          kind: 'page',
-          key: `page:${page.id}`,
-          page,
-          score: recScore,
-          snippet: bodyText ? bodyText.slice(0, 120) : '',
-          updatedAt: page.updatedAt ?? '',
-          group,
-        });
-        continue;
-      }
-
-      const titleMatch = tokens.every((t) => normTitle.includes(t));
-      const bodyMatch = !titleOnly && tokens.every((t) => normBody.includes(t));
-      const combinedMatch =
-        !titleOnly &&
-        !titleMatch &&
-        !bodyMatch &&
-        tokens.every((t) => `${normTitle} ${normBody}`.includes(t));
-
-      if (!titleMatch && !bodyMatch && !combinedMatch) continue;
-
-      let score = 0;
-      if (normTitle === normQuery) score += 100;
-      else if (normTitle.startsWith(normQuery)) score += 60;
-      else if (titleMatch) score += 40;
-      if (bodyMatch) score += 20;
-      if (combinedMatch) score += 10;
-
-      matchedContent.push({
-        kind: 'page',
-        key: `page:${page.id}`,
-        page,
-        score,
-        snippet: bodyText ? extractSnippet(bodyText, normQuery) : '',
-        updatedAt: page.updatedAt ?? '',
-        group,
-      });
-    }
-
-    // Include Database Rows when not filtered to a mismatched page/teamspace or user
-    if (!createdBy && !allowedPageIds && !requiredTeamspaceId) {
-      for (const col of dbStore.collectionList) {
-        const normColTitle = normalizeForSearch(col.title);
-        for (const row of col.rows) {
-          const updatedMs = row.updatedAt ? new Date(row.updatedAt).getTime() : now;
-          if (fromTs !== null && updatedMs < fromTs) continue;
-          if (toTs !== null && updatedMs > toTs) continue;
-
-          const rowTitle = row.title || 'Untitled';
-          const normRowTitle = normalizeForSearch(rowTitle);
-          const snippetSource = titleOnly ? '' : row.contentSnippet || '';
-          const normSnippet = titleOnly ? '' : normalizeForSearch(snippetSource);
-
-          if (tokens.length === 0) continue; // Keep empty-query view focused on recent pages + actions
-
-          const titleMatch = tokens.every((t) => normRowTitle.includes(t));
-          const bodyMatch = !titleOnly && tokens.every((t) => normSnippet.includes(t));
-          const combinedMatch =
-            !titleMatch &&
-            !bodyMatch &&
-            tokens.every((t) => `${normRowTitle} ${normColTitle} ${normSnippet}`.includes(t));
-
-          if (!titleMatch && !bodyMatch && !combinedMatch) continue;
-
-          let score = 0;
-          if (normRowTitle === normQuery) score += 95;
-          else if (normRowTitle.startsWith(normQuery)) score += 55;
-          else if (titleMatch) score += 35;
-          if (bodyMatch) score += 18;
-          if (combinedMatch) score += 8;
-
-          matchedContent.push({
-            kind: 'database_row',
-            key: `row:${col.id}:${row.id}`,
-            collectionId: col.id,
-            collectionTitle: col.title,
-            collectionIcon: col.icon,
-            rowId: row.id,
-            rowTitle,
-            score,
-            snippet: snippetSource ? extractSnippet(snippetSource, normQuery) : '',
-            updatedAt: row.updatedAt,
-            group: isLocalToday(row.updatedAt) ? 'today' : 'older',
-          });
-        }
-      }
-    }
-
-    matchedContent.sort((a, b) => {
-      if (sort === 'edited_desc') return b.updatedAt.localeCompare(a.updatedAt);
-      if (sort === 'edited_asc') return a.updatedAt.localeCompare(b.updatedAt);
-      if (sort === 'created_desc') {
-        const aC = a.kind === 'page' ? (a.page.createdAt ?? a.updatedAt) : a.updatedAt;
-        const bC = b.kind === 'page' ? (b.page.createdAt ?? b.updatedAt) : b.updatedAt;
-        return bC.localeCompare(aC);
-      }
-      if (sort === 'created_asc') {
-        const aC = a.kind === 'page' ? (a.page.createdAt ?? a.updatedAt) : a.updatedAt;
-        const bC = b.kind === 'page' ? (b.page.createdAt ?? b.updatedAt) : b.updatedAt;
-        return aC.localeCompare(bC);
-      }
-      if (b.score !== a.score) return b.score - a.score;
-      return b.updatedAt.localeCompare(a.updatedAt);
-    });
-
-    const today = matchedContent.filter((item) => item.group === 'today');
-    const older = matchedContent.filter((item) => item.group === 'older');
 
     const baseActions: Array<Extract<SearchResultEntry, { kind: 'action' }>> = [];
     if (onCreatePage) {
@@ -470,11 +559,218 @@ export function QuickSearchModal({
             return tokens.every((t) => hay.includes(t));
           });
 
+    // Server-backed mode: preserve exact server ranking, ts_headline snippets & cursor paging
+    if (serverItems !== null) {
+      const entries: Array<Extract<SearchResultEntry, { kind: 'server_item' }>> = serverItems.map(
+        (item) => ({
+          kind: 'server_item',
+          key: `server:${item.page_id}`,
+          item,
+          updatedAt: item.updated_at,
+          group: isLocalToday(item.updated_at) ? 'today' : 'older',
+        }),
+      );
+      const today = entries.filter((e) => e.group === 'today');
+      const older = entries.filter((e) => e.group === 'older');
+      return {
+        todayItems: today,
+        olderItems: older,
+        actionItems: actions,
+        flatItems: [...today, ...older, ...actions] as SearchResultEntry[],
+        hasMoreResults: serverHasMore && Boolean(serverNextCursor),
+        shownContentCount: entries.length,
+        totalContentCount: Math.max(serverTotal, entries.length),
+        totalIsEstimate: serverTotalIsEstimate,
+      };
+    }
+
+    // Local-offline / fallback mode
+    let fromTs: number | null = null;
+    let toTs: number | null = null;
+    const now = Date.now();
+    if (datePreset === 'today') {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      fromTs = startOfDay.getTime();
+    } else if (datePreset === '7d') {
+      fromTs = now - 7 * 24 * 60 * 60 * 1000;
+    } else if (datePreset === '30d') {
+      fromTs = now - 30 * 24 * 60 * 60 * 1000;
+    } else if (datePreset === 'custom') {
+      if (dateFrom) fromTs = new Date(dateFrom).getTime();
+      if (dateTo) toTs = new Date(`${dateTo}T23:59:59.999Z`).getTime();
+    }
+
+    let allowedPageIds: Set<string> | null = null;
+    let requiredTeamspaceId: string | null = null;
+    if (scopeFilter.startsWith('page:')) {
+      allowedPageIds = collectSubtreeIds(pages, scopeFilter.slice(5));
+    } else if (scopeFilter.startsWith('ts:')) {
+      requiredTeamspaceId = scopeFilter.slice(3);
+    }
+
+    const recentRank = new Map<string, number>();
+    const recentVisitedAt = new Map<string, string>();
+    recentVisits.forEach((v, idx) => {
+      recentRank.set(v.pageId, idx);
+      recentVisitedAt.set(v.pageId, v.visitedAt);
+    });
+
+    const dbBlockIds = new Set(dbStore.collectionList.map((c) => c.id));
+
+    const matchedContent: Array<Extract<SearchResultEntry, { kind: 'page' | 'database_row' }>> = [];
+
+    if (blockTypeFilter === 'all' || blockTypeFilter === 'page' || blockTypeFilter === 'database') {
+      for (const page of pages) {
+        const isDbContainer = dbBlockIds.has(page.id);
+        if (blockTypeFilter === 'page' && isDbContainer) continue;
+        if (blockTypeFilter === 'database' && !isDbContainer) continue;
+        if (createdBy && page.createdBy !== createdBy) continue;
+        if (allowedPageIds && !allowedPageIds.has(page.id)) continue;
+        if (requiredTeamspaceId && page.teamspaceId !== requiredTeamspaceId) continue;
+
+        const updatedMs = page.updatedAt ? new Date(page.updatedAt).getTime() : now;
+        if (fromTs !== null && updatedMs < fromTs) continue;
+        if (toTs !== null && updatedMs > toTs) continue;
+
+        const normTitle = normalizeForSearch(page.title || 'Untitled');
+        const bodyText = titleOnly ? '' : getPagePlainText(page.id);
+        const normBody = titleOnly ? '' : normalizeForSearch(bodyText);
+
+        const effectiveTs = recentVisitedAt.get(page.id) ?? page.updatedAt ?? '';
+        const group: 'today' | 'older' = isLocalToday(effectiveTs) ? 'today' : 'older';
+
+        if (tokens.length === 0) {
+          const recIdx = recentRank.get(page.id);
+          const recScore = recIdx !== undefined ? 1000 - recIdx : 0;
+          matchedContent.push({
+            kind: 'page',
+            key: `page:${page.id}`,
+            page,
+            score: recScore,
+            snippet: bodyText ? bodyText.slice(0, 120) : '',
+            updatedAt: page.updatedAt ?? '',
+            group,
+          });
+          continue;
+        }
+
+        const titleMatch = tokens.every((t) => normTitle.includes(t));
+        const bodyMatch = !titleOnly && tokens.every((t) => normBody.includes(t));
+        const combinedMatch =
+          !titleOnly &&
+          !titleMatch &&
+          !bodyMatch &&
+          tokens.every((t) => `${normTitle} ${normBody}`.includes(t));
+
+        if (!titleMatch && !bodyMatch && !combinedMatch) continue;
+
+        let score = 0;
+        if (normTitle === normQuery) score += 100;
+        else if (normTitle.startsWith(normQuery)) score += 60;
+        else if (titleMatch) score += 40;
+        if (bodyMatch) score += 20;
+        if (combinedMatch) score += 10;
+
+        matchedContent.push({
+          kind: 'page',
+          key: `page:${page.id}`,
+          page,
+          score,
+          snippet: bodyText ? extractSnippet(bodyText, normQuery) : '',
+          updatedAt: page.updatedAt ?? '',
+          group,
+        });
+      }
+    }
+
+    // Include Database Rows when not filtered to a mismatched page/teamspace, user, or non-row type
+    if (
+      (blockTypeFilter === 'all' || blockTypeFilter === 'row') &&
+      !createdBy &&
+      !allowedPageIds &&
+      !requiredTeamspaceId
+    ) {
+      for (const col of dbStore.collectionList) {
+        const normColTitle = normalizeForSearch(col.title);
+        for (const row of col.rows) {
+          const updatedMs = row.updatedAt ? new Date(row.updatedAt).getTime() : now;
+          if (fromTs !== null && updatedMs < fromTs) continue;
+          if (toTs !== null && updatedMs > toTs) continue;
+
+          const rowTitle = row.title || 'Untitled';
+          const normRowTitle = normalizeForSearch(rowTitle);
+          const snippetSource = titleOnly ? '' : row.contentSnippet || '';
+          const normSnippet = titleOnly ? '' : normalizeForSearch(snippetSource);
+
+          if (tokens.length === 0 && blockTypeFilter !== 'row') continue;
+
+          let score = 10;
+          if (tokens.length > 0) {
+            const titleMatch = tokens.every((t) => normRowTitle.includes(t));
+            const bodyMatch = !titleOnly && tokens.every((t) => normSnippet.includes(t));
+            const combinedMatch =
+              !titleMatch &&
+              !bodyMatch &&
+              tokens.every((t) => `${normRowTitle} ${normColTitle} ${normSnippet}`.includes(t));
+
+            if (!titleMatch && !bodyMatch && !combinedMatch) continue;
+
+            score = 0;
+            if (normRowTitle === normQuery) score += 95;
+            else if (normRowTitle.startsWith(normQuery)) score += 55;
+            else if (titleMatch) score += 35;
+            if (bodyMatch) score += 18;
+            if (combinedMatch) score += 8;
+          }
+
+          matchedContent.push({
+            kind: 'database_row',
+            key: `row:${col.id}:${row.id}`,
+            collectionId: col.id,
+            collectionTitle: col.title,
+            collectionIcon: col.icon,
+            rowId: row.id,
+            rowTitle,
+            score,
+            snippet: snippetSource ? extractSnippet(snippetSource, normQuery) : '',
+            updatedAt: row.updatedAt,
+            group: isLocalToday(row.updatedAt) ? 'today' : 'older',
+          });
+        }
+      }
+    }
+
+    matchedContent.sort((a, b) => {
+      if (sort === 'edited_desc') return b.updatedAt.localeCompare(a.updatedAt);
+      if (sort === 'edited_asc') return a.updatedAt.localeCompare(b.updatedAt);
+      if (sort === 'created_desc') {
+        const aC = a.kind === 'page' ? (a.page.createdAt ?? a.updatedAt) : a.updatedAt;
+        const bC = b.kind === 'page' ? (b.page.createdAt ?? b.updatedAt) : b.updatedAt;
+        return bC.localeCompare(aC);
+      }
+      if (sort === 'created_asc') {
+        const aC = a.kind === 'page' ? (a.page.createdAt ?? a.updatedAt) : a.updatedAt;
+        const bC = b.kind === 'page' ? (b.page.createdAt ?? b.updatedAt) : b.updatedAt;
+        return aC.localeCompare(bC);
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+
+    const visibleContent = matchedContent.slice(0, localVisibleLimit);
+    const today = visibleContent.filter((item) => item.group === 'today');
+    const older = visibleContent.filter((item) => item.group === 'older');
+
     return {
       todayItems: today,
       olderItems: older,
       actionItems: actions,
       flatItems: [...today, ...older, ...actions] as SearchResultEntry[],
+      hasMoreResults: matchedContent.length > visibleContent.length,
+      shownContentCount: visibleContent.length,
+      totalContentCount: matchedContent.length,
+      totalIsEstimate: false,
     };
   }, [
     open,
@@ -482,6 +778,7 @@ export function QuickSearchModal({
     dbStore.collectionList,
     query,
     titleOnly,
+    blockTypeFilter,
     createdBy,
     scopeFilter,
     datePreset,
@@ -490,6 +787,12 @@ export function QuickSearchModal({
     sort,
     recentVisits,
     getPagePlainText,
+    localVisibleLimit,
+    serverItems,
+    serverHasMore,
+    serverNextCursor,
+    serverTotal,
+    serverTotalIsEstimate,
     onCreatePage,
     onToggleTheme,
     onOpenSettings,
@@ -508,6 +811,25 @@ export function QuickSearchModal({
   if (!open) return null;
 
   const executeItem = (target: SearchResultEntry, peek: boolean) => {
+    if (target.kind === 'server_item') {
+      const { item } = target;
+      if (item.block_type === 'row' && onOpenDatabaseRow) {
+        for (const col of dbStore.collectionList) {
+          if (col.rows.some((r) => r.id === item.page_id)) {
+            onOpenDatabaseRow(col.id, item.page_id, item.title || 'Untitled', 'side');
+            onClose();
+            return;
+          }
+        }
+      }
+      if (peek) {
+        onOpenPeek(item.page_id, 'side');
+      } else {
+        onSelectPage(item.page_id, item.block_uuid);
+      }
+      onClose();
+      return;
+    }
     if (target.kind === 'page') {
       if (peek) {
         onOpenPeek(target.page.id, 'side');
@@ -550,6 +872,7 @@ export function QuickSearchModal({
 
   const resetFilters = () => {
     setTitleOnly(false);
+    setBlockTypeFilter('all');
     setCreatedBy('');
     setScopeFilter('');
     setDatePreset('any');
@@ -608,6 +931,94 @@ export function QuickSearchModal({
       );
     }
 
+    if (item.kind === 'server_item') {
+      const hit = item.item;
+      const isRow = hit.block_type === 'row';
+      const isDatabase = hit.block_type === 'database';
+      const breadcrumb = hit.breadcrumb_titles.join(' / ');
+      const testId = isRow ? `quick-search-row-${hit.page_id}` : `quick-search-item-${hit.page_id}`;
+      const snippetNode = hit.snippet_html
+        ? renderMarkedSnippetHtml(hit.snippet_html)
+        : hit.snippet
+          ? highlightMatch(hit.snippet, query)
+          : null;
+
+      return (
+        <div
+          key={item.key}
+          id={optionId}
+          ref={(el) => {
+            itemRefs.current[globalIdx] = el;
+          }}
+          role="option"
+          aria-selected={isSelected}
+          data-testid={testId}
+          className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors cursor-pointer ${
+            isSelected ? 'yesson-active' : 'yesson-hover'
+          }`}
+          style={isSelected ? { backgroundColor: 'var(--yesson-accent-subtle)' } : undefined}
+          onMouseEnter={() => setSelectedIndex(globalIdx)}
+          onClick={() => executeItem(item, false)}
+        >
+          <div className="flex flex-1 items-start gap-2.5 text-left min-w-0">
+            <span className="mt-0.5 shrink-0">
+              {isRow || isDatabase ? (
+                <Database size={14} className="opacity-75" />
+              ) : (
+                <PageIconDisplay icon={iconCoverToPageIcon(hit.icon_cover)} size="sm" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-medium text-[13px]">
+                  {highlightMatch(hit.title || 'Untitled', query)}
+                </span>
+                {(isRow || isDatabase) && (
+                  <span
+                    className="shrink-0 rounded px-1 py-0.25 text-[10px] font-medium border"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                  >
+                    {isDatabase ? 'Database' : 'Row'}
+                  </span>
+                )}
+                {breadcrumb && (
+                  <span
+                    className="truncate text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    — {breadcrumb}
+                  </span>
+                )}
+              </div>
+              {snippetNode && (
+                <p
+                  data-testid="quick-search-snippet"
+                  className="mt-0.5 truncate text-[11px]"
+                  style={{ color: isSelected ? 'var(--yesson-text)' : 'var(--yesson-text-muted)' }}
+                >
+                  {snippetNode}
+                </p>
+              )}
+            </div>
+          </div>
+          <span
+            title="Open in Side Peek (Shift+Enter)"
+            className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 yesson-hover transition-opacity cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              executeItem(item, true);
+            }}
+          >
+            <PanelRight size={12} />
+            Peek
+          </span>
+        </div>
+      );
+    }
+
     if (item.kind === 'database_row') {
       return (
         <div
@@ -644,8 +1055,9 @@ export function QuickSearchModal({
               </div>
               {item.snippet && (
                 <p
+                  data-testid="quick-search-snippet"
                   className="mt-0.5 truncate text-[11px]"
-                  style={{ color: 'var(--yesson-text-muted)' }}
+                  style={{ color: isSelected ? 'var(--yesson-text)' : 'var(--yesson-text-muted)' }}
                 >
                   {highlightMatch(item.snippet, query)}
                 </p>
@@ -705,6 +1117,7 @@ export function QuickSearchModal({
             </div>
             {item.snippet && (
               <p
+                data-testid="quick-search-snippet"
                 className="mt-0.5 truncate text-[11px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
@@ -820,7 +1233,7 @@ export function QuickSearchModal({
           </button>
         </div>
 
-        {/* Collapsible Notion-Style Filter Bar (hidden until Filters toggle is clicked) */}
+        {/* Collapsible Notion-Style Facet Filter Bar (Teamspace, Author, Date, Title only, Type) */}
         {showFilters && (
           <div
             id={filterBarId}
@@ -854,6 +1267,20 @@ export function QuickSearchModal({
             </button>
 
             <Select
+              ariaLabel="Type"
+              data-testid="search-filter-type"
+              value={blockTypeFilter}
+              onValueChange={(v) => setBlockTypeFilter(v as BlockTypeFilter)}
+              className="h-6 rounded-full px-2 text-[11px]"
+              options={[
+                { value: 'all', label: 'Type: All', icon: <Layers size={11} /> },
+                { value: 'page', label: 'Pages' },
+                { value: 'database', label: 'Databases' },
+                { value: 'row', label: 'Database rows' },
+              ]}
+            />
+
+            <Select
               ariaLabel="Sort results"
               data-testid="search-filter-sort"
               value={sort}
@@ -869,13 +1296,13 @@ export function QuickSearchModal({
             />
 
             <Select
-              ariaLabel="Created by"
+              ariaLabel="Author"
               data-testid="search-filter-created-by"
               value={createdBy}
               onValueChange={setCreatedBy}
               className="h-6 rounded-full px-2 text-[11px]"
               options={[
-                { value: '', label: 'Created by: Anyone', icon: <User size={11} /> },
+                { value: '', label: 'Author: Anyone', icon: <User size={11} /> },
                 ...people.map((person) => ({
                   value: person.id,
                   label: person.name,
@@ -884,13 +1311,13 @@ export function QuickSearchModal({
             />
 
             <Select
-              ariaLabel="In page or teamspace"
+              ariaLabel="Teamspace or page"
               data-testid="search-filter-scope"
               value={scopeFilter}
               onValueChange={setScopeFilter}
               className="h-6 max-w-44 rounded-full px-2 text-[11px]"
               options={[
-                { value: '', label: 'In: Everywhere', icon: <FolderTree size={11} /> },
+                { value: '', label: 'Teamspace: All', icon: <FolderTree size={11} /> },
                 ...teamspaces.map((ts) => ({
                   value: `ts:${ts.id}`,
                   label: `${ts.icon} ${ts.name}`,
@@ -957,7 +1384,7 @@ export function QuickSearchModal({
           </div>
         )}
 
-        {/* Grouped Results List: Today / Older / Actions */}
+        {/* Grouped Results List: Today / Older / Load More / Actions */}
         <div
           id={resultsId}
           data-testid="quick-search-results"
@@ -974,7 +1401,7 @@ export function QuickSearchModal({
               className="py-10 text-center"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              No matching pages or database rows found.
+              {serverLoading ? 'Searching…' : 'No matching pages or database rows found.'}
             </div>
           ) : (
             <>
@@ -1021,6 +1448,24 @@ export function QuickSearchModal({
                 </div>
               )}
 
+              {hasMoreResults && (
+                <div className="px-2 py-1">
+                  <button
+                    type="button"
+                    data-testid="quick-search-load-more"
+                    disabled={serverLoadingMore}
+                    onClick={handleLoadMore}
+                    className="w-full rounded-md border px-3 py-1.5 text-center text-[11px] font-medium yesson-hover cursor-pointer disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text)',
+                    }}
+                  >
+                    {serverLoadingMore ? 'Loading more…' : 'Load more'}
+                  </button>
+                </div>
+              )}
+
               {actionItems.length > 0 && (
                 <div
                   role="group"
@@ -1056,9 +1501,10 @@ export function QuickSearchModal({
           }}
         >
           <span>↑↓ Navigate · ↵ Open · ⇧↵ Side Peek · Esc Close</span>
-          <span>
-            {todayItems.length + olderItems.length} result
-            {todayItems.length + olderItems.length === 1 ? '' : 's'}
+          <span data-testid="quick-search-count">
+            {hasMoreResults || totalContentCount > shownContentCount
+              ? `Showing ${shownContentCount} of ${totalContentCount.toLocaleString()}${totalIsEstimate ? '+' : ''}`
+              : `${shownContentCount} result${shownContentCount === 1 ? '' : 's'}`}
           </span>
         </footer>
       </div>
