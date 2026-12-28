@@ -1,0 +1,66 @@
+# Yesson Production Reverse Proxy & Automatic HTTPS (ADR-0009 / MS-16)
+#
+# Configures two isolated origins:
+#   1. Primary application origin (`YESSON_DOMAIN`, default `yesson.localhost`):
+#      - Single-node SPA + PWA (`sw.js`, `manifest.webmanifest`) + REST API (`yesson-server:3001`)
+#      - Hocuspocus Yjs WebSocket collaboration (`/ws*` -> `yesson-server:1234`)
+#      - Optional Streamable HTTP MCP (`/mcp*`, `/.well-known/oauth-protected-resource*`)
+#   2. Isolated user-uploaded content origin (`YESSON_USERCONTENT_DOMAIN`):
+#      - Serves ONLY `GET`/`HEAD /internal/blobs/*` with strict sandbox CSP & `nosniff`
+#      - Blocks all API/auth/control-plane routes on the `usercontent.` origin (`404`)
+#
+# TLS modes via `YESSON_TLS_DIRECTIVE`:
+#   - `internal` (default): Caddy Local CA for `.localhost`, home LAN, and NAS deployments
+#   - `you@example.com`: Automatic Let's Encrypt / ZeroSSL ACME HTTPS for public domains
+#   - `/etc/caddy/certs/server.crt /etc/caddy/certs/server.key`: Custom uploaded TLS certificate
+
+{$YESSON_DOMAIN:yesson.localhost} {
+	tls {$YESSON_TLS_DIRECTIVE:internal}
+	encode zstd gzip
+
+	# Hocuspocus Yjs real-time collaboration WebSocket endpoint
+	handle_path /ws* {
+		reverse_proxy yesson-server:1234
+	}
+
+	# Optional Streamable HTTP MCP server (`--profile mcp`)
+	@mcp path /mcp /mcp/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/*
+	handle @mcp {
+		reverse_proxy {$YESSON_MCP_UPSTREAM:yesson-mcp:3002}
+	}
+
+	# Primary Yesson API, auth, `/host-admin/*`, and single-node SPA static bundle
+	handle {
+		reverse_proxy yesson-server:3001
+	}
+}
+
+# Isolated user-uploaded content origin (`USERCONTENT_ORIGIN` — MS-14 / ADR-0009)
+# Zero cookie sharing with the primary application origin; strictly GET/HEAD signed blobs only.
+{$YESSON_USERCONTENT_DOMAIN:usercontent.yesson.localhost} {
+	tls {$YESSON_TLS_DIRECTIVE:internal}
+
+	header {
+		Content-Security-Policy "default-src 'none'; sandbox"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Resource-Policy "cross-origin"
+		-Server
+	}
+
+	@allowed_blob {
+		method GET HEAD
+		path /internal/blobs/*
+	}
+
+	handle @allowed_blob {
+		reverse_proxy yesson-server:3001 {
+			header_up -Cookie
+		}
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+}

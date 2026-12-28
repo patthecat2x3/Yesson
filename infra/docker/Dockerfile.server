@@ -25,17 +25,22 @@ COPY apps/mcp/package.json apps/mcp/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/desktop/package.json apps/desktop/package.json
 
-RUN pnpm install --frozen-lockfile --ignore-scripts --filter @yesson/server...
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @yesson/server... --filter @yesson/web...
 
-# Copy only source files required to compile @yesson/server and its workspace dependencies
+# Copy workspace sources required to compile @yesson/server and @yesson/web (single-node SERVE_WEB_DIST)
 COPY packages/contracts packages/contracts
 COPY packages/formula packages/formula
 COPY packages/storage packages/storage
+COPY packages/editor packages/editor
+COPY packages/ui packages/ui
 COPY apps/mcp apps/mcp
 COPY apps/server apps/server
+COPY apps/web apps/web
 
 RUN pnpm --filter @yesson/server... build \
+  && pnpm --filter @yesson/web... build \
   && pnpm --filter @yesson/server deploy --prod --ignore-scripts /prod/server \
+  && cp -R apps/web/dist /prod/web-dist \
   && rm -rf \
     /prod/server/src \
     /prod/server/tsconfig*.json \
@@ -43,7 +48,7 @@ RUN pnpm --filter @yesson/server... build \
     /prod/server/node_modules/@yesson/*/tsconfig*.json \
   && find /prod/server/dist /prod/server/node_modules/@yesson -type f \
     \( -name '*.test.js' -o -name '*.test.d.ts' -o -name '*.map' \) -delete \
-  && chmod -R a-w /prod/server
+  && chmod -R a-w /prod/server /prod/web-dist
 
 # ---------------------------------------------------------------------------
 # Stage 2: Minimal Hardened Runtime (non-root UID 10001, read-only rootfs ready)
@@ -70,12 +75,14 @@ RUN rm -rf \
 
 WORKDIR /app
 
-# Application files are owned by root and read-only to UID 10001
+# Application files and built web SPA are owned by root and read-only to UID 10001
 COPY --from=builder --chown=root:root /prod/server /app
+COPY --from=builder --chown=root:root /prod/web-dist /app/web-dist
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3001 \
+    WEB_DIST_DIR=/app/web-dist \
     YESSON_DATA_DIR=/var/lib/yesson \
     BLOB_STORE_LOCAL_DIR=/var/lib/yesson/blobs \
     TMPDIR=/tmp

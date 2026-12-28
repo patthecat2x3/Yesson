@@ -23,6 +23,7 @@ import {
   HostingControlPlaneService,
   type HostingControlPlaneServiceOptions,
 } from './modules/hosting/service.js';
+import { registerStaticWebDist } from './modules/hosting/static-web.js';
 import { registerCommentRoutes } from './modules/comments/routes.js';
 import { CommentsService } from './modules/comments/service.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
@@ -376,17 +377,19 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     }
   });
 
-  app.setNotFoundHandler((request, reply) => {
-    const err = createApiError(
-      404,
-      'not_found',
-      `Route ${request.method} ${request.url} not found`,
-      {
-        requestId: request.id,
-      },
-    );
-    return reply.status(404).send(err);
-  });
+  if (!config.serveWebDist) {
+    app.setNotFoundHandler((request, reply) => {
+      const err = createApiError(
+        404,
+        'not_found',
+        `Route ${request.method} ${request.url} not found`,
+        {
+          requestId: request.id,
+        },
+      );
+      return reply.status(404).send(err);
+    });
+  }
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HttpError) {
@@ -508,6 +511,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     registerAuthContextHook(app, authAdapter, {
       requireAuth: config.requireAuth,
       allowActorSpoofing: config.allowActorSpoofing,
+      serveWebDist: config.serveWebDist,
     });
 
     const securityPolicyService = new SecurityPolicyService(db, {
@@ -926,6 +930,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     registerAuthContextHook(app, options.authAdapter ?? null, {
       requireAuth: config.requireAuth,
       allowActorSpoofing: config.allowActorSpoofing,
+      serveWebDist: config.serveWebDist,
     });
     registerRateLimiting(app, { rateLimitService });
     if (options.searchAdapter) {
@@ -967,6 +972,16 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         }
       : {}),
   });
+
+  // Single-node static web serving (`SERVE_WEB_DIST=true` — ADR-0009 / P-M16-02).
+  // Registered last so every API, auth, public, media, and `/host-admin/*` route
+  // matches first, while static assets and SPA routes serve cleanly via `@fastify/static`.
+  if (config.serveWebDist) {
+    await registerStaticWebDist(app, {
+      webDistDir: config.webDistDir,
+      ...(config.usercontentOrigin ? { usercontentOrigin: config.usercontentOrigin } : {}),
+    });
+  }
 
   return app;
 }

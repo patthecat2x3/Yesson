@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.0.0",
+    "@fastify/static": "^11.0.0",
     "@hocuspocus/extension-redis": "2.15.2",
     "@hocuspocus/server": "^2.15.2",
     "@scalar/fastify-api-reference": "^1.89.0",

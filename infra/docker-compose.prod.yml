@@ -1,0 +1,218 @@
+# Yesson Production Single-Node & Modular Docker Compose Stack (ADR-0009 / MS-16)
+#
+# Default single-node stack (Web SPA + REST API + Hocuspocus WS + Postgres 17 + Caddy HTTPS):
+#   docker compose -f infra/docker-compose.prod.yml up -d
+#
+# Optional profiles (combine as needed):
+#   --profile mcp        Enable Streamable HTTP MCP server (`yesson-mcp`)
+#   --profile valkey     Enable Valkey 8 for horizontal WS scaling & distributed rate limiting
+#   --profile seaweedfs  Enable Apache-2.0 SeaweedFS S3-compatible blob storage (NAS/VPS)
+#
+# Before production boot, generate strong >= 32-byte values in `.env` for:
+#   AUTH_SECRET, HOST_ADMIN_TOKEN, and POSTGRES_PASSWORD.
+
+name: yesson-prod
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-yesson}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password_before_prod}
+      POSTGRES_DB: ${POSTGRES_DB:-yesson}
+    volumes:
+      - yesson_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-yesson} -d ${POSTGRES_DB:-yesson}']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - yesson_internal
+
+  yesson-server:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.server
+    image: ${YESSON_SERVER_IMAGE:-yesson-server:latest}
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3001'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      SERVE_WEB_DIST: ${SERVE_WEB_DIST:-true}
+      WEB_DIST_DIR: /app/web-dist
+      DATABASE_URL: postgres://${POSTGRES_USER:-yesson}:${POSTGRES_PASSWORD:-change_me_postgres_password_before_prod}@postgres:5432/${POSTGRES_DB:-yesson}
+      VALKEY_URL: ${VALKEY_URL:-}
+      ENABLE_PG_BOSS: ${ENABLE_PG_BOSS:-true}
+      ENABLE_HOCUSPOCUS: ${ENABLE_HOCUSPOCUS:-true}
+      HOCUSPOCUS_PORT: '1234'
+      REQUIRE_AUTH: 'true'
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      HOST_ADMIN_TOKEN: ${HOST_ADMIN_TOKEN:-}
+      HOST_ADMIN_ALLOW_LOOPBACK: ${HOST_ADMIN_ALLOW_LOOPBACK:-false}
+      HOST_ADMIN_LOOPBACK_ONLY: ${HOST_ADMIN_LOOPBACK_ONLY:-false}
+      AUTH_BASE_URL: https://${YESSON_DOMAIN:-yesson.localhost}
+      USERCONTENT_ORIGIN: https://${YESSON_USERCONTENT_DOMAIN:-usercontent.yesson.localhost}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://yesson.localhost}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      YESSON_SECURITY_PRESET: ${YESSON_SECURITY_PRESET:-medium}
+      YESSON_DATA_DIR: /var/lib/yesson
+      BLOB_STORE_DRIVER: ${BLOB_STORE_DRIVER:-local-fs}
+      BLOB_STORE_LOCAL_DIR: /var/lib/yesson/blobs
+      BACKUP_ROOT: /var/lib/yesson/backups
+      BLOB_STORE_S3_ENDPOINT: ${BLOB_STORE_S3_ENDPOINT:-http://seaweedfs:8333}
+      BLOB_STORE_S3_REGION: ${BLOB_STORE_S3_REGION:-us-east-1}
+      BLOB_STORE_S3_BUCKET: ${BLOB_STORE_S3_BUCKET:-yesson-blobs}
+      BLOB_STORE_S3_ACCESS_KEY_ID: ${BLOB_STORE_S3_ACCESS_KEY_ID:-}
+      BLOB_STORE_S3_SECRET_ACCESS_KEY: ${BLOB_STORE_S3_SECRET_ACCESS_KEY:-}
+      BLOB_STORE_S3_FORCE_PATH_STYLE: ${BLOB_STORE_S3_FORCE_PATH_STYLE:-true}
+    volumes:
+      - yesson_server_data:/var/lib/yesson
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health').then(async (r) => { if (!r.ok) process.exit(1); const b = await r.json(); process.exit(b && b.status === 'ok' ? 0 : 1); }).catch(() => process.exit(1));",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - yesson_internal
+
+  yesson-mcp:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.mcp
+    image: ${YESSON_MCP_IMAGE:-yesson-mcp:latest}
+    profiles:
+      - mcp
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    depends_on:
+      yesson-server:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: '3002'
+      YESSON_API_URL: http://yesson-server:3001
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-https://yesson.localhost}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-yesson.localhost,yesson-mcp:3002}
+      MCP_MAX_BODY_BYTES: ${MCP_MAX_BODY_BYTES:-1048576}
+      MCP_SESSION_IDLE_TTL_MS: ${MCP_SESSION_IDLE_TTL_MS:-1800000}
+      MCP_SESSION_ABSOLUTE_TTL_MS: ${MCP_SESSION_ABSOLUTE_TTL_MS:-14400000}
+      MCP_MAX_SESSIONS: ${MCP_MAX_SESSIONS:-100}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/health').then(async (r) => { if (!r.ok) process.exit(1); const b = await r.json(); process.exit(b && b.status === 'ok' ? 0 : 1); }).catch(() => process.exit(1));",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - yesson_internal
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles:
+      - valkey
+    restart: unless-stopped
+    command: ['valkey-server', '--appendonly', 'yes']
+    volumes:
+      - yesson_valkey_data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - yesson_internal
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    profiles:
+      - seaweedfs
+    restart: unless-stopped
+    command: ['server', '-dir=/data', '-s3', '-s3.port=8333', '-master.volumeSizeLimitMB=1024']
+    volumes:
+      - yesson_seaweedfs_data:/data
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null 2>&1 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - yesson_internal
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    depends_on:
+      yesson-server:
+        condition: service_healthy
+    ports:
+      - '${YESSON_HTTP_PORT:-80}:80'
+      - '${YESSON_HTTPS_PORT:-443}:443'
+      - '${YESSON_HTTPS_PORT:-443}:443/udp'
+    environment:
+      YESSON_DOMAIN: ${YESSON_DOMAIN:-yesson.localhost}
+      YESSON_USERCONTENT_DOMAIN: ${YESSON_USERCONTENT_DOMAIN:-usercontent.yesson.localhost}
+      YESSON_TLS_DIRECTIVE: ${YESSON_TLS_DIRECTIVE:-internal}
+      YESSON_MCP_UPSTREAM: ${YESSON_MCP_UPSTREAM:-yesson-mcp:3002}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - yesson_caddy_data:/data
+      - yesson_caddy_config:/config
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - yesson_internal
+
+networks:
+  yesson_internal:
+    driver: bridge
+
+volumes:
+  yesson_postgres_data:
+  yesson_server_data:
+  yesson_valkey_data:
+  yesson_seaweedfs_data:
+  yesson_caddy_data:
+  yesson_caddy_config:

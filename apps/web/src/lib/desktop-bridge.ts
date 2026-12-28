@@ -196,3 +196,206 @@ export async function desktopTakePendingDeepLink(): Promise<string | null> {
 export async function desktopShowMainWindow(): Promise<void> {
   await invokeDesktop<void>('desktop_show_main_window');
 }
+
+// ---------------------------------------------------------------------------
+// Local-Host Lifecycle Controller IPC Bridge (ADR-0009 / MS-16)
+// ---------------------------------------------------------------------------
+
+export type DesktopHostLifecycleState =
+  'bootstrap' | 'stopped' | 'starting' | 'running' | 'degraded' | 'stopping' | 'crashed';
+
+export type DesktopHostBindMode = 'local_only' | 'lan';
+
+export type DesktopHostLanTlsMode =
+  'none' | 'caddy_local_ca' | 'custom_tls_cert' | 'tailscale_wireguard';
+
+export type DesktopHostLanHttpsStatus =
+  'https_verified' | 'loopback_secure_origin' | 'insecure_lan_http' | 'unconfigured';
+
+export type DesktopHostLogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export type DesktopHostLogComponent = 'supervisor' | 'postgres' | 'server' | 'bootstrap';
+
+export interface DesktopHostLogEntry {
+  seq: number;
+  timestampMs: number;
+  level: DesktopHostLogLevel;
+  component: DesktopHostLogComponent;
+  message: string;
+  redacted: boolean;
+}
+
+export interface DesktopHostPortAllocation {
+  serverPort: number;
+  hocuspocusPort: number;
+  postgresPort: number;
+  reallocated: string[];
+}
+
+export interface DesktopHostManagedProcessStatus {
+  name: string;
+  running: boolean;
+  pid: number | null;
+  restartCount: number;
+  lastExitCode: number | null;
+  lastError: string | null;
+}
+
+export interface DesktopHostLanStatusSummary {
+  bindMode: DesktopHostBindMode;
+  bindHost: string;
+  requireAuth: boolean;
+  lanTlsMode: DesktopHostLanTlsMode;
+  httpsStatus: DesktopHostLanHttpsStatus;
+  pwaAndWebauthnReady: boolean;
+  primaryUrl: string;
+  lanIpv4Addresses: string[];
+  lanUrls: string[];
+  supportedLanTlsPaths: string[];
+  warnings: string[];
+}
+
+export interface DesktopHostConfig {
+  dataDir: string;
+  bindMode: DesktopHostBindMode;
+  requireAuth: boolean;
+  securityPreset: string;
+  preferredServerPort: number;
+  preferredHocuspocusPort: number;
+  preferredPostgresPort: number;
+  lanTlsMode: DesktopHostLanTlsMode;
+  publicHttpsUrl: string | null;
+  usercontentOrigin: string | null;
+  customTlsCertPath: string | null;
+  customTlsKeyPath: string | null;
+  autoStartOnLaunch: boolean;
+  crashRecovery: {
+    enabled: boolean;
+    maxRestartAttempts: number;
+    crashWindowSecs: number;
+    baseBackoffMs: number;
+    maxBackoffMs: number;
+    pollIntervalMs: number;
+  };
+  binaries: {
+    postgresBin: string | null;
+    postgresArgs: string[];
+    pgCtlBin: string | null;
+    initdbBin: string | null;
+    serverBin: string | null;
+    serverArgs: string[];
+    webDistDir: string | null;
+    workingDir: string | null;
+  };
+}
+
+export interface DesktopHostStatusSnapshot {
+  state: DesktopHostLifecycleState;
+  bootstrapMode: boolean;
+  bindMode: DesktopHostBindMode;
+  bindHost: string;
+  dataDir: string;
+  requireAuth: boolean;
+  securityPreset: string;
+  ports: DesktopHostPortAllocation;
+  postgres: DesktopHostManagedProcessStatus;
+  server: DesktopHostManagedProcessStatus;
+  lanStatus: DesktopHostLanStatusSummary;
+  totalRestarts: number;
+  lastCrashReason: string | null;
+  logCount: number;
+  latestLogSeq: number;
+}
+
+export interface DesktopDataDirValidationResult {
+  valid: boolean;
+  normalizedPath: string;
+  exists: boolean;
+  writable: boolean;
+  isNetworkShare: boolean;
+  isCloudSyncFolder: boolean;
+  warnings: string[];
+  error: string | null;
+}
+
+export interface DesktopDataDirPickResult {
+  selectedPath: string | null;
+  cancelled: boolean;
+  validation: DesktopDataDirValidationResult | null;
+  error: string | null;
+}
+
+export interface DesktopSwitchBindModeRequest {
+  bindMode: DesktopHostBindMode;
+  requireAuth?: boolean;
+  lanTlsMode?: DesktopHostLanTlsMode;
+  publicHttpsUrl?: string;
+  customTlsCertPath?: string;
+  customTlsKeyPath?: string;
+  restartIfRunning?: boolean;
+}
+
+export async function hostGetStatus(): Promise<DesktopHostStatusSnapshot | null> {
+  return invokeDesktop<DesktopHostStatusSnapshot>('host_get_status');
+}
+
+export async function hostGetConfig(): Promise<DesktopHostConfig | null> {
+  return invokeDesktop<DesktopHostConfig>('host_get_config');
+}
+
+export async function hostSaveConfig(config: DesktopHostConfig): Promise<DesktopHostConfig | null> {
+  return invokeDesktop<DesktopHostConfig>('host_save_config', { config });
+}
+
+export async function hostStart(): Promise<DesktopHostStatusSnapshot | null> {
+  return invokeDesktop<DesktopHostStatusSnapshot>('host_start');
+}
+
+export async function hostStop(): Promise<DesktopHostStatusSnapshot | null> {
+  return invokeDesktop<DesktopHostStatusSnapshot>('host_stop');
+}
+
+export async function hostRestart(): Promise<DesktopHostStatusSnapshot | null> {
+  return invokeDesktop<DesktopHostStatusSnapshot>('host_restart');
+}
+
+export async function hostSwitchBindMode(
+  request: DesktopSwitchBindModeRequest,
+): Promise<DesktopHostStatusSnapshot | null> {
+  return invokeDesktop<DesktopHostStatusSnapshot>('host_switch_bind_mode', { request });
+}
+
+export async function hostAllocatePorts(): Promise<DesktopHostPortAllocation | null> {
+  return invokeDesktop<DesktopHostPortAllocation>('host_allocate_ports');
+}
+
+export async function hostSetDataDir(path: string): Promise<DesktopDataDirValidationResult | null> {
+  return invokeDesktop<DesktopDataDirValidationResult>('host_set_data_dir', { path });
+}
+
+export async function hostPickDataDir(
+  applySelection = false,
+): Promise<DesktopDataDirPickResult | null> {
+  return invokeDesktop<DesktopDataDirPickResult>('host_pick_data_dir', { applySelection });
+}
+
+export async function hostGetLogs(options?: {
+  sinceSeq?: number;
+  limit?: number;
+  component?: DesktopHostLogComponent;
+}): Promise<DesktopHostLogEntry[]> {
+  const logs = await invokeDesktop<DesktopHostLogEntry[]>('host_get_logs', {
+    sinceSeq: options?.sinceSeq ?? null,
+    limit: options?.limit ?? null,
+    component: options?.component ?? null,
+  });
+  return logs ?? [];
+}
+
+export async function hostClearLogs(): Promise<void> {
+  await invokeDesktop<void>('host_clear_logs');
+}
+
+export async function hostGetLanStatus(): Promise<DesktopHostLanStatusSummary | null> {
+  return invokeDesktop<DesktopHostLanStatusSummary>('host_get_lan_status');
+}

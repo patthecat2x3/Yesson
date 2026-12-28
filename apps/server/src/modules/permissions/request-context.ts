@@ -1,6 +1,7 @@
 import { type AuthSessionResponse, isUuidV7 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
+import { isReservedBackendPath } from '../hosting/static-web.js';
 import type { AuthAdapter } from '../identity/auth-adapter.js';
 import { fastifyHeadersToWebHeaders } from '../identity/routes.js';
 
@@ -86,6 +87,18 @@ function isSignedBlobFetchRequest(request: FastifyRequest): boolean {
   return hasToken || hasSignedUrl;
 }
 
+function isStaticWebDistRoute(request: FastifyRequest, serveWebDist: boolean): boolean {
+  if (!serveWebDist) {
+    return false;
+  }
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    return false;
+  }
+  const pathOnly = request.url.split('?')[0] ?? '/';
+  return !isReservedBackendPath(pathOnly);
+}
+
 /**
  * Registers Fastify preHandler hook that resolves the authenticated actor from
  * Better Auth session cookies (or `x-actor-id` header strictly in `NODE_ENV=test`
@@ -94,9 +107,10 @@ function isSignedBlobFetchRequest(request: FastifyRequest): boolean {
 export function registerAuthContextHook(
   app: FastifyInstance,
   authAdapter: AuthAdapter | null,
-  options: { requireAuth: boolean; allowActorSpoofing?: boolean },
+  options: { requireAuth: boolean; allowActorSpoofing?: boolean; serveWebDist?: boolean },
 ): void {
   const allowActorSpoofing = Boolean(options.allowActorSpoofing);
+  const serveWebDist = Boolean(options.serveWebDist);
 
   app.decorateRequest('authSession', null);
   app.decorateRequest('actorId', null);
@@ -138,7 +152,8 @@ export function registerAuthContextHook(
       !request.isPublicLinkRequest &&
       !isPublicRoute(request.url) &&
       !isHostAdminRoute(request.url) &&
-      !isSignedBlobFetchRequest(request)
+      !isSignedBlobFetchRequest(request) &&
+      !isStaticWebDistRoute(request, serveWebDist)
     ) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
     }

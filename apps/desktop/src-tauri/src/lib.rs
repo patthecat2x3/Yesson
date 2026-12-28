@@ -1,7 +1,13 @@
+mod host_manager;
+
+use host_manager::{
+    DataDirPickResult, DataDirValidationResult, HostConfig, HostLogComponent, HostLogEntry,
+    HostManager, HostPortAllocation, HostStatusSnapshot, LanStatusSummary, SwitchBindModeRequest,
+};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -353,6 +359,93 @@ fn desktop_show_main_window(app: AppHandle) {
     reveal_main_window(&app);
 }
 
+// ---------------------------------------------------------------------------
+// Local-Host Lifecycle Controller IPC Commands (ADR-0009 / MS-16)
+// Operational in bootstrap mode even when yesson-server & Postgres are stopped.
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn host_get_status(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
+    host.get_status()
+}
+
+#[tauri::command]
+fn host_get_config(host: State<'_, Arc<HostManager>>) -> Result<HostConfig, String> {
+    host.get_config()
+}
+
+#[tauri::command]
+fn host_save_config(
+    host: State<'_, Arc<HostManager>>,
+    config: HostConfig,
+) -> Result<HostConfig, String> {
+    host.save_config(config)
+}
+
+#[tauri::command]
+fn host_start(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
+    host.start()
+}
+
+#[tauri::command]
+fn host_stop(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
+    host.stop()
+}
+
+#[tauri::command]
+fn host_restart(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
+    host.restart()
+}
+
+#[tauri::command]
+fn host_switch_bind_mode(
+    host: State<'_, Arc<HostManager>>,
+    request: SwitchBindModeRequest,
+) -> Result<HostStatusSnapshot, String> {
+    host.switch_bind_mode(request)
+}
+
+#[tauri::command]
+fn host_allocate_ports(host: State<'_, Arc<HostManager>>) -> Result<HostPortAllocation, String> {
+    host.allocate_ports()
+}
+
+#[tauri::command]
+fn host_set_data_dir(
+    host: State<'_, Arc<HostManager>>,
+    path: String,
+) -> Result<DataDirValidationResult, String> {
+    host.set_data_dir(&path)
+}
+
+#[tauri::command]
+fn host_pick_data_dir(
+    host: State<'_, Arc<HostManager>>,
+    apply_selection: Option<bool>,
+) -> Result<DataDirPickResult, String> {
+    host.pick_data_dir(apply_selection.unwrap_or(false))
+}
+
+#[tauri::command]
+fn host_get_logs(
+    host: State<'_, Arc<HostManager>>,
+    since_seq: Option<u64>,
+    limit: Option<usize>,
+    component: Option<HostLogComponent>,
+) -> Result<Vec<HostLogEntry>, String> {
+    host.get_logs(since_seq, limit, component)
+}
+
+#[tauri::command]
+fn host_clear_logs(host: State<'_, Arc<HostManager>>) -> Result<(), String> {
+    host.clear_logs()
+}
+
+#[tauri::command]
+fn host_get_lan_status(host: State<'_, Arc<HostManager>>) -> Result<LanStatusSummary, String> {
+    host.get_lan_status()
+}
+
 fn dispatch_deep_link(app: &AppHandle, raw_url: String) {
     reveal_main_window(app);
     let mut should_emit = true;
@@ -404,6 +497,33 @@ pub fn run() {
                     last_dispatched: None,
                 }),
             });
+
+            // Initialize local-host lifecycle controller in bootstrap mode (ADR-0009)
+            let host_config_dir = handle
+                .path()
+                .app_config_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("yesson-desktop"));
+            let host_data_dir = handle
+                .path()
+                .app_local_data_dir()
+                .unwrap_or_else(|_| host_config_dir.clone())
+                .join("local-host");
+            let host_manager = Arc::new(HostManager::load_or_default(
+                host_config_dir.join("host-config.json"),
+                host_data_dir,
+            ));
+
+            let log_emit_handle = handle.clone();
+            let status_emit_handle = handle.clone();
+            host_manager.set_event_sinks(
+                Some(Arc::new(move |entry| {
+                    let _ = log_emit_handle.emit("yesson://host-log", entry);
+                })),
+                Some(Arc::new(move |snapshot| {
+                    let _ = status_emit_handle.emit("yesson://host-status", snapshot);
+                })),
+            );
+            app.manage(host_manager);
 
             // Register yesson:// protocol handler at runtime for dev/portable installs
             #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -467,6 +587,9 @@ pub fn run() {
                         let _ = app_handle.emit("yesson://open-server-picker", ());
                     }
                     "quit" => {
+                        if let Some(hm) = app_handle.try_state::<Arc<HostManager>>() {
+                            let _ = hm.stop();
+                        }
                         app_handle.exit(0);
                     }
                     _ => {}
@@ -510,6 +633,19 @@ pub fn run() {
             desktop_send_notification,
             desktop_take_pending_deep_link,
             desktop_show_main_window,
+            host_get_status,
+            host_get_config,
+            host_save_config,
+            host_start,
+            host_stop,
+            host_restart,
+            host_switch_bind_mode,
+            host_allocate_ports,
+            host_set_data_dir,
+            host_pick_data_dir,
+            host_get_logs,
+            host_clear_logs,
+            host_get_lan_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Yesson desktop application");

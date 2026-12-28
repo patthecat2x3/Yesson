@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SecurityPresetSchema, type SecurityPreset } from '@yesson/contracts';
 import { parseEncryptionKeysEnv } from './modules/security/crypto-keyring.js';
 import {
@@ -61,6 +62,8 @@ export interface ServerConfig {
   explicitEnvKeys: ReadonlySet<string>;
   localDataDir: string;
   backupRoot: string;
+  serveWebDist: boolean;
+  webDistDir: string;
   hostAdminToken?: string | undefined;
   hostAdminAllowLoopback: boolean;
   hostAdminLoopbackOnly: boolean;
@@ -295,6 +298,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     env['YESSON_DATA_DIR'] ?? env['DATA_DIR'] ?? path.dirname(blobStoreLocalDir),
   );
   const backupRoot = path.resolve(env['BACKUP_ROOT'] ?? path.join(localDataDir, 'backups'));
+  const serveWebDist = env['SERVE_WEB_DIST'] === 'true';
+  const defaultWebDistDir = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../web/dist',
+  );
+  const webDistDir = path.resolve(
+    env['WEB_DIST_DIR']?.trim() ||
+      (fs.existsSync(path.resolve(process.cwd(), 'web-dist/index.html'))
+        ? path.resolve(process.cwd(), 'web-dist')
+        : defaultWebDistDir),
+  );
 
   const rawHostAdminToken = env['HOST_ADMIN_TOKEN']?.trim();
   if (
@@ -497,6 +511,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     explicitEnvKeys,
     localDataDir,
     backupRoot,
+    serveWebDist,
+    webDistDir,
     hostAdminAllowLoopback,
     hostAdminLoopbackOnly,
     authSecret,
