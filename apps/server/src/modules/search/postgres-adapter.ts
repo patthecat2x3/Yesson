@@ -332,13 +332,13 @@ export class PostgresSearchAdapter implements SearchAdapter {
         );
 
         // Tier 2: Cross-field GIN intersection (title + body) for unquoted multi-term queries
-        // when Tier 1 did not fill the requested page and no cursor/offset is active.
+        // ONLY when Tier 1 returned 0 matches and no cursor/offset is active.
         if (
           !cursor &&
           effectiveOffset === 0 &&
           !input.title_only &&
           parsed.crossFieldSimpleTokens.length >= 2 &&
-          collected.length < input.limit
+          collected.length === 0
         ) {
           const existingIds = new Set(collected.map((r) => r.page_id));
           const crossField = await this.executeCrossFieldFts(
@@ -358,8 +358,12 @@ export class PostgresSearchAdapter implements SearchAdapter {
           }
         }
 
-        // Tier 3: Selective pg_trgm fuzzy / typo fallback ONLY when FTS returned fewer than
-        // requested results, fuzzy is enabled, no quotes, and on the first page.
+        // Tier 3: Selective pg_trgm fuzzy / typo fallback ONLY when FTS returned 0 results
+        // (or when CJK / short substring fallback is needed), fuzzy is enabled, no quotes,
+        // and on the first page. Avoids paying 1M-row trigram scans or injecting fuzzy noise
+        // when exact GIN FTS already returned matches.
+        const shouldRunFuzzyFallback =
+          collected.length === 0 || (parsed.hasCjkOrShortToken && collected.length < input.limit);
         if (
           input.fuzzy &&
           !cursor &&
@@ -367,7 +371,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
           !parsed.hasQuotes &&
           !parsed.hasOr &&
           parsed.normalizedPositiveText.length >= 2 &&
-          collected.length < input.limit
+          shouldRunFuzzyFallback
         ) {
           const existingIds = new Set(collected.map((r) => r.page_id));
           const fuzzyRows = await this.executeFuzzyFallback(
@@ -571,6 +575,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
     prefixCtes: RawBuilder<unknown>[];
     blockWhere: RawBuilder<unknown>;
     hasRecursivePrefix: boolean;
+    hasExplicitAclSeed: boolean;
   }> {
     const prefixCtes: RawBuilder<unknown>[] = [];
     const conditions: RawBuilder<unknown>[] = [
@@ -578,6 +583,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       sql`b.deleted_at IS NULL`,
     ];
     let hasRecursivePrefix = false;
+    let hasExplicitAclSeed = false;
 
     if (input.in_page_id) {
       hasRecursivePrefix = true;
@@ -611,6 +617,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
 
     if (needsExplicitAclSeed(actor)) {
       hasRecursivePrefix = true;
+      hasExplicitAclSeed = true;
       prefixCtes.push(buildExplicitAccessSeedCte(actor!, 'acl_explicit_seed'));
       conditions.push(sql`b.id IN (SELECT id FROM acl_explicit_seed)`);
     }
@@ -730,6 +737,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes,
       blockWhere: sql.join(conditions, sql` AND `),
       hasRecursivePrefix,
+      hasExplicitAclSeed,
     };
   }
 
@@ -763,30 +771,37 @@ export class PostgresSearchAdapter implements SearchAdapter {
   private buildTitleFtsPredicate(parsed: ParsedSearchQuery, alias = 'b'): RawBuilder<unknown> {
     const b = sql.raw(alias);
     const q = parsed.positiveWebsearch;
-    const branches: RawBuilder<unknown>[] = [
-      sql`to_tsvector('simple', yesson_unaccent(coalesce(${b}.title, ''))) @@ websearch_to_tsquery('simple', yesson_unaccent(${q}))`,
-      sql`to_tsvector('english', yesson_unaccent(coalesce(${b}.title, ''))) @@ websearch_to_tsquery('english', yesson_unaccent(${q}))`,
-    ];
+    const branches: RawBuilder<unknown>[] = [];
     if (parsed.prefixSimpleTsQuery) {
+      // Prefix simple tsquery (`foo:* & bar:*`) is a strict superset of exact simple tsquery
       branches.push(
         sql`to_tsvector('simple', yesson_unaccent(coalesce(${b}.title, ''))) @@ to_tsquery('simple', ${parsed.prefixSimpleTsQuery})`,
       );
+    } else {
+      branches.push(
+        sql`to_tsvector('simple', yesson_unaccent(coalesce(${b}.title, ''))) @@ websearch_to_tsquery('simple', yesson_unaccent(${q}))`,
+      );
     }
+    branches.push(
+      sql`to_tsvector('english', yesson_unaccent(coalesce(${b}.title, ''))) @@ websearch_to_tsquery('english', yesson_unaccent(${q}))`,
+    );
     return sql`(${sql.join(branches, sql` OR `)})`;
   }
 
   private buildBodyFtsPredicate(parsed: ParsedSearchQuery, alias = 'bp'): RawBuilder<unknown> {
     const bp = sql.raw(alias);
     const q = parsed.positiveWebsearch;
-    const branches: RawBuilder<unknown>[] = [
-      sql`to_tsvector('simple', yesson_unaccent(coalesce(${bp}.plain_text, ''))) @@ websearch_to_tsquery('simple', yesson_unaccent(${q}))`,
-      sql`${bp}.fts_vector @@ websearch_to_tsquery('english', ${q})`,
-    ];
+    const branches: RawBuilder<unknown>[] = [];
     if (parsed.prefixSimpleTsQuery) {
       branches.push(
         sql`to_tsvector('simple', yesson_unaccent(coalesce(${bp}.plain_text, ''))) @@ to_tsquery('simple', ${parsed.prefixSimpleTsQuery})`,
       );
+    } else {
+      branches.push(
+        sql`to_tsvector('simple', yesson_unaccent(coalesce(${bp}.plain_text, ''))) @@ websearch_to_tsquery('simple', yesson_unaccent(${q}))`,
+      );
     }
+    branches.push(sql`${bp}.fts_vector @@ websearch_to_tsquery('english', ${q})`);
     return sql`(${sql.join(branches, sql` OR `)})`;
   }
 
@@ -840,7 +855,11 @@ export class PostgresSearchAdapter implements SearchAdapter {
   private buildFtsMergedCtes(
     input: NormalizedSearchInput,
     parsed: ParsedSearchQuery,
-    facetSql: { prefixCtes: RawBuilder<unknown>[]; blockWhere: RawBuilder<unknown> },
+    facetSql: {
+      prefixCtes: RawBuilder<unknown>[];
+      blockWhere: RawBuilder<unknown>;
+      hasExplicitAclSeed?: boolean;
+    },
   ): RawBuilder<unknown>[] {
     const ctes: RawBuilder<unknown>[] = [...facetSql.prefixCtes];
     const titlePred = this.buildTitleFtsPredicate(parsed, 'b');
@@ -861,21 +880,26 @@ export class PostgresSearchAdapter implements SearchAdapter {
     if (!input.title_only) {
       const bodyPred = this.buildBodyFtsPredicate(parsed, 'bp');
       const bodyScore = this.buildBodyScoreExpr(parsed, 'bp');
+      const bpScopePreds: RawBuilder<unknown>[] = [
+        sql`bp.workspace_id = ${input.workspace_id}::uuid`,
+        sql`bp.position > 0`,
+      ];
+      if (input.in_page_id) {
+        bpScopePreds.push(sql`bp.page_block_id IN (SELECT id FROM scoped_pages)`);
+      }
+      if (facetSql.hasExplicitAclSeed) {
+        bpScopePreds.push(sql`bp.page_block_id IN (SELECT id FROM acl_explicit_seed)`);
+      }
 
       ctes.push(sql`
-        content_hits AS (
+        content_hits AS MATERIALIZED (
           SELECT DISTINCT ON (bp.page_block_id)
             bp.page_block_id AS page_id,
             bp.block_uuid,
             bp.plain_text,
             ${bodyScore} AS content_score
           FROM block_projection bp
-          INNER JOIN block b
-            ON b.id = bp.page_block_id
-           AND b.workspace_id = bp.workspace_id
-          WHERE bp.workspace_id = ${input.workspace_id}::uuid
-            AND bp.position > 0
-            AND ${facetSql.blockWhere}
+          WHERE ${sql.join(bpScopePreds, sql` AND `)}
             AND ${bodyPred}
           ORDER BY bp.page_block_id, content_score DESC, bp.position ASC
         ),
@@ -906,8 +930,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
           FROM candidate_ids ci
           INNER JOIN block b
             ON b.id = ci.page_id
-           AND b.workspace_id = ${input.workspace_id}::uuid
-           AND b.deleted_at IS NULL
+           AND ${facetSql.blockWhere}
           LEFT JOIN title_hits th ON th.page_id = ci.page_id
           LEFT JOIN content_hits ch ON ch.page_id = ci.page_id
           WHERE ${exclPred}
@@ -995,7 +1018,9 @@ export class PostgresSearchAdapter implements SearchAdapter {
     const orderByRb = buildOrderBySql(input.sort, 'rb', true);
     return sql`
       WITH RECURSIVE ${sql.join(ctes, sql`, `)}
-      SELECT rb.*
+      SELECT
+        rb.*,
+        (SELECT count(*)::int FROM raw_batch) AS raw_batch_size
       FROM raw_batch rb
       INNER JOIN acl_effective ae
         ON ae.target_id = rb.page_id
@@ -1089,7 +1114,9 @@ export class PostgresSearchAdapter implements SearchAdapter {
     const orderByRb = buildOrderBySql(input.sort, 'rb', false);
     return sql`
       WITH RECURSIVE ${sql.join(ctes, sql`, `)}
-      SELECT rb.*
+      SELECT
+        rb.*,
+        (SELECT count(*)::int FROM raw_batch) AS raw_batch_size
       FROM raw_batch rb
       INNER JOIN acl_effective ae
         ON ae.target_id = rb.page_id
@@ -1180,6 +1207,15 @@ export class PostgresSearchAdapter implements SearchAdapter {
 
       if (collected.length >= targetRows) {
         break;
+      }
+
+      // Fast exit without re-running the FTS CTE when raw_batch_size is already known
+      // to be strictly smaller than batchSize (all matching workspace candidates exhausted).
+      if (res.rows.length > 0 && res.rows[0]!.raw_batch_size !== undefined) {
+        const knownRawCount = Number(res.rows[0]!.raw_batch_size);
+        if (knownRawCount < batchSize) {
+          break;
+        }
       }
 
       // Check whether raw_batch actually hit batchSize (meaning more candidates exist beyond
@@ -1551,21 +1587,26 @@ export class PostgresSearchAdapter implements SearchAdapter {
       }
       const bodyFuzzyPred = sql`(${sql.join(bodyPredBranches, sql` OR `)})`;
 
+      const bpFuzzyScope: RawBuilder<unknown>[] = [
+        sql`bp.workspace_id = ${input.workspace_id}::uuid`,
+        sql`bp.position > 0`,
+      ];
+      if (input.in_page_id) {
+        bpFuzzyScope.push(sql`bp.page_block_id IN (SELECT id FROM scoped_pages)`);
+      }
+      if (needsExplicitAclSeed(actor)) {
+        bpFuzzyScope.push(sql`bp.page_block_id IN (SELECT id FROM acl_explicit_seed)`);
+      }
+
       ctes.push(sql`
-        fuzzy_content_hits AS (
+        fuzzy_content_hits AS MATERIALIZED (
           SELECT DISTINCT ON (bp.page_block_id)
             bp.page_block_id AS page_id,
             bp.block_uuid,
             bp.plain_text,
             (word_similarity(${qNorm}, lower(yesson_unaccent(coalesce(bp.plain_text, '')))) * 0.75) AS content_score
           FROM block_projection bp
-          INNER JOIN block b
-            ON b.id = bp.page_block_id
-           AND b.workspace_id = bp.workspace_id
-          WHERE bp.workspace_id = ${input.workspace_id}::uuid
-            AND bp.position > 0
-            AND ${facetSql.blockWhere}
-            ${exclAlready}
+          WHERE ${sql.join(bpFuzzyScope, sql` AND `)}
             AND ${bodyFuzzyPred}
           ORDER BY bp.page_block_id, content_score DESC, bp.position ASC
         ),
@@ -1597,11 +1638,11 @@ export class PostgresSearchAdapter implements SearchAdapter {
           FROM fuzzy_ids fi
           INNER JOIN block b
             ON b.id = fi.page_id
-           AND b.workspace_id = ${input.workspace_id}::uuid
-           AND b.deleted_at IS NULL
+           AND ${facetSql.blockWhere}
           LEFT JOIN fuzzy_title_hits th ON th.page_id = fi.page_id
           LEFT JOIN fuzzy_content_hits ch ON ch.page_id = fi.page_id
           WHERE ${exclPred}
+            ${exclAlready}
           ORDER BY score DESC, b.updated_at DESC, b.id DESC
           LIMIT ${Math.max(needed * 4, 100)}
         )

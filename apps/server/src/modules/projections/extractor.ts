@@ -242,3 +242,27 @@ export function extractProjectionsFromYDoc(
 
   return { projections, links };
 }
+
+/**
+ * Encodes plain-text paragraph blocks into a valid Yjs `prosemirror` `Y.XmlFragment`
+ * binary snapshot (round-trips identically through `extractProjectionsFromYDoc`).
+ */
+export function encodeParagraphBlocksToYjsSnapshot(
+  blocks: readonly { blockUuid: string; text: string }[],
+): Buffer {
+  const ydoc = new Y.Doc();
+  try {
+    const frag = ydoc.getXmlFragment('prosemirror');
+    for (const blk of blocks) {
+      const para = new Y.XmlElement('paragraph');
+      para.setAttribute('blockId', blk.blockUuid);
+      const txt = new Y.XmlText();
+      txt.insert(0, blk.text);
+      para.insert(0, [txt]);
+      frag.push([para]);
+    }
+    return Buffer.from(Y.encodeStateAsUpdate(ydoc));
+  } finally {
+    ydoc.destroy();
+  }
+}

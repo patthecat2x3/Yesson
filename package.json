@@ -25,6 +25,7 @@
     "bench:postgres": "tsx benchmarks/postgres-100k.ts",
     "bench:graph": "tsx benchmarks/graph-10k.ts",
     "bench:query": "pnpm --filter @yesson/server exec tsx ../../benchmarks/query-engine-100k.ts",
+    "bench:search": "pnpm --filter @yesson/server exec tsx ../../benchmarks/search-1m.ts",
     "bench:formula": "tsx benchmarks/formula-10k.ts",
     "db:migrate": "pnpm --filter @yesson/server db:migrate",
     "yesson": "pnpm --filter @yesson/sdk yesson",
