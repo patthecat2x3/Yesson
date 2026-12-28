@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AppShellModals } from './components/AppShellModals';
 import { AuthGateView, FirstRunBootstrapView } from './components/auth';
 import { DesktopTabBar } from './components/DesktopTabBar';
+import { HostingPortalView } from './components/hosting';
 import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PublicPageView } from './components/PublicPageView';
 import { StandaloneFormView } from './components/StandaloneFormView';
@@ -150,6 +151,17 @@ export function App() {
     },
   });
 
+  if (overlay.hostingPortalOpen) {
+    return (
+      <HostingPortalView
+        resolvedTheme={resolvedTheme}
+        onToggleTheme={toggleThemeQuick}
+        onExitPortal={overlay.handleExitHostingPortal}
+        activeWorkspaceId={workspace.activeWorkspaceId}
+      />
+    );
+  }
+
   if (overlay.publicRouteSlug) {
     return (
       <PublicPageView
@@ -211,6 +223,7 @@ export function App() {
         bootstrapStatus={auth.bootstrapStatus}
         resolvedTheme={resolvedTheme}
         onToggleTheme={toggleThemeQuick}
+        onOpenHostingPortal={overlay.handleOpenHostingPortal}
         onBootstrapComplete={auth.handleBootstrapComplete}
         onAlreadyBootstrapped={auth.handleAlreadyBootstrapped}
       />
@@ -222,6 +235,7 @@ export function App() {
       <AuthGateView
         resolvedTheme={resolvedTheme}
         onToggleTheme={toggleThemeQuick}
+        onOpenHostingPortal={overlay.handleOpenHostingPortal}
         mfaRequired={auth.gate === 'mfa_challenge'}
         mfaStatus={auth.mfaStatus}
         pendingUser={auth.authenticatedUser}
@@ -322,6 +336,7 @@ export function App() {
           }}
           onOpenTemplates={() => overlay.setTemplatesOpen(true)}
           onOpenShortcuts={() => overlay.setShortcutsOpen(true)}
+          onOpenHostingPortal={overlay.handleOpenHostingPortal}
           onSelectPage={(id) => overlay.nav.navigate({ view: 'page', pageId: id })}
           onOpenPageInPeek={overlay.handleOpenPageInPeek}
           onOpenPageInBackgroundTab={

@@ -83,6 +83,7 @@ export interface PageTreeSidebarProps {
   onOpenSettings: () => void;
   onOpenTemplates: () => void;
   onOpenShortcuts: () => void;
+  onOpenHostingPortal?: () => void;
   onSelectPage: (pageId: string) => void;
   onOpenPageInPeek: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
   onOpenPageInBackgroundTab?: ((pageId: string) => void) | undefined;
@@ -172,6 +173,7 @@ export function PageTreeSidebar({
   onOpenSettings,
   onOpenTemplates,
   onOpenShortcuts,
+  onOpenHostingPortal,
   onSelectPage,
   onOpenPageInPeek,
   onOpenPageInBackgroundTab,
@@ -1687,6 +1689,22 @@ export function PageTreeSidebar({
         >
           Trash
         </DropdownMenuItem>
+        {onOpenHostingPortal && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              data-testid="open-hosting-portal-btn"
+              icon={<Shield size={14} />}
+              onClick={() => {
+                setMoreMenuOpen(false);
+                closeMobileDrawerIfOpen();
+                onOpenHostingPortal();
+              }}
+            >
+              Hosting Portal
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenu>
 
       {/* Portal: Per-page Row Context Menu */}

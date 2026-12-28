@@ -138,15 +138,26 @@ function enforceBrowserOriginSafety(
   request: FastifyRequest,
   allowedOrigins: ReadonlySet<string>,
 ): void {
+  const originHeader = firstHeaderValue(request.headers.origin);
   const secFetchSite = firstHeaderValue(request.headers['sec-fetch-site'])?.toLowerCase();
-  if (secFetchSite === 'cross-site' || secFetchSite === 'same-site') {
+  if (secFetchSite === 'cross-site') {
     throw new HttpError(403, 'forbidden', 'Cross-site requests to /host-admin/* are forbidden', {
       reason: 'host_admin_origin_rejected',
       sec_fetch_site: secFetchSite,
     });
   }
+  if (secFetchSite === 'same-site') {
+    const isOriginAllowed =
+      originHeader !== undefined &&
+      (isLoopbackOrigin(originHeader) || allowedOrigins.has(originHeader.toLowerCase()));
+    if (!isOriginAllowed) {
+      throw new HttpError(403, 'forbidden', 'Cross-site requests to /host-admin/* are forbidden', {
+        reason: 'host_admin_origin_rejected',
+        sec_fetch_site: secFetchSite,
+      });
+    }
+  }
 
-  const originHeader = firstHeaderValue(request.headers.origin);
   if (originHeader !== undefined) {
     const normalized = originHeader.toLowerCase();
     const isAllowed = isLoopbackOrigin(originHeader) || allowedOrigins.has(normalized);

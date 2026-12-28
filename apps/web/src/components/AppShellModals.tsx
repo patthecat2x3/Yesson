@@ -376,6 +376,7 @@ export function AppShellModals({
             config={desktop.desktopConfig}
             onClose={() => desktop.setServerPickerOpen(false)}
             onApplyServer={desktop.handleApplyDesktopConfig}
+            onOpenHostingPortal={overlay.handleOpenHostingPortal}
           />
           <QuickCaptureModal
             open={desktop.quickCaptureOpen}

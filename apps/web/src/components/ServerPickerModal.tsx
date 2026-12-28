@@ -14,6 +14,7 @@ export interface ServerPickerModalProps {
   config: DesktopConfig;
   onClose: () => void;
   onApplyServer: (nextConfig: DesktopConfig) => Promise<void> | void;
+  onOpenHostingPortal?: () => void;
 }
 
 export function ServerPickerModal({
@@ -22,6 +23,7 @@ export function ServerPickerModal({
   config,
   onClose,
   onApplyServer,
+  onOpenHostingPortal,
 }: ServerPickerModalProps) {
   const [nameInput, setNameInput] = useState('');
   const [urlInput, setUrlInput] = useState(config.activeServerUrl ?? 'http://127.0.0.1:3001');
@@ -372,15 +374,31 @@ export function ServerPickerModal({
           className="mt-5 flex items-center justify-between gap-2 border-t pt-3.5"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <button
-            type="button"
-            data-testid="server-picker-local-btn"
-            disabled={saving}
-            onClick={() => void handleContinueLocal()}
-            className="rounded-[7px] px-3 py-1.5 text-[12.5px] opacity-80 hover:opacity-100 yesson-hover cursor-pointer"
-          >
-            Continue in Local Mode
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="server-picker-local-btn"
+              disabled={saving}
+              onClick={() => void handleContinueLocal()}
+              className="rounded-[7px] px-3 py-1.5 text-[12.5px] opacity-80 hover:opacity-100 yesson-hover cursor-pointer"
+            >
+              Continue in Local Mode
+            </button>
+            {onOpenHostingPortal && (
+              <button
+                type="button"
+                data-testid="server-picker-hosting-portal-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenHostingPortal();
+                }}
+                className="rounded-[7px] border px-3 py-1.5 text-[12.5px] yesson-hover cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                Hosting Portal
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             {!isFirstLaunch && (
               <button

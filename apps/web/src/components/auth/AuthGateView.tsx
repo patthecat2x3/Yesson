@@ -39,6 +39,7 @@ export type MfaMethodTab = 'totp' | 'recovery' | 'passkey';
 export interface AuthGateViewProps {
   resolvedTheme: 'light' | 'dark';
   onToggleTheme: () => void;
+  onOpenHostingPortal?: () => void;
   mfaRequired?: boolean;
   mfaStatus?: MfaStatusResponse | null;
   pendingUser?: User | null;
@@ -51,6 +52,7 @@ export interface AuthGateViewProps {
 export function AuthGateView({
   resolvedTheme,
   onToggleTheme,
+  onOpenHostingPortal,
   mfaRequired = false,
   mfaStatus = null,
   pendingUser = null,
@@ -342,20 +344,37 @@ export function AuthGateView({
           </span>
           <span>Yesson</span>
         </div>
-        <button
-          type="button"
-          data-testid="auth-theme-toggle"
-          aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
-          className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs yesson-hover cursor-pointer"
-          style={{
-            borderColor: 'var(--yesson-control-border)',
-            color: 'var(--yesson-text)',
-          }}
-          onClick={onToggleTheme}
-        >
-          {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-          <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onOpenHostingPortal && (
+            <button
+              type="button"
+              data-testid="auth-hosting-portal-btn"
+              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs yesson-hover cursor-pointer"
+              style={{
+                borderColor: 'var(--yesson-control-border)',
+                color: 'var(--yesson-text)',
+              }}
+              onClick={onOpenHostingPortal}
+            >
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>Hosting Portal</span>
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="auth-theme-toggle"
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-control-border)',
+              color: 'var(--yesson-text)',
+            }}
+            onClick={onToggleTheme}
+          >
+            {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        </div>
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-6">

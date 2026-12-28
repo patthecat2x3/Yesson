@@ -242,6 +242,13 @@ export function useOverlayManager({
     return new URLSearchParams(window.location.search).get('page_id');
   });
 
+  const [hostingPortalOpen, setHostingPortalOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname;
+    if (p === '/hosting' || p.startsWith('/hosting/')) return true;
+    return new URLSearchParams(window.location.search).get('hosting') === '1';
+  });
+
   useEffect(() => {
     const onOpenForm = (e: Event) => {
       const detail = (e as CustomEvent<{ shareSlug?: string }>).detail;
@@ -257,6 +264,10 @@ export function useOverlayManager({
       const match = window.location.pathname.match(/^\/public\/([^/?#]+)/);
       setPublicRouteSlug(match?.[1] ? decodeURIComponent(match[1]) : params.get('public'));
       setPublicRoutePageId(params.get('page_id'));
+      const p = window.location.pathname;
+      setHostingPortalOpen(
+        p === '/hosting' || p.startsWith('/hosting/') || params.get('hosting') === '1',
+      );
     };
     window.addEventListener('yesson:open-standalone-form', onOpenForm);
     window.addEventListener('popstate', onPopState);
@@ -284,6 +295,23 @@ export function useOverlayManager({
     window.history.pushState({}, '', url.toString());
     setPublicRouteSlug(null);
     setPublicRoutePageId(null);
+  }, []);
+
+  const handleOpenHostingPortal = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.pathname = '/hosting';
+    url.searchParams.delete('public');
+    url.searchParams.delete('form');
+    window.history.pushState({}, '', url.toString());
+    setHostingPortalOpen(true);
+  }, []);
+
+  const handleExitHostingPortal = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.pathname = '/';
+    url.searchParams.delete('hosting');
+    window.history.pushState({}, '', url.toString());
+    setHostingPortalOpen(false);
   }, []);
 
   const handleStartSplitResize = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -386,6 +414,9 @@ export function useOverlayManager({
     publicRoutePageId,
     handleOpenPublicSlug,
     handleExitPublicView,
+    hostingPortalOpen,
+    handleOpenHostingPortal,
+    handleExitHostingPortal,
   };
 }
 
