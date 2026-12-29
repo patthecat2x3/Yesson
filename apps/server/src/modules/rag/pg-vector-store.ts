@@ -18,6 +18,9 @@ export type PgVectorStorageMode = 'pgvector' | 'real_array';
 
 const MAX_TOP_K = 200;
 const MAX_SUBTREE_DEPTH = 64;
+const NARROW_SCOPE_PAGE_THRESHOLD = 1000;
+const DEFAULT_HNSW_EF_SEARCH = 64;
+const DEFAULT_HNSW_MAX_SCAN_TUPLES = 100_000;
 
 interface PgVectorHitRow {
   chunk_id: string;
@@ -192,6 +195,7 @@ export function buildPgVectorPreFilteredSql(params: BuildPgVectorQueryParams): R
 
   const blockWhereSql = sql.join(blockConditions, sql` AND `);
 
+  const dimsLiteral = sql.raw(String(dims));
   const candidatePagesCte = sql`
     rag_candidate_pages AS (
       SELECT DISTINCT rc.page_id
@@ -204,7 +208,7 @@ export function buildPgVectorPreFilteredSql(params: BuildPgVectorQueryParams): R
       WHERE rc.workspace_id = ${wsId}::uuid
         AND rc.embedding IS NOT NULL
         AND rc.embedding_model = ${query.embeddingModel}
-        AND rc.embedding_dimensions = ${dims}
+        AND rc.embedding_dimensions = ${dimsLiteral}
         AND ${blockWhereSql}
     )
   `;
@@ -261,7 +265,7 @@ export function buildPgVectorPreFilteredSql(params: BuildPgVectorQueryParams): R
       WHERE rc.workspace_id = ${wsId}::uuid
         AND rc.embedding IS NOT NULL
         AND rc.embedding_model = ${query.embeddingModel}
-        AND rc.embedding_dimensions = ${dims}
+        AND rc.embedding_dimensions = ${dimsLiteral}
         ${minSimClause}
       ORDER BY ${distanceExpr} ASC, rc.id ASC
       LIMIT ${topK}
@@ -316,6 +320,142 @@ export function buildPgVectorPreFilteredSql(params: BuildPgVectorQueryParams): R
   `;
 }
 
+/**
+ * Builds the `pgvector` HNSW iterative-scan pre-filtered similarity query for
+ * large corpora (e.g. `1,000,000+` chunks) with broad actor access (workspace
+ * members or broadly-shared bots).
+ *
+ * Uses the exact partial HNSW index predicate (`embedding IS NOT NULL AND
+ * embedding_dimensions = D`) and single-key KNN `ORDER BY` so PostgreSQL drives
+ * execution from `idx_rag_chunk_embedding_hnsw_<D>` under
+ * `hnsw.iterative_scan = 'strict_order'`. Each candidate chunk is verified
+ * against `PermissionsService`'s canonical `acl_effective` CTE BEFORE `LIMIT`
+ * so unauthorized chunks NEVER enter top-k scoring (`ADR-0012`) while avoiding
+ * O(N) full-workspace ACL scans.
+ */
+export function buildPgVectorHnswIterativeSql(
+  params: Omit<BuildPgVectorQueryParams, 'storageMode'>,
+): RawBuilder<unknown> {
+  const { actor, query } = params;
+  const wsId = actor.workspaceId;
+  const cleanVector = assertFiniteVector(query.vector, 'query.vector');
+  const dims = cleanVector.length;
+  const dimsLiteral = sql.raw(String(dims));
+  const topK = Math.max(1, Math.min(Math.trunc(query.topK), MAX_TOP_K));
+  const filters: RagRetrievalFilter | undefined = query.filters;
+
+  const extraWhereConditions: RawBuilder<unknown>[] = [];
+  if (filters?.page_ids && filters.page_ids.length > 0) {
+    extraWhereConditions.push(sql`rc.page_id = ANY(${uuidArraySql(filters.page_ids)})`);
+  }
+  if (filters?.teamspace_id) {
+    extraWhereConditions.push(sql`b.teamspace_id = ${filters.teamspace_id}::uuid`);
+  }
+  if (filters?.created_by) {
+    extraWhereConditions.push(sql`b.created_by = ${filters.created_by}::uuid`);
+  }
+  if (filters?.date_from) {
+    extraWhereConditions.push(sql`b.updated_at >= ${filters.date_from}::timestamptz`);
+  }
+  if (filters?.date_to) {
+    extraWhereConditions.push(sql`b.updated_at <= ${filters.date_to}::timestamptz`);
+  }
+  if (filters?.block_types && filters.block_types.length > 0) {
+    extraWhereConditions.push(sql`b.type = ANY(${textArraySql(filters.block_types)})`);
+  }
+  if (filters?.in_page_id) {
+    extraWhereConditions.push(sql`
+      EXISTS (
+        WITH RECURSIVE rag_anc_check AS (
+          SELECT
+            ab.id,
+            ab.parent_id,
+            0 AS depth,
+            ARRAY[ab.id] AS path
+          FROM block ab
+          WHERE ab.workspace_id = ${wsId}::uuid
+            AND ab.id = rc.page_id
+            AND ab.deleted_at IS NULL
+
+          UNION ALL
+
+          SELECT
+            ap.id,
+            ap.parent_id,
+            ac.depth + 1 AS depth,
+            ac.path || ap.id
+          FROM rag_anc_check ac
+          INNER JOIN block ap
+            ON ap.id = ac.parent_id
+           AND ap.workspace_id = ${wsId}::uuid
+           AND ap.deleted_at IS NULL
+          WHERE ac.depth < ${MAX_SUBTREE_DEPTH}
+            AND NOT (ap.id = ANY(ac.path))
+        )
+        SELECT 1
+        FROM rag_anc_check
+        WHERE id = ${filters.in_page_id}::uuid
+      )
+    `);
+  }
+
+  const vecLiteral = formatPgVectorLiteral(cleanVector);
+  const vecCast = sql.raw(`vector(${dims})`);
+  const distanceExpr = sql`((rc.embedding::${vecCast}) <=> (${vecLiteral}::${vecCast}))`;
+  const similarityExpr = sql`(1.0 - ${distanceExpr})::double precision`;
+  const minSim = query.minSimilarity;
+  if (typeof minSim === 'number' && Number.isFinite(minSim)) {
+    extraWhereConditions.push(sql`(1.0 - ${distanceExpr}) >= ${minSim}`);
+  }
+
+  const aclCteBody = buildAclCteBody(actor, {
+    candidateCte: { name: 'rag_single_page', idColumn: 'page_id' },
+  });
+
+  const extraWhereSql =
+    extraWhereConditions.length > 0
+      ? sql`AND ${sql.join(extraWhereConditions, sql` AND `)}`
+      : sql``;
+
+  return sql`
+    SELECT
+      rc.id AS chunk_id,
+      rc.workspace_id,
+      rc.page_id,
+      b.title AS page_title,
+      b.teamspace_id,
+      rc.start_block_uuid,
+      rc.end_block_uuid,
+      rc.heading_path,
+      rc.chunk_index,
+      rc.content,
+      rc.content_hash,
+      rc.token_estimate,
+      ${similarityExpr} AS similarity,
+      rc.updated_at
+    FROM rag_chunk rc
+    INNER JOIN block b
+      ON b.id = rc.page_id
+     AND b.workspace_id = rc.workspace_id
+     AND b.deleted_at IS NULL
+    WHERE rc.workspace_id = ${wsId}::uuid
+      AND rc.embedding IS NOT NULL
+      AND rc.embedding_model = ${query.embeddingModel}
+      AND rc.embedding_dimensions = ${dimsLiteral}
+      ${extraWhereSql}
+      AND EXISTS (
+        WITH RECURSIVE
+          rag_single_page AS (SELECT rc.page_id AS page_id),
+          ${aclCteBody}
+        SELECT 1
+        FROM acl_effective
+        WHERE effective_rank >= 1
+      )
+    ORDER BY ${distanceExpr} ASC
+    LIMIT ${topK}
+  `;
+}
+
 export interface PgVectorStoreOptions {
   /**
    * When true (default), `querySimilar` gracefully executes exact cosine similarity
@@ -343,6 +483,7 @@ export class PgVectorStore implements VectorStore {
   private readonly allowRealArrayFallback: boolean;
   private readonly hnswIterativeScanMode: 'strict_order' | 'relaxed_order';
   private cachedStorageMode: PgVectorStorageMode | null = null;
+  private readonly hnswIndexDimsCache = new Map<number, boolean>();
 
   constructor(
     private readonly db: Kysely<Database>,
@@ -355,6 +496,32 @@ export class PgVectorStore implements VectorStore {
 
   resetCapabilityCache(): void {
     this.cachedStorageMode = null;
+    this.hnswIndexDimsCache.clear();
+  }
+
+  async hasHnswIndex(dims: number): Promise<boolean> {
+    if (!Number.isInteger(dims) || dims < 1 || dims > 8192) {
+      return false;
+    }
+    const cached = this.hnswIndexDimsCache.get(dims);
+    if (cached === true) {
+      return true;
+    }
+    const res = await sql<{ has_hnsw: boolean }>`
+      SELECT EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'rag_chunk'
+          AND indexdef ILIKE '%USING hnsw%'
+          AND indexdef ILIKE ${`%vector(${dims})%`}
+      ) AS has_hnsw
+    `.execute(this.db);
+    const hasHnsw = Boolean(res.rows[0]?.has_hnsw);
+    if (hasHnsw) {
+      this.hnswIndexDimsCache.set(dims, true);
+    }
+    return hasHnsw;
   }
 
   async getStorageMode(): Promise<PgVectorStorageMode> {
@@ -391,14 +558,22 @@ export class PgVectorStore implements VectorStore {
   private async applyHnswIterativeScan(trx: Transaction<Database>): Promise<void> {
     const modeLiteral =
       this.hnswIterativeScanMode === 'relaxed_order' ? 'relaxed_order' : 'strict_order';
-    await sql`SAVEPOINT sp_yesson_hnsw_iter`.execute(trx);
-    try {
-      await sql.raw(`SET LOCAL hnsw.iterative_scan = '${modeLiteral}'`).execute(trx);
-      await sql`RELEASE SAVEPOINT sp_yesson_hnsw_iter`.execute(trx);
-    } catch {
-      // pgvector < 0.8 does not expose hnsw.iterative_scan — roll back savepoint cleanly
-      await sql`ROLLBACK TO SAVEPOINT sp_yesson_hnsw_iter`.execute(trx);
-      await sql`RELEASE SAVEPOINT sp_yesson_hnsw_iter`.execute(trx);
+    const settings = [
+      `SET LOCAL hnsw.iterative_scan = '${modeLiteral}'`,
+      `SET LOCAL hnsw.ef_search = ${DEFAULT_HNSW_EF_SEARCH}`,
+      `SET LOCAL hnsw.max_scan_tuples = ${DEFAULT_HNSW_MAX_SCAN_TUPLES}`,
+    ];
+    for (let i = 0; i < settings.length; i += 1) {
+      const sp = `sp_yesson_hnsw_cfg_${i}`;
+      await sql.raw(`SAVEPOINT ${sp}`).execute(trx);
+      try {
+        await sql.raw(settings[i]!).execute(trx);
+        await sql.raw(`RELEASE SAVEPOINT ${sp}`).execute(trx);
+      } catch {
+        // Older pgvector versions may not expose iterative scan / max_scan_tuples GUCs
+        await sql.raw(`ROLLBACK TO SAVEPOINT ${sp}`).execute(trx);
+        await sql.raw(`RELEASE SAVEPOINT ${sp}`).execute(trx);
+      }
     }
   }
 
@@ -523,34 +698,51 @@ export class PgVectorStore implements VectorStore {
       return [];
     }
 
+    const dims = query.vector.length;
+    const useHnswIndex = storageMode === 'pgvector' ? await this.hasHnswIndex(dims) : false;
     const actor = await this.permissionsService.resolveActor(scope.workspaceId, scope.actorId);
 
     return this.db.transaction().execute(async (trx) => {
-      // Fast zero-leak short-circuit for non-members (guests/bots/anonymous) with 0 explicit shares
+      // Fast zero-leak short-circuit & scope-width probe for non-members (guests/bots/anonymous)
+      let explicitSeedCount: number | null = null;
       if (needsExplicitAclSeed(actor)) {
-        const seedCheck = await sql<{ has_any: boolean }>`
+        const probeLimit = NARROW_SCOPE_PAGE_THRESHOLD + 1;
+        const seedCheck = await sql<{ cnt: string }>`
           WITH RECURSIVE ${buildExplicitAccessSeedCte(actor, 'acl_explicit_seed')}
-          SELECT EXISTS (SELECT 1 FROM acl_explicit_seed) AS has_any
+          SELECT COUNT(*)::text AS cnt
+          FROM (SELECT 1 FROM acl_explicit_seed LIMIT ${probeLimit}) s
         `.execute(trx);
-        if (!seedCheck.rows[0]?.has_any) {
+        explicitSeedCount = Number(seedCheck.rows[0]?.cnt ?? 0);
+        if (explicitSeedCount === 0) {
           return [];
         }
       }
+
+      const hasNarrowPageIds =
+        Array.isArray(query.filters?.page_ids) &&
+        query.filters.page_ids.length > 0 &&
+        query.filters.page_ids.length <= NARROW_SCOPE_PAGE_THRESHOLD;
+      const isNarrowExplicitActor =
+        explicitSeedCount !== null && explicitSeedCount <= NARROW_SCOPE_PAGE_THRESHOLD;
+      const shouldUseHnswIterative =
+        storageMode === 'pgvector' && useHnswIndex && !hasNarrowPageIds && !isNarrowExplicitActor;
 
       if (storageMode === 'pgvector') {
         await this.applyHnswIterativeScan(trx);
       }
 
-      const querySql = buildPgVectorPreFilteredSql({
-        actor,
-        query,
-        storageMode,
-      });
+      const querySql = shouldUseHnswIterative
+        ? buildPgVectorHnswIterativeSql({ actor, query })
+        : buildPgVectorPreFilteredSql({
+            actor,
+            query,
+            storageMode,
+          });
 
       const res = await querySql.execute(trx);
       const rows = res.rows as PgVectorHitRow[];
 
-      return rows.map((row) => ({
+      const mapped = rows.map((row) => ({
         chunkId: row.chunk_id,
         workspaceId: row.workspace_id,
         pageId: row.page_id,
@@ -566,6 +758,16 @@ export class PgVectorStore implements VectorStore {
         similarity: Number(Number(row.similarity).toFixed(6)),
         updatedAt: toDate(row.updated_at),
       }));
+
+      if (shouldUseHnswIterative) {
+        mapped.sort((a, b) =>
+          b.similarity !== a.similarity
+            ? b.similarity - a.similarity
+            : a.chunkId.localeCompare(b.chunkId),
+        );
+      }
+
+      return mapped;
     });
   }
 }

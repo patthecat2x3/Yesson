@@ -117,13 +117,15 @@ test.describe('P-M12-02: Full-Stack Server Persistence Bridge & Two-Context Sync
             HOCUSPOCUS_PORT: String(wsPort),
             DATABASE_URL,
             REQUIRE_AUTH: 'false',
+            CORS_ALLOWED_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173',
+            AUTH_TRUSTED_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173',
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         },
       );
 
-      const apiOrigin = `http://127.0.0.1:${apiPort}`;
-      const wsOrigin = `ws://127.0.0.1:${wsPort}`;
+      const apiOrigin = `http://localhost:${apiPort}`;
+      const wsOrigin = `ws://localhost:${wsPort}`;
       await waitForHttpOk(`${apiOrigin}/health`, 25_000);
 
       const appUrl = `/?ws=${workspaceId}&api=${encodeURIComponent(apiOrigin)}&wsUrl=${encodeURIComponent(wsOrigin)}`;

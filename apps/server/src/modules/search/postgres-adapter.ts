@@ -320,14 +320,18 @@ export class PostgresSearchAdapter implements SearchAdapter {
       : null;
 
     return this.db.transaction().execute(async (trx) => {
-      // Fast-path zero-leak short-circuit for anonymous or unshared external guests
-      // who have zero explicit ACL seed rows in this workspace.
+      // Fast-path zero-leak short-circuit & scope-width probe for anonymous, guests,
+      // and bots: avoid scanning >1,000-page explicit subtrees in every query while
+      // still applying full canonical `acl_effective` filtering to every candidate.
+      let useExplicitAclSeed = false;
       if (needsExplicitAclSeed(actor)) {
-        const seedCheck = await sql<{ has_any: boolean }>`
+        const seedCheck = await sql<{ cnt: string }>`
           WITH RECURSIVE ${buildExplicitAccessSeedCte(actor!, 'acl_explicit_seed')}
-          SELECT EXISTS (SELECT 1 FROM acl_explicit_seed) AS has_any
+          SELECT COUNT(*)::text AS cnt
+          FROM (SELECT 1 FROM acl_explicit_seed LIMIT 1001) s
         `.execute(trx);
-        if (!seedCheck.rows[0]?.has_any) {
+        const seedCount = Number(seedCheck.rows[0]?.cnt ?? 0);
+        if (seedCount === 0) {
           return {
             items: [],
             total: 0,
@@ -339,9 +343,10 @@ export class PostgresSearchAdapter implements SearchAdapter {
             engine: this.engine,
           };
         }
+        useExplicitAclSeed = seedCount <= 1000;
       }
 
-      const facetSql = await this.buildFacetFilterSql(trx, input, actor);
+      const facetSql = await this.buildFacetFilterSql(trx, input, actor, useExplicitAclSeed);
       const effectiveOffset = cursor ? 0 : input.offset;
       const targetRows = effectiveOffset + input.limit + 1;
 
@@ -603,6 +608,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
     trx: Transaction<Database>,
     input: NormalizedSearchInput,
     actor: ResolvedActorContext | null,
+    useExplicitAclSeed = needsExplicitAclSeed(actor),
   ): Promise<{
     prefixCtes: RawBuilder<unknown>[];
     blockWhere: RawBuilder<unknown>;
@@ -647,7 +653,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       conditions.push(sql`b.id IN (SELECT id FROM scoped_pages)`);
     }
 
-    if (needsExplicitAclSeed(actor)) {
+    if (useExplicitAclSeed && needsExplicitAclSeed(actor)) {
       hasRecursivePrefix = true;
       hasExplicitAclSeed = true;
       prefixCtes.push(buildExplicitAccessSeedCte(actor!, 'acl_explicit_seed'));
@@ -1006,6 +1012,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
     cursor: DecodedSearchCursor | null,
     batchLimit: number,
@@ -1135,6 +1142,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
     cursor: DecodedSearchCursor | null,
     batchLimit: number,
@@ -1745,6 +1753,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
     excludePageIds: string[],
     needed: number,
@@ -1900,6 +1909,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
     excludePageIds: string[],
     needed: number,
@@ -1978,7 +1988,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       if (input.in_page_id) {
         bpFuzzyScope.push(sql`bp.page_block_id IN (SELECT id FROM scoped_pages)`);
       }
-      if (needsExplicitAclSeed(actor)) {
+      if (facetSql.hasExplicitAclSeed) {
         bpFuzzyScope.push(sql`bp.page_block_id IN (SELECT id FROM acl_explicit_seed)`);
       }
 
@@ -2125,6 +2135,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
     excludePageIds: string[],
     needed: number,
@@ -2177,6 +2188,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
       prefixCtes: RawBuilder<unknown>[];
       blockWhere: RawBuilder<unknown>;
       hasRecursivePrefix: boolean;
+      hasExplicitAclSeed?: boolean;
     },
   ): Promise<number> {
     const capLimit = TOTAL_COUNT_CAP + 1;

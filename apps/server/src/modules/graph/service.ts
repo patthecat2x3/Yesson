@@ -210,75 +210,102 @@ export class GraphService {
       query.node_types && query.node_types.length > 0
         ? query.node_types
         : ['page', 'database', 'row'];
-
-    // 1. Load all non-deleted candidate blocks in workspace
-    const rawBlocks = await this.db
-      .selectFrom('block')
-      .select([
-        'id',
-        'workspace_id',
-        'teamspace_id',
-        'parent_id',
-        'type',
-        'title',
-        'icon_cover',
-        'restrict_access',
-        'created_by',
-        'updated_at',
-      ])
-      .where('workspace_id', '=', query.workspace_id)
-      .where('deleted_at', 'is', null)
-      .where('type', 'in', allowedNodeTypes)
-      .execute();
-
-    let visibleBlocks = rawBlocks;
-    if (this.permissionsService && rawBlocks.length > 0) {
-      const readableIds = await this.permissionsService.getReadableBlockIds(
-        query.workspace_id,
-        actorId,
-        rawBlocks.map((b) => b.id),
-      );
-      visibleBlocks = rawBlocks.filter((b) => readableIds.has(b.id));
-    } else {
-      visibleBlocks = rawBlocks.filter((b) => this.canAccessBlock(b, actorId));
-    }
-    const visibleBlockMap = new Map(visibleBlocks.map((b) => [b.id, b]));
-
-    // 2. Load edges in workspace, strictly filtered so both endpoints are visible
-    let edgeQuery = this.db
-      .selectFrom('link')
-      .select(['id', 'source_block_id', 'target_block_id', 'source_inner_block_id', 'kind'])
-      .where('workspace_id', '=', query.workspace_id);
-
-    if (query.edge_kinds && query.edge_kinds.length > 0) {
-      edgeQuery = edgeQuery.where('kind', 'in', query.edge_kinds);
-    }
-
-    const rawEdges = await edgeQuery.execute();
-    const visibleEdges: GraphEdge[] = [];
-    for (const e of rawEdges) {
-      if (
-        e.source_block_id !== e.target_block_id &&
-        visibleBlockMap.has(e.source_block_id) &&
-        visibleBlockMap.has(e.target_block_id)
-      ) {
-        visibleEdges.push({
-          id: e.id,
-          source: e.source_block_id,
-          target: e.target_block_id,
-          source_inner_block_id: e.source_inner_block_id,
-          kind: e.kind as LinkKind,
-        });
-      }
-    }
-
-    // 3. Apply Local Graph BFS neighborhood if center_id is provided
-    let candidateNodeIds = new Set<string>(visibleBlockMap.keys());
     const centerId = query.center_id ?? null;
     const depth = centerId ? query.depth : null;
 
+    const filterReadableBatched = async (candidateIds: readonly string[]): Promise<Set<string>> => {
+      const readable = new Set<string>();
+      if (!this.permissionsService || candidateIds.length === 0) {
+        return readable;
+      }
+      const BATCH_SIZE = 5_000;
+      for (let i = 0; i < candidateIds.length; i += BATCH_SIZE) {
+        const batch = candidateIds.slice(i, i + BATCH_SIZE);
+        const batchReadable = await this.permissionsService.getReadableBlockIds(
+          query.workspace_id,
+          actorId,
+          batch,
+        );
+        for (const id of batchReadable) {
+          readable.add(id);
+        }
+      }
+      return readable;
+    };
+
+    const loadBlocksByIds = async (ids: readonly string[]) => {
+      if (ids.length === 0) return [];
+      const rows = [];
+      const BATCH_SIZE = 5_000;
+      for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+        const batch = ids.slice(i, i + BATCH_SIZE);
+        const part = await this.db
+          .selectFrom('block')
+          .select([
+            'id',
+            'workspace_id',
+            'teamspace_id',
+            'parent_id',
+            'type',
+            'title',
+            'icon_cover',
+            'restrict_access',
+            'created_by',
+            'updated_at',
+          ])
+          .where('workspace_id', '=', query.workspace_id)
+          .where('deleted_at', 'is', null)
+          .where('type', 'in', allowedNodeTypes)
+          .where('id', 'in', batch)
+          .execute();
+        rows.push(...part);
+      }
+      return rows;
+    };
+
+    const visibleBlockMap = new Map<
+      string,
+      {
+        id: string;
+        workspace_id: string;
+        teamspace_id: string | null;
+        parent_id: string | null;
+        type: string;
+        title: string;
+        icon_cover: Record<string, unknown> | null;
+        restrict_access: boolean;
+        created_by: string | null;
+        updated_at: Date;
+      }
+    >();
+    const visibleEdges: GraphEdge[] = [];
+    let candidateNodeIds = new Set<string>();
+
     if (centerId) {
-      if (!visibleBlockMap.has(centerId)) {
+      // Bounded local-graph BFS: O(neighborhood) instead of loading all workspace blocks.
+      // Verifies ACLs at every hop BEFORE expanding so unauthorized nodes never bridge paths.
+      const centerRows = await loadBlocksByIds([centerId]);
+      const centerBlk = centerRows[0];
+      if (!centerBlk) {
+        return {
+          object: 'graph',
+          workspace_id: query.workspace_id,
+          center_id: centerId,
+          depth,
+          nodes: [],
+          edges: [],
+          stats: {
+            total_nodes: 0,
+            total_edges: 0,
+            orphan_count: 0,
+            query_ms: Number((performance.now() - startedAt).toFixed(2)),
+          },
+        };
+      }
+      const centerReadable = this.permissionsService
+        ? await this.permissionsService.can(query.workspace_id, centerId, actorId, 'read')
+        : this.canAccessBlock(centerBlk, actorId);
+      if (!centerReadable) {
         return {
           object: 'graph',
           workspace_id: query.workspace_id,
@@ -295,51 +322,180 @@ export class GraphService {
         };
       }
 
-      const outgoingAdj = new Map<string, string[]>();
-      const incomingAdj = new Map<string, string[]>();
-      for (const edge of visibleEdges) {
-        let out = outgoingAdj.get(edge.source);
-        if (!out) {
-          out = [];
-          outgoingAdj.set(edge.source, out);
-        }
-        out.push(edge.target);
-
-        let inc = incomingAdj.get(edge.target);
-        if (!inc) {
-          inc = [];
-          incomingAdj.set(edge.target, inc);
-        }
-        inc.push(edge.source);
-      }
-
+      visibleBlockMap.set(centerBlk.id, centerBlk);
       const visited = new Set<string>([centerId]);
-      let frontier: string[] = [centerId];
-      const maxHops = query.depth;
+      const seenEdgeIds = new Set<string>();
+      const collectedRawEdges: Array<{
+        id: string;
+        source_block_id: string;
+        target_block_id: string;
+        source_inner_block_id: string | null;
+        kind: string;
+      }> = [];
 
-      for (let hop = 0; hop < maxHops && frontier.length > 0; hop += 1) {
-        const nextFrontier: string[] = [];
-        for (const nodeId of frontier) {
-          const neighbors: string[] = [];
-          if (query.direction === 'both' || query.direction === 'outgoing') {
-            const outs = outgoingAdj.get(nodeId);
-            if (outs) neighbors.push(...outs);
-          }
-          if (query.direction === 'both' || query.direction === 'incoming') {
-            const incs = incomingAdj.get(nodeId);
-            if (incs) neighbors.push(...incs);
-          }
-          for (const nb of neighbors) {
-            if (!visited.has(nb)) {
-              visited.add(nb);
-              nextFrontier.push(nb);
+      let frontier: string[] = [centerId];
+      for (let hop = 0; hop < query.depth && frontier.length > 0; hop += 1) {
+        const hopEdges: typeof collectedRawEdges = [];
+        const fetchSide = async (col: 'source_block_id' | 'target_block_id') => {
+          const BATCH_SIZE = 5_000;
+          for (let i = 0; i < frontier.length; i += BATCH_SIZE) {
+            const batch = frontier.slice(i, i + BATCH_SIZE);
+            let q = this.db
+              .selectFrom('link')
+              .select(['id', 'source_block_id', 'target_block_id', 'source_inner_block_id', 'kind'])
+              .where('workspace_id', '=', query.workspace_id)
+              .where(col, 'in', batch);
+            if (query.edge_kinds && query.edge_kinds.length > 0) {
+              q = q.where('kind', 'in', query.edge_kinds);
             }
+            const rows = await q.execute();
+            hopEdges.push(...rows);
+          }
+        };
+
+        if (query.direction === 'both' || query.direction === 'outgoing') {
+          await fetchSide('source_block_id');
+        }
+        if (query.direction === 'both' || query.direction === 'incoming') {
+          await fetchSide('target_block_id');
+        }
+
+        const discoveredIds = new Set<string>();
+        for (const e of hopEdges) {
+          if (e.source_block_id === e.target_block_id) continue;
+          if (!seenEdgeIds.has(e.id)) {
+            seenEdgeIds.add(e.id);
+            collectedRawEdges.push(e);
+          }
+          if (!visited.has(e.source_block_id)) discoveredIds.add(e.source_block_id);
+          if (!visited.has(e.target_block_id)) discoveredIds.add(e.target_block_id);
+        }
+
+        if (discoveredIds.size === 0) break;
+
+        const candidateBlocks = await loadBlocksByIds(Array.from(discoveredIds));
+        let readableBlocks = candidateBlocks;
+        if (this.permissionsService && candidateBlocks.length > 0) {
+          const readableSet = await filterReadableBatched(candidateBlocks.map((b) => b.id));
+          readableBlocks = candidateBlocks.filter((b) => readableSet.has(b.id));
+        } else {
+          readableBlocks = candidateBlocks.filter((b) => this.canAccessBlock(b, actorId));
+        }
+
+        const nextFrontier: string[] = [];
+        for (const blk of readableBlocks) {
+          visibleBlockMap.set(blk.id, blk);
+          if (!visited.has(blk.id)) {
+            visited.add(blk.id);
+            nextFrontier.push(blk.id);
           }
         }
         frontier = nextFrontier;
       }
 
+      // Also include any edges between already-discovered visited nodes (e.g. triangles at the boundary)
+      const visitedList = Array.from(visited);
+      if (visitedList.length > 1) {
+        const BATCH_SIZE = 5_000;
+        for (let i = 0; i < visitedList.length; i += BATCH_SIZE) {
+          const batch = visitedList.slice(i, i + BATCH_SIZE);
+          let q = this.db
+            .selectFrom('link')
+            .select(['id', 'source_block_id', 'target_block_id', 'source_inner_block_id', 'kind'])
+            .where('workspace_id', '=', query.workspace_id)
+            .where('source_block_id', 'in', batch);
+          if (query.edge_kinds && query.edge_kinds.length > 0) {
+            q = q.where('kind', 'in', query.edge_kinds);
+          }
+          const rows = await q.execute();
+          for (const e of rows) {
+            if (
+              e.source_block_id !== e.target_block_id &&
+              visibleBlockMap.has(e.source_block_id) &&
+              visibleBlockMap.has(e.target_block_id) &&
+              !seenEdgeIds.has(e.id)
+            ) {
+              seenEdgeIds.add(e.id);
+              collectedRawEdges.push(e);
+            }
+          }
+        }
+      }
+
+      for (const e of collectedRawEdges) {
+        if (
+          e.source_block_id !== e.target_block_id &&
+          visibleBlockMap.has(e.source_block_id) &&
+          visibleBlockMap.has(e.target_block_id)
+        ) {
+          visibleEdges.push({
+            id: e.id,
+            source: e.source_block_id,
+            target: e.target_block_id,
+            source_inner_block_id: e.source_inner_block_id,
+            kind: e.kind as LinkKind,
+          });
+        }
+      }
       candidateNodeIds = visited;
+    } else {
+      // Global graph: load all non-deleted candidate blocks in workspace & batch ACL checks
+      const rawBlocks = await this.db
+        .selectFrom('block')
+        .select([
+          'id',
+          'workspace_id',
+          'teamspace_id',
+          'parent_id',
+          'type',
+          'title',
+          'icon_cover',
+          'restrict_access',
+          'created_by',
+          'updated_at',
+        ])
+        .where('workspace_id', '=', query.workspace_id)
+        .where('deleted_at', 'is', null)
+        .where('type', 'in', allowedNodeTypes)
+        .execute();
+
+      let visibleBlocks = rawBlocks;
+      if (this.permissionsService && rawBlocks.length > 0) {
+        const readableIds = await filterReadableBatched(rawBlocks.map((b) => b.id));
+        visibleBlocks = rawBlocks.filter((b) => readableIds.has(b.id));
+      } else {
+        visibleBlocks = rawBlocks.filter((b) => this.canAccessBlock(b, actorId));
+      }
+      for (const b of visibleBlocks) {
+        visibleBlockMap.set(b.id, b);
+      }
+
+      let edgeQuery = this.db
+        .selectFrom('link')
+        .select(['id', 'source_block_id', 'target_block_id', 'source_inner_block_id', 'kind'])
+        .where('workspace_id', '=', query.workspace_id);
+
+      if (query.edge_kinds && query.edge_kinds.length > 0) {
+        edgeQuery = edgeQuery.where('kind', 'in', query.edge_kinds);
+      }
+
+      const rawEdges = await edgeQuery.execute();
+      for (const e of rawEdges) {
+        if (
+          e.source_block_id !== e.target_block_id &&
+          visibleBlockMap.has(e.source_block_id) &&
+          visibleBlockMap.has(e.target_block_id)
+        ) {
+          visibleEdges.push({
+            id: e.id,
+            source: e.source_block_id,
+            target: e.target_block_id,
+            source_inner_block_id: e.source_inner_block_id,
+            kind: e.kind as LinkKind,
+          });
+        }
+      }
+      candidateNodeIds = new Set<string>(visibleBlockMap.keys());
     }
 
     // 4. Filter by teamspace and search query

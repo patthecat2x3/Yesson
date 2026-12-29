@@ -61,11 +61,26 @@ function tokenizeForChunkMatch(text: string): string[] {
     .filter((token) => token.length >= 2);
 }
 
+type LexicalChunkProjection = Pick<
+  RagChunkRow,
+  | 'id'
+  | 'workspace_id'
+  | 'page_id'
+  | 'start_block_uuid'
+  | 'end_block_uuid'
+  | 'heading_path'
+  | 'chunk_index'
+  | 'content'
+  | 'content_hash'
+  | 'token_estimate'
+  | 'updated_at'
+>;
+
 function selectBestChunkForLexicalHit(
   queryTokens: readonly string[],
   item: SearchResultItem,
-  pageChunks: readonly RagChunkRow[],
-): RagChunkRow | null {
+  pageChunks: readonly LexicalChunkProjection[],
+): LexicalChunkProjection | null {
   if (pageChunks.length === 0) {
     return null;
   }
@@ -170,6 +185,7 @@ export class HybridRetrievalService implements RagAdapter {
         date_to: filters?.date_to ?? null,
         ...(filters?.block_types ? { block_types: filters.block_types } : {}),
         sort: 'relevance',
+        fuzzy: request.query.trim().length <= 48,
         limit: candidateLimit,
         offset: 0,
       },
@@ -193,13 +209,25 @@ export class HybridRetrievalService implements RagAdapter {
     const pageIds = Array.from(new Set(filteredItems.map((item) => item.page_id)));
     const chunkRows = await this.db
       .selectFrom('rag_chunk')
-      .selectAll()
+      .select([
+        'id',
+        'workspace_id',
+        'page_id',
+        'start_block_uuid',
+        'end_block_uuid',
+        'heading_path',
+        'chunk_index',
+        'content',
+        'content_hash',
+        'token_estimate',
+        'updated_at',
+      ])
       .where('workspace_id', '=', scope.workspaceId)
       .where('page_id', 'in', pageIds)
       .orderBy('chunk_index', 'asc')
       .execute();
 
-    const chunksByPage = new Map<string, RagChunkRow[]>();
+    const chunksByPage = new Map<string, LexicalChunkProjection[]>();
     for (const row of chunkRows) {
       const list = chunksByPage.get(row.page_id) ?? [];
       list.push(row);
@@ -344,7 +372,11 @@ export class HybridRetrievalService implements RagAdapter {
     let semanticHits: VectorSimilarityHit[] = [];
 
     const wantsSemantic = modeRequested === 'hybrid' || modeRequested === 'semantic_only';
-    if (wantsSemantic) {
+    const runSemanticLeg = async (): Promise<void> => {
+      if (!wantsSemantic) {
+        reportedVectorStore = 'none';
+        return;
+      }
       if (
         !config ||
         !config.enabled ||
@@ -355,42 +387,52 @@ export class HybridRetrievalService implements RagAdapter {
         degradedToLexical = true;
         degradationReason = 'embeddings_disabled';
         reportedVectorStore = 'none';
-      } else {
-        try {
-          const embedRes = await embeddingProvider.embed({
-            texts: [request.query],
-            inputType: 'query',
-          });
-          const queryVector = embedRes.vectors[0];
-          if (!queryVector || queryVector.length === 0) {
-            throw new Error('Embedding provider returned an empty query vector');
-          }
-          semanticHits = await vectorStore.querySimilar(scope, {
-            vector: queryVector,
-            embeddingModel: embedRes.model,
-            topK: candidateLimit,
-            ...(request.filters ? { filters: request.filters } : {}),
-          });
-          reportedVectorStore = vectorStore.kind;
-        } catch (err) {
-          modeExecuted = 'lexical_only';
-          degradedToLexical = true;
-          degradationReason =
-            err instanceof HttpError && typeof err.details?.['reason'] === 'string'
-              ? err.details['reason']
-              : 'semantic_retrieval_unavailable';
-          reportedVectorStore = 'none';
-          semanticHits = [];
+        return;
+      }
+      try {
+        const embedRes = await embeddingProvider.embed({
+          texts: [request.query],
+          inputType: 'query',
+        });
+        const queryVector = embedRes.vectors[0];
+        if (!queryVector || queryVector.length === 0) {
+          throw new Error('Embedding provider returned an empty query vector');
         }
+        semanticHits = await vectorStore.querySimilar(scope, {
+          vector: queryVector,
+          embeddingModel: embedRes.model,
+          topK: candidateLimit,
+          ...(request.filters ? { filters: request.filters } : {}),
+        });
+        reportedVectorStore = vectorStore.kind;
+      } catch (err) {
+        modeExecuted = 'lexical_only';
+        degradedToLexical = true;
+        degradationReason =
+          err instanceof HttpError && typeof err.details?.['reason'] === 'string'
+            ? err.details['reason']
+            : 'semantic_retrieval_unavailable';
+        reportedVectorStore = 'none';
+        semanticHits = [];
+      }
+    };
+
+    let lexicalHits: Array<{ citation: RagChunkCitation; lexicalScore: number }> = [];
+    if (modeRequested === 'hybrid') {
+      const [, lexRes] = await Promise.all([
+        runSemanticLeg(),
+        this.runLexicalLeg(scope, request, candidateLimit),
+      ]);
+      lexicalHits = lexRes;
+    } else if (modeRequested === 'semantic_only') {
+      await runSemanticLeg();
+      if (modeExecuted !== 'semantic_only') {
+        lexicalHits = await this.runLexicalLeg(scope, request, candidateLimit);
       }
     } else {
       reportedVectorStore = 'none';
+      lexicalHits = await this.runLexicalLeg(scope, request, candidateLimit);
     }
-
-    const lexicalHits =
-      modeExecuted !== 'semantic_only'
-        ? await this.runLexicalLeg(scope, request, candidateLimit)
-        : [];
 
     // -------------------------------------------------------------------------
     // Reciprocal Rank Fusion (RRF): score(c) = sum( 1 / (rrf_k + rank_i(c)) )
