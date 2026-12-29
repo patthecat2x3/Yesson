@@ -644,6 +644,9 @@ export interface Database {
   auth_recovery_code: AuthRecoveryCodeTable;
   auth_webauthn_credential: AuthWebauthnCredentialTable;
   auth_mfa_challenge: AuthMfaChallengeTable;
+  rag_chunk: RagChunkTable;
+  rag_provider_config: RagProviderConfigTable;
+  rag_backfill_job: RagBackfillJobTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;
@@ -1253,3 +1256,122 @@ export type PublishedPageUpdate = Updateable<PublishedPageTable>;
 export type ExportJobRow = Selectable<ExportJobTable>;
 export type NewExportJobRow = Insertable<ExportJobTable>;
 export type ExportJobUpdate = Updateable<ExportJobTable>;
+
+export interface RagChunkTable {
+  id: string;
+  workspace_id: string;
+  page_id: string;
+  start_block_uuid: string;
+  end_block_uuid: string;
+  heading_path: ColumnType<string[], string[] | string | undefined, string[] | string>;
+  chunk_index: ColumnType<number, number | undefined, number>;
+  content: string;
+  content_hash: string;
+  token_estimate: ColumnType<number, number | undefined, number>;
+  embedding_model: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_dimensions: ColumnType<number | null, number | null | undefined, number | null>;
+  embedding: ColumnType<
+    string | number[] | null,
+    string | number[] | null | undefined,
+    string | number[] | null
+  >;
+  embedded_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface RagProviderConfigTable {
+  id: string;
+  workspace_id: string;
+  enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  vector_store_kind: ColumnType<
+    'pgvector' | 'qdrant',
+    'pgvector' | 'qdrant' | undefined,
+    'pgvector' | 'qdrant'
+  >;
+  vector_store_url: ColumnType<string | null, string | null | undefined, string | null>;
+  vector_store_collection: ColumnType<string | null, string | null | undefined, string | null>;
+  vector_store_api_key_encrypted: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+  vector_store_api_key_kid: ColumnType<string | null, string | null | undefined, string | null>;
+  vector_store_api_key_prefix: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_mode: ColumnType<
+    'disabled' | 'local_openai_compatible' | 'byo_external',
+    'disabled' | 'local_openai_compatible' | 'byo_external' | undefined,
+    'disabled' | 'local_openai_compatible' | 'byo_external'
+  >;
+  embedding_base_url: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_model: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_dimensions: ColumnType<number | null, number | null | undefined, number | null>;
+  embedding_api_key_encrypted: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_api_key_kid: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_api_key_prefix: ColumnType<string | null, string | null | undefined, string | null>;
+  rerank_mode: ColumnType<
+    'disabled' | 'local_openai_compatible' | 'byo_external',
+    'disabled' | 'local_openai_compatible' | 'byo_external' | undefined,
+    'disabled' | 'local_openai_compatible' | 'byo_external'
+  >;
+  rerank_base_url: ColumnType<string | null, string | null | undefined, string | null>;
+  rerank_model: ColumnType<string | null, string | null | undefined, string | null>;
+  rerank_api_key_encrypted: ColumnType<string | null, string | null | undefined, string | null>;
+  rerank_api_key_kid: ColumnType<string | null, string | null | undefined, string | null>;
+  rerank_api_key_prefix: ColumnType<string | null, string | null | undefined, string | null>;
+  egress_policy: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  updated_by: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface RagBackfillJobTable {
+  id: string;
+  workspace_id: string;
+  status: ColumnType<
+    'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled',
+    'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | undefined,
+    'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+  >;
+  trigger: ColumnType<
+    'manual' | 'provider_change' | 'dimension_change' | 'reindex_workspace',
+    'manual' | 'provider_change' | 'dimension_change' | 'reindex_workspace' | undefined,
+    'manual' | 'provider_change' | 'dimension_change' | 'reindex_workspace'
+  >;
+  embedding_model: ColumnType<string | null, string | null | undefined, string | null>;
+  embedding_dimensions: ColumnType<number | null, number | null | undefined, number | null>;
+  rate_limit_rpm: ColumnType<number, number | undefined, number>;
+  cursor_state: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  telemetry: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  error_message: ColumnType<string | null, string | null | undefined, string | null>;
+  created_by: ColumnType<string | null, string | null | undefined, string | null>;
+  started_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  paused_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  completed_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export type RagChunkRow = Selectable<RagChunkTable>;
+export type NewRagChunkRow = Insertable<RagChunkTable>;
+export type RagChunkUpdate = Updateable<RagChunkTable>;
+
+export type RagProviderConfigRow = Selectable<RagProviderConfigTable>;
+export type NewRagProviderConfigRow = Insertable<RagProviderConfigTable>;
+export type RagProviderConfigUpdate = Updateable<RagProviderConfigTable>;
+
+export type RagBackfillJobRow = Selectable<RagBackfillJobTable>;
+export type NewRagBackfillJobRow = Insertable<RagBackfillJobTable>;
+export type RagBackfillJobUpdate = Updateable<RagBackfillJobTable>;

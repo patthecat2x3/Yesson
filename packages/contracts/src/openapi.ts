@@ -1,5 +1,30 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { uuidV7Schema } from './uuidv7.js';
+import {
+  ControlRagBackfillRequestSchema,
+  RagBackfillCursorSchema,
+  RagBackfillJobListResponseSchema,
+  RagBackfillJobSchema,
+  RagBackfillJobStatusSchema,
+  RagBackfillTelemetrySchema,
+  RagBackfillTriggerSchema,
+  RagChunkCitationSchema,
+  RagEgressPolicySchema,
+  RagEmbeddingProviderModeSchema,
+  RagMatchSourceSchema,
+  RagProviderConfigSchema,
+  RagRerankProviderModeSchema,
+  RagRetrievalFilterSchema,
+  RagRetrievalModeSchema,
+  RagRetrievalProvenanceSchema,
+  RagRetrieveRequestSchema,
+  RagRetrieveResponseSchema,
+  RagScoredChunkSchema,
+  RagVectorStoreKindSchema,
+  StartRagBackfillRequestSchema,
+  UpdateRagProviderConfigRequestSchema,
+} from './rag.js';
 import {
   PageAnalyticsResponseSchema,
   RecordPageViewRequestSchema,
@@ -530,6 +555,28 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('SearchQuery', SearchQuerySchema);
   registry.register('SearchResultItem', SearchResultItemSchema);
   registry.register('SearchResponse', SearchResponseSchema);
+  registry.register('RagVectorStoreKind', RagVectorStoreKindSchema);
+  registry.register('RagEmbeddingProviderMode', RagEmbeddingProviderModeSchema);
+  registry.register('RagRerankProviderMode', RagRerankProviderModeSchema);
+  registry.register('RagRetrievalMode', RagRetrievalModeSchema);
+  registry.register('RagMatchSource', RagMatchSourceSchema);
+  registry.register('RagBackfillJobStatus', RagBackfillJobStatusSchema);
+  registry.register('RagBackfillTrigger', RagBackfillTriggerSchema);
+  registry.register('RagEgressPolicy', RagEgressPolicySchema);
+  registry.register('RagProviderConfig', RagProviderConfigSchema);
+  registry.register('UpdateRagProviderConfigRequest', UpdateRagProviderConfigRequestSchema);
+  registry.register('RagChunkCitation', RagChunkCitationSchema);
+  registry.register('RagScoredChunk', RagScoredChunkSchema);
+  registry.register('RagRetrievalFilter', RagRetrievalFilterSchema);
+  registry.register('RagRetrieveRequest', RagRetrieveRequestSchema);
+  registry.register('RagRetrievalProvenance', RagRetrievalProvenanceSchema);
+  registry.register('RagRetrieveResponse', RagRetrieveResponseSchema);
+  registry.register('RagBackfillCursor', RagBackfillCursorSchema);
+  registry.register('RagBackfillTelemetry', RagBackfillTelemetrySchema);
+  registry.register('RagBackfillJob', RagBackfillJobSchema);
+  registry.register('StartRagBackfillRequest', StartRagBackfillRequestSchema);
+  registry.register('ControlRagBackfillRequest', ControlRagBackfillRequestSchema);
+  registry.register('RagBackfillJobListResponse', RagBackfillJobListResponseSchema);
   registry.register('Reminder', ReminderSchema);
   registry.register('CreateReminderRequest', CreateReminderRequestSchema);
   registry.register('UpdateReminderRequest', UpdateReminderRequestSchema);
@@ -4507,6 +4554,172 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
         content: { 'application/json': { schema: GDriveTestResultSchema } },
       },
       ...hostAdminErrorResponses,
+    },
+  });
+
+  // MS-19: Opt-In Mandatory-ACL RAG Infrastructure (ADR-0012 — Zero Embedded AI UI)
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/rag/config',
+    summary: 'Get workspace RAG provider configuration (redacted; default-OFF)',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+    },
+    responses: {
+      200: {
+        description: 'Workspace RAG provider configuration',
+        content: { 'application/json': { schema: RagProviderConfigSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/workspaces/{workspaceId}/rag/config',
+    summary:
+      'Update workspace RAG provider configuration with AES-256-GCM keyring-encrypted API keys and egress consent guardrails',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: UpdateRagProviderConfigRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated workspace RAG provider configuration (redacted)',
+        content: { 'application/json': { schema: RagProviderConfigSchema } },
+      },
+      400: {
+        description: 'Validation or egress guardrail error',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/rag/retrieve',
+    summary:
+      'Execute mandatory-ACL hybrid RRF retrieval returning cited chunks (graceful lexical-only degradation when embeddings are disabled)',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: RagRetrieveRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'ACL-filtered cited chunks with untrusted-data provenance envelope',
+        content: { 'application/json': { schema: RagRetrieveResponseSchema } },
+      },
+      400: {
+        description: 'Validation error',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/rag/backfill',
+    summary: 'List workspace RAG embedding backfill jobs',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+    },
+    responses: {
+      200: {
+        description: 'Workspace RAG backfill jobs',
+        content: { 'application/json': { schema: RagBackfillJobListResponseSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/rag/backfill',
+    summary: 'Start a crash-resumable, rate-throttled RAG embedding backfill job',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: StartRagBackfillRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Created RAG backfill job',
+        content: { 'application/json': { schema: RagBackfillJobSchema } },
+      },
+      400: {
+        description: 'Validation error or embeddings disabled',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/workspaces/{workspaceId}/rag/backfill/{jobId}',
+    summary: 'Pause, resume, or cancel a workspace RAG backfill job',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema, jobId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: ControlRagBackfillRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated RAG backfill job state',
+        content: { 'application/json': { schema: RagBackfillJobSchema } },
+      },
+      404: {
+        description: 'Backfill job not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
     },
   });
 

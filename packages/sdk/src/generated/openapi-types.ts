@@ -4970,6 +4970,354 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/rag/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List workspace RAG embedding backfill jobs */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace RAG backfill jobs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagBackfillJobListResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Start a crash-resumable, rate-throttled RAG embedding backfill job */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["StartRagBackfillRequest"];
+                };
+            };
+            responses: {
+                /** @description Created RAG backfill job */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagBackfillJob"];
+                    };
+                };
+                /** @description Validation error or embeddings disabled */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/rag/backfill/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Pause, resume, or cancel a workspace RAG backfill job */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    jobId: string;
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ControlRagBackfillRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated RAG backfill job state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagBackfillJob"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Backfill job not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/rag/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get workspace RAG provider configuration (redacted; default-OFF) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace RAG provider configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagProviderConfig"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        /** Update workspace RAG provider configuration with AES-256-GCM keyring-encrypted API keys and egress consent guardrails */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRagProviderConfigRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated workspace RAG provider configuration (redacted) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagProviderConfig"];
+                    };
+                };
+                /** @description Validation or egress guardrail error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/rag/retrieve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute mandatory-ACL hybrid RRF retrieval returning cited chunks (graceful lexical-only degradation when embeddings are disabled) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RagRetrieveRequest"];
+                };
+            };
+            responses: {
+                /** @description ACL-filtered cited chunks with untrusted-data provenance envelope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagRetrieveResponse"];
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/retention": {
         parameters: {
             query?: never;
@@ -9684,6 +10032,10 @@ export interface components {
             level?: components["schemas"]["PermissionLevel"];
             workspace_id: string;
         };
+        ControlRagBackfillRequest: {
+            /** @enum {string} */
+            action: "pause" | "resume" | "cancel";
+        };
         CreateAutomationRuleRequest: {
             actions: components["schemas"]["AutomationAction"][];
             actor_id?: string | null;
@@ -12397,6 +12749,239 @@ export interface components {
         PublishSlug: string;
         /** @description Group or nested sub-group bucket with matched row IDs and count */
         QueryGroupBucket: Record<string, never>;
+        RagBackfillCursor: {
+            /** @default 0 */
+            batch_number: number;
+            /** @default null */
+            last_page_id: string | null;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            last_updated_at: string | null;
+        };
+        RagBackfillJob: {
+            /**
+             * Format: date-time
+             * @default null
+             */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @default null */
+            created_by: string | null;
+            cursor_state: components["schemas"]["RagBackfillCursor"];
+            /** @default null */
+            embedding_dimensions: number | null;
+            /** @default null */
+            embedding_model: string | null;
+            /** @default null */
+            error_message: string | null;
+            id: string;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            paused_at: string | null;
+            /** @default 60 */
+            rate_limit_rpm: number;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            started_at: string | null;
+            status: components["schemas"]["RagBackfillJobStatus"];
+            telemetry: components["schemas"]["RagBackfillTelemetry"];
+            trigger: components["schemas"]["RagBackfillTrigger"];
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        };
+        RagBackfillJobListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["RagBackfillJob"][];
+        };
+        /** @enum {string} */
+        RagBackfillJobStatus: "pending" | "running" | "paused" | "completed" | "failed" | "cancelled";
+        RagBackfillTelemetry: {
+            /** @default 0 */
+            chunks_created: number;
+            /** @default 0 */
+            chunks_deleted: number;
+            /** @default 0 */
+            chunks_embedded: number;
+            /** @default 0 */
+            chunks_reused_unchanged: number;
+            /** @default 0 */
+            estimated_cost_usd: number;
+            /** @default 0 */
+            pages_processed: number;
+            /** @default 0 */
+            pages_skipped_egress_opt_out: number;
+            /** @default 0 */
+            pages_total: number;
+            /** @default 0 */
+            tokens_embedded: number;
+        };
+        /** @enum {string} */
+        RagBackfillTrigger: "manual" | "provider_change" | "dimension_change" | "reindex_workspace";
+        RagChunkCitation: {
+            chunk_id: string;
+            chunk_index: number;
+            content: string;
+            content_hash: string;
+            deep_link_uri: string;
+            end_block_uuid: string;
+            /** @default [] */
+            heading_path: string[];
+            page_id: string;
+            page_title: string;
+            start_block_uuid: string;
+            /** @default null */
+            teamspace_id: string | null;
+            token_estimate: number;
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        };
+        RagEgressPolicy: {
+            /** @default false */
+            admin_consent_acknowledged: boolean;
+            /** @default false */
+            allow_external_egress: boolean;
+            /** @default [] */
+            allowed_domains: string[];
+            /** @default false */
+            disable_external_embeddings: boolean;
+            /** @default [] */
+            opted_out_teamspace_ids: string[];
+        };
+        /** @enum {string} */
+        RagEmbeddingProviderMode: "disabled" | "local_openai_compatible" | "byo_external";
+        /** @enum {string} */
+        RagMatchSource: "lexical" | "semantic" | "rerank";
+        RagProviderConfig: {
+            /** Format: date-time */
+            created_at: string;
+            egress_policy?: components["schemas"]["RagEgressPolicy"] & unknown;
+            /** @default null */
+            embedding_api_key_prefix: string | null;
+            /**
+             * Format: uri
+             * @default null
+             */
+            embedding_base_url: string | null;
+            /** @default null */
+            embedding_dimensions: number | null;
+            /** @default false */
+            embedding_has_api_key: boolean;
+            embedding_mode?: components["schemas"]["RagEmbeddingProviderMode"] & unknown;
+            /** @default null */
+            embedding_model: string | null;
+            /** @default false */
+            enabled: boolean;
+            id: string;
+            /** @default false */
+            pgvector_available: boolean;
+            /** @default null */
+            rerank_api_key_prefix: string | null;
+            /**
+             * Format: uri
+             * @default null
+             */
+            rerank_base_url: string | null;
+            /** @default false */
+            rerank_has_api_key: boolean;
+            rerank_mode?: components["schemas"]["RagRerankProviderMode"] & unknown;
+            /** @default null */
+            rerank_model: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** @default null */
+            updated_by: string | null;
+            /** @default null */
+            vector_store_api_key_prefix: string | null;
+            /** @default null */
+            vector_store_collection: string | null;
+            /** @default false */
+            vector_store_has_api_key: boolean;
+            vector_store_kind?: components["schemas"]["RagVectorStoreKind"] & unknown;
+            /**
+             * Format: uri
+             * @default null
+             */
+            vector_store_url: string | null;
+            workspace_id: string;
+        };
+        /** @enum {string} */
+        RagRerankProviderMode: "disabled" | "local_openai_compatible" | "byo_external";
+        RagRetrievalFilter: {
+            block_types?: components["schemas"]["SearchBlockType"][];
+            created_by?: string | null;
+            /** Format: date-time */
+            date_from?: string | null;
+            /** Format: date-time */
+            date_to?: string | null;
+            in_page_id?: string | null;
+            page_ids?: string[];
+            teamspace_id?: string | null;
+        };
+        /** @enum {string} */
+        RagRetrievalMode: "hybrid" | "lexical_only" | "semantic_only";
+        RagRetrievalProvenance: {
+            /** @enum {boolean} */
+            acl_enforced: true;
+            /** @enum {boolean} */
+            untrusted_content: true;
+            workspace_id: string;
+        };
+        RagRetrieveRequest: {
+            filters?: components["schemas"]["RagRetrievalFilter"];
+            /** @default 4000 */
+            max_tokens: number;
+            mode?: components["schemas"]["RagRetrievalMode"] & unknown;
+            query: string;
+            /** @default 60 */
+            rrf_k: number;
+            /** @default 10 */
+            top_k: number;
+            /** @default true */
+            use_rerank: boolean;
+            workspace_id: string;
+        };
+        RagRetrieveResponse: {
+            /** @default null */
+            degradation_reason: string | null;
+            /** @default false */
+            degraded_to_lexical: boolean;
+            mode_executed: components["schemas"]["RagRetrievalMode"];
+            mode_requested: components["schemas"]["RagRetrievalMode"];
+            provenance: components["schemas"]["RagRetrievalProvenance"];
+            query: string;
+            /** @default false */
+            reranked: boolean;
+            results: components["schemas"]["RagScoredChunk"][];
+            total_tokens_estimate: number;
+            vector_store: components["schemas"]["RagVectorStoreKind"] | "none";
+        };
+        RagScoredChunk: {
+            citation: components["schemas"]["RagChunkCitation"];
+            /** @default null */
+            lexical_rank: number | null;
+            /** @default null */
+            lexical_score: number | null;
+            match_sources: components["schemas"]["RagMatchSource"][];
+            /** @default null */
+            rerank_score: number | null;
+            score: number;
+            /** @default null */
+            semantic_rank: number | null;
+            /** @default null */
+            semantic_score: number | null;
+        };
+        /** @enum {string} */
+        RagVectorStoreKind: "pgvector" | "qdrant";
         RcloneRemoteSecretsInput: {
             access_key_id?: string;
             client_secret?: string;
@@ -13179,6 +13764,13 @@ export interface components {
             workspace_id: string;
             zip_base64: string;
         };
+        StartRagBackfillRequest: {
+            /** @default false */
+            force_reembed: boolean;
+            /** @default 60 */
+            rate_limit_rpm: number;
+            trigger?: components["schemas"]["RagBackfillTrigger"] & unknown;
+        };
         StartStorageMigrationRequest: {
             /** @default false */
             async: boolean;
@@ -13632,6 +14224,26 @@ export interface components {
             is_visible?: boolean;
             name?: string;
             workspace_id: string;
+        };
+        UpdateRagProviderConfigRequest: {
+            egress_policy?: components["schemas"]["RagEgressPolicy"];
+            embedding_api_key?: string | null;
+            /** Format: uri */
+            embedding_base_url?: string | null;
+            embedding_dimensions?: number | null;
+            embedding_mode?: components["schemas"]["RagEmbeddingProviderMode"];
+            embedding_model?: string | null;
+            enabled?: boolean;
+            rerank_api_key?: string | null;
+            /** Format: uri */
+            rerank_base_url?: string | null;
+            rerank_mode?: components["schemas"]["RagRerankProviderMode"];
+            rerank_model?: string | null;
+            vector_store_api_key?: string | null;
+            vector_store_collection?: string | null;
+            vector_store_kind?: components["schemas"]["RagVectorStoreKind"];
+            /** Format: uri */
+            vector_store_url?: string | null;
         };
         UpdateReminderRequest: {
             /** Format: date-time */

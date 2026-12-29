@@ -6,6 +6,7 @@ export * from './routes.js';
 export * from './blocks.js';
 export * from './media.js';
 export * from './search.js';
+export * from './rag.js';
 export * from './inbox.js';
 export * from './graph.js';
 export * from './teamspaces.js';
