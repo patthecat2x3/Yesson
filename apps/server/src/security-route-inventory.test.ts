@@ -677,7 +677,7 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
     try {
       const listed = await mcpClient.listTools();
       liveMcpToolNames = listed.tools.map((t) => t.name).sort();
-      expect(liveMcpToolNames.length).toBeGreaterThanOrEqual(12);
+      expect(liveMcpToolNames.length).toBeGreaterThanOrEqual(16);
 
       const negativeArgsByTool: Record<string, Record<string, unknown>> = {
         search: { query: 'Top Secret Restricted Page A' },
@@ -695,6 +695,10 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
         get_graph_neighbors: { page_id: privatePageAId, depth: 1 },
         add_comment: { page_id: privatePageAId, text: 'Unauthorized bot comment' },
         list_comments: { block_id: privatePageAId },
+        hybrid_search: { query: 'Top Secret Restricted Page A' },
+        get_outline: { page_id: privatePageAId },
+        get_blocks_window: { block_id: privatePageAId },
+        query_knowledge_graph: { page_id: privatePageAId, depth: 1 },
       };
 
       for (const toolEntry of MCP_TOOL_MANIFEST) {
@@ -712,6 +716,15 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
           const content = res.content as Array<{ type: string; text: string }>;
           const parsed = JSON.parse(content[0]?.text ?? '{}') as { results?: unknown[] };
           expect(parsed.results ?? []).toEqual([]);
+        } else if (toolEntry.toolName === 'hybrid_search') {
+          expect(res.isError).not.toBe(true);
+          const content = res.content as Array<{ type: string; text: string }>;
+          const parsed = JSON.parse(content[0]?.text ?? '{}') as {
+            trust_level?: string;
+            content?: { results?: unknown[] };
+          };
+          expect(parsed.trust_level).toBe('untrusted_workspace_data');
+          expect(parsed.content?.results ?? []).toEqual([]);
         } else {
           expect(
             res.isError,

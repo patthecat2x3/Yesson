@@ -133,6 +133,31 @@ export function classifyOutboxEvent(
     };
   }
 
+  // External AI / MCP & REST Progressive Retrieval Audit Trail (ADR-0012 / MS-20)
+  if (eventType.startsWith('retrieval.')) {
+    const channel = asString(payload['channel']) ?? 'rest_api';
+    const integrationName = asString(payload['integration_name']) ?? 'integration';
+    const blockId = asString(payload['block_id']);
+    const pageId = asString(payload['page_id']);
+    const targetType = blockId ? 'block' : pageId ? 'page' : 'workspace';
+    const targetId = blockId ?? pageId ?? asString(payload['workspace_id']);
+    const summaryMap: Record<string, string> = {
+      'retrieval.hybrid_search': `Retrieval hybrid_search via ${channel} (${integrationName}, ${String(payload['result_count'] ?? 0)} hit(s), ${String(payload['total_tokens_estimate'] ?? 0)} tok)`,
+      'retrieval.get_outline': `Retrieval get_outline via ${channel} (${integrationName}, ${String(payload['heading_count'] ?? 0)} heading(s), ${String(payload['block_count'] ?? 0)} block(s))`,
+      'retrieval.get_blocks_window': `Retrieval get_blocks_window via ${channel} (${integrationName}, ${String(payload['returned_block_count'] ?? 0)} block(s), ${String(payload['total_tokens_estimate'] ?? 0)} tok)`,
+      'retrieval.query_knowledge_graph': `Retrieval query_knowledge_graph via ${channel} (${integrationName}, ${String(payload['node_count'] ?? 0)} node(s), ${String(payload['edge_count'] ?? 0)} edge(s))`,
+      'retrieval.access_denied': `Denied retrieval ${asString(payload['tool_name']) ?? 'call'} via ${channel} (${integrationName}: ${asString(payload['reason']) ?? 'restricted_resource'})`,
+    };
+    return {
+      category: 'security',
+      targetType,
+      targetId,
+      summary: summaryMap[eventType] ?? eventType,
+      ipAddress,
+      userAgent,
+    };
+  }
+
   // RAG provider configuration & external embedding egress (ADR-0012 / MS-19)
   if (eventType.startsWith('rag.')) {
     const host = asString(payload['provider_host']) ?? asString(payload['embedding_host']);

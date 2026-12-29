@@ -1298,6 +1298,35 @@ export const MCP_TOOL_MANIFEST: readonly McpToolManifestEntry[] = [
     description: 'List unresolved comments on a connected page or block',
     negativeTestId: 'mcp:list_comments:bot-acl',
   },
+  // MS-20 Part 2: Token-budgeted progressive retrieval tools with untrusted-data envelopes
+  {
+    toolName: 'hybrid_search',
+    classification: 'bot_acl',
+    description:
+      'Execute bot-ACL-enforced hybrid search returning cited chunks in an untrusted_workspace_data envelope',
+    negativeTestId: 'mcp:hybrid_search:bot-acl',
+  },
+  {
+    toolName: 'get_outline',
+    classification: 'bot_acl',
+    description:
+      'Fetch compact page outline (title, properties, heading tree, block counts, estimated tokens) with bot ACL',
+    negativeTestId: 'mcp:get_outline:bot-acl',
+  },
+  {
+    toolName: 'get_blocks_window',
+    classification: 'bot_acl',
+    description:
+      'Fetch bounded surrounding sibling, parent, and child blocks around a target ^block-id with bot ACL',
+    negativeTestId: 'mcp:get_blocks_window:bot-acl',
+  },
+  {
+    toolName: 'query_knowledge_graph',
+    classification: 'bot_acl',
+    description:
+      'Combine matched pages with 1-2 hop bot-ACL-filtered backlinks and database relations',
+    negativeTestId: 'mcp:query_knowledge_graph:bot-acl',
+  },
 ];
 
 export function auditRuntimeSecurityInventory(input: {

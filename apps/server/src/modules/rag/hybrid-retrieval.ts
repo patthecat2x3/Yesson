@@ -508,6 +508,7 @@ export class HybridRetrievalService implements RagAdapter {
     // -------------------------------------------------------------------------
     const finalResults: RagScoredChunk[] = [];
     let totalTokensEstimate = 0;
+    let truncated = false;
 
     for (const candidate of orderedCandidates) {
       if (finalResults.length >= request.top_k) {
@@ -517,10 +518,12 @@ export class HybridRetrievalService implements RagAdapter {
       let citation = candidate.citation;
       if (finalResults.length === 0 && citation.token_estimate > request.max_tokens) {
         citation = truncateCitationToMaxTokens(citation, request.max_tokens);
+        truncated = true;
       } else if (
         finalResults.length > 0 &&
         totalTokensEstimate + citation.token_estimate > request.max_tokens
       ) {
+        truncated = true;
         break;
       }
 
@@ -551,6 +554,7 @@ export class HybridRetrievalService implements RagAdapter {
       vector_store: reportedVectorStore,
       reranked,
       total_tokens_estimate: totalTokensEstimate,
+      truncated,
       results: finalResults,
       provenance: {
         untrusted_content: true,

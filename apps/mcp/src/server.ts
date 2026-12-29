@@ -3,6 +3,17 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { YessonApiClientError, type YessonPublicApiClient } from './api-client.js';
 import { buildBlockPatchPayload, markdownToNotionBlocks, renderPageMarkdown } from './markdown.js';
+import {
+  DEFAULT_MCP_RETRIEVAL_MAX_BYTES,
+  DEFAULT_MCP_RETRIEVAL_MAX_TOKENS,
+  MAX_MCP_RETRIEVAL_BYTES,
+  MIN_MCP_RETRIEVAL_BYTES,
+  buildBlocksWindowEnvelope,
+  buildHybridSearchEnvelope,
+  buildKnowledgeGraphEnvelope,
+  buildOutlineEnvelope,
+  normalizeBlockIdAnchor,
+} from './retrieval-envelope.js';
 
 export const MCP_SERVER_NAME = 'yesson-mcp';
 export const MCP_SERVER_VERSION = '0.1.0';
@@ -16,6 +27,12 @@ function okText(text: string): CallToolResult {
 function okJson(data: unknown): CallToolResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+  };
+}
+
+function okCompactJson(data: unknown): CallToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(data) }],
   };
 }
 
@@ -480,6 +497,331 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
           ...(args.start_cursor !== undefined ? { start_cursor: args.start_cursor } : {}),
         });
         return okJson(res);
+      } catch (err) {
+        return toToolError(err);
+      }
+    },
+  );
+
+  // 13. hybrid_search (MS-20 Progressive Retrieval)
+  server.registerTool(
+    'hybrid_search',
+    {
+      description:
+        'Execute bot-ACL-enforced hybrid (lexical + semantic + optional rerank) search with strict token/byte ceilings and facet filters. Returns compact cited chunks with heading_path, ^block-id anchors, and clickable HTTPS & yesson:// deep-links wrapped in an untrusted_workspace_data provenance envelope.',
+      inputSchema: {
+        query: z.string().min(1).max(2000).describe('Search query string'),
+        mode: z
+          .enum(['hybrid', 'lexical_only', 'semantic_only'])
+          .optional()
+          .describe('Retrieval mode (default: hybrid; gracefully degrades to lexical_only)'),
+        top_k: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe('Maximum number of ranked chunks to return (default: 10)'),
+        max_tokens: z
+          .number()
+          .int()
+          .min(100)
+          .max(32_000)
+          .optional()
+          .describe(
+            `Strict token ceiling for returned chunk content (default: ${DEFAULT_MCP_RETRIEVAL_MAX_TOKENS})`,
+          ),
+        max_bytes: z
+          .number()
+          .int()
+          .min(MIN_MCP_RETRIEVAL_BYTES)
+          .max(MAX_MCP_RETRIEVAL_BYTES)
+          .optional()
+          .describe(
+            `Strict UTF-8 byte ceiling for serialized response envelope (default: ${DEFAULT_MCP_RETRIEVAL_MAX_BYTES})`,
+          ),
+        rrf_k: z
+          .number()
+          .int()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe('Optional Reciprocal Rank Fusion k smoothing parameter (default: 60)'),
+        use_rerank: z
+          .boolean()
+          .optional()
+          .describe('Whether to invoke workspace reranker if enabled (default: true)'),
+        filters: z
+          .object({
+            page_ids: z.array(z.string().min(1)).max(100).optional(),
+            in_page_id: z.string().min(1).nullable().optional(),
+            teamspace_id: z.string().min(1).nullable().optional(),
+            created_by: z.string().min(1).nullable().optional(),
+            date_from: z.string().datetime().nullable().optional(),
+            date_to: z.string().datetime().nullable().optional(),
+            block_types: z
+              .array(z.enum(['page', 'database', 'row']))
+              .max(10)
+              .optional(),
+          })
+          .optional()
+          .describe('Optional facet filters scoped strictly within bot-readable pages'),
+      },
+    },
+    async (args) => {
+      try {
+        const res = await apiClient.retrievalSearch({
+          query: args.query,
+          ...(args.mode !== undefined ? { mode: args.mode } : {}),
+          ...(args.top_k !== undefined ? { top_k: args.top_k } : {}),
+          ...(args.max_tokens !== undefined ? { max_tokens: args.max_tokens } : {}),
+          ...(args.rrf_k !== undefined ? { rrf_k: args.rrf_k } : {}),
+          ...(args.use_rerank !== undefined ? { use_rerank: args.use_rerank } : {}),
+          ...(args.filters !== undefined ? { filters: args.filters } : {}),
+        });
+        const envelope = buildHybridSearchEnvelope(res, {
+          ...(args.max_tokens !== undefined ? { maxTokens: args.max_tokens } : {}),
+          ...(args.max_bytes !== undefined ? { maxBytes: args.max_bytes } : {}),
+        });
+        return okCompactJson(envelope);
+      } catch (err) {
+        return toToolError(err);
+      }
+    },
+  );
+
+  // 14. get_outline (MS-20 Progressive Retrieval)
+  server.registerTool(
+    'get_outline',
+    {
+      description:
+        'Fetch a compact page outline (title, properties, heading tree with ^block-id anchors, block counts, child pages, and estimated token size) before reading full page bodies. Wrapped in an untrusted_workspace_data provenance envelope.',
+      inputSchema: {
+        page_id: z.string().min(1).describe('UUID of the connected page'),
+        max_headings: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Maximum number of headings to include (default: 200)'),
+        include_properties: z
+          .boolean()
+          .optional()
+          .describe('Include structured page/row properties (default: true)'),
+        max_tokens: z
+          .number()
+          .int()
+          .min(100)
+          .max(32_000)
+          .optional()
+          .describe(
+            `Strict token ceiling for outline payload (default: ${DEFAULT_MCP_RETRIEVAL_MAX_TOKENS})`,
+          ),
+        max_bytes: z
+          .number()
+          .int()
+          .min(MIN_MCP_RETRIEVAL_BYTES)
+          .max(MAX_MCP_RETRIEVAL_BYTES)
+          .optional()
+          .describe(
+            `Strict UTF-8 byte ceiling for serialized response envelope (default: ${DEFAULT_MCP_RETRIEVAL_MAX_BYTES})`,
+          ),
+      },
+    },
+    async (args) => {
+      try {
+        const pageId = normalizeBlockIdAnchor(args.page_id);
+        const res = await apiClient.retrievalPageOutline(pageId, {
+          ...(args.max_headings !== undefined ? { max_headings: args.max_headings } : {}),
+          ...(args.include_properties !== undefined
+            ? { include_properties: args.include_properties }
+            : {}),
+        });
+        const envelope = buildOutlineEnvelope(res, {
+          ...(args.max_tokens !== undefined ? { maxTokens: args.max_tokens } : {}),
+          ...(args.max_bytes !== undefined ? { maxBytes: args.max_bytes } : {}),
+        });
+        return okCompactJson(envelope);
+      } catch (err) {
+        return toToolError(err);
+      }
+    },
+  );
+
+  // 15. get_blocks_window (MS-20 Progressive Retrieval)
+  server.registerTool(
+    'get_blocks_window',
+    {
+      description:
+        'Fetch bounded surrounding sibling, parent, and child blocks around a target ^block-id with strict token/byte ceilings and deep-link citations. Wrapped in an untrusted_workspace_data provenance envelope.',
+      inputSchema: {
+        block_id: z
+          .string()
+          .min(1)
+          .describe('Target block UUID or ^block-id anchor (leading ^ is optional)'),
+        before: z
+          .number()
+          .int()
+          .min(0)
+          .max(50)
+          .optional()
+          .describe('Number of preceding sibling blocks to include (default: 3)'),
+        after: z
+          .number()
+          .int()
+          .min(0)
+          .max(50)
+          .optional()
+          .describe('Number of following sibling blocks to include (default: 3)'),
+        include_parent: z
+          .boolean()
+          .optional()
+          .describe('Include enclosing parent block(s) when target is nested (default: true)'),
+        include_children: z
+          .boolean()
+          .optional()
+          .describe('Include nested child blocks under the target block (default: true)'),
+        max_tokens: z
+          .number()
+          .int()
+          .min(100)
+          .max(16_000)
+          .optional()
+          .describe('Strict token ceiling for returned window blocks (default: 2000)'),
+        max_bytes: z
+          .number()
+          .int()
+          .min(MIN_MCP_RETRIEVAL_BYTES)
+          .max(MAX_MCP_RETRIEVAL_BYTES)
+          .optional()
+          .describe(
+            `Strict UTF-8 byte ceiling for serialized response envelope (default: ${DEFAULT_MCP_RETRIEVAL_MAX_BYTES})`,
+          ),
+      },
+    },
+    async (args) => {
+      try {
+        const blockId = normalizeBlockIdAnchor(args.block_id);
+        const res = await apiClient.retrievalBlocksWindow(blockId, {
+          ...(args.before !== undefined ? { before: args.before } : {}),
+          ...(args.after !== undefined ? { after: args.after } : {}),
+          ...(args.include_parent !== undefined ? { include_parent: args.include_parent } : {}),
+          ...(args.include_children !== undefined
+            ? { include_children: args.include_children }
+            : {}),
+          ...(args.max_tokens !== undefined ? { max_tokens: args.max_tokens } : {}),
+        });
+        const envelope = buildBlocksWindowEnvelope(res, {
+          ...(args.max_tokens !== undefined ? { maxTokens: args.max_tokens } : {}),
+          ...(args.max_bytes !== undefined ? { maxBytes: args.max_bytes } : {}),
+        });
+        return okCompactJson(envelope);
+      } catch (err) {
+        return toToolError(err);
+      }
+    },
+  );
+
+  // 16. query_knowledge_graph (MS-20 Progressive Retrieval)
+  server.registerTool(
+    'query_knowledge_graph',
+    {
+      description:
+        'Combine a seed page or search query with 1-2 hop bot-ACL-filtered backlinks and database relations, returning clickable HTTPS & yesson:// citations wrapped in an untrusted_workspace_data provenance envelope.',
+      inputSchema: {
+        page_id: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Center page UUID (required if query is omitted)'),
+        query: z
+          .string()
+          .min(1)
+          .max(2000)
+          .optional()
+          .describe('Search query to match seed pages (required if page_id is omitted)'),
+        depth: z
+          .number()
+          .int()
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('BFS hop depth across backlinks and database relations (default: 1, max: 3)'),
+        direction: z
+          .enum(['both', 'in', 'out', 'incoming', 'outgoing'])
+          .optional()
+          .describe('Graph edge traversal direction (default: both)'),
+        include_relations: z
+          .boolean()
+          .optional()
+          .describe('Include database relation edges and backlinks (default: true)'),
+        max_nodes: z
+          .number()
+          .int()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('Maximum graph nodes to return (default: 50)'),
+        max_edges: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Maximum graph edges to return (default: 150)'),
+        max_tokens: z
+          .number()
+          .int()
+          .min(100)
+          .max(32_000)
+          .optional()
+          .describe(
+            `Strict token ceiling for graph payload (default: ${DEFAULT_MCP_RETRIEVAL_MAX_TOKENS})`,
+          ),
+        max_bytes: z
+          .number()
+          .int()
+          .min(MIN_MCP_RETRIEVAL_BYTES)
+          .max(MAX_MCP_RETRIEVAL_BYTES)
+          .optional()
+          .describe(
+            `Strict UTF-8 byte ceiling for serialized response envelope (default: ${DEFAULT_MCP_RETRIEVAL_MAX_BYTES})`,
+          ),
+      },
+    },
+    async (args) => {
+      try {
+        if (!args.page_id && !args.query) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  error: 'validation_error',
+                  message: 'Either page_id or query is required',
+                }),
+              },
+            ],
+          };
+        }
+        const res = await apiClient.retrievalGraph({
+          ...(args.page_id !== undefined ? { page_id: normalizeBlockIdAnchor(args.page_id) } : {}),
+          ...(args.query !== undefined ? { query: args.query } : {}),
+          ...(args.depth !== undefined ? { depth: args.depth } : {}),
+          ...(args.direction !== undefined ? { direction: args.direction } : {}),
+          ...(args.include_relations !== undefined
+            ? { include_relations: args.include_relations }
+            : {}),
+          ...(args.max_nodes !== undefined ? { max_nodes: args.max_nodes } : {}),
+          ...(args.max_edges !== undefined ? { max_edges: args.max_edges } : {}),
+        });
+        const envelope = buildKnowledgeGraphEnvelope(res, {
+          ...(args.max_tokens !== undefined ? { maxTokens: args.max_tokens } : {}),
+          ...(args.max_bytes !== undefined ? { maxBytes: args.max_bytes } : {}),
+        });
+        return okCompactJson(envelope);
       } catch (err) {
         return toToolError(err);
       }

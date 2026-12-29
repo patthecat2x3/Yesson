@@ -670,7 +670,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     await client.connect(transport);
 
     try {
-      // 3. Tool discovery: assert all 12 tools are exposed
+      // 3. Tool discovery: assert all 16 tools are exposed
       const toolsList = await client.listTools();
       const toolNames = toolsList.tools.map((t) => t.name).sort();
       expect(toolNames).toEqual([
@@ -678,11 +678,15 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
         'append_content',
         'create_page',
         'create_row',
+        'get_blocks_window',
         'get_graph_neighbors',
+        'get_outline',
         'get_page',
+        'hybrid_search',
         'list_backlinks',
         'list_comments',
         'query_database',
+        'query_knowledge_graph',
         'search',
         'update_blocks',
         'update_row',
@@ -1055,7 +1059,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     await localClient.connect(clientTransport);
     try {
       const listed = await localClient.listTools();
-      expect(listed.tools.length).toBe(12);
+      expect(listed.tools.length).toBe(16);
       const localGet = await localClient.callTool({
         name: 'get_page',
         arguments: { page_id: connectedRoot.id },

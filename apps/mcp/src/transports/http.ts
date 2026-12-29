@@ -628,6 +628,7 @@ export async function createHttpMcpServer(
       const apiClient = new YessonPublicApiClient({
         apiBaseUrl,
         token: bearerToken,
+        retrievalChannel: 'mcp_http',
         ...(options.notionVersion ? { notionVersion: options.notionVersion } : {}),
         ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
       });

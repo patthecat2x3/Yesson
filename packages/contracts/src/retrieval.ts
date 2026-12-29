@@ -29,6 +29,29 @@ export const RetrievalProvenanceEnvelopeSchema = z
 
 export type RetrievalProvenanceEnvelope = z.infer<typeof RetrievalProvenanceEnvelopeSchema>;
 
+export const McpUntrustedDataProvenanceSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    page_id: uuidV7Schema.nullable(),
+    block_uuid: uuidV7Schema.nullable(),
+    url: z.string().nullable(),
+    updated_at: z.string().datetime().nullable(),
+  })
+  .openapi('McpUntrustedDataProvenance');
+
+export type McpUntrustedDataProvenance = z.infer<typeof McpUntrustedDataProvenanceSchema>;
+
+export const McpUntrustedDataEnvelopeSchema = z
+  .object({
+    trust_level: z.literal('untrusted_workspace_data'),
+    provenance: McpUntrustedDataProvenanceSchema,
+    truncated: z.boolean(),
+    content: z.unknown(),
+  })
+  .openapi('McpUntrustedDataEnvelope');
+
+export type McpUntrustedDataEnvelope = z.infer<typeof McpUntrustedDataEnvelopeSchema>;
+
 // ---------------------------------------------------------------------------
 // 1. POST /v1/retrieval/search (Hybrid / Lexical / Semantic Search)
 // ---------------------------------------------------------------------------
@@ -149,7 +172,7 @@ export type RetrievalPageOutlineResponse = z.infer<typeof RetrievalPageOutlineRe
 // ---------------------------------------------------------------------------
 
 export const RetrievalWindowBlockRelationSchema = z
-  .enum(['before', 'target', 'after', 'child'])
+  .enum(['parent', 'before', 'target', 'after', 'child'])
   .openapi('RetrievalWindowBlockRelation');
 
 export type RetrievalWindowBlockRelation = z.infer<typeof RetrievalWindowBlockRelationSchema>;
@@ -182,6 +205,7 @@ export const RetrievalBlockWindowResponseSchema = z
     has_more_after: z.boolean(),
     truncated: z.boolean(),
     total_tokens_estimate: z.number().int().nonnegative(),
+    updated_at: z.string().datetime().optional(),
     provenance: RetrievalProvenanceEnvelopeSchema,
     request_id: z.string(),
   })

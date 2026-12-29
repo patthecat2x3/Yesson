@@ -1,10 +1,21 @@
+import type {
+  RetrievalBlockWindowResponse,
+  RetrievalGraphResponse,
+  RetrievalPageOutlineResponse,
+  RetrievalSearchRequestInput,
+  RetrievalSearchResponse,
+} from '@yesson/contracts';
+
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
+
+export type McpRetrievalChannel = 'mcp_http' | 'mcp_stdio' | 'mcp';
 
 export interface YessonApiClientOptions {
   apiBaseUrl: string;
   token: string;
   notionVersion?: string;
   fetchImpl?: FetchLike;
+  retrievalChannel?: McpRetrievalChannel;
 }
 
 export class YessonApiClientError extends Error {
@@ -73,12 +84,14 @@ export class YessonPublicApiClient {
   private readonly token: string;
   private readonly notionVersion: string;
   private readonly fetchImpl: FetchLike;
+  private readonly retrievalChannel: McpRetrievalChannel;
 
   constructor(options: YessonApiClientOptions) {
     this.baseUrl = options.apiBaseUrl.replace(/\/+$/, '');
     this.token = options.token;
     this.notionVersion = options.notionVersion ?? '2025-09-03';
     this.fetchImpl = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
+    this.retrievalChannel = options.retrievalChannel ?? 'mcp';
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -86,6 +99,7 @@ export class YessonPublicApiClient {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.token}`,
       'Notion-Version': this.notionVersion,
+      'X-Yesson-Retrieval-Channel': this.retrievalChannel,
       Accept: 'application/json',
     };
     const init: RequestInit = {
@@ -315,5 +329,78 @@ export class YessonPublicApiClient {
       'GET',
       `/v1/comments?${q.toString()}`,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // MS-20 Progressive Retrieval Endpoints (`/v1/retrieval/*`)
+  // -------------------------------------------------------------------------
+
+  async retrievalSearch(params: RetrievalSearchRequestInput): Promise<RetrievalSearchResponse> {
+    return this.request<RetrievalSearchResponse>('POST', '/v1/retrieval/search', params);
+  }
+
+  async retrievalPageOutline(
+    pageId: string,
+    options: { max_headings?: number; include_properties?: boolean } = {},
+  ): Promise<RetrievalPageOutlineResponse> {
+    const q = new URLSearchParams();
+    if (options.max_headings !== undefined) q.set('max_headings', String(options.max_headings));
+    if (options.include_properties !== undefined) {
+      q.set('include_properties', String(options.include_properties));
+    }
+    const suffix = q.toString() ? `?${q.toString()}` : '';
+    return this.request<RetrievalPageOutlineResponse>(
+      'GET',
+      `/v1/retrieval/pages/${encodeURIComponent(pageId)}/outline${suffix}`,
+    );
+  }
+
+  async retrievalBlocksWindow(
+    blockId: string,
+    options: {
+      before?: number;
+      after?: number;
+      include_parent?: boolean;
+      include_children?: boolean;
+      max_tokens?: number;
+    } = {},
+  ): Promise<RetrievalBlockWindowResponse> {
+    const q = new URLSearchParams();
+    if (options.before !== undefined) q.set('before', String(options.before));
+    if (options.after !== undefined) q.set('after', String(options.after));
+    if (options.include_parent !== undefined) {
+      q.set('include_parent', String(options.include_parent));
+    }
+    if (options.include_children !== undefined) {
+      q.set('include_children', String(options.include_children));
+    }
+    if (options.max_tokens !== undefined) q.set('max_tokens', String(options.max_tokens));
+    const suffix = q.toString() ? `?${q.toString()}` : '';
+    return this.request<RetrievalBlockWindowResponse>(
+      'GET',
+      `/v1/retrieval/blocks/${encodeURIComponent(blockId)}/window${suffix}`,
+    );
+  }
+
+  async retrievalGraph(options: {
+    page_id?: string;
+    query?: string;
+    depth?: number;
+    direction?: 'both' | 'in' | 'out' | 'incoming' | 'outgoing';
+    include_relations?: boolean;
+    max_nodes?: number;
+    max_edges?: number;
+  }): Promise<RetrievalGraphResponse> {
+    const q = new URLSearchParams();
+    if (options.page_id) q.set('page_id', options.page_id);
+    if (options.query) q.set('query', options.query);
+    if (options.depth !== undefined) q.set('depth', String(options.depth));
+    if (options.direction) q.set('direction', options.direction);
+    if (options.include_relations !== undefined) {
+      q.set('include_relations', String(options.include_relations));
+    }
+    if (options.max_nodes !== undefined) q.set('max_nodes', String(options.max_nodes));
+    if (options.max_edges !== undefined) q.set('max_edges', String(options.max_edges));
+    return this.request<RetrievalGraphResponse>('GET', `/v1/retrieval/graph?${q.toString()}`);
   }
 }

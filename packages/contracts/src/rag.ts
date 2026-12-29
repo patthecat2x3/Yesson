@@ -295,6 +295,7 @@ export const RagRetrieveResponseSchema = z
     vector_store: z.union([RagVectorStoreKindSchema, z.literal('none')]),
     reranked: z.boolean().default(false),
     total_tokens_estimate: z.number().int().nonnegative(),
+    truncated: z.boolean().optional(),
     results: z.array(RagScoredChunkSchema),
     provenance: RagRetrievalProvenanceSchema,
   })

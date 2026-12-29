@@ -12,8 +12,10 @@ import {
   type RetrievalWindowBlock,
   type RetrievalWindowBlockRelation,
 } from '@yesson/contracts';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import * as Y from 'yjs';
 import type { BlockRow } from '../../db/types.js';
+import type { ResolvedIntegrationAuth } from '../integrations/service.js';
 import {
   type ChunkableBlock,
   estimateTokens,
@@ -86,13 +88,82 @@ function truncateTextToTokens(text: string, maxTokens: number): { text: string; 
   return { text: text.slice(0, maxChars).trimEnd(), clipped: true };
 }
 
+function extractRetrievalChannel(request: FastifyRequest): string {
+  const raw = request.headers['x-yesson-retrieval-channel'];
+  const val = (Array.isArray(raw) ? raw[0] : raw)?.trim().toLowerCase();
+  if (val === 'mcp_http' || val === 'mcp_stdio' || val === 'mcp' || val === 'rest_api') {
+    return val;
+  }
+  return 'rest_api';
+}
+
+async function recordRetrievalAuditEvent(
+  deps: PublicApiDeps,
+  request: FastifyRequest,
+  auth: ResolvedIntegrationAuth,
+  eventType:
+    | 'retrieval.hybrid_search'
+    | 'retrieval.get_outline'
+    | 'retrieval.get_blocks_window'
+    | 'retrieval.query_knowledge_graph'
+    | 'retrieval.access_denied',
+  details: Record<string, unknown>,
+): Promise<void> {
+  const rawUa = request.headers['user-agent'];
+  const userAgent = (Array.isArray(rawUa) ? rawUa[0] : rawUa)?.slice(0, 512) ?? null;
+  await deps.db
+    .insertInto('event_outbox')
+    .values({
+      workspace_id: auth.workspaceId,
+      event_type: eventType,
+      actor_id: auth.botUserId,
+      payload: {
+        workspace_id: auth.workspaceId,
+        integration_app_id: auth.integrationAppId,
+        integration_name: auth.integrationName,
+        token_type: auth.tokenType,
+        oauth_grant_id: auth.oauthGrantId,
+        channel: extractRetrievalChannel(request),
+        request_id: request.id,
+        ip_address: request.ip ?? null,
+        user_agent: userAgent,
+        ...details,
+      },
+    })
+    .execute();
+}
+
+async function assertRetrievalCapabilityAudited(
+  deps: PublicApiDeps,
+  request: FastifyRequest,
+  auth: ResolvedIntegrationAuth,
+  toolName: 'hybrid_search' | 'get_outline' | 'get_blocks_window' | 'query_knowledge_graph',
+  targetDetails: Record<string, unknown> = {},
+): Promise<void> {
+  try {
+    assertCapability(auth, 'read_retrieval');
+  } catch (err) {
+    await recordRetrievalAuditEvent(deps, request, auth, 'retrieval.access_denied', {
+      tool_name: toolName,
+      reason: 'missing_read_retrieval_scope',
+      ...targetDetails,
+    }).catch(() => {});
+    throw err;
+  }
+}
+
 async function loadOrderedBlocksForPage(
   deps: PublicApiDeps,
   workspaceId: string,
   pageRow: BlockRow,
   targetInnerBlockUuid?: string,
-): Promise<{ blocks: ChunkableBlock[]; targetChildUuids: Set<string> }> {
+): Promise<{
+  blocks: ChunkableBlock[];
+  targetChildUuids: Set<string>;
+  targetParentUuids: Set<string>;
+}> {
   const targetChildUuids = new Set<string>();
+  const targetParentUuids = new Set<string>();
   const ydoc = await loadPageYDoc(deps.db, workspaceId, pageRow.id);
   let blocks: ChunkableBlock[] = [];
 
@@ -109,6 +180,21 @@ async function loadOrderedBlocksForPage(
             if (typeof childId === 'string' && childId.length > 0) {
               targetChildUuids.add(childId.toLowerCase());
             }
+          }
+          // Walk up enclosing Y.XmlElement ancestors to capture parent block(s)
+          let cursor: unknown = located.element.parent;
+          const targetLower = targetInnerBlockUuid.toLowerCase();
+          while (cursor && cursor !== fragment) {
+            if (cursor instanceof Y.XmlElement) {
+              const ancId = cursor.getAttribute('blockId');
+              if (typeof ancId === 'string' && ancId.length > 0) {
+                const ancLower = ancId.toLowerCase();
+                if (ancLower !== targetLower && ancLower !== pageRow.id.toLowerCase()) {
+                  targetParentUuids.add(ancLower);
+                }
+              }
+            }
+            cursor = (cursor as { parent?: unknown }).parent;
           }
         }
       }
@@ -164,7 +250,7 @@ async function loadOrderedBlocksForPage(
     }
   }
 
-  return { blocks, targetChildUuids };
+  return { blocks, targetChildUuids, targetParentUuids };
 }
 
 export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicApiDeps): void {
@@ -173,7 +259,7 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
   // ===========================================================================
   v1.post('/v1/retrieval/search', async (request, reply) => {
     const auth = request.publicApiAuth!;
-    assertCapability(auth, 'read_retrieval');
+    await assertRetrievalCapabilityAudited(deps, request, auth, 'hybrid_search');
 
     const body = RetrievalSearchRequestSchema.parse(request.body ?? {});
     const scope = createReadableAclScope(auth.workspaceId, auth.botUserId);
@@ -189,6 +275,10 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
       ...(body.filters ? { filters: body.filters } : {}),
     });
 
+    const truncated =
+      Boolean(ragRes.truncated) ||
+      (ragRes.results.length > 0 && ragRes.total_tokens_estimate >= body.max_tokens);
+
     const response = RetrievalSearchResponseSchema.parse({
       object: 'retrieval_search_result',
       query: ragRes.query,
@@ -199,7 +289,7 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
       vector_store: ragRes.vector_store,
       reranked: ragRes.reranked,
       total_tokens_estimate: ragRes.total_tokens_estimate,
-      truncated: ragRes.total_tokens_estimate >= body.max_tokens,
+      truncated,
       results: ragRes.results.map((hit) => ({
         ...hit,
         citation: {
@@ -214,6 +304,22 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         workspace_id: auth.workspaceId,
       },
       request_id: request.id,
+    });
+
+    const returnedPageIds = Array.from(new Set(response.results.map((r) => r.citation.page_id)));
+    await recordRetrievalAuditEvent(deps, request, auth, 'retrieval.hybrid_search', {
+      tool_name: 'hybrid_search',
+      query_length: body.query.length,
+      mode_requested: response.mode_requested,
+      mode_executed: response.mode_executed,
+      degraded_to_lexical: response.degraded_to_lexical,
+      reranked: response.reranked,
+      top_k: body.top_k,
+      max_tokens: body.max_tokens,
+      result_count: response.results.length,
+      returned_page_ids: returnedPageIds.slice(0, 50),
+      total_tokens_estimate: response.total_tokens_estimate,
+      truncated: response.truncated,
     });
 
     return reply.status(200).send(response);
@@ -231,7 +337,9 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
 
       // Zero-leak ACL check BEFORE capability check (unconnected/private -> 404, never 403)
       await assertPageAcl(deps.permissionsService, auth, pageId, 'read', 'page');
-      assertCapability(auth, 'read_retrieval');
+      await assertRetrievalCapabilityAudited(deps, request, auth, 'get_outline', {
+        page_id: pageId,
+      });
 
       const q = (request.query ?? {}) as Record<string, unknown>;
       const maxHeadings = parseIntQueryParam(q['max_headings'], 'max_headings', 1, 500, 200);
@@ -377,6 +485,16 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         request_id: request.id,
       });
 
+      await recordRetrievalAuditEvent(deps, request, auth, 'retrieval.get_outline', {
+        tool_name: 'get_outline',
+        page_id: pageRow.id,
+        heading_count: response.headings.length,
+        child_page_count: response.child_pages.length,
+        block_count: response.block_count,
+        estimated_tokens: response.estimated_tokens,
+        truncated: response.truncated,
+      });
+
       return reply.status(200).send(response);
     },
   );
@@ -410,15 +528,23 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
 
       // Zero-leak ACL check BEFORE capability check
       await assertPageAcl(deps.permissionsService, auth, target.pageId, 'read', 'block');
-      assertCapability(auth, 'read_retrieval');
+      await assertRetrievalCapabilityAudited(deps, request, auth, 'get_blocks_window', {
+        page_id: pageRow.id,
+        block_id: blockId,
+      });
 
       const q = (request.query ?? {}) as Record<string, unknown>;
       const before = parseIntQueryParam(q['before'], 'before', 0, 50, 3);
       const after = parseIntQueryParam(q['after'], 'after', 0, 50, 3);
+      const includeParent = parseBoolQueryParam(q['include_parent'], true);
       const includeChildren = parseBoolQueryParam(q['include_children'], true);
       const maxTokens = parseIntQueryParam(q['max_tokens'], 'max_tokens', 100, 16_000, 2_000);
 
-      const { blocks: ordered, targetChildUuids } = await loadOrderedBlocksForPage(
+      const {
+        blocks: ordered,
+        targetChildUuids,
+        targetParentUuids,
+      } = await loadOrderedBlocksForPage(
         deps,
         auth.workspaceId,
         pageRow,
@@ -451,7 +577,14 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         }
       }
 
-      const rawWindowIndices: number[] = [];
+      const rawWindowIndexSet = new Set<number>();
+      if (includeParent && targetParentUuids.size > 0) {
+        for (let i = 0; i < targetIdx; i += 1) {
+          if (targetParentUuids.has(ordered[i]!.blockUuid.toLowerCase())) {
+            rawWindowIndexSet.add(i);
+          }
+        }
+      }
       for (let i = windowStart; i <= windowEnd; i += 1) {
         const blk = ordered[i];
         if (!blk) continue;
@@ -462,10 +595,11 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         ) {
           continue;
         }
-        rawWindowIndices.push(i);
+        rawWindowIndexSet.add(i);
       }
+      const rawWindowIndices = Array.from(rawWindowIndexSet).sort((a, b) => a - b);
 
-      // Enforce deterministic token budget while prioritizing the target block first
+      // Enforce deterministic token budget while prioritizing target, then parents, then nearest neighbors
       const selectedByIndex = new Map<number, { text: string; tokens: number }>();
       let totalTokens = 0;
       let truncated = false;
@@ -482,10 +616,12 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         if (clipped) truncated = true;
       }
 
-      // Expand outward symmetrically from targetIdx (distance 1, 2, ...) to stay centered on target
       const nonTargetSorted = rawWindowIndices
         .filter((i) => i !== targetIdx)
         .sort((a, b) => {
+          const aIsParent = targetParentUuids.has(ordered[a]!.blockUuid.toLowerCase()) ? 0 : 1;
+          const bIsParent = targetParentUuids.has(ordered[b]!.blockUuid.toLowerCase()) ? 0 : 1;
+          if (aIsParent !== bIsParent) return aIsParent - bIsParent;
           const distDiff = Math.abs(a - targetIdx) - Math.abs(b - targetIdx);
           if (distDiff !== 0) return distDiff;
           return a - b;
@@ -509,6 +645,8 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         let relation: RetrievalWindowBlockRelation;
         if (idx === targetIdx) {
           relation = 'target';
+        } else if (idx < targetIdx && targetParentUuids.has(blk.blockUuid.toLowerCase())) {
+          relation = 'parent';
         } else if (idx < targetIdx) {
           relation = 'before';
         } else if (targetChildUuids.has(blk.blockUuid.toLowerCase())) {
@@ -543,6 +681,7 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         has_more_after: ordered.length > 0 && lastIncluded < ordered.length - 1,
         truncated,
         total_tokens_estimate: totalTokens,
+        updated_at: toIso(pageRow.updated_at),
         provenance: {
           trust_level: 'untrusted_workspace_data',
           untrusted_content: true,
@@ -550,6 +689,15 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
           workspace_id: auth.workspaceId,
         },
         request_id: request.id,
+      });
+
+      await recordRetrievalAuditEvent(deps, request, auth, 'retrieval.get_blocks_window', {
+        tool_name: 'get_blocks_window',
+        page_id: pageRow.id,
+        block_id: response.target_block_id,
+        returned_block_count: response.blocks.length,
+        total_tokens_estimate: response.total_tokens_estimate,
+        truncated: response.truncated,
       });
 
       return reply.status(200).send(response);
@@ -613,7 +761,9 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         const centerId = normalizeNotionUuid(rawPageId, 'page_id');
         // Zero-leak ACL check BEFORE capability check
         await assertPageAcl(deps.permissionsService, auth, centerId, 'read', 'page');
-        assertCapability(auth, 'read_retrieval');
+        await assertRetrievalCapabilityAudited(deps, request, auth, 'query_knowledge_graph', {
+          page_id: centerId,
+        });
 
         seedPageIds = [centerId];
         const [graphRes, backlinksRes] = await Promise.all([
@@ -658,7 +808,7 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
             updated_at: bl.updated_at,
           }));
       } else {
-        assertCapability(auth, 'read_retrieval');
+        await assertRetrievalCapabilityAudited(deps, request, auth, 'query_knowledge_graph');
         const scope = createReadableAclScope(auth.workspaceId, auth.botUserId);
         const searchRes = await deps.hybridRetrievalService.retrieve(scope, {
           workspace_id: auth.workspaceId,
@@ -671,15 +821,19 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
         });
 
         seedPageIds = Array.from(new Set(searchRes.results.map((r) => r.citation.page_id)));
+        const seenBacklinkKeys = new Set<string>();
         for (const seedId of seedPageIds) {
-          const graphRes = await deps.graphService.getGraph({
-            workspace_id: auth.workspaceId,
-            actor_id: auth.botUserId,
-            center_id: seedId,
-            depth,
-            direction,
-            include_orphans: false,
-          });
+          const [graphRes, backlinksRes] = await Promise.all([
+            deps.graphService.getGraph({
+              workspace_id: auth.workspaceId,
+              actor_id: auth.botUserId,
+              center_id: seedId,
+              depth,
+              direction,
+              include_orphans: false,
+            }),
+            deps.graphService.getBacklinks(auth.workspaceId, seedId, auth.botUserId),
+          ]);
           for (const n of graphRes.nodes) {
             if (!nodeMap.has(n.id)) {
               nodeMap.set(n.id, {
@@ -694,6 +848,28 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
             if (!edgeMap.has(e.id)) {
               edgeMap.set(e.id, e);
             }
+          }
+          for (const bl of backlinksRes.results) {
+            if (!includeRelations && bl.kind === 'relation') continue;
+            const blKey = `${bl.source_page_id}:${bl.kind}:${bl.source_inner_block_id ?? ''}`;
+            if (seenBacklinkKeys.has(blKey)) continue;
+            seenBacklinkKeys.add(blKey);
+            backlinks.push({
+              source_page_id: bl.source_page_id,
+              source_title: bl.source_title,
+              kind: bl.kind,
+              snippet: bl.snippet,
+              url: buildPageHttpUrl(
+                deps.baseUrl,
+                bl.source_page_id,
+                bl.source_inner_block_id ?? undefined,
+              ),
+              deep_link_uri: buildPageDeepLinkUri(
+                bl.source_page_id,
+                bl.source_inner_block_id ?? undefined,
+              ),
+              updated_at: bl.updated_at,
+            });
           }
         }
       }
@@ -731,6 +907,20 @@ export function registerPublicRetrievalRoutes(v1: FastifyInstance, deps: PublicA
           workspace_id: auth.workspaceId,
         },
         request_id: request.id,
+      });
+
+      await recordRetrievalAuditEvent(deps, request, auth, 'retrieval.query_knowledge_graph', {
+        tool_name: 'query_knowledge_graph',
+        page_id: seedPageIds[0] ?? null,
+        seed_page_ids: seedPageIds.slice(0, 20),
+        query_length: rawQuery ? rawQuery.length : 0,
+        depth,
+        direction,
+        include_relations: includeRelations,
+        node_count: response.nodes.length,
+        edge_count: response.edges.length,
+        backlink_count: response.backlinks.length,
+        truncated: response.truncated,
       });
 
       return reply.status(200).send(response);
