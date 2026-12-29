@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +25,7 @@ import { NotionApiClient } from './modules/portability/notion-client.js';
 import { PortabilityImportService } from './modules/portability/notion-importer.js';
 import { runNotionZipImport } from './modules/portability/notion-zip-importer.js';
 import { parseYamlFrontmatter } from './modules/portability/yaml-frontmatter.js';
+import { appendNotionBlocksToYjs } from './modules/portability/yjs-builder.js';
 import { renderPrintHtmlDocument, safeHref } from './modules/portability/yjs-html-renderer.js';
 import {
   buildZipBuffer,
@@ -1652,5 +1653,322 @@ describe('P-M20A-02: Security Regression Suite for BUG-032 (Route ACLs), BUG-033
     });
     expect(hugeOembed.title).toBe('Huge OEmbed Page');
     expect(hugeOembed.oembed).toBeNull();
+  });
+
+  it('BUG-033 & BUG-034 (Deep Hardening): blocks cross-page blob reference-injection IDOR on blob download & bulk/PDF export, blocks trashed-page fallback to unattached access', async () => {
+    // 1. OwnerA uploads a secret PNG attached to restrictedPageA (`blob_asset.block_id = restrictedPageAId`)
+    const secretPayload = Buffer.concat([
+      TINY_PNG,
+      Buffer.from('PRIVATE-ADMIN-BLOB-REF-INJECTION-SECRET', 'utf8'),
+    ]);
+    const privUpload = await strictApp.inject({
+      method: 'POST',
+      url: `/internal/blobs?workspace_id=${wsAId}&block_id=${restrictedPageAId}&filename=admin-top-secret.png`,
+      headers: { cookie: ownerA.cookie, 'content-type': 'image/png' },
+      payload: secretPayload,
+    });
+    expect(privUpload.statusCode).toBe(201);
+    const privBlob = BlobAssetSchema.parse(privUpload.json());
+
+    // 2. MemberA creates a page they CAN read/edit and injects `privBlob.id` into its Yjs doc and icon_cover
+    const attackerPageRes = await strictApp.inject({
+      method: 'POST',
+      url: '/internal/pages',
+      headers: { cookie: memberA.cookie },
+      payload: { workspace_id: wsAId, title: 'Member Attacker Page' },
+    });
+    expect(attackerPageRes.statusCode).toBe(201);
+    const attackerPageId = (attackerPageRes.json() as { id: string }).id;
+
+    // Inject privBlob UUID into attackerPage's icon_cover and Yjs doc
+    await db
+      .updateTable('block')
+      .set({
+        icon_cover: JSON.stringify({ cover_url: `/internal/blobs/${privBlob.id}` }),
+      })
+      .where('id', '=', attackerPageId)
+      .execute();
+
+    const attackerDoc = new Y.Doc();
+    const frag = attackerDoc.getXmlFragment('prosemirror');
+    const img = new Y.XmlElement('imageBlock');
+    frag.insert(0, [img]);
+    img.setAttribute('blockId', createUuidV7());
+    img.setAttribute('blobId', privBlob.id);
+    img.setAttribute('src', `/internal/blobs/${privBlob.id}`);
+    const snap = Buffer.from(Y.encodeStateAsUpdate(attackerDoc));
+    await db
+      .insertInto('yjs_doc')
+      .values({
+        workspace_id: wsAId,
+        block_id: attackerPageId,
+        snapshot: snap,
+      })
+      .onConflict((oc) => oc.column('block_id').doUpdateSet({ snapshot: snap }))
+      .execute();
+
+    // 3. MemberA MUST still get 404 on both `?block_id=attackerPageId` and omitted-`block_id`
+    expect(
+      (
+        await strictApp.inject({
+          method: 'GET',
+          url: `/internal/blobs/${privBlob.id}?block_id=${attackerPageId}`,
+          headers: { cookie: memberA.cookie },
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await strictApp.inject({
+          method: 'GET',
+          url: `/internal/blobs/${privBlob.id}`,
+          headers: { cookie: memberA.cookie },
+        })
+      ).statusCode,
+    ).toBe(404);
+
+    // 4. MemberA exports attackerPage via bulk export (`scope: 'page'`) -> privBlob MUST NOT be bundled!
+    const bulkRes = await strictApp.inject({
+      method: 'POST',
+      url: '/api/export/jobs',
+      headers: { cookie: memberA.cookie },
+      payload: {
+        workspace_id: wsAId,
+        scope: 'page',
+        root_block_id: attackerPageId,
+        format: 'markdown_csv',
+        include_subpages: false,
+        wait: true,
+      },
+    });
+    expect(bulkRes.statusCode, bulkRes.body).toBe(201);
+    const bulkJob = bulkRes.json() as { id: string; assets_bundled: number };
+    expect(bulkJob.assets_bundled).toBe(0);
+    const dlRes = await strictApp.inject({
+      method: 'GET',
+      url: `/api/export/jobs/${bulkJob.id}/download?workspace_id=${wsAId}`,
+      headers: { cookie: memberA.cookie },
+    });
+    expect(dlRes.statusCode).toBe(200);
+    const zipEntries = readZipEntries(dlRes.rawPayload);
+    expect(zipEntries.some((e) => e.name.includes('admin-top-secret'))).toBe(false);
+    expect(
+      zipEntries.some((e) =>
+        e.data.includes(Buffer.from('PRIVATE-ADMIN-BLOB-REF-INJECTION-SECRET')),
+      ),
+    ).toBe(false);
+
+    // 5. Trashed owner page MUST NOT fall back to unattached `created_by` blob download
+    const memberTempPageRes = await strictApp.inject({
+      method: 'POST',
+      url: '/internal/pages',
+      headers: { cookie: memberA.cookie },
+      payload: { workspace_id: wsAId, title: 'Temp Page To Trash' },
+    });
+    expect(memberTempPageRes.statusCode).toBe(201);
+    const memberTempPageId = (memberTempPageRes.json() as { id: string }).id;
+
+    const memberBlobRes = await strictApp.inject({
+      method: 'POST',
+      url: `/internal/blobs?workspace_id=${wsAId}&block_id=${memberTempPageId}&filename=temp.png`,
+      headers: { cookie: memberA.cookie, 'content-type': 'image/png' },
+      payload: TINY_PNG,
+    });
+    expect(memberBlobRes.statusCode).toBe(201);
+    const memberBlob = BlobAssetSchema.parse(memberBlobRes.json());
+
+    // Readable before trashing
+    expect(
+      (
+        await strictApp.inject({
+          method: 'GET',
+          url: `/internal/blobs/${memberBlob.id}`,
+          headers: { cookie: memberA.cookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    // Trash the owning page
+    const trashRes = await strictApp.inject({
+      method: 'POST',
+      url: `/internal/blocks/${memberTempPageId}/trash`,
+      headers: { cookie: memberA.cookie },
+      payload: { workspace_id: wsAId },
+    });
+    expect(trashRes.statusCode).toBe(200);
+
+    // After trashing, even the uploader (`created_by`) gets 404 (no fallback to unattached access!)
+    expect(
+      (
+        await strictApp.inject({
+          method: 'GET',
+          url: `/internal/blobs/${memberBlob.id}`,
+          headers: { cookie: memberA.cookie },
+        })
+      ).statusCode,
+    ).toBe(404);
+  });
+
+  it('BUG-032, BUG-033 & BUG-034 (Edge Cases): real TCP oversized JSON upload leaves zero orphan tmp files, button rate limit returns 429, sync ZIP reader handles 0-byte entry at exact budget, and Notion API bookmark/embed/external-media strip unsafe URIs', async () => {
+    // 1. Real TCP HTTP upload exceeding maxUploadBytes returns 413 cleanly and leaves zero orphan .tmp files in os.tmpdir()
+    const tcpTempDir = await mkdtemp(path.join(os.tmpdir(), 'yesson-tcp-upload-'));
+    const tcpApp = await buildServer({
+      config: {
+        nodeEnv: 'test',
+        databaseUrl: DATABASE_URL,
+        requireAuth: true,
+        authSecret: TEST_AUTH_SECRET,
+        authBaseUrl: 'http://localhost:3001',
+        enableHocuspocus: false,
+        enablePgBoss: false,
+        csrfRequireDoubleSubmit: false,
+      },
+      blobStore: createBlobStore({ driver: 'local-fs', rootDir: tcpTempDir }),
+      maxUploadBytes: 32 * 1024, // 32 KiB limit for fast real-socket test
+      enableReminderScheduler: false,
+      enableNotificationWorker: false,
+      enableAutomationWorker: false,
+      enableWebhookWorker: false,
+      enableAuditLogWorker: false,
+      enableWikiVerificationScheduler: false,
+      enableRetentionScheduler: false,
+      enableBulkExportWorker: false,
+      enableRagBackfillWorker: false,
+    });
+
+    const beforeTmpFiles = new Set(
+      readdirSync(os.tmpdir()).filter((f) => f.startsWith('yesson-upload-')),
+    );
+    try {
+      const baseUrl = await tcpApp.listen({ port: 0, host: '127.0.0.1' });
+      const oversizedJson = Buffer.from(`{"blob":"${'x'.repeat(128 * 1024)}"}`, 'utf8');
+      const res = await fetch(
+        `${baseUrl}/internal/blobs?workspace_id=${wsAId}&filename=oversized.json`,
+        {
+          method: 'POST',
+          headers: {
+            cookie: ownerA.cookie,
+            'content-type': 'application/json',
+          },
+          body: oversizedJson,
+        },
+      );
+      expect(res.status).toBe(413);
+
+      // Give OS a tick and verify zero orphan temp files leaked in os.tmpdir()
+      const afterTmpFiles = readdirSync(os.tmpdir()).filter(
+        (f) => f.startsWith('yesson-upload-') && !beforeTmpFiles.has(f),
+      );
+      expect(afterTmpFiles).toEqual([]);
+    } finally {
+      await tcpApp.close();
+      await rm(tcpTempDir, { recursive: true, force: true });
+    }
+
+    // 2. Synchronous readZipEntries handles a 0-byte deflated entry when cumulative budget is exact (entryBudget === 0)
+    const exactBudgetZip = buildZipBuffer([
+      { name: 'exact.txt', content: Buffer.alloc(100, 0x61) },
+      { name: 'empty.txt', content: Buffer.alloc(0) },
+    ]);
+    const exactEntries = readZipEntries(exactBudgetZip, { maxTotalUncompressedBytes: 100 });
+    expect(exactEntries.map((e) => ({ name: e.name, len: e.data.byteLength }))).toEqual([
+      { name: 'exact.txt', len: 100 },
+      { name: 'empty.txt', len: 0 },
+    ]);
+
+    // 3. Notion API importer strips unsafe javascript:/protocol-relative URIs from bookmark, embed, and external image blocks
+    const ydoc = new Y.Doc();
+    const frag = ydoc.getXmlFragment('prosemirror');
+    const warnings: string[] = [];
+    await appendNotionBlocksToYjs(
+      frag,
+      [
+        {
+          object: 'block',
+          id: '11111111-1111-1111-1111-111111111111',
+          type: 'bookmark',
+          bookmark: { url: 'javascript:alert(1)' },
+        },
+        {
+          object: 'block',
+          id: '22222222-2222-2222-2222-222222222222',
+          type: 'embed',
+          embed: { url: '//evil.example/embed' },
+        },
+        {
+          object: 'block',
+          id: '33333333-3333-3333-3333-333333333333',
+          type: 'image',
+          image: { type: 'external', external: { url: 'javascript:alert(2)' } },
+        },
+        {
+          object: 'block',
+          id: '44444444-4444-4444-4444-444444444444',
+          type: 'bookmark',
+          bookmark: { url: 'https://docs.example.com/safe' },
+        },
+      ],
+      {
+        externalPageId: 'page-1',
+        yessonPageId: createUuidV7(),
+        pageTitle: 'Notion XSS Probe',
+        resolveOrAllocateBlockId: async () => createUuidV7(),
+        lookupYessonId: () => null,
+        rehostFile: async (fileObj) => ({
+          url: fileObj.external?.url ?? '',
+          blobId: null,
+          filename: 'ext.png',
+          rehosted: false,
+        }),
+        onSkipAiBlock: () => undefined,
+        onWarning: (code) => warnings.push(code),
+        onBlockImported: () => undefined,
+      },
+    );
+    expect(warnings.filter((c) => c === 'unsafe_url_stripped')).toHaveLength(3);
+    expect(frag.length).toBe(1);
+    const onlyBlock = frag.get(0) as Y.XmlElement;
+    expect(onlyBlock.nodeName).toBe('bookmarkBlock');
+    expect(onlyBlock.getAttribute('url')).toBe('https://docs.example.com/safe');
+
+    // 4. POST /api/buttons/execute sliding-window rate limit returns 429 on 21st privileged call/minute
+    for (let i = 0; i < 20; i += 1) {
+      const okBtn = await strictApp.inject({
+        method: 'POST',
+        url: '/api/buttons/execute',
+        headers: { cookie: memberA.cookie },
+        payload: {
+          workspace_id: wsAId,
+          page_id: sharedPageBId,
+          actions: [
+            {
+              type: 'send_notification',
+              recipient_ids: [memberA.id],
+              title: `Ping ${i}`,
+              message: `ping-${i}`,
+            },
+          ],
+        },
+      });
+      expect(okBtn.statusCode, `call ${i}: ${okBtn.body}`).toBe(200);
+    }
+    const rateLimitedBtn = await strictApp.inject({
+      method: 'POST',
+      url: '/api/buttons/execute',
+      headers: { cookie: memberA.cookie },
+      payload: {
+        workspace_id: wsAId,
+        page_id: sharedPageBId,
+        actions: [
+          {
+            type: 'send_notification',
+            recipient_ids: [memberA.id],
+            title: 'Ping overflow',
+            message: 'ping-overflow',
+          },
+        ],
+      },
+    });
+    expect(rateLimitedBtn.statusCode).toBe(429);
   });
 });

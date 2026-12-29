@@ -483,6 +483,46 @@ export class BulkExportService {
     return subtree;
   }
 
+  private async filterBlobsByOwnerBlockAcl(
+    workspaceId: string,
+    blobs: readonly BlobAssetRow[],
+    actorId: string | null,
+    preAuthorizedBlockIds?: ReadonlySet<string>,
+  ): Promise<BlobAssetRow[]> {
+    const ownerIdsToCheck = new Set<string>();
+    for (const b of blobs) {
+      if (b.block_id && (!preAuthorizedBlockIds || !preAuthorizedBlockIds.has(b.block_id))) {
+        ownerIdsToCheck.add(b.block_id);
+      }
+    }
+
+    let readableExtraOwnerIds = new Set<string>();
+    if (ownerIdsToCheck.size > 0) {
+      const activeOwners = await this.db
+        .selectFrom('block')
+        .select('id')
+        .where('workspace_id', '=', workspaceId)
+        .where('deleted_at', 'is', null)
+        .where('id', 'in', [...ownerIdsToCheck])
+        .execute();
+      const activeIds = activeOwners.map((r) => r.id);
+      if (activeIds.length > 0) {
+        readableExtraOwnerIds = await this.permissionsService.getReadableBlockIds(
+          workspaceId,
+          actorId,
+          activeIds,
+        );
+      }
+    }
+
+    return blobs.filter(
+      (b) =>
+        b.block_id === null ||
+        (preAuthorizedBlockIds?.has(b.block_id) ?? false) ||
+        readableExtraOwnerIds.has(b.block_id),
+    );
+  }
+
   private async resolveBlobDataUriMap(
     blobs: readonly BlobAssetRow[],
   ): Promise<Map<string, string>> {
@@ -599,8 +639,9 @@ export class BulkExportService {
       }
 
       // Load ONLY blobs explicitly referenced by the ACL-authorized exported blocks (excluding export ZIPs)
+      // AND verify `blob_asset.block_id` ownership ACLs so referencing a private page's blob UUID cannot exfiltrate it (BUG-033 / BUG-034)
       const referencedIdsList = [...referencedBlobIds];
-      const allBlobs =
+      const candidateBlobs =
         referencedIdsList.length > 0
           ? await this.db
               .selectFrom('blob_asset')
@@ -610,6 +651,13 @@ export class BulkExportService {
               .where('id', 'in', referencedIdsList)
               .execute()
           : [];
+      const exportedBlockIdSet = new Set(blocks.map((b) => b.id));
+      const allBlobs = await this.filterBlobsByOwnerBlockAcl(
+        workspaceId,
+        candidateBlobs,
+        actorId ?? existing.created_by,
+        exportedBlockIdSet,
+      );
 
       const assetFilenameByBlobId = new Map<string, string>();
       const usedAssetNames = new Set<string>();
@@ -1000,7 +1048,7 @@ export class BulkExportService {
     const referencedBlobIds = new Set<string>();
     collectReferencedBlobIdsForBlock(block, ydoc, referencedBlobIds);
     const referencedIdsList = [...referencedBlobIds];
-    const blobs =
+    const candidateBlobs =
       referencedIdsList.length > 0
         ? await this.db
             .selectFrom('blob_asset')
@@ -1010,6 +1058,12 @@ export class BulkExportService {
             .where('id', 'in', referencedIdsList)
             .execute()
         : [];
+    const blobs = await this.filterBlobsByOwnerBlockAcl(
+      workspaceId,
+      candidateBlobs,
+      actorId,
+      new Set([block.id]),
+    );
     const inlineDataUriByBlobId = await this.resolveBlobDataUriMap(blobs);
 
     const meta = extractBlockIconAndCover(block);

@@ -509,6 +509,15 @@ export async function appendNotionBlocksToYjs(
           Array.isArray(payload['caption']) ? (payload['caption'] as NotionRichText[]) : undefined,
         );
         const rehosted = await ctx.rehostFile(fileObj, `${block.type}-${block.id.slice(0, 8)}`);
+        const safeSrc = rehosted.rehosted ? rehosted.url : safeHref(rehosted.url);
+        if (!safeSrc) {
+          ctx.onWarning(
+            'unsafe_url_stripped',
+            `Stripped unsafe ${block.type} URL on page "${ctx.pageTitle}"`,
+            normalizeNotionId(block.id),
+          );
+          break;
+        }
         const nodeNameMap: Record<string, string> = {
           image: 'imageBlock',
           video: 'videoBlock',
@@ -519,7 +528,7 @@ export async function appendNotionBlocksToYjs(
         const el = new Y.XmlElement(nodeNameMap[block.type] ?? 'fileBlock');
         targetContainer.insert(targetContainer.length, [el]);
         el.setAttribute('blockId', blockUuid);
-        el.setAttribute('src', rehosted.url);
+        el.setAttribute('src', safeSrc);
         if (rehosted.blobId) el.setAttribute('blobId', rehosted.blobId);
         if (caption) el.setAttribute('caption', caption);
         if (rehosted.filename) el.setAttribute('filename', rehosted.filename);
@@ -528,10 +537,20 @@ export async function appendNotionBlocksToYjs(
       }
 
       case 'bookmark': {
+        const rawUrl = typeof payload['url'] === 'string' ? payload['url'] : '';
+        const sanitizedUrl = safeHref(rawUrl);
+        if (!sanitizedUrl) {
+          ctx.onWarning(
+            'unsafe_url_stripped',
+            `Stripped unsafe bookmark URL on page "${ctx.pageTitle}"`,
+            normalizeNotionId(block.id),
+          );
+          break;
+        }
         const el = new Y.XmlElement('bookmarkBlock');
         targetContainer.insert(targetContainer.length, [el]);
         el.setAttribute('blockId', blockUuid);
-        el.setAttribute('url', typeof payload['url'] === 'string' ? payload['url'] : '');
+        el.setAttribute('url', sanitizedUrl);
         const caption = extractRichTextPlain(
           Array.isArray(payload['caption']) ? (payload['caption'] as NotionRichText[]) : undefined,
         );
@@ -542,10 +561,20 @@ export async function appendNotionBlocksToYjs(
 
       case 'embed':
       case 'link_preview': {
+        const rawUrl = typeof payload['url'] === 'string' ? payload['url'] : '';
+        const sanitizedUrl = safeHref(rawUrl);
+        if (!sanitizedUrl) {
+          ctx.onWarning(
+            'unsafe_url_stripped',
+            `Stripped unsafe ${block.type} URL on page "${ctx.pageTitle}"`,
+            normalizeNotionId(block.id),
+          );
+          break;
+        }
         const el = new Y.XmlElement('embedBlock');
         targetContainer.insert(targetContainer.length, [el]);
         el.setAttribute('blockId', blockUuid);
-        el.setAttribute('url', typeof payload['url'] === 'string' ? payload['url'] : '');
+        el.setAttribute('url', sanitizedUrl);
         ctx.onBlockImported();
         break;
       }

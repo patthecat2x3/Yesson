@@ -657,20 +657,38 @@ export class BlobAssetService {
     const sniffChunks: Buffer[] = [];
     let sniffBytesCollected = 0;
     let byteSize = 0;
+    let writer: ReturnType<typeof createWriteStream> | null = null;
+    let writerClosed: Promise<void> = Promise.resolve();
 
     try {
-      const writer = createWriteStream(tmpPath);
+      const writeStream = createWriteStream(tmpPath);
+      writer = writeStream;
+      writerClosed = new Promise<void>((resolve) => {
+        if (writeStream.closed) {
+          resolve();
+          return;
+        }
+        const done = (): void => resolve();
+        writeStream.once('close', done);
+        writeStream.once('error', done);
+      });
 
       await new Promise<void>((resolve, reject) => {
         let settled = false;
         const fail = (err: unknown): void => {
           if (settled) return;
           settled = true;
-          writer.destroy();
-          const destroyable = input.stream as unknown as { destroy?: () => void };
-          if (typeof destroyable.destroy === 'function') {
-            destroyable.destroy();
+          const unpipeable = input.stream as unknown as {
+            unpipe?: (dest?: NodeJS.WritableStream) => void;
+            pause?: () => void;
+          };
+          if (typeof unpipeable.unpipe === 'function') {
+            unpipeable.unpipe(writeStream);
           }
+          if (typeof unpipeable.pause === 'function') {
+            unpipeable.pause();
+          }
+          writeStream.destroy();
           reject(err);
         };
 
@@ -700,15 +718,15 @@ export class BlobAssetService {
         });
 
         input.stream.on('error', fail);
-        writer.on('error', fail);
-        writer.on('finish', () => {
+        writeStream.on('error', fail);
+        writeStream.on('finish', () => {
           if (!settled) {
             settled = true;
             resolve();
           }
         });
 
-        input.stream.pipe(writer);
+        input.stream.pipe(writeStream);
       });
 
       const headerBuf =
@@ -784,6 +802,10 @@ export class BlobAssetService {
 
       return toBlobAsset(inserted, deduplicated, this.urlOptions);
     } finally {
+      if (writer && !writer.closed) {
+        writer.destroy();
+      }
+      await Promise.race([writerClosed, new Promise<void>((resolve) => setTimeout(resolve, 1000))]);
       await rm(tmpPath, { force: true }).catch(() => undefined);
     }
   }
@@ -813,6 +835,17 @@ export class BlobAssetService {
       asset: toBlobAsset(row, undefined, this.urlOptions),
       blockId: row.block_id ?? null,
     };
+  }
+
+  async isBlockActive(workspaceId: string, blockId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('block')
+      .select('id')
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', blockId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   async findExportJobForArchiveBlob(

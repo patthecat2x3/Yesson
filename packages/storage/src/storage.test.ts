@@ -298,6 +298,11 @@ describe('@yesson/storage — S3BlobStore (mocked S3 client)', () => {
 
     const mockClient = {
       send: async (cmd: unknown) => {
+        if (cmd instanceof PutObjectCommand) {
+          const body = cmd.input.Body as Uint8Array;
+          objects.set(cmd.input.Key!, new Uint8Array(body));
+          return {};
+        }
         if (cmd instanceof CreateMultipartUploadCommand) {
           return { UploadId: 'upload-123' };
         }
@@ -364,6 +369,35 @@ describe('@yesson/storage — S3BlobStore (mocked S3 client)', () => {
     expect(uploadedParts.map((p) => p.size)).toEqual([1024, 1024, 452]);
     expect(hashBytesSha256(objects.get(key)!)).toBe(sha256);
 
+    // Exact multiple of multipartPartSizeBytes (2048 bytes = 2 x 1024-byte parts)
+    uploadedParts.length = 0;
+    completed = false;
+    aborted = false;
+    const exactPayload = new Uint8Array(2048);
+    for (let i = 0; i < exactPayload.byteLength; i += 1) exactPayload[i] = (i * 3) & 0xff;
+    const exactSha = hashBytesSha256(exactPayload);
+    const exactKey = buildContentAddressedKey(exactSha);
+    await store.put(exactKey, bytesToStream(exactPayload), {
+      contentType: 'application/octet-stream',
+      contentLength: exactPayload.byteLength,
+      sha256: exactSha,
+    });
+    expect(completed).toBe(true);
+    expect(aborted).toBe(false);
+    expect(uploadedParts.map((p) => p.size)).toEqual([1024, 1024]);
+    expect(hashBytesSha256(objects.get(exactKey)!)).toBe(exactSha);
+
+    // 0-byte empty blob uses small-object PutObject cleanly
+    const emptyPayload = new Uint8Array(0);
+    const emptySha = hashBytesSha256(emptyPayload);
+    const emptyKey = buildContentAddressedKey(emptySha);
+    await store.put(emptyKey, bytesToStream(emptyPayload), {
+      contentType: 'application/octet-stream',
+      contentLength: 0,
+      sha256: emptySha,
+    });
+    expect(objects.get(emptyKey)?.byteLength).toBe(0);
+
     // Corrupt SHA-256 -> aborts multipart upload cleanly
     uploadedParts.length = 0;
     completed = false;
@@ -391,6 +425,9 @@ describe('@yesson/storage — GDriveBlobStore streaming resumable upload (BUG-03
 
       if (method === 'GET' && url.includes('/files?')) {
         return new Response(JSON.stringify({ files: [] }), { status: 200 });
+      }
+      if (method === 'POST' && url.includes('uploadType=multipart')) {
+        return new Response(JSON.stringify({ id: 'drive-file-empty' }), { status: 200 });
       }
       if (method === 'POST' && url.includes('uploadType=resumable')) {
         return new Response('', {
@@ -449,6 +486,30 @@ describe('@yesson/storage — GDriveBlobStore streaming resumable upload (BUG-03
     }
     expect(hashBytesSha256(merged)).toBe(sha256);
     expect(sessionAborted).toBe(false);
+
+    // Exact multiple of resumableChunkSizeBytes (2048 bytes = 2 x 1024-byte chunks)
+    receivedRanges.length = 0;
+    receivedChunks.length = 0;
+    sessionAborted = false;
+    const exactPayload = new Uint8Array(2048);
+    for (let i = 0; i < exactPayload.byteLength; i += 1) exactPayload[i] = (i * 5) & 0xff;
+    const exactSha = hashBytesSha256(exactPayload);
+    await store.put(buildContentAddressedKey(exactSha), bytesToStream(exactPayload), {
+      contentType: 'application/octet-stream',
+      contentLength: exactPayload.byteLength,
+      sha256: exactSha,
+    });
+    expect(receivedRanges).toEqual(['bytes 0-1023/2048', 'bytes 1024-2047/2048']);
+    expect(sessionAborted).toBe(false);
+
+    // 0-byte empty blob uploads via multipart cleanly
+    const emptyPayload = new Uint8Array(0);
+    const emptySha = hashBytesSha256(emptyPayload);
+    await store.put(buildContentAddressedKey(emptySha), bytesToStream(emptyPayload), {
+      contentType: 'application/octet-stream',
+      contentLength: 0,
+      sha256: emptySha,
+    });
 
     // SHA-256 mismatch aborts the resumable upload session before committing final chunk
     receivedRanges.length = 0;

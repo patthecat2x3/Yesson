@@ -68,8 +68,8 @@ async function assertSyncedBlockAccess(
     return;
   }
 
-  // Check if this synced block group is referenced on any active page (link or Yjs doc)
-  const [linkRefs, yjsRefs] = await Promise.all([
+  // Check if this synced block group is referenced on any active page (link, Yjs snapshot, or uncompacted Yjs updates)
+  const [linkRefs, yjsRefs, yjsUpdateRefs] = await Promise.all([
     sql<{ source_block_id: string }>`
       SELECT DISTINCT l.source_block_id
       FROM link l
@@ -90,11 +90,20 @@ async function assertSyncedBlockAccess(
         AND b.deleted_at IS NULL
         AND position(convert_to(${syncGroupId}, 'UTF8') in y.snapshot) > 0
     `.execute(db),
+    sql<{ block_id: string }>`
+      SELECT DISTINCT u.block_id
+      FROM yjs_update u
+      INNER JOIN block b ON b.id = u.block_id AND b.workspace_id = u.workspace_id
+      WHERE u.workspace_id = ${workspaceId}::uuid
+        AND b.deleted_at IS NULL
+        AND position(convert_to(${syncGroupId}, 'UTF8') in u.update_blob) > 0
+    `.execute(db),
   ]);
 
   const referencingPageIds = new Set<string>();
   for (const r of linkRefs.rows) referencingPageIds.add(r.source_block_id);
   for (const r of yjsRefs.rows) referencingPageIds.add(r.block_id);
+  for (const r of yjsUpdateRefs.rows) referencingPageIds.add(r.block_id);
 
   if (referencingPageIds.size > 0) {
     let canReadAny = false;

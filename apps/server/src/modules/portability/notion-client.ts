@@ -1,4 +1,9 @@
-import { type DnsResolver, validateExternalUrl } from '../media/ssrf.js';
+import {
+  type DnsResolver,
+  type ValidatedExternalTarget,
+  pinnedHttpFetch,
+  validateExternalUrlWithAddresses,
+} from '../media/ssrf.js';
 import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import type {
   NotionBlock,
@@ -147,13 +152,12 @@ export class NotionApiClient {
     return Buffer.concat(chunks, total);
   }
 
-  private async validateOutboundUrl(url: string): Promise<string> {
-    const validated = await validateExternalUrl(url, {
+  private async validateOutboundTarget(url: string): Promise<ValidatedExternalTarget> {
+    return validateExternalUrlWithAddresses(url, {
       ...(this.resolveDns ? { resolveDns: this.resolveDns } : {}),
       ...(this.egressPolicy ? { egressPolicy: this.egressPolicy } : {}),
       ...(this.hasCustomFetch && !this.resolveDns ? { skipDnsLookup: true } : {}),
     });
-    return validated.toString();
   }
 
   private async requestJson<T>(
@@ -161,8 +165,9 @@ export class NotionApiClient {
     endpointPath: string,
     body?: Record<string, unknown>,
   ): Promise<T> {
-    const initialUrl = await this.validateOutboundUrl(`${this.baseUrl}${endpointPath}`);
-    const initialOrigin = new URL(initialUrl).origin;
+    const initialTarget = await this.validateOutboundTarget(`${this.baseUrl}${endpointPath}`);
+    const initialUrl = initialTarget.url.toString();
+    const initialOrigin = initialTarget.url.origin;
     const maxRedirects = 5;
     let attempt = 0;
 
@@ -172,8 +177,9 @@ export class NotionApiClient {
       let response: Response | null = null;
 
       for (let hop = 0; hop <= maxRedirects; hop += 1) {
-        const validatedUrl = await this.validateOutboundUrl(currentUrl);
-        const sameOrigin = new URL(validatedUrl).origin === initialOrigin;
+        const { url: validated, addresses } = await this.validateOutboundTarget(currentUrl);
+        const validatedUrl = validated.toString();
+        const sameOrigin = validated.origin === initialOrigin;
         const headers: Record<string, string> = {
           'Notion-Version': this.notionVersion,
           'Content-Type': 'application/json',
@@ -182,15 +188,25 @@ export class NotionApiClient {
           headers['Authorization'] = `Bearer ${this.options.token}`;
         }
 
-        const hopRes = await this.fetchFn(validatedUrl, {
-          method,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(this.timeoutMs),
-          headers,
-          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        });
+        const serializedBody = body !== undefined ? JSON.stringify(body) : undefined;
+        const hopRes = this.hasCustomFetch
+          ? await this.fetchFn(validatedUrl, {
+              method,
+              redirect: 'manual',
+              signal: AbortSignal.timeout(this.timeoutMs),
+              headers,
+              ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+            })
+          : await pinnedHttpFetch(validated, addresses, {
+              method,
+              signal: AbortSignal.timeout(this.timeoutMs),
+              timeoutMs: this.timeoutMs,
+              headers,
+              ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+            });
 
         if (hopRes.status >= 300 && hopRes.status < 400) {
+          await hopRes.body?.cancel().catch(() => undefined);
           const location = hopRes.headers.get('location');
           if (!location || hop === maxRedirects) {
             throw new NotionApiError(
@@ -347,13 +363,21 @@ export class NotionApiClient {
       let currentUrl = url;
       let response: Response | null = null;
       for (let hop = 0; hop <= maxRedirects; hop += 1) {
-        const validatedUrl = await this.validateOutboundUrl(currentUrl);
-        const hopRes = await this.fetchFn(validatedUrl, {
-          method: 'GET',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(this.timeoutMs),
-        });
+        const { url: validated, addresses } = await this.validateOutboundTarget(currentUrl);
+        const validatedUrl = validated.toString();
+        const hopRes = this.hasCustomFetch
+          ? await this.fetchFn(validatedUrl, {
+              method: 'GET',
+              redirect: 'manual',
+              signal: AbortSignal.timeout(this.timeoutMs),
+            })
+          : await pinnedHttpFetch(validated, addresses, {
+              method: 'GET',
+              signal: AbortSignal.timeout(this.timeoutMs),
+              timeoutMs: this.timeoutMs,
+            });
         if (hopRes.status >= 300 && hopRes.status < 400) {
+          await hopRes.body?.cancel().catch(() => undefined);
           const location = hopRes.headers.get('location');
           if (!location || hop === maxRedirects) {
             response = hopRes;

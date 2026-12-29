@@ -349,7 +349,15 @@ export function readZipEntries(
       data = Buffer.from(compressedSlice);
     } else if (h.compressionMethod === 8) {
       try {
-        data = inflateRawSync(compressedSlice, { maxOutputLength: entryBudget });
+        // Node's `inflateRawSync` requires `maxOutputLength >= 1`; when `entryBudget === 0`
+        // (archive reached exact cumulative cap and next entry is a 0-byte deflated file),
+        // inflate with maxOutputLength=1 and reject any non-empty output.
+        data = inflateRawSync(compressedSlice, { maxOutputLength: Math.max(1, entryBudget) });
+        if (data.byteLength > entryBudget) {
+          throw new Error(
+            `ZIP entry "${h.safeName}" exceeds uncompressed size cap (${data.byteLength} > ${entryBudget} bytes)`,
+          );
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         throw new Error(

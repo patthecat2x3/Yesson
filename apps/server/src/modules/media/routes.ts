@@ -174,16 +174,23 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
                     : [],
               );
 
-        const asset = await blobService.uploadStream({
-          workspaceId,
-          originalFilename,
-          mimeType,
-          createdBy,
-          blockId: targetBlockId ?? null,
-          stream,
-        });
+        try {
+          const asset = await blobService.uploadStream({
+            workspaceId,
+            originalFilename,
+            mimeType,
+            createdBy,
+            blockId: targetBlockId ?? null,
+            stream,
+          });
 
-        return reply.status(201).send(asset);
+          return reply.status(201).send(asset);
+        } catch (err) {
+          if (err instanceof HttpError && err.statusCode === 413) {
+            reply.header('Connection', 'close');
+          }
+          throw err;
+        }
       },
     );
 
@@ -273,6 +280,61 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
             }
           }
           authorized = true;
+        } else if (ownerBlockId) {
+          // Authoritative block ownership (`blob_asset.block_id`):
+          // Caller MUST have read access to the active owning block regardless of whether
+          // `?block_id` is omitted or an unrelated readable page references this blob UUID (BUG-034).
+          // Trashed/deleted owning blocks NEVER fall back to unattached `created_by` access.
+          const ownerActive = await blobService.isBlockActive(asset.workspace_id, ownerBlockId);
+          if (!ownerActive) {
+            throw new HttpError(404, 'not_found', 'Blob asset not found');
+          }
+          if (targetBlockId) {
+            if (!isUuidV7(targetBlockId)) {
+              throw new HttpError(400, 'validation_error', 'block_id must be a valid UUIDv7');
+            }
+            await permissionsService.assertCan(asset.workspace_id, targetBlockId, actorId, 'read');
+            if (targetBlockId !== ownerBlockId) {
+              const canReadOwner = await permissionsService.can(
+                asset.workspace_id,
+                ownerBlockId,
+                actorId,
+                'read',
+              );
+              if (!canReadOwner) {
+                throw new HttpError(404, 'not_found', 'Blob asset not found');
+              }
+              const isAttached = await blobService.isBlobReferencedByBlock(
+                asset.workspace_id,
+                asset.id,
+                targetBlockId,
+                ownerBlockId,
+              );
+              if (!isAttached) {
+                throw new HttpError(404, 'not_found', 'Blob asset not found');
+              }
+            }
+            authorized = true;
+          } else {
+            const actor = await permissionsService.resolveActor(asset.workspace_id, actorId);
+            if (actor.isLegacyOpenWorkspace) {
+              authorized = true;
+            } else {
+              if (!actorId) {
+                throw new HttpError(401, 'unauthorized', 'Authentication required');
+              }
+              const canReadOwner = await permissionsService.can(
+                asset.workspace_id,
+                ownerBlockId,
+                actorId,
+                'read',
+              );
+              if (!canReadOwner) {
+                throw new HttpError(404, 'not_found', 'Blob asset not found');
+              }
+              authorized = true;
+            }
+          }
         } else if (targetBlockId) {
           if (!isUuidV7(targetBlockId)) {
             throw new HttpError(400, 'validation_error', 'block_id must be a valid UUIDv7');
@@ -282,7 +344,7 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
             asset.workspace_id,
             asset.id,
             targetBlockId,
-            ownerBlockId,
+            null,
           );
           if (!isAttached) {
             // Zero-leak: caller cannot authorize downloading an unrelated private blob via a readable block_id (BUG-034)
@@ -300,7 +362,7 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
             const referencingBlockIds = await blobService.findReferencingBlockIds(
               asset.workspace_id,
               asset.id,
-              ownerBlockId,
+              null,
             );
             if (referencingBlockIds.size > 0) {
               const readable = await permissionsService.getReadableBlockIds(
@@ -314,7 +376,7 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
               }
               authorized = true;
             } else {
-              // Unattached freshly uploaded blob: only uploader (if still an active member) or workspace admin
+              // Truly unattached freshly uploaded blob (ownerBlockId === null): only uploader (if still active member) or workspace admin
               const isAdmin =
                 actor.workspaceRole === 'workspace_owner' ||
                 actor.workspaceRole === 'membership_admin';

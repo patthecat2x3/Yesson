@@ -427,26 +427,39 @@ export function pinnedHttpFetch(
         );
         return;
       }
-      if (typeof opts === 'object' && opts !== null && (opts as { all?: boolean }).all) {
+      const reqOpts =
+        typeof opts === 'object' && opts !== null
+          ? (opts as { all?: boolean; family?: number })
+          : {};
+      const filtered =
+        reqOpts.family === 4 || reqOpts.family === 6
+          ? pinnedAddresses.filter((a) => a.family === reqOpts.family)
+          : pinnedAddresses;
+      const candidates = filtered.length > 0 ? filtered : pinnedAddresses;
+      if (reqOpts.all) {
         cb(
           null,
-          pinnedAddresses.map((a) => ({ address: a.address, family: a.family })),
+          candidates.map((a) => ({ address: a.address, family: a.family })),
         );
         return;
       }
-      const first = pinnedAddresses[0]!;
+      const first = candidates[0]!;
       cb(null, first.address, first.family);
     };
 
+    const bareHostname = targetUrl.hostname.replace(/^\[|\]$/g, '');
+    const isIpLiteral = net.isIP(bareHostname) !== 0;
+
     const reqOptions: https.RequestOptions = {
       protocol: targetUrl.protocol,
-      hostname: targetUrl.hostname,
+      hostname: bareHostname,
       port,
       path: `${targetUrl.pathname}${targetUrl.search}`,
       method: init.method ?? 'GET',
       headers: reqHeaders,
       lookup: customLookup as unknown as http.RequestOptions['lookup'],
-      ...(isHttps ? { servername: targetUrl.hostname } : {}),
+      // RFC 6066: only send TLS SNI servername for DNS hostnames, never IP literals
+      ...(isHttps && !isIpLiteral ? { servername: bareHostname } : {}),
     };
 
     const req = transport.request(reqOptions, (res) => {
@@ -573,6 +586,7 @@ export async function safeFetchExternalUrl(
         });
 
     if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
       const location = response.headers.get('location');
       if (!location) {
         return { response, finalUrl: validated.toString() };

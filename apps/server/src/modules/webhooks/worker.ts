@@ -470,6 +470,7 @@ export class WebhookWorker {
       }
 
       if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => undefined);
         const location = response.headers.get('location');
         if (!location) {
           throw new HttpError(
@@ -501,7 +502,33 @@ export class WebhookWorker {
 
       let responsePreview = '';
       try {
-        responsePreview = (await response.text()).slice(0, 500);
+        if (response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder('utf-8', { fatal: false });
+          let bytesRead = 0;
+          const maxPreviewBytes = 4096;
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              const take = Math.min(value.byteLength, maxPreviewBytes - bytesRead);
+              if (take > 0) {
+                responsePreview += decoder.decode(value.subarray(0, take), { stream: true });
+                bytesRead += take;
+              }
+              if (bytesRead >= maxPreviewBytes) {
+                await reader.cancel().catch(() => undefined);
+                break;
+              }
+            }
+            responsePreview += decoder.decode();
+          } finally {
+            reader.releaseLock();
+          }
+          responsePreview = responsePreview.slice(0, 500);
+        } else {
+          responsePreview = (await response.text()).slice(0, 500);
+        }
       } catch {
         responsePreview = '';
       }

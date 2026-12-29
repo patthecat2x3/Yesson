@@ -140,6 +140,7 @@ export async function sendSignedWebhook(
     }
 
     if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
       const location = response.headers.get('location');
       if (!location) {
         throw new HttpError(502, 'service_unavailable', 'Webhook redirect missing Location header');
