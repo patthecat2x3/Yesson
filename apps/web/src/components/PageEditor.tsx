@@ -2800,6 +2800,7 @@ export function PageEditor({
         {editor && (
           <ButtonBlockPortals
             editor={editor}
+            pageId={pageId}
             pages={pages}
             onOpenPage={onNavigatePage}
             onOpenRowPage={onOpenDatabaseRowPage}

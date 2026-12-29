@@ -1,6 +1,8 @@
 import {
   ConnectPageIntegrationRequestSchema,
   CreateIntegrationRequestSchema,
+  INTEGRATION_SCOPES,
+  OAUTH_READ_ONLY_DEFAULT_SCOPES,
   OAuthAuthorizeRequestSchema,
   OAuthRevokeRequestSchema,
   OAuthTokenRequestSchema,
@@ -46,7 +48,26 @@ export function registerIntegrationRoutes(
   app: FastifyInstance,
   integrationsService: IntegrationsService,
   oauthService: OAuthService,
+  baseUrl = 'http://localhost:3001',
 ): void {
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+
+  // RFC 8414 OAuth 2.1 Authorization Server Metadata (consumed by Remote MCP & OpenAPI Actions clients)
+  app.get('/.well-known/oauth-authorization-server', async (_request, reply) => {
+    return reply.status(200).send({
+      issuer: normalizedBaseUrl,
+      authorization_endpoint: `${normalizedBaseUrl}/oauth/authorize`,
+      token_endpoint: `${normalizedBaseUrl}/oauth/token`,
+      revocation_endpoint: `${normalizedBaseUrl}/oauth/revoke`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+      scopes_supported: [...INTEGRATION_SCOPES],
+      default_read_only_scopes: [...OAUTH_READ_ONLY_DEFAULT_SCOPES],
+    });
+  });
+
   // List workspace integrations
   app.get('/api/integrations', async (request, reply) => {
     const q = (request.query ?? {}) as Record<string, unknown>;

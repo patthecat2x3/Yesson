@@ -98,6 +98,13 @@ export function registerAutomationRoutes(
       'edit',
       body.actor_id,
     );
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      await automationService.assertActionsTargetCollectionAccess(
+        body.workspace_id,
+        body.actions,
+        actorId,
+      );
+    }
 
     const created = await automationService.createRule(collectionId, {
       ...body,
@@ -113,7 +120,20 @@ export function registerAutomationRoutes(
     const parsedRuleId = parseOrThrow(uuidV7Schema, ruleId);
     const body = parseOrThrow(UpdateAutomationRuleRequestSchema, request.body);
 
-    await requireCollectionAccess(request, body.workspace_id, collectionId, 'edit', body.actor_id);
+    const actorId = await requireCollectionAccess(
+      request,
+      body.workspace_id,
+      collectionId,
+      'edit',
+      body.actor_id,
+    );
+    if (body.actions && permissionsService && shouldEnforceAcl(request, actorId)) {
+      await automationService.assertActionsTargetCollectionAccess(
+        body.workspace_id,
+        body.actions,
+        actorId,
+      );
+    }
 
     const updated = await automationService.updateRule(collectionId, parsedRuleId, body);
     return reply.status(200).send(AutomationRuleSchema.parse(updated));
@@ -165,6 +185,38 @@ export function registerAutomationRoutes(
   // Deterministic event_outbox automation processor trigger
   app.post('/api/automations/process', async (request, reply) => {
     const body = parseOrThrow(ProcessAutomationsRequestSchema, request.body ?? {});
+    const actorId = resolveRequestActorId(request);
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      if (!body.workspace_id) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'workspace_id is required when processing automations',
+        );
+      }
+      const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+      if (!actor.isLegacyOpenWorkspace && !actor.isNonGuestMember) {
+        if (!actorId) {
+          throw new HttpError(
+            401,
+            'unauthorized',
+            'Authentication required to process automations',
+          );
+        }
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Workspace member or admin role required to process automations',
+        );
+      }
+      if (actor.isLegacyOpenWorkspace && !request.allowActorSpoofing) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Workspace member or admin role required to process automations',
+        );
+      }
+    }
     const summary = await automationService.processPendingEvents(
       body.workspace_id,
       body.max_passes,
@@ -185,7 +237,8 @@ export function registerAutomationRoutes(
     const body = parseOrThrow(ExecuteButtonPropertyRequestSchema, request.body);
 
     const actorId = resolveRequestActorId(request, body.actor_id);
-    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+    const enforceAcl = Boolean(permissionsService && shouldEnforceAcl(request, actorId));
+    if (enforceAcl && permissionsService) {
       await permissionsService.assertCan(body.workspace_id, parsedRowId, actorId, 'edit_content');
     }
 
@@ -195,6 +248,7 @@ export function registerAutomationRoutes(
       parsedRowId,
       parsedPropertyId,
       actorId ?? body.actor_id ?? null,
+      { enforceAcl },
     );
     return reply.status(200).send(ButtonExecutionResponseSchema.parse(result));
   });
@@ -203,13 +257,30 @@ export function registerAutomationRoutes(
   app.post('/api/buttons/execute', async (request, reply) => {
     const body = parseOrThrow(ExecuteButtonBlockRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, body.actor_id);
-    if (permissionsService && shouldEnforceAcl(request, actorId) && body.page_id) {
+    const enforceAcl = Boolean(permissionsService && shouldEnforceAcl(request, actorId));
+    const pageBlock = await db
+      .selectFrom('block')
+      .select(['id'])
+      .where('id', '=', body.page_id)
+      .where('workspace_id', '=', body.workspace_id)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (!pageBlock) {
+      throw new HttpError(404, 'not_found', `Page ${body.page_id} not found`);
+    }
+    if (enforceAcl && permissionsService) {
       await permissionsService.assertCan(body.workspace_id, body.page_id, actorId, 'edit_content');
+      await automationService.assertActionsTargetCollectionAccess(
+        body.workspace_id,
+        body.actions,
+        actorId,
+      );
     }
 
     const result = await automationService.executeButtonBlock(body.workspace_id, body.actions, {
-      pageId: body.page_id ?? null,
+      pageId: body.page_id,
       actorId: actorId ?? body.actor_id ?? null,
+      enforceAcl,
     });
     return reply.status(200).send(ButtonExecutionResponseSchema.parse(result));
   });

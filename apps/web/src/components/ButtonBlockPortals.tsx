@@ -23,6 +23,7 @@ interface MountedButtonPortal {
 
 export interface ButtonBlockPortalsProps {
   editor: Editor;
+  pageId?: string | undefined;
   pages?: readonly ButtonTargetPageOption[] | undefined;
   onOpenPage?: ((pageId: string) => void) | undefined;
   onOpenRowPage?:
@@ -128,6 +129,7 @@ function findButtonBlockPos(
  */
 export function ButtonBlockPortals({
   editor,
+  pageId,
   pages = [],
   onOpenPage,
   onOpenRowPage,
@@ -191,18 +193,88 @@ export function ButtonBlockPortals({
     };
   }, [editor]);
 
-  const runActionsFromIndex = (
+  const runActionsFromIndex = async (
     portal: MountedButtonPortal,
     actions: readonly ButtonAction[],
     startIndex: number,
     lastCreated: { collectionId: string; rowId: string; title: string } | null = null,
   ) => {
     let createdRef = lastCreated;
+    let hadFailure = false;
+
+    const flushServerBatch = async (batch: ButtonAction[]) => {
+      if (batch.length === 0) return;
+      const normalizedBatch: ButtonAction[] = batch.map((act) => {
+        if (act.type === 'add_page' || act.type === 'edit_pages') {
+          return {
+            ...act,
+            target_collection_id: act.target_collection_id ?? store.collectionList[0]?.id ?? null,
+          };
+        }
+        return act;
+      });
+      const res = await store.executeButtonBlockActions(normalizedBatch, {
+        pageId: pageId ?? null,
+        collectionId: store.collectionList[0]?.id ?? null,
+      });
+      if (res.status === 'failed') {
+        hadFailure = true;
+      }
+      if (res.createdPageIds.length > 0) {
+        const lastAddPage = [...normalizedBatch].reverse().find((a) => a.type === 'add_page');
+        const targetColId =
+          (lastAddPage && lastAddPage.type === 'add_page'
+            ? lastAddPage.target_collection_id
+            : null) ??
+          store.collectionList[0]?.id ??
+          '';
+        const lastCreatedId = res.createdPageIds[res.createdPageIds.length - 1]!;
+        if (targetColId) {
+          createdRef = {
+            collectionId: targetColId,
+            rowId: lastCreatedId,
+            title:
+              lastAddPage && lastAddPage.type === 'add_page'
+                ? lastAddPage.title || 'Untitled'
+                : 'Untitled',
+          };
+        }
+      }
+      if (res.openPageId) {
+        if (createdRef && res.openPageId === createdRef.rowId && onOpenRowPage) {
+          onOpenRowPage(
+            createdRef.collectionId,
+            createdRef.rowId,
+            createdRef.title,
+            res.openPagePeek ?? 'side',
+          );
+        } else {
+          const matchingCol = store.collectionList.find((c) =>
+            c.rows.some((r) => r.id === res.openPageId),
+          );
+          const matchingRow = matchingCol?.rows.find((r) => r.id === res.openPageId);
+          if (matchingCol && matchingRow && onOpenRowPage) {
+            onOpenRowPage(
+              matchingCol.id,
+              matchingRow.id,
+              matchingRow.title || 'Untitled',
+              res.openPagePeek ?? 'side',
+            );
+          } else if (onOpenPage) {
+            onOpenPage(res.openPageId);
+          }
+        }
+      }
+    };
+
+    let pendingServerBatch: ButtonAction[] = [];
 
     for (let i = startIndex; i < actions.length; i++) {
       const action = actions[i]!;
 
       if (action.type === 'show_confirmation') {
+        await flushServerBatch(pendingServerBatch);
+        pendingServerBatch = [];
         setPendingConfirm({
           title: action.title || 'Are you sure?',
           message: action.message || 'Confirm to continue running this button.',
@@ -210,13 +282,15 @@ export function ButtonBlockPortals({
           cancelLabel: action.cancel_label || 'Cancel',
           onConfirm: () => {
             setPendingConfirm(null);
-            runActionsFromIndex(portal, actions, i + 1, createdRef);
+            void runActionsFromIndex(portal, actions, i + 1, createdRef);
           },
         });
         return;
       }
 
       if (action.type === 'insert_blocks') {
+        await flushServerBatch(pendingServerBatch);
+        pendingServerBatch = [];
         const loc = findButtonBlockPos(editor, portal.blockId);
         if (loc) {
           const insertPos = action.position === 'above' ? loc.pos : loc.pos + loc.nodeSize;
@@ -226,7 +300,7 @@ export function ButtonBlockPortals({
         continue;
       }
 
-      if (action.type === 'open_page') {
+      if (action.type === 'open_page' && pendingServerBatch.length === 0) {
         const targetId =
           action.target === 'new_page'
             ? (createdRef?.rowId ?? action.page_id ?? null)
@@ -246,32 +320,15 @@ export function ButtonBlockPortals({
         continue;
       }
 
-      if (action.type === 'add_page') {
-        const res = store.executeClientButtonActions([action], {
-          collectionId: action.target_collection_id ?? store.collectionList[0]?.id ?? null,
-        });
-        const newId = res.createdPageIds[0];
-        const targetColId = action.target_collection_id ?? store.collectionList[0]?.id ?? '';
-        if (newId && targetColId) {
-          createdRef = {
-            collectionId: targetColId,
-            rowId: newId,
-            title: action.title ?? 'Untitled',
-          };
-        }
-        continue;
-      }
-
-      // edit_pages / edit_property / send_notification / send_webhook
-      store.executeClientButtonActions([action], {
-        collectionId:
-          ('target_collection_id' in action ? action.target_collection_id : null) ??
-          store.collectionList[0]?.id ??
-          null,
-      });
+      pendingServerBatch.push(action);
     }
 
-    setFlashByBlock((prev) => ({ ...prev, [portal.portalId]: 'Done' }));
+    await flushServerBatch(pendingServerBatch);
+
+    setFlashByBlock((prev) => ({
+      ...prev,
+      [portal.portalId]: hadFailure ? 'Error' : 'Done',
+    }));
     setTimeout(() => {
       setFlashByBlock((prev) => {
         const copy = { ...prev };
@@ -363,7 +420,7 @@ export function ButtonBlockPortals({
             <button
               type="button"
               data-testid={`editor-button-block-${portal.blockId}`}
-              onClick={() => runActionsFromIndex(portal, portal.actions, 0)}
+              onClick={() => void runActionsFromIndex(portal, portal.actions, 0)}
               className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/40"
             >
               {portal.icon ? (

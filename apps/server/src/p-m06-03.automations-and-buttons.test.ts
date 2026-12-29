@@ -50,6 +50,7 @@ describe.skipIf(!pgAvailable)(
     }> = [];
 
     let tasksColId = '';
+    let tasksBlockId = '';
     let archiveColId = '';
     let statusPropId = '';
     let pointsPropId = '';
@@ -160,6 +161,7 @@ describe.skipIf(!pgAvailable)(
       expect(tasksRes.statusCode).toBe(201);
       const tasksDetail = CollectionDetailSchema.parse(tasksRes.json());
       tasksColId = tasksDetail.id;
+      tasksBlockId = tasksDetail.block_id;
       statusPropId = tasksDetail.properties.find((p) => p.name === 'Status')!.id;
       pointsPropId = tasksDetail.properties.find((p) => p.name === 'Points')!.id;
       scorePropId = tasksDetail.properties.find((p) => p.name === 'Score')!.id;
@@ -400,6 +402,7 @@ describe.skipIf(!pgAvailable)(
           url: '/api/buttons/execute',
           payload: {
             workspace_id: workspaceId,
+            page_id: tasksBlockId,
             actions: [{ type: 'send_webhook', url: badUrl }],
           },
         });
@@ -594,6 +597,7 @@ describe.skipIf(!pgAvailable)(
         url: '/api/buttons/execute',
         payload: {
           workspace_id: workspaceId,
+          page_id: tasksBlockId,
           actor_id: actorId,
           actions: [
             {

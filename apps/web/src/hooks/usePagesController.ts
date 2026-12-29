@@ -1346,6 +1346,38 @@ export function usePagesController({
     [activeWorkspaceId, currentUser.id, dbStore, getYDocForPage, onNavigate, setPages],
   );
 
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{
+          pageId: string;
+          collectionId?: string | null;
+          title?: string | null;
+          peek?: DatabasePeekPreference | null;
+        }>
+      ).detail;
+      if (!detail?.pageId) return;
+      ev.preventDefault();
+      const peekMode: DatabasePeekPreference = detail.peek ?? 'side';
+      if (detail.collectionId) {
+        handleOpenDatabaseRowPage(
+          detail.collectionId,
+          detail.pageId,
+          detail.title || 'Untitled',
+          peekMode,
+        );
+        return;
+      }
+      if (peekMode === 'full') {
+        onNavigate({ view: 'page', pageId: detail.pageId, peekPageId: null, peekMode: 'full' });
+      } else {
+        onNavigate({ peekPageId: detail.pageId, peekMode });
+      }
+    };
+    window.addEventListener('yesson:open-page', handler);
+    return () => window.removeEventListener('yesson:open-page', handler);
+  }, [handleOpenDatabaseRowPage, onNavigate]);
+
   const consumePendingViewState = useCallback(() => {
     setPendingViewState(null);
   }, []);

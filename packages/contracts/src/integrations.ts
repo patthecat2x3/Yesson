@@ -21,12 +21,29 @@ export const INTEGRATION_SCOPES = [
   'update_content',
   'read_comments',
   'insert_comments',
+  'read_retrieval',
   'read_user_info_no_email',
   'read_user_info_with_email',
 ] as const;
 
 export const IntegrationScopeSchema = z.enum(INTEGRATION_SCOPES).openapi('IntegrationScope');
 export type IntegrationScope = z.infer<typeof IntegrationScopeSchema>;
+
+/**
+ * Default read-only scopes for new external Web-AI OAuth 2.1 apps (MS-20).
+ * Write scopes (`insert_content`, `update_content`, `insert_comments`) require explicit opt-in.
+ */
+export const OAUTH_READ_ONLY_DEFAULT_SCOPES = [
+  'read_content',
+  'read_comments',
+  'read_retrieval',
+] as const satisfies readonly IntegrationScope[];
+
+export const WRITE_INTEGRATION_SCOPES = [
+  'insert_content',
+  'update_content',
+  'insert_comments',
+] as const satisfies readonly IntegrationScope[];
 
 export const IntegrationCapabilitiesSchema = z
   .object({
@@ -35,6 +52,7 @@ export const IntegrationCapabilitiesSchema = z
     update_content: z.boolean().default(true),
     read_comments: z.boolean().default(false),
     insert_comments: z.boolean().default(false),
+    read_retrieval: z.boolean().default(true),
     read_user_info: UserInfoCapabilitySchema.default('none'),
   })
   .openapi('IntegrationCapabilities');
@@ -46,6 +64,17 @@ export const DEFAULT_INTEGRATION_CAPABILITIES: IntegrationCapabilities = {
   update_content: true,
   read_comments: false,
   insert_comments: false,
+  read_retrieval: true,
+  read_user_info: 'none',
+};
+
+export const DEFAULT_OAUTH_READ_ONLY_CAPABILITIES: IntegrationCapabilities = {
+  read_content: true,
+  insert_content: false,
+  update_content: false,
+  read_comments: true,
+  insert_comments: false,
+  read_retrieval: true,
   read_user_info: 'none',
 };
 
@@ -56,6 +85,7 @@ export function capabilitiesToScopes(cap: IntegrationCapabilities): IntegrationS
   if (cap.update_content) scopes.push('update_content');
   if (cap.read_comments) scopes.push('read_comments');
   if (cap.insert_comments) scopes.push('insert_comments');
+  if (cap.read_retrieval) scopes.push('read_retrieval');
   if (cap.read_user_info === 'no_email') scopes.push('read_user_info_no_email');
   if (cap.read_user_info === 'with_email') scopes.push('read_user_info_with_email');
   return scopes;
@@ -80,6 +110,7 @@ export function scopesToCapabilities(
     update_content: set.has('update_content'),
     read_comments: set.has('read_comments'),
     insert_comments: set.has('insert_comments'),
+    read_retrieval: set.has('read_retrieval'),
     read_user_info: readUserInfo,
   };
 }
@@ -187,9 +218,7 @@ export const CreateIntegrationRequestSchema = z
     description: z.string().max(1000).optional().default(''),
     icon_url: z.string().url().max(2048).nullable().optional(),
     kind: IntegrationKindSchema.optional().default('internal'),
-    capabilities: IntegrationCapabilitiesSchema.optional().default(
-      DEFAULT_INTEGRATION_CAPABILITIES,
-    ),
+    capabilities: IntegrationCapabilitiesSchema.optional(),
     redirect_uris: z.array(RedirectUriSchema).max(20).optional().default([]),
     actor_id: uuidV7Schema.nullable().optional(),
   })

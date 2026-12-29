@@ -2,6 +2,23 @@ import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-ope
 import { z } from 'zod';
 import { uuidV7Schema } from './uuidv7.js';
 import {
+  OAuthAuthorizationServerMetadataSchema,
+  RetrievalBlockWindowResponseSchema,
+  RetrievalCitedChunkSchema,
+  RetrievalGraphBacklinkSchema,
+  RetrievalGraphNodeSchema,
+  RetrievalGraphResponseSchema,
+  RetrievalOutlineChildPageSchema,
+  RetrievalOutlineHeadingSchema,
+  RetrievalPageOutlineResponseSchema,
+  RetrievalProvenanceEnvelopeSchema,
+  RetrievalSearchHitSchema,
+  RetrievalSearchRequestSchema,
+  RetrievalSearchResponseSchema,
+  RetrievalWindowBlockRelationSchema,
+  RetrievalWindowBlockSchema,
+} from './retrieval.js';
+import {
   ControlRagBackfillRequestSchema,
   RagBackfillCursorSchema,
   RagBackfillJobListResponseSchema,
@@ -2738,6 +2755,187 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Local graph neighborhood',
         content: { 'application/json': { schema: GraphResponseSchema } },
+      },
+    },
+  });
+
+  // MS-20 Part 1: Bot-ACL-Enforced Progressive Retrieval Endpoints (`/v1/retrieval/*`)
+  // & RFC 8414 OAuth 2.1 Authorization Server Metadata
+  registry.register('RetrievalProvenanceEnvelope', RetrievalProvenanceEnvelopeSchema);
+  registry.register('RetrievalSearchRequest', RetrievalSearchRequestSchema);
+  registry.register('RetrievalCitedChunk', RetrievalCitedChunkSchema);
+  registry.register('RetrievalSearchHit', RetrievalSearchHitSchema);
+  registry.register('RetrievalSearchResponse', RetrievalSearchResponseSchema);
+  registry.register('RetrievalOutlineHeading', RetrievalOutlineHeadingSchema);
+  registry.register('RetrievalOutlineChildPage', RetrievalOutlineChildPageSchema);
+  registry.register('RetrievalPageOutlineResponse', RetrievalPageOutlineResponseSchema);
+  registry.register('RetrievalWindowBlockRelation', RetrievalWindowBlockRelationSchema);
+  registry.register('RetrievalWindowBlock', RetrievalWindowBlockSchema);
+  registry.register('RetrievalBlockWindowResponse', RetrievalBlockWindowResponseSchema);
+  registry.register('RetrievalGraphNode', RetrievalGraphNodeSchema);
+  registry.register('RetrievalGraphBacklink', RetrievalGraphBacklinkSchema);
+  registry.register('RetrievalGraphResponse', RetrievalGraphResponseSchema);
+  registry.register('OAuthAuthorizationServerMetadata', OAuthAuthorizationServerMetadataSchema);
+
+  registry.registerPath({
+    method: 'get',
+    path: '/.well-known/oauth-authorization-server',
+    summary:
+      'RFC 8414 OAuth 2.1 Authorization Server Metadata (PKCE S256 & read-only default scopes)',
+    tags: ['OAuth 2.1'],
+    responses: {
+      200: {
+        description: 'OAuth 2.1 Authorization Server Metadata document',
+        content: { 'application/json': { schema: OAuthAuthorizationServerMetadataSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/retrieval/search',
+    summary:
+      'Execute bot-ACL-enforced hybrid/lexical retrieval returning cited chunks and untrusted-data provenance',
+    tags: ['Public API v1 — Retrieval'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: RetrievalSearchRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Ranked bot-ACL-filtered cited chunks with provenance envelope',
+        content: { 'application/json': { schema: RetrievalSearchResponseSchema } },
+      },
+      400: {
+        description: 'Validation error',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized Bearer token',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Missing required read_retrieval scope/capability',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/retrieval/pages/{id}/outline',
+    summary:
+      'Retrieve compact page outline (title, properties, heading tree, block counts & token estimate) before full read',
+    tags: ['Public API v1 — Retrieval'],
+    request: {
+      params: z.object({ id: z.string() }),
+      query: z.object({
+        max_headings: z.coerce.number().int().min(1).max(500).optional(),
+        include_properties: z.enum(['true', 'false']).optional(),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'Bot-ACL-enforced page outline with heading tree and token estimate',
+        content: { 'application/json': { schema: RetrievalPageOutlineResponseSchema } },
+      },
+      400: {
+        description: 'Invalid page ID or query parameter',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized Bearer token',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Missing required read_retrieval scope/capability',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      404: {
+        description: 'Page not found or not shared with integration (zero-leak)',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/retrieval/blocks/{id}/window',
+    summary:
+      'Retrieve bounded surrounding sibling/child blocks around a target block UUID with token ceiling',
+    tags: ['Public API v1 — Retrieval'],
+    request: {
+      params: z.object({ id: z.string() }),
+      query: z.object({
+        before: z.coerce.number().int().min(0).max(50).optional(),
+        after: z.coerce.number().int().min(0).max(50).optional(),
+        include_children: z.enum(['true', 'false']).optional(),
+        max_tokens: z.coerce.number().int().min(100).max(16_000).optional(),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'Bounded block window with provenance envelope',
+        content: { 'application/json': { schema: RetrievalBlockWindowResponseSchema } },
+      },
+      400: {
+        description: 'Invalid block ID or query parameter',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized Bearer token',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Missing required read_retrieval scope/capability',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      404: {
+        description: 'Block not found or not shared with integration (zero-leak)',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/retrieval/graph',
+    summary:
+      'Query bot-ACL-filtered 1..3 hop knowledge graph neighborhood (links, backlinks & database relations)',
+    tags: ['Public API v1 — Retrieval'],
+    request: {
+      query: z.object({
+        page_id: z.string().optional(),
+        center_id: z.string().optional(),
+        query: z.string().optional(),
+        depth: z.coerce.number().int().min(1).max(3).optional(),
+        direction: z.enum(['both', 'incoming', 'outgoing', 'in', 'out']).optional(),
+        include_relations: z.enum(['true', 'false']).optional(),
+        max_nodes: z.coerce.number().int().min(1).max(200).optional(),
+        max_edges: z.coerce.number().int().min(1).max(500).optional(),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'Bot-ACL-filtered local knowledge graph with backlinks and provenance',
+        content: { 'application/json': { schema: RetrievalGraphResponseSchema } },
+      },
+      400: {
+        description: 'Missing page_id/query or invalid parameter',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized Bearer token',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Missing required read_retrieval scope/capability',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
+      },
+      404: {
+        description: 'Target page not found or not shared with integration (zero-leak)',
+        content: { 'application/json': { schema: NotionErrorEnvelopeSchema } },
       },
     },
   });

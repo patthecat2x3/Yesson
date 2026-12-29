@@ -29,20 +29,21 @@ export interface AutomationsModalProps {
   collection: ClientCollection;
   allCollections: readonly ClientCollection[];
   onClose: () => void;
+  onRefresh?: (() => void | Promise<void>) | undefined;
   onCreateRule: (input: {
     name: string;
     description?: string;
     enabled?: boolean;
     trigger: AutomationTrigger;
     actions: AutomationAction[];
-  }) => void;
+  }) => unknown | Promise<unknown>;
   onUpdateRule: (
     ruleId: string,
     patch: Partial<
       Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>
     >,
-  ) => void;
-  onDeleteRule: (ruleId: string) => void;
+  ) => unknown | Promise<unknown>;
+  onDeleteRule: (ruleId: string) => unknown | Promise<unknown>;
 }
 
 type ModalTab = 'rules' | 'logs';
@@ -143,6 +144,7 @@ export function AutomationsModal({
   collection,
   allCollections,
   onClose,
+  onRefresh,
   onCreateRule,
   onUpdateRule,
   onDeleteRule,
@@ -150,13 +152,21 @@ export function AutomationsModal({
   const [tab, setTab] = useState<ModalTab>('rules');
   const [editingRuleId, setEditingRuleId] = useState<string | 'new' | null>(null);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
 
   useEffect(() => {
     return pushEscapeHandler(`automations-modal-${escapeId}`, () => onCloseRef.current());
   }, [escapeId]);
+
+  useEffect(() => {
+    void Promise.resolve(onRefreshRef.current?.()).catch(() => undefined);
+  }, [collection.id]);
 
   // Builder form state
   const [name, setName] = useState('');
@@ -172,6 +182,7 @@ export function AutomationsModal({
   const runLogs: readonly AutomationRunLog[] = collection.automationRunLogs ?? [];
 
   const startNewRule = () => {
+    setErrorMessage(null);
     setEditingRuleId('new');
     setName('New automation');
     setTriggerType('page_added');
@@ -184,6 +195,7 @@ export function AutomationsModal({
   };
 
   const startEditRule = (rule: AutomationRule) => {
+    setErrorMessage(null);
     setEditingRuleId(rule.id);
     setName(rule.name);
     setTriggerType(rule.trigger.type);
@@ -202,12 +214,23 @@ export function AutomationsModal({
       setTriggerCondOp('any');
       setTriggerCondVal('');
     }
-    setActions(rule.actions.map((a) => ({ ...a })));
+    setActions(
+      rule.actions.map((a) =>
+        a.type === 'send_webhook'
+          ? {
+              ...a,
+              // Leave secret undefined on edit so server preserves existing encrypted secret unless user enters a new one
+              secret: undefined,
+            }
+          : { ...a },
+      ),
+    );
   };
 
-  const handleSaveRule = () => {
+  const handleSaveRule = async () => {
     if (collection.isLocked) return;
     if (actions.length === 0) return;
+    setErrorMessage(null);
 
     let trigger: AutomationTrigger;
     if (triggerType === 'page_added') {
@@ -234,21 +257,28 @@ export function AutomationsModal({
       };
     }
 
-    if (editingRuleId === 'new') {
-      onCreateRule({
-        name: name.trim() || 'Untitled automation',
-        enabled: true,
-        trigger,
-        actions,
-      });
-    } else if (editingRuleId) {
-      onUpdateRule(editingRuleId, {
-        name: name.trim() || 'Untitled automation',
-        trigger,
-        actions,
-      });
+    setSaving(true);
+    try {
+      if (editingRuleId === 'new') {
+        await onCreateRule({
+          name: name.trim() || 'Untitled automation',
+          enabled: true,
+          trigger,
+          actions,
+        });
+      } else if (editingRuleId) {
+        await onUpdateRule(editingRuleId, {
+          name: name.trim() || 'Untitled automation',
+          trigger,
+          actions,
+        });
+      }
+      setEditingRuleId(null);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to save automation rule');
+    } finally {
+      setSaving(false);
     }
-    setEditingRuleId(null);
   };
 
   const updateActionAt = (index: number, next: AutomationAction) => {
@@ -310,7 +340,10 @@ export function AutomationsModal({
             <button
               type="button"
               data-testid="automations-tab-logs"
-              onClick={() => setTab('logs')}
+              onClick={() => {
+                setTab('logs');
+                void Promise.resolve(onRefresh?.()).catch(() => undefined);
+              }}
               className={`border-b-2 py-2.5 text-xs font-medium transition ${
                 tab === 'logs'
                   ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
@@ -337,6 +370,23 @@ export function AutomationsModal({
           <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
             <Lock className="h-3.5 w-3.5 shrink-0" />
             Database is locked. Unlock it to create, edit, or toggle automations.
+          </div>
+        )}
+
+        {errorMessage && (
+          <div
+            data-testid="automations-error-banner"
+            className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-5 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+          >
+            <span>{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900/40"
+              aria-label="Dismiss error"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
 
@@ -926,12 +976,30 @@ export function AutomationsModal({
                             placeholder="https://example.com/webhook"
                             className="w-full rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-800"
                           />
+                          {action.has_secret && (
+                            <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                              Encrypted secret stored
+                              {action.secret_prefix ? ` (${action.secret_prefix}…)` : ''}. Leave
+                              blank to keep existing secret.
+                            </div>
+                          )}
                           <input
+                            type="password"
                             value={action.secret ?? ''}
                             onChange={(e) =>
-                              updateActionAt(idx, { ...action, secret: e.target.value })
+                              updateActionAt(idx, {
+                                ...action,
+                                secret:
+                                  e.target.value === '' && action.has_secret
+                                    ? undefined
+                                    : e.target.value,
+                              })
                             }
-                            placeholder="HMAC-SHA256 signing secret (optional)"
+                            placeholder={
+                              action.has_secret
+                                ? 'Enter new secret to rotate (leave blank to keep)'
+                                : 'HMAC-SHA256 signing secret (optional)'
+                            }
                             className="w-full rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-800"
                           />
                         </div>
@@ -951,11 +1019,11 @@ export function AutomationsModal({
                   <button
                     type="button"
                     data-testid="automation-save-btn"
-                    onClick={handleSaveRule}
-                    disabled={actions.length === 0}
+                    onClick={() => void handleSaveRule()}
+                    disabled={actions.length === 0 || saving}
                     className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40"
                   >
-                    Save automation
+                    {saving ? 'Saving…' : 'Save automation'}
                   </button>
                 </div>
               </div>
@@ -1021,7 +1089,16 @@ export function AutomationsModal({
                       <button
                         type="button"
                         disabled={collection.isLocked}
-                        onClick={() => onUpdateRule(rule.id, { enabled: !rule.enabled })}
+                        onClick={() => {
+                          setErrorMessage(null);
+                          void Promise.resolve(
+                            onUpdateRule(rule.id, { enabled: !rule.enabled }),
+                          ).catch((err) =>
+                            setErrorMessage(
+                              err instanceof Error ? err.message : 'Failed to toggle automation',
+                            ),
+                          );
+                        }}
                         className={`rounded px-2 py-1 text-[11px] font-medium transition disabled:opacity-40 ${
                           rule.enabled
                             ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300'
@@ -1042,7 +1119,14 @@ export function AutomationsModal({
                       <button
                         type="button"
                         disabled={collection.isLocked}
-                        onClick={() => onDeleteRule(rule.id)}
+                        onClick={() => {
+                          setErrorMessage(null);
+                          void Promise.resolve(onDeleteRule(rule.id)).catch((err) =>
+                            setErrorMessage(
+                              err instanceof Error ? err.message : 'Failed to delete automation',
+                            ),
+                          );
+                        }}
                         className="rounded p-1 text-neutral-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
                         title="Delete rule"
                       >

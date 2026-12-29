@@ -545,4 +545,73 @@ describe('P-M14-01: MCP Streamable HTTP Transport Hardening', () => {
     const r4 = await fetch(srv.mcpUrl, reqInit);
     expect(r4.status).toBe(200);
   });
+
+  it('7. Serves RFC 9728 Protected Resource Metadata (root + /mcp path) and RFC 8414 Authorization Server Metadata with read_retrieval & read-only defaults (P-M20-01)', async () => {
+    const srv = await createHttpMcpServer({
+      apiBaseUrl: 'https://api.yesson.test',
+      resourceBaseUrl: 'https://mcp.yesson.test',
+      host: '127.0.0.1',
+      port: 0,
+      fetchImpl: mockValidApiFetch(),
+    });
+    servers.push(srv);
+
+    // 7a. Root RFC 9728 Protected Resource Metadata
+    const prmRoot = await fetch(`${srv.url}/.well-known/oauth-protected-resource`);
+    expect(prmRoot.status).toBe(200);
+    const prmRootJson = (await prmRoot.json()) as {
+      resource: string;
+      authorization_servers: string[];
+      bearer_methods_supported: string[];
+      scopes_supported: string[];
+      default_read_only_scopes: string[];
+      resource_documentation: string;
+    };
+    expect(prmRootJson).toMatchObject({
+      resource: 'https://mcp.yesson.test/mcp',
+      authorization_servers: ['https://api.yesson.test'],
+      bearer_methods_supported: ['header'],
+      resource_documentation: 'https://api.yesson.test/docs/api',
+      default_read_only_scopes: ['read_content', 'read_comments', 'read_retrieval'],
+    });
+    expect(prmRootJson.scopes_supported).toContain('read_retrieval');
+
+    // 7b. Path-inserted RFC 9728 §3.1 Protected Resource Metadata (`/.well-known/oauth-protected-resource/mcp`)
+    const prmMcp = await fetch(`${srv.url}/.well-known/oauth-protected-resource/mcp`);
+    expect(prmMcp.status).toBe(200);
+    expect(await prmMcp.json()).toEqual(prmRootJson);
+
+    // 7c. RFC 8414 Authorization Server Metadata
+    const asMeta = await fetch(`${srv.url}/.well-known/oauth-authorization-server`);
+    expect(asMeta.status).toBe(200);
+    const asMetaJson = (await asMeta.json()) as {
+      issuer: string;
+      authorization_endpoint: string;
+      token_endpoint: string;
+      revocation_endpoint: string;
+      code_challenge_methods_supported: string[];
+      scopes_supported: string[];
+      default_read_only_scopes: string[];
+    };
+    expect(asMetaJson).toMatchObject({
+      issuer: 'https://api.yesson.test',
+      authorization_endpoint: 'https://api.yesson.test/oauth/authorize',
+      token_endpoint: 'https://api.yesson.test/oauth/token',
+      revocation_endpoint: 'https://api.yesson.test/oauth/revoke',
+      code_challenge_methods_supported: ['S256'],
+      default_read_only_scopes: ['read_content', 'read_comments', 'read_retrieval'],
+    });
+    expect(asMetaJson.scopes_supported).toContain('read_retrieval');
+
+    // 7d. Unauthenticated /mcp challenge advertises RFC 9728 resource_metadata URL
+    const unauth = await fetch(srv.mcpUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(makeInitializePayload()),
+    });
+    expect(unauth.status).toBe(401);
+    expect(unauth.headers.get('www-authenticate')).toContain(
+      'resource_metadata="https://mcp.yesson.test/.well-known/oauth-protected-resource"',
+    );
+  });
 });

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  OAUTH_READ_ONLY_DEFAULT_SCOPES,
   type OAuthAuthorizeRequest,
   type OAuthAuthorizeResponse,
   type OAuthRevokeRequest,
@@ -164,14 +165,28 @@ export class OAuthService {
     }
 
     const appScopes = capabilitiesToScopes(parseCapabilities(app.capabilities));
-    const requestedScopes = input.scope
-      ? input.scope
-          .split(/\s+/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : appScopes;
-    const grantedScopes = requestedScopes.filter((s) => (appScopes as string[]).includes(s));
-    const effectiveScopes = grantedScopes.length > 0 ? grantedScopes : appScopes;
+    const readOnlyScopeSet = new Set<string>(OAUTH_READ_ONLY_DEFAULT_SCOPES);
+    const defaultReadOnlyScopes = appScopes.filter((s) => readOnlyScopeSet.has(s));
+
+    let effectiveScopes: string[];
+    if (input.scope && input.scope.trim().length > 0) {
+      const requestedScopes = input.scope
+        .split(/\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const grantedScopes = requestedScopes.filter((s) => (appScopes as string[]).includes(s));
+      if (grantedScopes.length === 0) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'invalid_scope: None of the requested scopes are enabled for this OAuth app',
+        );
+      }
+      effectiveScopes = grantedScopes;
+    } else {
+      // OAuth 2.1 read-only default (MS-20): omit write scopes unless explicitly requested via `scope`
+      effectiveScopes = defaultReadOnlyScopes.length > 0 ? defaultReadOnlyScopes : appScopes;
+    }
 
     const plainCode = generateOpaqueToken('ysn_code_');
     const now = new Date();

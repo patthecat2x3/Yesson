@@ -499,25 +499,34 @@ export async function createHttpMcpServer(
         return;
       }
 
-      // RFC 9728 Protected Resource Metadata (OAuth 2.1 discovery for MCP clients)
-      if (pathname === '/.well-known/oauth-protected-resource' && req.method === 'GET') {
+      // RFC 9728 Protected Resource Metadata (OAuth 2.1 discovery for Streamable HTTP MCP clients)
+      // Supports both root `/.well-known/oauth-protected-resource` and RFC 9728 §3.1 path-insertion `/mcp`.
+      if (
+        (pathname === '/.well-known/oauth-protected-resource' ||
+          pathname === '/.well-known/oauth-protected-resource/mcp') &&
+        req.method === 'GET'
+      ) {
         sendJson(res, 200, {
           resource: expectedAudience,
           authorization_servers: [apiBaseUrl],
           bearer_methods_supported: ['header'],
+          resource_documentation: `${apiBaseUrl}/docs/api`,
           scopes_supported: [
             'read_content',
             'insert_content',
             'update_content',
             'read_comments',
             'insert_comments',
+            'read_retrieval',
             'read_user_info_no_email',
             'read_user_info_with_email',
           ],
+          default_read_only_scopes: ['read_content', 'read_comments', 'read_retrieval'],
         });
         return;
       }
 
+      // RFC 8414 OAuth 2.1 Authorization Server Metadata
       if (pathname === '/.well-known/oauth-authorization-server' && req.method === 'GET') {
         sendJson(res, 200, {
           issuer: apiBaseUrl,
@@ -528,6 +537,17 @@ export async function createHttpMcpServer(
           grant_types_supported: ['authorization_code', 'refresh_token'],
           code_challenge_methods_supported: ['S256'],
           token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+          scopes_supported: [
+            'read_content',
+            'insert_content',
+            'update_content',
+            'read_comments',
+            'insert_comments',
+            'read_retrieval',
+            'read_user_info_no_email',
+            'read_user_info_with_email',
+          ],
+          default_read_only_scopes: ['read_content', 'read_comments', 'read_retrieval'],
         });
         return;
       }

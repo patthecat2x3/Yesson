@@ -1,0 +1,346 @@
+import { Button } from '@yesson/ui';
+import { Check, Copy, Globe, KeyRound, Laptop, Network, ShieldCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import { getServerRootUrl } from '../lib/server-config';
+
+export type ConnectivityTierId = 'remote_mcp' | 'openapi_actions' | 'local_bridge';
+
+export interface ConnectionsSetupDrawerProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+function resolveDisplayOrigins(): { apiOrigin: string; mcpOrigin: string } {
+  const configured = getServerRootUrl();
+  if (configured) {
+    return {
+      apiOrigin: configured,
+      mcpOrigin: configured.replace(/:3001$/, ':3002'),
+    };
+  }
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    const origin = window.location.origin.replace(/\/+$/, '');
+    const apiOrigin = origin.endsWith(':5173') ? origin.replace(/:5173$/, ':3001') : origin;
+    const mcpOrigin = apiOrigin.replace(/:3001$/, ':3002');
+    return { apiOrigin, mcpOrigin };
+  }
+  return {
+    apiOrigin: 'https://yesson.example.com',
+    mcpOrigin: 'https://mcp.yesson.example.com',
+  };
+}
+
+export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawerProps) {
+  const [activeTier, setActiveTier] = useState<ConnectivityTierId>('remote_mcp');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  if (!open) return null;
+
+  const { apiOrigin, mcpOrigin } = resolveDisplayOrigins();
+  const mcpEndpoint = `${mcpOrigin}/mcp`;
+  const rfc9728Url = `${mcpOrigin}/.well-known/oauth-protected-resource`;
+  const rfc8414Url = `${apiOrigin}/.well-known/oauth-authorization-server`;
+  const openApiUrl = `${apiOrigin}/openapi.json`;
+  const stdioConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        yesson: {
+          command: 'yesson',
+          args: ['mcp', 'stdio'],
+          env: {
+            YESSON_API_URL: apiOrigin,
+            YESSON_API_TOKEN: '<your-scoped-integration-token>',
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  const copyText = (id: string, text: string) => {
+    void navigator.clipboard?.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev));
+    }, 1800);
+  };
+
+  return (
+    <div
+      data-testid="connections-setup-drawer"
+      role="region"
+      aria-label="External AI and client connectivity setup"
+      className="rounded-lg border p-3.5 space-y-3"
+      style={{
+        borderColor: 'var(--yesson-border)',
+        backgroundColor: 'var(--yesson-bg-subtle)',
+      }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 font-semibold text-[13px]">
+            <Network size={14} />
+            External Client Connectivity Setup
+          </div>
+          <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            Choose the transport that matches your external client. All three paths enforce
+            page-level Bot ACLs, read-only OAuth defaults, and zero-leak <code>404</code> isolation.
+          </p>
+        </div>
+        <button
+          type="button"
+          data-testid="connections-setup-drawer-close"
+          aria-label="Close connectivity setup"
+          onClick={onClose}
+          className="rounded p-1 transition-colors"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      {/* 3 Verified Connectivity Tiers */}
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3" role="tablist">
+        {(
+          [
+            {
+              id: 'remote_mcp',
+              label: 'Public HTTPS Remote MCP',
+              sub: 'Claude Web · ChatGPT Connectors',
+              icon: Globe,
+            },
+            {
+              id: 'openapi_actions',
+              label: 'OpenAPI Actions / Extensions',
+              sub: 'REST fallback without remote MCP',
+              icon: KeyRound,
+            },
+            {
+              id: 'local_bridge',
+              label: 'Local / LAN Bridge',
+              sub: 'yesson mcp stdio + MS-17 Tunnel',
+              icon: Laptop,
+            },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTier === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`connectivity-tab-${tab.id}`}
+              onClick={() => setActiveTier(tab.id)}
+              className="rounded-md border p-2 text-left transition-colors"
+              style={{
+                borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                backgroundColor: active ? 'var(--yesson-bg)' : 'transparent',
+              }}
+            >
+              <div className="flex items-center gap-1.5 font-medium text-[11px]">
+                <Icon size={12} />
+                <span>{tab.label}</span>
+              </div>
+              <div className="mt-0.5 text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                {tab.sub}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tier 1: Public HTTPS Remote MCP */}
+      {activeTier === 'remote_mcp' && (
+        <div data-testid="connectivity-panel-remote-mcp" className="space-y-2.5 text-[11px]">
+          <p style={{ color: 'var(--yesson-text-muted)' }}>
+            For <strong>Claude Web</strong>, <strong>ChatGPT Custom Connectors</strong>, and
+            supported remote MCP web clients. Requires a public HTTPS origin (VPS + Caddy, PaaS, or{' '}
+            <code>MS-17</code> tunnel). Automatically disabled in <code>local_only</code> mode.
+          </p>
+
+          <div className="space-y-1.5">
+            {[
+              { id: 'mcp-url', label: 'Streamable HTTP MCP Endpoint', value: mcpEndpoint },
+              {
+                id: 'rfc-9728',
+                label: 'RFC 9728 Protected Resource Metadata',
+                value: rfc9728Url,
+              },
+              {
+                id: 'rfc-8414',
+                label: 'RFC 8414 Authorization Server Metadata',
+                value: rfc8414Url,
+              },
+            ].map((row) => (
+              <div key={row.id} className="space-y-0.5">
+                <div
+                  className="text-[10px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {row.label}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <code
+                    className="flex-1 truncate rounded border px-2 py-1 font-mono text-[11px]"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg)',
+                    }}
+                  >
+                    {row.value}
+                  </code>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`Copy ${row.label}`}
+                    onClick={() => copyText(row.id, row.value)}
+                  >
+                    {copiedId === row.id ? <Check size={11} /> : <Copy size={11} />}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            className="flex items-start gap-1.5 rounded border p-2 text-[10px]"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
+            <ShieldCheck size={13} className="shrink-0 mt-0.5" />
+            <span>
+              <strong>OAuth 2.1 + PKCE (S256) Read-Only Default:</strong> New external OAuth apps
+              grant <code>read_content</code>, <code>read_comments</code>, and{' '}
+              <code>read_retrieval</code> by default. Write scopes require explicit opt-in.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Tier 2: OpenAPI Actions / Extensions Fallback */}
+      {activeTier === 'openapi_actions' && (
+        <div data-testid="connectivity-panel-openapi-actions" className="space-y-2.5 text-[11px]">
+          <p style={{ color: 'var(--yesson-text-muted)' }}>
+            Fallback for web platforms, Custom GPT Actions, or enterprise extensions that consume an{' '}
+            <strong>OpenAPI 3.1</strong> specification without arbitrary remote MCP support.
+          </p>
+
+          <div className="space-y-0.5">
+            <div className="text-[10px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
+              OpenAPI 3.1 Specification URL
+            </div>
+            <div className="flex items-center gap-1.5">
+              <code
+                className="flex-1 truncate rounded border px-2 py-1 font-mono text-[11px]"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg)',
+                }}
+              >
+                {openApiUrl}
+              </code>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label="Copy OpenAPI URL"
+                onClick={() => copyText('openapi-url', openApiUrl)}
+              >
+                {copiedId === 'openapi-url' ? <Check size={11} /> : <Copy size={11} />}
+              </Button>
+            </div>
+          </div>
+
+          <div
+            className="rounded border p-2 space-y-1 font-mono text-[10px]"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg)',
+            }}
+          >
+            <div className="font-sans font-semibold text-[11px] mb-1">
+              Bot-ACL Retrieval Endpoints (require <code>read_retrieval</code> +{' '}
+              <code>Notion-Version: 2026-12-01</code>)
+            </div>
+            <div>POST /v1/retrieval/search — Hybrid / lexical cited chunk search</div>
+            <div>
+              GET /v1/retrieval/pages/&#123;id&#125;/outline — Compact heading tree &amp; token
+              estimate
+            </div>
+            <div>
+              GET /v1/retrieval/blocks/&#123;id&#125;/window — Bounded surrounding blocks window
+            </div>
+            <div>GET /v1/retrieval/graph — 1–3 hop backlinks &amp; relation graph</div>
+          </div>
+        </div>
+      )}
+
+      {/* Tier 3: Local / LAN Bridge */}
+      {activeTier === 'local_bridge' && (
+        <div data-testid="connectivity-panel-local-bridge" className="space-y-2.5 text-[11px]">
+          <p style={{ color: 'var(--yesson-text-muted)' }}>
+            For <strong>Antigravity</strong>, <strong>Claude Desktop (local)</strong>,{' '}
+            <strong>Cursor</strong>, <strong>Codex</strong>, and <strong>Gemini CLI</strong>. Works
+            offline and under <code>local_only</code> mode with zero port forwarding.
+          </p>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span
+                className="text-[10px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Local MCP <code>stdio</code> Configuration (<code>yesson mcp stdio</code>)
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => copyText('stdio-json', stdioConfigJson)}
+              >
+                {copiedId === 'stdio-json' ? (
+                  <Check size={11} className="mr-1" />
+                ) : (
+                  <Copy size={11} className="mr-1" />
+                )}
+                Copy JSON
+              </Button>
+            </div>
+            <pre
+              className="overflow-x-auto rounded border p-2 font-mono text-[10px]"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg)',
+              }}
+            >
+              {stdioConfigJson}
+            </pre>
+          </div>
+
+          <div
+            className="rounded border p-2 text-[10px] space-y-1"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
+            <div>
+              <strong>Optional MS-17 Home PC Tunnel:</strong> To reach a local/LAN Yesson server
+              from Claude Web or ChatGPT without opening router ports, generate a{' '}
+              <strong>Cloudflare Tunnel</strong> or <strong>Tailscale Funnel</strong> config in the{' '}
+              <a href="/hosting" className="underline">
+                Hosting Portal (<code>/hosting</code>)
+              </a>{' '}
+              while keeping <code>HOST_ADMIN_LOOPBACK_ONLY=true</code>.
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

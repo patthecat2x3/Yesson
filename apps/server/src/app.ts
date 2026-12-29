@@ -838,6 +838,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     );
 
     const automationService = new AutomationService(db, databasesService, {
+      permissionsService,
+      keyring,
       ...(options.webhookOptions || egressPolicy
         ? {
             webhookOptions: {
@@ -852,7 +854,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     // Integrations, OAuth 2.1 + PKCE & Notion-Compatible Public REST API (/v1/*) (MS-08 Part 1)
     const integrationsService = new IntegrationsService(db, permissionsService);
     const oauthService = new OAuthService(db, permissionsService);
-    registerIntegrationRoutes(app, integrationsService, oauthService);
+    registerIntegrationRoutes(app, integrationsService, oauthService, config.authBaseUrl);
 
     // MS-19: Opt-In Mandatory-ACL RAG Infrastructure routes (/api/workspaces/:workspaceId/rag/*)
     registerRagRoutes(app, {
@@ -886,6 +888,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       commentsService,
       searchAdapter,
       graphService,
+      hybridRetrievalService,
       rateLimiter: publicApiRateLimiter,
     });
 

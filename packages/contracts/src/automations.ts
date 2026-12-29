@@ -154,7 +154,10 @@ export const SendWebhookActionSchema = z
     url: z.string().trim().url().max(2048),
     method: z.literal('POST').optional().default('POST'),
     secret: z.string().max(512).nullable().optional(),
+    has_secret: z.boolean().optional(),
+    secret_prefix: z.string().max(32).nullable().optional(),
     headers: z.record(z.string().max(1000)).optional().default({}),
+    redacted_header_keys: z.array(z.string().max(128)).optional(),
     include_row_properties: z.boolean().optional().default(true),
     custom_payload: z.record(z.unknown()).optional().default({}),
   })
@@ -391,7 +394,7 @@ export type ExecuteButtonPropertyRequest = z.infer<typeof ExecuteButtonPropertyR
 export const ExecuteButtonBlockRequestSchema = z
   .object({
     workspace_id: uuidV7Schema,
-    page_id: uuidV7Schema.nullable().optional(),
+    page_id: uuidV7Schema,
     actions: z.array(ButtonActionSchema).min(1).max(50),
     actor_id: uuidV7Schema.nullable().optional(),
   })

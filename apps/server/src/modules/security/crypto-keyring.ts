@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 export type KeyringPurpose =
   | 'sso-secret'
   | 'webhook-secret'
+  | 'automation-secret'
   | 'mfa-totp-secret'
   | 'rag-provider-key'
   | 'blob-signing'

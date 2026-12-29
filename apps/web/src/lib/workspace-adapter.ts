@@ -1286,6 +1286,19 @@ export class WorkspaceDataAdapter {
     );
   }
 
+  async listDatabaseRows(
+    workspaceId: string,
+    collectionId: string,
+    limit = 200,
+  ): Promise<DatabaseRow[]> {
+    const params = new URLSearchParams({ workspace_id: workspaceId, limit: String(limit) });
+    if (this.actorId) params.set('actor_id', this.actorId);
+    const res = await this.requestJson<{ results?: DatabaseRow[] }>(
+      `${getApiBaseUrl()}/databases/${encodeURIComponent(collectionId)}/rows?${params.toString()}`,
+    );
+    return Array.isArray(res.results) ? res.results : [];
+  }
+
   async addDatabaseProperty(
     collectionId: string,
     input: {
@@ -1307,6 +1320,67 @@ export class WorkspaceDataAdapter {
           ...(this.actorId ? { actor_id: this.actorId } : {}),
         }),
       },
+    );
+  }
+
+  async updateDatabaseProperty(
+    collectionId: string,
+    propertyId: string,
+    input: {
+      workspaceId: string;
+      name?: string;
+      config?: Record<string, unknown>;
+      isVisible?: boolean;
+    },
+  ): Promise<PropertyDef> {
+    return this.requestJson<PropertyDef>(
+      `${getApiBaseUrl()}/databases/${encodeURIComponent(collectionId)}/properties/${encodeURIComponent(propertyId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          workspace_id: input.workspaceId,
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.config !== undefined ? { config: input.config } : {}),
+          ...(input.isVisible !== undefined ? { is_visible: input.isVisible } : {}),
+          ...(this.actorId ? { actor_id: this.actorId } : {}),
+        }),
+      },
+    );
+  }
+
+  async changeDatabasePropertyType(
+    collectionId: string,
+    propertyId: string,
+    input: {
+      workspaceId: string;
+      type: PropertyType;
+      config?: Record<string, unknown>;
+    },
+  ): Promise<{ property: PropertyDef; migrated_rows: number }> {
+    return this.requestJson<{ property: PropertyDef; migrated_rows: number }>(
+      `${getApiBaseUrl()}/databases/${encodeURIComponent(collectionId)}/properties/${encodeURIComponent(propertyId)}/change-type`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: input.workspaceId,
+          type: input.type,
+          ...(input.config !== undefined ? { config: input.config } : {}),
+          ...(this.actorId ? { actor_id: this.actorId } : {}),
+        }),
+      },
+    );
+  }
+
+  async deleteDatabaseProperty(
+    workspaceId: string,
+    collectionId: string,
+    propertyId: string,
+  ): Promise<void> {
+    const params = new URLSearchParams({ workspace_id: workspaceId });
+    if (this.actorId) params.set('actor_id', this.actorId);
+    await this.requestJson(
+      `${getApiBaseUrl()}/databases/${encodeURIComponent(collectionId)}/properties/${encodeURIComponent(propertyId)}?${params.toString()}`,
+      { method: 'DELETE' },
     );
   }
 

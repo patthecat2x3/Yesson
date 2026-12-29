@@ -33,6 +33,9 @@ import type {
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { AutomationEventContext, DatabasesService } from '../databases/service.js';
+import type { PermissionsService } from '../permissions/service.js';
+import type { CryptoKeyring } from '../security/crypto-keyring.js';
+import { REDACT_CENSOR } from '../security/log-redaction.js';
 import {
   type AutomationEvalContext,
   evaluateAutomationFormula,
@@ -42,6 +45,211 @@ import {
 import { type WebhookDeliveryOptions, sendSignedWebhook } from './webhook.js';
 
 export const AUTOMATIONS_WORKER_NAME = 'automations';
+
+const SENSITIVE_WEBHOOK_HEADER_NAMES = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'x-csrf-token',
+  'x-bootstrap-token',
+  'x-host-admin-token',
+  'x-yesson-signature-256',
+]);
+
+const SENSITIVE_HEADER_KEY_PATTERN = /(secret|token|key|password|auth|credential)/i;
+
+function isSensitiveWebhookHeaderName(headerName: string): boolean {
+  const normalized = headerName.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    SENSITIVE_WEBHOOK_HEADER_NAMES.has(normalized) || SENSITIVE_HEADER_KEY_PATTERN.test(normalized)
+  );
+}
+
+function computeSecretPrefix(secret: string): string {
+  if (secret.length <= 6) {
+    return '****';
+  }
+  const visibleLen = Math.min(10, secret.length - 4);
+  return secret.slice(0, visibleLen);
+}
+
+interface StoredWebhookActionFields {
+  secret?: string | null;
+  secret_encrypted?: string | null;
+  secret_prefix?: string | null;
+  has_secret?: boolean;
+  headers?: Record<string, string>;
+  headers_encrypted?: Record<string, string>;
+  redacted_header_keys?: string[];
+}
+
+type StoredAction = (AutomationAction | ButtonAction) & StoredWebhookActionFields;
+
+function encryptActionForStorage(
+  action: AutomationAction,
+  keyring: CryptoKeyring | undefined,
+  previousAction?: StoredAction,
+): StoredAction {
+  if (action.type !== 'send_webhook') {
+    return action;
+  }
+
+  const prevWebhook = previousAction?.type === 'send_webhook' ? previousAction : undefined;
+  const rawSecret = action.secret;
+  let secretEncrypted: string | null = null;
+  let secretPrefix: string | null = null;
+
+  if (rawSecret === undefined || rawSecret === REDACT_CENSOR) {
+    if (action.has_secret !== false && prevWebhook?.secret_encrypted) {
+      secretEncrypted = prevWebhook.secret_encrypted;
+      secretPrefix = prevWebhook.secret_prefix ?? null;
+    } else if (action.has_secret !== false && prevWebhook?.secret && keyring) {
+      secretEncrypted = keyring.encrypt(prevWebhook.secret, 'automation-secret');
+      secretPrefix = computeSecretPrefix(prevWebhook.secret);
+    }
+  } else if (rawSecret !== null && rawSecret.trim().length > 0) {
+    const trimmed = rawSecret.trim();
+    if (!keyring) {
+      throw new HttpError(
+        500,
+        'internal_error',
+        'CryptoKeyring is required to persist automation webhook secrets',
+      );
+    }
+    secretEncrypted = keyring.encrypt(trimmed, 'automation-secret');
+    secretPrefix = computeSecretPrefix(trimmed);
+  }
+
+  const plainHeaders: Record<string, string> = {};
+  const encryptedHeaders: Record<string, string> = {};
+  const prevEncryptedHeaders = prevWebhook?.headers_encrypted ?? {};
+
+  for (const [k, v] of Object.entries(action.headers ?? {})) {
+    const trimmedKey = k.trim();
+    if (!trimmedKey) continue;
+    if (isSensitiveWebhookHeaderName(trimmedKey)) {
+      if (v === REDACT_CENSOR) {
+        const existingEnc = prevEncryptedHeaders[trimmedKey];
+        if (existingEnc) {
+          encryptedHeaders[trimmedKey] = existingEnc;
+        }
+      } else if (v.length > 0) {
+        if (!keyring) {
+          throw new HttpError(
+            500,
+            'internal_error',
+            'CryptoKeyring is required to persist sensitive automation webhook headers',
+          );
+        }
+        encryptedHeaders[trimmedKey] = keyring.encrypt(v, 'automation-secret');
+      }
+    } else {
+      plainHeaders[trimmedKey] = v;
+    }
+  }
+
+  const {
+    secret: _omitSecret,
+    has_secret: _omitHasSecret,
+    secret_prefix: _omitPrefix,
+    redacted_header_keys: _omitRedactedKeys,
+    ...rest
+  } = action;
+
+  return {
+    ...rest,
+    headers: plainHeaders,
+    ...(secretEncrypted ? { secret_encrypted: secretEncrypted } : {}),
+    ...(secretPrefix ? { secret_prefix: secretPrefix } : {}),
+    ...(Object.keys(encryptedHeaders).length > 0 ? { headers_encrypted: encryptedHeaders } : {}),
+  };
+}
+
+function redactActionForApi(action: StoredAction): AutomationAction {
+  if (action.type !== 'send_webhook') {
+    return action as AutomationAction;
+  }
+
+  const hasLegacyPlainSecret =
+    typeof action.secret === 'string' &&
+    action.secret.trim().length > 0 &&
+    action.secret !== REDACT_CENSOR;
+  const hasSecret = Boolean(action.secret_encrypted || hasLegacyPlainSecret);
+  const secretPrefix =
+    action.secret_prefix ??
+    (hasLegacyPlainSecret && action.secret ? computeSecretPrefix(action.secret.trim()) : null);
+
+  const safeHeaders: Record<string, string> = {};
+  const redactedKeys: string[] = [];
+
+  for (const [k, v] of Object.entries(action.headers ?? {})) {
+    if (isSensitiveWebhookHeaderName(k)) {
+      safeHeaders[k] = REDACT_CENSOR;
+      redactedKeys.push(k);
+    } else {
+      safeHeaders[k] = v;
+    }
+  }
+  for (const k of Object.keys(action.headers_encrypted ?? {})) {
+    safeHeaders[k] = REDACT_CENSOR;
+    if (!redactedKeys.includes(k)) {
+      redactedKeys.push(k);
+    }
+  }
+
+  return {
+    type: 'send_webhook',
+    url: action.url,
+    method: action.method ?? 'POST',
+    secret: null,
+    has_secret: hasSecret,
+    secret_prefix: secretPrefix,
+    headers: safeHeaders,
+    ...(redactedKeys.length > 0 ? { redacted_header_keys: redactedKeys } : {}),
+    include_row_properties: action.include_row_properties ?? true,
+    custom_payload: action.custom_payload ?? {},
+  };
+}
+
+function decryptWebhookSecretsForRuntime(
+  action: StoredAction,
+  keyring: CryptoKeyring | undefined,
+): { secret: string | null; headers: Record<string, string> } {
+  let secret: string | null = null;
+  if (action.secret_encrypted) {
+    if (!keyring) {
+      throw new HttpError(
+        500,
+        'internal_error',
+        'CryptoKeyring is required to decrypt automation webhook secret',
+      );
+    }
+    secret = keyring.decrypt(action.secret_encrypted, 'automation-secret');
+  } else if (
+    typeof action.secret === 'string' &&
+    action.secret.trim().length > 0 &&
+    action.secret !== REDACT_CENSOR
+  ) {
+    secret = action.secret.trim();
+  }
+
+  const headers: Record<string, string> = { ...(action.headers ?? {}) };
+  for (const [k, encVal] of Object.entries(action.headers_encrypted ?? {})) {
+    if (!keyring) {
+      throw new HttpError(
+        500,
+        'internal_error',
+        'CryptoKeyring is required to decrypt automation webhook headers',
+      );
+    }
+    headers[k] = keyring.decrypt(encVal, 'automation-secret');
+  }
+
+  return { secret, headers };
+}
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -88,7 +296,7 @@ function serializeRule(row: AutomationRuleRow): AutomationRule {
     description: row.description ?? '',
     enabled: Boolean(row.enabled),
     trigger: parseJsonRecord(row.trigger) as AutomationTrigger,
-    actions: parseJsonArray<AutomationAction>(row.actions),
+    actions: parseJsonArray<StoredAction>(row.actions).map(redactActionForApi),
     created_by: row.created_by ?? null,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
@@ -245,11 +453,15 @@ function matchesCondition(
 export interface AutomationServiceOptions {
   webhookOptions?: WebhookDeliveryOptions;
   now?: () => Date;
+  permissionsService?: PermissionsService;
+  keyring?: CryptoKeyring;
 }
 
 export class AutomationService {
   private readonly webhookOptions: WebhookDeliveryOptions;
   private readonly nowFn: () => Date;
+  private readonly permissionsService: PermissionsService | undefined;
+  private readonly keyring: CryptoKeyring | undefined;
 
   constructor(
     private readonly db: Kysely<Database>,
@@ -258,6 +470,93 @@ export class AutomationService {
   ) {
     this.webhookOptions = options.webhookOptions ?? {};
     this.nowFn = options.now ?? (() => new Date());
+    this.permissionsService = options.permissionsService;
+    this.keyring = options.keyring;
+  }
+
+  /**
+   * Verifies that `actorId` (and optionally `ruleAuthorId`) has `edit_content` permission
+   * on a target collection before creating/editing rows there. Throws uniform `403` on missing
+   * or unauthorized target collections to prevent cross-collection IDOR and existence leaks.
+   */
+  private async assertTargetCollectionEditAccess(
+    workspaceId: string,
+    targetCollectionId: string,
+    actorId: string | null,
+    ruleAuthorId?: string | null,
+  ): Promise<void> {
+    if (!this.permissionsService) return;
+    const col = await this.db
+      .selectFrom('collection')
+      .select(['id', 'block_id'])
+      .where('id', '=', targetCollectionId)
+      .where('workspace_id', '=', workspaceId)
+      .executeTakeFirst();
+    if (!col) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        `Insufficient permission to target database ${targetCollectionId}`,
+      );
+    }
+    const canActor = await this.permissionsService.can(
+      workspaceId,
+      col.block_id,
+      actorId,
+      'edit_content',
+    );
+    if (!canActor) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        `Insufficient permission to target database ${targetCollectionId}`,
+      );
+    }
+    if (ruleAuthorId && ruleAuthorId !== actorId) {
+      const canAuthor = await this.permissionsService.can(
+        workspaceId,
+        col.block_id,
+        ruleAuthorId,
+        'edit_content',
+      );
+      if (!canAuthor) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          `Automation author lacks edit_content permission on target database ${targetCollectionId}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Pre-validates that `actorId` has `edit_content` permission on every `target_collection_id`
+   * referenced by `add_page` or `edit_pages` actions.
+   */
+  async assertActionsTargetCollectionAccess(
+    workspaceId: string,
+    actions: readonly (AutomationAction | ButtonAction)[],
+    actorId: string | null,
+    ruleAuthorId?: string | null,
+  ): Promise<void> {
+    if (!this.permissionsService) return;
+    const targetIds = new Set<string>();
+    for (const action of actions) {
+      if (
+        (action.type === 'add_page' || action.type === 'edit_pages') &&
+        action.target_collection_id
+      ) {
+        targetIds.add(action.target_collection_id);
+      }
+    }
+    for (const targetCollectionId of targetIds) {
+      await this.assertTargetCollectionEditAccess(
+        workspaceId,
+        targetCollectionId,
+        actorId,
+        ruleAuthorId,
+      );
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -296,6 +595,9 @@ export class AutomationService {
     }
 
     const id = createUuidV7();
+    const storedActions = input.actions.map((action) =>
+      encryptActionForStorage(action, this.keyring),
+    );
     const inserted = await this.db
       .insertInto('automation_rule')
       .values({
@@ -306,7 +608,7 @@ export class AutomationService {
         description: input.description ?? '',
         enabled: input.enabled ?? true,
         trigger: JSON.stringify(input.trigger),
-        actions: JSON.stringify(input.actions),
+        actions: JSON.stringify(storedActions),
         created_by: input.actor_id ?? null,
       })
       .returningAll()
@@ -346,6 +648,14 @@ export class AutomationService {
       throw new HttpError(404, 'not_found', `Automation rule ${ruleId} not found`);
     }
 
+    const existingActions = parseJsonArray<StoredAction>(existing.actions);
+    const storedActions =
+      input.actions !== undefined
+        ? input.actions.map((action, idx) =>
+            encryptActionForStorage(action, this.keyring, existingActions[idx]),
+          )
+        : undefined;
+
     const updated = await this.db
       .updateTable('automation_rule')
       .set({
@@ -353,7 +663,7 @@ export class AutomationService {
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
         ...(input.trigger !== undefined ? { trigger: JSON.stringify(input.trigger) } : {}),
-        ...(input.actions !== undefined ? { actions: JSON.stringify(input.actions) } : {}),
+        ...(storedActions !== undefined ? { actions: JSON.stringify(storedActions) } : {}),
         updated_at: new Date(),
       })
       .where('id', '=', ruleId)
@@ -567,6 +877,7 @@ export class AutomationService {
 
           for (const ruleRow of rules) {
             const rule = serializeRule(ruleRow);
+            const rawStoredActions = parseJsonArray<StoredAction>(ruleRow.actions);
             if (!this.matchesTrigger(rule.trigger, ev.event_type, payload, propertyDefs)) {
               continue;
             }
@@ -611,6 +922,7 @@ export class AutomationService {
             const runStatus = await this.executeRuleRun({
               workspaceId: ws.id,
               rule,
+              storedActions: rawStoredActions,
               collectionId,
               rowId,
               triggerEventSeq: String(ev.seq),
@@ -733,6 +1045,7 @@ export class AutomationService {
   private async executeRuleRun(params: {
     workspaceId: string;
     rule: AutomationRule;
+    storedActions: readonly StoredAction[];
     collectionId: string;
     rowId: string;
     triggerEventSeq: string | null;
@@ -750,6 +1063,16 @@ export class AutomationService {
       chainDepth: params.chainDepth + 1,
       visitedPairs: nextVisited,
     };
+
+    const effectiveAclActorId = params.actorId ?? params.rule.created_by ?? null;
+    let enforceAcl = false;
+    if (this.permissionsService) {
+      const actorCtx = await this.permissionsService.resolveActor(
+        params.workspaceId,
+        effectiveAclActorId,
+      );
+      enforceAcl = !actorCtx.isLegacyOpenWorkspace;
+    }
 
     await this.db
       .insertInto('automation_run_log')
@@ -776,8 +1099,10 @@ export class AutomationService {
       workspaceId: params.workspaceId,
       collectionId: params.collectionId,
       rowId: params.rowId,
-      actions: params.rule.actions,
+      actions: params.storedActions,
       actorId: params.actorId,
+      ruleAuthorId: params.rule.created_by,
+      enforceAcl,
       runId,
       automationId: params.rule.id,
       automationContext: nextAutomationCtx,
@@ -807,6 +1132,7 @@ export class AutomationService {
     rowId: string,
     propertyId: string,
     actorId: string | null = null,
+    options: { enforceAcl?: boolean } = {},
   ): Promise<ButtonExecutionResponse> {
     const propDef = await this.db
       .selectFrom('property_def')
@@ -823,6 +1149,11 @@ export class AutomationService {
     const parsedCfg = ButtonPropertyConfigSchema.safeParse(propDef.config ?? {});
     if (!parsedCfg.success) {
       throw new HttpError(400, 'validation_error', 'Invalid button property configuration');
+    }
+
+    const enforceAcl = Boolean(options.enforceAcl && this.permissionsService);
+    if (enforceAcl) {
+      await this.assertActionsTargetCollectionAccess(workspaceId, parsedCfg.data.actions, actorId);
     }
 
     const runId = createUuidV7();
@@ -852,8 +1183,10 @@ export class AutomationService {
       workspaceId,
       collectionId,
       rowId,
-      actions: parsedCfg.data.actions,
+      actions: parsedCfg.data.actions as StoredAction[],
       actorId,
+      ruleAuthorId: null,
+      enforceAcl,
       runId,
       automationId: null,
       automationContext: { chainDepth: 0, visitedPairs: [] },
@@ -879,15 +1212,25 @@ export class AutomationService {
   async executeButtonBlock(
     workspaceId: string,
     actions: ButtonAction[],
-    options: { pageId?: string | null | undefined; actorId?: string | null | undefined } = {},
+    options: {
+      pageId?: string | null | undefined;
+      actorId?: string | null | undefined;
+      enforceAcl?: boolean | undefined;
+    } = {},
   ): Promise<ButtonExecutionResponse> {
+    const enforceAcl = Boolean(options.enforceAcl && this.permissionsService);
+    if (enforceAcl) {
+      await this.assertActionsTargetCollectionAccess(workspaceId, actions, options.actorId ?? null);
+    }
     const runId = createUuidV7();
     const execResult = await this.executeActions({
       workspaceId,
       collectionId: null,
       rowId: options.pageId ?? null,
-      actions,
+      actions: actions as StoredAction[],
       actorId: options.actorId ?? null,
+      ruleAuthorId: null,
+      enforceAcl,
       runId,
       automationId: null,
       automationContext: { chainDepth: 0, visitedPairs: [] },
@@ -959,8 +1302,10 @@ export class AutomationService {
     workspaceId: string;
     collectionId: string | null;
     rowId: string | null;
-    actions: readonly (AutomationAction | ButtonAction)[];
+    actions: readonly StoredAction[];
     actorId: string | null;
+    ruleAuthorId: string | null;
+    enforceAcl: boolean;
     runId: string;
     automationId: string | null;
     automationContext: AutomationEventContext;
@@ -1058,6 +1403,14 @@ export class AutomationService {
           if (!targetCollectionId) {
             throw new Error('add_page requires target_collection_id');
           }
+          if (params.enforceAcl) {
+            await this.assertTargetCollectionEditAccess(
+              params.workspaceId,
+              targetCollectionId,
+              params.actorId ?? params.ruleAuthorId ?? null,
+              params.ruleAuthorId,
+            );
+          }
 
           const targetDefs = await this.db
             .selectFrom('property_def')
@@ -1153,6 +1506,15 @@ export class AutomationService {
           if (!targetCollectionId) {
             throw new Error('edit_pages requires target_collection_id');
           }
+          const aclActorId = params.actorId ?? params.ruleAuthorId ?? null;
+          if (params.enforceAcl) {
+            await this.assertTargetCollectionEditAccess(
+              params.workspaceId,
+              targetCollectionId,
+              aclActorId,
+              params.ruleAuthorId,
+            );
+          }
 
           const targetDefs = await this.db
             .selectFrom('property_def')
@@ -1162,18 +1524,40 @@ export class AutomationService {
             .orderBy(sql`sort_key COLLATE "C"`, 'asc')
             .execute();
 
-          const queryRes = await this.databasesService.queryCollection(targetCollectionId, {
-            workspace_id: params.workspaceId,
-            ...(action.filter ? { filter: action.filter as DatabaseFilter } : {}),
-            sorts: [],
-            page_size: action.max_pages ?? 100,
-            timezone: 'UTC',
-            include_total: false,
-          });
+          const queryRes = await this.databasesService.queryCollection(
+            targetCollectionId,
+            {
+              workspace_id: params.workspaceId,
+              ...(action.filter ? { filter: action.filter as DatabaseFilter } : {}),
+              sorts: [],
+              page_size: action.max_pages ?? 100,
+              timezone: 'UTC',
+              include_total: false,
+            },
+            { actorId: aclActorId, enforceAcl: params.enforceAcl },
+          );
 
           const matchedIds = queryRes.results.map((r: { id: string }) => r.id);
           let updatedCount = 0;
           for (const targetRowId of matchedIds) {
+            if (params.enforceAcl && this.permissionsService) {
+              const canEditRow = await this.permissionsService.can(
+                params.workspaceId,
+                targetRowId,
+                aclActorId,
+                'edit_content',
+              );
+              if (!canEditRow) continue;
+              if (params.ruleAuthorId && params.ruleAuthorId !== aclActorId) {
+                const canAuthorEditRow = await this.permissionsService.can(
+                  params.workspaceId,
+                  targetRowId,
+                  params.ruleAuthorId,
+                  'edit_content',
+                );
+                if (!canAuthorEditRow) continue;
+              }
+            }
             const targetRowBlock = await this.db
               .selectFrom('block')
               .selectAll()
@@ -1331,12 +1715,15 @@ export class AutomationService {
               : {}),
           };
 
+          const { secret: decryptedSecret, headers: decryptedHeaders } =
+            decryptWebhookSecretsForRuntime(action, this.keyring);
+
           const delivery = await sendSignedWebhook(
             {
               url: action.url,
               payload,
-              secret: action.secret ?? null,
-              headers: action.headers ?? {},
+              secret: decryptedSecret,
+              headers: decryptedHeaders,
               automationId: params.automationId,
               runId: params.runId,
             },

@@ -20,6 +20,11 @@ import {
   type NotionUpdateDatabaseRequest,
   type NotionUpdatePageRequest,
   type NotionUser,
+  type RetrievalBlockWindowResponse,
+  type RetrievalGraphResponse,
+  type RetrievalPageOutlineResponse,
+  type RetrievalSearchRequestInput,
+  type RetrievalSearchResponse,
 } from '@yesson/contracts';
 
 export type SdkFetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -375,6 +380,84 @@ export class YessonClient {
           page_id: params.page_id,
           ...(params.depth !== undefined ? { depth: params.depth } : {}),
           ...(params.direction !== undefined ? { direction: params.direction } : {}),
+        },
+      }),
+  };
+
+  readonly retrieval = {
+    search: (body: RetrievalSearchRequestInput): Promise<RetrievalSearchResponse> =>
+      this.request<RetrievalSearchResponse>('POST', '/v1/retrieval/search', { body }),
+    pageOutline: (
+      pageId: string,
+      params?: { max_headings?: number; include_properties?: boolean },
+    ): Promise<RetrievalPageOutlineResponse> =>
+      this.request<RetrievalPageOutlineResponse>(
+        'GET',
+        `/v1/retrieval/pages/${encodeURIComponent(pageId)}/outline`,
+        {
+          ...(params
+            ? {
+                query: {
+                  ...(params.max_headings !== undefined
+                    ? { max_headings: params.max_headings }
+                    : {}),
+                  ...(params.include_properties !== undefined
+                    ? { include_properties: String(params.include_properties) }
+                    : {}),
+                },
+              }
+            : {}),
+        },
+      ),
+    blockWindow: (
+      blockId: string,
+      params?: {
+        before?: number;
+        after?: number;
+        include_children?: boolean;
+        max_tokens?: number;
+      },
+    ): Promise<RetrievalBlockWindowResponse> =>
+      this.request<RetrievalBlockWindowResponse>(
+        'GET',
+        `/v1/retrieval/blocks/${encodeURIComponent(blockId)}/window`,
+        {
+          ...(params
+            ? {
+                query: {
+                  ...(params.before !== undefined ? { before: params.before } : {}),
+                  ...(params.after !== undefined ? { after: params.after } : {}),
+                  ...(params.include_children !== undefined
+                    ? { include_children: String(params.include_children) }
+                    : {}),
+                  ...(params.max_tokens !== undefined ? { max_tokens: params.max_tokens } : {}),
+                },
+              }
+            : {}),
+        },
+      ),
+    graph: (params: {
+      page_id?: string;
+      center_id?: string;
+      query?: string;
+      depth?: number;
+      direction?: 'both' | 'incoming' | 'outgoing' | 'in' | 'out';
+      include_relations?: boolean;
+      max_nodes?: number;
+      max_edges?: number;
+    }): Promise<RetrievalGraphResponse> =>
+      this.request<RetrievalGraphResponse>('GET', '/v1/retrieval/graph', {
+        query: {
+          ...(params.page_id !== undefined ? { page_id: params.page_id } : {}),
+          ...(params.center_id !== undefined ? { center_id: params.center_id } : {}),
+          ...(params.query !== undefined ? { query: params.query } : {}),
+          ...(params.depth !== undefined ? { depth: params.depth } : {}),
+          ...(params.direction !== undefined ? { direction: params.direction } : {}),
+          ...(params.include_relations !== undefined
+            ? { include_relations: String(params.include_relations) }
+            : {}),
+          ...(params.max_nodes !== undefined ? { max_nodes: params.max_nodes } : {}),
+          ...(params.max_edges !== undefined ? { max_edges: params.max_edges } : {}),
         },
       }),
   };

@@ -18,6 +18,7 @@ import type { DatabasesService } from '../databases/service.js';
 import type { GraphService } from '../graph/service.js';
 import type { IntegrationsService, ResolvedIntegrationAuth } from '../integrations/service.js';
 import type { PermissionsService } from '../permissions/service.js';
+import type { HybridRetrievalService } from '../rag/hybrid-retrieval.js';
 import type { SearchAdapter } from '../search/adapter.js';
 import {
   assertCapability,
@@ -28,6 +29,7 @@ import {
   normalizeNotionUuid,
 } from './auth.js';
 import { NotionApiError, sendNotionError } from './errors.js';
+import { registerPublicRetrievalRoutes } from './retrieval.js';
 import { topLevelBlockRowToNotionBlock, yjsElementToNotionBlock } from './mappers/blocks.js';
 import {
   serializeCollectionToNotionDataSource,
@@ -80,6 +82,7 @@ export interface PublicApiDeps {
   commentsService: CommentsService;
   searchAdapter: SearchAdapter;
   graphService: GraphService;
+  hybridRetrievalService: HybridRetrievalService;
   rateLimiter: PublicApiRateLimiter;
 }
 
@@ -1897,5 +1900,10 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
         });
       },
     );
+
+    // =========================================================================
+    // PROGRESSIVE RETRIEVAL (`/v1/retrieval/*` — MS-20 Part 1)
+    // =========================================================================
+    registerPublicRetrievalRoutes(v1, deps);
   });
 }

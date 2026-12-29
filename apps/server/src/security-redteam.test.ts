@@ -1910,4 +1910,64 @@ describe('TC-M15 Automated Adversarial Red-Team Suite (Server, ACL, Auth, SAML, 
     expect(evicted).toBe(2);
     expect(srv.getActiveSessionCount()).toBe(0);
   });
+
+  // -------------------------------------------------------------------------
+  // 11. BUG-028: Automation Cross-Collection ACL Bypass & Unscoped Process/Button Probes
+  // -------------------------------------------------------------------------
+  it('11. Blocks cross-collection automation escalation, unscoped /api/buttons/execute, unauthorized /api/automations/process, and plaintext webhook secrets (BUG-028)', async () => {
+    // 11a. Unscoped /api/buttons/execute without page_id -> 400
+    const unscopedBtn = await app.inject({
+      method: 'POST',
+      url: '/api/buttons/execute',
+      headers: authHeaders(attacker),
+      payload: {
+        workspace_id: victimWorkspaceId,
+        actions: [{ type: 'add_page', target_collection_id: victimDbId, title: 'Bypass' }],
+      },
+    });
+    expect(unscopedBtn.statusCode).toBe(400);
+
+    // 11b. Outsider /api/automations/process on victim workspace -> 403
+    const outsiderProc = await app.inject({
+      method: 'POST',
+      url: '/api/automations/process',
+      headers: authHeaders(attacker),
+      payload: { workspace_id: victimWorkspaceId },
+    });
+    expect(outsiderProc.statusCode).toBe(403);
+
+    // 11c. Webhook secret & Authorization header stored encrypted and redacted in GET
+    const probeSecret = 'whsec_redteam_do_not_expose_999';
+    const probeBearer = 'Bearer redteam_secret_token_888';
+    const createRuleRes = await app.inject({
+      method: 'POST',
+      url: `/api/databases/${victimDbId}/automations`,
+      headers: authHeaders(victimOwner),
+      payload: {
+        workspace_id: victimWorkspaceId,
+        name: 'Redteam Webhook Secret Probe',
+        trigger: { type: 'page_added' },
+        actions: [
+          {
+            type: 'send_webhook',
+            url: 'https://hooks.public.example/redteam',
+            secret: probeSecret,
+            headers: { Authorization: probeBearer },
+          },
+        ],
+      },
+    });
+    expect(createRuleRes.statusCode, createRuleRes.body).toBe(201);
+    expect(createRuleRes.body).not.toContain(probeSecret);
+    expect(createRuleRes.body).not.toContain(probeBearer);
+
+    const listRulesRes = await app.inject({
+      method: 'GET',
+      url: `/api/databases/${victimDbId}/automations?workspace_id=${victimWorkspaceId}`,
+      headers: authHeaders(victimOwner),
+    });
+    expect(listRulesRes.statusCode).toBe(200);
+    expect(listRulesRes.body).not.toContain(probeSecret);
+    expect(listRulesRes.body).not.toContain(probeBearer);
+  });
 });

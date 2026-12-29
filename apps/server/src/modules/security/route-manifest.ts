@@ -313,6 +313,12 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'IdP redirect callback authenticated via PKCE S256, state, nonce & JWKS signature',
   ),
   pub(
+    'GET',
+    '/.well-known/oauth-authorization-server',
+    'RFC 8414 OAuth 2.1 Authorization Server Metadata',
+    'Public OAuth 2.1 discovery metadata required by RFC 8414 / RFC 9728 Remote MCP & OpenAPI clients',
+  ),
+  pub(
     'POST',
     '/oauth/token',
     'OAuth 2.1 token exchange and refresh',
@@ -1141,6 +1147,31 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   ),
   secured('GET', '/v1/comments', 'bot_acl', 'List comments on bot-connected block'),
   secured('POST', '/v1/comments', 'bot_acl', 'Create comment on bot-connected page/thread'),
+  // MS-20 Part 1: Progressive OpenAPI 3.1 Retrieval Endpoints (`/v1/retrieval/*`)
+  secured(
+    'POST',
+    '/v1/retrieval/search',
+    'bot_acl',
+    'Bot-ACL hybrid/lexical retrieval search returning cited chunks and provenance',
+  ),
+  secured(
+    'GET',
+    '/v1/retrieval/pages/:id/outline',
+    'bot_acl',
+    'Bot-ACL compact page outline (headings, properties, block counts, token estimate)',
+  ),
+  secured(
+    'GET',
+    '/v1/retrieval/blocks/:id/window',
+    'bot_acl',
+    'Bot-ACL bounded surrounding block window with token ceiling',
+  ),
+  secured(
+    'GET',
+    '/v1/retrieval/graph',
+    'bot_acl',
+    'Bot-ACL 1..3 hop knowledge graph neighborhood with backlinks and relations',
+  ),
 
   // ---------------------------------------------------------------------------
   // 8. SCIM 2.0 Provisioning API (/scim/v2/* — Workspace SCIM Bearer Token)

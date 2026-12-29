@@ -1,6 +1,42 @@
 // AUTO-GENERATED from @yesson/contracts buildOpenApiDocument() — DO NOT EDIT DIRECTLY.
 // Regenerate with: pnpm --filter @yesson/sdk generate
 export interface paths {
+    "/.well-known/oauth-authorization-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RFC 8414 OAuth 2.1 Authorization Server Metadata (PKCE S256 & read-only default scopes) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OAuth 2.1 Authorization Server Metadata document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OAuthAuthorizationServerMetadata"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/bootstrap": {
         parameters: {
             query?: never;
@@ -9242,6 +9278,310 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/retrieval/blocks/{id}/window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve bounded surrounding sibling/child blocks around a target block UUID with token ceiling */
+        get: {
+            parameters: {
+                query?: {
+                    after?: number | null;
+                    before?: number | null;
+                    include_children?: "true" | "false";
+                    max_tokens?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bounded block window with provenance envelope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetrievalBlockWindowResponse"];
+                    };
+                };
+                /** @description Invalid block ID or query parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized Bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Missing required read_retrieval scope/capability */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Block not found or not shared with integration (zero-leak) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Query bot-ACL-filtered 1..3 hop knowledge graph neighborhood (links, backlinks & database relations) */
+        get: {
+            parameters: {
+                query?: {
+                    center_id?: string;
+                    depth?: number;
+                    direction?: "both" | "incoming" | "outgoing" | "in" | "out";
+                    include_relations?: "true" | "false";
+                    max_edges?: number;
+                    max_nodes?: number;
+                    page_id?: string;
+                    query?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bot-ACL-filtered local knowledge graph with backlinks and provenance */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetrievalGraphResponse"];
+                    };
+                };
+                /** @description Missing page_id/query or invalid parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized Bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Missing required read_retrieval scope/capability */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Target page not found or not shared with integration (zero-leak) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/pages/{id}/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve compact page outline (title, properties, heading tree, block counts & token estimate) before full read */
+        get: {
+            parameters: {
+                query?: {
+                    include_properties?: "true" | "false";
+                    max_headings?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bot-ACL-enforced page outline with heading tree and token estimate */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetrievalPageOutlineResponse"];
+                    };
+                };
+                /** @description Invalid page ID or query parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized Bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Missing required read_retrieval scope/capability */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Page not found or not shared with integration (zero-leak) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute bot-ACL-enforced hybrid/lexical retrieval returning cited chunks and untrusted-data provenance */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RetrievalSearchRequest"];
+                };
+            };
+            responses: {
+                /** @description Ranked bot-ACL-filtered cited chunks with provenance envelope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetrievalSearchResponse"];
+                    };
+                };
+                /** @description Validation error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized Bearer token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+                /** @description Missing required read_retrieval scope/capability */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotionErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/search": {
         parameters: {
             query?: never;
@@ -10188,7 +10528,7 @@ export interface components {
         };
         CreateIntegrationRequest: {
             actor_id?: string | null;
-            capabilities?: components["schemas"]["IntegrationCapabilities"] & unknown;
+            capabilities?: components["schemas"]["IntegrationCapabilities"];
             /** @default  */
             description: string;
             /** Format: uri */
@@ -11491,6 +11831,8 @@ export interface components {
             read_comments: boolean;
             /** @default true */
             read_content: boolean;
+            /** @default true */
+            read_retrieval: boolean;
             read_user_info?: components["schemas"]["UserInfoCapability"];
             /** @default true */
             update_content: boolean;
@@ -12081,6 +12423,22 @@ export interface components {
             divide_by?: number;
             format?: components["schemas"]["NumberFormat"];
             show_number?: boolean;
+        };
+        OAuthAuthorizationServerMetadata: {
+            /** Format: uri */
+            authorization_endpoint: string;
+            code_challenge_methods_supported: string[];
+            default_read_only_scopes?: string[];
+            grant_types_supported: string[];
+            /** Format: uri */
+            issuer: string;
+            response_types_supported: string[];
+            /** Format: uri */
+            revocation_endpoint: string;
+            scopes_supported: string[];
+            /** Format: uri */
+            token_endpoint: string;
+            token_endpoint_auth_methods_supported: string[];
         };
         OAuthAuthorizeRequest: {
             actor_id?: string | null;
@@ -13160,6 +13518,160 @@ export interface components {
             wait: boolean;
             workspace_id: string;
         };
+        RetrievalBlockWindowResponse: {
+            blocks: components["schemas"]["RetrievalWindowBlock"][];
+            has_more_after: boolean;
+            has_more_before: boolean;
+            heading_path: string[];
+            /** @enum {string} */
+            object: "retrieval_block_window";
+            page_id: string;
+            page_title: string;
+            provenance: components["schemas"]["RetrievalProvenanceEnvelope"];
+            request_id: string;
+            target_block_id: string;
+            total_tokens_estimate: number;
+            truncated: boolean;
+        };
+        RetrievalCitedChunk: components["schemas"]["RagChunkCitation"] & {
+            url: string;
+        };
+        RetrievalGraphBacklink: {
+            deep_link_uri: string;
+            kind: string;
+            snippet: string;
+            source_page_id: string;
+            source_title: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
+        RetrievalGraphNode: components["schemas"]["GraphNode"] & {
+            deep_link_uri: string;
+            url: string;
+        };
+        RetrievalGraphResponse: {
+            backlinks: components["schemas"]["RetrievalGraphBacklink"][];
+            depth: number;
+            /** @enum {string} */
+            direction: "both" | "incoming" | "outgoing";
+            edges: components["schemas"]["GraphEdge"][];
+            nodes: components["schemas"]["RetrievalGraphNode"][];
+            /** @enum {string} */
+            object: "retrieval_graph";
+            provenance: components["schemas"]["RetrievalProvenanceEnvelope"];
+            request_id: string;
+            seed_page_ids: string[];
+            truncated: boolean;
+        };
+        RetrievalOutlineChildPage: {
+            deep_link_uri: string;
+            id: string;
+            title: string;
+            /** @enum {string} */
+            type: "page" | "database" | "row";
+            url: string;
+        };
+        RetrievalOutlineHeading: {
+            block_count: number;
+            block_id: string;
+            deep_link_uri: string;
+            estimated_tokens: number;
+            heading_path: string[];
+            level: number;
+            text: string;
+            url: string;
+        };
+        RetrievalPageOutlineResponse: {
+            block_count: number;
+            child_pages: components["schemas"]["RetrievalOutlineChildPage"][];
+            deep_link_uri: string;
+            estimated_tokens: number;
+            headings: components["schemas"]["RetrievalOutlineHeading"][];
+            /** @enum {string} */
+            object: "retrieval_page_outline";
+            page_id: string;
+            parent_id: string | null;
+            properties?: {
+                [key: string]: unknown;
+            };
+            provenance: components["schemas"]["RetrievalProvenanceEnvelope"];
+            request_id: string;
+            teamspace_id: string | null;
+            title: string;
+            truncated: boolean;
+            /** @enum {string} */
+            type: "page" | "database" | "row";
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
+        RetrievalProvenanceEnvelope: {
+            /** @enum {boolean} */
+            acl_enforced: true;
+            /** @enum {string} */
+            trust_level: "untrusted_workspace_data";
+            /** @enum {boolean} */
+            untrusted_content: true;
+            workspace_id: string;
+        };
+        RetrievalSearchHit: {
+            citation: components["schemas"]["RetrievalCitedChunk"];
+            /** @default null */
+            lexical_rank: number | null;
+            /** @default null */
+            lexical_score: number | null;
+            match_sources: components["schemas"]["RagMatchSource"][];
+            /** @default null */
+            rerank_score: number | null;
+            score: number;
+            /** @default null */
+            semantic_rank: number | null;
+            /** @default null */
+            semantic_score: number | null;
+        };
+        RetrievalSearchRequest: {
+            filters?: components["schemas"]["RagRetrievalFilter"];
+            /** @default 4000 */
+            max_tokens: number;
+            mode?: components["schemas"]["RagRetrievalMode"] & unknown;
+            query: string;
+            /** @default 60 */
+            rrf_k: number;
+            /** @default 10 */
+            top_k: number;
+            /** @default true */
+            use_rerank: boolean;
+        };
+        RetrievalSearchResponse: {
+            degradation_reason: string | null;
+            degraded_to_lexical: boolean;
+            mode_executed: components["schemas"]["RagRetrievalMode"];
+            mode_requested: components["schemas"]["RagRetrievalMode"];
+            /** @enum {string} */
+            object: "retrieval_search_result";
+            provenance: components["schemas"]["RetrievalProvenanceEnvelope"];
+            query: string;
+            request_id: string;
+            reranked: boolean;
+            results: components["schemas"]["RetrievalSearchHit"][];
+            total_tokens_estimate: number;
+            truncated: boolean;
+            vector_store: components["schemas"]["RagVectorStoreKind"] | "none";
+        };
+        RetrievalWindowBlock: {
+            block_id: string;
+            block_type: string;
+            deep_link_uri: string;
+            heading_path: string[];
+            position: number;
+            relation: components["schemas"]["RetrievalWindowBlockRelation"];
+            text: string;
+            token_estimate: number;
+            url: string;
+        };
+        /** @enum {string} */
+        RetrievalWindowBlockRelation: "before" | "target" | "after" | "child";
         RevokeAllSessionsRequest: {
             /** @default true */
             except_current: boolean;

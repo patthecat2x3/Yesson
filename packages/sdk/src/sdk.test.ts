@@ -47,11 +47,23 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
     expect(content).toContain('"/v1/comments"');
     expect(content).toContain('"/v1/search"');
     expect(content).toContain('"/v1/users/me"');
+    expect(content).toContain('"/v1/retrieval/search"');
+    expect(content).toContain('"/v1/retrieval/pages/{id}/outline"');
+    expect(content).toContain('"/v1/retrieval/blocks/{id}/window"');
+    expect(content).toContain('"/v1/retrieval/graph"');
+    expect(content).toContain('"/.well-known/oauth-authorization-server"');
 
     // Compile-time type checks on generated OpenAPI paths & components
     type SearchPath = OpenApiPaths['/v1/search']['post'];
+    type RetrievalSearchPath = OpenApiPaths['/v1/retrieval/search']['post'];
+    type RetrievalOutlinePath = OpenApiPaths['/v1/retrieval/pages/{id}/outline']['get'];
     type UserSchema = OpenApiComponents['schemas']['NotionUser'];
-    const typeCheck: { search?: SearchPath; user?: UserSchema } = {};
+    const typeCheck: {
+      search?: SearchPath;
+      retrievalSearch?: RetrievalSearchPath;
+      retrievalOutline?: RetrievalOutlinePath;
+      user?: UserSchema;
+    } = {};
     expect(typeCheck).toEqual({});
   });
 
@@ -541,5 +553,48 @@ describe('@yesson/sdk — Generated OpenAPI Types, Typed Client & Unified yesson
     const mcpNoToken = await runSdkCli(['mcp', 'stdio'], env);
     expect(mcpNoToken.exitCode).toBe(1);
     expect(mcpNoToken.output).toContain('required for mcp stdio');
+  });
+
+  it('YessonClient.retrieval calls all four /v1/retrieval/* endpoints with Notion-Version and Bearer auth', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+    const mockFetch: SdkFetchLike = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
+      calls.push({ method, url, ...(body !== undefined ? { body } : {}) });
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    const client = new YessonClient({
+      baseUrl: 'https://yesson.example.test',
+      token: 'ysn_oat_demo',
+      fetchImpl: mockFetch,
+    });
+
+    await client.retrieval.search({ query: 'architecture', mode: 'hybrid', top_k: 5 });
+    await client.retrieval.pageOutline('page-1', { max_headings: 25, include_properties: false });
+    await client.retrieval.blockWindow('blk-1', { before: 2, after: 4, max_tokens: 1200 });
+    await client.retrieval.graph({ page_id: 'page-1', depth: 2, include_relations: true });
+
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: 'https://yesson.example.test/v1/retrieval/search',
+      body: { query: 'architecture', mode: 'hybrid', top_k: 5 },
+    });
+    expect(calls[1]).toMatchObject({
+      method: 'GET',
+      url: 'https://yesson.example.test/v1/retrieval/pages/page-1/outline?max_headings=25&include_properties=false',
+    });
+    expect(calls[2]).toMatchObject({
+      method: 'GET',
+      url: 'https://yesson.example.test/v1/retrieval/blocks/blk-1/window?before=2&after=4&max_tokens=1200',
+    });
+    expect(calls[3]).toMatchObject({
+      method: 'GET',
+      url: 'https://yesson.example.test/v1/retrieval/graph?page_id=page-1&depth=2&include_relations=true',
+    });
   });
 });

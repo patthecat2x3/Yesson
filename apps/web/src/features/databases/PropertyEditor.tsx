@@ -1987,10 +1987,36 @@ function PropertyEditorInteractive({
     const btnIcon = parsedCfg.success ? (parsedCfg.data.icon ?? '⚡') : '⚡';
     const actions = parsedCfg.success ? parsedCfg.data.actions : [];
 
-    const executeRun = () => {
-      const res = store.runButtonProperty(collection.id, evalRow.row.id, property.id);
+    const executeRun = async () => {
+      const res = await store.runButtonProperty(collection.id, evalRow.row.id, property.id);
       setButtonFlash(res.status === 'succeeded' ? 'Done' : 'Error');
       setTimeout(() => setButtonFlash(null), 1200);
+      if (res.status === 'succeeded' && res.openPageId) {
+        const targetPageId = res.openPageId;
+        const matchedCol =
+          (res.openPageCollectionId
+            ? (store.collections[res.openPageCollectionId] ??
+              allCollections[res.openPageCollectionId])
+            : undefined) ??
+          Object.values(store.collections).find((c) => c.rows.some((r) => r.id === targetPageId)) ??
+          Object.values(allCollections).find((c) => c.rows.some((r) => r.id === targetPageId));
+        const matchedRow = matchedCol?.rows.find((r) => r.id === targetPageId);
+        const resolvedColId = res.openPageCollectionId ?? matchedCol?.id ?? null;
+        const resolvedTitle = res.openPageTitle || matchedRow?.title || 'Untitled';
+        const openEvent = new CustomEvent('yesson:open-page', {
+          cancelable: true,
+          detail: {
+            pageId: targetPageId,
+            collectionId: resolvedColId,
+            title: resolvedTitle,
+            peek: res.openPagePeek ?? 'side',
+          },
+        });
+        window.dispatchEvent(openEvent);
+        if (!openEvent.defaultPrevented && resolvedColId && onOpenRelatedRow) {
+          onOpenRelatedRow(resolvedColId, targetPageId, resolvedTitle);
+        }
+      }
     };
 
     const handleClick = (e: React.MouseEvent) => {
@@ -2003,7 +2029,7 @@ function PropertyEditorInteractive({
         });
         return;
       }
-      executeRun();
+      void executeRun();
     };
 
     return (
@@ -2056,7 +2082,7 @@ function PropertyEditorInteractive({
                 data-testid="button-prop-confirm-ok"
                 onClick={() => {
                   setButtonConfirm(null);
-                  executeRun();
+                  void executeRun();
                 }}
                 className="rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
                 style={{ backgroundColor: 'var(--yesson-accent)' }}

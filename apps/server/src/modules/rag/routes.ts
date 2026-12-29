@@ -100,11 +100,11 @@ export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesD
           if (botAuth.workspaceId !== workspaceId) {
             throw new HttpError(403, 'forbidden', 'Integration token belongs to another workspace');
           }
-          if (!botAuth.capabilities.read_content) {
+          if (!botAuth.capabilities.read_retrieval && !botAuth.capabilities.read_content) {
             throw new HttpError(
               403,
               'forbidden',
-              'Integration token lacks read_content capability',
+              'Integration token lacks read_retrieval or read_content capability',
             );
           }
           actorId = botAuth.botUserId;

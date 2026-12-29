@@ -30,6 +30,7 @@ export type RequiredCapability =
   | 'update_content'
   | 'read_comments'
   | 'insert_comments'
+  | 'read_retrieval'
   | 'read_user_info';
 
 export function assertCapability(auth: ResolvedIntegrationAuth, cap: RequiredCapability): void {

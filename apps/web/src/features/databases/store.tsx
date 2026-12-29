@@ -44,14 +44,28 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  createAutomationRule as apiCreateAutomationRule,
+  deleteAutomationRule as apiDeleteAutomationRule,
+  executeButtonBlock as apiExecuteButtonBlock,
+  listAutomationRules as apiListAutomationRules,
+  listAutomationRunLogs as apiListAutomationRunLogs,
+  runDatabaseButtonProperty as apiRunDatabaseButtonProperty,
+  updateAutomationRule as apiUpdateAutomationRule,
+} from '../../lib/automations-api';
 import { loadAllCachedDatabaseSlices, saveDatabaseSliceCache } from '../../lib/offline-cache';
-import { DEFAULT_LOCAL_WORKSPACE_ID, type WorkspaceDataAdapter } from '../../lib/workspace-adapter';
+import {
+  DEFAULT_LOCAL_WORKSPACE_ID,
+  serverDatabaseRowToClient,
+  type WorkspaceDataAdapter,
+} from '../../lib/workspace-adapter';
 import {
   type ClientCollection,
   type ClientCollectionView,
   type ClientDatabaseRow,
   type ClientDatabaseTemplate,
   type ClientPropertyDef,
+  type DatabasePeekPreference,
   DEFAULT_CHART_VIEW_SETTINGS,
   DEFAULT_CUSTOM_VIEW_SETTINGS,
   DEFAULT_DASHBOARD_VIEW_SETTINGS,
@@ -707,7 +721,9 @@ export interface DatabaseStoreContextValue {
   ) => void;
   updatePageLayout: (collectionId: string, layout: PageLayoutConfig | null) => void;
 
-  // Automations & Button Properties (P-M06-03)
+  // Automations & Button Properties (P-M06-03, BUG-026)
+  loadCollectionAutomations: (collectionId: string) => Promise<void>;
+  refreshCollectionRows: (collectionId: string) => Promise<void>;
   addAutomationRule: (
     collectionId: string,
     input: {
@@ -717,32 +733,49 @@ export interface DatabaseStoreContextValue {
       trigger: AutomationTrigger;
       actions: AutomationAction[];
     },
-  ) => AutomationRule | null;
+  ) => Promise<AutomationRule | null>;
   updateAutomationRule: (
     collectionId: string,
     ruleId: string,
     patch: Partial<
       Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>
     >,
-  ) => void;
-  deleteAutomationRule: (collectionId: string, ruleId: string) => void;
+  ) => Promise<AutomationRule | null>;
+  deleteAutomationRule: (collectionId: string, ruleId: string) => Promise<void>;
   runButtonProperty: (
     collectionId: string,
     rowId: string,
     propertyId: string,
-  ) => {
+  ) => Promise<{
     status: 'succeeded' | 'failed';
     createdPageIds: string[];
+    editedRowIds: string[];
     openPageId: string | null;
+    openPagePeek: DatabasePeekPreference | null;
+    openPageCollectionId: string | null;
+    openPageTitle: string | null;
     message: string;
-  };
+  }>;
+  executeButtonBlockActions: (
+    actions: readonly ButtonAction[],
+    context: { pageId?: string | null; collectionId?: string | null },
+  ) => Promise<{
+    status: 'succeeded' | 'failed';
+    createdPageIds: string[];
+    editedRowIds: string[];
+    openPageId: string | null;
+    openPagePeek: DatabasePeekPreference | null;
+    message: string;
+  }>;
   executeClientButtonActions: (
     actions: readonly ButtonAction[],
     context: { collectionId?: string | null; rowId?: string | null },
   ) => {
     status: 'succeeded' | 'failed';
     createdPageIds: string[];
+    editedRowIds: string[];
     openPageId: string | null;
+    openPagePeek: DatabasePeekPreference | null;
     message: string;
   };
   duplicateTemplate: (collectionId: string, templateId: string) => ClientDatabaseTemplate | null;
@@ -859,6 +892,7 @@ export interface DatabaseStoreContextValue {
   ) => void;
   // Full-Stack Server Persistence Bridge (P-M12-02)
   activeWorkspaceId: string;
+  isServerConnected: boolean;
   setServerSyncContext: (
     ctx: { workspaceId: string; adapter: WorkspaceDataAdapter } | null,
   ) => void;
@@ -887,17 +921,25 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   const [cachedAtByCollection, setCachedAtByCollection] = useState<Record<string, string>>({});
   const syncCtxRef = useRef<{ workspaceId: string; adapter: WorkspaceDataAdapter } | null>(null);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(DEFAULT_LOCAL_WORKSPACE_ID);
+  const [isServerConnected, setIsServerConnected] = useState<boolean>(false);
   const pendingRowsRef = useRef<Map<string, Promise<string | null>>>(new Map());
   const pendingCollectionsRef = useRef<Map<string, Promise<unknown>>>(new Map());
   const resolvedRowIdsRef = useRef<Map<string, string>>(new Map());
   const inFlightRowPatchesRef = useRef<
     Map<string, { title?: string; properties?: Record<string, unknown> }>
   >(new Map());
+  const pendingPropertiesRef = useRef<Map<string, Promise<string | null>>>(new Map());
+  const resolvedPropertyIdsRef = useRef<Map<string, string>>(new Map());
+  const pendingPropertyUpdatesRef = useRef<Map<string, Promise<unknown>>>(new Map());
+  const inFlightPropertyPatchesRef = useRef<
+    Map<string, { name?: string; config?: Record<string, unknown>; isVisible?: boolean }>
+  >(new Map());
 
   const setServerSyncContext = useCallback(
     (ctx: { workspaceId: string; adapter: WorkspaceDataAdapter } | null) => {
       syncCtxRef.current = ctx;
       setActiveWorkspaceId(ctx?.workspaceId ?? DEFAULT_LOCAL_WORKSPACE_ID);
+      setIsServerConnected(ctx?.adapter.mode === 'server-api');
     },
     [],
   );
@@ -1815,6 +1857,45 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           },
         };
       });
+
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        isUuidV7(collectionId)
+      ) {
+        const pendingCol = pendingCollectionsRef.current.get(collectionId) ?? Promise.resolve();
+        const createPromise = pendingCol
+          .catch(() => undefined)
+          .then(() =>
+            sync.adapter.addDatabaseProperty(collectionId, {
+              workspaceId: sync.workspaceId,
+              name: prop.name,
+              type: prop.type,
+              config: prop.config,
+            }),
+          )
+          .then(async (serverProp) => {
+            resolvedPropertyIdsRef.current.set(prop.id, serverProp.id);
+            const buffered = inFlightPropertyPatchesRef.current.get(prop.id);
+            if (buffered) {
+              inFlightPropertyPatchesRef.current.delete(prop.id);
+              await sync.adapter.updateDatabaseProperty(collectionId, serverProp.id, {
+                workspaceId: sync.workspaceId,
+                ...(buffered.name !== undefined ? { name: buffered.name } : {}),
+                ...(buffered.config !== undefined ? { config: buffered.config } : {}),
+                ...(buffered.isVisible !== undefined ? { isVisible: buffered.isVisible } : {}),
+              });
+            }
+            return serverProp.id;
+          })
+          .catch(() => null)
+          .finally(() => {
+            pendingPropertiesRef.current.delete(prop.id);
+          });
+        pendingPropertiesRef.current.set(prop.id, createPromise);
+      }
+
       return prop;
     },
     [],
@@ -1826,6 +1907,20 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       propertyId: string,
       patch: Partial<Pick<ClientPropertyDef, 'name' | 'type' | 'config' | 'isVisible'>>,
     ) => {
+      const existingCol = collectionsRef.current[collectionId];
+      const existingTarget = existingCol?.properties.find((p) => p.id === propertyId);
+      const willChangeType = Boolean(
+        existingTarget &&
+        patch.type &&
+        !existingTarget.isPrimary &&
+        patch.type !== existingTarget.type,
+      );
+      const mergedConfig = existingTarget
+        ? patch.config
+          ? { ...existingTarget.config, ...patch.config }
+          : { ...existingTarget.config }
+        : patch.config;
+
       setCollections((prev) => {
         const col = prev[collectionId];
         if (!col || col.isLocked) return prev;
@@ -1906,6 +2001,62 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
           },
         };
       });
+
+      const sync = syncCtxRef.current;
+      if (
+        existingTarget &&
+        !existingCol?.isLocked &&
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        isUuidV7(collectionId)
+      ) {
+        const pendingCreate = pendingPropertiesRef.current.get(propertyId);
+        if (pendingCreate && !willChangeType) {
+          const prevBuffered = inFlightPropertyPatchesRef.current.get(propertyId) ?? {};
+          inFlightPropertyPatchesRef.current.set(propertyId, {
+            ...prevBuffered,
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.config !== undefined && mergedConfig ? { config: mergedConfig } : {}),
+            ...(patch.isVisible !== undefined ? { isVisible: patch.isVisible } : {}),
+          });
+        } else {
+          const runUpdate = (pendingCreate ?? Promise.resolve(null))
+            .catch(() => null)
+            .then(async (createdId) => {
+              const serverPropId =
+                createdId ?? resolvedPropertyIdsRef.current.get(propertyId) ?? propertyId;
+              if (!isUuidV7(serverPropId)) return;
+              if (willChangeType && patch.type) {
+                await sync.adapter.changeDatabasePropertyType(collectionId, serverPropId, {
+                  workspaceId: sync.workspaceId,
+                  type: patch.type,
+                  ...(mergedConfig ? { config: mergedConfig } : {}),
+                });
+                if (patch.name !== undefined || patch.isVisible !== undefined) {
+                  await sync.adapter.updateDatabaseProperty(collectionId, serverPropId, {
+                    workspaceId: sync.workspaceId,
+                    ...(patch.name !== undefined ? { name: patch.name } : {}),
+                    ...(patch.isVisible !== undefined ? { isVisible: patch.isVisible } : {}),
+                  });
+                }
+              } else {
+                await sync.adapter.updateDatabaseProperty(collectionId, serverPropId, {
+                  workspaceId: sync.workspaceId,
+                  ...(patch.name !== undefined ? { name: patch.name } : {}),
+                  ...(patch.config !== undefined && mergedConfig ? { config: mergedConfig } : {}),
+                  ...(patch.isVisible !== undefined ? { isVisible: patch.isVisible } : {}),
+                });
+              }
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (pendingPropertyUpdatesRef.current.get(propertyId) === runUpdate) {
+                pendingPropertyUpdatesRef.current.delete(propertyId);
+              }
+            });
+          pendingPropertyUpdatesRef.current.set(propertyId, runUpdate);
+        }
+      }
     },
     [],
   );
@@ -1989,6 +2140,24 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         },
       };
     });
+
+    const sync = syncCtxRef.current;
+    if (
+      sync?.adapter.mode === 'server-api' &&
+      isUuidV7(sync.workspaceId) &&
+      isUuidV7(collectionId)
+    ) {
+      const pendingCreate = pendingPropertiesRef.current.get(propertyId) ?? Promise.resolve(null);
+      void pendingCreate
+        .catch(() => null)
+        .then((createdId) => {
+          const serverPropId =
+            createdId ?? resolvedPropertyIdsRef.current.get(propertyId) ?? propertyId;
+          if (!isUuidV7(serverPropId)) return;
+          return sync.adapter.deleteDatabaseProperty(sync.workspaceId, collectionId, serverPropId);
+        })
+        .catch(() => undefined);
+    }
   }, []);
 
   const addSelectOption = useCallback(
@@ -3319,8 +3488,87 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const loadCollectionAutomations = useCallback(async (collectionId: string): Promise<void> => {
+    const sync = syncCtxRef.current;
+    if (
+      !sync ||
+      sync.adapter.mode !== 'server-api' ||
+      !isUuidV7(sync.workspaceId) ||
+      !isUuidV7(collectionId)
+    ) {
+      return;
+    }
+    const pendingCol = pendingCollectionsRef.current.get(collectionId);
+    if (pendingCol) {
+      await pendingCol.catch(() => undefined);
+    }
+    const [rules, logs] = await Promise.all([
+      apiListAutomationRules(sync.workspaceId, collectionId, sync.adapter.actorId),
+      apiListAutomationRunLogs(
+        sync.workspaceId,
+        collectionId,
+        { limit: 100 },
+        sync.adapter.actorId,
+      ),
+    ]);
+    setCollections((prev) => {
+      const cur = prev[collectionId];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        [collectionId]: {
+          ...cur,
+          automations: rules,
+          automationRunLogs: logs,
+        },
+      };
+    });
+  }, []);
+
+  const refreshCollectionRows = useCallback(async (collectionId: string): Promise<void> => {
+    const sync = syncCtxRef.current;
+    if (
+      !sync ||
+      sync.adapter.mode !== 'server-api' ||
+      !isUuidV7(sync.workspaceId) ||
+      !isUuidV7(collectionId)
+    ) {
+      return;
+    }
+    try {
+      const serverRows = await sync.adapter.listDatabaseRows(sync.workspaceId, collectionId);
+      setCollections((prev) => {
+        const cur = prev[collectionId];
+        if (!cur) return prev;
+        const existingById = new Map(cur.rows.map((r) => [r.id, r]));
+        const nextRows = serverRows.map((dto, idx) => {
+          const converted = serverDatabaseRowToClient(dto, idx + 1);
+          const prevRow = existingById.get(dto.id);
+          return prevRow
+            ? {
+                ...converted,
+                contentSnippet: prevRow.contentSnippet,
+                ...(prevRow.initialBodyBlocks
+                  ? { initialBodyBlocks: prevRow.initialBodyBlocks }
+                  : {}),
+              }
+            : converted;
+        });
+        return {
+          ...prev,
+          [collectionId]: {
+            ...cur,
+            rows: nextRows,
+          },
+        };
+      });
+    } catch {
+      // Keep local rows on transient network failure
+    }
+  }, []);
+
   const addAutomationRule = useCallback(
-    (
+    async (
       collectionId: string,
       input: {
         name: string;
@@ -3329,13 +3577,51 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         trigger: AutomationTrigger;
         actions: AutomationAction[];
       },
-    ): AutomationRule | null => {
+    ): Promise<AutomationRule | null> => {
       const col = collectionsRef.current[collectionId];
       if (!col || col.isLocked) return null;
+
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        isUuidV7(collectionId)
+      ) {
+        const pendingCol = pendingCollectionsRef.current.get(collectionId);
+        if (pendingCol) {
+          await pendingCol.catch(() => undefined);
+        }
+        const created = await apiCreateAutomationRule(
+          sync.workspaceId,
+          collectionId,
+          {
+            name: input.name.trim() || 'Untitled automation',
+            description: input.description ?? '',
+            enabled: input.enabled ?? true,
+            trigger: input.trigger,
+            actions: input.actions,
+          },
+          sync.adapter.actorId,
+        );
+        setCollections((prev) => {
+          const cur = prev[collectionId];
+          if (!cur || cur.isLocked) return prev;
+          return {
+            ...prev,
+            [collectionId]: {
+              ...cur,
+              automations: [...(cur.automations ?? []).filter((r) => r.id !== created.id), created],
+            },
+          };
+        });
+        return created;
+      }
+
       const now = new Date().toISOString();
       const rule: AutomationRule = {
         id: createUuidV7(),
-        workspace_id: createUuidV7(),
+        workspace_id:
+          sync?.workspaceId && isUuidV7(sync.workspaceId) ? sync.workspaceId : createUuidV7(),
         collection_id: collectionId,
         name: input.name.trim() || 'Untitled automation',
         description: input.description ?? '',
@@ -3363,44 +3649,95 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateAutomationRule = useCallback(
-    (
+    async (
       collectionId: string,
       ruleId: string,
       patch: Partial<
         Pick<AutomationRule, 'name' | 'description' | 'enabled' | 'trigger' | 'actions'>
       >,
-    ) => {
+    ): Promise<AutomationRule | null> => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return null;
+
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        isUuidV7(collectionId) &&
+        isUuidV7(ruleId)
+      ) {
+        const updated = await apiUpdateAutomationRule(
+          sync.workspaceId,
+          collectionId,
+          ruleId,
+          patch,
+          sync.adapter.actorId,
+        );
+        setCollections((prev) => {
+          const cur = prev[collectionId];
+          if (!cur || cur.isLocked) return prev;
+          return {
+            ...prev,
+            [collectionId]: {
+              ...cur,
+              automations: (cur.automations ?? []).map((r) => (r.id === ruleId ? updated : r)),
+            },
+          };
+        });
+        return updated;
+      }
+
+      let updatedLocal: AutomationRule | null = null;
       setCollections((prev) => {
-        const col = prev[collectionId];
-        if (!col || col.isLocked) return prev;
+        const cur = prev[collectionId];
+        if (!cur || cur.isLocked) return prev;
         const now = new Date().toISOString();
         return {
           ...prev,
           [collectionId]: {
-            ...col,
-            automations: (col.automations ?? []).map((r) =>
-              r.id === ruleId ? { ...r, ...patch, updated_at: now } : r,
-            ),
+            ...cur,
+            automations: (cur.automations ?? []).map((r) => {
+              if (r.id !== ruleId) return r;
+              updatedLocal = { ...r, ...patch, updated_at: now };
+              return updatedLocal;
+            }),
+          },
+        };
+      });
+      return updatedLocal;
+    },
+    [],
+  );
+
+  const deleteAutomationRule = useCallback(
+    async (collectionId: string, ruleId: string): Promise<void> => {
+      const col = collectionsRef.current[collectionId];
+      if (!col || col.isLocked) return;
+
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        isUuidV7(collectionId) &&
+        isUuidV7(ruleId)
+      ) {
+        await apiDeleteAutomationRule(sync.workspaceId, collectionId, ruleId, sync.adapter.actorId);
+      }
+
+      setCollections((prev) => {
+        const cur = prev[collectionId];
+        if (!cur || cur.isLocked) return prev;
+        return {
+          ...prev,
+          [collectionId]: {
+            ...cur,
+            automations: (cur.automations ?? []).filter((r) => r.id !== ruleId),
           },
         };
       });
     },
     [],
   );
-
-  const deleteAutomationRule = useCallback((collectionId: string, ruleId: string) => {
-    setCollections((prev) => {
-      const col = prev[collectionId];
-      if (!col || col.isLocked) return prev;
-      return {
-        ...prev,
-        [collectionId]: {
-          ...col,
-          automations: (col.automations ?? []).filter((r) => r.id !== ruleId),
-        },
-      };
-    });
-  }, []);
 
   const executeClientButtonActions = useCallback(
     (
@@ -3409,11 +3746,15 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
     ): {
       status: 'succeeded' | 'failed';
       createdPageIds: string[];
+      editedRowIds: string[];
       openPageId: string | null;
+      openPagePeek: DatabasePeekPreference | null;
       message: string;
     } => {
       const createdPageIds: string[] = [];
+      const editedRowIds: string[] = [];
       let openPageId: string | null = null;
+      let openPagePeek: DatabasePeekPreference | null = null;
       const steps: AutomationStepResult[] = [];
       const startedAt = new Date().toISOString();
 
@@ -3462,6 +3803,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
               ...(titlePatch !== undefined ? { title: titlePatch } : {}),
               properties: propsPatch,
             });
+            if (!editedRowIds.includes(context.rowId)) {
+              editedRowIds.push(context.rowId);
+            }
             steps.push({
               index: idx,
               action_type: 'edit_property',
@@ -3550,6 +3894,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                 }
               }
               updateRow(targetColId, row.id, { properties: propsPatch });
+              if (!editedRowIds.includes(row.id)) {
+                editedRowIds.push(row.id);
+              }
               count++;
             }
             steps.push({
@@ -3565,6 +3912,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
             action.target === 'new_page'
               ? (createdPageIds[createdPageIds.length - 1] ?? action.page_id ?? null)
               : (action.page_id ?? null);
+          openPagePeek = action.peek ?? 'side';
           steps.push({
             index: idx,
             action_type: 'open_page',
@@ -3617,7 +3965,9 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       return {
         status: 'succeeded',
         createdPageIds,
+        editedRowIds,
         openPageId,
+        openPagePeek,
         message: `Ran ${steps.length} step(s)`,
       };
     },
@@ -3625,22 +3975,211 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const runButtonProperty = useCallback(
-    (collectionId: string, rowId: string, propertyId: string) => {
+    async (collectionId: string, rowId: string, propertyId: string) => {
+      const resolveOpenPageMeta = (
+        openPageId: string | null,
+      ): { openPageCollectionId: string | null; openPageTitle: string | null } => {
+        if (!openPageId) return { openPageCollectionId: null, openPageTitle: null };
+        for (const candidateCol of Object.values(collectionsRef.current)) {
+          const matched = candidateCol.rows.find((r) => r.id === openPageId);
+          if (matched) {
+            return {
+              openPageCollectionId: candidateCol.id,
+              openPageTitle: matched.title || 'Untitled',
+            };
+          }
+        }
+        return { openPageCollectionId: null, openPageTitle: null };
+      };
+
       const col = collectionsRef.current[collectionId];
       const prop = col?.properties.find((p) => p.id === propertyId && p.type === 'button');
       if (!col || !prop) {
         return {
           status: 'failed' as const,
           createdPageIds: [],
+          editedRowIds: [],
           openPageId: null,
+          openPagePeek: null,
+          openPageCollectionId: null,
+          openPageTitle: null,
           message: 'Button property not found',
         };
       }
       const parsed = ButtonPropertyConfigSchema.safeParse(prop.config ?? {});
       const actions = parsed.success ? parsed.data.actions : [];
-      return executeClientButtonActions(actions, { collectionId, rowId });
+
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        isUuidV7(collectionId)
+      ) {
+        const pendingRow = pendingRowsRef.current.get(rowId);
+        if (pendingRow) await pendingRow.catch(() => null);
+        const pendingProp = pendingPropertiesRef.current.get(propertyId);
+        if (pendingProp) await pendingProp.catch(() => null);
+        const pendingPropPatch = pendingPropertyUpdatesRef.current.get(propertyId);
+        if (pendingPropPatch) await pendingPropPatch.catch(() => undefined);
+
+        const serverRowId = resolvedRowIdsRef.current.get(rowId) ?? rowId;
+        const serverPropId = resolvedPropertyIdsRef.current.get(propertyId) ?? propertyId;
+
+        if (isUuidV7(serverRowId) && isUuidV7(serverPropId)) {
+          try {
+            const res = await apiRunDatabaseButtonProperty(
+              sync.workspaceId,
+              collectionId,
+              serverRowId,
+              serverPropId,
+              sync.adapter.actorId,
+            );
+            const affectedCols = new Set<string>([collectionId]);
+            for (const act of actions) {
+              if (
+                (act.type === 'add_page' || act.type === 'edit_pages') &&
+                act.target_collection_id &&
+                isUuidV7(act.target_collection_id)
+              ) {
+                affectedCols.add(act.target_collection_id);
+              }
+            }
+            const refreshedRowLists = await Promise.all(
+              Array.from(affectedCols).map(async (cid) => {
+                await refreshCollectionRows(cid);
+                const freshRows = await sync.adapter
+                  .listDatabaseRows(sync.workspaceId, cid)
+                  .catch(() => []);
+                return { cid, freshRows };
+              }),
+            );
+            await loadCollectionAutomations(collectionId).catch(() => undefined);
+
+            let openPageCollectionId: string | null = null;
+            let openPageTitle: string | null = null;
+            if (res.open_page_id) {
+              for (const { cid, freshRows } of refreshedRowLists) {
+                const match = freshRows.find((r) => r.id === res.open_page_id);
+                if (match) {
+                  openPageCollectionId = cid;
+                  openPageTitle = match.title || 'Untitled';
+                  break;
+                }
+              }
+              if (!openPageCollectionId) {
+                const fallbackMeta = resolveOpenPageMeta(res.open_page_id);
+                openPageCollectionId = fallbackMeta.openPageCollectionId;
+                openPageTitle = fallbackMeta.openPageTitle;
+              }
+            }
+            return {
+              status: res.status,
+              createdPageIds: res.created_page_ids,
+              editedRowIds: res.edited_row_ids,
+              openPageId: res.open_page_id,
+              openPagePeek: res.open_page_peek,
+              openPageCollectionId,
+              openPageTitle,
+              message: res.error_message ?? `Ran ${res.steps.length} step(s)`,
+            };
+          } catch (err) {
+            return {
+              status: 'failed' as const,
+              createdPageIds: [],
+              editedRowIds: [],
+              openPageId: null,
+              openPagePeek: null,
+              openPageCollectionId: null,
+              openPageTitle: null,
+              message: err instanceof Error ? err.message : 'Button execution failed',
+            };
+          }
+        }
+      }
+
+      const localRes = executeClientButtonActions(actions, { collectionId, rowId });
+      let localColId: string | null = null;
+      let localTitle: string | null = null;
+      if (localRes.openPageId) {
+        const meta = resolveOpenPageMeta(localRes.openPageId);
+        localColId = meta.openPageCollectionId;
+        localTitle = meta.openPageTitle;
+        if (!localColId && localRes.createdPageIds.includes(localRes.openPageId)) {
+          const lastAdd = [...actions].reverse().find((a) => a.type === 'add_page');
+          localColId =
+            (lastAdd && lastAdd.type === 'add_page' ? lastAdd.target_collection_id : null) ??
+            collectionId;
+          localTitle =
+            lastAdd && lastAdd.type === 'add_page' ? lastAdd.title || 'Untitled' : 'Untitled';
+        }
+      }
+      return {
+        ...localRes,
+        openPageCollectionId: localColId,
+        openPageTitle: localTitle,
+      };
     },
-    [executeClientButtonActions],
+    [executeClientButtonActions, loadCollectionAutomations, refreshCollectionRows],
+  );
+
+  const executeButtonBlockActions = useCallback(
+    async (
+      actions: readonly ButtonAction[],
+      context: { pageId?: string | null; collectionId?: string | null },
+    ) => {
+      const sync = syncCtxRef.current;
+      if (
+        sync?.adapter.mode === 'server-api' &&
+        isUuidV7(sync.workspaceId) &&
+        context.pageId &&
+        isUuidV7(context.pageId) &&
+        actions.length > 0
+      ) {
+        try {
+          const res = await apiExecuteButtonBlock(
+            sync.workspaceId,
+            context.pageId,
+            actions,
+            sync.adapter.actorId,
+          );
+          const affectedCols = new Set<string>();
+          for (const act of actions) {
+            if (
+              (act.type === 'add_page' || act.type === 'edit_pages') &&
+              act.target_collection_id &&
+              isUuidV7(act.target_collection_id)
+            ) {
+              affectedCols.add(act.target_collection_id);
+            }
+          }
+          if (affectedCols.size > 0) {
+            await Promise.all(Array.from(affectedCols).map((cid) => refreshCollectionRows(cid)));
+          }
+          return {
+            status: res.status,
+            createdPageIds: res.created_page_ids,
+            editedRowIds: res.edited_row_ids,
+            openPageId: res.open_page_id,
+            openPagePeek: res.open_page_peek,
+            message: res.error_message ?? `Ran ${res.steps.length} step(s)`,
+          };
+        } catch (err) {
+          return {
+            status: 'failed' as const,
+            createdPageIds: [],
+            editedRowIds: [],
+            openPageId: null,
+            openPagePeek: null,
+            message: err instanceof Error ? err.message : 'Button execution failed',
+          };
+        }
+      }
+
+      return executeClientButtonActions(actions, {
+        collectionId: context.collectionId ?? null,
+      });
+    },
+    [executeClientButtonActions, refreshCollectionRows],
   );
 
   const enableTasksDatabase = useCallback(
@@ -3735,10 +4274,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       disableDependencies,
       updateDependenciesConfig,
       updatePageLayout,
+      loadCollectionAutomations,
+      refreshCollectionRows,
       addAutomationRule,
       updateAutomationRule,
       deleteAutomationRule,
       runButtonProperty,
+      executeButtonBlockActions,
       executeClientButtonActions,
       addProperty,
       updateProperty,
@@ -3765,6 +4307,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       cachedAtByCollection,
       cacheCollectionSlice,
       activeWorkspaceId,
+      isServerConnected,
       setServerSyncContext,
       hydrateServerCollections,
       upsertServerCollection,
@@ -3798,10 +4341,13 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       disableDependencies,
       updateDependenciesConfig,
       updatePageLayout,
+      loadCollectionAutomations,
+      refreshCollectionRows,
       addAutomationRule,
       updateAutomationRule,
       deleteAutomationRule,
       runButtonProperty,
+      executeButtonBlockActions,
       executeClientButtonActions,
       addProperty,
       updateProperty,
@@ -3828,6 +4374,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
       cachedAtByCollection,
       cacheCollectionSlice,
       activeWorkspaceId,
+      isServerConnected,
       setServerSyncContext,
       hydrateServerCollections,
       upsertServerCollection,

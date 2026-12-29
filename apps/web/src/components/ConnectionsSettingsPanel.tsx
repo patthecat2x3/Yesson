@@ -1,11 +1,23 @@
-import type {
-  IntegrationApp,
-  IntegrationCapabilities,
-  IntegrationKind,
-  UserInfoCapability,
+import {
+  DEFAULT_INTEGRATION_CAPABILITIES,
+  DEFAULT_OAUTH_READ_ONLY_CAPABILITIES,
+  type IntegrationApp,
+  type IntegrationCapabilities,
+  type IntegrationKind,
+  type UserInfoCapability,
 } from '@yesson/contracts';
 import { Button } from '@yesson/ui';
-import { Check, Copy, KeyRound, Plug, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Network,
+  Plug,
+  Plus,
+  RefreshCw,
+  Shield,
+  Trash2,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   createIntegration,
@@ -15,6 +27,7 @@ import {
   rotateIntegrationSecret,
   updateIntegration,
 } from '../lib/integrations';
+import { ConnectionsSetupDrawer } from './ConnectionsSetupDrawer';
 import { IntegrationWebhooksSection } from './IntegrationWebhooksSection';
 
 export interface ConnectionsSettingsPanelProps {
@@ -22,14 +35,11 @@ export interface ConnectionsSettingsPanelProps {
   actorId?: string | undefined;
 }
 
-const DEFAULT_CAPABILITIES: IntegrationCapabilities = {
-  read_content: true,
-  insert_content: true,
-  update_content: true,
-  read_comments: false,
-  insert_comments: false,
-  read_user_info: 'none',
-};
+function defaultCapabilitiesForKind(kind: IntegrationKind): IntegrationCapabilities {
+  return kind === 'public_oauth'
+    ? { ...DEFAULT_OAUTH_READ_ONLY_CAPABILITIES }
+    : { ...DEFAULT_INTEGRATION_CAPABILITIES };
+}
 
 export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSettingsPanelProps) {
   const [integrations, setIntegrations] = useState<IntegrationApp[]>([]);
@@ -38,12 +48,13 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
   const [filter, setFilter] = useState<'all' | IntegrationKind>('all');
 
   const [showCreate, setShowCreate] = useState(false);
+  const [showConnectivitySetup, setShowConnectivitySetup] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [kind, setKind] = useState<IntegrationKind>('internal');
-  const [capabilities, setCapabilities] = useState<IntegrationCapabilities>({
-    ...DEFAULT_CAPABILITIES,
-  });
+  const [capabilities, setCapabilities] = useState<IntegrationCapabilities>(() =>
+    defaultCapabilitiesForKind('internal'),
+  );
   const [redirectUrisText, setRedirectUrisText] = useState('https://example.com/oauth/callback');
   const [submitting, setSubmitting] = useState(false);
 
@@ -101,7 +112,7 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
       setShowCreate(false);
       setName('');
       setDescription('');
-      setCapabilities({ ...DEFAULT_CAPABILITIES });
+      setCapabilities(defaultCapabilitiesForKind(kind));
 
       const secretVal = res.secret ?? res.client_secret;
       if (secretVal) {
@@ -176,20 +187,37 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
     <section data-testid="connections-settings-panel" className="space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p style={{ color: 'var(--yesson-text-muted)' }}>
-          Manage <code>/v1/*</code> public REST API integrations and OAuth 2.1 + PKCE apps. Grant
-          access to individual pages or databases from any page&apos;s <strong>Connections</strong>{' '}
-          menu.
+          Manage <code>/v1/*</code> &amp; <code>/v1/retrieval/*</code> public REST API integrations,
+          Streamable HTTP MCP, and OAuth 2.1 + PKCE apps. Grant access to individual pages or
+          databases from any page&apos;s <strong>Connections</strong> menu.
         </p>
-        <Button
-          data-testid="connections-new-btn"
-          size="sm"
-          variant="primary"
-          onClick={() => setShowCreate((v) => !v)}
-        >
-          <Plus size={13} className="mr-1" />
-          New integration
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            data-testid="connections-setup-drawer-btn"
+            size="sm"
+            variant="secondary"
+            onClick={() => setShowConnectivitySetup((v) => !v)}
+          >
+            <Network size={13} className="mr-1" />
+            Connectivity setup
+          </Button>
+          <Button
+            data-testid="connections-new-btn"
+            size="sm"
+            variant="primary"
+            onClick={() => setShowCreate((v) => !v)}
+          >
+            <Plus size={13} className="mr-1" />
+            New integration
+          </Button>
+        </div>
       </div>
+
+      {/* Verified Per-Client Connectivity Setup Drawer (SDD-05 v2.0) */}
+      <ConnectionsSetupDrawer
+        open={showConnectivitySetup}
+        onClose={() => setShowConnectivitySetup(false)}
+      />
 
       {/* Filter Tabs */}
       <div className="flex items-center gap-1.5">
@@ -300,12 +328,18 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
               <select
                 data-testid="connections-kind-select"
                 value={kind}
-                onChange={(e) => setKind(e.target.value as IntegrationKind)}
+                onChange={(e) => {
+                  const nextKind = e.target.value as IntegrationKind;
+                  setKind(nextKind);
+                  setCapabilities(defaultCapabilitiesForKind(nextKind));
+                }}
                 className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <option value="internal">Internal integration (Bearer token)</option>
-                <option value="public_oauth">Public OAuth 2.1 app (PKCE S256)</option>
+                <option value="public_oauth">
+                  Public OAuth 2.1 app (PKCE S256 · read-only default)
+                </option>
               </select>
             </label>
           </div>
@@ -346,15 +380,31 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
 
           {/* Scopes / Capabilities */}
           <div className="space-y-1.5">
-            <div className="text-[11px] font-medium">Capabilities</div>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <div className="text-[11px] font-medium">Capabilities</div>
+              {kind === 'public_oauth' && (
+                <span
+                  data-testid="connections-oauth-readonly-badge"
+                  className="rounded px-1.5 py-0.5 text-[10px]"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-hover)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                >
+                  Read-only default (<code>read_content</code>, <code>read_comments</code>,{' '}
+                  <code>read_retrieval</code>) · writes require opt-in
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {(
                 [
                   ['read_content', 'Read content'],
-                  ['insert_content', 'Insert content'],
-                  ['update_content', 'Update content'],
                   ['read_comments', 'Read comments'],
-                  ['insert_comments', 'Insert comments'],
+                  ['read_retrieval', 'Read retrieval (/v1/retrieval/*)'],
+                  ['insert_content', 'Insert content (write)'],
+                  ['update_content', 'Update content (write)'],
+                  ['insert_comments', 'Insert comments (write)'],
                 ] as const
               ).map(([capKey, label]) => (
                 <label
@@ -363,6 +413,7 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                 >
                   <input
                     type="checkbox"
+                    data-testid={`connections-cap-${capKey}`}
                     checked={capabilities[capKey]}
                     onChange={(e) =>
                       setCapabilities((prev) => ({ ...prev, [capKey]: e.target.checked }))

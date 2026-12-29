@@ -4,6 +4,7 @@ import {
   type CreateIntegrationRequest,
   type CreateIntegrationResponse,
   DEFAULT_INTEGRATION_CAPABILITIES,
+  DEFAULT_OAUTH_READ_ONLY_CAPABILITIES,
   type IntegrationApp,
   type IntegrationCapabilities,
   IntegrationCapabilitiesSchema,
@@ -243,7 +244,13 @@ export class IntegrationsService {
     const botUserId = createUuidV7();
     const now = new Date();
     const effectiveActor = actorId ?? input.actor_id ?? null;
-    const capabilities = parseCapabilities(input.capabilities);
+    // External Web-AI OAuth 2.1 apps default to read-only scopes unless write capabilities are explicitly opted in.
+    const defaultCaps =
+      input.kind === 'public_oauth'
+        ? DEFAULT_OAUTH_READ_ONLY_CAPABILITIES
+        : DEFAULT_INTEGRATION_CAPABILITIES;
+    const capabilities =
+      input.capabilities !== undefined ? parseCapabilities(input.capabilities) : { ...defaultCaps };
     const scopes = capabilitiesToScopes(capabilities);
 
     let plainSecret: string | null = null;

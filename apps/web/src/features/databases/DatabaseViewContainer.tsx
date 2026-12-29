@@ -134,6 +134,12 @@ export function DatabaseViewContainer({
     nonce: number;
   } | null>(null);
   const [automationsOpen, setAutomationsOpen] = useState(false);
+  const { isServerConnected, loadCollectionAutomations } = store;
+
+  useEffect(() => {
+    if (!automationsOpen || !collection?.id || !isServerConnected) return;
+    void loadCollectionAutomations(collection.id).catch(() => undefined);
+  }, [automationsOpen, collection?.id, isServerConnected, loadCollectionAutomations]);
 
   // Expose scale-test hook for automated 100k-row Table virtualization E2E verification
   useEffect(() => {
@@ -1115,12 +1121,13 @@ export function DatabaseViewContainer({
         />
       )}
 
-      {/* Database Automations & Run Logs Modal (P-M06-03) */}
+      {/* Database Automations & Run Logs Modal (P-M06-03, BUG-026) */}
       {automationsOpen && (
         <AutomationsModal
           collection={collection}
           allCollections={store.collectionList}
           onClose={() => setAutomationsOpen(false)}
+          onRefresh={() => store.loadCollectionAutomations(collection.id)}
           onCreateRule={(input) => store.addAutomationRule(collection.id, input)}
           onUpdateRule={(ruleId, patch) => store.updateAutomationRule(collection.id, ruleId, patch)}
           onDeleteRule={(ruleId) => store.deleteAutomationRule(collection.id, ruleId)}

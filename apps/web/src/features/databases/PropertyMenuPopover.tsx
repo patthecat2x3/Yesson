@@ -1,4 +1,9 @@
-import type { PropertyOptionColor, PropertyType, SummaryCalculation } from '@yesson/contracts';
+import {
+  ButtonPropertyConfigSchema,
+  type PropertyOptionColor,
+  type PropertyType,
+  type SummaryCalculation,
+} from '@yesson/contracts';
 import { Popover, Select, Switch } from '@yesson/ui';
 import {
   ArrowDownAZ,
@@ -21,6 +26,7 @@ import {
   WrapText,
 } from 'lucide-react';
 import { type RefObject, useEffect, useState } from 'react';
+import { ButtonActionEditor } from './ButtonActionEditor';
 import {
   CALCULATION_LABELS,
   type ClientCollection,
@@ -189,7 +195,7 @@ export function PropertyMenuPopover({
       align="start"
       data-testid={testId}
       ariaLabel={`Property menu for ${property.name}`}
-      className="w-[260px] p-1.5 overflow-y-auto"
+      className={`${pane === 'edit' && property.type === 'button' ? 'w-[340px]' : 'w-[260px]'} p-1.5 overflow-y-auto`}
     >
       {pane === 'root' && (
         <div className="space-y-0.5">
@@ -649,6 +655,91 @@ export function PropertyMenuPopover({
               />
             </div>
           )}
+
+          {/* Button property configuration (BUG-027) */}
+          {property.type === 'button' &&
+            (() => {
+              const parsedBtn = ButtonPropertyConfigSchema.safeParse(property.config ?? {});
+              const btnCfg = parsedBtn.success
+                ? parsedBtn.data
+                : { label: property.name || 'Click me', icon: '⚡', actions: [] };
+              return (
+                <div data-testid="property-button-config" className="space-y-2.5">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <div className="space-y-1">
+                      <label
+                        className="block text-[11px] font-medium"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        Icon
+                      </label>
+                      <input
+                        data-testid="button-prop-icon-input"
+                        disabled={isLocked}
+                        value={btnCfg.icon ?? '⚡'}
+                        onChange={(e) =>
+                          onUpdateProperty({
+                            config: {
+                              ...btnCfg,
+                              icon: e.target.value,
+                            },
+                          })
+                        }
+                        className="h-7 w-full rounded-[6px] border px-1.5 text-center text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg)',
+                          borderColor: 'var(--yesson-border-strong)',
+                          color: 'var(--yesson-text)',
+                        }}
+                      />
+                    </div>
+                    <div className="col-span-3 space-y-1">
+                      <label
+                        className="block text-[11px] font-medium"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        Button label
+                      </label>
+                      <input
+                        data-testid="button-prop-label-input"
+                        disabled={isLocked}
+                        value={btnCfg.label}
+                        onChange={(e) =>
+                          onUpdateProperty({
+                            config: {
+                              ...btnCfg,
+                              label: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Click me"
+                        className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg)',
+                          borderColor: 'var(--yesson-border-strong)',
+                          color: 'var(--yesson-text)',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <ButtonActionEditor
+                    collection={collection}
+                    allCollections={Object.values(allCollections)}
+                    actions={btnCfg.actions}
+                    disabled={isLocked}
+                    onChange={(nextActions) =>
+                      onUpdateProperty({
+                        config: {
+                          ...btnCfg,
+                          actions: nextActions,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              );
+            })()}
 
           {/* Select / Multi-select / Status Options Editor */}
           {(property.type === 'select' ||
