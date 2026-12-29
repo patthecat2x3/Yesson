@@ -241,7 +241,7 @@ export class CommentsService {
     actorId: string | null = null,
     enforceAcl = false,
   ): Promise<CommentThread> {
-    const effectiveActor = actorId ?? input.author_id ?? 'local-user';
+    const effectiveActor = actorId ?? 'local-user';
     await this.assertPageAccess(input.workspace_id, pageId, actorId, 'comment', enforceAcl);
 
     const threadId = createUuidV7();
@@ -361,7 +361,7 @@ export class CommentsService {
       throw new HttpError(404, 'not_found', `Comment thread ${threadId} not found`);
     }
 
-    const effectiveActor = actorId ?? input.author_id ?? 'local-user';
+    const effectiveActor = actorId ?? 'local-user';
     await this.assertPageAccess(input.workspace_id, thread.page_id, actorId, 'comment', enforceAcl);
 
     const priorMessages = await this.db
@@ -650,7 +650,7 @@ export class CommentsService {
 
     await this.assertPageAccess(input.workspace_id, thread.page_id, actorId, 'comment', enforceAcl);
 
-    const effectiveUser = actorId ?? input.user_id ?? 'local-user';
+    const effectiveUser = actorId ?? 'local-user';
 
     const existing = await this.db
       .selectFrom('comment_reaction')

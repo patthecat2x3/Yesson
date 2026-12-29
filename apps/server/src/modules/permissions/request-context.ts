@@ -1,9 +1,15 @@
 import { type AuthSessionResponse, isUuidV7 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Kysely } from 'kysely';
+import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { isReservedBackendPath } from '../hosting/static-web.js';
 import type { AuthAdapter } from '../identity/auth-adapter.js';
 import { fastifyHeadersToWebHeaders } from '../identity/routes.js';
+import {
+  type SecurityPolicyService,
+  evaluateSessionMfaRequirement,
+} from '../security/policy-service.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -111,15 +117,66 @@ function isStaticWebDistRoute(request: FastifyRequest, serveWebDist: boolean): b
   return !isReservedBackendPath(pathOnly);
 }
 
+const PUBLIC_LINK_READ_ALLOWLIST_PATTERNS = [/^\/(?:internal|api)\/pages\/[^/]+$/] as const;
+
+const MFA_VERIFY_ALLOWED_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ['GET', '/api/auth/mfa/status'],
+  ['POST', '/api/auth/mfa/totp/verify'],
+  ['POST', '/api/auth/mfa/recovery-codes/verify'],
+  ['POST', '/api/auth/mfa/passkeys/authenticate/options'],
+  ['POST', '/api/auth/mfa/passkeys/authenticate/verify'],
+];
+
+const MFA_ENROLL_ALLOWED_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ['POST', '/api/auth/mfa/totp/enroll'],
+  ['POST', '/api/auth/mfa/passkeys/register/options'],
+  ['POST', '/api/auth/mfa/passkeys/register/verify'],
+];
+
+function isPublicLinkAllowlistedRequest(request: FastifyRequest): boolean {
+  if (!request.isPublicLinkRequest) {
+    return false;
+  }
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    return false;
+  }
+  const pathOnly = request.url.split('?')[0] ?? request.url;
+  return PUBLIC_LINK_READ_ALLOWLIST_PATTERNS.some((pattern) => pattern.test(pathOnly));
+}
+
+function isMfaPendingAllowedRequest(request: FastifyRequest, mfaEnrolled: boolean): boolean {
+  if (isPublicRoute(request.url)) {
+    return true;
+  }
+  const method = request.method.toUpperCase();
+  const pathOnly = request.url.split('?')[0] ?? request.url;
+  if (MFA_VERIFY_ALLOWED_ROUTES.some(([m, p]) => m === method && p === pathOnly)) {
+    return true;
+  }
+  if (!mfaEnrolled && MFA_ENROLL_ALLOWED_ROUTES.some(([m, p]) => m === method && p === pathOnly)) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Registers Fastify preHandler hook that resolves the authenticated actor from
  * Better Auth session cookies (or `x-actor-id` header strictly in `NODE_ENV=test`
- * non-strict test harness mode when `allowActorSpoofing` is enabled).
+ * non-strict test harness mode when `allowActorSpoofing` is enabled), enforces
+ * strict `REQUIRE_AUTH` without global `x-public-link` bypass, and enforces
+ * server-side `mfa_verified_at` for MFA-enrolled or MFA-mandated sessions (BUG-029).
  */
 export function registerAuthContextHook(
   app: FastifyInstance,
   authAdapter: AuthAdapter | null,
-  options: { requireAuth: boolean; allowActorSpoofing?: boolean; serveWebDist?: boolean },
+  options: {
+    requireAuth: boolean;
+    allowActorSpoofing?: boolean;
+    serveWebDist?: boolean;
+    db?: Kysely<Database> | null;
+    securityPolicyService?: SecurityPolicyService;
+  },
 ): void {
   const allowActorSpoofing = Boolean(options.allowActorSpoofing);
   const serveWebDist = Boolean(options.serveWebDist);
@@ -161,7 +218,7 @@ export function registerAuthContextHook(
     if (
       options.requireAuth &&
       !request.actorId &&
-      !request.isPublicLinkRequest &&
+      !isPublicLinkAllowlistedRequest(request) &&
       !isPublicRoute(request.url) &&
       !isHostAdminRoute(request.url) &&
       !isSignedBlobFetchRequest(request) &&
@@ -169,6 +226,37 @@ export function registerAuthContextHook(
       !isStaticWebDistRoute(request, serveWebDist)
     ) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
+
+    // Server-side MFA enforcement for authenticated sessions missing `mfa_verified_at` (BUG-029)
+    if (
+      request.authSession &&
+      !request.authSession.session.mfa_verified_at &&
+      !isDedicatedBearerRoute(request.url) &&
+      !isStaticWebDistRoute(request, serveWebDist) &&
+      !isPublicRoute(request.url)
+    ) {
+      const mfaCheck = options.securityPolicyService
+        ? await options.securityPolicyService.evaluateUserMfaRequirement(
+            request.authSession.user.id,
+          )
+        : options.db
+          ? await evaluateSessionMfaRequirement(options.db, request.authSession.user.id)
+          : { mfaRequired: false, mfaEnrolled: false };
+
+      if (mfaCheck.mfaRequired && !isMfaPendingAllowedRequest(request, mfaCheck.mfaEnrolled)) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          mfaCheck.mfaEnrolled
+            ? 'Multi-factor authentication verification is required for this session'
+            : 'Workspace or instance security policy requires MFA enrollment and verification',
+          {
+            reason: 'mfa_required',
+            mfa_enrolled: mfaCheck.mfaEnrolled,
+          },
+        );
+      }
     }
   });
 }

@@ -141,6 +141,75 @@ export class IdentityService {
   ) {}
 
   // ---------------------------------------------------------------------------
+  // Workspace ACL Helpers (Fail-Closed — BUG-030)
+  // ---------------------------------------------------------------------------
+
+  async assertWorkspaceMemberAccess(
+    workspaceId: string,
+    actorId: string | null,
+    options: { allowGuest?: boolean } = {},
+  ): Promise<{ role: WorkspaceRole }> {
+    if (this.securityPolicyService) {
+      return this.securityPolicyService.assertWorkspaceMember(workspaceId, actorId, options);
+    }
+    const ws = await this.db
+      .selectFrom('workspace')
+      .select('id')
+      .where('id', '=', workspaceId)
+      .executeTakeFirst();
+    if (!ws) {
+      throw new HttpError(404, 'not_found', `Workspace ${workspaceId} not found`);
+    }
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
+    const member = await this.db
+      .selectFrom('workspace_member')
+      .select(['role', 'status'])
+      .where('workspace_id', '=', workspaceId)
+      .where('user_id', '=', actorId)
+      .executeTakeFirst();
+    if (!member || member.status !== 'active') {
+      throw new HttpError(403, 'forbidden', 'Workspace membership required');
+    }
+    if (options.allowGuest === false && member.role === 'guest') {
+      throw new HttpError(403, 'forbidden', 'Workspace member privileges required');
+    }
+    return { role: member.role };
+  }
+
+  async assertWorkspaceAdminAccess(workspaceId: string, actorId: string | null): Promise<void> {
+    if (this.securityPolicyService) {
+      await this.securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+      return;
+    }
+    const ws = await this.db
+      .selectFrom('workspace')
+      .select('id')
+      .where('id', '=', workspaceId)
+      .executeTakeFirst();
+    if (!ws) {
+      throw new HttpError(404, 'not_found', `Workspace ${workspaceId} not found`);
+    }
+    if (!actorId) {
+      throw new HttpError(403, 'forbidden', 'Workspace administrator privileges required');
+    }
+    const member = await this.db
+      .selectFrom('workspace_member')
+      .select(['role', 'status'])
+      .where('workspace_id', '=', workspaceId)
+      .where('user_id', '=', actorId)
+      .executeTakeFirst();
+    if (
+      !member ||
+      member.status !== 'active' ||
+      (member.role !== 'workspace_owner' && member.role !== 'membership_admin')
+    ) {
+      throw new HttpError(403, 'forbidden', 'Workspace administrator privileges required');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Users
   // ---------------------------------------------------------------------------
 
@@ -154,6 +223,32 @@ export class IdentityService {
       throw new HttpError(404, 'not_found', `User ${userId} not found`);
     }
     return serializeUser(row);
+  }
+
+  /**
+   * Zero-leak user profile lookup: allows self OR active non-guest co-members
+   * who share at least one workspace with `targetUserId` (BUG-030).
+   */
+  async getUserForActor(targetUserId: string, actorId: string | null): Promise<User> {
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
+    if (actorId !== targetUserId) {
+      const shared = await this.db
+        .selectFrom('workspace_member as actor_m')
+        .innerJoin('workspace_member as target_m', 'target_m.workspace_id', 'actor_m.workspace_id')
+        .select('actor_m.workspace_id')
+        .where('actor_m.user_id', '=', actorId)
+        .where('actor_m.status', '=', 'active')
+        .where('actor_m.role', '!=', 'guest')
+        .where('target_m.user_id', '=', targetUserId)
+        .limit(1)
+        .executeTakeFirst();
+      if (!shared) {
+        throw new HttpError(404, 'not_found', `User ${targetUserId} not found`);
+      }
+    }
+    return this.getUser(targetUserId);
   }
 
   async getUserByEmail(email: string): Promise<User | null> {
@@ -292,26 +387,77 @@ export class IdentityService {
     return row ? serializeWorkspaceMember(row) : null;
   }
 
-  async addMember(input: AddWorkspaceMemberRequest): Promise<WorkspaceMember> {
+  async addMember(
+    input: AddWorkspaceMemberRequest,
+    actingActorId?: string | null,
+  ): Promise<WorkspaceMember> {
     // R1: Unlimited members and guests — intentionally zero seat-limit checks.
     const now = new Date();
     const id = createUuidV7();
+    const effectiveActorId = actingActorId !== undefined ? actingActorId : (input.actor_id ?? null);
+    const desiredRole = input.role ?? 'member';
+
     return this.db.transaction().execute(async (trx) => {
+      if (effectiveActorId) {
+        const actorMember = await trx
+          .selectFrom('workspace_member')
+          .select(['role', 'status'])
+          .where('workspace_id', '=', input.workspace_id)
+          .where('user_id', '=', effectiveActorId)
+          .executeTakeFirst();
+        if (actorMember?.role === 'membership_admin' && desiredRole === 'workspace_owner') {
+          throw new HttpError(
+            403,
+            'forbidden',
+            'Only a workspace_owner may assign the workspace_owner role',
+          );
+        }
+        const existingTarget = await trx
+          .selectFrom('workspace_member')
+          .select(['role', 'status'])
+          .where('workspace_id', '=', input.workspace_id)
+          .where('user_id', '=', input.user_id)
+          .executeTakeFirst();
+        if (existingTarget?.role === 'workspace_owner' && desiredRole !== 'workspace_owner') {
+          if (actorMember?.role === 'membership_admin') {
+            throw new HttpError(
+              403,
+              'forbidden',
+              'Only a workspace_owner may change another workspace_owner role',
+            );
+          }
+          const otherOwner = await trx
+            .selectFrom('workspace_member')
+            .select('id')
+            .where('workspace_id', '=', input.workspace_id)
+            .where('role', '=', 'workspace_owner')
+            .where('status', '=', 'active')
+            .where('user_id', '!=', input.user_id)
+            .limit(1)
+            .executeTakeFirst();
+          if (!otherOwner) {
+            throw new HttpError(409, 'conflict', 'Cannot demote the last active workspace owner', {
+              reason: 'last_workspace_owner',
+            });
+          }
+        }
+      }
+
       const inserted = await trx
         .insertInto('workspace_member')
         .values({
           id,
           workspace_id: input.workspace_id,
           user_id: input.user_id,
-          role: input.role ?? 'member',
-          invited_by: input.actor_id ?? null,
+          role: desiredRole,
+          invited_by: effectiveActorId,
           joined_at: now,
           created_at: now,
           updated_at: now,
         })
         .onConflict((oc) =>
           oc.columns(['workspace_id', 'user_id']).doUpdateSet({
-            role: input.role ?? 'member',
+            role: desiredRole,
             updated_at: now,
           }),
         )
@@ -331,7 +477,7 @@ export class IdentityService {
         .values({
           workspace_id: input.workspace_id,
           event_type: 'workspace_member.upserted',
-          actor_id: input.actor_id ?? null,
+          actor_id: effectiveActorId,
           payload: {
             member_id: inserted.id,
             user_id: inserted.user_id,
@@ -347,8 +493,58 @@ export class IdentityService {
   async updateMemberRole(
     userId: string,
     input: UpdateWorkspaceMemberRequest,
+    actingActorId?: string | null,
   ): Promise<WorkspaceMember> {
+    const effectiveActorId = actingActorId !== undefined ? actingActorId : (input.actor_id ?? null);
     return this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('workspace_member')
+        .selectAll()
+        .where('workspace_id', '=', input.workspace_id)
+        .where('user_id', '=', userId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Workspace member ${userId} not found`);
+      }
+
+      if (effectiveActorId) {
+        const actorMember = await trx
+          .selectFrom('workspace_member')
+          .select(['role'])
+          .where('workspace_id', '=', input.workspace_id)
+          .where('user_id', '=', effectiveActorId)
+          .executeTakeFirst();
+        if (
+          actorMember?.role === 'membership_admin' &&
+          (input.role === 'workspace_owner' || existing.role === 'workspace_owner')
+        ) {
+          throw new HttpError(
+            403,
+            'forbidden',
+            'Only a workspace_owner may assign or modify the workspace_owner role',
+          );
+        }
+      }
+
+      // Prevent demoting the last active workspace_owner (BUG-030)
+      if (existing.role === 'workspace_owner' && input.role !== 'workspace_owner') {
+        const otherOwner = await trx
+          .selectFrom('workspace_member')
+          .select('id')
+          .where('workspace_id', '=', input.workspace_id)
+          .where('role', '=', 'workspace_owner')
+          .where('status', '=', 'active')
+          .where('user_id', '!=', userId)
+          .limit(1)
+          .executeTakeFirst();
+        if (!otherOwner) {
+          throw new HttpError(409, 'conflict', 'Cannot demote the last active workspace owner', {
+            reason: 'last_workspace_owner',
+          });
+        }
+      }
+
       const updated = await trx
         .updateTable('workspace_member')
         .set({
@@ -358,18 +554,14 @@ export class IdentityService {
         .where('workspace_id', '=', input.workspace_id)
         .where('user_id', '=', userId)
         .returningAll()
-        .executeTakeFirst();
-
-      if (!updated) {
-        throw new HttpError(404, 'not_found', `Workspace member ${userId} not found`);
-      }
+        .executeTakeFirstOrThrow();
 
       await trx
         .insertInto('event_outbox')
         .values({
           workspace_id: input.workspace_id,
           event_type: 'workspace_member.role_updated',
-          actor_id: input.actor_id ?? null,
+          actor_id: effectiveActorId,
           payload: {
             member_id: updated.id,
             user_id: updated.user_id,
@@ -388,16 +580,56 @@ export class IdentityService {
     actorId: string | null = null,
   ): Promise<{ deleted: true; user_id: string }> {
     return this.db.transaction().execute(async (trx) => {
-      const deleted = await trx
+      const existing = await trx
+        .selectFrom('workspace_member')
+        .select(['id', 'user_id', 'role', 'status'])
+        .where('workspace_id', '=', workspaceId)
+        .where('user_id', '=', userId)
+        .executeTakeFirst();
+
+      if (!existing) {
+        throw new HttpError(404, 'not_found', `Workspace member ${userId} not found`);
+      }
+
+      if (actorId) {
+        const actorMember = await trx
+          .selectFrom('workspace_member')
+          .select(['role'])
+          .where('workspace_id', '=', workspaceId)
+          .where('user_id', '=', actorId)
+          .executeTakeFirst();
+        if (actorMember?.role === 'membership_admin' && existing.role === 'workspace_owner') {
+          throw new HttpError(
+            403,
+            'forbidden',
+            'Only a workspace_owner may remove a workspace_owner',
+          );
+        }
+      }
+
+      // Prevent removing the last active workspace_owner (BUG-030)
+      if (existing.role === 'workspace_owner') {
+        const otherOwner = await trx
+          .selectFrom('workspace_member')
+          .select('id')
+          .where('workspace_id', '=', workspaceId)
+          .where('role', '=', 'workspace_owner')
+          .where('status', '=', 'active')
+          .where('user_id', '!=', userId)
+          .limit(1)
+          .executeTakeFirst();
+        if (!otherOwner) {
+          throw new HttpError(409, 'conflict', 'Cannot remove the last active workspace owner', {
+            reason: 'last_workspace_owner',
+          });
+        }
+      }
+
+      await trx
         .deleteFrom('workspace_member')
         .where('workspace_id', '=', workspaceId)
         .where('user_id', '=', userId)
-        .returning(['id', 'user_id'])
-        .executeTakeFirst();
-
-      if (!deleted) {
-        throw new HttpError(404, 'not_found', `Workspace member ${userId} not found`);
-      }
+        .execute();
 
       await trx
         .deleteFrom('workspace_group_member')
@@ -1135,11 +1367,15 @@ export class IdentityService {
 
   async acceptGuestInvite(
     input: AcceptGuestInviteRequest,
-    authenticatedUserId?: string | null,
+    authenticatedUserId: string | null = null,
   ): Promise<{ invite: GuestInvite; member: WorkspaceMember }> {
-    const userId = authenticatedUserId ?? input.user_id;
+    const userId = authenticatedUserId;
     if (!userId) {
-      throw new HttpError(400, 'validation_error', 'user_id or authenticated session is required');
+      throw new HttpError(
+        401,
+        'unauthorized',
+        'An authenticated user session is required to accept a guest invite',
+      );
     }
 
     return this.db.transaction().execute(async (trx) => {

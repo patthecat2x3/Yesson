@@ -107,7 +107,7 @@ export class OAuthService {
     input: OAuthAuthorizeRequest,
     actorId: string | null,
   ): Promise<OAuthAuthorizeResponse> {
-    const effectiveActorId = actorId ?? input.actor_id ?? null;
+    const effectiveActorId = actorId;
     if (!effectiveActorId) {
       throw new HttpError(
         401,

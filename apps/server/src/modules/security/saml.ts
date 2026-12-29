@@ -22,15 +22,35 @@ const ENTITY_MAP: Record<string, string> = {
   apos: "'",
 };
 
+const MAX_XML_LENGTH = 512 * 1024; // 512 KiB
+const MAX_XML_NESTING_DEPTH = 64;
+const MAX_XML_ELEMENTS = 4096;
+
+function decodeNumericCodePoint(raw: string, radix: 10 | 16): string {
+  const code = Number.parseInt(raw, radix);
+  if (
+    !Number.isInteger(code) ||
+    code < 0 ||
+    code > 0x10ffff ||
+    (code >= 0xd800 && code <= 0xdfff)
+  ) {
+    throw new HttpError(
+      400,
+      'validation_error',
+      'Invalid XML numeric character reference (out of Unicode scalar range)',
+      { reason: 'invalid_xml_codepoint' },
+    );
+  }
+  return String.fromCodePoint(code);
+}
+
 function decodeXmlEntities(input: string): string {
   return input.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z0-9_]+);/g, (full, ent: string) => {
     if (ent.startsWith('#x') || ent.startsWith('#X')) {
-      const code = Number.parseInt(ent.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return decodeNumericCodePoint(ent.slice(2), 16);
     }
     if (ent.startsWith('#')) {
-      const code = Number.parseInt(ent.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return decodeNumericCodePoint(ent.slice(1), 10);
     }
     return ENTITY_MAP[ent] ?? full;
   });
@@ -56,9 +76,18 @@ export function assertNoXxe(xml: string): void {
 }
 
 export function parseStrictXml(xml: string): XmlElement {
+  if (xml.length > MAX_XML_LENGTH) {
+    throw new HttpError(
+      400,
+      'validation_error',
+      `XML payload exceeds maximum allowed size (${MAX_XML_LENGTH} characters)`,
+      { reason: 'xml_size_exceeded' },
+    );
+  }
   assertNoXxe(xml);
   const src = xml.replace(/^\uFEFF/, '');
   let pos = 0;
+  let elementCount = 0;
   const len = src.length;
 
   function skipIgnored(): void {
@@ -88,7 +117,24 @@ export function parseStrictXml(xml: string): XmlElement {
     return src.slice(start, pos);
   }
 
-  function parseElement(): XmlElement {
+  function parseElement(depth: number): XmlElement {
+    if (depth > MAX_XML_NESTING_DEPTH) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        `XML nesting depth exceeds maximum allowed (${MAX_XML_NESTING_DEPTH})`,
+        { reason: 'xml_depth_exceeded' },
+      );
+    }
+    elementCount += 1;
+    if (elementCount > MAX_XML_ELEMENTS) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        `XML element count exceeds maximum allowed (${MAX_XML_ELEMENTS})`,
+        { reason: 'xml_element_limit_exceeded' },
+      );
+    }
     if (src[pos] !== '<') {
       throw new HttpError(400, 'validation_error', `Expected '<' at offset ${pos}`);
     }
@@ -161,7 +207,7 @@ export function parseStrictXml(xml: string): XmlElement {
         return { tag, localName, prefix, attrs, children };
       }
       if (src[pos] === '<') {
-        children.push(parseElement());
+        children.push(parseElement(depth + 1));
         continue;
       }
       const nextLt = src.indexOf('<', pos);
@@ -179,7 +225,7 @@ export function parseStrictXml(xml: string): XmlElement {
   }
 
   skipIgnored();
-  const root = parseElement();
+  const root = parseElement(1);
   skipIgnored();
   return root;
 }

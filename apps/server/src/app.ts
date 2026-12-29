@@ -562,16 +562,19 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
           : {}),
       });
 
-    registerAuthContextHook(app, authAdapter, {
-      requireAuth: config.requireAuth,
-      allowActorSpoofing: config.allowActorSpoofing,
-      serveWebDist: config.serveWebDist,
-    });
-
     const securityPolicyService = new SecurityPolicyService(db, {
       ...(config.bootstrapToken ? { bootstrapToken: config.bootstrapToken } : {}),
       instanceConfigService,
     });
+
+    registerAuthContextHook(app, authAdapter, {
+      requireAuth: config.requireAuth,
+      allowActorSpoofing: config.allowActorSpoofing,
+      serveWebDist: config.serveWebDist,
+      db,
+      securityPolicyService,
+    });
+
     const identityService = new IdentityService(db, securityPolicyService);
 
     registerRateLimiting(app, {
@@ -787,6 +790,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       realtimeBundle = createRealtimeBundle({
         db,
         permissionsService,
+        securityPolicyService,
         authAdapter,
         rateLimitService,
         requireAuth: config.requireAuth,
@@ -854,7 +858,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     // Integrations, OAuth 2.1 + PKCE & Notion-Compatible Public REST API (/v1/*) (MS-08 Part 1)
     const integrationsService = new IntegrationsService(db, permissionsService);
     const oauthService = new OAuthService(db, permissionsService);
-    registerIntegrationRoutes(app, integrationsService, oauthService, config.authBaseUrl);
+    registerIntegrationRoutes(
+      app,
+      integrationsService,
+      oauthService,
+      config.authBaseUrl,
+      securityPolicyService,
+    );
 
     // MS-19: Opt-In Mandatory-ACL RAG Infrastructure routes (/api/workspaces/:workspaceId/rag/*)
     registerRagRoutes(app, {

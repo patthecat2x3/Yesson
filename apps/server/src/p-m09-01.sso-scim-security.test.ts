@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildServer } from './app.js';
 import { createDatabase } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
+import { SecurityPolicyService } from './modules/security/policy-service.js';
 import { buildEnvelopedRsaSha256SignatureXml } from './modules/security/saml.js';
 
 const DATABASE_URL =
@@ -345,6 +346,17 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
         payload: { user_id: memberUserId, role: 'member' },
       });
     }
+
+    // Bind verified corporate domain `acme.test` exclusively to Workspace A for SSO & SCIM (BUG-031)
+    const bindDomainRes = await app.inject({
+      method: 'PUT',
+      url: `/api/workspaces/${workspaceAId}/security/policy`,
+      headers: { cookie: ownerCookie },
+      payload: {
+        allowed_email_domains: [{ domain: 'acme.test', auto_join: false, verified: true }],
+      },
+    });
+    expect(bindDomainRes.statusCode, bindDomainRes.body).toBe(200);
   });
 
   afterAll(async () => {
@@ -438,7 +450,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     const initRes = await app.inject({
       method: 'POST',
       url: `/api/auth/sso/${provider.id}/initiate`,
-      payload: { redirect_to: 'http://localhost:5173/app' },
+      payload: { redirect_to: '/app' },
     });
     expect(initRes.statusCode).toBe(200);
     const initBody = initRes.json() as {
@@ -1040,12 +1052,13 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     });
     expect(updateDomain.statusCode).toBe(200);
 
-    // Sign up matching domain user
+    // Sign up matching domain user (unverified email MUST NOT auto-join — BUG-029)
+    const matchingEmail = `newjoiner@${autoDomain}`;
     const matchingSignUp = await app.inject({
       method: 'POST',
       url: '/api/auth/sign-up/email',
       payload: {
-        email: `newjoiner@${autoDomain}`,
+        email: matchingEmail,
         password: 'Password123!',
         name: 'Auto Joiner',
       },
@@ -1066,10 +1079,41 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     expect(outsiderSignUp.statusCode).toBe(201);
     const outsiderUserId = (outsiderSignUp.json() as { user: { id: string } }).user.id;
 
+    // Before email verification, matching user is NOT auto-joined (BUG-029)
+    const membersBeforeVerify = await app.inject({
+      method: 'GET',
+      url: `/api/workspaces/${workspaceAId}/members`,
+      headers: { 'x-actor-id': ownerUserId },
+    });
+    expect(membersBeforeVerify.statusCode).toBe(200);
+    const memberIdsBefore = (
+      membersBeforeVerify.json() as { results: Array<{ user_id: string }> }
+    ).results.map((m) => m.user_id);
+    expect(memberIdsBefore).not.toContain(matchingUserId);
+    expect(memberIdsBefore).not.toContain(outsiderUserId);
+
+    // Once email ownership is verified (`email_verified = true`), applyDomainAutoJoin succeeds
+    const db = createDatabase(DATABASE_URL);
+    try {
+      await db
+        .updateTable('user')
+        .set({ email_verified: true })
+        .where('id', '=', matchingUserId)
+        .execute();
+      const policySvc = new SecurityPolicyService(db);
+      const joined = await policySvc.applyDomainAutoJoin(matchingUserId, matchingEmail, {
+        emailVerified: true,
+      });
+      expect(joined).toContain(workspaceAId);
+    } finally {
+      await db.destroy();
+    }
+
     // Check workspace members list
     const membersRes = await app.inject({
       method: 'GET',
       url: `/api/workspaces/${workspaceAId}/members`,
+      headers: { 'x-actor-id': ownerUserId },
     });
     expect(membersRes.statusCode).toBe(200);
     const memberIds = (membersRes.json() as { results: Array<{ user_id: string }> }).results.map(
@@ -1172,6 +1216,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     const effLocked = await app.inject({
       method: 'GET',
       url: `/api/workspaces/${workspaceAId}/security/effective-policy?teamspace_id=${tsLockedId}`,
+      headers: { 'x-actor-id': ownerUserId },
     });
     expect(effLocked.statusCode).toBe(200);
     expect(effLocked.json()).toMatchObject({

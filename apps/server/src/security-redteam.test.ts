@@ -1224,6 +1224,17 @@ describe('TC-M15 Automated Adversarial Red-Team Suite (Server, ACL, Auth, SAML, 
     });
     expect(xxeMeta.statusCode).toBe(400);
 
+    // Bind verified corporate domain `redteam.test` to victimWorkspaceId for SAML SSO (BUG-031)
+    const bindDomain = await app.inject({
+      method: 'PUT',
+      url: `/api/workspaces/${victimWorkspaceId}/security/policy`,
+      headers: authHeaders(victimOwner),
+      payload: {
+        allowed_email_domains: [{ domain: 'redteam.test', auto_join: false, verified: true }],
+      },
+    });
+    expect(bindDomain.statusCode, bindDomain.body).toBe(200);
+
     // Register SAML provider
     const createProv = await app.inject({
       method: 'POST',
@@ -1246,7 +1257,7 @@ describe('TC-M15 Automated Adversarial Red-Team Suite (Server, ACL, Auth, SAML, 
       const res = await app.inject({
         method: 'POST',
         url: `/api/auth/sso/${provider.id}/initiate`,
-        payload: { redirect_to: `${ALLOWED_ORIGIN}/app` },
+        payload: { redirect_to: '/app' },
       });
       expect(res.statusCode).toBe(200);
       return res.json() as { state: string; request_id: string };

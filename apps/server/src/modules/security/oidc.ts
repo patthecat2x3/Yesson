@@ -36,11 +36,27 @@ export function resolveDefaultIssuerForPreset(preset: SsoPreset): string | null 
   }
 }
 
-async function guardedFetch(
+const MAX_OIDC_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+async function validateOidcEndpointUrl(
   url: string,
-  init: RequestInit | undefined,
   opts: OidcRuntimeOptions,
-): Promise<Response> {
+  label: string,
+): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new HttpError(400, 'validation_error', `Invalid OIDC ${label} URL format`, {
+      reason: 'invalid_url',
+    });
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new HttpError(400, 'validation_error', `OIDC ${label} must use http: or https: scheme`, {
+      reason: 'invalid_url_scheme',
+    });
+  }
   if (!opts.allowPrivateSsoUrls) {
     await validateExternalUrl(url, {
       ...(opts.resolveDns ? { resolveDns: opts.resolveDns } : {}),
@@ -48,16 +64,75 @@ async function guardedFetch(
       ...(opts.fetchFn && !opts.resolveDns ? { skipDnsLookup: true } : {}),
     });
   } else if (opts.egressPolicy) {
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      throw new HttpError(400, 'validation_error', 'Invalid URL format', { reason: 'invalid_url' });
-    }
     assertEgressDomainAllowed(parsed.hostname, opts.egressPolicy);
   }
+  return parsed;
+}
+
+async function guardedFetch(
+  url: string,
+  init: RequestInit | undefined,
+  opts: OidcRuntimeOptions,
+): Promise<Response> {
   const fetchFn: FetchLike = opts.fetchFn ?? ((u, i) => fetch(u, i));
-  return fetchFn(url, init);
+  let currentUrl = url;
+  let currentInit: RequestInit = { ...(init ?? {}), redirect: 'manual' };
+
+  for (let hop = 0; hop <= MAX_OIDC_REDIRECTS; hop += 1) {
+    const currentParsed = await validateOidcEndpointUrl(currentUrl, opts, 'endpoint');
+    const response = await fetchFn(currentUrl, currentInit);
+
+    if (!REDIRECT_STATUSES.has(response.status)) {
+      return response;
+    }
+
+    const location = response.headers.get('location');
+    if (!location) {
+      throw new HttpError(
+        502,
+        'service_unavailable',
+        'OIDC endpoint returned redirect without Location header',
+      );
+    }
+
+    if (hop >= MAX_OIDC_REDIRECTS) {
+      throw new HttpError(
+        502,
+        'service_unavailable',
+        `OIDC endpoint exceeded maximum redirects (${MAX_OIDC_REDIRECTS})`,
+      );
+    }
+
+    let nextParsed: URL;
+    try {
+      nextParsed = new URL(location, currentParsed);
+    } catch {
+      throw new HttpError(400, 'validation_error', 'Invalid OIDC redirect Location URL', {
+        reason: 'invalid_url',
+      });
+    }
+
+    const nextHeaders = new Headers(currentInit.headers);
+    if (nextParsed.origin !== currentParsed.origin) {
+      nextHeaders.delete('authorization');
+    }
+
+    const method = (currentInit.method ?? 'GET').toUpperCase();
+    const shouldSwitchToGet =
+      (response.status === 301 || response.status === 302 || response.status === 303) &&
+      method !== 'GET' &&
+      method !== 'HEAD';
+
+    currentInit = {
+      ...currentInit,
+      redirect: 'manual',
+      headers: nextHeaders,
+      ...(shouldSwitchToGet ? { method: 'GET', body: null } : {}),
+    };
+    currentUrl = nextParsed.toString();
+  }
+
+  throw new HttpError(502, 'service_unavailable', 'OIDC redirect resolution failed');
 }
 
 export async function discoverOidcConfiguration(
@@ -100,6 +175,14 @@ export async function discoverOidcConfiguration(
     );
   }
 
+  // Validate all discovered OIDC endpoints (including authorization_endpoint) against SSRF & scheme rules (BUG-031)
+  await validateOidcEndpointUrl(authEndpoint, opts, 'authorization_endpoint');
+  await validateOidcEndpointUrl(tokenEndpoint, opts, 'token_endpoint');
+  await validateOidcEndpointUrl(jwksUri, opts, 'jwks_uri');
+  if (userinfoEndpoint) {
+    await validateOidcEndpointUrl(userinfoEndpoint, opts, 'userinfo_endpoint');
+  }
+
   return {
     issuer,
     authorization_endpoint: authEndpoint,
@@ -127,7 +210,19 @@ export function buildOidcAuthorizationUrl(params: {
   nonce: string;
   codeChallenge: string;
 }): string {
-  const url = new URL(params.authorizationEndpoint);
+  let url: URL;
+  try {
+    url = new URL(params.authorizationEndpoint);
+  } catch {
+    throw new HttpError(400, 'validation_error', 'Invalid OIDC authorization_endpoint URL');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new HttpError(
+      400,
+      'validation_error',
+      'OIDC authorization_endpoint must use http: or https: scheme',
+    );
+  }
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', params.clientId);
   url.searchParams.set('redirect_uri', params.redirectUri);

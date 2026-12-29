@@ -158,7 +158,7 @@ export class WebhooksService {
         secret_kid: activeKid,
         secret_prefix: prefix,
         is_active: true,
-        created_by: actorId ?? input.actor_id ?? null,
+        created_by: actorId,
         created_at: now,
         updated_at: now,
       })

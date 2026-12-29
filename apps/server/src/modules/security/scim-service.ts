@@ -190,7 +190,7 @@ export class ScimService {
           name: input.name,
           token_prefix: tokenPrefix,
           token_hash: tokenHash,
-          created_by: actorId ?? input.actor_id ?? null,
+          created_by: actorId,
           last_used_at: null,
           revoked_at: null,
           created_at: now,
@@ -203,7 +203,7 @@ export class ScimService {
         .values({
           workspace_id: workspaceId,
           event_type: 'scim_token.created',
-          actor_id: actorId ?? input.actor_id ?? null,
+          actor_id: actorId,
           payload: JSON.stringify({ token_id: inserted.id, name: inserted.name }),
         })
         .execute();
@@ -481,12 +481,47 @@ export class ScimService {
     return user;
   }
 
+  private async canRevokeGlobalSessionsForUser(
+    workspaceId: string,
+    userId: string,
+    email: string,
+  ): Promise<boolean> {
+    const ownsVerifiedDomain = await this.policyService.isVerifiedDomainOwnedByWorkspace(
+      workspaceId,
+      email,
+    );
+    if (!ownsVerifiedDomain) {
+      return false;
+    }
+    const otherMembership = await this.db
+      .selectFrom('workspace_member')
+      .select('id')
+      .where('user_id', '=', userId)
+      .where('workspace_id', '!=', workspaceId)
+      .limit(1)
+      .executeTakeFirst();
+    return !otherMembership;
+  }
+
   async createUser(workspaceId: string, input: ScimUser): Promise<ScimUser> {
     const email = extractScimUserEmail(input);
     const displayName = extractScimUserName(input, email);
     const active = input.active !== false;
     const externalId = input.externalId ?? null;
     const now = new Date();
+
+    // Require verified, exclusively bound domain ownership on this workspace (BUG-031)
+    const ownsVerifiedDomain = await this.policyService.isVerifiedDomainOwnedByWorkspace(
+      workspaceId,
+      email,
+    );
+    if (!ownsVerifiedDomain) {
+      throw new ScimHttpError(
+        403,
+        'Email domain is not verified and exclusively bound to this workspace for SCIM provisioning',
+        'mutability',
+      );
+    }
 
     const userId = await this.db.transaction().execute(async (trx) => {
       let user = await trx
@@ -511,12 +546,24 @@ export class ScimService {
           .returningAll()
           .executeTakeFirstOrThrow();
       } else {
-        user = await trx
-          .updateTable('user')
-          .set({ name: displayName, updated_at: now })
-          .where('id', '=', user.id)
-          .returningAll()
-          .executeTakeFirstOrThrow();
+        if (user.is_bot) {
+          throw new ScimHttpError(403, 'Cannot SCIM-provision bot accounts', 'mutability');
+        }
+        // Prevent cross-tenant account attachment/mutation of users in other workspaces (BUG-031)
+        const otherMembership = await trx
+          .selectFrom('workspace_member')
+          .select('id')
+          .where('user_id', '=', user.id)
+          .where('workspace_id', '!=', workspaceId)
+          .limit(1)
+          .executeTakeFirst();
+        if (otherMembership) {
+          throw new ScimHttpError(
+            403,
+            'Cannot SCIM-provision an existing user belonging to another workspace',
+            'mutability',
+          );
+        }
       }
 
       const existingMember = await trx
@@ -590,7 +637,7 @@ export class ScimService {
       return user.id;
     });
 
-    if (!active) {
+    if (!active && (await this.canRevokeGlobalSessionsForUser(workspaceId, userId, email))) {
       await this.authAdapter.revokeAllSessionsForUser(userId);
     }
 
@@ -606,26 +653,50 @@ export class ScimService {
       throw new ScimHttpError(404, `User ${userId} not found`);
     }
     const existing = await this.db
-      .selectFrom('workspace_member')
-      .selectAll()
-      .where('workspace_id', '=', workspaceId)
-      .where('user_id', '=', userId)
+      .selectFrom('workspace_member as wm')
+      .innerJoin('user as u', 'u.id', 'wm.user_id')
+      .select([
+        'wm.id as member_id',
+        'wm.status',
+        'wm.external_id',
+        'u.email as current_email',
+        'u.name as current_name',
+      ])
+      .where('wm.workspace_id', '=', workspaceId)
+      .where('wm.user_id', '=', userId)
       .executeTakeFirst();
     if (!existing) {
       throw new ScimHttpError(404, `User ${userId} not found`);
     }
 
-    const email = extractScimUserEmail(input);
-    const displayName = extractScimUserName(input, email);
+    const requestedEmail = extractScimUserEmail(input);
+    const currentEmail = existing.current_email.trim().toLowerCase();
+    // Single-workspace SCIM must NEVER mutate a user's global login email (BUG-031)
+    if (requestedEmail !== currentEmail) {
+      throw new ScimHttpError(
+        403,
+        "Workspace-scoped SCIM cannot modify a user's global login email address",
+        'mutability',
+      );
+    }
+
+    const displayName = extractScimUserName(input, currentEmail);
     const active = input.active !== false;
     const now = new Date();
+    const canMutateGlobal = await this.canRevokeGlobalSessionsForUser(
+      workspaceId,
+      userId,
+      currentEmail,
+    );
 
     await this.db.transaction().execute(async (trx) => {
-      await trx
-        .updateTable('user')
-        .set({ email, name: displayName, updated_at: now })
-        .where('id', '=', userId)
-        .execute();
+      if (canMutateGlobal) {
+        await trx
+          .updateTable('user')
+          .set({ name: displayName, updated_at: now })
+          .where('id', '=', userId)
+          .execute();
+      }
 
       await trx
         .updateTable('workspace_member')
@@ -636,7 +707,7 @@ export class ScimService {
           scim_managed: true,
           updated_at: now,
         })
-        .where('id', '=', existing.id)
+        .where('id', '=', existing.member_id)
         .execute();
 
       if (!active && existing.status === 'active') {
@@ -646,13 +717,13 @@ export class ScimService {
             workspace_id: workspaceId,
             event_type: 'scim.user_deactivated',
             actor_id: null,
-            payload: JSON.stringify({ user_id: userId, email }),
+            payload: JSON.stringify({ user_id: userId, email: currentEmail }),
           })
           .execute();
       }
     });
 
-    if (!active) {
+    if (!active && canMutateGlobal) {
       await this.authAdapter.revokeAllSessionsForUser(userId);
     }
 
@@ -675,7 +746,8 @@ export class ScimService {
       throw new ScimHttpError(404, `User ${userId} not found`);
     }
 
-    let nextEmail = existing.email;
+    const currentEmail = existing.email.trim().toLowerCase();
+    let requestedEmail = currentEmail;
     let nextName = existing.name;
     let nextActive = existing.status === 'active';
     let nextExternalId = existing.external_id;
@@ -691,7 +763,10 @@ export class ScimService {
           nextName = obj['displayName'].trim();
         }
         if (typeof obj['userName'] === 'string' && obj['userName'].includes('@')) {
-          nextEmail = obj['userName'].trim().toLowerCase();
+          requestedEmail = obj['userName'].trim().toLowerCase();
+        }
+        if (Array.isArray(obj['emails']) && obj['emails'][0]?.value) {
+          requestedEmail = String(obj['emails'][0].value).trim().toLowerCase();
         }
         if (typeof obj['externalId'] === 'string' || obj['externalId'] === null) {
           nextExternalId = obj['externalId'] as string | null;
@@ -719,24 +794,40 @@ export class ScimService {
         }
       } else if (path === 'username' || path.startsWith('emails')) {
         if (typeof op.value === 'string' && op.value.includes('@')) {
-          nextEmail = op.value.trim().toLowerCase();
+          requestedEmail = op.value.trim().toLowerCase();
         } else if (Array.isArray(op.value) && op.value[0]?.value) {
-          nextEmail = String(op.value[0].value).trim().toLowerCase();
+          requestedEmail = String(op.value[0].value).trim().toLowerCase();
         }
       } else if (path === 'externalid') {
         nextExternalId = typeof op.value === 'string' ? op.value : null;
       }
     }
 
+    // Single-workspace SCIM must NEVER mutate a user's global login email (BUG-031)
+    if (requestedEmail !== currentEmail) {
+      throw new ScimHttpError(
+        403,
+        "Workspace-scoped SCIM cannot modify a user's global login email address",
+        'mutability',
+      );
+    }
+
     const now = new Date();
     const becameSuspended = existing.status === 'active' && !nextActive;
+    const canMutateGlobal = await this.canRevokeGlobalSessionsForUser(
+      workspaceId,
+      userId,
+      currentEmail,
+    );
 
     await this.db.transaction().execute(async (trx) => {
-      await trx
-        .updateTable('user')
-        .set({ email: nextEmail, name: nextName, updated_at: now })
-        .where('id', '=', userId)
-        .execute();
+      if (canMutateGlobal && nextName !== existing.name) {
+        await trx
+          .updateTable('user')
+          .set({ name: nextName, updated_at: now })
+          .where('id', '=', userId)
+          .execute();
+      }
 
       await trx
         .updateTable('workspace_member')
@@ -758,14 +849,14 @@ export class ScimService {
           actor_id: null,
           payload: JSON.stringify({
             user_id: userId,
-            email: nextEmail,
+            email: currentEmail,
             active: nextActive,
           }),
         })
         .execute();
     });
 
-    if (!nextActive) {
+    if (!nextActive && canMutateGlobal) {
       await this.authAdapter.revokeAllSessionsForUser(userId);
     }
 
@@ -777,15 +868,22 @@ export class ScimService {
       throw new ScimHttpError(404, `User ${userId} not found`);
     }
     const existing = await this.db
-      .selectFrom('workspace_member')
-      .select('id')
-      .where('workspace_id', '=', workspaceId)
-      .where('user_id', '=', userId)
+      .selectFrom('workspace_member as wm')
+      .innerJoin('user as u', 'u.id', 'wm.user_id')
+      .select(['wm.id', 'u.email'])
+      .where('wm.workspace_id', '=', workspaceId)
+      .where('wm.user_id', '=', userId)
       .executeTakeFirst();
 
     if (!existing) {
       throw new ScimHttpError(404, `User ${userId} not found`);
     }
+
+    const canRevokeGlobal = await this.canRevokeGlobalSessionsForUser(
+      workspaceId,
+      userId,
+      existing.email,
+    );
 
     await this.db.transaction().execute(async (trx) => {
       await trx
@@ -813,7 +911,9 @@ export class ScimService {
         .execute();
     });
 
-    await this.authAdapter.revokeAllSessionsForUser(userId);
+    if (canRevokeGlobal) {
+      await this.authAdapter.revokeAllSessionsForUser(userId);
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -421,30 +421,36 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
     const publicLinkChild = await createPage('Public FAQ', publicLinkPage.id);
 
     // Attach permission rules on RootPage
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: rootPage.id,
-      subject_type: 'user',
-      subject_id: alice.user.id,
-      level: 'full_access',
-      actor_id: alice.user.id,
-    });
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: rootPage.id,
-      subject_type: 'workspace',
-      subject_id: null,
-      level: 'can_view',
-      actor_id: alice.user.id,
-    });
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: rootPage.id,
-      subject_type: 'group',
-      subject_id: engGroup.id,
-      level: 'can_edit',
-      actor_id: alice.user.id,
-    });
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: rootPage.id,
+        subject_type: 'user',
+        subject_id: alice.user.id,
+        level: 'full_access',
+      },
+      alice.user.id,
+    );
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: rootPage.id,
+        subject_type: 'workspace',
+        subject_id: null,
+        level: 'can_view',
+      },
+      alice.user.id,
+    );
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: rootPage.id,
+        subject_type: 'group',
+        subject_id: engGroup.id,
+        level: 'can_edit',
+      },
+      alice.user.id,
+    );
 
     // Explicit overrides on ChildPage:
     // - Upgrade Bob from workspace can_view -> can_edit
@@ -464,14 +470,16 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
     expect(bobRuleRes.statusCode).toBe(200);
     PermissionRuleSchema.parse(bobRuleRes.json());
 
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: childPage.id,
-      subject_type: 'group',
-      subject_id: engGroup.id,
-      level: 'can_comment',
-      actor_id: alice.user.id,
-    });
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: childPage.id,
+        subject_type: 'group',
+        subject_id: engGroup.id,
+        level: 'can_comment',
+      },
+      alice.user.id,
+    );
 
     // Enable restrict_access on RestrictedFolder (auto-grants Alice full_access)
     const restrictRes = await app.inject({
@@ -483,14 +491,16 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
     expect(restrictRes.statusCode).toBe(200);
 
     // Public link rule on PublicLinkPage
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: publicLinkPage.id,
-      subject_type: 'public_link',
-      subject_id: null,
-      level: 'can_view',
-      actor_id: alice.user.id,
-    });
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: publicLinkPage.id,
+        subject_type: 'public_link',
+        subject_id: null,
+        level: 'can_view',
+      },
+      alice.user.id,
+    );
 
     // 1. Verify recursive inheritance & overrides via /api/permissions/effective
     const bobRoot = EffectivePermissionResponseSchema.parse(
@@ -870,30 +880,36 @@ describe('P-M04-01 — Accounts, Workspaces, Groups & Inherited Permission ACL I
     const dbBlockId = detail.block_id;
 
     // Explicit rules on DB block
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: dbBlockId,
-      subject_type: 'user',
-      subject_id: owner.user.id,
-      level: 'full_access',
-      actor_id: owner.user.id,
-    });
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: dbBlockId,
-      subject_type: 'user',
-      subject_id: contentEditor.user.id,
-      level: 'can_edit_content',
-      actor_id: owner.user.id,
-    });
-    await permissionsService.upsertRule({
-      workspace_id: workspaceId,
-      block_id: dbBlockId,
-      subject_type: 'user',
-      subject_id: schemaEditor.user.id,
-      level: 'can_edit',
-      actor_id: owner.user.id,
-    });
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: dbBlockId,
+        subject_type: 'user',
+        subject_id: owner.user.id,
+        level: 'full_access',
+      },
+      owner.user.id,
+    );
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: dbBlockId,
+        subject_type: 'user',
+        subject_id: contentEditor.user.id,
+        level: 'can_edit_content',
+      },
+      owner.user.id,
+    );
+    await permissionsService.upsertRule(
+      {
+        workspace_id: workspaceId,
+        block_id: dbBlockId,
+        subject_type: 'user',
+        subject_id: schemaEditor.user.id,
+        level: 'can_edit',
+      },
+      owner.user.id,
+    );
 
     // can_edit_content CAN create, update, and delete rows
     const createRow = await app.inject({

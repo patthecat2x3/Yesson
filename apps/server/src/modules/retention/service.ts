@@ -94,7 +94,7 @@ export class RetentionService {
       );
     }
 
-    const effectiveActor = actorId ?? input.actor_id ?? null;
+    const effectiveActor = actorId;
     const now = new Date();
 
     const saved = await this.db.transaction().execute(async (trx) => {

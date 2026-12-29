@@ -108,7 +108,7 @@ export function registerAutomationRoutes(
 
     const created = await automationService.createRule(collectionId, {
       ...body,
-      actor_id: actorId ?? body.actor_id ?? null,
+      actor_id: actorId,
     });
     return reply.status(201).send(AutomationRuleSchema.parse(created));
   });
@@ -247,7 +247,7 @@ export function registerAutomationRoutes(
       collectionId,
       parsedRowId,
       parsedPropertyId,
-      actorId ?? body.actor_id ?? null,
+      actorId,
       { enforceAcl },
     );
     return reply.status(200).send(ButtonExecutionResponseSchema.parse(result));
@@ -279,7 +279,7 @@ export function registerAutomationRoutes(
 
     const result = await automationService.executeButtonBlock(body.workspace_id, body.actions, {
       pageId: body.page_id,
-      actorId: actorId ?? body.actor_id ?? null,
+      actorId,
       enforceAcl,
     });
     return reply.status(200).send(ButtonExecutionResponseSchema.parse(result));

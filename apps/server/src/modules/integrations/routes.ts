@@ -12,6 +12,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
+import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { OAuthService } from './oauth.js';
 import type { IntegrationsService } from './service.js';
 
@@ -49,6 +50,7 @@ export function registerIntegrationRoutes(
   integrationsService: IntegrationsService,
   oauthService: OAuthService,
   baseUrl = 'http://localhost:3001',
+  securityPolicyService?: SecurityPolicyService,
 ): void {
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
 
@@ -68,70 +70,98 @@ export function registerIntegrationRoutes(
     });
   });
 
-  // List workspace integrations
+  // List workspace integrations (active non-guest workspace member required — BUG-030)
   app.get('/api/integrations', async (request, reply) => {
     const q = (request.query ?? {}) as Record<string, unknown>;
     const workspaceId = requireUuidField(q['workspace_id'], 'workspace_id');
+    const actorId = resolveRequestActorId(request, q['actor_id']);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceMember(workspaceId, actorId, {
+        allowGuest: false,
+      });
+    }
     const results = await integrationsService.listIntegrations(workspaceId);
     return reply.status(200).send({ object: 'list', results });
   });
 
-  // Create internal or public OAuth integration
+  // Create internal or public OAuth integration (Workspace Admin required — BUG-030)
   app.post('/api/integrations', async (request, reply) => {
     const body = parseOrThrow(CreateIntegrationRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, body.actor_id);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceAdmin(body.workspace_id, actorId);
+    }
     const created = await integrationsService.createIntegration(body, actorId);
     return reply.status(201).send(created);
   });
 
-  // Get single integration
+  // Get single integration (active non-guest workspace member required — BUG-030)
   app.get('/api/integrations/:id', async (request, reply) => {
     const p = (request.params ?? {}) as Record<string, unknown>;
     const q = (request.query ?? {}) as Record<string, unknown>;
     const id = requireUuidField(p['id'], 'id');
     const workspaceId = requireUuidField(q['workspace_id'], 'workspace_id');
+    const actorId = resolveRequestActorId(request, q['actor_id']);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceMember(workspaceId, actorId, {
+        allowGuest: false,
+      });
+    }
     const item = await integrationsService.getIntegration(workspaceId, id);
     return reply.status(200).send(item);
   });
 
-  // Update integration
+  // Update integration (Workspace Admin required — BUG-030)
   app.patch('/api/integrations/:id', async (request, reply) => {
     const p = (request.params ?? {}) as Record<string, unknown>;
     const id = requireUuidField(p['id'], 'id');
     const body = parseOrThrow(UpdateIntegrationRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, body.actor_id);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceAdmin(body.workspace_id, actorId);
+    }
     const updated = await integrationsService.updateIntegration(id, body, actorId);
     return reply.status(200).send(updated);
   });
 
-  // Delete integration
+  // Delete integration (Workspace Admin required — BUG-030)
   app.delete('/api/integrations/:id', async (request, reply) => {
     const p = (request.params ?? {}) as Record<string, unknown>;
     const q = (request.query ?? {}) as Record<string, unknown>;
     const id = requireUuidField(p['id'], 'id');
     const workspaceId = requireUuidField(q['workspace_id'], 'workspace_id');
-    const actorId = resolveRequestActorId(request);
+    const actorId = resolveRequestActorId(request, q['actor_id']);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+    }
     const result = await integrationsService.deleteIntegration(workspaceId, id, actorId);
     return reply.status(200).send(result);
   });
 
-  // Rotate internal secret or OAuth client secret
+  // Rotate internal secret or OAuth client secret (Workspace Admin required — BUG-030)
   app.post('/api/integrations/:id/rotate-secret', async (request, reply) => {
     const p = (request.params ?? {}) as Record<string, unknown>;
     const b = (request.body ?? {}) as Record<string, unknown>;
     const id = requireUuidField(p['id'], 'id');
     const workspaceId = requireUuidField(b['workspace_id'], 'workspace_id');
-    const actorId = resolveRequestActorId(request);
+    const actorId = resolveRequestActorId(request, b['actor_id']);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+    }
     const rotated = await integrationsService.rotateSecret(workspaceId, id, actorId);
     return reply.status(200).send(rotated);
   });
 
-  // Revoke an OAuth grant
+  // Revoke an OAuth grant (Workspace Admin required — BUG-030)
   app.delete('/api/integrations/grants/:grantId', async (request, reply) => {
     const p = (request.params ?? {}) as Record<string, unknown>;
     const q = (request.query ?? {}) as Record<string, unknown>;
     const grantId = requireUuidField(p['grantId'], 'grantId');
     const workspaceId = requireUuidField(q['workspace_id'], 'workspace_id');
+    const actorId = resolveRequestActorId(request, q['actor_id']);
+    if (securityPolicyService) {
+      await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+    }
     const res = await integrationsService.revokeGrant(workspaceId, grantId);
     return reply.status(200).send(res);
   });

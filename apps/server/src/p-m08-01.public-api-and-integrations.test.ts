@@ -7,7 +7,9 @@ import { buildServer } from './app.js';
 import { createDatabase } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import type { Database } from './db/types.js';
-import { hashSecret } from './modules/integrations/service.js';
+import { IdentityService } from './modules/identity/service.js';
+import { IntegrationsService, hashSecret } from './modules/integrations/service.js';
+import { PermissionsService } from './modules/permissions/service.js';
 
 const DATABASE_URL =
   process.env['DATABASE_URL'] ??
@@ -722,12 +724,20 @@ describe('P-M08-01 — Notion-Compatible Public REST API (/v1/*), Integrations &
       payload: { workspace_id: legacyWsId, title: 'Legacy Unconnected Page', type: 'page' },
     });
     const legacyPageId = (legacyPage.json() as { id: string }).id;
-    const legacyBotRes = await app.inject({
-      method: 'POST',
-      url: '/api/integrations',
-      payload: { workspace_id: legacyWsId, name: 'Legacy Bot', kind: 'internal' },
-    });
-    const legacyBotSecret = (legacyBotRes.json() as { secret: string }).secret;
+    const legacyIdentitySvc = new IdentityService(db);
+    const legacyPermSvc = new PermissionsService(db, legacyIdentitySvc);
+    const legacyIntSvc = new IntegrationsService(db, legacyPermSvc);
+    const legacyBot = await legacyIntSvc.createIntegration(
+      {
+        workspace_id: legacyWsId,
+        name: 'Legacy Bot',
+        description: '',
+        kind: 'internal',
+        redirect_uris: [],
+      },
+      null,
+    );
+    const legacyBotSecret = legacyBot.secret!;
 
     const legacyGet = await app.inject({
       method: 'GET',

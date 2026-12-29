@@ -25,6 +25,10 @@ import * as Y from 'yjs';
 import type { Database } from '../db/types.js';
 import type { AuthAdapter } from '../modules/identity/auth-adapter.js';
 import type { PermissionsService } from '../modules/permissions/service.js';
+import {
+  type SecurityPolicyService,
+  evaluateSessionMfaRequirement,
+} from '../modules/security/policy-service.js';
 import type { RateLimitService } from '../modules/security/rate-limit-service.js';
 import { type ParsedValkeyConnectionConfig, parseValkeyUrl } from '../valkey.js';
 import { YjsPersistenceService, type YjsPersistenceOptions } from './yjs-persistence.js';
@@ -38,6 +42,7 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
   db?: Kysely<Database>;
   persistence?: YjsPersistenceService;
   permissionsService?: PermissionsService;
+  securityPolicyService?: SecurityPolicyService;
   authAdapter?: AuthAdapter;
   /**
    * When true, requires an authenticated session on every WebSocket room connection
@@ -86,6 +91,7 @@ export interface HocuspocusRoomAuthContext {
 
 export interface AuthenticateHocuspocusOptions {
   db?: Kysely<Database>;
+  securityPolicyService?: SecurityPolicyService;
   requireAuth?: boolean;
   allowActorSpoofing?: boolean;
 }
@@ -110,6 +116,7 @@ export async function authenticateHocuspocusRoom(
   const { kind, workspaceId, resourceId } = parseRealtimeRoomName(data.documentName);
 
   let actorId: string | null = null;
+  let sessionMfaVerifiedAt: string | null | undefined = undefined;
 
   // 1. Resolve session from Cookie / Authorization header via AuthAdapter
   if (authAdapter && data.requestHeaders) {
@@ -126,6 +133,7 @@ export async function authenticateHocuspocusRoom(
       const session = await authAdapter.getSession(headers);
       if (session) {
         actorId = session.user.id;
+        sessionMfaVerifiedAt = session.session.mfa_verified_at ?? null;
       }
     }
   }
@@ -156,6 +164,7 @@ export async function authenticateHocuspocusRoom(
       const session = await authAdapter.getSession(headers);
       if (session) {
         actorId = session.user.id;
+        sessionMfaVerifiedAt = session.session.mfa_verified_at ?? null;
       }
     }
   }
@@ -164,6 +173,22 @@ export async function authenticateHocuspocusRoom(
   // so legacy-open workspaces (0 members) cannot be accessed or mutated anonymously.
   if (options.requireAuth && !actorId) {
     throw new Error('Unauthorized: authentication required');
+  }
+
+  // Enforce server-side MFA verification on authenticated WebSocket sessions (BUG-029)
+  if (actorId && sessionMfaVerifiedAt === null) {
+    const mfaCheck = options.securityPolicyService
+      ? await options.securityPolicyService.evaluateUserMfaRequirement(actorId, workspaceId)
+      : options.db
+        ? await evaluateSessionMfaRequirement(options.db, actorId, {
+            targetWorkspaceId: workspaceId,
+          })
+        : { mfaRequired: false, mfaEnrolled: false };
+    if (mfaCheck.mfaRequired) {
+      throw new Error(
+        'Forbidden: mfa_required — multi-factor authentication verification is required for WebSocket access',
+      );
+    }
   }
 
   // 3. For `db:<workspaceId>:<collectionId>` rooms, resolve collection -> backing block_id
@@ -243,7 +268,11 @@ export function createAclAuthExtension(
   permissionsService: PermissionsService,
   authAdapter?: AuthAdapter,
   db?: Kysely<Database>,
-  options: { requireAuth?: boolean; allowActorSpoofing?: boolean } = {},
+  options: {
+    requireAuth?: boolean;
+    allowActorSpoofing?: boolean;
+    securityPolicyService?: SecurityPolicyService;
+  } = {},
 ): Extension {
   return {
     extensionName: 'yesson-acl-auth',
@@ -251,6 +280,9 @@ export function createAclAuthExtension(
     async onAuthenticate(data: onAuthenticatePayload): Promise<HocuspocusRoomAuthContext> {
       return authenticateHocuspocusRoom(permissionsService, authAdapter, data, {
         ...(db ? { db } : {}),
+        ...(options.securityPolicyService
+          ? { securityPolicyService: options.securityPolicyService }
+          : {}),
         ...(options.requireAuth !== undefined ? { requireAuth: options.requireAuth } : {}),
         ...(options.allowActorSpoofing !== undefined
           ? { allowActorSpoofing: options.allowActorSpoofing }
@@ -563,6 +595,9 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
   if (options.permissionsService) {
     extensions.push(
       createAclAuthExtension(options.permissionsService, options.authAdapter, options.db, {
+        ...(options.securityPolicyService
+          ? { securityPolicyService: options.securityPolicyService }
+          : {}),
         ...(options.requireAuth !== undefined ? { requireAuth: options.requireAuth } : {}),
         ...(options.allowActorSpoofing !== undefined
           ? { allowActorSpoofing: options.allowActorSpoofing }

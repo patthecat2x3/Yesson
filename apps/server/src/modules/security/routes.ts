@@ -39,7 +39,7 @@ import { isRemoteRequest } from './local-only-guard.js';
 import type { SecurityPolicyService } from './policy-service.js';
 import { parseSamlIdpMetadataXml } from './saml.js';
 import { ScimHttpError, type ScimService } from './scim-service.js';
-import type { SsoService } from './sso-service.js';
+import { type SsoService, validateSafeSsoRedirectTo } from './sso-service.js';
 
 function parseOrThrow<T>(
   schema: {
@@ -178,13 +178,15 @@ export function registerSecurityRoutes(
       return reply.status(200).send(WorkspaceSecurityPolicySchema.parse(updated));
     });
 
-    // Readable by any workspace member so UI accurately reflects disabled toggles
+    // Readable by any active workspace member so UI accurately reflects disabled toggles
     app.get(`${prefix}/:workspaceId/security/effective-policy`, async (request, reply) => {
       const workspaceId = parseOrThrow(
         uuidV7Schema,
         (request.params as Record<string, unknown>)['workspaceId'],
       );
       const query = request.query as Record<string, unknown>;
+      const actorId = resolveRequestActorId(request, query?.['actor_id']);
+      await policyService.assertWorkspaceMember(workspaceId, actorId);
       const rawTs = query?.['teamspace_id'];
       const teamspaceId =
         typeof rawTs === 'string' && rawTs.length > 0 ? parseOrThrow(uuidV7Schema, rawTs) : null;
@@ -197,13 +199,15 @@ export function registerSecurityRoutes(
       return reply.status(200).send(EffectiveSecurityPolicySchema.parse(effective));
     });
 
-    // Full 5-tier tightening-only security profile matrix + live exposure warnings (MS-14 Part 2)
+    // Full 5-tier tightening-only security profile matrix + live exposure warnings (Admin)
     app.get(`${prefix}/:workspaceId/security/profile`, async (request, reply) => {
       const workspaceId = parseOrThrow(
         uuidV7Schema,
         (request.params as Record<string, unknown>)['workspaceId'],
       );
       const query = request.query as Record<string, unknown>;
+      const actorId = resolveRequestActorId(request, query?.['actor_id']);
+      await policyService.assertWorkspaceAdmin(workspaceId, actorId);
       const rawTs = query?.['teamspace_id'];
       const teamspaceId =
         typeof rawTs === 'string' && rawTs.length > 0 ? parseOrThrow(uuidV7Schema, rawTs) : null;
@@ -381,6 +385,8 @@ export function registerSecurityRoutes(
         'Instance security config service unavailable',
       );
     }
+    const actorId = resolveRequestActorId(request);
+    await policyService.assertInstanceOwner(actorId);
     const remoteCheck = isRemoteRequest(request, {
       serverHost: instanceConfigService.getServerHost(),
     });
@@ -521,11 +527,11 @@ export function registerSecurityRoutes(
     });
 
     applySetCookieHeaders(reply, result.setCookieHeaders);
-    const wantsJson =
-      (request.headers.accept ?? '').includes('application/json') || !result.redirect_to;
+    const safeRedirect = validateSafeSsoRedirectTo(result.redirect_to);
+    const wantsJson = (request.headers.accept ?? '').includes('application/json') || !safeRedirect;
 
-    if (!wantsJson && result.redirect_to) {
-      return reply.redirect(result.redirect_to);
+    if (!wantsJson && safeRedirect) {
+      return reply.redirect(safeRedirect);
     }
 
     return reply.status(200).send({
@@ -535,7 +541,7 @@ export function registerSecurityRoutes(
       }),
       workspace_id: result.workspace_id,
       provider_id: result.provider_id,
-      redirect_to: result.redirect_to,
+      redirect_to: safeRedirect,
     });
   });
 
@@ -558,14 +564,15 @@ export function registerSecurityRoutes(
 
     const result = await ssoService.handleOidcCallback(providerId, { code, state });
     applySetCookieHeaders(reply, result.setCookieHeaders);
+    const safeRedirect = validateSafeSsoRedirectTo(result.redirect_to);
 
     const wantsJson =
       (request.headers.accept ?? '').includes('application/json') ||
       query['format'] === 'json' ||
-      !result.redirect_to;
+      !safeRedirect;
 
-    if (!wantsJson && result.redirect_to) {
-      return reply.redirect(result.redirect_to);
+    if (!wantsJson && safeRedirect) {
+      return reply.redirect(safeRedirect);
     }
 
     return reply.status(200).send({
@@ -575,7 +582,7 @@ export function registerSecurityRoutes(
       }),
       workspace_id: result.workspace_id,
       provider_id: result.provider_id,
-      redirect_to: result.redirect_to,
+      redirect_to: safeRedirect,
     });
   });
 

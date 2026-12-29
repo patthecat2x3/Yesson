@@ -114,14 +114,24 @@ describe('P-M09-02: Private Teamspaces, Wiki Verification, Immutable Audit Log, 
       ])
       .execute();
 
-    // Add owner first
-    const addOwnerRes = await app.inject({
-      method: 'POST',
-      url: `/api/workspaces/${workspaceId}/members`,
-      headers: { 'x-actor-id': ownerId },
-      payload: { user_id: ownerId, role: 'workspace_owner', actor_id: ownerId },
-    });
-    expect(addOwnerRes.statusCode).toBe(201);
+    // Seed owner directly as initial workspace_owner (0-member workspaces fail closed on POST /members — BUG-030)
+    await db
+      .insertInto('workspace_member')
+      .values({
+        id: createUuidV7(),
+        workspace_id: workspaceId,
+        user_id: ownerId,
+        role: 'workspace_owner',
+        status: 'active',
+        scim_managed: false,
+        external_id: null,
+        suspended_at: null,
+        invited_by: ownerId,
+        joined_at: now,
+        created_at: now,
+        updated_at: now,
+      })
+      .execute();
   });
 
   afterAll(async () => {

@@ -174,7 +174,7 @@ describe('P-M04-04 / TC-M04 / ISS-02 — 50 Simultaneous Yjs Co-Editors 30-Secon
         subject_id: null,
         level: 'can_edit',
       },
-      null,
+      editorUserIds[0]!,
     );
   }, 40_000);
 

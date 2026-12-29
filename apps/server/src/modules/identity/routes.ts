@@ -113,8 +113,10 @@ export function registerIdentityRoutes(
   app.post('/api/auth/sign-up/email', async (request, reply) => {
     const body = parseOrThrow(SignUpEmailRequestSchema, request.body);
     const result = await authAdapter.signUpEmail(body);
-    if (securityPolicyService) {
-      await securityPolicyService.applyDomainAutoJoin(result.user.id, result.user.email);
+    if (securityPolicyService && result.user.email_verified === true) {
+      await securityPolicyService.applyDomainAutoJoin(result.user.id, result.user.email, {
+        emailVerified: true,
+      });
     }
     applySetCookieHeaders(reply, result.setCookieHeaders);
     return reply.status(201).send(
@@ -557,7 +559,7 @@ export function registerIdentityRoutes(
   }
 
   // ---------------------------------------------------------------------------
-  // Users
+  // Users (Strictly scoped to self or active non-guest co-members — BUG-030)
   // ---------------------------------------------------------------------------
 
   app.get('/api/users/:userId', async (request, reply) => {
@@ -565,12 +567,16 @@ export function registerIdentityRoutes(
       uuidV7Schema,
       (request.params as Record<string, unknown>)['userId'],
     );
-    const user = await identityService.getUser(userId);
+    const actorId = resolveRequestActorId(
+      request,
+      (request.query as Record<string, unknown>)?.['actor_id'],
+    );
+    const user = await identityService.getUserForActor(userId, actorId);
     return reply.status(200).send(UserSchema.parse(user));
   });
 
   // ---------------------------------------------------------------------------
-  // Workspace Members (Unlimited members & guests per R1)
+  // Workspace Members (Unlimited members & guests per R1; Admin/Member ACLs — BUG-030)
   // ---------------------------------------------------------------------------
 
   const memberPrefixes = ['/api/workspaces', '/internal/workspaces'] as const;
@@ -581,6 +587,13 @@ export function registerIdentityRoutes(
         uuidV7Schema,
         (request.params as Record<string, unknown>)['workspaceId'],
       );
+      const actorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceMemberAccess(workspaceId, actorId, {
+        allowGuest: false,
+      });
       const results = await identityService.listMembers(workspaceId);
       return reply
         .status(200)
@@ -596,7 +609,9 @@ export function registerIdentityRoutes(
         ...((request.body as Record<string, unknown>) ?? {}),
         workspace_id: workspaceId,
       });
-      const created = await identityService.addMember(body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
+      const created = await identityService.addMember({ ...body, actor_id: actorId }, actorId);
       return reply.status(201).send(WorkspaceMemberSchema.parse(created));
     });
 
@@ -608,7 +623,13 @@ export function registerIdentityRoutes(
         ...((request.body as Record<string, unknown>) ?? {}),
         workspace_id: workspaceId,
       });
-      const updated = await identityService.updateMemberRole(userId, body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
+      const updated = await identityService.updateMemberRole(
+        userId,
+        { ...body, actor_id: actorId },
+        actorId,
+      );
       return reply.status(200).send(WorkspaceMemberSchema.parse(updated));
     });
 
@@ -616,7 +637,11 @@ export function registerIdentityRoutes(
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const userId = parseOrThrow(uuidV7Schema, params['userId']);
-      const actorId = request.actorId ?? null;
+      const actorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
       const result = await identityService.removeMember(workspaceId, userId, actorId);
       return reply.status(200).send(result);
     });
@@ -627,6 +652,13 @@ export function registerIdentityRoutes(
         uuidV7Schema,
         (request.params as Record<string, unknown>)['workspaceId'],
       );
+      const actorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceMemberAccess(workspaceId, actorId, {
+        allowGuest: false,
+      });
       const results = await identityService.listGroups(workspaceId);
       return reply
         .status(200)
@@ -642,7 +674,9 @@ export function registerIdentityRoutes(
         ...((request.body as Record<string, unknown>) ?? {}),
         workspace_id: workspaceId,
       });
-      const created = await identityService.createGroup(body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
+      const created = await identityService.createGroup({ ...body, actor_id: actorId });
       return reply.status(201).send(WorkspaceGroupSchema.parse(created));
     });
 
@@ -654,6 +688,11 @@ export function registerIdentityRoutes(
         ...((request.body as Record<string, unknown>) ?? {}),
         workspace_id: workspaceId,
       });
+      const actorId = resolveRequestActorId(
+        request,
+        (request.body as Record<string, unknown> | undefined)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
       const updated = await identityService.updateGroup(groupId, body);
       return reply.status(200).send(WorkspaceGroupSchema.parse(updated));
     });
@@ -662,6 +701,11 @@ export function registerIdentityRoutes(
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const actorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
       const result = await identityService.deleteGroup(workspaceId, groupId);
       return reply.status(200).send(result);
     });
@@ -670,6 +714,13 @@ export function registerIdentityRoutes(
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
+      const actorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceMemberAccess(workspaceId, actorId, {
+        allowGuest: false,
+      });
       const results = await identityService.listGroupMembers(workspaceId, groupId);
       return reply
         .status(200)
@@ -684,7 +735,12 @@ export function registerIdentityRoutes(
         ...((request.body as Record<string, unknown>) ?? {}),
         workspace_id: workspaceId,
       });
-      const created = await identityService.addGroupMember(groupId, body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
+      const created = await identityService.addGroupMember(groupId, {
+        ...body,
+        actor_id: actorId,
+      });
       return reply.status(201).send(WorkspaceGroupMemberSchema.parse(created));
     });
 
@@ -693,6 +749,11 @@ export function registerIdentityRoutes(
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const groupId = parseOrThrow(uuidV7Schema, params['groupId']);
       const userId = parseOrThrow(uuidV7Schema, params['userId']);
+      const actorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
+      await identityService.assertWorkspaceAdminAccess(workspaceId, actorId);
       const result = await identityService.removeGroupMember(workspaceId, groupId, userId);
       return reply.status(200).send(result);
     });
@@ -711,7 +772,7 @@ export function registerIdentityRoutes(
       const allInvites = await identityService.listGuestInvites(workspaceId, blockId);
       // Zero-leak: invite emails and acceptance tokens are only visible to actors who can
       // `share` the invited block (Full access). Everyone else sees an empty list.
-      const listActorId = request.actorId ?? null;
+      const listActorId = resolveRequestActorId(request, query['actor_id']);
       let results = allInvites;
       if (permissionsService) {
         const shareable = new Map<string, boolean>();
@@ -739,7 +800,7 @@ export function registerIdentityRoutes(
         ...((request.body as Record<string, unknown>) ?? {}),
         workspace_id: workspaceId,
       });
-      const effectiveActorId = request.actorId ?? body.actor_id ?? null;
+      const effectiveActorId = resolveRequestActorId(request, body.actor_id);
       if (permissionsService) {
         await permissionsService.assertCan(workspaceId, body.block_id, effectiveActorId, 'share');
       }
@@ -757,7 +818,10 @@ export function registerIdentityRoutes(
       const params = request.params as Record<string, unknown>;
       const workspaceId = parseOrThrow(uuidV7Schema, params['workspaceId']);
       const inviteId = parseOrThrow(uuidV7Schema, params['inviteId']);
-      const revokeActorId = request.actorId ?? null;
+      const revokeActorId = resolveRequestActorId(
+        request,
+        (request.query as Record<string, unknown>)?.['actor_id'],
+      );
       if (permissionsService) {
         const existingInvite = await identityService.getGuestInvite(workspaceId, inviteId);
         if (!existingInvite) {
@@ -770,11 +834,7 @@ export function registerIdentityRoutes(
           'share',
         );
       }
-      const revoked = await identityService.revokeGuestInvite(
-        workspaceId,
-        inviteId,
-        request.actorId ?? null,
-      );
+      const revoked = await identityService.revokeGuestInvite(workspaceId, inviteId, revokeActorId);
       return reply.status(200).send(GuestInviteSchema.parse(revoked));
     });
   }
@@ -783,7 +843,8 @@ export function registerIdentityRoutes(
   for (const path of ['/api/guest-invites/accept', '/internal/guest-invites/accept'] as const) {
     app.post(path, async (request, reply) => {
       const body = parseOrThrow(AcceptGuestInviteRequestSchema, request.body);
-      const result = await identityService.acceptGuestInvite(body, request.actorId ?? null);
+      const actorId = resolveRequestActorId(request, body.user_id);
+      const result = await identityService.acceptGuestInvite(body, actorId);
       return reply.status(200).send({
         invite: GuestInviteSchema.parse(result.invite),
         member: WorkspaceMemberSchema.parse(result.member),

@@ -468,13 +468,17 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
       });
 
       // Explicitly connect the integration bot user to the workspace-level page it created
-      await deps.permissionsService.upsertRule({
-        workspace_id: auth.workspaceId,
-        block_id: createdPage.id,
-        subject_type: 'user',
-        subject_id: auth.botUserId,
-        level: 'can_edit',
-      });
+      await deps.permissionsService.upsertRule(
+        {
+          workspace_id: auth.workspaceId,
+          block_id: createdPage.id,
+          subject_type: 'user',
+          subject_id: auth.botUserId,
+          level: 'can_edit',
+        },
+        auth.botUserId,
+        { skipAclCheck: true },
+      );
 
       if (body.children && body.children.length > 0) {
         const pageRow = await deps.db
@@ -1125,13 +1129,17 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
 
       // If created at workspace root, grant bot user explicit connection
       if (parentId === null) {
-        await deps.permissionsService.upsertRule({
-          workspace_id: auth.workspaceId,
-          block_id: created.block_id,
-          subject_type: 'user',
-          subject_id: auth.botUserId,
-          level: 'can_edit',
-        });
+        await deps.permissionsService.upsertRule(
+          {
+            workspace_id: auth.workspaceId,
+            block_id: created.block_id,
+            subject_type: 'user',
+            subject_id: auth.botUserId,
+            level: 'can_edit',
+          },
+          auth.botUserId,
+          { skipAclCheck: true },
+        );
       }
 
       return reply.status(200).send(

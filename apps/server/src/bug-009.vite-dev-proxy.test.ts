@@ -136,9 +136,11 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
   it('forwards /api/* feature routes with /api intact (matching direct API server)', async () => {
     const integrationsDirect = await fetch(
       `${apiAddress}/api/integrations?workspace_id=${workspaceId}`,
+      { headers: { 'x-actor-id': userId } },
     );
     const integrationsProxied = await fetch(
       `${viteUrl}/api/integrations?workspace_id=${workspaceId}`,
+      { headers: { 'x-actor-id': userId } },
     );
     expect(integrationsDirect.status).toBe(200);
     expect(integrationsProxied.status).toBe(200);

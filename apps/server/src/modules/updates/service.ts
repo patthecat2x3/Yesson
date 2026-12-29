@@ -95,7 +95,7 @@ export class UpdatesService {
       options.enforceAcl ?? false,
     );
 
-    const effectiveUser = options.actorId ?? options.userId ?? 'local-user';
+    const effectiveUser = options.actorId ?? 'local-user';
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
 
     let activityQuery = this.db
@@ -143,7 +143,7 @@ export class UpdatesService {
   ): Promise<PageFollowStatus> {
     await this.assertPageAccess(input.workspace_id, pageId, actorId, 'read', enforceAcl);
 
-    const effectiveUser = actorId ?? input.user_id ?? 'local-user';
+    const effectiveUser = actorId ?? 'local-user';
 
     if (input.following) {
       await this.db
@@ -190,7 +190,9 @@ export class UpdatesService {
     const requiredAction = input.action === 'created' ? 'comment' : 'edit';
     await this.assertPageAccess(input.workspace_id, pageId, actorId, requiredAction, enforceAcl);
 
-    const effectiveActor = actorId ?? input.author_id ?? 'local-user';
+    const effectiveActor = actorId ?? 'local-user';
+    const suggestionAuthorId =
+      input.action === 'created' ? effectiveActor : (input.author_id ?? effectiveActor);
     const now = new Date();
     const eventType = `suggestion.${input.action}`;
 
@@ -220,7 +222,7 @@ export class UpdatesService {
           metadata: JSON.stringify({
             suggestion_id: input.suggestion_id,
             action: input.action,
-            author_id: input.author_id ?? effectiveActor,
+            author_id: suggestionAuthorId,
             inserted_text: input.inserted_text ?? '',
             deleted_text: input.deleted_text ?? '',
             block_uuid: input.block_uuid ?? null,
@@ -240,7 +242,7 @@ export class UpdatesService {
             page_id: pageId,
             suggestion_id: input.suggestion_id,
             action: input.action,
-            author_id: input.author_id ?? effectiveActor,
+            author_id: suggestionAuthorId,
             inserted_text: input.inserted_text ?? '',
             deleted_text: input.deleted_text ?? '',
             block_uuid: input.block_uuid ?? null,

@@ -19,6 +19,7 @@ import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import type { Database } from './db/types.js';
+import { generateTotpCodeForSecret } from './modules/identity/mfa-service.js';
 import {
   CSRF_COOKIE_NAME,
   CSRF_HEADER_NAME,
@@ -708,6 +709,34 @@ describe('P-M14-02: Architecture-Enforced Local-only Mode & 5-Tier Tightening-On
     appsToClose.push(app);
 
     const owner = await signUpOn(app, 'policy-owner');
+
+    // Enroll and verify TOTP so admin satisfies mandatory MFA under explicit medium/high presets (BUG-029)
+    const enrollRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/mfa/totp/enroll',
+      headers: {
+        host: '127.0.0.1:3001',
+        origin: 'http://127.0.0.1:3001',
+        'sec-fetch-site': 'same-origin',
+        cookie: owner.cookieHeader,
+        [CSRF_HEADER_NAME]: owner.csrf,
+      },
+    });
+    expect(enrollRes.statusCode, enrollRes.body).toBe(201);
+    const { secret } = enrollRes.json() as { secret: string };
+    const verifyRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/mfa/totp/verify',
+      headers: {
+        host: '127.0.0.1:3001',
+        origin: 'http://127.0.0.1:3001',
+        'sec-fetch-site': 'same-origin',
+        cookie: owner.cookieHeader,
+        [CSRF_HEADER_NAME]: owner.csrf,
+      },
+      payload: { code: generateTotpCodeForSecret(secret) },
+    });
+    expect(verifyRes.statusCode, verifyRes.body).toBe(200);
 
     const wsRes = await app.inject({
       method: 'POST',

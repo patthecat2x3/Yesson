@@ -582,7 +582,8 @@ describe('P-M19-03 / TC-M19 — Hybrid RRF Retrieval, Resumable Crash-Safe Backf
         subject_id: owner.userId,
         level: 'full_access',
       },
-      null,
+      owner.userId,
+      { skipAclCheck: true },
     );
     for (const { level, actor } of levelActors) {
       await permissionsService.upsertRule(
@@ -633,7 +634,8 @@ describe('P-M19-03 / TC-M19 — Hybrid RRF Retrieval, Resumable Crash-Safe Backf
         subject_id: owner.userId,
         level: 'full_access',
       },
-      null,
+      owner.userId,
+      { skipAclCheck: true },
     );
     const guestRule = await permissionsService.upsertRule(
       {

@@ -44,7 +44,7 @@ export function registerUpdateRoutes(app: FastifyInstance, updatesService: Updat
         ? parseOrThrow(PageActivityCategorySchema, q['category'])
         : undefined;
     const limit = typeof q['limit'] === 'string' ? Number(q['limit']) : undefined;
-    const actorId = resolveRequestActorId(request, q['actor_id']);
+    const actorId = resolveRequestActorId(request, q['actor_id'] ?? userId);
 
     const res = await updatesService.listPageUpdates(workspaceId, pageId, {
       ...(userId ? { userId } : {}),

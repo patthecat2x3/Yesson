@@ -182,9 +182,7 @@ export class PermissionsService {
     blockId: string,
     actorId: string | null = null,
   ): Promise<PermissionRule[]> {
-    if (actorId) {
-      await this.assertCan(workspaceId, blockId, actorId, 'read');
-    }
+    await this.assertCan(workspaceId, blockId, actorId, 'read');
     const rows = await this.db
       .selectFrom('permission_rule')
       .selectAll()
@@ -197,10 +195,11 @@ export class PermissionsService {
 
   async upsertRule(
     input: UpsertPermissionRuleRequest,
-    enforceActorId?: string | null,
+    enforceActorId: string | null = null,
+    options: { skipAclCheck?: boolean } = {},
   ): Promise<PermissionRule> {
-    const actorId = enforceActorId !== undefined ? enforceActorId : (input.actor_id ?? null);
-    if (actorId) {
+    const actorId = enforceActorId ?? null;
+    if (!options.skipAclCheck) {
       await this.assertCan(input.workspace_id, input.block_id, actorId, 'share');
     }
 
@@ -309,9 +308,7 @@ export class PermissionsService {
       throw new HttpError(404, 'not_found', `Permission rule ${ruleId} not found`);
     }
 
-    if (actorId) {
-      await this.assertCan(workspaceId, existing.block_id, actorId, 'share');
-    }
+    await this.assertCan(workspaceId, existing.block_id, actorId, 'share');
 
     await this.db.transaction().execute(async (trx) => {
       await trx
@@ -345,9 +342,7 @@ export class PermissionsService {
     restrictAccess: boolean,
     actorId: string | null = null,
   ): Promise<{ block_id: string; restrict_access: boolean }> {
-    if (actorId) {
-      await this.assertCan(workspaceId, blockId, actorId, 'share');
-    }
+    await this.assertCan(workspaceId, blockId, actorId, 'share');
 
     const block = await this.db
       .selectFrom('block')

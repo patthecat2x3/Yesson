@@ -85,7 +85,7 @@ export class WikiVerificationService {
     actorId: string | null = null,
     now: Date = new Date(),
   ): Promise<PageVerification> {
-    const effectiveActor = actorId ?? input.actor_id ?? null;
+    const effectiveActor = actorId;
     await this.permissionsService.assertCan(input.workspace_id, blockId, effectiveActor, 'edit');
 
     const block = await this.db

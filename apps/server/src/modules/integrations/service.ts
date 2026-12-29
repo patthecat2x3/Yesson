@@ -243,7 +243,7 @@ export class IntegrationsService {
     const appId = createUuidV7();
     const botUserId = createUuidV7();
     const now = new Date();
-    const effectiveActor = actorId ?? input.actor_id ?? null;
+    const effectiveActor = actorId;
     // External Web-AI OAuth 2.1 apps default to read-only scopes unless write capabilities are explicitly opted in.
     const defaultCaps =
       input.kind === 'public_oauth'
@@ -398,7 +398,7 @@ export class IntegrationsService {
     }
 
     const now = new Date();
-    const effectiveActor = actorId ?? input.actor_id ?? null;
+    const effectiveActor = actorId;
 
     await this.db.transaction().execute(async (trx) => {
       const nextCaps = input.capabilities
@@ -728,7 +728,7 @@ export class IntegrationsService {
     const capabilities = parseCapabilities(app.capabilities);
     const level: PermissionLevel =
       input.level ?? defaultPermissionLevelForCapabilities(capabilities);
-    const effectiveActor = actorId ?? input.actor_id ?? null;
+    const effectiveActor = actorId;
 
     await this.permissionsService.upsertRule(
       {
@@ -761,9 +761,7 @@ export class IntegrationsService {
       throw new HttpError(404, 'not_found', `Integration ${appId} not found`);
     }
 
-    if (actorId) {
-      await this.permissionsService.assertCan(workspaceId, pageId, actorId, 'share');
-    }
+    await this.permissionsService.assertCan(workspaceId, pageId, actorId, 'share');
 
     await this.db
       .deleteFrom('permission_rule')

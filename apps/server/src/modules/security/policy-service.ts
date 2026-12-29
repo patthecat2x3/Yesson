@@ -190,6 +190,40 @@ export class SecurityPolicyService {
   }
 
   /**
+   * Enforces active workspace membership (optionally excluding external guests).
+   * Fail-closed: returns 404 if workspace does not exist, 401 if unauthenticated,
+   * 403 if the actor is not an active member (or is a guest when `allowGuest === false`).
+   */
+  async assertWorkspaceMember(
+    workspaceId: string,
+    actorId: string | null,
+    options: { allowGuest?: boolean } = {},
+  ): Promise<{ role: 'workspace_owner' | 'membership_admin' | 'member' | 'guest' }> {
+    await this.assertWorkspaceExists(workspaceId);
+
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
+
+    const member = await this.db
+      .selectFrom('workspace_member')
+      .select(['role', 'status'])
+      .where('workspace_id', '=', workspaceId)
+      .where('user_id', '=', actorId)
+      .executeTakeFirst();
+
+    if (!member || member.status !== 'active') {
+      throw new HttpError(403, 'forbidden', 'Workspace membership required');
+    }
+
+    if (options.allowGuest === false && member.role === 'guest') {
+      throw new HttpError(403, 'forbidden', 'Workspace member privileges required');
+    }
+
+    return { role: member.role };
+  }
+
+  /**
    * Enforces workspace admin authorization (`workspace_owner` or `membership_admin`).
    * Fail-closed: zero-member workspaces are NEVER granted silent admin access —
    * they must complete the explicit one-time First-Admin Bootstrap flow.
@@ -215,6 +249,59 @@ export class SecurityPolicyService {
     ) {
       throw new HttpError(403, 'forbidden', 'Workspace administrator privileges required');
     }
+  }
+
+  /**
+   * Verifies that `email`'s domain is verified and exclusively owned by `workspaceId`
+   * (no other workspace claims verified ownership of the same domain).
+   */
+  async isVerifiedDomainOwnedByWorkspace(workspaceId: string, email: string): Promise<boolean> {
+    const normalized = email.trim().toLowerCase();
+    const atIndex = normalized.lastIndexOf('@');
+    if (atIndex === -1) {
+      return false;
+    }
+    const domain = normalized.slice(atIndex + 1);
+    if (!domain) {
+      return false;
+    }
+
+    const policies = await this.db
+      .selectFrom('workspace_security_policy')
+      .select(['workspace_id', 'allowed_email_domains'])
+      .execute();
+
+    let ownedByTarget = false;
+    for (const p of policies) {
+      const domains = parseAllowedEmailDomains(p.allowed_email_domains);
+      const hasVerified = domains.some((d) => d.domain === domain && d.verified);
+      if (!hasVerified) continue;
+      if (p.workspace_id === workspaceId) {
+        ownedByTarget = true;
+      } else {
+        // Domain claimed by another workspace -> not exclusively owned
+        return false;
+      }
+    }
+
+    return ownedByTarget;
+  }
+
+  /**
+   * Evaluates whether `userId` must satisfy MFA verification for the current session:
+   * 1. Always required when the user has MFA enrolled (enabled TOTP or >=1 Passkey).
+   * 2. Required when an explicitly configured instance or workspace policy mandates MFA
+   *    (`mfa_enforcement === 'all'` for any active member, or `'admins'` for active
+   *    `workspace_owner` / `membership_admin`).
+   */
+  async evaluateUserMfaRequirement(
+    userId: string,
+    targetWorkspaceId?: string | null,
+  ): Promise<{ mfaRequired: boolean; mfaEnrolled: boolean }> {
+    return evaluateSessionMfaRequirement(this.db, userId, {
+      ...(targetWorkspaceId !== undefined ? { targetWorkspaceId } : {}),
+      instanceConfigService: this.instanceConfigService,
+    });
   }
 
   /**
@@ -546,6 +633,31 @@ export class SecurityPolicyService {
           ? parseAllowedEmailDomains(existing.allowed_email_domains)
           : [];
 
+    // Enforce exclusive verified domain ownership across workspaces (BUG-031)
+    if (input.allowed_email_domains !== undefined) {
+      const verifiedClaimed = new Set(nextDomains.filter((d) => d.verified).map((d) => d.domain));
+      if (verifiedClaimed.size > 0) {
+        const otherPolicies = await this.db
+          .selectFrom('workspace_security_policy')
+          .select(['workspace_id', 'allowed_email_domains'])
+          .where('workspace_id', '!=', workspaceId)
+          .execute();
+        for (const other of otherPolicies) {
+          const otherDomains = parseAllowedEmailDomains(other.allowed_email_domains);
+          for (const od of otherDomains) {
+            if (od.verified && verifiedClaimed.has(od.domain)) {
+              throw new HttpError(
+                409,
+                'conflict',
+                `Domain "${od.domain}" is already verified and exclusively bound to another workspace`,
+                { reason: 'domain_already_claimed', domain: od.domain },
+              );
+            }
+          }
+        }
+      }
+    }
+
     const existingOverrides = existing
       ? parseSecurityControlOverrides(existing.control_overrides)
       : {};
@@ -576,7 +688,7 @@ export class SecurityPolicyService {
         input.disable_duplicate_to_other_workspaces ??
         existing?.disable_duplicate_to_other_workspaces ??
         false,
-      updated_by: actorId ?? input.actor_id ?? null,
+      updated_by: actorId,
       updated_at: now,
     };
 
@@ -604,7 +716,7 @@ export class SecurityPolicyService {
         .values({
           workspace_id: workspaceId,
           event_type: 'workspace_security_policy.updated',
-          actor_id: actorId ?? input.actor_id ?? null,
+          actor_id: actorId,
           payload: JSON.stringify({
             security_preset: row.security_preset,
             override_keys: Object.keys(nextOverrides),
@@ -980,9 +1092,31 @@ export class SecurityPolicyService {
   /**
    * Auto-joins a user into any workspace whose allowed email domains match the user's
    * email domain with `auto_join: true`, plus default open teamspaces.
+   * Strictly gated on `email_verified === true` (BUG-029).
    */
-  async applyDomainAutoJoin(userId: string, email: string): Promise<string[]> {
+  async applyDomainAutoJoin(
+    userId: string,
+    email: string,
+    options: { emailVerified?: boolean } = {},
+  ): Promise<string[]> {
+    if (options.emailVerified === false) {
+      return [];
+    }
+
+    const userRow = await this.db
+      .selectFrom('user')
+      .select(['email', 'email_verified', 'is_bot'])
+      .where('id', '=', userId)
+      .executeTakeFirst();
+
+    if (!userRow || userRow.is_bot || userRow.email_verified !== true) {
+      return [];
+    }
+
     const normalized = email.trim().toLowerCase();
+    if (userRow.email.trim().toLowerCase() !== normalized) {
+      return [];
+    }
     const atIndex = normalized.lastIndexOf('@');
     if (atIndex === -1) {
       return [];
@@ -1128,4 +1262,159 @@ export class SecurityPolicyService {
       disabledPublicLinkTeamspaceIds: disabledTeamspaceIds,
     };
   }
+}
+
+/**
+ * Shared server-side MFA requirement evaluator used by both HTTP `registerAuthContextHook`
+ * and Hocuspocus `authenticateHocuspocusRoom` (BUG-029).
+ *
+ * Returns `mfaRequired: true` whenever:
+ * 1. The user has an active MFA factor enrolled (enabled TOTP or >=1 WebAuthn passkey), OR
+ * 2. An explicitly configured instance/workspace security policy mandates MFA for the user's
+ *    role (`mfa_enforcement === 'all'` for any active member, or `'admins'` for active
+ *    `workspace_owner` / `membership_admin`).
+ */
+export async function evaluateSessionMfaRequirement(
+  db: Kysely<Database>,
+  userId: string,
+  options: {
+    targetWorkspaceId?: string | null;
+    instanceConfigService?: InstanceSecurityConfigService | undefined;
+  } = {},
+): Promise<{ mfaRequired: boolean; mfaEnrolled: boolean }> {
+  const [totpRow, passkeyRow, memberships] = await Promise.all([
+    db
+      .selectFrom('auth_totp_factor')
+      .select('id')
+      .where('user_id', '=', userId)
+      .where('status', '=', 'enabled')
+      .limit(1)
+      .executeTakeFirst(),
+    db
+      .selectFrom('auth_webauthn_credential')
+      .select('id')
+      .where('user_id', '=', userId)
+      .limit(1)
+      .executeTakeFirst(),
+    db
+      .selectFrom('workspace_member')
+      .select(['workspace_id', 'role'])
+      .where('user_id', '=', userId)
+      .where('status', '=', 'active')
+      .execute(),
+  ]);
+
+  const mfaEnrolled = Boolean(totpRow || passkeyRow);
+  if (mfaEnrolled) {
+    return { mfaRequired: true, mfaEnrolled: true };
+  }
+
+  const cfgLayer = options.instanceConfigService?.getInstanceConfigLayer() ?? {
+    preset: null,
+    localOnly: false,
+    overrides: {},
+  };
+  const envLayer = options.instanceConfigService?.getInstanceEnvLayer() ?? {
+    preset: null,
+    localOnly: false,
+    overrides: {},
+  };
+
+  const hasExplicitHostPolicy =
+    cfgLayer.preset !== null ||
+    cfgLayer.localOnly ||
+    cfgLayer.overrides.mfa_enforcement !== undefined ||
+    envLayer.preset !== null ||
+    envLayer.localOnly ||
+    envLayer.overrides.mfa_enforcement !== undefined;
+
+  // Check host-level explicit MFA requirement even when user has 0 memberships (for `all`)
+  if (hasExplicitHostPolicy) {
+    const hostPresetRes = resolveActivePreset({
+      instanceConfigPreset: cfgLayer.preset,
+      instanceConfigLocalOnly: cfgLayer.localOnly,
+      instanceEnvPreset: envLayer.preset,
+      instanceEnvLocalOnly: envLayer.localOnly,
+    });
+    const hostMatrix = resolveSecurityPolicyMatrix({
+      presetResolution: hostPresetRes,
+      instanceConfigOverrides: cfgLayer.overrides,
+      instanceConfigLockedByFile: options.instanceConfigService?.isLockedByPolicyFile() ?? false,
+      instanceEnvOverrides: envLayer.overrides,
+      perspective: 'instance',
+    });
+    const hostMfa = hostMatrix.controls.mfa_enforcement;
+    if (hostMfa.source !== 'default') {
+      if (hostMfa.effectiveValue === 'all') {
+        return { mfaRequired: true, mfaEnrolled: false };
+      }
+      if (
+        hostMfa.effectiveValue === 'admins' &&
+        memberships.some((m) => m.role === 'workspace_owner' || m.role === 'membership_admin')
+      ) {
+        return { mfaRequired: true, mfaEnrolled: false };
+      }
+    }
+  }
+
+  if (memberships.length === 0) {
+    return { mfaRequired: false, mfaEnrolled: false };
+  }
+
+  const relevantMemberships = options.targetWorkspaceId
+    ? memberships.filter((m) => m.workspace_id === options.targetWorkspaceId)
+    : memberships;
+
+  if (relevantMemberships.length === 0) {
+    return { mfaRequired: false, mfaEnrolled: false };
+  }
+
+  const wsIds = Array.from(new Set(relevantMemberships.map((m) => m.workspace_id)));
+  const wsPolicies = await db
+    .selectFrom('workspace_security_policy')
+    .select(['workspace_id', 'security_preset', 'control_overrides'])
+    .where('workspace_id', 'in', wsIds)
+    .execute();
+
+  const policyByWs = new Map(wsPolicies.map((p) => [p.workspace_id, p]));
+
+  for (const membership of relevantMemberships) {
+    const wsPolicy = policyByWs.get(membership.workspace_id);
+    if (!wsPolicy) continue;
+    const wsPreset = parseOptionalPreset(wsPolicy.security_preset);
+    const wsOverrides = parseSecurityControlOverrides(wsPolicy.control_overrides);
+    if (wsPreset === null && wsOverrides.mfa_enforcement === undefined && !hasExplicitHostPolicy) {
+      continue;
+    }
+
+    const presetResolution = resolveActivePreset({
+      instanceConfigPreset: cfgLayer.preset,
+      instanceConfigLocalOnly: cfgLayer.localOnly,
+      instanceEnvPreset: envLayer.preset,
+      instanceEnvLocalOnly: envLayer.localOnly,
+      workspacePreset: wsPreset,
+    });
+    const matrix = resolveSecurityPolicyMatrix({
+      presetResolution,
+      instanceConfigOverrides: cfgLayer.overrides,
+      instanceConfigLockedByFile: options.instanceConfigService?.isLockedByPolicyFile() ?? false,
+      instanceEnvOverrides: envLayer.overrides,
+      workspaceOverrides: wsOverrides,
+      perspective: 'workspace',
+    });
+    const mfaCtrl = matrix.controls.mfa_enforcement;
+    if (mfaCtrl.source === 'default') continue;
+
+    if (mfaCtrl.effectiveValue === 'all') {
+      return { mfaRequired: true, mfaEnrolled: false };
+    }
+    if (
+      mfaCtrl.effectiveValue === 'admins' &&
+      (membership.role === 'workspace_owner' || membership.role === 'membership_admin')
+    ) {
+      return { mfaRequired: true, mfaEnrolled: false };
+    }
+  }
+
+  return { mfaRequired: false, mfaEnrolled: false };
 }

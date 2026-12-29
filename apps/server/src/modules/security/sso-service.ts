@@ -57,6 +57,75 @@ function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
+/**
+ * Validates that an SSO post-login `redirect_to` target is strictly a safe,
+ * same-origin relative path (e.g. `/app?tab=security`), rejecting absolute URLs,
+ * protocol-relative URLs (`//evil.example`), backslashes (`/\evil.example`),
+ * schemes (`javascript:`, `https:`), and ASCII control characters (BUG-031).
+ */
+function hasAsciiControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function validateSafeSsoRedirectTo(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null || raw === '') {
+    return null;
+  }
+  if (
+    typeof raw !== 'string' ||
+    !raw.startsWith('/') ||
+    raw.startsWith('//') ||
+    raw.includes('\\') ||
+    hasAsciiControlChar(raw)
+  ) {
+    throw new HttpError(
+      400,
+      'validation_error',
+      'redirect_to must be a safe same-origin relative path starting with "/"',
+      { reason: 'invalid_redirect_to' },
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, 'https://yesson.invalid');
+  } catch {
+    throw new HttpError(
+      400,
+      'validation_error',
+      'redirect_to must be a safe same-origin relative path starting with "/"',
+      { reason: 'invalid_redirect_to' },
+    );
+  }
+  if (parsed.origin !== 'https://yesson.invalid' || !parsed.pathname.startsWith('/')) {
+    throw new HttpError(
+      400,
+      'validation_error',
+      'redirect_to must be a safe same-origin relative path starting with "/"',
+      { reason: 'invalid_redirect_to' },
+    );
+  }
+  return raw;
+}
+
+function assertHttpOrHttpsUrl(raw: string | null | undefined, fieldName: string): void {
+  if (!raw) return;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new HttpError(400, 'validation_error', `${fieldName} must be a valid http(s) URL`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new HttpError(400, 'validation_error', `${fieldName} must use http: or https: scheme`);
+  }
+}
+
 export interface SsoCallbackResult extends AuthSignInResult {
   workspace_id: string;
   provider_id: string;
@@ -188,6 +257,7 @@ export class SsoService {
           'Enabled SAML 2.0 providers require IdP Entity ID, SSO URL, and X.509 certificate (or IdP Metadata XML)',
         );
       }
+      assertHttpOrHttpsUrl(samlSsoUrl, 'saml_sso_url');
     }
 
     let oidcIssuer =
@@ -203,6 +273,11 @@ export class SsoService {
       if (oidcIssuer) {
         oidcIssuer = oidcIssuer.replace(/\/+$/, '');
       }
+      assertHttpOrHttpsUrl(oidcIssuer, 'oidc_issuer_url');
+      assertHttpOrHttpsUrl(input.oidc_authorization_endpoint, 'oidc_authorization_endpoint');
+      assertHttpOrHttpsUrl(input.oidc_token_endpoint, 'oidc_token_endpoint');
+      assertHttpOrHttpsUrl(input.oidc_userinfo_endpoint, 'oidc_userinfo_endpoint');
+      assertHttpOrHttpsUrl(input.oidc_jwks_uri, 'oidc_jwks_uri');
     }
 
     const encryptedSecret = input.oidc_client_secret
@@ -242,7 +317,7 @@ export class SsoService {
           oidc_scopes: input.oidc_scopes ?? 'openid email profile',
           jit_provisioning: input.jit_provisioning ?? true,
           default_role: input.default_role ?? 'member',
-          created_by: actorId ?? input.actor_id ?? null,
+          created_by: actorId,
           created_at: now,
           updated_at: now,
         })
@@ -254,7 +329,7 @@ export class SsoService {
         .values({
           workspace_id: workspaceId,
           event_type: 'sso_provider.created',
-          actor_id: actorId ?? input.actor_id ?? null,
+          actor_id: actorId,
           payload: JSON.stringify({
             provider_id: row.id,
             protocol: row.protocol,
@@ -375,7 +450,7 @@ export class SsoService {
         .values({
           workspace_id: workspaceId,
           event_type: 'sso_provider.updated',
-          actor_id: actorId ?? input.actor_id ?? null,
+          actor_id: actorId,
           payload: JSON.stringify({ provider_id: row.id, enabled: row.enabled }),
         })
         .execute();
@@ -566,6 +641,7 @@ export class SsoService {
       throw new HttpError(404, 'not_found', `Enabled SSO provider ${providerId} not found`);
     }
 
+    const safeRedirectTo = validateSafeSsoRedirectTo(input.redirect_to);
     const stateToken = crypto.randomBytes(24).toString('base64url');
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -598,7 +674,7 @@ export class SsoService {
           request_id: requestId,
           nonce: null,
           code_verifier: null,
-          redirect_to: input.redirect_to ?? null,
+          redirect_to: safeRedirectTo,
           expires_at: expiresAt,
           consumed_at: null,
         })
@@ -660,7 +736,7 @@ export class SsoService {
         request_id: null,
         nonce,
         code_verifier: codeVerifier,
-        redirect_to: input.redirect_to ?? null,
+        redirect_to: safeRedirectTo,
         expires_at: expiresAt,
         consumed_at: null,
       })
@@ -684,7 +760,24 @@ export class SsoService {
     redirectTo: string | null;
   }): Promise<SsoCallbackResult> {
     const normalizedEmail = params.email.trim().toLowerCase();
+    const safeRedirectTo = validateSafeSsoRedirectTo(params.redirectTo);
     const now = new Date();
+
+    // Enforce verified, exclusively bound domain ownership for this workspace (BUG-031)
+    const ownsVerifiedDomain = await this.policyService.isVerifiedDomainOwnedByWorkspace(
+      params.provider.workspace_id,
+      normalizedEmail,
+    );
+    if (!ownsVerifiedDomain) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Email domain is not verified and exclusively bound to this workspace for SSO',
+        { reason: 'unverified_sso_domain' },
+      );
+    }
+
+    const providerKey = `sso:${params.provider.protocol}:${params.provider.id}`;
 
     const userRow = await this.db.transaction().execute(async (trx) => {
       let user = await trx
@@ -692,6 +785,41 @@ export class SsoService {
         .selectAll()
         .where('email', '=', normalizedEmail)
         .executeTakeFirst();
+
+      if (user) {
+        if (user.is_bot) {
+          throw new HttpError(403, 'forbidden', 'Bot accounts cannot sign in via SSO');
+        }
+
+        // Prevent cross-tenant global account takeover: if this existing global user
+        // belongs to ANY other workspace, refuse binding/authenticating unless an
+        // existing auth_account link already binds them to this exact SSO provider (BUG-031).
+        const otherWorkspaceMembership = await trx
+          .selectFrom('workspace_member')
+          .select('workspace_id')
+          .where('user_id', '=', user.id)
+          .where('workspace_id', '!=', params.provider.workspace_id)
+          .limit(1)
+          .executeTakeFirst();
+
+        if (otherWorkspaceMembership) {
+          const existingProviderLink = await trx
+            .selectFrom('auth_account')
+            .select('id')
+            .where('user_id', '=', user.id)
+            .where('provider_id', '=', providerKey)
+            .limit(1)
+            .executeTakeFirst();
+          if (!existingProviderLink) {
+            throw new HttpError(
+              403,
+              'forbidden',
+              'Cross-tenant SSO authentication is forbidden for an existing account belonging to another workspace',
+              { reason: 'cross_tenant_sso_blocked' },
+            );
+          }
+        }
+      }
 
       if (!user) {
         if (!params.provider.jit_provisioning) {
@@ -776,7 +904,6 @@ export class SsoService {
         );
       }
 
-      const providerKey = `sso:${params.provider.protocol}:${params.provider.id}`;
       const existingAcc = await trx
         .selectFrom('auth_account')
         .select('id')
@@ -815,14 +942,16 @@ export class SsoService {
       return user;
     });
 
-    await this.policyService.applyDomainAutoJoin(userRow.id, userRow.email);
+    await this.policyService.applyDomainAutoJoin(userRow.id, userRow.email, {
+      emailVerified: true,
+    });
     const sessionResult = await this.authAdapter.createSessionForUser(userRow.id);
 
     return {
       ...sessionResult,
       workspace_id: params.provider.workspace_id,
       provider_id: params.provider.id,
-      redirect_to: params.redirectTo,
+      redirect_to: safeRedirectTo,
     };
   }
 

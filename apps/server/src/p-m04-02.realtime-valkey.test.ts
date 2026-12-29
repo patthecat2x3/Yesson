@@ -269,7 +269,8 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         subject_id: editorAId,
         level: 'full_access',
       },
-      null,
+      editorAId,
+      { skipAclCheck: true },
     );
     await permissionsService.upsertRule(
       {
@@ -279,7 +280,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         subject_id: editorBId,
         level: 'can_edit',
       },
-      null,
+      editorAId,
     );
     await permissionsService.upsertRule(
       {
@@ -289,7 +290,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         subject_id: viewerId,
         level: 'can_view',
       },
-      null,
+      editorAId,
     );
     await permissionsService.upsertRule(
       {
@@ -299,7 +300,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         subject_id: commenterId,
         level: 'can_comment',
       },
-      null,
+      editorAId,
     );
 
     // Create database collection on appA and grant viewer read access
@@ -337,7 +338,8 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         subject_id: editorAId,
         level: 'full_access',
       },
-      null,
+      editorAId,
+      { skipAclCheck: true },
     );
     await permissionsService.upsertRule(
       {
@@ -347,7 +349,7 @@ describe('P-M04-02 — Real-Time Co-Editing, ACL Socket Enforcement & Valkey Hor
         subject_id: viewerId,
         level: 'can_view',
       },
-      null,
+      editorAId,
     );
   }, 30_000);
 
