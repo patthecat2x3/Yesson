@@ -87,6 +87,18 @@ function isSignedBlobFetchRequest(request: FastifyRequest): boolean {
   return hasToken || hasSignedUrl;
 }
 
+function isRagRetrieveBearerRequest(request: FastifyRequest): boolean {
+  if (request.method.toUpperCase() !== 'POST') {
+    return false;
+  }
+  const pathOnly = request.url.split('?')[0] ?? request.url;
+  if (!/^\/api\/workspaces\/[^/]+\/rag\/retrieve$/i.test(pathOnly)) {
+    return false;
+  }
+  const auth = request.headers.authorization;
+  return typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ') && auth.length > 7;
+}
+
 function isStaticWebDistRoute(request: FastifyRequest, serveWebDist: boolean): boolean {
   if (!serveWebDist) {
     return false;
@@ -153,6 +165,7 @@ export function registerAuthContextHook(
       !isPublicRoute(request.url) &&
       !isHostAdminRoute(request.url) &&
       !isSignedBlobFetchRequest(request) &&
+      !isRagRetrieveBearerRequest(request) &&
       !isStaticWebDistRoute(request, serveWebDist)
     ) {
       throw new HttpError(401, 'unauthorized', 'Authentication required');

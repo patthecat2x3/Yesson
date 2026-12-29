@@ -598,6 +598,43 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'workspace_acl',
     'List published pages in workspace (direct alias)',
   ),
+  // MS-19: Opt-In Mandatory-ACL RAG Infrastructure (ADR-0012 — Zero Embedded AI UI)
+  secured(
+    'GET',
+    '/api/workspaces/:workspaceId/rag/config',
+    'workspace_admin',
+    'Read workspace RAG provider configuration (redacted; default-OFF)',
+  ),
+  secured(
+    'PUT',
+    '/api/workspaces/:workspaceId/rag/config',
+    'workspace_admin',
+    'Update workspace RAG provider configuration and egress guardrails',
+  ),
+  secured(
+    'POST',
+    '/api/workspaces/:workspaceId/rag/retrieve',
+    'workspace_acl',
+    'Execute mandatory-ACL hybrid RRF retrieval returning cited chunks',
+  ),
+  secured(
+    'GET',
+    '/api/workspaces/:workspaceId/rag/backfill',
+    'workspace_admin',
+    'List crash-resumable workspace RAG backfill jobs',
+  ),
+  secured(
+    'POST',
+    '/api/workspaces/:workspaceId/rag/backfill',
+    'workspace_admin',
+    'Start a crash-resumable, rate-throttled RAG embedding backfill job',
+  ),
+  secured(
+    'PATCH',
+    '/api/workspaces/:workspaceId/rag/backfill/:jobId',
+    'workspace_admin',
+    'Pause, resume, or cancel a workspace RAG backfill job',
+  ),
   secured(
     'GET',
     '/api/security/instance-config',

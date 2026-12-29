@@ -26,9 +26,18 @@ import {
   type ExternalEmbeddingEgressAuditPayload,
   createEmbeddingProviderFromConfig,
 } from './embedding-provider.js';
-import type { EmbeddingProvider, UpsertRagChunkInput, VectorStore } from './interfaces.js';
+import type {
+  EmbeddingProvider,
+  RerankProvider,
+  UpsertRagChunkInput,
+  VectorStore,
+} from './interfaces.js';
 import { PgVectorStore } from './pg-vector-store.js';
 import { QdrantVectorStore } from './qdrant-vector-store.js';
+import {
+  type ExternalRerankEgressAuditPayload,
+  createRerankProviderFromConfig,
+} from './rerank-provider.js';
 
 export interface SyncPageChunksResult {
   readonly embedded: number;
@@ -66,7 +75,12 @@ export interface RagIndexingServiceOptions {
   readonly fetchImpl?: FetchLike;
   readonly embeddingTimeoutMs?: number;
   readonly embeddingMaxBatchSize?: number;
+  readonly rerankTimeoutMs?: number;
   readonly qdrantEndpointMode?: 'local' | 'byo_external';
+}
+
+export interface SyncPageChunksOptions {
+  readonly forceReembed?: boolean;
 }
 
 function toIso(value: Date | string): string {
@@ -270,6 +284,7 @@ export class RagIndexingService implements RagChunkIndexer {
     const effectiveEgress = parsed.egress_policy ?? existingEgress;
     const effectiveEnabled = parsed.enabled ?? false;
     const effectiveEmbeddingMode = parsed.embedding_mode ?? 'disabled';
+    const effectiveRerankMode = parsed.rerank_mode ?? 'disabled';
 
     // Validate active embedding endpoint against SSRF/egress guardrails at config time
     if (effectiveEnabled && effectiveEmbeddingMode !== 'disabled') {
@@ -301,6 +316,33 @@ export class RagIndexingService implements RagChunkIndexer {
         {
           ...(this.options.validationOptions ?? {}),
           purpose: 'embedding',
+        },
+      );
+    }
+
+    // Validate active rerank endpoint against SSRF/egress guardrails at config time
+    if (effectiveRerankMode !== 'disabled') {
+      if (!parsed.rerank_base_url) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'rerank_base_url is required when rerank_mode is not "disabled"',
+        );
+      }
+      if (!parsed.rerank_model) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'rerank_model is required when rerank_mode is not "disabled"',
+        );
+      }
+      await validateRagProviderEndpoint(
+        effectiveRerankMode,
+        parsed.rerank_base_url,
+        effectiveEgress,
+        {
+          ...(this.options.validationOptions ?? {}),
+          purpose: 'rerank',
         },
       );
     }
@@ -491,6 +533,25 @@ export class RagIndexingService implements RagChunkIndexer {
       .execute();
   }
 
+  private async recordExternalRerankAuditEvent(
+    payload: ExternalRerankEgressAuditPayload,
+  ): Promise<void> {
+    await this.db
+      .insertInto('event_outbox')
+      .values({
+        workspace_id: payload.workspaceId,
+        event_type: 'rag.external_rerank_egress',
+        actor_id: null,
+        payload: {
+          workspace_id: payload.workspaceId,
+          provider_host: payload.providerHost,
+          rerank_model: payload.model,
+          document_count: payload.documentCount,
+        },
+      })
+      .execute();
+  }
+
   private buildExternalVectorStore(config: RagProviderConfigRow | null): VectorStore | null {
     if (!config || config.vector_store_kind !== 'qdrant' || !config.vector_store_url) {
       return null;
@@ -534,6 +595,7 @@ export class RagIndexingService implements RagChunkIndexer {
     config: RagProviderConfigRow | null;
     egressPolicy: RagEgressPolicy;
     embeddingProvider: EmbeddingProvider;
+    rerankProvider: RerankProvider;
     vectorStore: VectorStore;
     externalVectorStore: VectorStore | null;
   }> {
@@ -559,11 +621,26 @@ export class RagIndexingService implements RagChunkIndexer {
       },
     });
 
+    const rerankProvider = createRerankProviderFromConfig(config, {
+      ...(this.options.keyring ? { keyring: this.options.keyring } : {}),
+      ...(this.options.validationOptions
+        ? { validationOptions: this.options.validationOptions }
+        : {}),
+      ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {}),
+      ...(this.options.rerankTimeoutMs !== undefined
+        ? { timeoutMs: this.options.rerankTimeoutMs }
+        : {}),
+      onExternalEgress: async (payload) => {
+        await this.recordExternalRerankAuditEvent(payload);
+      },
+    });
+
     const externalVectorStore = this.buildExternalVectorStore(config);
     return {
       config,
       egressPolicy,
       embeddingProvider,
+      rerankProvider,
       vectorStore: externalVectorStore ?? this.pgVectorStore,
       externalVectorStore,
     };
@@ -588,7 +665,11 @@ export class RagIndexingService implements RagChunkIndexer {
    * - Workspace & per-teamspace `disable_external_embeddings` / `opted_out_teamspace_ids`
    *   opt-outs (`0` outbound calls to BYO external APIs).
    */
-  async syncPageChunks(workspaceId: string, pageId: string): Promise<SyncPageChunksResult> {
+  async syncPageChunks(
+    workspaceId: string,
+    pageId: string,
+    options: SyncPageChunksOptions = {},
+  ): Promise<SyncPageChunksResult> {
     const { config, egressPolicy, embeddingProvider, externalVectorStore } =
       await this.resolveWorkspaceProviders(workspaceId);
 
@@ -661,12 +742,14 @@ export class RagIndexingService implements RagChunkIndexer {
       };
     }
 
-    const needsEmbed = chunkRows.filter(
-      (row) =>
-        row.embedding === null ||
-        row.embedding_model !== embeddingProvider.model ||
-        row.embedding_dimensions !== embeddingProvider.dimensions,
-    );
+    const needsEmbed = options.forceReembed
+      ? chunkRows
+      : chunkRows.filter(
+          (row) =>
+            row.embedding === null ||
+            row.embedding_model !== embeddingProvider.model ||
+            row.embedding_dimensions !== embeddingProvider.dimensions,
+        );
     const reusedCount = chunkRows.length - needsEmbed.length;
 
     if (needsEmbed.length === 0) {

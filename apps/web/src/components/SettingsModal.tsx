@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Code2,
   Cpu,
+  Database,
   Download,
   FileClock,
   Globe,
@@ -60,6 +61,7 @@ import { AuditLogSettingsPanel } from './AuditLogSettingsPanel';
 import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
+import { SearchRagAdminPanel } from './SearchRagAdminPanel';
 import { AccountSecuritySection } from './auth/AccountSecuritySection';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 import type { DesktopConfig } from '../lib/desktop-bridge';
@@ -86,6 +88,7 @@ export type SettingsTab =
   | 'audit_log'
   | 'analytics'
   | 'retention'
+  | 'search_rag'
   | 'desktop'
   | 'status'; // legacy alias -> opens workspace with diagnostics expanded
 
@@ -426,6 +429,15 @@ export function SettingsModal({
       icon: <FileClock size={14} />,
       keywords: 'admin retention trash auto purge days unlimited compliance',
       testId: 'settings-tab-retention',
+    });
+    entries.push({
+      id: 'search_rag',
+      label: 'Search & RAG',
+      group: 'Admin',
+      icon: <Database size={14} />,
+      keywords:
+        'admin search rag retrieval pgvector qdrant vector embeddings rerank backfill egress teamspace opt-out',
+      testId: 'settings-tab-search-rag',
     });
 
     return entries;
@@ -1745,6 +1757,17 @@ export function SettingsModal({
                 <RetentionSettingsPanel
                   workspaceId={activeWorkspace.id}
                   actorId={currentUser?.id}
+                />
+              </section>
+            )}
+
+            {/* ADMIN -> SEARCH & RAG INFRASTRUCTURE (Pure Infra Config — Zero AI Writer UI per R1) */}
+            {tab === 'search_rag' && (
+              <section>
+                <SearchRagAdminPanel
+                  workspaceId={activeWorkspace.id}
+                  actorId={currentUser?.id}
+                  teamspaces={teamspaces}
                 />
               </section>
             )}

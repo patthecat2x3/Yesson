@@ -141,6 +141,12 @@ export function classifyOutboxEvent(
       'rag.provider_config_updated': `Updated RAG provider config (${asString(payload['embedding_mode']) ?? 'disabled'})`,
       'rag.external_egress_enabled': `Enabled BYO external RAG egress${host ? ` (${host})` : ''}`,
       'rag.external_embedding_egress': `Sent ${String(payload['batch_size'] ?? 0)} chunk(s) to external embedding API${host ? ` (${host})` : ''}${model ? ` [${model}]` : ''}`,
+      'rag.external_rerank_egress': `Sent ${String(payload['document_count'] ?? 0)} candidate(s) to external rerank API${host ? ` (${host})` : ''}`,
+      'rag.backfill_started': `Started RAG embedding backfill (${String(payload['pages_total'] ?? 0)} page(s))`,
+      'rag.backfill_paused': 'Paused RAG embedding backfill job',
+      'rag.backfill_resumed': 'Resumed RAG embedding backfill job',
+      'rag.backfill_cancelled': 'Cancelled RAG embedding backfill job',
+      'rag.backfill_completed': `Completed RAG embedding backfill (${String(payload['chunks_embedded'] ?? 0)} chunk(s) embedded)`,
     };
     return {
       category: 'security',

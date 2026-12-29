@@ -133,7 +133,17 @@ import {
   type RealtimeDatabaseBroadcaster,
 } from './realtime/hocuspocus.js';
 import { ProjectionsWorker } from './modules/projections/worker.js';
-import { RagIndexingService } from './modules/rag/indexing-service.js';
+import {
+  RagBackfillService,
+  type RagBackfillServiceOptions,
+  RagBackfillWorker,
+} from './modules/rag/backfill-worker.js';
+import { HybridRetrievalService } from './modules/rag/hybrid-retrieval.js';
+import {
+  RagIndexingService,
+  type RagIndexingServiceOptions,
+} from './modules/rag/indexing-service.js';
+import { registerRagRoutes } from './modules/rag/routes.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -163,6 +173,10 @@ export interface BuildServerOptions {
   enableWikiVerificationScheduler?: boolean;
   enableRetentionScheduler?: boolean;
   enableBulkExportWorker?: boolean;
+  enableRagBackfillWorker?: boolean;
+  ragAutoRunBackfillInProcess?: boolean;
+  ragIndexingOptions?: Omit<RagIndexingServiceOptions, 'keyring'>;
+  ragBackfillOptions?: RagBackfillServiceOptions;
   pdfRenderer?: PdfRenderer;
   runtimeCapabilities?: PdfCapabilityProbeOptions;
   instanceSecurityConfig?: InstanceSecurityConfigServiceOptions;
@@ -365,6 +379,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   let wikiVerificationScheduler: WikiVerificationScheduler | null = null;
   let trashRetentionScheduler: TrashRetentionScheduler | null = null;
   let bulkExportWorker: BulkExportWorker | null = null;
+  let ragBackfillWorker: RagBackfillWorker | null = null;
   let ownedPdfRenderer: PdfRenderer | null = null;
   let realtimeBundle: RealtimeBundle | null = null;
 
@@ -380,6 +395,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     if (bulkExportWorker) {
       await bulkExportWorker.stop();
       bulkExportWorker = null;
+    }
+    if (ragBackfillWorker) {
+      await ragBackfillWorker.stop();
+      ragBackfillWorker = null;
     }
     if (ownedPdfRenderer) {
       await ownedPdfRenderer.close();
@@ -709,8 +728,58 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     const ragIndexingService = new RagIndexingService(db, permissionsService, {
       keyring,
-      ...(egressPolicy ? { validationOptions: { hostEgressPolicy: egressPolicy } } : {}),
+      ...(egressPolicy
+        ? {
+            validationOptions: {
+              hostEgressPolicy: egressPolicy,
+              ...(options.ragIndexingOptions?.validationOptions ?? {}),
+            },
+          }
+        : options.ragIndexingOptions?.validationOptions
+          ? { validationOptions: options.ragIndexingOptions.validationOptions }
+          : {}),
+      ...(options.ragIndexingOptions?.fetchImpl
+        ? { fetchImpl: options.ragIndexingOptions.fetchImpl }
+        : {}),
+      ...(options.ragIndexingOptions?.embeddingTimeoutMs !== undefined
+        ? { embeddingTimeoutMs: options.ragIndexingOptions.embeddingTimeoutMs }
+        : {}),
+      ...(options.ragIndexingOptions?.embeddingMaxBatchSize !== undefined
+        ? { embeddingMaxBatchSize: options.ragIndexingOptions.embeddingMaxBatchSize }
+        : {}),
+      ...(options.ragIndexingOptions?.rerankTimeoutMs !== undefined
+        ? { rerankTimeoutMs: options.ragIndexingOptions.rerankTimeoutMs }
+        : {}),
+      ...(options.ragIndexingOptions?.qdrantEndpointMode
+        ? { qdrantEndpointMode: options.ragIndexingOptions.qdrantEndpointMode }
+        : {}),
     });
+    const hybridRetrievalService = new HybridRetrievalService(
+      db,
+      searchAdapter,
+      ragIndexingService,
+    );
+    const ragBackfillService = new RagBackfillService(
+      db,
+      ragIndexingService,
+      options.ragBackfillOptions,
+    );
+    const shouldRunRagBackfillPgBoss =
+      options.enableRagBackfillWorker ?? (config.nodeEnv !== 'test' && config.enablePgBoss);
+    ragBackfillWorker = new RagBackfillWorker(ragBackfillService, {
+      ...(shouldRunRagBackfillPgBoss && config.databaseUrl
+        ? { databaseUrl: config.databaseUrl }
+        : {}),
+      ...(options.ragAutoRunBackfillInProcess !== undefined
+        ? { autoRunInProcess: options.ragAutoRunBackfillInProcess }
+        : {}),
+      onError: (err) => {
+        app.log.error({ err }, 'RagBackfillWorker job failed');
+      },
+    });
+    if (shouldRunRagBackfillPgBoss) {
+      await ragBackfillWorker.start();
+    }
 
     let databaseBroadcaster = options.databaseBroadcaster;
     if (config.enableHocuspocus) {
@@ -784,6 +853,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const integrationsService = new IntegrationsService(db, permissionsService);
     const oauthService = new OAuthService(db, permissionsService);
     registerIntegrationRoutes(app, integrationsService, oauthService);
+
+    // MS-19: Opt-In Mandatory-ACL RAG Infrastructure routes (/api/workspaces/:workspaceId/rag/*)
+    registerRagRoutes(app, {
+      ragIndexingService,
+      hybridRetrievalService,
+      ragBackfillService,
+      ...(ragBackfillWorker ? { ragBackfillWorker } : {}),
+      securityPolicyService,
+      permissionsService,
+      integrationsService,
+    });
 
     const publicApiRateLimiter = new PublicApiRateLimiter({
       maxRequests:
