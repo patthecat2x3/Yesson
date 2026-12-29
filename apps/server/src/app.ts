@@ -133,6 +133,7 @@ import {
   type RealtimeDatabaseBroadcaster,
 } from './realtime/hocuspocus.js';
 import { ProjectionsWorker } from './modules/projections/worker.js';
+import { RagIndexingService } from './modules/rag/indexing-service.js';
 import { checkValkeyHealth } from './valkey.js';
 
 export interface BuildServerOptions {
@@ -706,9 +707,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     const retentionService = new RetentionService(db, securityPolicyService);
     registerRetentionRoutes(app, retentionService, securityPolicyService);
 
+    const ragIndexingService = new RagIndexingService(db, permissionsService, {
+      keyring,
+      ...(egressPolicy ? { validationOptions: { hostEgressPolicy: egressPolicy } } : {}),
+    });
+
     let databaseBroadcaster = options.databaseBroadcaster;
     if (config.enableHocuspocus) {
-      const projectionsWorker = new ProjectionsWorker(db);
+      const projectionsWorker = new ProjectionsWorker(db, { ragIndexer: ragIndexingService });
       realtimeBundle = createRealtimeBundle({
         db,
         permissionsService,

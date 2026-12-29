@@ -133,6 +133,25 @@ export function classifyOutboxEvent(
     };
   }
 
+  // RAG provider configuration & external embedding egress (ADR-0012 / MS-19)
+  if (eventType.startsWith('rag.')) {
+    const host = asString(payload['provider_host']) ?? asString(payload['embedding_host']);
+    const model = asString(payload['embedding_model']);
+    const summaryMap: Record<string, string> = {
+      'rag.provider_config_updated': `Updated RAG provider config (${asString(payload['embedding_mode']) ?? 'disabled'})`,
+      'rag.external_egress_enabled': `Enabled BYO external RAG egress${host ? ` (${host})` : ''}`,
+      'rag.external_embedding_egress': `Sent ${String(payload['batch_size'] ?? 0)} chunk(s) to external embedding API${host ? ` (${host})` : ''}${model ? ` [${model}]` : ''}`,
+    };
+    return {
+      category: 'security',
+      targetType: 'workspace',
+      targetId: asString(payload['workspace_id']),
+      summary: summaryMap[eventType] ?? eventType,
+      ipAddress,
+      userAgent,
+    };
+  }
+
   // Public publishing (public_link rules or public_page.* events)
   if (
     eventType.startsWith('public_page.') ||
