@@ -8,6 +8,7 @@ import {
   getNotionAiBlockSkipReason,
   normalizeNotionId,
 } from './notion-types.js';
+import { safeHref } from './yjs-html-renderer.js';
 
 export interface RehostFileCallback {
   (
@@ -59,7 +60,10 @@ function buildTextAttributes(seg: NotionRichText): Record<string, unknown> {
       const norm = normalizeNotionId(notionIdMatch[1]);
       attrs['link'] = { href: `${DEFERRED_NOTION_PREFIX}${norm}` };
     } else {
-      attrs['link'] = { href: linkUrl };
+      const sanitized = safeHref(linkUrl);
+      if (sanitized) {
+        attrs['link'] = { href: sanitized };
+      }
     }
   }
   return attrs;
@@ -746,9 +750,14 @@ export function buildYDocFromMarkdown(
           link: { href: `/pages/${resolved.yessonId}` },
         });
       } else {
-        xmlText.insert(xmlText.length, label, {
-          link: { href: rawHref },
-        });
+        const sanitized = safeHref(rawHref);
+        if (sanitized) {
+          xmlText.insert(xmlText.length, label, {
+            link: { href: sanitized },
+          });
+        } else {
+          xmlText.insert(xmlText.length, label);
+        }
       }
       lastIndex = match.index + match[0].length;
       match = linkRe.exec(text);
@@ -792,10 +801,12 @@ export function buildYDocFromMarkdown(
       const alt = imgMatch[1] ?? '';
       const rawSrc = imgMatch[2] ?? '';
       const resolved = options.resolveImage?.(rawSrc);
+      const safeImgSrc = resolved?.url ?? safeHref(rawSrc);
+      if (!safeImgSrc) continue;
       const el = new Y.XmlElement('imageBlock');
       fragment.insert(fragment.length, [el]);
       el.setAttribute('blockId', createUuidV7());
-      el.setAttribute('src', resolved?.url ?? rawSrc);
+      el.setAttribute('src', safeImgSrc);
       if (resolved?.blobId) el.setAttribute('blobId', resolved.blobId);
       if (alt) el.setAttribute('caption', alt);
       blocksCount += 1;

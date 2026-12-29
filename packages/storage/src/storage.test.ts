@@ -2,20 +2,26 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   type S3Client,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BlobIntegrityError,
   BlobNotFoundError,
+  GDriveBlobStore,
   LocalFsBlobStore,
   S3BlobStore,
   buildContentAddressedKey,
+  buildWorkspaceContentAddressedKey,
   bytesToStream,
   createBlobStore,
   hashBytesSha256,
@@ -103,6 +109,36 @@ describe('@yesson/storage — LocalFsBlobStore', () => {
         sha256: '0'.repeat(64),
       }),
     ).rejects.toBeInstanceOf(BlobIntegrityError);
+  });
+
+  it('handles concurrent identical-SHA-256 puts cleanly without Windows EPERM rename collisions (BUG-034)', async () => {
+    const rootDir = await mkdtemp(path.join(os.tmpdir(), 'yesson-blob-concurrent-'));
+    tempDirs.push(rootDir);
+
+    const store = new LocalFsBlobStore({ rootDir });
+    const payload = new Uint8Array(64 * 1024);
+    for (let i = 0; i < payload.byteLength; i += 1) {
+      payload[i] = (i * 31) & 0xff;
+    }
+    const sha256 = hashBytesSha256(payload);
+    const key = buildWorkspaceContentAddressedKey('01947c01-0000-7000-8000-000000000001', sha256);
+
+    await Promise.all(
+      Array.from({ length: 12 }, (_, idx) =>
+        store.put(key, bytesToStream(payload), {
+          contentType: 'application/octet-stream',
+          contentLength: payload.byteLength,
+          sha256,
+          originalFilename: `race-${idx}.bin`,
+        }),
+      ),
+    );
+
+    const meta = await store.head(key);
+    expect(meta?.sha256).toBe(sha256);
+    expect(meta?.contentLength).toBe(payload.byteLength);
+    const readback = await streamToBytes(await store.get(key));
+    expect(hashBytesSha256(readback)).toBe(sha256);
   });
 });
 
@@ -252,5 +288,178 @@ describe('@yesson/storage — S3BlobStore (mocked S3 client)', () => {
     await store.delete(keyA);
     expect(await store.head(keyA)).toBeNull();
     await expect(store.get(keyA)).rejects.toBeInstanceOf(BlobNotFoundError);
+  });
+
+  it('streams large uploads via S3 Multipart Upload and aborts on SHA-256 mismatch (BUG-034)', async () => {
+    const uploadedParts: Array<{ partNumber: number; size: number; bytes: Uint8Array }> = [];
+    let aborted = false;
+    let completed = false;
+    const objects = new Map<string, Uint8Array>();
+
+    const mockClient = {
+      send: async (cmd: unknown) => {
+        if (cmd instanceof CreateMultipartUploadCommand) {
+          return { UploadId: 'upload-123' };
+        }
+        if (cmd instanceof UploadPartCommand) {
+          const body = cmd.input.Body as Uint8Array;
+          uploadedParts.push({
+            partNumber: cmd.input.PartNumber!,
+            size: body.byteLength,
+            bytes: new Uint8Array(body),
+          });
+          return { ETag: `"etag-part-${cmd.input.PartNumber}"` };
+        }
+        if (cmd instanceof CompleteMultipartUploadCommand) {
+          completed = true;
+          const total = uploadedParts.reduce((acc, p) => acc + p.size, 0);
+          const merged = new Uint8Array(total);
+          let off = 0;
+          for (const p of uploadedParts) {
+            merged.set(p.bytes, off);
+            off += p.size;
+          }
+          objects.set(cmd.input.Key!, merged);
+          return {};
+        }
+        if (cmd instanceof AbortMultipartUploadCommand) {
+          aborted = true;
+          return {};
+        }
+        throw new Error(`Unexpected command: ${String(cmd)}`);
+      },
+    } as unknown as S3Client;
+
+    const store = new S3BlobStore({
+      bucket: 'yesson-stream-test',
+      region: 'us-east-1',
+      client: mockClient,
+      multipartThresholdBytes: 1024,
+      multipartPartSizeBytes: 1024,
+    });
+
+    const payload = new Uint8Array(2500);
+    for (let i = 0; i < payload.byteLength; i += 1) payload[i] = i & 0xff;
+    const sha256 = hashBytesSha256(payload);
+    const key = buildContentAddressedKey(sha256);
+
+    // Multi-chunk stream -> 3 parts (1024 + 1024 + 452)
+    const chunkedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let off = 0; off < payload.byteLength; off += 500) {
+          controller.enqueue(payload.subarray(off, Math.min(off + 500, payload.byteLength)));
+        }
+        controller.close();
+      },
+    });
+
+    await store.put(key, chunkedStream, {
+      contentType: 'application/octet-stream',
+      contentLength: payload.byteLength,
+      sha256,
+    });
+
+    expect(completed).toBe(true);
+    expect(aborted).toBe(false);
+    expect(uploadedParts.map((p) => p.size)).toEqual([1024, 1024, 452]);
+    expect(hashBytesSha256(objects.get(key)!)).toBe(sha256);
+
+    // Corrupt SHA-256 -> aborts multipart upload cleanly
+    uploadedParts.length = 0;
+    completed = false;
+    await expect(
+      store.put(key, bytesToStream(payload), {
+        contentType: 'application/octet-stream',
+        contentLength: payload.byteLength,
+        sha256: 'f'.repeat(64),
+      }),
+    ).rejects.toBeInstanceOf(BlobIntegrityError);
+    expect(aborted).toBe(true);
+    expect(completed).toBe(false);
+  });
+});
+
+describe('@yesson/storage — GDriveBlobStore streaming resumable upload (BUG-034)', () => {
+  it('streams large uploads via uploadType=resumable in bounded chunks and aborts on mismatch', async () => {
+    const receivedRanges: string[] = [];
+    const receivedChunks: Uint8Array[] = [];
+    let sessionAborted = false;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (method === 'GET' && url.includes('/files?')) {
+        return new Response(JSON.stringify({ files: [] }), { status: 200 });
+      }
+      if (method === 'POST' && url.includes('uploadType=resumable')) {
+        return new Response('', {
+          status: 200,
+          headers: { location: 'https://www.googleapis.com/upload/drive/v3/session/abc123' },
+        });
+      }
+      if (method === 'PUT' && url.includes('/session/abc123')) {
+        const headers = init?.headers as Record<string, string>;
+        const range = headers['Content-Range'] ?? '';
+        receivedRanges.push(range);
+        const body = init?.body as Uint8Array;
+        receivedChunks.push(new Uint8Array(body));
+        const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
+        const isFinal = match && Number(match[2]) + 1 === Number(match[3]);
+        return new Response(isFinal ? JSON.stringify({ id: 'drive-file-1' }) : '', {
+          status: isFinal ? 200 : 308,
+        });
+      }
+      if (method === 'DELETE' && url.includes('/session/abc123')) {
+        sessionAborted = true;
+        return new Response('', { status: 499 });
+      }
+      throw new Error(`Unexpected GDrive fetch: ${method} ${url}`);
+    };
+
+    const store = new GDriveBlobStore({
+      folderId: 'folder-1',
+      accessToken: 'test-token',
+      resumableThresholdBytes: 1024,
+      resumableChunkSizeBytes: 1024,
+      fetchFn: mockFetch,
+    });
+
+    const payload = new Uint8Array(2500);
+    for (let i = 0; i < payload.byteLength; i += 1) payload[i] = (i * 7) & 0xff;
+    const sha256 = hashBytesSha256(payload);
+    const key = buildContentAddressedKey(sha256);
+
+    await store.put(key, bytesToStream(payload), {
+      contentType: 'application/octet-stream',
+      contentLength: payload.byteLength,
+      sha256,
+    });
+
+    expect(receivedRanges).toEqual([
+      'bytes 0-1023/2500',
+      'bytes 1024-2047/2500',
+      'bytes 2048-2499/2500',
+    ]);
+    const merged = new Uint8Array(2500);
+    let off = 0;
+    for (const c of receivedChunks) {
+      merged.set(c, off);
+      off += c.byteLength;
+    }
+    expect(hashBytesSha256(merged)).toBe(sha256);
+    expect(sessionAborted).toBe(false);
+
+    // SHA-256 mismatch aborts the resumable upload session before committing final chunk
+    receivedRanges.length = 0;
+    await expect(
+      store.put(key, bytesToStream(payload), {
+        contentType: 'application/octet-stream',
+        contentLength: payload.byteLength,
+        sha256: 'a'.repeat(64),
+      }),
+    ).rejects.toBeInstanceOf(BlobIntegrityError);
+    expect(sessionAborted).toBe(true);
+    expect(receivedRanges).not.toContain('bytes 2048-2499/2500');
   });
 });

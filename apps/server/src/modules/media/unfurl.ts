@@ -349,16 +349,30 @@ export async function unfurlUrl(
         headers: { Accept: 'application/json' },
       });
       if (oembedRes.ok) {
-        const json = (await oembedRes.json()) as Record<string, unknown>;
+        // Bound oEmbed JSON response size (BUG-034) — never buffer unbounded bodies
+        const MAX_OEMBED_BYTES = 256 * 1024;
+        const contentLenHeader = oembedRes.headers.get('content-length');
+        if (contentLenHeader && Number(contentLenHeader) > MAX_OEMBED_BYTES) {
+          throw new Error('oEmbed response exceeds maximum allowed size');
+        }
+        const rawOembed = await readBoundedText(oembedRes, MAX_OEMBED_BYTES + 1);
+        if (Buffer.byteLength(rawOembed, 'utf8') > MAX_OEMBED_BYTES) {
+          throw new Error('oEmbed response exceeds maximum allowed size');
+        }
+        const json = JSON.parse(rawOembed) as Record<string, unknown>;
+        const sanitizeOembedHttpUrl = (val: unknown): string | null => {
+          if (typeof val !== 'string' || !val.trim()) return null;
+          return resolveMaybeRelativeUrl(val, oembedEndpointUrl);
+        };
         const parsedOEmbed = OEmbedMetadataSchema.safeParse({
           type: typeof json['type'] === 'string' ? json['type'] : 'rich',
           version: typeof json['version'] === 'string' ? json['version'] : '1.0',
           title: typeof json['title'] === 'string' ? json['title'] : null,
           author_name: typeof json['author_name'] === 'string' ? json['author_name'] : null,
-          author_url: typeof json['author_url'] === 'string' ? json['author_url'] : null,
+          author_url: sanitizeOembedHttpUrl(json['author_url']),
           provider_name: typeof json['provider_name'] === 'string' ? json['provider_name'] : null,
-          provider_url: typeof json['provider_url'] === 'string' ? json['provider_url'] : null,
-          thumbnail_url: typeof json['thumbnail_url'] === 'string' ? json['thumbnail_url'] : null,
+          provider_url: sanitizeOembedHttpUrl(json['provider_url']),
+          thumbnail_url: sanitizeOembedHttpUrl(json['thumbnail_url']),
           width:
             typeof json['width'] === 'number' && json['width'] > 0
               ? Math.round(json['width'])

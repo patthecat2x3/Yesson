@@ -7,11 +7,13 @@ import {
   type PropertyType,
   type SinglePagePdfExportRequest,
   createUuidV7,
+  isUuidV7,
   serializeCsv,
 } from '@yesson/contracts';
 import type { BlobStore } from '@yesson/storage';
 import type { Kysely } from 'kysely';
 import PgBoss from 'pg-boss';
+import * as Y from 'yjs';
 import type {
   BlobAssetRow,
   BlockRow,
@@ -135,6 +137,85 @@ function deduplicatePath(candidate: string, used: Set<string>): string {
   }
 }
 
+const BLOB_URL_UUID_RE =
+  /\/internal\/blobs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+
+function collectBlobIdsFromUnknown(raw: unknown, out: Set<string>, depth = 0): void {
+  if (depth > 16 || raw === null || raw === undefined) return;
+  if (typeof raw === 'string') {
+    BLOB_URL_UUID_RE.lastIndex = 0;
+    let match = BLOB_URL_UUID_RE.exec(raw);
+    while (match !== null) {
+      if (match[1]) out.add(match[1].toLowerCase());
+      match = BLOB_URL_UUID_RE.exec(raw);
+    }
+    return;
+  }
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      collectBlobIdsFromUnknown(item, out, depth + 1);
+    }
+    return;
+  }
+  if (typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if ((k === 'blobId' || k === 'blob_id') && typeof v === 'string' && isUuidV7(v)) {
+        out.add(v.toLowerCase());
+      } else {
+        collectBlobIdsFromUnknown(v, out, depth + 1);
+      }
+    }
+  }
+}
+
+function collectBlobIdsFromYjsNode(
+  node: Y.XmlFragment | Y.XmlElement | Y.XmlText | unknown,
+  out: Set<string>,
+  depth = 0,
+): void {
+  if (depth > 64 || !node) return;
+  if (node instanceof Y.XmlElement) {
+    const attrs = node.getAttributes();
+    for (const [k, v] of Object.entries(attrs)) {
+      if ((k === 'blobId' || k === 'blob_id') && typeof v === 'string' && isUuidV7(v)) {
+        out.add(v.toLowerCase());
+      } else if (typeof v === 'string') {
+        collectBlobIdsFromUnknown(v, out, 0);
+      }
+    }
+    for (let i = 0; i < node.length; i += 1) {
+      collectBlobIdsFromYjsNode(node.get(i), out, depth + 1);
+    }
+    return;
+  }
+  if (node instanceof Y.XmlFragment) {
+    for (let i = 0; i < node.length; i += 1) {
+      collectBlobIdsFromYjsNode(node.get(i), out, depth + 1);
+    }
+    return;
+  }
+  if (node instanceof Y.XmlText) {
+    const delta = node.toDelta() as Array<{ attributes?: Record<string, unknown> }>;
+    for (const op of delta) {
+      if (op.attributes) {
+        collectBlobIdsFromUnknown(op.attributes, out, 0);
+      }
+    }
+  }
+}
+
+function collectReferencedBlobIdsForBlock(
+  block: BlockRow,
+  ydoc: Y.Doc | null,
+  out: Set<string>,
+): void {
+  collectBlobIdsFromUnknown(block.icon_cover, out, 0);
+  collectBlobIdsFromUnknown(block.properties, out, 0);
+  if (ydoc) {
+    collectBlobIdsFromYjsNode(ydoc.getXmlFragment('prosemirror'), out, 0);
+  }
+}
+
 export class BulkExportService {
   private readonly blobAssetService: BlobAssetService;
   private readonly getPdfCapability: () => PdfExportCapabilityStatus;
@@ -198,6 +279,29 @@ export class BulkExportService {
       .execute();
   }
 
+  private async assertBulkExportMember(
+    workspaceId: string,
+    actorId: string | null,
+  ): Promise<{ isLegacyOpen: boolean; isAdmin: boolean }> {
+    const actor = await this.permissionsService.resolveActor(workspaceId, actorId);
+    if (actor.isLegacyOpenWorkspace) {
+      return { isLegacyOpen: true, isAdmin: true };
+    }
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Authentication required');
+    }
+    if (!actor.isNonGuestMember) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Non-guest workspace membership required for bulk export jobs',
+      );
+    }
+    const isAdmin =
+      actor.workspaceRole === 'workspace_owner' || actor.workspaceRole === 'membership_admin';
+    return { isLegacyOpen: false, isAdmin };
+  }
+
   async createExportJob(
     input: CreateBulkExportRequest,
     actorId: string | null,
@@ -213,10 +317,7 @@ export class BulkExportService {
       }
       await this.permissionsService.assertCan(workspaceId, rootBlockId, actorId, 'read');
     } else {
-      const actor = await this.permissionsService.resolveActor(workspaceId, actorId);
-      if (!actor.isLegacyOpenWorkspace && !actor.workspaceRole) {
-        throw new HttpError(403, 'forbidden', 'Workspace membership required to export workspace');
-      }
+      await this.assertBulkExportMember(workspaceId, actorId);
     }
 
     if (input.format === 'pdf') {
@@ -264,10 +365,7 @@ export class BulkExportService {
     jobId: string,
     actorId: string | null,
   ): Promise<BulkExportJob> {
-    const actor = await this.permissionsService.resolveActor(workspaceId, actorId);
-    if (!actor.isLegacyOpenWorkspace && !actor.workspaceRole) {
-      throw new HttpError(403, 'forbidden', 'Workspace membership required');
-    }
+    const { isLegacyOpen, isAdmin } = await this.assertBulkExportMember(workspaceId, actorId);
 
     const row = await this.db
       .selectFrom('export_job')
@@ -279,22 +377,25 @@ export class BulkExportService {
     if (!row) {
       throw new HttpError(404, 'not_found', `Export job ${jobId} not found`);
     }
+    if (!isLegacyOpen && !isAdmin && row.created_by !== actorId) {
+      throw new HttpError(403, 'forbidden', 'You do not have permission to access this export job');
+    }
     return serializeExportJob(row);
   }
 
   async listExportJobs(workspaceId: string, actorId: string | null): Promise<BulkExportJob[]> {
-    const actor = await this.permissionsService.resolveActor(workspaceId, actorId);
-    if (!actor.isLegacyOpenWorkspace && !actor.workspaceRole) {
-      throw new HttpError(403, 'forbidden', 'Workspace membership required');
-    }
+    const { isLegacyOpen, isAdmin } = await this.assertBulkExportMember(workspaceId, actorId);
 
-    const rows = await this.db
+    let query = this.db
       .selectFrom('export_job')
       .selectAll()
-      .where('workspace_id', '=', workspaceId)
-      .orderBy('created_at', 'desc')
-      .limit(50)
-      .execute();
+      .where('workspace_id', '=', workspaceId);
+
+    if (!isLegacyOpen && !isAdmin && actorId) {
+      query = query.where('created_by', '=', actorId);
+    }
+
+    const rows = await query.orderBy('created_at', 'desc').limit(50).execute();
 
     return rows.map(serializeExportJob);
   }
@@ -480,13 +581,35 @@ export class BulkExportService {
         }
       }
 
-      // Load workspace blobs (excluding previously generated export ZIP archives)
-      const allBlobs = await this.db
-        .selectFrom('blob_asset')
-        .selectAll()
-        .where('workspace_id', '=', workspaceId)
-        .where('mime_type', '!=', 'application/zip')
-        .execute();
+      const pageBlocks = blocks.filter(
+        (b) => b.type !== 'database' && !collectionByBlockId.has(b.id),
+      );
+      const dbBlocks = blocks.filter((b) => b.type === 'database' || collectionByBlockId.has(b.id));
+
+      // Hydrate ACL-authorized page Yjs docs once and collect ONLY blobs referenced by exported blocks (BUG-033)
+      const ydocByPageId = new Map<string, Y.Doc>();
+      const referencedBlobIds = new Set<string>();
+      for (const page of pageBlocks) {
+        const ydoc = await loadHydratedYDoc(this.db, workspaceId, page.id);
+        ydocByPageId.set(page.id, ydoc);
+        collectReferencedBlobIdsForBlock(page, ydoc, referencedBlobIds);
+      }
+      for (const dbBlock of dbBlocks) {
+        collectReferencedBlobIdsForBlock(dbBlock, null, referencedBlobIds);
+      }
+
+      // Load ONLY blobs explicitly referenced by the ACL-authorized exported blocks (excluding export ZIPs)
+      const referencedIdsList = [...referencedBlobIds];
+      const allBlobs =
+        referencedIdsList.length > 0
+          ? await this.db
+              .selectFrom('blob_asset')
+              .selectAll()
+              .where('workspace_id', '=', workspaceId)
+              .where('mime_type', '!=', 'application/zip')
+              .where('id', 'in', referencedIdsList)
+              .execute()
+          : [];
 
       const assetFilenameByBlobId = new Map<string, string>();
       const usedAssetNames = new Set<string>();
@@ -531,10 +654,6 @@ export class BulkExportService {
       };
 
       const usedEntryPaths = new Set<string>(zipFiles.map((f) => f.name.toLowerCase()));
-      const pageBlocks = blocks.filter(
-        (b) => b.type !== 'database' && !collectionByBlockId.has(b.id),
-      );
-      const dbBlocks = blocks.filter((b) => b.type === 'database' || collectionByBlockId.has(b.id));
 
       // Precompute relative paths for cross-page links
       const extForFormat: Record<BulkExportFormat, string> = {
@@ -575,7 +694,8 @@ export class BulkExportService {
         const page = pageBlocks[i]!;
         const entryPath = filePathByBlockId.get(page.id)!;
         const currentDir = path.posix.dirname(entryPath);
-        const ydoc = await loadHydratedYDoc(this.db, workspaceId, page.id);
+        const ydoc =
+          ydocByPageId.get(page.id) ?? (await loadHydratedYDoc(this.db, workspaceId, page.id));
 
         if (existing.format === 'markdown_csv') {
           const frontmatter = serializeYamlFrontmatter({
@@ -877,12 +997,19 @@ export class BulkExportService {
     }
 
     const ydoc = await loadHydratedYDoc(this.db, workspaceId, block.id);
-    const blobs = await this.db
-      .selectFrom('blob_asset')
-      .selectAll()
-      .where('workspace_id', '=', workspaceId)
-      .where('mime_type', 'like', 'image/%')
-      .execute();
+    const referencedBlobIds = new Set<string>();
+    collectReferencedBlobIdsForBlock(block, ydoc, referencedBlobIds);
+    const referencedIdsList = [...referencedBlobIds];
+    const blobs =
+      referencedIdsList.length > 0
+        ? await this.db
+            .selectFrom('blob_asset')
+            .selectAll()
+            .where('workspace_id', '=', workspaceId)
+            .where('mime_type', 'like', 'image/%')
+            .where('id', 'in', referencedIdsList)
+            .execute()
+        : [];
     const inlineDataUriByBlobId = await this.resolveBlobDataUriMap(blobs);
 
     const meta = extractBlockIconAndCover(block);

@@ -8,7 +8,12 @@ import { type Kysely, type Transaction, sql } from 'kysely';
 import type { Database, EventOutboxRow } from '../../db/types.js';
 import { computeWebhookSignature } from '../automation/webhook.js';
 import { HttpError } from '../blocks/errors.js';
-import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
+import {
+  type DnsResolver,
+  type FetchLike,
+  pinnedHttpFetch,
+  validateExternalUrlWithAddresses,
+} from '../media/ssrf.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
 import type { OutboundEgressPolicy } from '../security/http-hardening.js';
@@ -407,8 +412,6 @@ export class WebhookWorker {
     signature: string;
     responsePreview: string;
   }> {
-    const fetchImpl: FetchLike =
-      this.options.fetchImpl ?? ((inputUrl, init) => globalThis.fetch(inputUrl, init));
     const rawBody = JSON.stringify(delivery.payload);
     const timestamp = String(Math.floor(now.getTime() / 1000));
     const signature = computeWebhookSignature(signingSecret, timestamp, rawBody);
@@ -425,7 +428,7 @@ export class WebhookWorker {
 
     let currentUrl = url;
     for (let hop = 0; hop <= this.maxRedirects; hop += 1) {
-      const validated = await validateExternalUrl(currentUrl, {
+      const { url: validated, addresses } = await validateExternalUrlWithAddresses(currentUrl, {
         ...(this.options.resolveDns ? { resolveDns: this.options.resolveDns } : {}),
         ...(this.options.egressPolicy ? { egressPolicy: this.options.egressPolicy } : {}),
       });
@@ -434,13 +437,21 @@ export class WebhookWorker {
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
       let response: Response;
       try {
-        response = await fetchImpl(validated.toString(), {
-          method: 'POST',
-          redirect: 'manual',
-          signal: controller.signal,
-          headers,
-          body: rawBody,
-        });
+        response = this.options.fetchImpl
+          ? await this.options.fetchImpl(validated.toString(), {
+              method: 'POST',
+              redirect: 'manual',
+              signal: controller.signal,
+              headers,
+              body: rawBody,
+            })
+          : await pinnedHttpFetch(validated, addresses, {
+              method: 'POST',
+              signal: controller.signal,
+              timeoutMs: this.timeoutMs,
+              headers,
+              body: rawBody,
+            });
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
           throw new HttpError(

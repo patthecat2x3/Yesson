@@ -156,7 +156,7 @@ export async function runCli(
     let toUri: string | undefined;
     let verify = false;
     let dryRun = false;
-    let prefix = 'blobs/sha256/';
+    let prefix = 'blobs/';
     let concurrency = 4;
 
     for (let i = 0; i < rest.length; i += 1) {

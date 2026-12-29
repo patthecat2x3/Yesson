@@ -289,14 +289,19 @@ export class TeamspacesService {
     const id = input.id ?? createUuidV7();
     const actorId = input.actor_id ?? null;
 
-    if (this.identityService && actorId) {
+    if (this.identityService) {
       const actor = await this.identityService.resolveActorContext(input.workspace_id, actorId);
-      if (!actor.isLegacyOpenWorkspace && !actor.isNonGuestMember) {
-        throw new HttpError(
-          403,
-          'forbidden',
-          'Workspace member access required to create teamspaces',
-        );
+      if (!actor.isLegacyOpenWorkspace) {
+        if (!actorId) {
+          throw new HttpError(401, 'unauthorized', 'Authentication required to create teamspaces');
+        }
+        if (!actor.isNonGuestMember) {
+          throw new HttpError(
+            403,
+            'forbidden',
+            'Workspace member access required to create teamspaces',
+          );
+        }
       }
     }
 

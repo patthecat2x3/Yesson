@@ -146,7 +146,9 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
     expect(integrationsProxied.status).toBe(200);
     expect(await integrationsProxied.json()).toEqual({ object: 'list', results: [] });
 
-    const importJobsRes = await fetch(`${viteUrl}/api/import/jobs?workspace_id=${workspaceId}`);
+    const importJobsRes = await fetch(`${viteUrl}/api/import/jobs?workspace_id=${workspaceId}`, {
+      headers: { 'x-actor-id': userId },
+    });
     expect(importJobsRes.status).toBe(200);
 
     const securityPolicyRes = await fetch(
@@ -183,6 +185,7 @@ describe('BUG-009: Vite dev proxy preserves /api prefix and forwards root routes
 
     const inboxRes = await fetch(
       `${viteUrl}/internal/inbox?workspace_id=${workspaceId}&user_id=${userId}`,
+      { headers: { 'x-actor-id': userId } },
     );
     expect(inboxRes.status).toBe(200);
   });

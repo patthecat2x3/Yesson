@@ -1,5 +1,8 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
+import { Readable } from 'node:stream';
 import { HttpError } from '../blocks/errors.js';
 import {
   type OutboundEgressPolicy,
@@ -144,10 +147,8 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     }
     const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
 
-    // ::/128 (unspecified) and ::1/128 (loopback)
-    const firstSevenZero =
-      g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0;
-    if (firstSevenZero && (g7 === 0 || g7 === 1)) {
+    // ::/96 (IPv4-compatible IPv6 — deprecated RFC 4291 transition range; includes :: and ::1)
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
       return true;
     }
 
@@ -159,12 +160,37 @@ export function isPrivateOrReservedIp(ip: string): boolean {
       );
     }
 
+    // ::ffff:0:0:0/96 (IPv4-translated IPv6 — RFC 2765 SIIT)
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
+      return true;
+    }
+
     // 64:ff9b::/96 (NAT64 well-known prefix) -> check embedded IPv4
     if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
       const embeddedV4 = ((g6 << 16) | g7) >>> 0;
       return PRIVATE_IPV4_CIDRS.some(([network, prefix]) =>
         isIpv4InCidr(embeddedV4, network, prefix),
       );
+    }
+
+    // 64:ff9b:1::/48 (Local-Use IPv4/IPv6 Translation — RFC 8215)
+    if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) {
+      return true;
+    }
+
+    // 100::/64 (Discard-Only Address Block — RFC 6666)
+    if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) {
+      return true;
+    }
+
+    // 2001::/32 (Teredo tunneling — RFC 4380)
+    if (g0 === 0x2001 && g1 === 0x0000) {
+      return true;
+    }
+
+    // 2002::/16 (6to4 tunneling — RFC 3056)
+    if (g0 === 0x2002) {
+      return true;
     }
 
     // fc00::/7 (Unique Local Address: fc00:: - fdff::)
@@ -210,14 +236,21 @@ export interface ValidateUrlOptions {
   skipDnsLookup?: boolean;
 }
 
+export interface ValidatedExternalTarget {
+  url: URL;
+  addresses: ResolvedAddress[];
+}
+
 /**
  * Validates that a URL uses http/https and resolves exclusively to public
- * (non-loopback, non-private, non-metadata) IP addresses.
+ * (non-loopback, non-private, non-metadata) IP addresses, returning both the
+ * normalized URL and the resolved IP list so callers can pin TCP sockets and
+ * eliminate DNS rebinding TOCTOU (BUG-032 / BUG-034).
  */
-export async function validateExternalUrl(
+export async function validateExternalUrlWithAddresses(
   rawUrl: string,
   options: ValidateUrlOptions = {},
-): Promise<URL> {
+): Promise<ValidatedExternalTarget> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -261,7 +294,8 @@ export async function validateExternalUrl(
   assertEgressDomainAllowed(hostname, options.egressPolicy);
 
   const bareHost = hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(bareHost) !== 0) {
+  const ipFamily = net.isIP(bareHost);
+  if (ipFamily !== 0) {
     if (isPrivateOrReservedIp(bareHost)) {
       throw new HttpError(
         400,
@@ -270,11 +304,11 @@ export async function validateExternalUrl(
         { reason: 'ssrf_blocked' },
       );
     }
-    return parsed;
+    return { url: parsed, addresses: [{ address: bareHost, family: ipFamily }] };
   }
 
   if (options.skipDnsLookup && !options.resolveDns) {
-    return parsed;
+    return { url: parsed, addresses: [] };
   }
 
   const resolver = options.resolveDns ?? defaultDnsResolver;
@@ -304,7 +338,190 @@ export async function validateExternalUrl(
     }
   }
 
-  return parsed;
+  return { url: parsed, addresses };
+}
+
+/**
+ * Validates that a URL uses http/https and resolves exclusively to public
+ * (non-loopback, non-private, non-metadata) IP addresses.
+ */
+export async function validateExternalUrl(
+  rawUrl: string,
+  options: ValidateUrlOptions = {},
+): Promise<URL> {
+  const { url } = await validateExternalUrlWithAddresses(rawUrl, options);
+  return url;
+}
+
+const NULL_BODY_STATUS_CODES = new Set([101, 204, 205, 304]);
+
+/**
+ * Performs an HTTP(S) request pinned strictly to pre-validated DNS IP addresses
+ * (preventing DNS rebinding TOCTOU) while preserving TLS SNI and certificate
+ * hostname verification.
+ */
+export function pinnedHttpFetch(
+  targetUrl: URL,
+  pinnedAddresses: readonly ResolvedAddress[],
+  init: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string | Buffer | Uint8Array;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {},
+): Promise<Response> {
+  if (pinnedAddresses.length === 0) {
+    return Promise.reject(
+      new HttpError(
+        400,
+        'validation_error',
+        `No validated IP addresses for "${targetUrl.hostname}"`,
+        {
+          reason: 'dns_resolution_failed',
+        },
+      ),
+    );
+  }
+
+  const isHttps = targetUrl.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const port = targetUrl.port ? Number(targetUrl.port) : isHttps ? 443 : 80;
+  const bodyBuf =
+    init.body === undefined
+      ? undefined
+      : typeof init.body === 'string'
+        ? Buffer.from(init.body, 'utf8')
+        : Buffer.from(init.body);
+
+  const reqHeaders: Record<string, string> = {
+    Host: targetUrl.host,
+    ...(init.headers ?? {}),
+  };
+  if (
+    bodyBuf !== undefined &&
+    !Object.keys(reqHeaders).some((k) => k.toLowerCase() === 'content-length')
+  ) {
+    reqHeaders['Content-Length'] = String(bodyBuf.byteLength);
+  }
+
+  return new Promise<Response>((resolve, reject) => {
+    let settled = false;
+    const finishError = (err: unknown): void => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const customLookup = (
+      _hostname: string,
+      opts: unknown,
+      cb: (...args: unknown[]) => void,
+    ): void => {
+      if (typeof opts === 'function') {
+        const first = pinnedAddresses[0]!;
+        (opts as (err: null, address: string, family: number) => void)(
+          null,
+          first.address,
+          first.family,
+        );
+        return;
+      }
+      if (typeof opts === 'object' && opts !== null && (opts as { all?: boolean }).all) {
+        cb(
+          null,
+          pinnedAddresses.map((a) => ({ address: a.address, family: a.family })),
+        );
+        return;
+      }
+      const first = pinnedAddresses[0]!;
+      cb(null, first.address, first.family);
+    };
+
+    const reqOptions: https.RequestOptions = {
+      protocol: targetUrl.protocol,
+      hostname: targetUrl.hostname,
+      port,
+      path: `${targetUrl.pathname}${targetUrl.search}`,
+      method: init.method ?? 'GET',
+      headers: reqHeaders,
+      lookup: customLookup as unknown as http.RequestOptions['lookup'],
+      ...(isHttps ? { servername: targetUrl.hostname } : {}),
+    };
+
+    const req = transport.request(reqOptions, (res) => {
+      if (settled) {
+        res.destroy();
+        return;
+      }
+      settled = true;
+      const status = res.statusCode ?? 502;
+      const responseHeaders = new Headers();
+      for (const [k, v] of Object.entries(res.headers)) {
+        if (v === undefined) continue;
+        if (Array.isArray(v)) {
+          for (const item of v) {
+            responseHeaders.append(k, item);
+          }
+        } else {
+          responseHeaders.set(k, v);
+        }
+      }
+
+      if (NULL_BODY_STATUS_CODES.has(status)) {
+        res.resume();
+        resolve(
+          new Response(null, {
+            status,
+            statusText: res.statusMessage ?? '',
+            headers: responseHeaders,
+          }),
+        );
+        return;
+      }
+
+      const webStream = Readable.toWeb(res) as unknown as ReadableStream<Uint8Array>;
+      resolve(
+        new Response(webStream, {
+          status,
+          statusText: res.statusMessage ?? '',
+          headers: responseHeaders,
+        }),
+      );
+    });
+
+    if (init.timeoutMs !== undefined && init.timeoutMs > 0) {
+      req.setTimeout(init.timeoutMs, () => {
+        const abortErr = new Error(`Request timed out after ${init.timeoutMs}ms`);
+        abortErr.name = 'AbortError';
+        req.destroy(abortErr);
+      });
+    }
+
+    const onAbort = (): void => {
+      const abortErr = new Error('The operation was aborted');
+      abortErr.name = 'AbortError';
+      req.destroy(abortErr);
+    };
+
+    if (init.signal) {
+      if (init.signal.aborted) {
+        onAbort();
+        return;
+      }
+      init.signal.addEventListener('abort', onAbort, { once: true });
+      req.once('close', () => {
+        init.signal?.removeEventListener('abort', onAbort);
+      });
+    }
+
+    req.on('error', (err) => finishError(err));
+
+    if (bodyBuf !== undefined) {
+      req.write(bodyBuf);
+    }
+    req.end();
+  });
 }
 
 export interface SafeFetchOptions {
@@ -318,7 +535,7 @@ export interface SafeFetchOptions {
 }
 
 /**
- * Fetches an external URL with SSRF validation on every redirect hop.
+ * Fetches an external URL with SSRF validation and DNS IP pinning on every redirect hop.
  */
 export async function safeFetchExternalUrl(
   rawUrl: string,
@@ -326,26 +543,34 @@ export async function safeFetchExternalUrl(
 ): Promise<{ response: Response; finalUrl: string }> {
   const maxRedirects = options.maxRedirects ?? 5;
   const timeoutMs = options.timeoutMs ?? 5000;
-  const fetchImpl: FetchLike = options.fetchImpl ?? ((url, init) => fetch(url, init));
 
   let currentUrl = rawUrl;
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    const validated = await validateExternalUrl(currentUrl, {
+    const { url: validated, addresses } = await validateExternalUrlWithAddresses(currentUrl, {
       ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
       ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
       ...(options.skipDnsLookup !== undefined ? { skipDnsLookup: options.skipDnsLookup } : {}),
     });
 
-    const response = await fetchImpl(validated.toString(), {
-      method: 'GET',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        'User-Agent': 'YessonUnfurler/1.0 (+https://yesson.local)',
-        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
-        ...(options.headers ?? {}),
-      },
-    });
+    const headers: Record<string, string> = {
+      'User-Agent': 'YessonUnfurler/1.0 (+https://yesson.local)',
+      Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+      ...(options.headers ?? {}),
+    };
+
+    const response = options.fetchImpl
+      ? await options.fetchImpl(validated.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(timeoutMs),
+          headers,
+        })
+      : await pinnedHttpFetch(validated, addresses, {
+          method: 'GET',
+          timeoutMs,
+          signal: AbortSignal.timeout(timeoutMs),
+          headers,
+        });
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');

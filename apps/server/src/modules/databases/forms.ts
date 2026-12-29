@@ -291,16 +291,25 @@ export async function getFormMetadata(
 ): Promise<PublicFormMetaResponse> {
   const ctx = await resolveFormContext(db, identifier);
 
-  if (!ctx.formConfig.is_public && options.permissionsService) {
+  if (!ctx.formConfig.is_public) {
     if (!options.actorId) {
       throw new HttpError(403, 'forbidden', 'This form is restricted to workspace members');
     }
-    await options.permissionsService.assertCan(
-      ctx.collection.workspace_id,
-      ctx.collection.block_id,
-      options.actorId,
-      'read',
-    );
+    if (options.permissionsService) {
+      const actor = await options.permissionsService.resolveActor(
+        ctx.collection.workspace_id,
+        options.actorId,
+      );
+      if (!actor.isLegacyOpenWorkspace && !actor.isWorkspaceMember) {
+        throw new HttpError(403, 'forbidden', 'This form is restricted to workspace members');
+      }
+      await options.permissionsService.assertCan(
+        ctx.collection.workspace_id,
+        ctx.collection.block_id,
+        options.actorId,
+        'read',
+      );
+    }
   }
 
   const effective = buildEffectiveQuestions(ctx);
@@ -368,16 +377,25 @@ export async function submitFormResponse(
         },
       );
     }
-  } else if (options.permissionsService) {
+  } else {
     if (!options.actorId) {
       throw new HttpError(403, 'forbidden', 'This form is restricted to workspace members');
     }
-    await options.permissionsService.assertCan(
-      ctx.collection.workspace_id,
-      ctx.collection.block_id,
-      options.actorId,
-      'read',
-    );
+    if (options.permissionsService) {
+      const actor = await options.permissionsService.resolveActor(
+        ctx.collection.workspace_id,
+        options.actorId,
+      );
+      if (!actor.isLegacyOpenWorkspace && !actor.isWorkspaceMember) {
+        throw new HttpError(403, 'forbidden', 'This form is restricted to workspace members');
+      }
+      await options.permissionsService.assertCan(
+        ctx.collection.workspace_id,
+        ctx.collection.block_id,
+        options.actorId,
+        'read',
+      );
+    }
   }
 
   const effective = buildEffectiveQuestions(ctx);

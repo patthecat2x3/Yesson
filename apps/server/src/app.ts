@@ -149,6 +149,7 @@ import { checkValkeyHealth } from './valkey.js';
 export interface BuildServerOptions {
   config?: Partial<ServerConfig>;
   blobStore?: BlobStore;
+  maxUploadBytes?: number;
   unfurlOptions?: UnfurlOptions;
   searchAdapter?: SearchAdapter;
   authAdapter?: AuthAdapter;
@@ -677,7 +678,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     registerSearchRoutes(app, searchAdapter);
 
     const inboxService = new InboxService(db);
-    registerInboxRoutes(app, inboxService);
+    registerInboxRoutes(app, inboxService, permissionsService, securityPolicyService);
 
     const commentsService = new CommentsService(db, permissionsService);
     registerCommentRoutes(app, commentsService);
@@ -705,7 +706,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       emailTransport,
       config.smtpFrom,
     );
-    registerNotificationRoutes(app, notificationWorker);
+    registerNotificationRoutes(app, notificationWorker, securityPolicyService);
 
     const graphService = new GraphService(db, undefined, permissionsService);
     registerGraphRoutes(app, graphService);
@@ -913,7 +914,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       ...(egressPolicy ? { egressPolicy } : {}),
       ...(options.outboundWebhookOptions ?? {}),
     });
-    registerWebhookRoutes(app, webhooksService, webhookWorker);
+    registerWebhookRoutes(app, webhooksService, webhookWorker, securityPolicyService);
 
     const shouldRunWebhookWorker = options.enableWebhookWorker ?? config.nodeEnv !== 'test';
     if (shouldRunWebhookWorker) {
@@ -958,6 +959,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     registerPortabilityRoutes(app, portabilityService, {
       exportMirrorService,
+      ...(config.exportMirrorOutDir ? { exportMirrorOutDir: config.exportMirrorOutDir } : {}),
+      ...(config.exportMirrorWorkspaceId
+        ? { exportMirrorWorkspaceId: config.exportMirrorWorkspaceId }
+        : {}),
+      permissionsService,
       securityPolicyService,
       bulkExportService,
       ...(bulkExportWorker ? { bulkExportWorker } : {}),
@@ -1097,6 +1103,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     authSecret: config.authSecret,
     ...(config.usercontentOrigin ? { usercontentOrigin: config.usercontentOrigin } : {}),
     blobSignedUrlTtlSeconds: config.blobSignedUrlTtlSeconds,
+    ...(options.maxUploadBytes !== undefined ? { maxUploadBytes: options.maxUploadBytes } : {}),
     ...(options.unfurlOptions || egressPolicy
       ? {
           unfurlOptions: {

@@ -15,7 +15,15 @@ import {
 import { normalizeNotionId } from './notion-types.js';
 import type { PortabilityImportService } from './notion-importer.js';
 import { buildYDocFromMarkdown } from './yjs-builder.js';
-import { type ZipEntry, readZipEntries } from './zip-reader.js';
+import { type ZipEntry, readZipEntriesStream } from './zip-reader.js';
+
+function safeDecodeURIComponent(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 
 const NOTION_EXPORT_SUFFIX_RE = /\s+([0-9a-f]{32})$/i;
 
@@ -115,7 +123,7 @@ export async function runNotionZipImport(
   try {
     await updateJob('discover', 'running');
 
-    const entries: ZipEntry[] = readZipEntries(options.zipBuffer);
+    const entries: ZipEntry[] = await readZipEntriesStream(options.zipBuffer);
     const fileEntries = entries.filter((e) => !e.isDirectory);
 
     const mdEntries = fileEntries.filter((e) => e.name.toLowerCase().endsWith('.md'));
@@ -401,7 +409,7 @@ export async function runNotionZipImport(
 
       const built = buildYDocFromMarkdown(mdText, {
         resolveImage: (rawSrc) => {
-          const decoded = decodeURIComponent(rawSrc.trim());
+          const decoded = safeDecodeURIComponent(rawSrc.trim());
           const joined =
             dirPath === '.'
               ? normalizeRelPath(decoded)
@@ -421,7 +429,7 @@ export async function runNotionZipImport(
             }
             return null;
           }
-          const decoded = decodeURIComponent(rawHref.trim());
+          const decoded = safeDecodeURIComponent(rawHref.trim());
           const joined =
             dirPath === '.'
               ? normalizeRelPath(decoded)

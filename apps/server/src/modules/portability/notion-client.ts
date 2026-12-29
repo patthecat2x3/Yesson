@@ -20,6 +20,12 @@ export interface NotionClientOptions {
   /** Base delay in ms for retries (kept small in tests for deterministic speed). */
   retryBaseDelayMs?: number;
   maxRetries?: number;
+  /** Per-request timeout in ms (default 30,000). */
+  timeoutMs?: number;
+  /** Max JSON API response bytes (default 20 MiB). */
+  maxJsonBytes?: number;
+  /** Max downloaded file bytes (default 50 MiB). */
+  maxFileBytes?: number;
   onRateLimitRetry?: (info: {
     status: number;
     attempt: number;
@@ -71,6 +77,9 @@ export class NotionApiClient {
   private readonly egressPolicy?: OutboundEgressPolicy;
   private readonly retryBaseDelayMs: number;
   private readonly maxRetries: number;
+  private readonly timeoutMs: number;
+  private readonly maxJsonBytes: number;
+  private readonly maxFileBytes: number;
   private readonly onRateLimitRetry?: NotionClientOptions['onRateLimitRetry'];
 
   constructor(private readonly options: NotionClientOptions) {
@@ -82,7 +91,60 @@ export class NotionApiClient {
     if (options.egressPolicy) this.egressPolicy = options.egressPolicy;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
     this.maxRetries = options.maxRetries ?? 5;
+    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.maxJsonBytes = options.maxJsonBytes ?? 20 * 1024 * 1024;
+    this.maxFileBytes = options.maxFileBytes ?? 50 * 1024 * 1024;
     this.onRateLimitRetry = options.onRateLimitRetry;
+  }
+
+  private async readBoundedResponseBuffer(
+    response: Response,
+    maxBytes: number,
+    context: string,
+  ): Promise<Buffer> {
+    const contentLen = response.headers.get('content-length');
+    if (contentLen && Number(contentLen) > maxBytes) {
+      throw new NotionApiError(
+        413,
+        'response_too_large',
+        `${context} exceeds maximum allowed size (${maxBytes} bytes)`,
+      );
+    }
+
+    if (!response.body) {
+      const buf = Buffer.from(await response.arrayBuffer());
+      if (buf.byteLength > maxBytes) {
+        throw new NotionApiError(
+          413,
+          'response_too_large',
+          `${context} exceeds maximum allowed size (${maxBytes} bytes)`,
+        );
+      }
+      return buf;
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Buffer[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new NotionApiError(
+            413,
+            'response_too_large',
+            `${context} exceeds maximum allowed size (${maxBytes} bytes)`,
+          );
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks, total);
   }
 
   private async validateOutboundUrl(url: string): Promise<string> {
@@ -99,23 +161,62 @@ export class NotionApiClient {
     endpointPath: string,
     body?: Record<string, unknown>,
   ): Promise<T> {
-    const url = await this.validateOutboundUrl(`${this.baseUrl}${endpointPath}`);
+    const initialUrl = await this.validateOutboundUrl(`${this.baseUrl}${endpointPath}`);
+    const initialOrigin = new URL(initialUrl).origin;
+    const maxRedirects = 5;
     let attempt = 0;
 
     while (true) {
       attempt += 1;
-      const response = await this.fetchFn(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${this.options.token}`,
+      let currentUrl = initialUrl;
+      let response: Response | null = null;
+
+      for (let hop = 0; hop <= maxRedirects; hop += 1) {
+        const validatedUrl = await this.validateOutboundUrl(currentUrl);
+        const sameOrigin = new URL(validatedUrl).origin === initialOrigin;
+        const headers: Record<string, string> = {
           'Notion-Version': this.notionVersion,
           'Content-Type': 'application/json',
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
+        };
+        if (sameOrigin) {
+          headers['Authorization'] = `Bearer ${this.options.token}`;
+        }
+
+        const hopRes = await this.fetchFn(validatedUrl, {
+          method,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(this.timeoutMs),
+          headers,
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+
+        if (hopRes.status >= 300 && hopRes.status < 400) {
+          const location = hopRes.headers.get('location');
+          if (!location || hop === maxRedirects) {
+            throw new NotionApiError(
+              502,
+              'redirect_failed',
+              `Notion API redirect failed or exceeded hop limit for ${endpointPath}`,
+            );
+          }
+          currentUrl = new URL(location, validatedUrl).toString();
+          continue;
+        }
+        response = hopRes;
+        break;
+      }
+
+      if (!response) {
+        throw new NotionApiError(502, 'notion_api_error', `No response for ${endpointPath}`);
+      }
 
       if (response.ok) {
-        return (await response.json()) as T;
+        const rawBuf = await this.readBoundedResponseBuffer(
+          response,
+          this.maxJsonBytes,
+          `Notion API response for ${endpointPath}`,
+        );
+        return JSON.parse(rawBuf.toString('utf8')) as T;
       }
 
       const isRateLimited = response.status === 429;
@@ -146,7 +247,15 @@ export class NotionApiClient {
       let code = 'notion_api_error';
       let message = `Notion API returned HTTP ${response.status} for ${endpointPath}`;
       try {
-        const errPayload = (await response.json()) as { code?: string; message?: string };
+        const errBuf = await this.readBoundedResponseBuffer(
+          response,
+          Math.min(this.maxJsonBytes, 64 * 1024),
+          `Notion error response for ${endpointPath}`,
+        );
+        const errPayload = JSON.parse(errBuf.toString('utf8')) as {
+          code?: string;
+          message?: string;
+        };
         if (typeof errPayload.code === 'string') code = errPayload.code;
         if (typeof errPayload.message === 'string') message = errPayload.message;
       } catch {
@@ -239,7 +348,11 @@ export class NotionApiClient {
       let response: Response | null = null;
       for (let hop = 0; hop <= maxRedirects; hop += 1) {
         const validatedUrl = await this.validateOutboundUrl(currentUrl);
-        const hopRes = await this.fetchFn(validatedUrl, { method: 'GET', redirect: 'manual' });
+        const hopRes = await this.fetchFn(validatedUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
         if (hopRes.status >= 300 && hopRes.status < 400) {
           const location = hopRes.headers.get('location');
           if (!location || hop === maxRedirects) {
@@ -256,8 +369,11 @@ export class NotionApiClient {
         throw new NotionApiError(502, 'file_download_failed', `Failed to download ${url}`);
       }
       if (response.ok) {
-        const arrayBuf = await response.arrayBuffer();
-        const buffer = Buffer.from(arrayBuf);
+        const buffer = await this.readBoundedResponseBuffer(
+          response,
+          this.maxFileBytes,
+          `Notion file download ${url}`,
+        );
         const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
         const mimeType = contentType.split(';')[0]?.trim() || 'application/octet-stream';
         let filename = 'attachment.bin';

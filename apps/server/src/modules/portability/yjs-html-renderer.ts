@@ -16,10 +16,17 @@ export function escapeHtml(value: string): string {
 export function safeHref(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  // Reject control chars (including CR/LF/NUL) and protocol-relative URLs (`//...` or `/\...`) (BUG-033)
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return null;
+  const lower = trimmed.toLowerCase();
   if (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('mailto:') ||
+    lower.startsWith('http://') ||
+    lower.startsWith('https://') ||
+    lower.startsWith('mailto:') ||
     trimmed.startsWith('/') ||
     trimmed.startsWith('./') ||
     trimmed.startsWith('../') ||
@@ -28,6 +35,19 @@ export function safeHref(raw: string): string | null {
     return trimmed;
   }
   return null;
+}
+
+const SAFE_INLINE_COVER_DATA_URI_RE =
+  /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i;
+
+function safeCoverSrc(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (SAFE_INLINE_COVER_DATA_URI_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return safeHref(trimmed);
 }
 
 const WINDOWS_RESERVED_SEGMENT = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -659,8 +679,9 @@ export function renderPrintHtmlDocument(opts: PrintDocumentOptions): string {
   const robotsTag = opts.robotsMeta
     ? `\n  <meta name="robots" content="${escapeHtml(opts.robotsMeta)}" />`
     : '';
-  const coverHtml = opts.coverSrc
-    ? `<div class="yesson-cover"><img src="${escapeHtml(opts.coverSrc)}" alt="" /></div>`
+  const validatedCoverSrc = safeCoverSrc(opts.coverSrc);
+  const coverHtml = validatedCoverSrc
+    ? `<div class="yesson-cover"><img src="${escapeHtml(validatedCoverSrc)}" alt="" /></div>`
     : '';
   const iconHtml = opts.icon ? `<div class="yesson-page-icon">${escapeHtml(opts.icon)}</div>` : '';
 

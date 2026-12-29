@@ -247,7 +247,7 @@ export type StartHtmlImportRequest = z.infer<typeof StartHtmlImportRequestSchema
 export const ExportMirrorRequestSchema = z
   .object({
     workspace_id: uuidV7Schema,
-    out_dir: z.string().min(1),
+    out_dir: z.string().min(1).optional(),
   })
   .openapi('ExportMirrorRequest');
 export type ExportMirrorRequest = z.infer<typeof ExportMirrorRequestSchema>;

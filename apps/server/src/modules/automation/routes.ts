@@ -44,6 +44,33 @@ export function registerAutomationRoutes(
   automationService: AutomationService,
   permissionsService?: PermissionsService,
 ): void {
+  // Per-(workspace, actor) sliding-window rate limiter for privileged button actions (send_notification / send_webhook)
+  const privilegedButtonHits = new Map<string, number[]>();
+  const PRIVILEGED_BUTTON_WINDOW_MS = 60_000;
+  const PRIVILEGED_BUTTON_MAX_PER_WINDOW = 20;
+
+  const checkPrivilegedButtonRateLimit = (workspaceId: string, actorKey: string): void => {
+    const now = Date.now();
+    const key = `${workspaceId}:${actorKey}`;
+    const recent = (privilegedButtonHits.get(key) ?? []).filter(
+      (ts) => now - ts < PRIVILEGED_BUTTON_WINDOW_MS,
+    );
+    if (recent.length >= PRIVILEGED_BUTTON_MAX_PER_WINDOW) {
+      privilegedButtonHits.set(key, recent);
+      throw new HttpError(
+        429,
+        'rate_limited',
+        'Too many privileged button notification/webhook executions. Please try again later.',
+        { retry_after_seconds: 60 },
+      );
+    }
+    recent.push(now);
+    privilegedButtonHits.set(key, recent);
+    if (privilegedButtonHits.size > 4096) {
+      const oldestKey = privilegedButtonHits.keys().next().value;
+      if (oldestKey) privilegedButtonHits.delete(oldestKey);
+    }
+  };
   const requireCollectionAccess = async (
     request: FastifyRequest,
     workspaceId: string,
@@ -275,6 +302,57 @@ export function registerAutomationRoutes(
         body.actions,
         actorId,
       );
+
+      // Guard against guest spam & cross-workspace notification/webhook abuse (BUG-032)
+      const hasPrivilegedAction = body.actions.some(
+        (action) => action.type === 'send_notification' || action.type === 'send_webhook',
+      );
+      if (hasPrivilegedAction) {
+        const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+        if (!actor.isLegacyOpenWorkspace) {
+          if (!actorId) {
+            throw new HttpError(401, 'unauthorized', 'Authentication required');
+          }
+          if (!actor.isNonGuestMember) {
+            throw new HttpError(
+              403,
+              'forbidden',
+              'Only non-guest workspace members may execute notification or webhook button actions',
+            );
+          }
+
+          // Ensure every explicit notification recipient is an active member of this workspace
+          const recipientIds = new Set<string>();
+          for (const action of body.actions) {
+            if (action.type === 'send_notification' && Array.isArray(action.recipient_ids)) {
+              for (const uid of action.recipient_ids) {
+                recipientIds.add(uid);
+              }
+            }
+          }
+          if (recipientIds.size > 0) {
+            const memberRows = await db
+              .selectFrom('workspace_member')
+              .select(['user_id'])
+              .where('workspace_id', '=', body.workspace_id)
+              .where('status', '=', 'active')
+              .where('user_id', 'in', [...recipientIds])
+              .execute();
+            const validMemberIds = new Set(memberRows.map((r) => r.user_id));
+            for (const uid of recipientIds) {
+              if (!validMemberIds.has(uid)) {
+                throw new HttpError(
+                  403,
+                  'forbidden',
+                  'Notification recipients must be active members of this workspace',
+                );
+              }
+            }
+          }
+
+          checkPrivilegedButtonRateLimit(body.workspace_id, actorId);
+        }
+      }
     }
 
     const result = await automationService.executeButtonBlock(body.workspace_id, body.actions, {

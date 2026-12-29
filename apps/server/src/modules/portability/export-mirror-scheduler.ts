@@ -116,32 +116,39 @@ export class ExportMirrorScheduler {
   async runOnce(): Promise<ExportMirrorResult | null> {
     if (this.running) return null;
     this.running = true;
-    let locked = false;
 
     try {
-      const lockRow = await sql<{ acquired: boolean }>`
-        SELECT pg_try_advisory_lock(${EXPORT_MIRROR_ADVISORY_LOCK_KEY}) AS acquired
-      `.execute(this.options.db);
-      locked = Boolean(lockRow.rows[0]?.acquired);
-      if (!locked) {
-        return null;
-      }
+      // Acquire and release the session advisory lock on a single dedicated connection
+      // so `pg_advisory_unlock` never executes on a different pooled connection (BUG-033).
+      return await this.options.db.connection().execute(async (conn) => {
+        let locked = false;
+        try {
+          const lockRow = await sql<{ acquired: boolean }>`
+            SELECT pg_try_advisory_lock(${EXPORT_MIRROR_ADVISORY_LOCK_KEY}) AS acquired
+          `.execute(conn);
+          locked = Boolean(lockRow.rows[0]?.acquired);
+          if (!locked) {
+            return null;
+          }
 
-      const result = await this.options.mirrorService.exportWorkspaceMirror({
-        workspaceId: this.options.workspaceId,
-        outDir: this.options.outDir,
+          const result = await this.options.mirrorService.exportWorkspaceMirror({
+            workspaceId: this.options.workspaceId,
+            outDir: this.options.outDir,
+          });
+          this.lastResult = result;
+          return result;
+        } finally {
+          if (locked) {
+            await sql`SELECT pg_advisory_unlock(${EXPORT_MIRROR_ADVISORY_LOCK_KEY})`
+              .execute(conn)
+              .catch(() => {});
+          }
+        }
       });
-      this.lastResult = result;
-      return result;
     } catch (err) {
       this.options.onError?.(err);
       return null;
     } finally {
-      if (locked) {
-        await sql`SELECT pg_advisory_unlock(${EXPORT_MIRROR_ADVISORY_LOCK_KEY})`
-          .execute(this.options.db)
-          .catch(() => {});
-      }
       this.running = false;
     }
   }

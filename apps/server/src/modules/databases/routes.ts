@@ -114,13 +114,29 @@ export function registerDatabaseRoutes(
     app.post(prefix, async (request, reply) => {
       const body = parseOrThrow(CreateCollectionRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
-      if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-        await permissionsService.assertCan(
-          body.workspace_id,
-          body.parent_id,
-          actorId,
-          'edit_content',
-        );
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        if (body.parent_id) {
+          await permissionsService.assertCan(
+            body.workspace_id,
+            body.parent_id,
+            actorId,
+            'edit_content',
+          );
+        } else {
+          const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+          if (!actor.isLegacyOpenWorkspace) {
+            if (!actorId) {
+              throw new HttpError(401, 'unauthorized', 'Authentication required');
+            }
+            if (!actor.isNonGuestMember) {
+              throw new HttpError(
+                403,
+                'forbidden',
+                'Workspace member access required to create root databases',
+              );
+            }
+          }
+        }
       }
       const created = await databasesService.createCollection({
         ...body,
@@ -694,13 +710,29 @@ export function registerDatabaseRoutes(
     app.post(`${prefix}/import/csv`, async (request, reply) => {
       const body = parseOrThrow(CsvImportRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
-      if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-        await permissionsService.assertCan(
-          body.workspace_id,
-          body.parent_id,
-          actorId,
-          'edit_content',
-        );
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        if (body.parent_id) {
+          await permissionsService.assertCan(
+            body.workspace_id,
+            body.parent_id,
+            actorId,
+            'edit_content',
+          );
+        } else {
+          const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+          if (!actor.isLegacyOpenWorkspace) {
+            if (!actorId) {
+              throw new HttpError(401, 'unauthorized', 'Authentication required');
+            }
+            if (!actor.isNonGuestMember) {
+              throw new HttpError(
+                403,
+                'forbidden',
+                'Workspace member access required to import root CSV databases',
+              );
+            }
+          }
+        }
       }
       const result = await databasesService.importCsv({
         ...body,

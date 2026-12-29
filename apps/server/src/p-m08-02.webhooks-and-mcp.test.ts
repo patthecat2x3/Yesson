@@ -235,6 +235,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId },
     });
 
@@ -405,6 +406,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     const procRes = await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId },
     });
     expect(procRes.statusCode).toBe(200);
@@ -434,6 +436,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     const logsRes = await app.inject({
       method: 'GET',
       url: `/api/integrations/${integration.id}/webhooks/${createdSub.subscription.id}/deliveries?workspace_id=${workspaceId}`,
+      headers: { 'x-actor-id': ownerUserId },
     });
     expect(logsRes.statusCode).toBe(200);
     const logsBody = logsRes.json() as {
@@ -462,6 +465,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     const tick1 = await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId, now: t0.toISOString() },
     });
     expect(tick1.statusCode).toBe(200);
@@ -483,6 +487,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId, now: t1.toISOString() },
     });
     const retryLog2 = await db
@@ -500,6 +505,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId, now: t2.toISOString() },
     });
     const retryLog3 = await db
@@ -517,6 +523,7 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId, now: t3.toISOString() },
     });
     const ssrfDelivery = await db
@@ -534,12 +541,14 @@ describe('P-M08-02 — Signed Outbound Webhooks & First-Party MCP Server (E2E)',
     const redelRes = await app.inject({
       method: 'POST',
       url: `/api/integrations/${integration.id}/webhooks/${createdSub.subscription.id}/deliveries/${ssrfDelivery.id}/redeliver`,
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId },
     });
     expect(redelRes.statusCode).toBe(200);
     await app.inject({
       method: 'POST',
       url: '/api/webhooks/process',
+      headers: { 'x-actor-id': ownerUserId },
       payload: { workspace_id: workspaceId },
     });
     const redelAfter = await db

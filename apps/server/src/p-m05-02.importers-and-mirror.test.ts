@@ -814,12 +814,32 @@ describe('P-M05-02 — Markdown/Obsidian & HTML Importers + Nightly Export Mirro
     });
 
     try {
+      // Collect mirrorDir files into an uploaded ZIP (host `folder_path` is disabled on HTTP APIs per BUG-033)
+      const collectMirrorZipEntries = (
+        dir: string,
+        prefix = '',
+      ): Array<{ name: string; content: Buffer }> => {
+        const out: Array<{ name: string; content: Buffer }> = [];
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            out.push(...collectMirrorZipEntries(full, rel));
+          } else if (entry.isFile()) {
+            out.push({ name: rel, content: readFileSync(full) });
+          }
+        }
+        return out;
+      };
+      const mirrorZip = buildZipBuffer(collectMirrorZipEntries(mirrorDir));
+
       const reimportRes = await app.inject({
         method: 'POST',
         url: '/api/import/markdown',
         payload: {
           workspace_id: wsTarget,
-          folder_path: mirrorDir,
+          filename: 'mirror-roundtrip.zip',
+          zip_base64: mirrorZip.toString('base64'),
         },
       });
 

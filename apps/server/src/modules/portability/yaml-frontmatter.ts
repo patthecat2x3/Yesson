@@ -8,6 +8,33 @@ export type FrontmatterValue =
 
 export type FrontmatterRecord = Record<string, FrontmatterValue>;
 
+const FORBIDDEN_YAML_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeParsedJsonValue(raw: unknown): FrontmatterValue {
+  if (
+    raw === null ||
+    typeof raw === 'string' ||
+    typeof raw === 'number' ||
+    typeof raw === 'boolean'
+  ) {
+    return raw;
+  }
+  if (Array.isArray(raw)) {
+    return raw.map((item) => sanitizeParsedJsonValue(item));
+  }
+  if (typeof raw === 'object') {
+    const clean: { [key: string]: FrontmatterValue } = Object.create(null) as {
+      [key: string]: FrontmatterValue;
+    };
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (FORBIDDEN_YAML_KEYS.has(k)) continue;
+      clean[k] = sanitizeParsedJsonValue(v);
+    }
+    return clean;
+  }
+  return null;
+}
+
 function parseYamlScalar(raw: string): FrontmatterValue {
   const trimmed = raw.trim();
   if (trimmed === '' || trimmed === 'null' || trimmed === '~') return null;
@@ -19,7 +46,7 @@ function parseYamlScalar(raw: string): FrontmatterValue {
     (trimmed.startsWith('[') && trimmed.endsWith(']'))
   ) {
     try {
-      return JSON.parse(trimmed) as FrontmatterValue;
+      return sanitizeParsedJsonValue(JSON.parse(trimmed));
     } catch {
       if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
         return trimmed.slice(1, -1);
@@ -99,7 +126,7 @@ export function parseYamlFrontmatter(markdown: string): {
   }
 
   const rawYaml = normalized.slice(4, endIdx);
-  const fm: FrontmatterRecord = {};
+  const fm: FrontmatterRecord = Object.create(null) as FrontmatterRecord;
   const yamlLines = rawYaml.split('\n');
   let currentListKey: string | null = null;
 
@@ -121,14 +148,14 @@ export function parseYamlFrontmatter(markdown: string): {
     if (!kvMatch) continue;
     const key = kvMatch[1]!.trim();
     const rawVal = (kvMatch[2] ?? '').trim();
-    if (!key) continue;
+    if (!key || FORBIDDEN_YAML_KEYS.has(key)) continue;
 
     if (rawVal === '') {
       fm[key] = [];
       currentListKey = key;
     } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
       try {
-        const parsed = JSON.parse(rawVal) as FrontmatterValue;
+        const parsed = sanitizeParsedJsonValue(JSON.parse(rawVal));
         fm[key] = parsed;
       } catch {
         const inner = rawVal.slice(1, -1).trim();
@@ -139,6 +166,14 @@ export function parseYamlFrontmatter(markdown: string): {
     }
   }
 
+  // Convert null-prototype map to a clean plain object (zero prototype pollution)
+  const safeFrontmatter: FrontmatterRecord = {};
+  for (const key of Object.keys(fm)) {
+    if (!FORBIDDEN_YAML_KEYS.has(key)) {
+      safeFrontmatter[key] = fm[key]!;
+    }
+  }
+
   const body = afterClose.startsWith('\n') ? afterClose.slice(1) : afterClose;
-  return { frontmatter: fm, body: body.replace(/^\n+/, '') };
+  return { frontmatter: safeFrontmatter, body: body.replace(/^\n+/, '') };
 }

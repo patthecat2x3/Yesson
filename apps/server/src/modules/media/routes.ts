@@ -24,6 +24,7 @@ export interface MediaRoutesOptions {
   authSecret?: string;
   usercontentOrigin?: string;
   blobSignedUrlTtlSeconds?: number;
+  maxUploadBytes?: number;
   unfurlOptions?: UnfurlOptions;
 }
 
@@ -72,11 +73,14 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
     ...(options.blobSignedUrlTtlSeconds !== undefined
       ? { signedUrlTtlSeconds: options.blobSignedUrlTtlSeconds }
       : {}),
+    ...(options.maxUploadBytes !== undefined ? { maxUploadBytes: options.maxUploadBytes } : {}),
   });
 
   // 2. Scoped streaming upload & safe serve routes (no artificial upload size caps per R1)
   app.register(async (mediaScope) => {
-    // Pass raw request stream through without buffering into RAM for any content-type
+    // Override ALL built-in Fastify parsers (including `text/plain` and `application/json`)
+    // so large uploads stream straight to disk without buffering into V8 heap RAM (BUG-034).
+    mediaScope.removeAllContentTypeParsers();
     mediaScope.addContentTypeParser('*', (_request, payload, done) => {
       done(null, payload);
     });
@@ -139,10 +143,18 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
           }
         }
 
-        const headerFilename =
-          typeof request.headers['x-filename'] === 'string'
-            ? decodeURIComponent(request.headers['x-filename'])
-            : undefined;
+        let headerFilename: string | undefined;
+        if (typeof request.headers['x-filename'] === 'string') {
+          try {
+            headerFilename = decodeURIComponent(request.headers['x-filename']);
+          } catch {
+            throw new HttpError(
+              400,
+              'validation_error',
+              'Invalid percent-encoding in x-filename header',
+            );
+          }
+        }
         const originalFilename = request.query.filename ?? headerFilename ?? 'upload.bin';
         const mimeType =
           typeof request.headers['content-type'] === 'string'
@@ -167,6 +179,7 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
           originalFilename,
           mimeType,
           createdBy,
+          blockId: targetBlockId ?? null,
           stream,
         });
 
@@ -193,10 +206,11 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
           ? request.headers['x-workspace-id']
           : undefined);
 
-      const asset = await blobService.getAssetById(request.params.id, workspaceId);
-      if (!asset) {
+      const record = await blobService.getAssetRecordById(request.params.id, workspaceId);
+      if (!record) {
         throw new HttpError(404, 'not_found', 'Blob asset not found');
       }
+      const { asset, blockId: ownerBlockId } = record;
 
       const signedToken = typeof request.query.token === 'string' ? request.query.token.trim() : '';
       const expParam = typeof request.query.exp === 'string' ? request.query.exp.trim() : '';
@@ -240,22 +254,76 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
             ? request.headers['x-block-id']
             : undefined);
 
-        if (targetBlockId) {
+        // Bulk export archive blobs are strictly restricted to job creator or workspace admin (BUG-033 / BUG-034)
+        const exportJob = await blobService.findExportJobForArchiveBlob(
+          asset.workspace_id,
+          asset.id,
+        );
+        if (exportJob) {
+          const actor = await permissionsService.resolveActor(asset.workspace_id, actorId);
+          if (!actor.isLegacyOpenWorkspace) {
+            if (!actorId) {
+              throw new HttpError(401, 'unauthorized', 'Authentication required');
+            }
+            const isAdmin =
+              actor.workspaceRole === 'workspace_owner' ||
+              actor.workspaceRole === 'membership_admin';
+            if (!actor.isNonGuestMember || (!isAdmin && exportJob.created_by !== actorId)) {
+              throw new HttpError(404, 'not_found', 'Blob asset not found');
+            }
+          }
+          authorized = true;
+        } else if (targetBlockId) {
           if (!isUuidV7(targetBlockId)) {
             throw new HttpError(400, 'validation_error', 'block_id must be a valid UUIDv7');
           }
           await permissionsService.assertCan(asset.workspace_id, targetBlockId, actorId, 'read');
-          authorized = true;
-        } else {
-          if (!actorId) {
-            throw new HttpError(401, 'unauthorized', 'Authentication required');
-          }
-          const actor = await permissionsService.resolveActor(asset.workspace_id, actorId);
-          if (!actor.isNonGuestMember) {
-            // Zero-leak: outsiders, bots, and guests without an authorized block_id get 404
+          const isAttached = await blobService.isBlobReferencedByBlock(
+            asset.workspace_id,
+            asset.id,
+            targetBlockId,
+            ownerBlockId,
+          );
+          if (!isAttached) {
+            // Zero-leak: caller cannot authorize downloading an unrelated private blob via a readable block_id (BUG-034)
             throw new HttpError(404, 'not_found', 'Blob asset not found');
           }
           authorized = true;
+        } else {
+          const actor = await permissionsService.resolveActor(asset.workspace_id, actorId);
+          if (actor.isLegacyOpenWorkspace) {
+            authorized = true;
+          } else {
+            if (!actorId) {
+              throw new HttpError(401, 'unauthorized', 'Authentication required');
+            }
+            const referencingBlockIds = await blobService.findReferencingBlockIds(
+              asset.workspace_id,
+              asset.id,
+              ownerBlockId,
+            );
+            if (referencingBlockIds.size > 0) {
+              const readable = await permissionsService.getReadableBlockIds(
+                asset.workspace_id,
+                actorId,
+                [...referencingBlockIds],
+              );
+              if (readable.size === 0) {
+                // Zero-leak: private/restricted page blobs cannot be downloaded by omitting block_id (BUG-034)
+                throw new HttpError(404, 'not_found', 'Blob asset not found');
+              }
+              authorized = true;
+            } else {
+              // Unattached freshly uploaded blob: only uploader (if still an active member) or workspace admin
+              const isAdmin =
+                actor.workspaceRole === 'workspace_owner' ||
+                actor.workspaceRole === 'membership_admin';
+              if (!actor.isWorkspaceMember || (!isAdmin && asset.created_by !== actorId)) {
+                throw new HttpError(404, 'not_found', 'Blob asset not found');
+              }
+              authorized = true;
+            }
+          }
         }
       }
 

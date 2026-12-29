@@ -141,7 +141,11 @@ export class InboxService {
     };
   }
 
-  async updateReminder(id: string, input: UpdateReminderRequest): Promise<Reminder> {
+  async updateReminder(
+    id: string,
+    input: UpdateReminderRequest,
+    ownerUserId?: string,
+  ): Promise<Reminder> {
     const patch: Record<string, unknown> = {
       updated_at: sql`now()`,
     };
@@ -149,13 +153,17 @@ export class InboxService {
     if (input.remind_at !== undefined) patch['remind_at'] = input.remind_at;
     if (input.status !== undefined) patch['status'] = input.status;
 
-    const updated = await this.db
+    let query = this.db
       .updateTable('reminder')
       .set(patch)
       .where('workspace_id', '=', input.workspace_id)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
+      .where('id', '=', id);
+
+    if (ownerUserId !== undefined) {
+      query = query.where('user_id', '=', ownerUserId);
+    }
+
+    const updated = await query.returningAll().executeTakeFirst();
 
     if (!updated) {
       throw new HttpError(404, 'not_found', `Reminder ${id} not found`);
@@ -164,12 +172,17 @@ export class InboxService {
     return serializeReminder(updated);
   }
 
-  async deleteReminder(workspaceId: string, id: string): Promise<void> {
-    const res = await this.db
+  async deleteReminder(workspaceId: string, id: string, ownerUserId?: string): Promise<void> {
+    let query = this.db
       .deleteFrom('reminder')
       .where('workspace_id', '=', workspaceId)
-      .where('id', '=', id)
-      .executeTakeFirst();
+      .where('id', '=', id);
+
+    if (ownerUserId !== undefined) {
+      query = query.where('user_id', '=', ownerUserId);
+    }
+
+    const res = await query.executeTakeFirst();
 
     if (Number(res.numDeletedRows) === 0) {
       throw new HttpError(404, 'not_found', `Reminder ${id} not found`);
@@ -241,6 +254,7 @@ export class InboxService {
   async updateNotification(
     id: string,
     input: UpdateInboxNotificationRequest,
+    ownerUserId?: string,
   ): Promise<InboxNotification> {
     const patch: Record<string, unknown> = {};
     if (input.is_read !== undefined) {
@@ -252,13 +266,17 @@ export class InboxService {
       patch['archived_at'] = input.is_archived ? sql`now()` : null;
     }
 
-    const updated = await this.db
+    let query = this.db
       .updateTable('inbox_notification')
       .set(patch)
       .where('workspace_id', '=', input.workspace_id)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
+      .where('id', '=', id);
+
+    if (ownerUserId !== undefined) {
+      query = query.where('user_id', '=', ownerUserId);
+    }
+
+    const updated = await query.returningAll().executeTakeFirst();
 
     if (!updated) {
       throw new HttpError(404, 'not_found', `Notification ${id} not found`);

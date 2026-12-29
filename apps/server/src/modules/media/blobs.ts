@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { type BlobAsset, BlobAssetSchema, createUuidV7, isUuidV7 } from '@yesson/contracts';
-import { buildContentAddressedKey, type BlobRange, type BlobStore } from '@yesson/storage';
-import type { Kysely } from 'kysely';
+import { buildWorkspaceContentAddressedKey, type BlobRange, type BlobStore } from '@yesson/storage';
+import { type Kysely, sql } from 'kysely';
 import type { BlobAssetRow, Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 
@@ -316,10 +316,12 @@ export function buildSafeServeHeaders(
   const safeName = sanitizeFilename(asset.original_filename);
   const mime = normalizeMimeType(asset.mime_type);
   const untrusted = isUntrustedActiveContent(mime, safeName, options.sniffedMimeType);
+  const isPdfWithoutIsolatedOrigin = mime === 'application/pdf' && !options.usercontentOrigin;
 
   const canRenderInline =
     !options.forceDownload &&
     !untrusted &&
+    !isPdfWithoutIsolatedOrigin &&
     (SAFE_INLINE_MIME_TYPES.has(mime) ||
       SAFE_INLINE_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix)));
 
@@ -327,9 +329,12 @@ export function buildSafeServeHeaders(
     ? `inline; filename="${safeName}"`
     : `attachment; filename="${safeName}"`;
 
-  const csp = untrusted
-    ? "default-src 'none'; sandbox"
-    : "default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; object-src 'self'";
+  const csp =
+    untrusted || isPdfWithoutIsolatedOrigin
+      ? "default-src 'none'; sandbox"
+      : mime === 'application/pdf'
+        ? "default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; object-src 'self'"
+        : "default-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'unsafe-inline'; object-src 'none'";
 
   return {
     'Content-Type': mime,
@@ -408,6 +413,8 @@ export interface BlobUrlBuilderOptions {
   authSecret?: string;
   signedUrlTtlSeconds?: number;
   nowMs?: number;
+  /** Operational temp-disk ceiling per upload stream (default 5 GiB; prevents runaway /tmp exhaustion). */
+  maxUploadBytes?: number;
 }
 
 function toBlobAsset(
@@ -603,11 +610,15 @@ export function verifyBlobAccessToken(
   }
 }
 
+const DEFAULT_MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024; // 5 GiB operational /tmp safety ceiling
+
 export interface StreamUploadInput {
   workspaceId: string;
   originalFilename: string;
   mimeType: string;
   createdBy?: string | null;
+  blockId?: string | null;
+  maxUploadBytes?: number;
   stream: NodeJS.ReadableStream;
 }
 
@@ -619,9 +630,11 @@ export class BlobAssetService {
   ) {}
 
   /**
-   * Streams an arbitrarily large upload to a temporary file while computing its SHA-256
-   * digest, exact byte length (no artificial size cap per R1), and sniffing leading magic
-   * bytes so disguised HTML/SVG/XML/executables cannot bypass `isUntrustedActiveContent`.
+   * Streams an upload to a temporary file while computing its SHA-256 digest,
+   * exact byte length, operational temp-disk safety guard, and sniffing leading
+   * magic bytes so disguised HTML/SVG/XML/executables cannot bypass
+   * `isUntrustedActiveContent`. Deduplication is strictly scoped per workspace
+   * (`workspaces/<workspaceId>/blobs/sha256/...`) to prevent cross-tenant oracles.
    */
   async uploadStream(input: StreamUploadInput): Promise<BlobAsset> {
     if (!isUuidV7(input.workspaceId)) {
@@ -630,7 +643,12 @@ export class BlobAssetService {
     if (input.createdBy && !isUuidV7(input.createdBy)) {
       throw new HttpError(400, 'validation_error', 'created_by must be a valid UUIDv7');
     }
+    if (input.blockId && !isUuidV7(input.blockId)) {
+      throw new HttpError(400, 'validation_error', 'block_id must be a valid UUIDv7');
+    }
 
+    const maxUploadBytes =
+      input.maxUploadBytes ?? this.urlOptions.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
     const safeFilename = sanitizeFilename(input.originalFilename);
     const declaredMimeType = normalizeMimeType(input.mimeType);
 
@@ -644,10 +662,34 @@ export class BlobAssetService {
       const writer = createWriteStream(tmpPath);
 
       await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const fail = (err: unknown): void => {
+          if (settled) return;
+          settled = true;
+          writer.destroy();
+          const destroyable = input.stream as unknown as { destroy?: () => void };
+          if (typeof destroyable.destroy === 'function') {
+            destroyable.destroy();
+          }
+          reject(err);
+        };
+
         input.stream.on('data', (chunk: Buffer | Uint8Array | string) => {
+          if (settled) return;
           const buf = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
-          hash.update(buf);
           byteSize += buf.byteLength;
+          if (byteSize > maxUploadBytes) {
+            fail(
+              new HttpError(
+                413,
+                'validation_error',
+                `Upload exceeds maximum allowed size (${maxUploadBytes} bytes)`,
+                { reason: 'payload_too_large', max_upload_bytes: maxUploadBytes },
+              ),
+            );
+            return;
+          }
+          hash.update(buf);
           if (sniffBytesCollected < SNIFF_HEADER_MAX_BYTES) {
             const take = Math.min(buf.byteLength, SNIFF_HEADER_MAX_BYTES - sniffBytesCollected);
             if (take > 0) {
@@ -657,12 +699,14 @@ export class BlobAssetService {
           }
         });
 
-        input.stream.on('error', (err) => {
-          writer.destroy();
-          reject(err);
+        input.stream.on('error', fail);
+        writer.on('error', fail);
+        writer.on('finish', () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
         });
-        writer.on('error', reject);
-        writer.on('finish', resolve);
 
         input.stream.pipe(writer);
       });
@@ -695,12 +739,23 @@ export class BlobAssetService {
       }
 
       const sha256 = hash.digest('hex');
-      const storageKey = buildContentAddressedKey(sha256);
+      const storageKey = buildWorkspaceContentAddressedKey(input.workspaceId, sha256);
 
-      const existingMeta = await this.blobStore.head(storageKey);
-      const deduplicated = existingMeta !== null;
+      // Workspace-scoped deduplication only (zero cross-tenant existence oracle)
+      const [existingInWorkspace, existingMeta] = await Promise.all([
+        this.db
+          .selectFrom('blob_asset')
+          .select('id')
+          .where('workspace_id', '=', input.workspaceId)
+          .where('sha256', '=', sha256)
+          .where('storage_key', '=', storageKey)
+          .limit(1)
+          .executeTakeFirst(),
+        this.blobStore.head(storageKey),
+      ]);
+      const deduplicated = existingInWorkspace !== undefined && existingMeta !== null;
 
-      if (!deduplicated) {
+      if (existingMeta === null) {
         const readStream = Readable.toWeb(createReadStream(tmpPath)) as ReadableStream<Uint8Array>;
         await this.blobStore.put(storageKey, readStream, {
           contentType: effectiveMimeType,
@@ -722,6 +777,7 @@ export class BlobAssetService {
           mime_type: effectiveMimeType,
           byte_size: byteSize,
           created_by: input.createdBy ?? null,
+          block_id: input.blockId ?? null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -733,6 +789,14 @@ export class BlobAssetService {
   }
 
   async getAssetById(assetId: string, workspaceId?: string): Promise<BlobAsset | null> {
+    const record = await this.getAssetRecordById(assetId, workspaceId);
+    return record ? record.asset : null;
+  }
+
+  async getAssetRecordById(
+    assetId: string,
+    workspaceId?: string,
+  ): Promise<{ asset: BlobAsset; blockId: string | null } | null> {
     if (!isUuidV7(assetId)) {
       return null;
     }
@@ -744,7 +808,169 @@ export class BlobAssetService {
       query = query.where('workspace_id', '=', workspaceId);
     }
     const row = await query.executeTakeFirst();
-    return row ? toBlobAsset(row, undefined, this.urlOptions) : null;
+    if (!row) return null;
+    return {
+      asset: toBlobAsset(row, undefined, this.urlOptions),
+      blockId: row.block_id ?? null,
+    };
+  }
+
+  async findExportJobForArchiveBlob(
+    workspaceId: string,
+    blobId: string,
+  ): Promise<{ id: string; created_by: string | null } | null> {
+    const row = await this.db
+      .selectFrom('export_job')
+      .select(['id', 'created_by'])
+      .where('workspace_id', '=', workspaceId)
+      .where('archive_blob_id', '=', blobId)
+      .limit(1)
+      .executeTakeFirst();
+    return row ?? null;
+  }
+
+  /**
+   * Verifies that `blobId` is directly owned by or referenced inside `targetBlockId`
+   * (via `blob_asset.block_id`, `block.icon_cover`, `block.properties`, `yjs_doc`,
+   * `yjs_update`, or `comment_message` attachments on that block).
+   */
+  async isBlobReferencedByBlock(
+    workspaceId: string,
+    blobId: string,
+    targetBlockId: string,
+    ownerBlockId: string | null,
+  ): Promise<boolean> {
+    if (ownerBlockId && ownerBlockId === targetBlockId) {
+      const exists = await this.db
+        .selectFrom('block')
+        .select('id')
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', targetBlockId)
+        .where('deleted_at', 'is', null)
+        .executeTakeFirst();
+      if (exists) return true;
+    }
+
+    const pattern = `%${blobId}%`;
+
+    const blockMetaHit = await sql<{ id: string }>`
+      SELECT id
+      FROM block
+      WHERE workspace_id = ${workspaceId}::uuid
+        AND id = ${targetBlockId}::uuid
+        AND deleted_at IS NULL
+        AND (
+          icon_cover::text ILIKE ${pattern}
+          OR properties::text ILIKE ${pattern}
+        )
+      LIMIT 1
+    `.execute(this.db);
+    if (blockMetaHit.rows.length > 0) return true;
+
+    const yjsDocHit = await sql<{ block_id: string }>`
+      SELECT y.block_id
+      FROM yjs_doc y
+      INNER JOIN block b ON b.id = y.block_id AND b.workspace_id = y.workspace_id
+      WHERE y.workspace_id = ${workspaceId}::uuid
+        AND y.block_id = ${targetBlockId}::uuid
+        AND b.deleted_at IS NULL
+        AND position(convert_to(${blobId}, 'UTF8') in y.snapshot) > 0
+      LIMIT 1
+    `.execute(this.db);
+    if (yjsDocHit.rows.length > 0) return true;
+
+    const yjsUpdateHit = await sql<{ block_id: string }>`
+      SELECT u.block_id
+      FROM yjs_update u
+      INNER JOIN block b ON b.id = u.block_id AND b.workspace_id = u.workspace_id
+      WHERE u.workspace_id = ${workspaceId}::uuid
+        AND u.block_id = ${targetBlockId}::uuid
+        AND b.deleted_at IS NULL
+        AND position(convert_to(${blobId}, 'UTF8') in u.update_blob) > 0
+      LIMIT 1
+    `.execute(this.db);
+    if (yjsUpdateHit.rows.length > 0) return true;
+
+    const commentHit = await sql<{ block_id: string }>`
+      SELECT t.block_id
+      FROM comment_message m
+      INNER JOIN comment_thread t ON t.id = m.thread_id AND t.workspace_id = m.workspace_id
+      INNER JOIN block b ON b.id = t.block_id AND b.workspace_id = t.workspace_id
+      WHERE m.workspace_id = ${workspaceId}::uuid
+        AND t.block_id = ${targetBlockId}::uuid
+        AND b.deleted_at IS NULL
+        AND m.attachments::text ILIKE ${pattern}
+      LIMIT 1
+    `.execute(this.db);
+    return commentHit.rows.length > 0;
+  }
+
+  /**
+   * Finds all active (non-deleted) block IDs in `workspaceId` that own or
+   * reference `blobId` (used to enforce page-level ACLs when `block_id` is omitted).
+   */
+  async findReferencingBlockIds(
+    workspaceId: string,
+    blobId: string,
+    ownerBlockId: string | null,
+  ): Promise<Set<string>> {
+    const ids = new Set<string>();
+    const pattern = `%${blobId}%`;
+
+    const [ownerRow, blockMetaRes, yjsDocRes, yjsUpdateRes, commentRes] = await Promise.all([
+      ownerBlockId
+        ? this.db
+            .selectFrom('block')
+            .select('id')
+            .where('workspace_id', '=', workspaceId)
+            .where('id', '=', ownerBlockId)
+            .where('deleted_at', 'is', null)
+            .executeTakeFirst()
+        : Promise.resolve(undefined),
+      sql<{ id: string }>`
+        SELECT id
+        FROM block
+        WHERE workspace_id = ${workspaceId}::uuid
+          AND deleted_at IS NULL
+          AND (
+            icon_cover::text ILIKE ${pattern}
+            OR properties::text ILIKE ${pattern}
+          )
+      `.execute(this.db),
+      sql<{ block_id: string }>`
+        SELECT y.block_id
+        FROM yjs_doc y
+        INNER JOIN block b ON b.id = y.block_id AND b.workspace_id = y.workspace_id
+        WHERE y.workspace_id = ${workspaceId}::uuid
+          AND b.deleted_at IS NULL
+          AND position(convert_to(${blobId}, 'UTF8') in y.snapshot) > 0
+      `.execute(this.db),
+      sql<{ block_id: string }>`
+        SELECT DISTINCT u.block_id
+        FROM yjs_update u
+        INNER JOIN block b ON b.id = u.block_id AND b.workspace_id = u.workspace_id
+        WHERE u.workspace_id = ${workspaceId}::uuid
+          AND b.deleted_at IS NULL
+          AND position(convert_to(${blobId}, 'UTF8') in u.update_blob) > 0
+      `.execute(this.db),
+      sql<{ block_id: string }>`
+        SELECT DISTINCT t.block_id
+        FROM comment_message m
+        INNER JOIN comment_thread t ON t.id = m.thread_id AND t.workspace_id = m.workspace_id
+        INNER JOIN block b ON b.id = t.block_id AND b.workspace_id = t.workspace_id
+        WHERE m.workspace_id = ${workspaceId}::uuid
+          AND b.deleted_at IS NULL
+          AND m.attachments::text ILIKE ${pattern}
+      `.execute(this.db),
+    ]);
+
+    if (ownerRow) ids.add(ownerRow.id);
+    for (const r of blockMetaRes.rows) ids.add(r.id);
+    for (const r of yjsDocRes.rows) ids.add(r.block_id);
+    for (const r of yjsUpdateRes.rows) ids.add(r.block_id);
+    for (const r of commentRes.rows) ids.add(r.block_id);
+
+    return ids;
   }
 
   async openAssetStream(asset: BlobAsset, range?: BlobRange): Promise<ReadableStream<Uint8Array>> {

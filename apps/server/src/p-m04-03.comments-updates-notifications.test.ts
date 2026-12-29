@@ -350,6 +350,7 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
     const procRes = await app.inject({
       method: 'POST',
       url: '/internal/notifications/process',
+      headers: { 'x-actor-id': ownerId },
       payload: { workspace_id: workspaceId },
     });
     expect(procRes.statusCode).toBe(200);
@@ -361,6 +362,7 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
     const ownerInboxRes = await app.inject({
       method: 'GET',
       url: `/internal/inbox?workspace_id=${workspaceId}&user_id=${ownerId}&filter=unread`,
+      headers: { 'x-actor-id': ownerId },
     });
     expect(ownerInboxRes.statusCode).toBe(200);
     const ownerInbox = InboxNotificationListResponseSchema.parse(ownerInboxRes.json());
@@ -371,6 +373,7 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
     const commenterInboxRes = await app.inject({
       method: 'GET',
       url: `/internal/inbox?workspace_id=${workspaceId}&user_id=${commenterId}&filter=unread`,
+      headers: { 'x-actor-id': commenterId },
     });
     expect(commenterInboxRes.statusCode).toBe(200);
     const commenterInbox = InboxNotificationListResponseSchema.parse(commenterInboxRes.json());
@@ -394,6 +397,7 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
     const digestRes1 = await app.inject({
       method: 'POST',
       url: '/internal/notifications/send-digests',
+      headers: { 'x-actor-id': ownerId },
       payload: { workspace_id: workspaceId },
     });
     expect(digestRes1.statusCode).toBe(200);
@@ -405,6 +409,7 @@ describe('P-M04-03 — Comments, Suggested Edits, Reactions, Updates Feed & Noti
     const digestRes2 = await app.inject({
       method: 'POST',
       url: '/internal/notifications/send-digests',
+      headers: { 'x-actor-id': ownerId },
       payload: { workspace_id: workspaceId },
     });
     expect(digestRes2.statusCode).toBe(200);

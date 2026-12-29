@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { BlobIntegrityError, type BlobMeta, type BlobStore } from './types.js';
 
-const CONTENT_ADDRESSED_KEY_REGEX = /^blobs\/sha256\/[0-9a-f]{2}\/[0-9a-f]{2}\/([0-9a-f]{64})$/i;
+const CONTENT_ADDRESSED_KEY_REGEX =
+  /^blobs\/(?:ws\/[0-9a-f-]{36}\/)?sha256\/[0-9a-f]{2}\/[0-9a-f]{2}\/([0-9a-f]{64})$/i;
 
 export interface MigrateBlobProgressEvent {
   key: string;
@@ -73,7 +74,7 @@ function extractKeySha256(key: string): string | null {
 
 export async function migrateBlobs(options: MigrateBlobsOptions): Promise<MigrateBlobsResult> {
   const startedAt = Date.now();
-  const prefix = options.prefix ?? 'blobs/sha256/';
+  const prefix = options.prefix ?? 'blobs/';
   const verify = options.verify ?? false;
   const dryRun = options.dryRun ?? false;
   const concurrency = Math.max(1, Math.min(32, Math.floor(options.concurrency ?? 4)));

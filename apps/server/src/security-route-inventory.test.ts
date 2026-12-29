@@ -852,6 +852,7 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
       payload: Buffer.from([1, 2, 3, 4]),
     });
     expect(guestWithBlockUpload.statusCode).toBe(201);
+    const guestOwnedBlobId = (guestWithBlockUpload.json() as { id: string }).id;
 
     // GET /internal/blobs/:id: rejects anonymous without token (401), outsider IDOR (404), guest without block_id (404)
     const anonGet = await nonStrictApp.inject({
@@ -874,17 +875,25 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
     });
     expect(guestNoBlockGet.statusCode).toBe(404);
 
-    // Guest WITH read ACL on guestPageAId succeeds via block_id; denied on privatePageAId (404)
-    const guestAllowedGet = await nonStrictApp.inject({
+    // Guest CANNOT download an unattached/private owner blob by passing an unrelated readable block_id (BUG-034)
+    const guestCrossBlobIdor = await nonStrictApp.inject({
       method: 'GET',
       url: `/internal/blobs/${uploadedBlobId}?block_id=${guestPageAId}`,
+      headers: { cookie: guestA.cookie },
+    });
+    expect(guestCrossBlobIdor.statusCode).toBe(404);
+
+    // Guest WITH read ACL on guestPageAId succeeds for a blob attached to guestPageAId; denied on privatePageAId (404)
+    const guestAllowedGet = await nonStrictApp.inject({
+      method: 'GET',
+      url: `/internal/blobs/${guestOwnedBlobId}?block_id=${guestPageAId}`,
       headers: { cookie: guestA.cookie },
     });
     expect(guestAllowedGet.statusCode).toBe(200);
 
     const guestDeniedGet = await nonStrictApp.inject({
       method: 'GET',
-      url: `/internal/blobs/${uploadedBlobId}?block_id=${privatePageAId}`,
+      url: `/internal/blobs/${guestOwnedBlobId}?block_id=${privatePageAId}`,
       headers: { cookie: guestA.cookie },
     });
     expect(guestDeniedGet.statusCode).toBe(404);

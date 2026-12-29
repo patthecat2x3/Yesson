@@ -1,4 +1,5 @@
-import { hashBytesSha256, streamToBytes, validateBlobKey } from '../keys.js';
+import { createHash } from 'node:crypto';
+import { validateBlobKey } from '../keys.js';
 import {
   BlobIntegrityError,
   BlobNotFoundError,
@@ -14,6 +15,9 @@ export interface GDriveOAuthCredentials {
   tokenUrl?: string;
 }
 
+const DEFAULT_GDRIVE_RESUMABLE_THRESHOLD_BYTES = 5 * 1024 * 1024; // 5 MiB
+const DEFAULT_GDRIVE_RESUMABLE_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MiB (multiple of 256 KiB)
+
 export interface GDriveBlobStoreOptions {
   folderId?: string;
   accessToken?: string;
@@ -21,6 +25,8 @@ export interface GDriveBlobStoreOptions {
   getAccessToken?: () => Promise<string> | string;
   apiBaseUrl?: string;
   uploadBaseUrl?: string;
+  resumableThresholdBytes?: number;
+  resumableChunkSizeBytes?: number;
   fetchFn?: typeof fetch;
 }
 
@@ -331,6 +337,8 @@ export class GDriveBlobStore implements BlobStore {
   private readonly getAccessTokenFn?: () => Promise<string> | string;
   private readonly apiBaseUrl: string;
   private readonly uploadBaseUrl: string;
+  private readonly resumableThresholdBytes: number;
+  private readonly resumableChunkSizeBytes: number;
   private readonly fetchFn: typeof fetch;
   private cachedOAuthToken: { token: string; expiresAtMs: number } | null = null;
 
@@ -352,6 +360,14 @@ export class GDriveBlobStore implements BlobStore {
     this.uploadBaseUrl = (
       options.uploadBaseUrl ?? 'https://www.googleapis.com/upload/drive/v3'
     ).replace(/\/+$/, '');
+    this.resumableThresholdBytes = Math.max(
+      1,
+      options.resumableThresholdBytes ?? DEFAULT_GDRIVE_RESUMABLE_THRESHOLD_BYTES,
+    );
+    this.resumableChunkSizeBytes = Math.max(
+      1,
+      options.resumableChunkSizeBytes ?? DEFAULT_GDRIVE_RESUMABLE_CHUNK_BYTES,
+    );
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
   }
 
@@ -421,18 +437,52 @@ export class GDriveBlobStore implements BlobStore {
 
   async put(key: string, body: ReadableStream<Uint8Array>, meta: BlobMeta): Promise<void> {
     const safeKey = validateBlobKey(key);
-    const bytes = await streamToBytes(body);
-    const actualSha256 = hashBytesSha256(bytes);
 
+    if (meta.contentLength > this.resumableThresholdBytes) {
+      await this.putResumable(safeKey, key, body, meta);
+      return;
+    }
+
+    // Small-file path: bounded by `resumableThresholdBytes` and `meta.contentLength`
+    const reader = body.getReader();
+    const hash = createHash('sha256');
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > meta.contentLength) {
+          throw new BlobIntegrityError(
+            `Content length mismatch for "${key}": expected ${meta.contentLength}, stream exceeded limit`,
+          );
+        }
+        hash.update(value);
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const actualSha256 = hash.digest('hex');
     if (meta.sha256 && actualSha256 !== meta.sha256.toLowerCase()) {
       throw new BlobIntegrityError(
         `SHA-256 mismatch for "${key}": expected ${meta.sha256}, got ${actualSha256}`,
       );
     }
-    if (bytes.byteLength !== meta.contentLength) {
+    if (totalBytes !== meta.contentLength) {
       throw new BlobIntegrityError(
-        `Content length mismatch for "${key}": expected ${meta.contentLength}, got ${bytes.byteLength}`,
+        `Content length mismatch for "${key}": expected ${meta.contentLength}, got ${totalBytes}`,
       );
+    }
+
+    const bytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
     }
 
     const token = await this.resolveToken();
@@ -481,6 +531,170 @@ export class GDriveBlobStore implements BlobStore {
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`Google Drive upload failed (${res.status}): ${text}`);
+    }
+  }
+
+  /**
+   * Streams large blobs via Google Drive v3 Resumable Upload (`uploadType=resumable`)
+   * in bounded chunks with running SHA-256 + byte-length verification (BUG-034).
+   */
+  private async putResumable(
+    safeKey: string,
+    rawKey: string,
+    body: ReadableStream<Uint8Array>,
+    meta: BlobMeta,
+  ): Promise<void> {
+    const token = await this.resolveToken();
+    const existing = await this.findFileByKey(safeKey);
+
+    const appProperties: Record<string, string> = {
+      yessonKey: safeKey,
+      ...(meta.sha256 ? { sha256: meta.sha256.toLowerCase() } : {}),
+      contentLength: String(meta.contentLength),
+      ...(meta.originalFilename !== undefined ? { originalFilename: meta.originalFilename } : {}),
+    };
+
+    const metadata: Record<string, unknown> = existing
+      ? {
+          name: safeKey,
+          mimeType: meta.contentType,
+          appProperties,
+        }
+      : {
+          name: safeKey,
+          parents: [this.folderId],
+          mimeType: meta.contentType,
+          appProperties,
+        };
+
+    const initEndpoint = existing
+      ? `${this.uploadBaseUrl}/files/${encodeURIComponent(existing.id)}?uploadType=resumable`
+      : `${this.uploadBaseUrl}/files?uploadType=resumable`;
+
+    const initRes = await this.fetchFn(initEndpoint, {
+      method: existing ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': meta.contentType,
+        'X-Upload-Content-Length': String(meta.contentLength),
+      },
+      body: JSON.stringify(metadata),
+    });
+
+    if (!initRes.ok) {
+      const text = await initRes.text().catch(() => '');
+      throw new Error(`Google Drive resumable init failed (${initRes.status}): ${text}`);
+    }
+
+    const sessionUri = initRes.headers.get('location');
+    if (!sessionUri) {
+      throw new Error('Google Drive resumable upload did not return a Location session URI');
+    }
+
+    const reader = body.getReader();
+    const hash = createHash('sha256');
+    let totalRead = 0;
+    let uploadedOffset = 0;
+    let pendingChunks: Uint8Array[] = [];
+    let pendingLen = 0;
+
+    const takePending = (count: number): Uint8Array => {
+      const out = new Uint8Array(count);
+      let written = 0;
+      while (written < count && pendingChunks.length > 0) {
+        const head = pendingChunks[0]!;
+        const needed = count - written;
+        if (head.byteLength <= needed) {
+          out.set(head, written);
+          written += head.byteLength;
+          pendingChunks.shift();
+        } else {
+          out.set(head.subarray(0, needed), written);
+          written += needed;
+          pendingChunks[0] = head.subarray(needed);
+        }
+      }
+      pendingLen -= count;
+      return out;
+    };
+
+    const sendRangeChunk = async (chunkBytes: Uint8Array, isFinal: boolean): Promise<void> => {
+      const start = uploadedOffset;
+      const end = start + chunkBytes.byteLength - 1;
+      const res = await this.fetchFn(sessionUri, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': meta.contentType,
+          'Content-Length': String(chunkBytes.byteLength),
+          'Content-Range': `bytes ${start}-${end}/${meta.contentLength}`,
+        },
+        body: chunkBytes,
+      });
+
+      if (isFinal) {
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          throw new Error(`Google Drive resumable final chunk failed (${res.status}): ${text}`);
+        }
+      } else if (res.status !== 308 && !res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`Google Drive resumable chunk failed (${res.status}): ${text}`);
+      }
+      uploadedOffset = end + 1;
+    };
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalRead += value.byteLength;
+        if (totalRead > meta.contentLength) {
+          throw new BlobIntegrityError(
+            `Content length mismatch for "${rawKey}": expected ${meta.contentLength}, stream exceeded limit`,
+          );
+        }
+        hash.update(value);
+        pendingChunks.push(value);
+        pendingLen += value.byteLength;
+
+        // Flush full chunks ONLY when strictly more bytes remain so the final chunk
+        // is verified against SHA-256 before committing the resumable upload.
+        while (
+          pendingLen >= this.resumableChunkSizeBytes &&
+          uploadedOffset + this.resumableChunkSizeBytes < meta.contentLength
+        ) {
+          const chunkBuf = takePending(this.resumableChunkSizeBytes);
+          await sendRangeChunk(chunkBuf, false);
+        }
+      }
+
+      const actualSha256 = hash.digest('hex');
+      if (meta.sha256 && actualSha256 !== meta.sha256.toLowerCase()) {
+        throw new BlobIntegrityError(
+          `SHA-256 mismatch for "${rawKey}": expected ${meta.sha256}, got ${actualSha256}`,
+        );
+      }
+      if (totalRead !== meta.contentLength) {
+        throw new BlobIntegrityError(
+          `Content length mismatch for "${rawKey}": expected ${meta.contentLength}, got ${totalRead}`,
+        );
+      }
+
+      if (pendingLen > 0) {
+        const finalBuf = takePending(pendingLen);
+        await sendRangeChunk(finalBuf, true);
+      }
+    } catch (err) {
+      pendingChunks = [];
+      await this.fetchFn(sessionUri, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => undefined);
+      throw err;
+    } finally {
+      reader.releaseLock();
     }
   }
 

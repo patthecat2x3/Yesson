@@ -269,6 +269,20 @@ export function registerBlockRoutes(
           actorId,
           'edit_content',
         );
+      } else {
+        const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+        if (!actor.isLegacyOpenWorkspace) {
+          if (!actorId) {
+            throw new HttpError(401, 'unauthorized', 'Authentication required');
+          }
+          if (!actor.isNonGuestMember) {
+            throw new HttpError(
+              403,
+              'forbidden',
+              'Workspace member access required to move blocks to workspace root',
+            );
+          }
+        }
       }
       if (body.teamspace_id && teamspacesService) {
         await teamspacesService.assertCanPlaceBlockInTeamspace(
@@ -331,25 +345,54 @@ export function registerBlockRoutes(
     const id = parseOrThrow(uuidV7Schema, params['id']);
     const body = parseOrThrow(DuplicatePageRequestSchema, request.body);
     const actorId = resolveRequestActorId(request, body.actor_id);
+    const destWorkspaceId = body.target_workspace_id ?? body.workspace_id;
+    const isCrossWorkspace = destWorkspaceId !== body.workspace_id;
+
     if (permissionsService && shouldEnforceAcl(request, actorId)) {
       await permissionsService.assertCan(body.workspace_id, id, actorId, 'read');
     }
-    if (body.target_workspace_id && body.target_workspace_id !== body.workspace_id) {
-      if (securityPolicyService) {
-        await securityPolicyService.assertCrossWorkspaceDuplicateAllowed(body.workspace_id, id);
+
+    if (isCrossWorkspace && securityPolicyService) {
+      await securityPolicyService.assertCrossWorkspaceDuplicateAllowed(body.workspace_id, id);
+    }
+
+    if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      const sourcePage = await blocksService.getPage(body.workspace_id, id);
+      const effectiveTargetParentId = isCrossWorkspace
+        ? (body.parent_id ?? null)
+        : body.parent_id !== undefined
+          ? body.parent_id
+          : sourcePage.parent_id;
+
+      if (effectiveTargetParentId) {
+        await permissionsService.assertCan(
+          destWorkspaceId,
+          effectiveTargetParentId,
+          actorId,
+          'edit_content',
+        );
+      } else {
+        const destActor = await permissionsService.resolveActor(destWorkspaceId, actorId);
+        if (!destActor.isLegacyOpenWorkspace) {
+          if (!actorId) {
+            throw new HttpError(401, 'unauthorized', 'Authentication required');
+          }
+          if (!destActor.isNonGuestMember) {
+            throw new HttpError(
+              403,
+              'forbidden',
+              'Workspace member access required to duplicate pages to workspace root',
+            );
+          }
+        }
       }
-      if (permissionsService && shouldEnforceAcl(request, actorId)) {
-        const targetActor = await permissionsService.resolveActor(
-          body.target_workspace_id,
+
+      if (!isCrossWorkspace && sourcePage.teamspace_id && teamspacesService) {
+        await teamspacesService.assertCanPlaceBlockInTeamspace(
+          destWorkspaceId,
+          sourcePage.teamspace_id,
           actorId,
         );
-        if (!targetActor.isNonGuestMember && !targetActor.isLegacyOpenWorkspace) {
-          throw new HttpError(
-            403,
-            'forbidden',
-            'You do not have permission to duplicate pages into the target workspace',
-          );
-        }
       }
     }
     const duplicated = await blocksService.duplicatePage(id, {

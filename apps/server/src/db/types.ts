@@ -122,6 +122,7 @@ export interface BlobAssetTable {
   mime_type: string;
   byte_size: ColumnType<string, string | number, string | number>;
   created_by: string | null;
+  block_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 

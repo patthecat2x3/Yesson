@@ -50,13 +50,29 @@ export function registerSystemTemplateAndHomeRoutes(
     app.post(`${prefix}/system/install`, async (request, reply) => {
       const body = parseOrThrow(InstallSystemTemplateRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
-      if (permissionsService && shouldEnforceAcl(request, actorId) && body.parent_id) {
-        await permissionsService.assertCan(
-          body.workspace_id,
-          body.parent_id,
-          actorId,
-          'edit_content',
-        );
+      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        if (body.parent_id) {
+          await permissionsService.assertCan(
+            body.workspace_id,
+            body.parent_id,
+            actorId,
+            'edit_content',
+          );
+        } else {
+          const actor = await permissionsService.resolveActor(body.workspace_id, actorId);
+          if (!actor.isLegacyOpenWorkspace) {
+            if (!actorId) {
+              throw new HttpError(401, 'unauthorized', 'Authentication required');
+            }
+            if (!actor.isNonGuestMember) {
+              throw new HttpError(
+                403,
+                'forbidden',
+                'Workspace member access required to install templates at workspace root',
+              );
+            }
+          }
+        }
       }
       const installed = await templatesService.installTemplate({
         ...body,
@@ -90,6 +106,15 @@ export function registerSystemTemplateAndHomeRoutes(
 
       let readableBlockIds: ReadonlySet<string> | null = null;
       if (permissionsService && shouldEnforceAcl(request, actorId)) {
+        const actor = await permissionsService.resolveActor(workspaceId, actorId);
+        if (!actor.isLegacyOpenWorkspace) {
+          if (!actorId) {
+            throw new HttpError(401, 'unauthorized', 'Authentication required');
+          }
+          if (!actor.isWorkspaceMember) {
+            throw new HttpError(403, 'forbidden', 'Workspace membership required');
+          }
+        }
         readableBlockIds = await permissionsService.getReadableBlockIds(workspaceId, actorId);
       }
 

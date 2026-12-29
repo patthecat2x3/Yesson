@@ -491,6 +491,7 @@ describe('P-M09-02: Private Teamspaces, Wiki Verification, Immutable Audit Log, 
     const inboxRes = await app.inject({
       method: 'GET',
       url: `/internal/inbox?workspace_id=${workspaceId}&user_id=${memberId}&filter=unread`,
+      headers: { 'x-actor-id': memberId },
     });
     expect(inboxRes.statusCode).toBe(200);
     const inboxItems = (

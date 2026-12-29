@@ -202,6 +202,7 @@ describe.skipIf(!pgAvailable)(
       const foreignRes = await app.inject({
         method: 'POST',
         url: '/api/databases',
+        headers: { cookie: ownerUser.cookie },
         payload: {
           workspace_id: workspaceB,
           title: 'Workspace B Secret DB',

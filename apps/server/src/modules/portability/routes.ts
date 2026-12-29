@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import {
@@ -11,9 +12,10 @@ import {
   StartNotionZipImportRequestSchema,
   uuidV7Schema,
 } from '@yesson/contracts';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
+import type { PermissionsService } from '../permissions/service.js';
 import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { BulkExportService, BulkExportWorker } from './bulk-export-service.js';
@@ -30,6 +32,9 @@ export interface PortabilityRoutesOptions {
   egressPolicy?: OutboundEgressPolicy;
   retryBaseDelayMs?: number;
   exportMirrorService?: ExportMirrorService;
+  exportMirrorOutDir?: string;
+  exportMirrorWorkspaceId?: string;
+  permissionsService?: PermissionsService;
   securityPolicyService?: SecurityPolicyService;
   bulkExportService?: BulkExportService;
   bulkExportWorker?: BulkExportWorker;
@@ -40,6 +45,40 @@ export function registerPortabilityRoutes(
   service: PortabilityImportService,
   options: PortabilityRoutesOptions = {},
 ): void {
+  const assertImportAccess = async (
+    request: FastifyRequest,
+    workspaceId: string,
+    parentId?: string | null,
+  ): Promise<string | null> => {
+    const actorId = resolveRequestActorId(request);
+    if (options.permissionsService) {
+      const actor = await options.permissionsService.resolveActor(workspaceId, actorId);
+      if (actor.isLegacyOpenWorkspace && !request.authSession && request.allowActorSpoofing) {
+        return actorId;
+      }
+      if (!actorId) {
+        throw new HttpError(401, 'unauthorized', 'Authentication required');
+      }
+      if (!actor.isNonGuestMember) {
+        throw new HttpError(
+          403,
+          'forbidden',
+          'Non-guest workspace membership required for import operations',
+        );
+      }
+      if (parentId) {
+        await options.permissionsService.assertCan(workspaceId, parentId, actorId, 'edit_content');
+      }
+      return actorId;
+    }
+    if (options.securityPolicyService) {
+      await options.securityPolicyService.assertWorkspaceMember(workspaceId, actorId, {
+        allowGuest: false,
+      });
+    }
+    return actorId;
+  };
+
   // 1. Start or resume a Notion API import job (token is never stored in DB or Git)
   app.post('/api/import/notion/api', async (request, reply) => {
     const parsed = StartNotionApiImportRequestSchema.safeParse(request.body);
@@ -53,7 +92,7 @@ export function registerPortabilityRoutes(
     }
 
     const data = parsed.data;
-    const actorId = request.actorId ?? null;
+    const actorId = await assertImportAccess(request, data.workspace_id);
 
     if (data.wait) {
       const completed = await service.runNotionApiImport({
@@ -119,7 +158,7 @@ export function registerPortabilityRoutes(
     }
 
     const data = parsed.data;
-    const actorId = request.actorId ?? null;
+    const actorId = await assertImportAccess(request, data.workspace_id);
     const zipBuffer = Buffer.from(data.zip_base64, 'base64');
 
     const completed = await runNotionZipImport(service, {
@@ -136,11 +175,16 @@ export function registerPortabilityRoutes(
   app.get<{ Querystring: { workspace_id?: string } }>(
     '/api/import/jobs',
     async (request, reply) => {
-      const workspaceId = request.query.workspace_id;
-      if (!workspaceId) {
-        throw new HttpError(400, 'validation_error', 'workspace_id query parameter is required');
+      const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
+      if (!wsParsed.success) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Valid workspace_id query parameter is required',
+        );
       }
-      const items = await service.listImportJobs(workspaceId);
+      await assertImportAccess(request, wsParsed.data);
+      const items = await service.listImportJobs(wsParsed.data);
       return reply.status(200).send({ items });
     },
   );
@@ -149,17 +193,27 @@ export function registerPortabilityRoutes(
   app.get<{ Params: { id: string }; Querystring: { workspace_id?: string } }>(
     '/api/import/jobs/:id',
     async (request, reply) => {
-      const workspaceId = request.query.workspace_id;
-      if (!workspaceId) {
-        throw new HttpError(400, 'validation_error', 'workspace_id query parameter is required');
+      const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
+      const idParsed = uuidV7Schema.safeParse(request.params.id);
+      if (!wsParsed.success || !idParsed.success) {
+        throw new HttpError(
+          400,
+          'validation_error',
+          'Valid workspace_id query parameter and job id are required',
+        );
       }
-      const job = await service.getImportJob(workspaceId, request.params.id);
+      await assertImportAccess(request, wsParsed.data);
+      const job = await service.getImportJob(wsParsed.data, idParsed.data);
       return reply.status(200).send(job);
     },
   );
 
   // 5. Resume a paused/failed Notion API import job
   app.post<{ Params: { id: string } }>('/api/import/jobs/:id/resume', async (request, reply) => {
+    const idParsed = uuidV7Schema.safeParse(request.params.id);
+    if (!idParsed.success) {
+      throw new HttpError(400, 'validation_error', 'Valid job id is required');
+    }
     const parsed = ResumeNotionApiImportRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       throw new HttpError(
@@ -171,7 +225,7 @@ export function registerPortabilityRoutes(
     }
 
     const data = parsed.data;
-    const actorId = request.actorId ?? null;
+    const actorId = await assertImportAccess(request, data.workspace_id);
 
     if (data.wait) {
       const resumed = await service.runNotionApiImport({
@@ -217,11 +271,17 @@ export function registerPortabilityRoutes(
     Params: { id: string };
     Querystring: { workspace_id?: string; format?: string };
   }>('/api/import/jobs/:id/report', async (request, reply) => {
-    const workspaceId = request.query.workspace_id;
-    if (!workspaceId) {
-      throw new HttpError(400, 'validation_error', 'workspace_id query parameter is required');
+    const wsParsed = uuidV7Schema.safeParse(request.query.workspace_id);
+    const idParsed = uuidV7Schema.safeParse(request.params.id);
+    if (!wsParsed.success || !idParsed.success) {
+      throw new HttpError(
+        400,
+        'validation_error',
+        'Valid workspace_id query parameter and job id are required',
+      );
     }
-    const job = await service.getImportJob(workspaceId, request.params.id);
+    await assertImportAccess(request, wsParsed.data);
+    const job = await service.getImportJob(wsParsed.data, idParsed.data);
     if (!job.parity_report) {
       throw new HttpError(
         409,
@@ -249,7 +309,7 @@ export function registerPortabilityRoutes(
     return reply.status(200).send(job.parity_report);
   });
 
-  // 7. Import an Obsidian / Markdown vault (ZIP, folder, or file batch)
+  // 7. Import an Obsidian / Markdown vault (ZIP or file batch; host folder_path is forbidden on HTTP APIs — BUG-033)
   app.post('/api/import/markdown', { bodyLimit: 100 * 1024 * 1024 }, async (request, reply) => {
     const parsed = StartMarkdownVaultImportRequestSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -262,13 +322,19 @@ export function registerPortabilityRoutes(
     }
 
     const data = parsed.data;
-    const actorId = request.actorId ?? null;
+    const actorId = await assertImportAccess(request, data.workspace_id, data.parent_id);
+    if (data.folder_path) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Arbitrary server folder_path imports are disabled on HTTP APIs; upload a ZIP archive or files array instead',
+      );
+    }
     const completed = await runMarkdownVaultImport(service, {
       workspaceId: data.workspace_id,
       ...(data.parent_id !== undefined ? { parentId: data.parent_id } : {}),
       actorId,
       ...(data.zip_base64 ? { zipBuffer: Buffer.from(data.zip_base64, 'base64') } : {}),
-      ...(data.folder_path ? { folderPath: data.folder_path } : {}),
       ...(data.files
         ? {
             files: data.files.map((f) => ({
@@ -295,7 +361,7 @@ export function registerPortabilityRoutes(
     }
 
     const data = parsed.data;
-    const actorId = request.actorId ?? null;
+    const actorId = await assertImportAccess(request, data.workspace_id, data.parent_id);
     const htmlContent =
       data.html !== undefined
         ? data.html
@@ -313,7 +379,7 @@ export function registerPortabilityRoutes(
     return reply.status(201).send(completed);
   });
 
-  // 9. Trigger an atomic Obsidian-compatible export mirror (ADR-0004)
+  // 9. Trigger an atomic Obsidian-compatible export mirror (Workspace Admin + server-configured out_dir ONLY — BUG-033)
   app.post('/api/export/mirror', async (request, reply) => {
     if (!options.exportMirrorService) {
       throw new HttpError(503, 'service_unavailable', 'Export mirror service is not configured');
@@ -328,14 +394,47 @@ export function registerPortabilityRoutes(
       );
     }
 
+    const actorId = resolveRequestActorId(request);
     if (options.securityPolicyService) {
+      if (!actorId) {
+        throw new HttpError(401, 'unauthorized', 'Authentication required');
+      }
+      await options.securityPolicyService.assertWorkspaceAdmin(parsed.data.workspace_id, actorId);
       await options.securityPolicyService.assertExportAllowed(parsed.data.workspace_id, null);
+    }
+
+    // Bind mirror target exclusively to server-side EXPORT_MIRROR_OUT_DIR configuration; never accept arbitrary host paths
+    const configuredOutDir = options.exportMirrorOutDir?.trim();
+    if (!configuredOutDir) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Export mirror target directory is not configured on this server (EXPORT_MIRROR_OUT_DIR)',
+      );
+    }
+    if (
+      options.exportMirrorWorkspaceId &&
+      options.exportMirrorWorkspaceId !== parsed.data.workspace_id
+    ) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Export mirror is restricted to the server-configured workspace',
+      );
+    }
+    const resolvedServerOutDir = path.resolve(configuredOutDir);
+    if (parsed.data.out_dir && path.resolve(parsed.data.out_dir) !== resolvedServerOutDir) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Caller-controlled out_dir is disabled; export mirror target is bound to server configuration',
+      );
     }
 
     const result = await options.exportMirrorService.exportWorkspaceMirror({
       workspaceId: parsed.data.workspace_id,
-      outDir: parsed.data.out_dir,
-      actorId: request.actorId ?? null,
+      outDir: resolvedServerOutDir,
+      actorId,
     });
 
     return reply.status(200).send(result);

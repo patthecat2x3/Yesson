@@ -10,6 +10,17 @@ import {
 } from '@yesson/contracts';
 import * as Y from 'yjs';
 import type { PortabilityImportService } from './notion-importer.js';
+import { safeHref } from './yjs-html-renderer.js';
+
+const MAX_HTML_NESTING_DEPTH = 64;
+const SAFE_DATA_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+]);
 
 interface HtmlNode {
   kind: 'element' | 'text';
@@ -48,11 +59,15 @@ export function decodeHtmlEntities(input: string): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => {
       const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
     })
     .replace(/&#(\d+);/g, (_m, dec: string) => {
       const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
     });
 }
 
@@ -130,7 +145,8 @@ export function parseHtmlTree(html: string): HtmlNode {
         children: [],
       };
       stack[stack.length - 1]!.children!.push(node);
-      if (!isSelfClosing) {
+      // Cap DOM tree nesting depth to prevent stack overflow on pathological HTML (BUG-033)
+      if (!isSelfClosing && stack.length < MAX_HTML_NESTING_DEPTH) {
         stack.push(node);
       }
     }
@@ -147,16 +163,18 @@ export function parseHtmlTree(html: string): HtmlNode {
   return root;
 }
 
-function getTextContent(node: HtmlNode): string {
+function getTextContent(node: HtmlNode, depth = 0): string {
+  if (depth > MAX_HTML_NESTING_DEPTH) return '';
   if (node.kind === 'text') return node.text ?? '';
   if (node.tag === 'br') return '\n';
-  return (node.children ?? []).map(getTextContent).join('');
+  return (node.children ?? []).map((child) => getTextContent(child, depth + 1)).join('');
 }
 
-function findFirstElement(node: HtmlNode, tag: string): HtmlNode | null {
+function findFirstElement(node: HtmlNode, tag: string, depth = 0): HtmlNode | null {
+  if (depth > MAX_HTML_NESTING_DEPTH) return null;
   if (node.kind === 'element' && node.tag === tag) return node;
   for (const child of node.children ?? []) {
-    const found = findFirstElement(child, tag);
+    const found = findFirstElement(child, tag, depth + 1);
     if (found) return found;
   }
   return null;
@@ -171,7 +189,11 @@ function appendInlineNodes(
   nodes: readonly HtmlNode[],
   activeMarks: Record<string, unknown> = {},
   state: { xmlText: Y.XmlText | null } = { xmlText: null },
+  depth = 0,
 ): void {
+  if (depth > MAX_HTML_NESTING_DEPTH) {
+    return;
+  }
   const ensureText = (): Y.XmlText => {
     if (!state.xmlText) {
       state.xmlText = new Y.XmlText();
@@ -211,10 +233,13 @@ function appendInlineNodes(
     else if (tag === 'code') nextMarks['code'] = {};
     else if (tag === 'mark') nextMarks['highlight'] = { color: 'yellow_background' };
     else if (tag === 'a' && node.attrs?.['href']) {
-      nextMarks['link'] = { href: node.attrs['href'] };
+      const sanitized = safeHref(node.attrs['href']);
+      if (sanitized) {
+        nextMarks['link'] = { href: sanitized };
+      }
     }
 
-    appendInlineNodes(parentEl, node.children ?? [], nextMarks, state);
+    appendInlineNodes(parentEl, node.children ?? [], nextMarks, state, depth + 1);
   }
 }
 
@@ -265,7 +290,11 @@ export async function buildYDocFromHtml(
   const convertChildren = async (
     target: Y.XmlFragment | Y.XmlElement,
     nodes: readonly HtmlNode[],
+    depth = 0,
   ): Promise<void> => {
+    if (depth > MAX_HTML_NESTING_DEPTH) {
+      return;
+    }
     for (const node of nodes) {
       if (node.kind === 'text') {
         const text = normalizeInlineWhitespace(node.text ?? '').trim();
@@ -309,7 +338,7 @@ export async function buildYDocFromHtml(
           (c) => c.kind === 'element' || (c.text ?? '').trim().length > 0,
         );
         if (nonEmpty.length === 1 && nonEmpty[0]!.tag === 'img') {
-          await convertChildren(target, nonEmpty);
+          await convertChildren(target, nonEmpty, depth + 1);
           continue;
         }
         const el = new Y.XmlElement('paragraph');
@@ -385,7 +414,7 @@ export async function buildYDocFromHtml(
         el.setAttribute('blockId', createUuidV7());
         el.setAttribute('summary', summary);
         el.setAttribute('open', node.attrs?.['open'] !== undefined ? 'true' : 'false');
-        await convertChildren(el, restChildren);
+        await convertChildren(el, restChildren, depth + 1);
         blocksCount += 1;
         continue;
       }
@@ -428,7 +457,7 @@ export async function buildYDocFromHtml(
           itemEl.insert(itemEl.length, [pEl]);
           appendInlineNodes(pEl, inlineChildren);
           if (nestedLists.length > 0) {
-            await convertChildren(itemEl, nestedLists);
+            await convertChildren(itemEl, nestedLists, depth + 1);
           }
           blocksCount += 1;
         }
@@ -480,33 +509,44 @@ export async function buildYDocFromHtml(
       if (tag === 'img') {
         const rawSrc = (node.attrs?.['src'] ?? '').trim();
         const alt = (node.attrs?.['alt'] ?? '').trim();
-        let finalSrc = rawSrc;
+        let finalSrc: string | null = null;
         let blobId: string | null = null;
         let filename: string | null = null;
 
         const dataUriMatch = /^data:([^;,]+);base64,(.+)$/i.exec(rawSrc);
-        if (dataUriMatch && dataUriMatch[1] && dataUriMatch[2] && options.uploadDataUriImage) {
-          imageCounter += 1;
-          const mime = dataUriMatch[1].toLowerCase();
-          const ext = mime.includes('png')
-            ? '.png'
-            : mime.includes('jpeg') || mime.includes('jpg')
-              ? '.jpg'
-              : mime.includes('webp')
-                ? '.webp'
-                : mime.includes('gif')
-                  ? '.gif'
-                  : '.bin';
-          const buf = Buffer.from(dataUriMatch[2], 'base64');
-          const uploaded = await options.uploadDataUriImage(
-            buf,
-            mime,
-            `html-image-${imageCounter}${ext}`,
-          );
-          finalSrc = uploaded.url;
-          blobId = uploaded.blobId;
-          filename = uploaded.filename;
-          filesRehosted += 1;
+        if (dataUriMatch && dataUriMatch[1] && dataUriMatch[2]) {
+          const mime = dataUriMatch[1].trim().toLowerCase();
+          if (SAFE_DATA_IMAGE_MIME_TYPES.has(mime) && options.uploadDataUriImage) {
+            imageCounter += 1;
+            const ext = mime.includes('png')
+              ? '.png'
+              : mime.includes('jpeg') || mime.includes('jpg')
+                ? '.jpg'
+                : mime.includes('webp')
+                  ? '.webp'
+                  : mime.includes('gif')
+                    ? '.gif'
+                    : mime.includes('avif')
+                      ? '.avif'
+                      : '.bin';
+            const buf = Buffer.from(dataUriMatch[2], 'base64');
+            const uploaded = await options.uploadDataUriImage(
+              buf,
+              mime,
+              `html-image-${imageCounter}${ext}`,
+            );
+            finalSrc = uploaded.url;
+            blobId = uploaded.blobId;
+            filename = uploaded.filename;
+            filesRehosted += 1;
+          }
+          // Reject raw `data:` URIs (including `data:image/svg+xml` / `data:text/html`) when not safely rehosted
+        } else {
+          finalSrc = safeHref(rawSrc);
+        }
+
+        if (!finalSrc) {
+          continue;
         }
 
         const el = new Y.XmlElement('imageBlock');
@@ -552,7 +592,7 @@ export async function buildYDocFromHtml(
       );
 
       if (hasBlockChildren) {
-        await convertChildren(target, node.children ?? []);
+        await convertChildren(target, node.children ?? [], depth + 1);
       } else {
         const text = normalizeInlineWhitespace(getTextContent(node)).trim();
         if (text) {

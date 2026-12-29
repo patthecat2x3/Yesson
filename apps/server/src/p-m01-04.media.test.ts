@@ -189,7 +189,7 @@ describe('P-M01-04: Media Upload/Serve Pipeline, SHA-256 Dedup, Range Fetch & SS
     const first = BlobAssetSchema.parse(firstRes.json());
     expect(first.sha256).toBe(expectedSha);
     expect(first.storage_key).toBe(
-      `blobs/sha256/${expectedSha.slice(0, 2)}/${expectedSha.slice(2, 4)}/${expectedSha}`,
+      `blobs/ws/${workspaceId}/sha256/${expectedSha.slice(0, 2)}/${expectedSha.slice(2, 4)}/${expectedSha}`,
     );
     expect(first.byte_size).toBe(payload.byteLength);
     expect(first.deduplicated).toBe(false);

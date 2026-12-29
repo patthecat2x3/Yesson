@@ -914,7 +914,7 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   secured('POST', '/internal/reminders', 'workspace_acl', 'Create reminder'),
   secured('PATCH', '/internal/reminders/:id', 'workspace_acl', 'Update reminder'),
   secured('DELETE', '/internal/reminders/:id', 'workspace_acl', 'Delete reminder'),
-  secured('POST', '/internal/reminders/process-due', 'workspace_acl', 'Process due reminders'),
+  secured('POST', '/internal/reminders/process-due', 'workspace_admin', 'Process due reminders'),
   secured('GET', '/internal/inbox', 'workspace_acl', 'List inbox notifications'),
   secured('POST', '/internal/inbox', 'workspace_acl', 'Create inbox notification'),
   secured('PATCH', '/internal/inbox/:id', 'workspace_acl', 'Update inbox notification'),
@@ -927,13 +927,13 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   secured(
     'POST',
     '/internal/notifications/process',
-    'workspace_acl',
+    'workspace_admin',
     'Process pending outbox notifications',
   ),
   secured(
     'POST',
     '/internal/notifications/send-digests',
-    'workspace_acl',
+    'workspace_admin',
     'Send pending email digests',
   ),
   ...prefixedSecured(TEMPLATE_PREFIXES, [
@@ -1035,7 +1035,7 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   secured('GET', '/api/import/jobs/:id/report', 'workspace_acl', 'Download import parity report'),
   secured('POST', '/api/import/markdown', 'workspace_acl', 'Import Markdown/Obsidian vault'),
   secured('POST', '/api/import/html', 'workspace_acl', 'Import standalone HTML'),
-  secured('POST', '/api/export/mirror', 'workspace_acl', 'Run Obsidian export mirror'),
+  secured('POST', '/api/export/mirror', 'workspace_admin', 'Run Obsidian export mirror'),
   ...prefixedSecured(EXPORT_PREFIXES, [
     ['POST', '/jobs', 'workspace_acl', 'Create bulk workspace/subtree export job'],
     ['GET', '/jobs', 'workspace_acl', 'List bulk export jobs'],
@@ -1071,46 +1071,46 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   secured(
     'GET',
     '/api/integrations/:appId/webhooks',
-    'workspace_acl',
+    'workspace_admin',
     'List integration webhook subscriptions',
   ),
   secured(
     'POST',
     '/api/integrations/:appId/webhooks',
-    'workspace_acl',
+    'workspace_admin',
     'Create integration webhook subscription',
   ),
   secured(
     'PATCH',
     '/api/integrations/:appId/webhooks/:webhookId',
-    'workspace_acl',
+    'workspace_admin',
     'Update integration webhook subscription',
   ),
   secured(
     'DELETE',
     '/api/integrations/:appId/webhooks/:webhookId',
-    'workspace_acl',
+    'workspace_admin',
     'Delete integration webhook subscription',
   ),
   secured(
     'POST',
     '/api/integrations/:appId/webhooks/:webhookId/rotate-secret',
-    'workspace_acl',
+    'workspace_admin',
     'Rotate webhook HMAC secret',
   ),
   secured(
     'GET',
     '/api/integrations/:appId/webhooks/:webhookId/deliveries',
-    'workspace_acl',
+    'workspace_admin',
     'List webhook delivery logs',
   ),
   secured(
     'POST',
     '/api/integrations/:appId/webhooks/:webhookId/deliveries/:deliveryId/redeliver',
-    'workspace_acl',
+    'workspace_admin',
     'Redeliver failed webhook event',
   ),
-  secured('POST', '/api/webhooks/process', 'workspace_acl', 'Process pending outbound webhooks'),
+  secured('POST', '/api/webhooks/process', 'workspace_admin', 'Process pending outbound webhooks'),
 
   // ---------------------------------------------------------------------------
   // 7. Notion-Compatible Public REST API (/v1/* — Bot Bearer Token + Bot ACL)

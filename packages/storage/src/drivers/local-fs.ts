@@ -14,6 +14,32 @@ import {
 
 const META_SUFFIX = '.meta.json';
 const TMP_PREFIX = '.tmp-';
+const WINDOWS_RENAME_CONFLICT_CODES = new Set(['EPERM', 'EEXIST', 'EBUSY', 'EACCES']);
+
+function isRenameConflictError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' && WINDOWS_RENAME_CONFLICT_CODES.has(code);
+}
+
+async function sleepMs(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+async function hashFileSha256(filePath: string): Promise<{ sha256: string; byteSize: number }> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    let byteSize = 0;
+    const stream = createReadStream(filePath);
+    stream.on('data', (chunk: Buffer | string) => {
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      hash.update(buf);
+      byteSize += buf.byteLength;
+    });
+    stream.on('error', reject);
+    stream.on('end', () => resolve({ sha256: hash.digest('hex'), byteSize }));
+  });
+}
 
 export interface LocalFsBlobStoreOptions {
   rootDir: string;
@@ -62,8 +88,16 @@ export class LocalFsBlobStore implements BlobStore {
         writtenBytes += value.byteLength;
         if (!writer.write(value)) {
           await new Promise<void>((resolve, reject) => {
-            writer.once('drain', resolve);
-            writer.once('error', reject);
+            const onDrain = (): void => {
+              writer.off('error', onError);
+              resolve();
+            };
+            const onError = (err: Error): void => {
+              writer.off('drain', onDrain);
+              reject(err);
+            };
+            writer.once('drain', onDrain);
+            writer.once('error', onError);
           });
         }
       }
@@ -85,20 +119,103 @@ export class LocalFsBlobStore implements BlobStore {
         );
       }
 
-      await rename(tmpPath, blobPath);
+      await this.commitBlobAtomically(tmpPath, blobPath, actualSha256, writtenBytes);
       const persistedMeta: BlobMeta = {
         contentType: meta.contentType,
         contentLength: writtenBytes,
         sha256: actualSha256,
         ...(meta.originalFilename !== undefined ? { originalFilename: meta.originalFilename } : {}),
       };
-      await writeFile(this.resolveMetaPath(blobPath), JSON.stringify(persistedMeta), 'utf8');
+      await this.commitMetaAtomically(this.resolveMetaPath(blobPath), persistedMeta);
     } catch (err) {
       writer.destroy();
       await rm(tmpPath, { force: true }).catch(() => undefined);
       throw err;
     } finally {
       reader.releaseLock();
+    }
+  }
+
+  /**
+   * Moves `tmpPath` into `blobPath`, cleanly handling concurrent identical-SHA-256
+   * Windows `EPERM`/`EEXIST`/`EBUSY` rename collisions (BUG-034).
+   */
+  private async commitBlobAtomically(
+    tmpPath: string,
+    blobPath: string,
+    expectedSha256: string,
+    expectedLength: number,
+  ): Promise<void> {
+    const maxAttempts = 6;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        await rename(tmpPath, blobPath);
+        return;
+      } catch (err) {
+        if (!isRenameConflictError(err)) {
+          throw err;
+        }
+        try {
+          const existingStat = await stat(blobPath);
+          if (existingStat.isFile() && existingStat.size === expectedLength) {
+            const existing = await hashFileSha256(blobPath);
+            if (existing.byteSize === expectedLength && existing.sha256 === expectedSha256) {
+              // Concurrent identical upload won the race; discard our temp file cleanly
+              await rm(tmpPath, { force: true }).catch(() => undefined);
+              return;
+            }
+          }
+        } catch {
+          // Target file may still be mid-commit or briefly locked; fall through to retry
+        }
+        if (attempt === maxAttempts) {
+          throw err;
+        }
+        await sleepMs(15 * attempt);
+      }
+    }
+  }
+
+  /**
+   * Atomically writes `.meta.json` via a temp file + rename so concurrent uploads
+   * never truncate or corrupt metadata JSON on Windows or POSIX.
+   */
+  private async commitMetaAtomically(metaPath: string, persistedMeta: BlobMeta): Promise<void> {
+    const tmpMetaPath = path.join(path.dirname(metaPath), `${TMP_PREFIX}${randomUUID()}.meta.tmp`);
+    const payload = JSON.stringify(persistedMeta);
+    try {
+      await writeFile(tmpMetaPath, payload, 'utf8');
+      const maxAttempts = 6;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          await rename(tmpMetaPath, metaPath);
+          return;
+        } catch (err) {
+          if (!isRenameConflictError(err)) {
+            throw err;
+          }
+          try {
+            const raw = await readFile(metaPath, 'utf8');
+            const parsed = JSON.parse(raw) as Partial<BlobMeta>;
+            if (
+              parsed.sha256 === persistedMeta.sha256 &&
+              parsed.contentLength === persistedMeta.contentLength
+            ) {
+              await rm(tmpMetaPath, { force: true }).catch(() => undefined);
+              return;
+            }
+          } catch {
+            // Concurrent metadata rename in progress; retry
+          }
+          if (attempt === maxAttempts) {
+            throw err;
+          }
+          await sleepMs(15 * attempt);
+        }
+      }
+    } catch (err) {
+      await rm(tmpMetaPath, { force: true }).catch(() => undefined);
+      throw err;
     }
   }
 

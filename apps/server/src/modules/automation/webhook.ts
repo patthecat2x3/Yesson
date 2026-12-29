@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { HttpError } from '../blocks/errors.js';
-import { type DnsResolver, type FetchLike, validateExternalUrl } from '../media/ssrf.js';
+import {
+  type DnsResolver,
+  type FetchLike,
+  pinnedHttpFetch,
+  validateExternalUrlWithAddresses,
+} from '../media/ssrf.js';
 import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 
 export interface WebhookDeliveryOptions {
@@ -64,7 +69,6 @@ export async function sendSignedWebhook(
   input: SendSignedWebhookInput,
   options: WebhookDeliveryOptions = {},
 ): Promise<SendSignedWebhookResult> {
-  const fetchImpl: FetchLike = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxRedirects = options.maxRedirects ?? 3;
 
@@ -98,7 +102,7 @@ export async function sendSignedWebhook(
   let currentUrl = input.url;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const validated = await validateExternalUrl(currentUrl, {
+    const { url: validated, addresses } = await validateExternalUrlWithAddresses(currentUrl, {
       ...(options.resolveDns ? { resolveDns: options.resolveDns } : {}),
       ...(options.egressPolicy ? { egressPolicy: options.egressPolicy } : {}),
     });
@@ -107,13 +111,21 @@ export async function sendSignedWebhook(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let response: Response;
     try {
-      response = await fetchImpl(validated.toString(), {
-        method: 'POST',
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: outboundHeaders,
-        body: rawBody,
-      });
+      response = options.fetchImpl
+        ? await options.fetchImpl(validated.toString(), {
+            method: 'POST',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: outboundHeaders,
+            body: rawBody,
+          })
+        : await pinnedHttpFetch(validated, addresses, {
+            method: 'POST',
+            signal: controller.signal,
+            timeoutMs,
+            headers: outboundHeaders,
+            body: rawBody,
+          });
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
         throw new HttpError(504, 'service_unavailable', `Webhook timed out after ${timeoutMs}ms`);
@@ -151,8 +163,33 @@ export async function sendSignedWebhook(
 
     let responsePreview = '';
     try {
-      const text = await response.text();
-      responsePreview = text.slice(0, 500);
+      if (response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        let bytesRead = 0;
+        const maxPreviewBytes = 4096;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const take = Math.min(value.byteLength, maxPreviewBytes - bytesRead);
+            if (take > 0) {
+              responsePreview += decoder.decode(value.subarray(0, take), { stream: true });
+              bytesRead += take;
+            }
+            if (bytesRead >= maxPreviewBytes) {
+              await reader.cancel().catch(() => undefined);
+              break;
+            }
+          }
+          responsePreview += decoder.decode();
+        } finally {
+          reader.releaseLock();
+        }
+        responsePreview = responsePreview.slice(0, 500);
+      } else {
+        responsePreview = (await response.text()).slice(0, 500);
+      }
     } catch {
       responsePreview = '';
     }

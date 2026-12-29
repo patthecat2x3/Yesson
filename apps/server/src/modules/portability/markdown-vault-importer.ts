@@ -18,7 +18,62 @@ import {
 import * as Y from 'yjs';
 import type { PortabilityImportService } from './notion-importer.js';
 import { parseYamlFrontmatter } from './yaml-frontmatter.js';
-import { readZipEntries } from './zip-reader.js';
+import { safeHref } from './yjs-html-renderer.js';
+import { readZipEntriesStream } from './zip-reader.js';
+
+const ALLOWED_CUSTOM_BLOCK_TYPES = new Set([
+  'paragraph',
+  'heading',
+  'toggleHeading',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'taskList',
+  'taskItem',
+  'blockquote',
+  'callout',
+  'toggle',
+  'codeBlock',
+  'horizontalRule',
+  'table',
+  'tableRow',
+  'tableHeader',
+  'tableCell',
+  'imageBlock',
+  'videoBlock',
+  'audioBlock',
+  'fileBlock',
+  'pdfBlock',
+  'bookmarkBlock',
+  'embedBlock',
+  'equationBlock',
+  'inlineEquation',
+  'childPage',
+  'linkToPage',
+  'syncedBlock',
+  'tocBlock',
+  'breadcrumbBlock',
+  'columnLayout',
+  'column',
+  'inlineDatabase',
+  'linkedDatabase',
+  'buttonBlock',
+  'tabsBlock',
+  'tabItem',
+  'htmlBlock',
+  'mention',
+]);
+
+const CUSTOM_BLOCK_URL_ATTRS = new Set(['src', 'href', 'url', 'embedUrl']);
+const MAX_CUSTOM_BLOCK_DEPTH = 32;
+
+function safeDecodeURIComponent(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 
 export interface VaultFileEntry {
   /** Normalized POSIX relative path inside the vault/archive */
@@ -249,7 +304,12 @@ function appendRichInline(
         counters.linksResolved += 1;
         t.insert(t.length, label, { link: { href: `/pages/${resolved.yessonId}` } });
       } else {
-        t.insert(t.length, label, { link: { href: rawHref } });
+        const sanitized = safeHref(rawHref);
+        if (sanitized) {
+          t.insert(t.length, label, { link: { href: sanitized } });
+        } else {
+          t.insert(t.length, label);
+        }
       }
     } else if (match[4] !== undefined) {
       const t = ensureText();
@@ -287,7 +347,11 @@ function appendJsonCustomBlock(
   fragment: Y.XmlFragment | Y.XmlElement,
   rawJson: string,
   ctx: RichMarkdownContext,
+  depth = 0,
 ): boolean {
+  if (depth > MAX_CUSTOM_BLOCK_DEPTH) {
+    return false;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -297,7 +361,7 @@ function appendJsonCustomBlock(
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
   const obj = parsed as Record<string, unknown>;
   const nodeType = typeof obj['type'] === 'string' ? obj['type'] : null;
-  if (!nodeType) return false;
+  if (!nodeType || !ALLOWED_CUSTOM_BLOCK_TYPES.has(nodeType)) return false;
 
   const rawAttrs =
     obj['attrs'] && typeof obj['attrs'] === 'object' && !Array.isArray(obj['attrs'])
@@ -329,6 +393,19 @@ function appendJsonCustomBlock(
     }
   }
 
+  // Sanitize any URL attributes inside custom blocks against javascript:/data:/protocol-relative URIs
+  for (const attrKey of CUSTOM_BLOCK_URL_ATTRS) {
+    const val = rawAttrs[attrKey];
+    if (typeof val === 'string') {
+      const sanitized = safeHref(val);
+      if (sanitized) {
+        rawAttrs[attrKey] = sanitized;
+      } else {
+        delete rawAttrs[attrKey];
+      }
+    }
+  }
+
   const el = new Y.XmlElement(nodeType);
   fragment.insert(fragment.length, [el]);
   const blockId =
@@ -338,7 +415,8 @@ function appendJsonCustomBlock(
   el.setAttribute('blockId', blockId);
 
   for (const [k, v] of Object.entries(rawAttrs)) {
-    if (k === 'blockId' || v === undefined || v === null) continue;
+    if (k === 'blockId' || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    if (v === undefined || v === null) continue;
     el.setAttribute(k, typeof v === 'string' ? v : JSON.stringify(v));
   }
 
@@ -350,7 +428,7 @@ function appendJsonCustomBlock(
 
   if (Array.isArray(obj['children'])) {
     for (const child of obj['children']) {
-      appendJsonCustomBlock(el, JSON.stringify(child), ctx);
+      appendJsonCustomBlock(el, JSON.stringify(child), ctx, depth + 1);
     }
   }
 
@@ -511,6 +589,11 @@ export function buildRichYDocFromMarkdown(
       const rawSrc = (pipeIdx >= 0 ? obsidianEmbed[1].slice(0, pipeIdx) : obsidianEmbed[1]).trim();
       const caption = (pipeIdx >= 0 ? obsidianEmbed[1].slice(pipeIdx + 1) : '').trim();
       const resolved = ctx.resolveImage(rawSrc);
+      const safeImageSrc = resolved?.url ?? safeHref(rawSrc);
+      if (!safeImageSrc) {
+        i += 1;
+        continue;
+      }
       const el = new Y.XmlElement('imageBlock');
       fragment.insert(fragment.length, [el]);
       el.setAttribute(
@@ -519,7 +602,7 @@ export function buildRichYDocFromMarkdown(
           ? obsidianEmbed[2].toLowerCase()
           : createUuidV7(),
       );
-      el.setAttribute('src', resolved?.url ?? rawSrc);
+      el.setAttribute('src', safeImageSrc);
       if (resolved?.blobId) el.setAttribute('blobId', resolved.blobId);
       if (caption) el.setAttribute('caption', caption);
       if (resolved?.filename) el.setAttribute('filename', resolved.filename);
@@ -534,13 +617,18 @@ export function buildRichYDocFromMarkdown(
       const alt = imgMatch[1] ?? '';
       const rawSrc = (imgMatch[2] ?? '').trim();
       const resolved = ctx.resolveImage(rawSrc);
+      const safeImageSrc = resolved?.url ?? safeHref(rawSrc);
+      if (!safeImageSrc) {
+        i += 1;
+        continue;
+      }
       const el = new Y.XmlElement('imageBlock');
       fragment.insert(fragment.length, [el]);
       el.setAttribute(
         'blockId',
         imgMatch[3] && isUuidV7(imgMatch[3]) ? imgMatch[3].toLowerCase() : createUuidV7(),
       );
-      el.setAttribute('src', resolved?.url ?? rawSrc);
+      el.setAttribute('src', safeImageSrc);
       if (resolved?.blobId) el.setAttribute('blobId', resolved.blobId);
       if (alt) el.setAttribute('caption', alt);
       if (resolved?.filename) el.setAttribute('filename', resolved.filename);
@@ -803,7 +891,7 @@ export async function runMarkdownVaultImport(
     if (options.files && options.files.length > 0) {
       allFiles = options.files.map((f) => ({ path: normalizeRelPath(f.path), data: f.data }));
     } else if (options.zipBuffer) {
-      allFiles = readZipEntries(options.zipBuffer)
+      allFiles = (await readZipEntriesStream(options.zipBuffer))
         .filter((e) => !e.isDirectory)
         .map((e) => ({ path: normalizeRelPath(e.name), data: e.data }));
     } else if (options.folderPath) {
@@ -1625,7 +1713,7 @@ export async function runMarkdownVaultImport(
     // Helper to build a RichMarkdownContext scoped to a directory
     const makeMarkdownContext = (dirPath: string, onFileUsed: () => void): RichMarkdownContext => {
       const resolveImage = (rawSrc: string) => {
-        const cleaned = decodeURIComponent(rawSrc.trim()).split('#')[0]!.split('?')[0]!;
+        const cleaned = safeDecodeURIComponent(rawSrc.trim()).split('#')[0]!.split('?')[0]!;
         if (/^https?:\/\//i.test(cleaned)) return null;
         const joined =
           dirPath === '.'
@@ -1667,7 +1755,7 @@ export async function runMarkdownVaultImport(
 
       const resolveInternalLink = (rawHref: string) => {
         if (/^https?:\/\//i.test(rawHref) || rawHref.startsWith('mailto:')) return null;
-        const decoded = decodeURIComponent(rawHref.trim()).split('#')[0]!;
+        const decoded = safeDecodeURIComponent(rawHref.trim()).split('#')[0]!;
         const pageHrefMatch = /^\/pages\/([0-9a-f-]{36})$/i.exec(decoded);
         if (pageHrefMatch && pageHrefMatch[1]) {
           return entityByOldYessonId.get(pageHrefMatch[1].toLowerCase()) ?? null;

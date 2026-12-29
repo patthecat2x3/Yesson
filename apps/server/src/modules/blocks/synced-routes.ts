@@ -6,7 +6,7 @@ import {
   uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../../db/types.js';
 import { YjsPersistenceService } from '../../realtime/yjs-persistence.js';
@@ -48,8 +48,11 @@ async function assertSyncedBlockAccess(
   action: PermissionAction,
   fallbackActorId?: unknown,
 ): Promise<void> {
-  if (!db || !permissionsService) {
+  if (!db) {
     return;
+  }
+  if (!permissionsService) {
+    throw new HttpError(403, 'forbidden', 'Permissions service unavailable for synced blocks');
   }
 
   const actorId = resolveRequestActorId(request, fallbackActorId);
@@ -65,11 +68,64 @@ async function assertSyncedBlockAccess(
     return;
   }
 
+  // Check if this synced block group is referenced on any active page (link or Yjs doc)
+  const [linkRefs, yjsRefs] = await Promise.all([
+    sql<{ source_block_id: string }>`
+      SELECT DISTINCT l.source_block_id
+      FROM link l
+      INNER JOIN block b ON b.id = l.source_block_id AND b.workspace_id = l.workspace_id
+      WHERE l.workspace_id = ${workspaceId}::uuid
+        AND b.deleted_at IS NULL
+        AND l.kind = 'synced_block'
+        AND (
+          l.target_block_id = ${syncGroupId}::uuid
+          OR l.source_inner_block_id = ${syncGroupId}::uuid
+        )
+    `.execute(db),
+    sql<{ block_id: string }>`
+      SELECT y.block_id
+      FROM yjs_doc y
+      INNER JOIN block b ON b.id = y.block_id AND b.workspace_id = y.workspace_id
+      WHERE y.workspace_id = ${workspaceId}::uuid
+        AND b.deleted_at IS NULL
+        AND position(convert_to(${syncGroupId}, 'UTF8') in y.snapshot) > 0
+    `.execute(db),
+  ]);
+
+  const referencingPageIds = new Set<string>();
+  for (const r of linkRefs.rows) referencingPageIds.add(r.source_block_id);
+  for (const r of yjsRefs.rows) referencingPageIds.add(r.block_id);
+
+  if (referencingPageIds.size > 0) {
+    let canReadAny = false;
+    for (const pageId of referencingPageIds) {
+      const eff = await permissionsService.evaluate(workspaceId, pageId, actorId);
+      if (eff.capabilities.can_read) {
+        canReadAny = true;
+      }
+      if (await permissionsService.can(workspaceId, pageId, actorId, action)) {
+        return;
+      }
+    }
+    if (canReadAny) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        `Insufficient permission to perform "${action}" on synced block ${syncGroupId}`,
+      );
+    }
+    throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
+  }
+
+  const actor = await permissionsService.resolveActor(workspaceId, actorId);
+  if (actor.isLegacyOpenWorkspace && !request.authSession && request.allowActorSpoofing) {
+    return;
+  }
+
   if (!actorId) {
     throw new HttpError(401, 'unauthorized', 'Authentication required');
   }
 
-  const actor = await permissionsService.resolveActor(workspaceId, actorId);
   if (!actor.isNonGuestMember) {
     throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
   }

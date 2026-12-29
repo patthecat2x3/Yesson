@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
+const WORKSPACE_ID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function buildContentAddressedKey(sha256: string): string {
   const normalized = sha256.trim().toLowerCase();
@@ -8,6 +9,22 @@ export function buildContentAddressedKey(sha256: string): string {
     throw new Error(`Invalid SHA-256 hex digest: "${sha256}"`);
   }
   return `blobs/sha256/${normalized.slice(0, 2)}/${normalized.slice(2, 4)}/${normalized}`;
+}
+
+/**
+ * Workspace-scoped content-addressed storage key so deduplication never shares
+ * physical objects or existence signals across tenant workspaces (BUG-034).
+ */
+export function buildWorkspaceContentAddressedKey(workspaceId: string, sha256: string): string {
+  const ws = workspaceId.trim().toLowerCase();
+  if (!WORKSPACE_ID_REGEX.test(ws)) {
+    throw new Error(`Invalid workspace ID for storage key: "${workspaceId}"`);
+  }
+  const normalized = sha256.trim().toLowerCase();
+  if (!SHA256_HEX_REGEX.test(normalized)) {
+    throw new Error(`Invalid SHA-256 hex digest: "${sha256}"`);
+  }
+  return `blobs/ws/${ws}/sha256/${normalized.slice(0, 2)}/${normalized.slice(2, 4)}/${normalized}`;
 }
 
 export function validateBlobKey(key: string): string {

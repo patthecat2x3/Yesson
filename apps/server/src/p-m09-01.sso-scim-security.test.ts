@@ -360,6 +360,17 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
   });
 
   afterAll(async () => {
+    if (workspaceAId || workspaceBId) {
+      const cleanupDb = createDatabase(DATABASE_URL);
+      try {
+        const wsIds = [workspaceAId, workspaceBId].filter(Boolean);
+        if (wsIds.length > 0) {
+          await cleanupDb.deleteFrom('workspace').where('id', 'in', wsIds).execute();
+        }
+      } finally {
+        await cleanupDb.destroy();
+      }
+    }
     await app?.close();
     await new Promise<void>((resolve) => oidcServer?.close(() => resolve()));
   });
@@ -1033,6 +1044,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     const tsRes = await app.inject({
       method: 'POST',
       url: '/api/teamspaces',
+      headers: { 'x-actor-id': ownerUserId },
       payload: {
         workspace_id: workspaceAId,
         name: 'General AutoJoin',
@@ -1132,6 +1144,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     const tsLockedRes = await app.inject({
       method: 'POST',
       url: '/api/teamspaces',
+      headers: { 'x-actor-id': ownerUserId },
       payload: {
         workspace_id: workspaceAId,
         name: 'Locked Teamspace',
@@ -1150,6 +1163,7 @@ describe('P-M09-01 — SAML 2.0 & OIDC SSO, SCIM 2.0 Provisioning, Domain Contro
     const tsOpenRes = await app.inject({
       method: 'POST',
       url: '/api/teamspaces',
+      headers: { 'x-actor-id': ownerUserId },
       payload: {
         workspace_id: workspaceAId,
         name: 'Open Teamspace',
