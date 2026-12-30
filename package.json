@@ -1,5 +1,6 @@
 {
   "name": "yesson",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
@@ -21,6 +22,8 @@
     "package:consumer": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/scripts/build-consumer-package.ps1",
     "check:licenses": "node infra/scripts/check-licenses.mjs",
     "check:secrets": "node infra/scripts/check-secrets.mjs",
+    "release:bump": "node infra/scripts/bump-version.mjs",
+    "release:check": "node infra/scripts/bump-version.mjs --check",
     "bench:editor": "tsx benchmarks/editor-5k.ts",
     "bench:postgres": "tsx benchmarks/postgres-100k.ts",
     "bench:graph": "tsx benchmarks/graph-10k.ts",

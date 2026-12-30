@@ -1,0 +1,706 @@
+name: Release (Stable Tags Only)
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Rehearse release pipeline without publishing GHCR images or GitHub Releases'
+        required: true
+        type: boolean
+        default: true
+      release_tag:
+        description: 'Optional SemVer tag (vX.Y.Z) to verify during dry-run (defaults to package.json version)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-release-gate:
+    name: Verify Release Gate (Version Sync, Security, Licenses, Tests & Rust)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      major_minor: ${{ steps.meta.outputs.major_minor }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: yesson
+          POSTGRES_PASSWORD: yesson_dev_password_change_me
+          POSTGRES_DB: yesson_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U yesson -d yesson_dev"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev
+      VALKEY_URL: redis://localhost:6379
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve and strictly validate SemVer release tag
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            TAG="${REF_NAME}"
+            DRY_RUN="false"
+          else
+            DRY_RUN="${INPUT_DRY_RUN:-true}"
+            if [[ -n "${INPUT_RELEASE_TAG}" ]]; then
+              TAG="${INPUT_RELEASE_TAG}"
+            else
+              PKG_VER="$(node -p "require('./package.json').version")"
+              TAG="v${PKG_VER}"
+            fi
+          fi
+
+          if ! [[ "${TAG}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "ERROR: Refusing non-SemVer release tag '${TAG}'. Only strict vX.Y.Z tags are permitted." >&2
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          MAJOR_MINOR="v${MAJOR}.${MINOR}"
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "major_minor=${MAJOR_MINOR}"
+            echo "dry_run=${DRY_RUN}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Resolved release target: tag=${TAG}, version=${VERSION}, major_minor=${MAJOR_MINOR}, dry_run=${DRY_RUN}"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify release tag matches package.json, Cargo.toml, tauri.conf.json & compose
+        run: node infra/scripts/bump-version.mjs --check --expect-version "${{ steps.meta.outputs.version }}"
+
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            apps/desktop/src-tauri/target/
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-cargo-
+
+      - name: Format check (Prettier)
+        run: pnpm format:check
+
+      - name: Secret scan
+        run: pnpm check:secrets
+
+      - name: Automated OSI License Check (pnpm + Cargo)
+        run: pnpm check:licenses
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Install pinned Playwright Chromium (for PDF export tests)
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run database migrations
+        run: pnpm db:migrate
+
+      - name: Full Vitest Suite (incl. security-route-inventory & security-redteam)
+        run: pnpm test
+
+      - name: Rust Desktop Compile & Unit Tests (cargo test --locked)
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+
+  docker-multiarch:
+    name: Multi-Arch Docker (${{ matrix.image }})
+    needs: [verify-release-gate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: yesson-server
+            dockerfile: infra/docker/Dockerfile.server
+          - image: yesson-mcp
+            dockerfile: infra/docker/Dockerfile.mcp
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve lowercase GHCR image name
+        id: img
+        shell: bash
+        run: |
+          OWNER_LC="$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          echo "name=ghcr.io/${OWNER_LC}/${{ matrix.image }}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up QEMU (linux/arm64 emulation)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: needs.verify-release-gate.outputs.dry_run != 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch image (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.verify-release-gate.outputs.dry_run != 'true' }}
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ needs.verify-release-gate.outputs.tag }}
+            ${{ steps.img.outputs.name }}:${{ needs.verify-release-gate.outputs.major_minor }}
+            ${{ steps.img.outputs.name }}:stable
+          build-args: |
+            APP_VERSION=${{ needs.verify-release-gate.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.verify-release-gate.outputs.tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  windows-desktop:
+    name: Windows Desktop (NSIS + MSI + Minisign Updater)
+    needs: [verify-release-gate]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            apps/desktop/src-tauri/target/
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-cargo-
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web frontend bundle
+        run: pnpm --filter @yesson/web... build
+
+      - name: Configure optional Windows Authenticode signing certificate
+        id: authenticode
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CERTIFICATE_THUMBPRINT: ${{ secrets.WINDOWS_CERTIFICATE_THUMBPRINT }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
+            Write-Host "No WINDOWS_CERTIFICATE_BASE64 secret configured — skipping optional Windows Authenticode signing."
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "enabled=false"
+            exit 0
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "yesson-codesign.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64.Trim()))
+          $securePwd = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $imported = Import-PfxCertificate -FilePath $certPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePwd
+          $thumbprint = if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_THUMBPRINT)) {
+            $env:WINDOWS_CERTIFICATE_THUMBPRINT.Trim()
+          } else {
+            $imported.Thumbprint
+          }
+          Remove-Item -Force $certPath -ErrorAction SilentlyContinue
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "enabled=true"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "thumbprint=$thumbprint"
+          Write-Host "Configured optional Windows Authenticode signing certificate (thumbprint: $thumbprint)."
+
+      - name: Build Tauri v2 Windows NSIS & MSI installers
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          YESSON_TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+          AUTH_ENABLED: ${{ steps.authenticode.outputs.enabled }}
+          AUTH_THUMBPRINT: ${{ steps.authenticode.outputs.thumbprint }}
+        run: |
+          $override = @{}
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            Write-Warning "TAURI_SIGNING_PRIVATE_KEY is not configured; building unsigned installers without .sig updater artifacts."
+            $override["bundle"] = @{ createUpdaterArtifacts = $false }
+          } else {
+            $override["bundle"] = @{ createUpdaterArtifacts = $true }
+          }
+
+          if ($env:AUTH_ENABLED -eq "true" -and -not [string]::IsNullOrWhiteSpace($env:AUTH_THUMBPRINT)) {
+            $override["bundle"]["windows"] = @{
+              certificateThumbprint = $env:AUTH_THUMBPRINT
+              digestAlgorithm = "sha256"
+              timestampUrl = "http://timestamp.digicert.com"
+            }
+          }
+
+          $overridePath = Join-Path $env:RUNNER_TEMP "tauri-release-override.json"
+          $override | ConvertTo-Json -Depth 6 | Set-Content -Path $overridePath -Encoding UTF8
+          pnpm --filter @yesson/desktop exec tauri build --bundles nsis,msi --config $overridePath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage Windows artifacts and compute SHA-256 checksums
+        shell: pwsh
+        run: |
+          $outDir = "release-artifacts/windows"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $nsisDir = "apps/desktop/src-tauri/target/release/bundle/nsis"
+          $msiDir = "apps/desktop/src-tauri/target/release/bundle/msi"
+
+          $files = @()
+          if (Test-Path $nsisDir) {
+            $files += Get-ChildItem -Path $nsisDir -File | Where-Object { $_.Name -match '\.(exe|exe\.sig)$' }
+          }
+          if (Test-Path $msiDir) {
+            $files += Get-ChildItem -Path $msiDir -File | Where-Object { $_.Name -match '\.(msi|msi\.sig)$' }
+          }
+
+          if ($files.Count -eq 0) {
+            throw "No Windows NSIS/MSI artifacts found after tauri build."
+          }
+
+          foreach ($f in $files) {
+            Copy-Item -Force $f.FullName (Join-Path $outDir $f.Name)
+            $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $outDir $f.Name)).Hash.ToLowerInvariant()
+            Write-Host "Staged $($f.Name) (sha256: $hash)"
+          }
+
+      - name: Upload Windows desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop-artifacts
+          path: release-artifacts/windows/
+          if-no-files-found: error
+          retention-days: 14
+
+  android-apk:
+    name: Android Native APK (Tauri v2 aarch64)
+    needs: [verify-release-gate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android Build-Tools and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          yes | "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+          {
+            echo "ANDROID_HOME=${SDK_ROOT}"
+            echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
+            echo "NDK_HOME=${SDK_ROOT}/ndk/27.2.12479018"
+          } >> "${GITHUB_ENV}"
+
+      - name: Setup Rust stable with aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            apps/desktop/src-tauri/target/
+          key: ${{ runner.os }}-release-android-cargo-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-android-cargo-
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web frontend bundle
+        run: pnpm --filter @yesson/web... build
+
+      - name: Initialize Tauri Android project (if gen/android absent)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -d "apps/desktop/src-tauri/gen/android" ]]; then
+            pnpm --filter @yesson/desktop exec tauri android init --ci
+          fi
+
+      - name: Build Android release APK (aarch64)
+        run: pnpm --filter @yesson/desktop exec tauri android build --apk --target aarch64
+
+      - name: Zipalign, sign APK with ANDROID_KEYSTORE_* secrets, and compute SHA-256
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify-release-gate.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="release-artifacts/android"
+          mkdir -p "${OUT_DIR}"
+
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/35.0.0"
+          RAW_APK="$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | sort | head -n 1)"
+          if [[ -z "${RAW_APK}" || ! -f "${RAW_APK}" ]]; then
+            echo "ERROR: No Android .apk found after tauri android build." >&2
+            exit 1
+          fi
+
+          ALIGNED_APK="${RUNNER_TEMP}/yesson-${VERSION}-aligned.apk"
+          "${BUILD_TOOLS}/zipalign" -f -p 4 "${RAW_APK}" "${ALIGNED_APK}"
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" ]]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/yesson-release.keystore"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\r\n' | base64 --decode > "${KEYSTORE_FILE}"
+            chmod 600 "${KEYSTORE_FILE}"
+
+            FINAL_APK="${OUT_DIR}/yesson-${VERSION}-android.apk"
+            "${BUILD_TOOLS}/apksigner" sign \
+              --ks "${KEYSTORE_FILE}" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+              --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+              --key-pass "env:ANDROID_KEY_PASSWORD" \
+              --out "${FINAL_APK}" \
+              "${ALIGNED_APK}"
+
+            "${BUILD_TOOLS}/apksigner" verify --verbose "${FINAL_APK}"
+            rm -f "${KEYSTORE_FILE}"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not configured; staging unsigned APK."
+            FINAL_APK="${OUT_DIR}/yesson-${VERSION}-android-unsigned.apk"
+            cp "${ALIGNED_APK}" "${FINAL_APK}"
+          fi
+
+          rm -f "${ALIGNED_APK}"
+          (cd "${OUT_DIR}" && sha256sum "$(basename "${FINAL_APK}")" > "$(basename "${FINAL_APK}").sha256")
+          cat "${FINAL_APK}.sha256"
+
+      - name: Clean up temporary Android signing material
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/yesson-release.keystore" "${RUNNER_TEMP}"/yesson-*-aligned.apk
+
+      - name: Upload Android APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-artifacts
+          path: release-artifacts/android/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Generate Manifests (latest.json, release-manifest.json, SHA256SUMS) & Publish Release
+    needs: [verify-release-gate, docker-multiarch, windows-desktop, android-apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows desktop artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-desktop-artifacts
+          path: release-staging/windows
+
+      - name: Download Android APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk-artifacts
+          path: release-staging/android
+
+      - name: Generate latest.json, release-manifest.json and SHA256SUMS.txt
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.verify-release-gate.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.verify-release-gate.outputs.version }}
+          RELEASE_MAJOR_MINOR: ${{ needs.verify-release-gate.outputs.major_minor }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          node <<'EOF'
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const tag = process.env.RELEASE_TAG;
+          const version = process.env.RELEASE_VERSION;
+          const majorMinor = process.env.RELEASE_MAJOR_MINOR;
+          const repo = process.env.GITHUB_REPOSITORY;
+          const ownerLc = process.env.GITHUB_REPOSITORY_OWNER.toLowerCase();
+          const baseDownloadUrl = `https://github.com/${repo}/releases/download/${tag}`;
+
+          const bundleDir = path.resolve('release-staging/bundle');
+          fs.mkdirSync(bundleDir, { recursive: true });
+
+          const copyFromDir = (dir) => {
+            if (!fs.existsSync(dir)) return [];
+            const copied = [];
+            for (const name of fs.readdirSync(dir).sort()) {
+              const src = path.join(dir, name);
+              if (!fs.statSync(src).isFile()) continue;
+              const dest = path.join(bundleDir, name);
+              fs.copyFileSync(src, dest);
+              copied.push(name);
+            }
+            return copied;
+          };
+
+          const winFiles = copyFromDir('release-staging/windows');
+          const androidFiles = copyFromDir('release-staging/android');
+
+          const sha256File = (filePath) => {
+            const hash = crypto.createHash('sha256');
+            hash.update(fs.readFileSync(filePath));
+            return hash.digest('hex');
+          };
+
+          const nsisExe = winFiles.find((f) => f.endsWith('-setup.exe') || f.endsWith('.exe'));
+          const nsisSig = nsisExe ? winFiles.find((f) => f === `${nsisExe}.sig`) : null;
+          const msiFile = winFiles.find((f) => f.endsWith('.msi'));
+          const androidApk = androidFiles.find((f) => f.endsWith('.apk'));
+
+          const pubDate = new Date().toISOString();
+          const releaseNotes = `Yesson ${tag} stable release. See https://github.com/${repo}/releases/tag/${tag} for full changelog.`;
+
+          // 1. Tauri v2 Windows Auto-Updater manifest (latest.json)
+          const latestPlatforms = {};
+          if (nsisExe) {
+            const signature = nsisSig
+              ? fs.readFileSync(path.join(bundleDir, nsisSig), 'utf8').trim()
+              : '';
+            const entry = {
+              signature,
+              url: `${baseDownloadUrl}/${encodeURIComponent(nsisExe)}`,
+            };
+            latestPlatforms['windows-x86_64'] = entry;
+            latestPlatforms['windows-x86_64-nsis'] = entry;
+          }
+
+          const latestJson = {
+            version,
+            notes: releaseNotes,
+            pub_date: pubDate,
+            platforms: latestPlatforms,
+          };
+          fs.writeFileSync(
+            path.join(bundleDir, 'latest.json'),
+            `${JSON.stringify(latestJson, null, 2)}\n`,
+            'utf8',
+          );
+
+          // 2. Unified Cross-Platform Manifest (release-manifest.json — consumed by apps/desktop/src-tauri/src/updater.rs)
+          const manifestPlatforms = {};
+          if (nsisExe) {
+            const winEntry = {
+              url: `${baseDownloadUrl}/${encodeURIComponent(nsisExe)}`,
+              sha256: sha256File(path.join(bundleDir, nsisExe)),
+              signedUpdater: Boolean(nsisSig),
+            };
+            manifestPlatforms['windows-x86_64'] = winEntry;
+            manifestPlatforms['windows-x86_64-nsis'] = winEntry;
+          }
+          if (msiFile) {
+            manifestPlatforms['windows-x86_64-msi'] = {
+              url: `${baseDownloadUrl}/${encodeURIComponent(msiFile)}`,
+              sha256: sha256File(path.join(bundleDir, msiFile)),
+            };
+          }
+          if (androidApk) {
+            manifestPlatforms['android-aarch64'] = {
+              url: `${baseDownloadUrl}/${encodeURIComponent(androidApk)}`,
+              sha256: sha256File(path.join(bundleDir, androidApk)),
+              signed: !androidApk.includes('unsigned'),
+            };
+          }
+
+          const releaseManifest = {
+            version: tag,
+            pubDate,
+            releaseNotes,
+            platforms: manifestPlatforms,
+            docker: {
+              server: {
+                image: `ghcr.io/${ownerLc}/yesson-server:${tag}`,
+                tags: [tag, majorMinor, 'stable'],
+                platforms: ['linux/amd64', 'linux/arm64'],
+              },
+              mcp: {
+                image: `ghcr.io/${ownerLc}/yesson-mcp:${tag}`,
+                tags: [tag, majorMinor, 'stable'],
+                platforms: ['linux/amd64', 'linux/arm64'],
+              },
+            },
+          };
+          fs.writeFileSync(
+            path.join(bundleDir, 'release-manifest.json'),
+            `${JSON.stringify(releaseManifest, null, 2)}\n`,
+            'utf8',
+          );
+
+          // 3. SHA256SUMS.txt covering all binaries and generated JSON manifests
+          const sumTargets = fs
+            .readdirSync(bundleDir)
+            .filter((name) => name !== 'SHA256SUMS.txt' && !name.endsWith('.sha256'))
+            .sort();
+          const sumLines = sumTargets.map(
+            (name) => `${sha256File(path.join(bundleDir, name))}  ${name}`,
+          );
+          fs.writeFileSync(
+            path.join(bundleDir, 'SHA256SUMS.txt'),
+            `${sumLines.join('\n')}\n`,
+            'utf8',
+          );
+
+          console.log('Generated release bundle files:', fs.readdirSync(bundleDir).sort().join(', '));
+          EOF
+
+      - name: Upload rehearsed release bundle artifact (dry-run preview)
+        if: needs.verify-release-gate.outputs.dry_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-dry-run-${{ needs.verify-release-gate.outputs.tag }}
+          path: release-staging/bundle/
+          retention-days: 14
+
+      - name: Publish GitHub Release (skipped cleanly on dry_run=true)
+        if: needs.verify-release-gate.outputs.dry_run != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.verify-release-gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" release-staging/bundle/* --clobber
+          else
+            gh release create "${RELEASE_TAG}" release-staging/bundle/* \
+              --title "Yesson ${RELEASE_TAG}" \
+              --generate-notes \
+              --latest
+          fi
