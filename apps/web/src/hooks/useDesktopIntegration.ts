@@ -4,17 +4,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, clearCachedCsrfTokens } from '../lib/api-fetch';
 import { parseYessonDeepLink } from '../lib/deep-link';
 import {
+  appCheckReleaseUpdate,
+  appGetPlatformInfo,
+  type AppPlatformInfo,
+  type AppReleaseUpdateInfo,
   DEFAULT_DESKTOP_CONFIG,
+  desktopCheckUpdate,
   type DesktopConfig,
+  desktopInstallUpdate,
   desktopSaveConfig,
   desktopSendNotification,
   desktopTakePendingDeepLink,
+  type DesktopUpdateProgress,
   desktopUpdateShortcuts,
   ensureNativeConfigHydrated,
   isAndroidTauri,
   isDesktopTauri,
   isNativeTauriApp,
+  isSafeReleaseDownloadUrl,
   listenDesktopEvent,
+  listenDesktopUpdateProgress,
+  LOCAL_ONLY_UPDATE_DISABLED_REASON,
 } from '../lib/desktop-bridge';
 import {
   getServerRootUrl,
@@ -27,6 +37,30 @@ import type { NavLocation, ShellPrimaryView } from '../types/workspace';
 import { useDesktopTabs } from './useDesktopTabs';
 
 const DESKTOP_YESSON_SCHEMA = createYessonSchema();
+const APP_UPDATE_DISMISSED_STORAGE_KEY = 'yesson.appUpdate.dismissedVersion';
+
+function readDismissedUpdateVersion(): string | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(APP_UPDATE_DISMISSED_STORAGE_KEY);
+    return raw && raw.trim().length > 0 ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedUpdateVersion(version: string | null): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (version && version.trim().length > 0) {
+      window.localStorage.setItem(APP_UPDATE_DISMISSED_STORAGE_KEY, version.trim());
+    } else {
+      window.localStorage.removeItem(APP_UPDATE_DISMISSED_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export interface UseDesktopIntegrationOptions {
   activeView: ShellPrimaryView;
@@ -94,6 +128,19 @@ export function useDesktopIntegration({
     title: '',
     body: '',
   });
+  const [platformInfo, setPlatformInfo] = useState<AppPlatformInfo>(() => ({
+    platform: isAndroid ? 'android' : isDesktop ? 'windows' : 'web',
+    version: '0.1.0',
+    canAutoUpdate: isDesktop,
+  }));
+  const [updateInfo, setUpdateInfo] = useState<AppReleaseUpdateInfo | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<DesktopUpdateProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() =>
+    readDismissedUpdateVersion(),
+  );
 
   const currentTabTitle = useMemo(() => {
     if (activeView === 'home') return 'Home';
@@ -206,6 +253,110 @@ export function useDesktopIntegration({
     },
     [],
   );
+
+  const isLocalOnlyUpdatesSuppressed = isNativeApp && !desktopConfig.activeServerUrl;
+
+  const handleCheckForUpdates = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!isNativeApp) return null;
+      if (isLocalOnlyUpdatesSuppressed) {
+        const suppressed: AppReleaseUpdateInfo = {
+          updateAvailable: false,
+          currentVersion: platformInfo.version,
+          latestVersion: null,
+          releaseNotes: null,
+          downloadUrl: null,
+          sha256: null,
+          disabledReason: LOCAL_ONLY_UPDATE_DISABLED_REASON,
+        };
+        setUpdateInfo(suppressed);
+        setUpdateError(null);
+        return suppressed;
+      }
+
+      setUpdateChecking(true);
+      if (!options?.silent) {
+        setUpdateError(null);
+      }
+      try {
+        const res = isDesktop
+          ? await desktopCheckUpdate({
+              localOnly: false,
+              currentVersion: platformInfo.version,
+            })
+          : await appCheckReleaseUpdate({
+              localOnly: false,
+              currentVersion: platformInfo.version,
+            });
+        setUpdateInfo(res);
+        setUpdateError(null);
+        if (res.updateAvailable && res.latestVersion && !options?.silent) {
+          setDismissedUpdateVersion(null);
+          writeDismissedUpdateVersion(null);
+        }
+        return res;
+      } catch (err) {
+        if (!options?.silent) {
+          setUpdateError(err instanceof Error ? err.message : 'Unable to check for updates.');
+        }
+        return null;
+      } finally {
+        setUpdateChecking(false);
+      }
+    },
+    [isDesktop, isLocalOnlyUpdatesSuppressed, isNativeApp, platformInfo.version],
+  );
+
+  const handleInstallDesktopUpdate = useCallback(async () => {
+    if (!isDesktop || updateInstalling) return;
+    if (isLocalOnlyUpdatesSuppressed) {
+      setUpdateError(LOCAL_ONLY_UPDATE_DISABLED_REASON);
+      return;
+    }
+    setUpdateInstalling(true);
+    setUpdateError(null);
+    setUpdateProgress({
+      stage: 'checking',
+      downloadedBytes: 0,
+      totalBytes: null,
+      percent: null,
+      version: updateInfo?.latestVersion ?? null,
+      message: 'Verifying signed release...',
+    });
+    try {
+      const started = await desktopInstallUpdate({ localOnly: false });
+      if (!started) {
+        setUpdateInstalling(false);
+        setUpdateInfo((prev) => (prev ? { ...prev, updateAvailable: false } : prev));
+        pushToast({ message: 'Yesson is already up to date.' });
+      }
+    } catch (err) {
+      setUpdateInstalling(false);
+      setUpdateError(err instanceof Error ? err.message : 'Failed to install update.');
+    }
+  }, [
+    isDesktop,
+    isLocalOnlyUpdatesSuppressed,
+    pushToast,
+    updateInfo?.latestVersion,
+    updateInstalling,
+  ]);
+
+  const handleDownloadUpdateApk = useCallback((rawUrl: string) => {
+    if (!isSafeReleaseDownloadUrl(rawUrl)) {
+      setUpdateError('Blocked untrusted APK download URL.');
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.open(rawUrl, '_blank', 'noopener,noreferrer');
+    }
+  }, []);
+
+  const handleDismissUpdateBanner = useCallback(() => {
+    const version = updateInfo?.latestVersion ?? 'dismissed';
+    setDismissedUpdateVersion(version);
+    writeDismissedUpdateVersion(version);
+  }, [updateInfo?.latestVersion]);
 
   const handleQuickCaptureSubmit = useCallback(
     (payload: { title: string; body: string; parentId: string | null }) => {
@@ -332,6 +483,11 @@ export function useDesktopIntegration({
       setDesktopConfig(cfg);
       setConfiguredServerOrigin(cfg.activeServerUrl, cfg.activeWsUrl);
 
+      const info = await appGetPlatformInfo().catch(() => null);
+      if (!cancelled && info) {
+        setPlatformInfo(info);
+      }
+
       const pendingLink = await desktopTakePendingDeepLink();
       if (!cancelled && pendingLink) {
         handleDeepLinkRef.current(pendingLink);
@@ -350,13 +506,23 @@ export function useDesktopIntegration({
       const u4 = await listenDesktopEvent<void>('yesson://open-server-picker', () => {
         setServerPickerOpen(true);
       });
+      const u5 = await listenDesktopUpdateProgress((progress) => {
+        setUpdateProgress(progress);
+        if (progress.stage === 'error') {
+          setUpdateInstalling(false);
+          if (progress.message) setUpdateError(progress.message);
+        } else if (progress.stage === 'up_to_date') {
+          setUpdateInstalling(false);
+        }
+      });
       if (cancelled) {
         u1();
         u2();
         u3();
         u4();
+        u5();
       } else {
-        unsubs.push(u1, u2, u3, u4);
+        unsubs.push(u1, u2, u3, u4, u5);
       }
     })();
 
@@ -543,11 +709,44 @@ export function useDesktopIntegration({
     [activePages, handleOpenPageInBackgroundTab, isDesktop],
   );
 
+  // Quiet startup update check for connected native apps (suppressed strictly in Local-only mode)
+  const startupUpdateCheckedOriginRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isNativeApp || !desktopConfig.activeServerUrl) return;
+    if (startupUpdateCheckedOriginRef.current === desktopConfig.activeServerUrl) return;
+    startupUpdateCheckedOriginRef.current = desktopConfig.activeServerUrl;
+    const timer = window.setTimeout(() => {
+      void handleCheckForUpdates({ silent: true });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [desktopConfig.activeServerUrl, handleCheckForUpdates, isNativeApp]);
+
+  const showUpdateBanner =
+    isNativeApp &&
+    !isLocalOnlyUpdatesSuppressed &&
+    (updateInstalling ||
+      Boolean(
+        updateInfo?.updateAvailable &&
+        (!dismissedUpdateVersion || dismissedUpdateVersion !== updateInfo.latestVersion),
+      ));
+
   return {
     isNativeApp,
     isDesktop,
     isAndroid,
     desktopConfig,
+    platformInfo,
+    updateInfo,
+    updateChecking,
+    updateInstalling,
+    updateProgress,
+    updateError,
+    isLocalOnlyUpdatesSuppressed,
+    showUpdateBanner,
+    handleCheckForUpdates,
+    handleInstallDesktopUpdate,
+    handleDownloadUpdateApk,
+    handleDismissUpdateBanner,
     serverPickerOpen,
     setServerPickerOpen,
     quickCaptureOpen,

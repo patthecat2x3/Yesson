@@ -74,6 +74,8 @@ describe('CI Gate: Secret Scanner (check-secrets.mjs)', () => {
     expect(isForbiddenFilePath('certs/server.pem')).toBe(true);
     expect(isForbiddenFilePath('certs/private.key')).toBe(true);
     expect(isForbiddenFilePath('certs/bundle.p12')).toBe(true);
+    expect(isForbiddenFilePath('android/yesson-release.keystore')).toBe(true);
+    expect(isForbiddenFilePath('android/signing.jks')).toBe(true);
     expect(isForbiddenFilePath('.env.example')).toBe(false);
     expect(isForbiddenFilePath('apps/web/src/App.tsx')).toBe(false);
   });

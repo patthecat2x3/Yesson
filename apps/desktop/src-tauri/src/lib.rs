@@ -1,5 +1,8 @@
+#[cfg(desktop)]
 mod host_manager;
+mod updater;
 
+#[cfg(desktop)]
 use host_manager::{
     DataDirPickResult, DataDirValidationResult, HostConfig, HostLogComponent, HostLogEntry,
     HostManager, HostPortAllocation, HostStatusSnapshot, LanStatusSummary, SwitchBindModeRequest,
@@ -7,12 +10,19 @@ use host_manager::{
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+#[cfg(desktop)]
+use std::sync::Arc;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+#[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+#[cfg(desktop)]
+use tauri::WindowEvent;
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_deep_link::DeepLinkExt;
+#[cfg(desktop)]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
@@ -75,8 +85,8 @@ struct DeepLinkTracker {
     last_dispatched: Option<(String, Instant)>,
 }
 
-struct DesktopState {
-    config: Mutex<DesktopConfig>,
+pub(crate) struct DesktopState {
+    pub(crate) config: Mutex<DesktopConfig>,
     deep_link: Mutex<DeepLinkTracker>,
 }
 
@@ -93,6 +103,7 @@ pub fn normalize_self_hosted_url(raw_url: &str) -> Result<String, String> {
     Ok(parsed.as_str().trim_end_matches('/').to_string())
 }
 
+#[cfg(desktop)]
 fn validate_shortcut_pair(quick_search: &str, quick_capture: &str) -> Result<(), String> {
     let qs = quick_search.trim();
     let qc = quick_capture.trim();
@@ -137,13 +148,19 @@ fn persist_config_to_disk(app: &AppHandle, cfg: &DesktopConfig) -> Result<(), St
 }
 
 fn reveal_main_window(app: &AppHandle) {
+    #[cfg(desktop)]
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
     }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+    }
 }
 
+#[cfg(desktop)]
 fn register_global_shortcuts(
     app: &AppHandle,
     quick_search: &str,
@@ -209,6 +226,7 @@ fn desktop_save_config(
     Ok(config)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn desktop_update_shortcuts(
     app: AppHandle,
@@ -360,20 +378,23 @@ fn desktop_show_main_window(app: AppHandle) {
 }
 
 // ---------------------------------------------------------------------------
-// Local-Host Lifecycle Controller IPC Commands (ADR-0009 / MS-16)
+// Local-Host Lifecycle Controller IPC Commands (ADR-0009 / MS-16 — Desktop Only)
 // Operational in bootstrap mode even when yesson-server & Postgres are stopped.
 // ---------------------------------------------------------------------------
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_get_status(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
     host.get_status()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_get_config(host: State<'_, Arc<HostManager>>) -> Result<HostConfig, String> {
     host.get_config()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_save_config(
     host: State<'_, Arc<HostManager>>,
@@ -382,21 +403,25 @@ fn host_save_config(
     host.save_config_from_ipc(config)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_start(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
     host.start()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_stop(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
     host.stop()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_restart(host: State<'_, Arc<HostManager>>) -> Result<HostStatusSnapshot, String> {
     host.restart()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_switch_bind_mode(
     host: State<'_, Arc<HostManager>>,
@@ -405,11 +430,13 @@ fn host_switch_bind_mode(
     host.switch_bind_mode(request)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_allocate_ports(host: State<'_, Arc<HostManager>>) -> Result<HostPortAllocation, String> {
     host.allocate_ports()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_set_data_dir(
     host: State<'_, Arc<HostManager>>,
@@ -418,6 +445,7 @@ fn host_set_data_dir(
     host.set_data_dir(&path)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_pick_data_dir(
     host: State<'_, Arc<HostManager>>,
@@ -426,6 +454,7 @@ fn host_pick_data_dir(
     host.pick_data_dir(apply_selection.unwrap_or(false))
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_get_logs(
     host: State<'_, Arc<HostManager>>,
@@ -436,11 +465,13 @@ fn host_get_logs(
     host.get_logs(since_seq, limit, component)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_clear_logs(host: State<'_, Arc<HostManager>>) -> Result<(), String> {
     host.clear_logs()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn host_get_lan_status(host: State<'_, Arc<HostManager>>) -> Result<LanStatusSummary, String> {
     host.get_lan_status()
@@ -472,15 +503,31 @@ fn dispatch_deep_link(app: &AppHandle, raw_url: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            reveal_main_window(app);
-            if let Some(link) = argv.into_iter().find(|arg| arg.starts_with("yesson://")) {
-                dispatch_deep_link(app, link);
+    let mut builder = tauri::Builder::default();
+
+    #[cfg(desktop)]
+    {
+        let mut updater_builder = tauri_plugin_updater::Builder::new();
+        if let Some(pubkey) = option_env!("YESSON_TAURI_UPDATER_PUBKEY") {
+            if !pubkey.trim().is_empty() {
+                updater_builder = updater_builder.pubkey(pubkey.trim().to_string());
             }
-        }))
+        }
+
+        builder = builder
+            .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+                reveal_main_window(app);
+                if let Some(link) = argv.into_iter().find(|arg| arg.starts_with("yesson://")) {
+                    dispatch_deep_link(app, link);
+                }
+            }))
+            .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+            .plugin(tauri_plugin_process::init())
+            .plugin(updater_builder.build());
+    }
+
+    builder = builder
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let handle = app.handle();
@@ -498,46 +545,7 @@ pub fn run() {
                 }),
             });
 
-            // Initialize local-host lifecycle controller in bootstrap mode (ADR-0009)
-            let host_config_dir = handle
-                .path()
-                .app_config_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("yesson-desktop"));
-            let host_data_dir = handle
-                .path()
-                .app_local_data_dir()
-                .unwrap_or_else(|_| host_config_dir.clone())
-                .join("local-host");
-            let exe_dir = std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(|d| d.to_path_buf()));
-            let resource_dir = handle.path().resource_dir().ok();
-            let host_manager = Arc::new(HostManager::load_or_default_with_bundle(
-                host_config_dir.join("host-config.json"),
-                host_data_dir,
-                exe_dir.as_deref(),
-                resource_dir.as_deref(),
-            ));
-
-            let log_emit_handle = handle.clone();
-            let status_emit_handle = handle.clone();
-            host_manager.set_event_sinks(
-                Some(Arc::new(move |entry| {
-                    let _ = log_emit_handle.emit("yesson://host-log", entry);
-                })),
-                Some(Arc::new(move |snapshot| {
-                    let _ = status_emit_handle.emit("yesson://host-status", snapshot);
-                })),
-            );
-            app.manage(host_manager);
-
-            // Register yesson:// protocol handler at runtime for dev/portable installs
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
-            {
-                let _ = app.deep_link().register("yesson");
-            }
-
-            // Listen for OS deep link events (macOS & runtime)
+            // Listen for OS deep link events (macOS, mobile & runtime)
             let dl_handle = handle.clone();
             app.deep_link().on_open_url(move |event| {
                 for url in event.urls() {
@@ -545,80 +553,132 @@ pub fn run() {
                 }
             });
 
-            // Register configurable global shortcuts (best-effort on startup)
-            let _ = register_global_shortcuts(
-                handle,
-                &initial_cfg.quick_search_shortcut,
-                &initial_cfg.quick_capture_shortcut,
-            );
+            #[cfg(desktop)]
+            {
+                // Initialize local-host lifecycle controller in bootstrap mode (ADR-0009)
+                let host_config_dir = handle
+                    .path()
+                    .app_config_dir()
+                    .unwrap_or_else(|_| std::env::temp_dir().join("yesson-desktop"));
+                let host_data_dir = handle
+                    .path()
+                    .app_local_data_dir()
+                    .unwrap_or_else(|_| host_config_dir.clone())
+                    .join("local-host");
+                let exe_dir = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+                let resource_dir = handle.path().resource_dir().ok();
+                let host_manager = Arc::new(HostManager::load_or_default_with_bundle(
+                    host_config_dir.join("host-config.json"),
+                    host_data_dir,
+                    exe_dir.as_deref(),
+                    resource_dir.as_deref(),
+                ));
 
-            // Build System Tray
-            let open_item = MenuItem::with_id(app, "open", "Open Yesson", true, None::<&str>)?;
-            let search_item =
-                MenuItem::with_id(app, "quick_search", "Quick Search", true, None::<&str>)?;
-            let capture_item =
-                MenuItem::with_id(app, "quick_capture", "Quick Capture", true, None::<&str>)?;
-            let server_item =
-                MenuItem::with_id(app, "switch_server", "Switch Server…", true, None::<&str>)?;
-            let sep = PredefinedMenuItem::separator(app)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Yesson", true, None::<&str>)?;
+                let log_emit_handle = handle.clone();
+                let status_emit_handle = handle.clone();
+                host_manager.set_event_sinks(
+                    Some(Arc::new(move |entry| {
+                        let _ = log_emit_handle.emit("yesson://host-log", entry);
+                    })),
+                    Some(Arc::new(move |snapshot| {
+                        let _ = status_emit_handle.emit("yesson://host-status", snapshot);
+                    })),
+                );
+                app.manage(host_manager);
 
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &open_item,
-                    &search_item,
-                    &capture_item,
-                    &server_item,
-                    &sep,
-                    &quit_item,
-                ],
-            )?;
+                // Register yesson:// protocol handler at runtime for dev/portable installs
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                {
+                    let _ = app.deep_link().register("yesson");
+                }
 
-            let mut tray_builder = TrayIconBuilder::new()
-                .menu(&menu)
-                .tooltip("Yesson")
-                .on_menu_event(|app_handle, event| match event.id.as_ref() {
-                    "open" => reveal_main_window(app_handle),
-                    "quick_search" => {
-                        reveal_main_window(app_handle);
-                        let _ = app_handle.emit("yesson://open-quick-search", ());
-                    }
-                    "quick_capture" => {
-                        reveal_main_window(app_handle);
-                        let _ = app_handle.emit("yesson://open-quick-capture", ());
-                    }
-                    "switch_server" => {
-                        reveal_main_window(app_handle);
-                        let _ = app_handle.emit("yesson://open-server-picker", ());
-                    }
-                    "quit" => {
-                        if let Some(hm) = app_handle.try_state::<Arc<HostManager>>() {
-                            let _ = hm.stop();
+                // Register configurable global shortcuts (best-effort on startup)
+                let _ = register_global_shortcuts(
+                    handle,
+                    &initial_cfg.quick_search_shortcut,
+                    &initial_cfg.quick_capture_shortcut,
+                );
+
+                // Build System Tray
+                let open_item =
+                    MenuItem::with_id(app, "open", "Open Yesson", true, None::<&str>)?;
+                let search_item =
+                    MenuItem::with_id(app, "quick_search", "Quick Search", true, None::<&str>)?;
+                let capture_item =
+                    MenuItem::with_id(app, "quick_capture", "Quick Capture", true, None::<&str>)?;
+                let server_item = MenuItem::with_id(
+                    app,
+                    "switch_server",
+                    "Switch Server…",
+                    true,
+                    None::<&str>,
+                )?;
+                let sep = PredefinedMenuItem::separator(app)?;
+                let quit_item =
+                    MenuItem::with_id(app, "quit", "Quit Yesson", true, None::<&str>)?;
+
+                let menu = Menu::with_items(
+                    app,
+                    &[
+                        &open_item,
+                        &search_item,
+                        &capture_item,
+                        &server_item,
+                        &sep,
+                        &quit_item,
+                    ],
+                )?;
+
+                let mut tray_builder = TrayIconBuilder::new()
+                    .menu(&menu)
+                    .tooltip("Yesson")
+                    .on_menu_event(|app_handle, event| match event.id.as_ref() {
+                        "open" => reveal_main_window(app_handle),
+                        "quick_search" => {
+                            reveal_main_window(app_handle);
+                            let _ = app_handle.emit("yesson://open-quick-search", ());
                         }
-                        app_handle.exit(0);
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        reveal_main_window(tray.app_handle());
-                    }
-                });
+                        "quick_capture" => {
+                            reveal_main_window(app_handle);
+                            let _ = app_handle.emit("yesson://open-quick-capture", ());
+                        }
+                        "switch_server" => {
+                            reveal_main_window(app_handle);
+                            let _ = app_handle.emit("yesson://open-server-picker", ());
+                        }
+                        "quit" => {
+                            if let Some(hm) = app_handle.try_state::<Arc<HostManager>>() {
+                                let _ = hm.stop();
+                            }
+                            app_handle.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            reveal_main_window(tray.app_handle());
+                        }
+                    });
 
-            if let Some(icon) = app.default_window_icon() {
-                tray_builder = tray_builder.icon(icon.clone());
+                if let Some(icon) = app.default_window_icon() {
+                    tray_builder = tray_builder.icon(icon.clone());
+                }
+                let _ = tray_builder.build(app)?;
             }
-            let _ = tray_builder.build(app)?;
 
             Ok(())
-        })
-        .on_window_event(|window, event| {
+        });
+
+    #[cfg(desktop)]
+    {
+        builder = builder.on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let close_to_tray = window
                     .app_handle()
@@ -630,8 +690,12 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
-        })
-        .invoke_handler(tauri::generate_handler![
+        });
+    }
+
+    #[cfg(desktop)]
+    {
+        builder = builder.invoke_handler(tauri::generate_handler![
             desktop_get_config,
             desktop_save_config,
             desktop_update_shortcuts,
@@ -639,6 +703,10 @@ pub fn run() {
             desktop_send_notification,
             desktop_take_pending_deep_link,
             desktop_show_main_window,
+            updater::app_get_platform_info,
+            updater::app_check_release_update,
+            updater::desktop_check_update,
+            updater::desktop_install_update,
             host_get_status,
             host_get_config,
             host_save_config,
@@ -652,9 +720,26 @@ pub fn run() {
             host_get_logs,
             host_clear_logs,
             host_get_lan_status,
-        ])
+        ]);
+    }
+
+    #[cfg(not(desktop))]
+    {
+        builder = builder.invoke_handler(tauri::generate_handler![
+            desktop_get_config,
+            desktop_save_config,
+            desktop_test_server,
+            desktop_send_notification,
+            desktop_take_pending_deep_link,
+            desktop_show_main_window,
+            updater::app_get_platform_info,
+            updater::app_check_release_update,
+        ]);
+    }
+
+    builder
         .run(tauri::generate_context!())
-        .expect("error while running Yesson desktop application");
+        .expect("error while running Yesson application");
 }
 
 #[cfg(test)]
@@ -687,6 +772,7 @@ mod tests {
         assert!(normalize_self_hosted_url("").is_err());
     }
 
+    #[cfg(desktop)]
     #[test]
     fn validate_shortcut_pair_rejects_duplicates_and_invalid_tokens() {
         assert!(validate_shortcut_pair(

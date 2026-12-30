@@ -17,6 +17,8 @@ apps/desktop/src-tauri/gen/
 .env
 .env.local
 .env.*.local
+*.keystore
+*.jks
 
 # Test & coverage outputs
 coverage/

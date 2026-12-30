@@ -9,13 +9,23 @@ import {
 import type { NavLocation } from '../types/workspace';
 import { buildYessonDeepLink, parseYessonDeepLink } from './deep-link';
 import {
+  appCheckReleaseUpdate,
+  appGetPlatformInfo,
   DEFAULT_DESKTOP_CONFIG,
+  desktopCheckUpdate,
   desktopGetConfig,
+  desktopInstallUpdate,
   desktopTakePendingDeepLink,
   hostStart,
   invokeDesktop,
+  isAndroidTauri,
   isDesktopApp,
+  isDesktopTauri,
+  isNativeTauriApp,
+  isSafeReleaseDownloadUrl,
   listenDesktopEvent,
+  listenDesktopUpdateProgress,
+  LOCAL_ONLY_UPDATE_DISABLED_REASON,
 } from './desktop-bridge';
 
 const tauriMocks = vi.hoisted(() => ({
@@ -281,6 +291,161 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
     u2();
     u3();
     expect(unsubSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('validates updater & cross-platform Android/Windows IPC, Local-only suppression, and tauri.conf.json/capabilities gating (P-M20B-03)', async () => {
+    // 1. Verify tauri.conf.json updater settings and locked dev.yesson.desktop identifier (ADR-0016 §5)
+    const tauriDir = path.resolve(import.meta.dirname, '../../../desktop/src-tauri');
+    const tauriConf = JSON.parse(
+      fs.readFileSync(path.join(tauriDir, 'tauri.conf.json'), 'utf8'),
+    ) as {
+      identifier?: string;
+      bundle?: {
+        createUpdaterArtifacts?: boolean;
+        windows?: { nsis?: { installMode?: string } };
+      };
+      plugins?: {
+        updater?: { endpoints?: string[]; pubkey?: string };
+      };
+    };
+    expect(tauriConf.identifier).toBe('dev.yesson.desktop');
+    expect(tauriConf.bundle?.createUpdaterArtifacts).toBe(true);
+    expect(tauriConf.bundle?.windows?.nsis?.installMode).toBe('currentUser');
+    expect(tauriConf.plugins?.updater?.endpoints).toContain(
+      'https://github.com/HoThanhKhoi/Yesson/releases/latest/download/latest.json',
+    );
+    expect(typeof tauriConf.plugins?.updater?.pubkey).toBe('string');
+
+    // 2. Verify split capabilities (shared mobile+desktop default.json vs desktop-only desktop.json)
+    const defaultCap = JSON.parse(
+      fs.readFileSync(path.join(tauriDir, 'capabilities/default.json'), 'utf8'),
+    ) as { permissions?: string[]; platforms?: string[] };
+    const desktopCap = JSON.parse(
+      fs.readFileSync(path.join(tauriDir, 'capabilities/desktop.json'), 'utf8'),
+    ) as { permissions?: string[]; platforms?: string[] };
+    expect(defaultCap.permissions).toContain('core:default');
+    expect(defaultCap.permissions).toContain('core:event:default');
+    expect(defaultCap.permissions).toContain('notification:default');
+    expect(defaultCap.permissions).toContain('deep-link:default');
+    expect(defaultCap.permissions).not.toContain('global-shortcut:default');
+    expect(defaultCap.permissions).not.toContain('updater:default');
+    expect(desktopCap.platforms).toEqual(['linux', 'macOS', 'windows']);
+    expect(desktopCap.permissions).toContain('global-shortcut:default');
+    expect(desktopCap.permissions).toContain('updater:default');
+    expect(desktopCap.permissions).toContain('process:default');
+
+    // 3. Safe GitHub Release download URL validation
+    expect(
+      isSafeReleaseDownloadUrl(
+        'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk',
+      ),
+    ).toBe(true);
+    expect(isSafeReleaseDownloadUrl('http://github.com/HoThanhKhoi/Yesson/file.apk')).toBe(false);
+    expect(isSafeReleaseDownloadUrl('https://evil.example/yesson.apk')).toBe(false);
+    expect(isSafeReleaseDownloadUrl('javascript:alert(1)')).toBe(false);
+
+    // 4. Local-only mode suppresses update checks with zero Tauri IPC / network calls
+    (globalThis as Record<string, unknown>)['window'] = {
+      __TAURI_INTERNALS__: {},
+      navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+    };
+    const suppressedApp = await appCheckReleaseUpdate({
+      localOnly: true,
+      currentVersion: '2.1.0',
+    });
+    expect(suppressedApp.updateAvailable).toBe(false);
+    expect(suppressedApp.disabledReason).toBe(LOCAL_ONLY_UPDATE_DISABLED_REASON);
+    const suppressedDesktop = await desktopCheckUpdate({
+      localOnly: true,
+      currentVersion: '2.1.0',
+    });
+    expect(suppressedDesktop.updateAvailable).toBe(false);
+    expect(suppressedDesktop.disabledReason).toBe(LOCAL_ONLY_UPDATE_DISABLED_REASON);
+    await expect(desktopInstallUpdate({ localOnly: true })).rejects.toThrow(
+      LOCAL_ONLY_UPDATE_DISABLED_REASON,
+    );
+    expect(tauriMocks.invoke).not.toHaveBeenCalled();
+
+    // 5. Desktop updater IPC + progress event stream on Windows
+    expect(isNativeTauriApp()).toBe(true);
+    expect(isDesktopTauri()).toBe(true);
+    expect(isAndroidTauri()).toBe(false);
+
+    tauriMocks.invoke
+      .mockResolvedValueOnce({ platform: 'windows', version: '2.0.0', canAutoUpdate: true })
+      .mockResolvedValueOnce({
+        updateAvailable: true,
+        currentVersion: '2.0.0',
+        latestVersion: '2.1.0',
+        releaseNotes: 'Auto-update ready',
+        downloadUrl:
+          'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe',
+        sha256: null,
+      })
+      .mockResolvedValueOnce(true);
+
+    const winInfo = await appGetPlatformInfo();
+    expect(winInfo).toEqual({ platform: 'windows', version: '2.0.0', canAutoUpdate: true });
+    const winUpdate = await desktopCheckUpdate({ localOnly: false });
+    expect(winUpdate.updateAvailable).toBe(true);
+    expect(winUpdate.latestVersion).toBe('2.1.0');
+    expect(await desktopInstallUpdate({ localOnly: false })).toBe(true);
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('desktop_install_update', { localOnly: false });
+
+    const progressSpy = vi.fn();
+    const unsubProgress = vi.fn();
+    tauriMocks.listen.mockImplementationOnce(
+      async (_eventName: string, cb: (ev: { payload: unknown }) => void) => {
+        cb({
+          payload: {
+            stage: 'downloading',
+            downloadedBytes: 5_000_000,
+            totalBytes: 10_000_000,
+            percent: 50,
+            version: '2.1.0',
+            message: null,
+          },
+        });
+        return unsubProgress;
+      },
+    );
+    const stopProgress = await listenDesktopUpdateProgress(progressSpy);
+    expect(progressSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'downloading', percent: 50 }),
+    );
+    stopProgress();
+    expect(unsubProgress).toHaveBeenCalledTimes(1);
+
+    // 6. Android APK calls app_check_release_update and skips desktop-only commands
+    tauriMocks.invoke.mockReset();
+    (globalThis as Record<string, unknown>)['window'] = {
+      __TAURI_INTERNALS__: {},
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' },
+    };
+    expect(isNativeTauriApp()).toBe(true);
+    expect(isAndroidTauri()).toBe(true);
+    expect(isDesktopTauri()).toBe(false);
+
+    tauriMocks.invoke.mockResolvedValueOnce({
+      updateAvailable: true,
+      currentVersion: '2.0.0',
+      latestVersion: '2.1.0',
+      releaseNotes: 'Android APK update',
+      downloadUrl:
+        'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk',
+      sha256: 'abcd1234',
+    });
+
+    const apkUpdate = await appCheckReleaseUpdate({ localOnly: false });
+    expect(apkUpdate.updateAvailable).toBe(true);
+    expect(apkUpdate.downloadUrl).toContain('.apk');
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('app_check_release_update', {
+      localOnly: false,
+    });
+
+    // Desktop-only install is no-op on Android WebView
+    expect(await desktopInstallUpdate({ localOnly: false })).toBe(false);
+    expect(tauriMocks.invoke).toHaveBeenCalledTimes(1);
   });
 });
 

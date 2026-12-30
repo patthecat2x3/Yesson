@@ -10,6 +10,7 @@ import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
 import { canCommentWithLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
+import { AppUpdateBanner } from './AppUpdateBanner';
 import { BulkExportModal } from './BulkExportModal';
 import { CommentsSidebarPanel } from './CommentsPanel';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -321,6 +322,20 @@ export function AppShellModals({
           onUpdateDesktopShortcuts={
             desktop.isDesktop ? desktop.handleUpdateDesktopShortcuts : undefined
           }
+          appPlatformInfo={desktop.platformInfo}
+          appUpdateInfo={desktop.updateInfo}
+          appUpdateChecking={desktop.updateChecking}
+          appUpdateInstalling={desktop.updateInstalling}
+          appUpdateProgress={desktop.updateProgress}
+          appUpdateError={desktop.updateError}
+          isLocalOnlyUpdatesSuppressed={desktop.isLocalOnlyUpdatesSuppressed}
+          onCheckForUpdates={
+            desktop.isNativeApp ? () => desktop.handleCheckForUpdates() : undefined
+          }
+          onInstallDesktopUpdate={
+            desktop.isDesktop ? desktop.handleInstallDesktopUpdate : undefined
+          }
+          onDownloadUpdateApk={desktop.isNativeApp ? desktop.handleDownloadUpdateApk : undefined}
           authenticatedUser={auth.authenticatedUser}
           serverOnline={auth.serverOnline}
           onSessionRevoked={() => {
@@ -422,7 +437,22 @@ export function AppShellModals({
         />
       )}
 
-      {overlay.pwaInstall.shouldShowBanner && (
+      {desktop.showUpdateBanner && (
+        <AppUpdateBanner
+          platform={desktop.platformInfo.platform}
+          canAutoUpdate={desktop.platformInfo.canAutoUpdate}
+          updateInfo={desktop.updateInfo}
+          progress={desktop.updateProgress}
+          installing={desktop.updateInstalling}
+          error={desktop.updateError}
+          isMobile={overlay.viewport.isMobile}
+          onInstallDesktopUpdate={() => void desktop.handleInstallDesktopUpdate()}
+          onDownloadApk={desktop.handleDownloadUpdateApk}
+          onDismiss={desktop.handleDismissUpdateBanner}
+        />
+      )}
+
+      {overlay.pwaInstall.shouldShowBanner && !desktop.showUpdateBanner && (
         <PwaInstallBanner
           canPromptInstall={overlay.pwaInstall.canPromptInstall}
           isIosInstallHint={overlay.pwaInstall.isIosInstallHint}

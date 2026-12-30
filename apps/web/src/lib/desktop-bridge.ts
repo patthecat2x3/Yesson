@@ -245,6 +245,154 @@ export async function desktopShowMainWindow(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Cross-Platform In-App Updater Bridge (ADR-0016 §5 / MS-20B)
+// Windows Desktop 1-click updater + Android signed GitHub Release APK check.
+// Strictly suppressed in Local-only mode (zero outbound network calls).
+// ---------------------------------------------------------------------------
+
+export type AppPlatform = 'windows' | 'macos' | 'linux' | 'android' | 'web';
+
+export interface AppPlatformInfo {
+  platform: AppPlatform;
+  version: string;
+  canAutoUpdate: boolean;
+}
+
+export interface AppReleaseUpdateInfo {
+  updateAvailable: boolean;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseNotes: string | null;
+  downloadUrl: string | null;
+  sha256: string | null;
+  disabledReason?: string | null;
+}
+
+export type DesktopUpdateStage =
+  'checking' | 'downloading' | 'installing' | 'restarting' | 'up_to_date' | 'error';
+
+export interface DesktopUpdateProgress {
+  stage: DesktopUpdateStage;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+  version: string | null;
+  message: string | null;
+}
+
+export const LOCAL_ONLY_UPDATE_DISABLED_REASON = 'Update checks are disabled in Local-only mode.';
+
+const ALLOWED_RELEASE_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
+
+export function isSafeReleaseDownloadUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl || rawUrl.trim().length === 0) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    return ALLOWED_RELEASE_DOWNLOAD_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export async function appGetPlatformInfo(): Promise<AppPlatformInfo> {
+  const info = await invokeDesktop<AppPlatformInfo>('app_get_platform_info');
+  if (info) return info;
+  return {
+    platform: isAndroidTauri() ? 'android' : 'web',
+    version: '0.1.0',
+    canAutoUpdate: false,
+  };
+}
+
+export async function appCheckReleaseUpdate(options?: {
+  localOnly?: boolean;
+  currentVersion?: string;
+}): Promise<AppReleaseUpdateInfo> {
+  const fallbackVersion = options?.currentVersion ?? '0.1.0';
+  if (options?.localOnly) {
+    return {
+      updateAvailable: false,
+      currentVersion: fallbackVersion,
+      latestVersion: null,
+      releaseNotes: null,
+      downloadUrl: null,
+      sha256: null,
+      disabledReason: LOCAL_ONLY_UPDATE_DISABLED_REASON,
+    };
+  }
+  const res = await invokeDesktop<AppReleaseUpdateInfo>('app_check_release_update', {
+    localOnly: false,
+  });
+  return (
+    res ?? {
+      updateAvailable: false,
+      currentVersion: fallbackVersion,
+      latestVersion: null,
+      releaseNotes: null,
+      downloadUrl: null,
+      sha256: null,
+      disabledReason: null,
+    }
+  );
+}
+
+export async function desktopCheckUpdate(options?: {
+  localOnly?: boolean;
+  currentVersion?: string;
+}): Promise<AppReleaseUpdateInfo> {
+  const fallbackVersion = options?.currentVersion ?? '0.1.0';
+  if (options?.localOnly) {
+    return {
+      updateAvailable: false,
+      currentVersion: fallbackVersion,
+      latestVersion: null,
+      releaseNotes: null,
+      downloadUrl: null,
+      sha256: null,
+      disabledReason: LOCAL_ONLY_UPDATE_DISABLED_REASON,
+    };
+  }
+  const res = await invokeDesktopOnly<AppReleaseUpdateInfo>('desktop_check_update', {
+    localOnly: false,
+  });
+  return (
+    res ?? {
+      updateAvailable: false,
+      currentVersion: fallbackVersion,
+      latestVersion: null,
+      releaseNotes: null,
+      downloadUrl: null,
+      sha256: null,
+      disabledReason: null,
+    }
+  );
+}
+
+export async function desktopInstallUpdate(options?: { localOnly?: boolean }): Promise<boolean> {
+  if (options?.localOnly) {
+    throw new Error(LOCAL_ONLY_UPDATE_DISABLED_REASON);
+  }
+  const installed = await invokeDesktopOnly<boolean>('desktop_install_update', {
+    localOnly: false,
+  });
+  return Boolean(installed);
+}
+
+export async function listenDesktopUpdateProgress(
+  handler: (progress: DesktopUpdateProgress) => void,
+): Promise<() => void> {
+  if (!isDesktopTauri()) {
+    return () => {};
+  }
+  return listenDesktopEvent<DesktopUpdateProgress>('yesson://update-progress', handler);
+}
+
+// ---------------------------------------------------------------------------
 // Local-Host Lifecycle Controller IPC Bridge (ADR-0009 / MS-16)
 // ---------------------------------------------------------------------------
 

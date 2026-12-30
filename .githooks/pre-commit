@@ -8,8 +8,8 @@ if [ -z "$branch" ]; then
   exit 1
 fi
 
-# 2. Block staging secret files (.env, *.pem, *.key, *.p12, *.pfx)
-bad_files="$(git diff --cached --name-only | grep -E '(^|/)\.env($|\.(?!example$))|\.(pem|key|p12|pfx)$' || true)"
+# 2. Block staging secret files (.env, *.pem, *.key, *.p12, *.pfx, *.keystore, *.jks)
+bad_files="$(git diff --cached --name-only | grep -E '(^|/)\.env($|\.(?!example$))|\.(pem|key|p12|pfx|keystore|jks)$' || true)"
 if [ -n "$bad_files" ]; then
   echo "[yesson pre-commit] BLOCKED: Sensitive file(s) staged:" >&2
   echo "$bad_files" >&2

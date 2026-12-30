@@ -27,14 +27,17 @@ import {
   Cpu,
   Database,
   Download,
+  ExternalLink,
   FileClock,
   Globe,
+  Info,
   Layers,
   Link2,
   Monitor,
   Moon,
   Palette,
   PanelLeft,
+  RefreshCw,
   Search,
   Shield,
   ShieldCheck,
@@ -64,7 +67,14 @@ import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
 import { SearchRagAdminPanel } from './SearchRagAdminPanel';
 import { AccountSecuritySection } from './auth/AccountSecuritySection';
 import type { LocalPublishedPageRecord } from '../lib/publish';
-import type { DesktopConfig } from '../lib/desktop-bridge';
+import {
+  type AppPlatformInfo,
+  type AppReleaseUpdateInfo,
+  type DesktopConfig,
+  type DesktopUpdateProgress,
+  isSafeReleaseDownloadUrl,
+  LOCAL_ONLY_UPDATE_DISABLED_REASON,
+} from '../lib/desktop-bridge';
 import {
   MUTUAL_EXCLUSION_BREAKPOINT_PX,
   useResponsiveViewport,
@@ -90,6 +100,7 @@ export type SettingsTab =
   | 'retention'
   | 'search_rag'
   | 'desktop'
+  | 'about'
   | 'status'; // legacy alias -> opens workspace with diagnostics expanded
 
 export interface SettingsModalProps {
@@ -132,6 +143,16 @@ export interface SettingsModalProps {
   onSaveDesktopConfig?: ((next: DesktopConfig) => Promise<void> | void) | undefined;
   onUpdateDesktopShortcuts?:
     ((quickSearch: string, quickCapture: string) => Promise<void>) | undefined;
+  appPlatformInfo?: AppPlatformInfo | undefined;
+  appUpdateInfo?: AppReleaseUpdateInfo | null | undefined;
+  appUpdateChecking?: boolean | undefined;
+  appUpdateInstalling?: boolean | undefined;
+  appUpdateProgress?: DesktopUpdateProgress | null | undefined;
+  appUpdateError?: string | null | undefined;
+  isLocalOnlyUpdatesSuppressed?: boolean | undefined;
+  onCheckForUpdates?: (() => Promise<unknown> | void) | undefined;
+  onInstallDesktopUpdate?: (() => Promise<void> | void) | undefined;
+  onDownloadUpdateApk?: ((url: string) => void) | undefined;
   authenticatedUser?: AuthUser | null;
   serverOnline?: boolean;
   onSessionRevoked?: (() => void) | undefined;
@@ -201,6 +222,16 @@ export function SettingsModal({
   onOpenServerPicker,
   onSaveDesktopConfig,
   onUpdateDesktopShortcuts,
+  appPlatformInfo,
+  appUpdateInfo = null,
+  appUpdateChecking = false,
+  appUpdateInstalling = false,
+  appUpdateProgress = null,
+  appUpdateError = null,
+  isLocalOnlyUpdatesSuppressed = false,
+  onCheckForUpdates,
+  onInstallDesktopUpdate,
+  onDownloadUpdateApk,
   authenticatedUser = null,
   serverOnline = false,
   onSessionRevoked,
@@ -376,6 +407,15 @@ export function SettingsModal({
         testId: 'settings-tab-desktop',
       });
     }
+
+    entries.push({
+      id: 'about',
+      label: 'About & Updates',
+      group: 'Account',
+      icon: <Info size={14} />,
+      keywords: 'about updates version release apk installer check update desktop android pwa',
+      testId: 'settings-tab-about',
+    });
 
     if (currentUser && onChangeActorAndPermission) {
       entries.push({
@@ -1956,6 +1996,218 @@ export function SettingsModal({
                       }}
                     />
                   </div>
+                </div>
+              </section>
+            )}
+
+            {/* ACCOUNT -> ABOUT & UPDATES */}
+            {tab === 'about' && (
+              <section data-testid="settings-panel-about" className="space-y-5">
+                <div>
+                  <h3 className="text-[15px] font-semibold">About &amp; Updates</h3>
+                  <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Check your installed Yesson app version and apply verified stable updates.
+                  </p>
+                </div>
+
+                <div
+                  className="space-y-4 rounded-[10px] border p-4"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[13px] font-medium">
+                        Yesson v
+                        {(appPlatformInfo?.version ?? meta?.version ?? '0.1.0').replace(/^v/i, '')}
+                      </div>
+                      <div
+                        className="mt-0.5 text-[12px]"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        Platform:{' '}
+                        {appPlatformInfo?.platform === 'windows'
+                          ? 'Windows Desktop'
+                          : appPlatformInfo?.platform === 'macos'
+                            ? 'macOS Desktop'
+                            : appPlatformInfo?.platform === 'linux'
+                              ? 'Linux Desktop'
+                              : appPlatformInfo?.platform === 'android'
+                                ? 'Android App (APK)'
+                                : 'Web / PWA'}
+                      </div>
+                    </div>
+
+                    {appPlatformInfo && appPlatformInfo.platform !== 'web' && onCheckForUpdates && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-testid="settings-check-updates-btn"
+                        disabled={appUpdateChecking || appUpdateInstalling}
+                        onClick={() => {
+                          void onCheckForUpdates();
+                        }}
+                      >
+                        <RefreshCw
+                          size={12}
+                          className={appUpdateChecking ? 'mr-1.5 animate-spin' : 'mr-1.5'}
+                        />
+                        {appUpdateChecking ? 'Checking…' : 'Check for Updates'}
+                      </Button>
+                    )}
+                  </div>
+
+                  {(!appPlatformInfo || appPlatformInfo.platform === 'web') && (
+                    <div
+                      className="rounded-[8px] border px-3 py-2.5 text-[12px]"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                        color: 'var(--yesson-text-muted)',
+                      }}
+                    >
+                      Web and installed PWA clients automatically receive updates from your
+                      self-hosted Yesson server whenever you reload.
+                    </div>
+                  )}
+
+                  {isLocalOnlyUpdatesSuppressed && (
+                    <div
+                      data-testid="settings-updates-local-only-notice"
+                      className="rounded-[8px] border px-3 py-2.5 text-[12px]"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                        color: 'var(--yesson-text-muted)',
+                      }}
+                    >
+                      {LOCAL_ONLY_UPDATE_DISABLED_REASON} Connect to a self-hosted server to enable
+                      remote release checks.
+                    </div>
+                  )}
+
+                  {appUpdateError && (
+                    <div
+                      data-testid="settings-updates-error"
+                      className="rounded-[8px] border px-3 py-2 text-[12px] text-red-600 dark:text-red-400"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      {appUpdateError}
+                    </div>
+                  )}
+
+                  {appUpdateInfo && !isLocalOnlyUpdatesSuppressed && (
+                    <div
+                      data-testid="settings-updates-status"
+                      className="space-y-3 rounded-[8px] border p-3"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                      }}
+                    >
+                      {appUpdateInfo.updateAvailable ? (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="text-[12.5px] font-semibold">
+                                Yesson v{(appUpdateInfo.latestVersion ?? '').replace(/^v/i, '')} is
+                                available
+                              </div>
+                              <div
+                                className="text-[11.5px]"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                Installed: v{appUpdateInfo.currentVersion.replace(/^v/i, '')}
+                              </div>
+                            </div>
+
+                            {appPlatformInfo?.canAutoUpdate && onInstallDesktopUpdate ? (
+                              <Button
+                                size="sm"
+                                data-testid="settings-update-install-btn"
+                                disabled={appUpdateInstalling}
+                                onClick={() => {
+                                  void onInstallDesktopUpdate();
+                                }}
+                              >
+                                <Download size={12} className="mr-1.5" />
+                                {appUpdateInstalling ? 'Updating…' : 'Update & Restart'}
+                              </Button>
+                            ) : (
+                              appUpdateInfo.downloadUrl &&
+                              isSafeReleaseDownloadUrl(appUpdateInfo.downloadUrl) &&
+                              onDownloadUpdateApk && (
+                                <Button
+                                  size="sm"
+                                  data-testid="settings-update-download-apk-btn"
+                                  onClick={() => onDownloadUpdateApk(appUpdateInfo.downloadUrl!)}
+                                >
+                                  <ExternalLink size={12} className="mr-1.5" />
+                                  Download Update APK
+                                </Button>
+                              )
+                            )}
+                          </div>
+
+                          {appUpdateInstalling && (
+                            <div className="space-y-1">
+                              <div
+                                role="progressbar"
+                                aria-label="Update download progress"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={appUpdateProgress?.percent ?? 0}
+                                className="h-1.5 w-full overflow-hidden rounded-full"
+                                style={{ backgroundColor: 'var(--yesson-bg)' }}
+                              >
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${appUpdateProgress?.percent ?? 25}%`,
+                                    backgroundColor: 'var(--yesson-accent)',
+                                  }}
+                                />
+                              </div>
+                              <div
+                                className="text-[11px]"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                {appUpdateProgress?.message ??
+                                  (typeof appUpdateProgress?.percent === 'number'
+                                    ? `Downloading update (${appUpdateProgress.percent}%)…`
+                                    : 'Downloading verified update…')}
+                              </div>
+                            </div>
+                          )}
+
+                          {appUpdateInfo.releaseNotes && (
+                            <p
+                              className="whitespace-pre-line text-[11.5px]"
+                              style={{ color: 'var(--yesson-text-muted)' }}
+                            >
+                              {appUpdateInfo.releaseNotes}
+                            </p>
+                          )}
+
+                          {appUpdateInfo.sha256 && (
+                            <div
+                              className="truncate font-mono text-[10.5px]"
+                              style={{ color: 'var(--yesson-text-muted)' }}
+                            >
+                              SHA-256: {appUpdateInfo.sha256}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="flex items-center gap-2 text-[12px]">
+                          <Check size={14} className="text-emerald-600 dark:text-emerald-400" />
+                          <span>
+                            {appUpdateInfo.disabledReason ??
+                              `You are up to date (v${appUpdateInfo.currentVersion.replace(/^v/i, '')}).`}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
             )}

@@ -1,14 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for Yesson desktop main window",
+  "description": "Shared core capabilities for Yesson desktop and mobile windows",
   "windows": ["main"],
-  "permissions": [
-    "core:default",
-    "core:event:default",
-    "core:window:default",
-    "notification:default",
-    "global-shortcut:default",
-    "deep-link:default"
-  ]
+  "permissions": ["core:default", "core:event:default", "notification:default", "deep-link:default"]
 }

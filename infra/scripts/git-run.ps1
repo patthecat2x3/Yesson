@@ -105,7 +105,7 @@ function Test-NoStagedSecrets {
     param([string]$Dir)
     $stagedFiles = (Get-GitOutput $Dir @("diff", "--cached", "--name-only")).Text -split "`r?`n" | Where-Object { $_ }
     $badFiles = $stagedFiles | Where-Object {
-        $_ -match '(^|/)\.env($|\.(?!example$))' -or $_ -match '\.(pem|key|p12|pfx)$'
+        $_ -match '(^|/)\.env($|\.(?!example$))' -or $_ -match '\.(pem|key|p12|pfx|keystore|jks)$'
     }
     if ($badFiles.Count -gt 0) {
         throw "[$Dir] SECRET FILE BLOCKED FROM COMMIT: $($badFiles -join ', ')"

@@ -1,0 +1,201 @@
+import { Download, ExternalLink, RefreshCw, X } from 'lucide-react';
+import {
+  type AppPlatform,
+  type AppReleaseUpdateInfo,
+  type DesktopUpdateProgress,
+  isSafeReleaseDownloadUrl,
+} from '../lib/desktop-bridge';
+
+export interface AppUpdateBannerProps {
+  platform: AppPlatform;
+  canAutoUpdate: boolean;
+  updateInfo: AppReleaseUpdateInfo | null;
+  progress: DesktopUpdateProgress | null;
+  installing: boolean;
+  error: string | null;
+  isMobile: boolean;
+  onInstallDesktopUpdate: () => void;
+  onDownloadApk: (url: string) => void;
+  onDismiss: () => void;
+}
+
+function formatMegabytes(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Subtle, dismissible in-app update banner (ADR-0016 §5).
+ * - Windows / Desktop: 1-click "Update & Restart" with live progress bar.
+ * - Android APK: 1-tap "Download Update APK" opening the signed GitHub Release .apk URL.
+ * Strictly zero AI, subscription, or billing copy per Governance Law R1.
+ */
+export function AppUpdateBanner({
+  platform,
+  canAutoUpdate,
+  updateInfo,
+  progress,
+  installing,
+  error,
+  isMobile,
+  onInstallDesktopUpdate,
+  onDownloadApk,
+  onDismiss,
+}: AppUpdateBannerProps) {
+  if (!installing && !updateInfo?.updateAvailable) return null;
+
+  const latestVersion = updateInfo?.latestVersion ?? progress?.version ?? null;
+  const versionLabel = latestVersion ? `v${latestVersion.replace(/^v/i, '')}` : 'A new version';
+  const safeDownloadUrl =
+    updateInfo?.downloadUrl && isSafeReleaseDownloadUrl(updateInfo.downloadUrl)
+      ? updateInfo.downloadUrl
+      : null;
+  const isAndroidApk = platform === 'android' || !canAutoUpdate;
+  const progressPercent =
+    typeof progress?.percent === 'number' ? Math.max(0, Math.min(100, progress.percent)) : null;
+
+  const progressText = (() => {
+    if (!progress) return 'Preparing update...';
+    if (progress.stage === 'checking') return 'Verifying signed release...';
+    if (progress.stage === 'downloading') {
+      if (progress.totalBytes && progress.totalBytes > 0) {
+        return `Downloading ${formatMegabytes(progress.downloadedBytes)} / ${formatMegabytes(progress.totalBytes)}`;
+      }
+      return progress.downloadedBytes > 0
+        ? `Downloading ${formatMegabytes(progress.downloadedBytes)}...`
+        : 'Downloading update...';
+    }
+    if (progress.stage === 'installing') return 'Installing verified update...';
+    if (progress.stage === 'restarting') return 'Restarting Yesson...';
+    if (progress.stage === 'error') return progress.message ?? 'Update failed.';
+    return 'Yesson is up to date.';
+  })();
+
+  return (
+    <div
+      data-testid="app-update-banner"
+      role="region"
+      aria-label="Yesson app update"
+      className={`fixed z-40 flex flex-col gap-2 rounded-[10px] border px-3.5 py-2.5 text-xs shadow-lg ${
+        isMobile
+          ? 'left-3 right-3 bottom-[calc(64px+env(safe-area-inset-bottom,0px))]'
+          : 'bottom-4 right-4 w-[360px] max-w-[calc(100vw-32px)]'
+      }`}
+      style={{
+        backgroundColor: 'var(--yesson-bg-elevated)',
+        borderColor: 'var(--yesson-border-strong)',
+        color: 'var(--yesson-text)',
+        boxShadow: 'var(--yesson-shadow-popover)',
+      }}
+    >
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <div
+            className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px]"
+            style={{
+              backgroundColor: 'var(--yesson-accent-subtle)',
+              color: 'var(--yesson-accent)',
+            }}
+          >
+            <RefreshCw size={14} className={installing ? 'animate-spin' : undefined} />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[12.5px] font-medium">
+              Yesson {versionLabel} available
+            </div>
+            <div className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              {installing
+                ? progressText
+                : isAndroidApk
+                  ? 'Download the signed Android APK update from GitHub Releases.'
+                  : 'Install the verified update and restart Yesson in one click.'}
+            </div>
+          </div>
+        </div>
+
+        {!installing && (
+          <button
+            type="button"
+            data-testid="app-update-dismiss-btn"
+            aria-label="Dismiss update notification"
+            onClick={onDismiss}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
+
+      {installing && (
+        <div className="space-y-1">
+          <div
+            role="progressbar"
+            aria-label="Update download progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent ?? 0}
+            className="h-1.5 w-full overflow-hidden rounded-full"
+            style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${progressPercent ?? 25}%`,
+                backgroundColor: 'var(--yesson-accent)',
+              }}
+            />
+          </div>
+          {progressPercent !== null && (
+            <div
+              className="flex items-center justify-between text-[10.5px]"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              <span>{progressText}</span>
+              <span>{progressPercent}%</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && !installing && (
+        <div
+          data-testid="app-update-error"
+          className="rounded-[6px] border px-2 py-1 text-[11px] text-red-600 dark:text-red-400"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          {error}
+        </div>
+      )}
+
+      {!installing && (
+        <div className="flex items-center justify-end gap-1.5 pt-0.5">
+          {!isAndroidApk ? (
+            <button
+              type="button"
+              data-testid="app-update-install-btn"
+              onClick={onInstallDesktopUpdate}
+              className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--yesson-accent)' }}
+            >
+              <Download size={12} />
+              <span>Update &amp; Restart</span>
+            </button>
+          ) : (
+            safeDownloadUrl && (
+              <button
+                type="button"
+                data-testid="app-update-download-apk-btn"
+                onClick={() => onDownloadApk(safeDownloadUrl)}
+                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--yesson-accent)' }}
+              >
+                <ExternalLink size={12} />
+                <span>Download Update APK</span>
+              </button>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
