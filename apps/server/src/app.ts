@@ -84,6 +84,7 @@ import {
 } from './modules/security/instance-config-service.js';
 import {
   assertLocalOnlyBootSafe,
+  isLoopbackOrUnixSocketHost,
   registerLocalOnlyGuard,
 } from './modules/security/local-only-guard.js';
 import { buildFastifyLoggerOptions } from './modules/security/log-redaction.js';
@@ -190,9 +191,6 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     ...baseConfig,
     ...options.config,
   };
-  if (config.nodeEnv === 'production' && !config.requireAuth) {
-    throw new Error('REQUIRE_AUTH=false is forbidden when NODE_ENV=production');
-  }
   if (options.config?.allowActorSpoofing === undefined) {
     config.allowActorSpoofing = config.nodeEnv === 'test' && !config.requireAuth;
   }
@@ -201,7 +199,16 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     config,
     options.instanceSecurityConfig,
   );
-  assertLocalOnlyBootSafe(config.host, instanceConfigService.isLocalOnlyActive());
+  const localOnlyActive = instanceConfigService.isLocalOnlyActive();
+  assertLocalOnlyBootSafe(config.host, localOnlyActive);
+
+  if (
+    config.nodeEnv === 'production' &&
+    !config.requireAuth &&
+    !(localOnlyActive && isLoopbackOrUnixSocketHost(config.host))
+  ) {
+    throw new Error('REQUIRE_AUTH=false is forbidden when NODE_ENV=production');
+  }
 
   const keyring = createCryptoKeyring({
     authSecret: config.authSecret,

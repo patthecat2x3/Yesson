@@ -328,10 +328,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const hostAdminLoopbackOnly = env['HOST_ADMIN_LOOPBACK_ONLY'] === 'true' || localOnly;
 
   // Fail-closed auth default: REQUIRE_AUTH defaults to `true` unless explicitly set to `'false'`.
-  // Policy file `controls.require_auth: true` tightens above env; `false` is forbidden in production.
+  // Policy file `controls.require_auth: true` tightens above env; `false` is forbidden in production
+  // unless architecture-enforced `local_only` mode is active on a strictly loopback host.
+  const isLocalOnlyLoopback = localOnly && isLoopbackOrUnixSocketHost(host);
   const policyRequireAuth = loadedPolicyFile?.controls?.require_auth;
   const requireAuth = policyRequireAuth === true ? true : env['REQUIRE_AUTH'] !== 'false';
-  if (nodeEnv === 'production' && (!requireAuth || policyRequireAuth === false)) {
+  if (
+    nodeEnv === 'production' &&
+    ((!requireAuth && !isLocalOnlyLoopback) || policyRequireAuth === false)
+  ) {
     throw new Error('REQUIRE_AUTH=false is forbidden when NODE_ENV=production');
   }
 

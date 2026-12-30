@@ -141,6 +141,23 @@ describe('MS-16 P-M16-01: Host Control-Plane Trust Boundary (/host-admin/*) & AD
       hosting: {
         backupRoot,
         upgradeStatePath: path.join(dataDir, 'host-upgrade-state.json'),
+        backupExecutor: async ({ snapshotDir, bootstrapMode }) => {
+          if (bootstrapMode) {
+            return { databaseIncluded: false, blobsIncluded: false };
+          }
+          const pgDir = path.join(snapshotDir, 'postgres');
+          fs.mkdirSync(pgDir, { recursive: true });
+          const dumpPath = path.join(pgDir, 'yesson.dump');
+          fs.writeFileSync(dumpPath, 'PGDMP-ms16-test-fixture-dump', 'utf8');
+          return {
+            databaseIncluded: true,
+            blobsIncluded: false,
+            extraSizeBytes: fs.statSync(dumpPath).size,
+          };
+        },
+        rollbackExecutor: async () => {
+          // Deterministic test rollback executor
+        },
         networkInterfacesProvider: () => ({
           eth0: [
             {

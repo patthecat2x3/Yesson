@@ -140,6 +140,11 @@ describe('P-M17-02: Visual Storage Migration, rclone DR, 5-Gate Restore Drill & 
       hosting: {
         backupRoot,
         blobStoreFactory,
+        rcloneRemoteTester: async ({ remote }) => ({
+          ok: true,
+          detail: `Mock rclone remote check passed for ${remote.redacted_target}`,
+          commandPreview: `rclone sync <snapshot-dir> ${remote.encrypt_with_crypt ? `${remote.name}-crypt` : remote.name}:${remote.target_path.replace(/^\/+/, '')}/snapshots/<ts> --checksum --config [REDACTED]`,
+        }),
       },
     });
     await app.ready();

@@ -6,17 +6,16 @@
 //! LAN (`0.0.0.0`) bind switching remain 100% operational in **bootstrap mode**
 //! even when `yesson-server` and PostgreSQL are stopped or crashed.
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
-use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -168,33 +167,39 @@ impl Default for CrashRecoveryPolicy {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct HostRuntimeBinaries {
-    pub postgres_bin: Option<String>,
+/// Trusted runtime binaries resolved exclusively from the app bundle or allowlisted
+/// OS install directories. Never deserialized from WebView IPC or user-editable config.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrustedRuntimeBinaries {
+    pub postgres_bin: Option<PathBuf>,
     pub postgres_args: Vec<String>,
-    pub pg_ctl_bin: Option<String>,
-    pub initdb_bin: Option<String>,
-    pub server_bin: Option<String>,
+    pub pg_ctl_bin: Option<PathBuf>,
+    pub initdb_bin: Option<PathBuf>,
+    pub server_bin: Option<PathBuf>,
     pub server_args: Vec<String>,
-    pub web_dist_dir: Option<String>,
-    pub working_dir: Option<String>,
+    pub web_dist_dir: Option<PathBuf>,
+    pub working_dir: Option<PathBuf>,
 }
 
-impl Default for HostRuntimeBinaries {
-    fn default() -> Self {
-        Self {
-            postgres_bin: None,
-            postgres_args: Vec::new(),
-            pg_ctl_bin: None,
-            initdb_bin: None,
-            server_bin: None,
-            server_args: Vec::new(),
-            web_dist_dir: None,
-            working_dir: None,
-        }
-    }
-}
+const FORBIDDEN_IPC_BINARY_KEYS: &[&str] = &[
+    "binaries",
+    "serverBin",
+    "server_bin",
+    "serverArgs",
+    "server_args",
+    "postgresBin",
+    "postgres_bin",
+    "postgresArgs",
+    "postgres_args",
+    "pgCtlBin",
+    "pg_ctl_bin",
+    "initdbBin",
+    "initdb_bin",
+    "webDistDir",
+    "web_dist_dir",
+    "workingDir",
+    "working_dir",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -213,7 +218,6 @@ pub struct HostConfig {
     pub custom_tls_key_path: Option<String>,
     pub auto_start_on_launch: bool,
     pub crash_recovery: CrashRecoveryPolicy,
-    pub binaries: HostRuntimeBinaries,
 }
 
 impl HostConfig {
@@ -233,7 +237,6 @@ impl HostConfig {
             custom_tls_key_path: None,
             auto_start_on_launch: false,
             crash_recovery: CrashRecoveryPolicy::default(),
-            binaries: HostRuntimeBinaries::default(),
         }
     }
 }
@@ -406,6 +409,7 @@ impl HostLogBuffer {
 
 struct HostManagerInner {
     config: HostConfig,
+    trusted_binaries: TrustedRuntimeBinaries,
     config_file_path: Option<PathBuf>,
     state: HostLifecycleState,
     desired_running: bool,
@@ -436,84 +440,220 @@ fn now_millis() -> u64 {
         .unwrap_or(0)
 }
 
-/// Generates a 64-character hex secret (>= 32 bytes) seeded directly from OS CSPRNG
-/// via Rust std `RandomState::new()` without requiring external crates or `unsafe`.
-pub fn generate_high_entropy_secret() -> String {
+/// Generates a 64-character hex secret (256 bits / 32 bytes) directly from the OS CSPRNG
+/// via `getrandom` (never SipHash / `RandomState`).
+pub fn try_generate_high_entropy_secret() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes)
+        .map_err(|e| format!("OS CSPRNG (getrandom) failed: {e}"))?;
     let mut out = String::with_capacity(64);
-    for round in 0..4u64 {
-        let rs = RandomState::new();
-        let mut h1 = rs.build_hasher();
-        h1.write_u64(now_millis().wrapping_add(round));
-        let v1 = h1.finish();
-
-        let rs2 = RandomState::new();
-        let mut h2 = rs2.build_hasher();
-        h2.write_u64(v1 ^ 0x9e37_79b9_7f4a_7c15u64.wrapping_mul(round + 1));
-        let v2 = h2.finish();
-
-        out.push_str(&format!("{v1:016x}{v2:016x}"));
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
     }
-    out.truncate(64);
-    out
+    Ok(out)
 }
 
-/// Redacts credentials, bearer tokens, and Postgres connection passwords from log lines.
-pub fn redact_log_message(raw: &str) -> (String, bool) {
-    let mut out = raw.to_string();
-    let mut redacted = false;
-
-    // 1. Redact Bearer tokens
-    if let Some(idx) = out.to_ascii_lowercase().find("bearer ") {
-        let start = idx + "bearer ".len();
-        let rest = &out[start..];
-        let token_len = rest
-            .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ',' || c == ';')
-            .unwrap_or(rest.len());
-        if token_len > 0 {
-            out.replace_range(start..start + token_len, "[REDACTED]");
-            redacted = true;
-        }
+/// Validates that `candidate` is an existing regular file whose filename matches
+/// `allowed_filenames` and whose canonicalized path resides strictly inside one of
+/// `allowlisted_dirs` (preventing arbitrary binary execution and symlink escapes).
+pub fn validate_trusted_binary_path(
+    candidate: &Path,
+    allowlisted_dirs: &[PathBuf],
+    allowed_filenames: &[&str],
+) -> Result<PathBuf, String> {
+    if !candidate.is_absolute() {
+        return Err(format!(
+            "Trusted binary path '{}' must be absolute",
+            candidate.display()
+        ));
+    }
+    let canonical = fs::canonicalize(candidate).map_err(|e| {
+        format!(
+            "Failed to canonicalize binary path '{}': {e}",
+            candidate.display()
+        )
+    })?;
+    if !canonical.is_file() {
+        return Err(format!(
+            "Trusted binary path '{}' is not a regular file",
+            canonical.display()
+        ));
+    }
+    let file_name = canonical
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| format!("Invalid binary filename '{}'", canonical.display()))?;
+    let name_allowed = allowed_filenames
+        .iter()
+        .any(|allowed| file_name.eq_ignore_ascii_case(allowed));
+    if !name_allowed {
+        return Err(format!(
+            "Binary filename '{file_name}' is not in the allowlist ({allowed_filenames:?})"
+        ));
     }
 
-    // 2. Redact sensitive KEY=VALUE pairs
-    for key in [
-        "AUTH_SECRET=",
-        "HOST_ADMIN_TOKEN=",
-        "POSTGRES_PASSWORD=",
-        "BLOB_STORE_S3_SECRET_ACCESS_KEY=",
-        "ENCRYPTION_KEYS=",
-    ] {
-        if let Some(pos) = out.find(key) {
-            let val_start = pos + key.len();
-            let rest = &out[val_start..];
-            let val_len = rest
-                .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ',' || c == ';')
-                .unwrap_or(rest.len());
-            if val_len > 0 {
-                out.replace_range(val_start..val_start + val_len, "[REDACTED]");
-                redacted = true;
-            }
-        }
+    let in_allowlisted_dir = allowlisted_dirs.iter().any(|dir| {
+        fs::canonicalize(dir)
+            .map(|canon_dir| canonical.starts_with(&canon_dir))
+            .unwrap_or(false)
+    });
+    if !in_allowlisted_dir {
+        return Err(format!(
+            "Binary '{}' is outside all allowlisted trusted installation directories",
+            canonical.display()
+        ));
     }
 
-    // 3. Redact passwords embedded in postgres://user:pass@host URIs
-    for scheme in ["postgres://", "postgresql://"] {
-        if let Some(scheme_pos) = out.find(scheme) {
-            let after_scheme = scheme_pos + scheme.len();
-            if let Some(at_rel) = out[after_scheme..].find('@') {
-                let auth_part = &out[after_scheme..after_scheme + at_rel];
-                if let Some(colon_rel) = auth_part.find(':') {
-                    let pass_start = after_scheme + colon_rel + 1;
-                    let pass_end = after_scheme + at_rel;
-                    if pass_end > pass_start {
-                        out.replace_range(pass_start..pass_end, "[REDACTED]");
-                        redacted = true;
-                    }
+    Ok(canonical)
+}
+
+fn build_trusted_binary_search_dirs(
+    exe_dir: Option<&Path>,
+    resource_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for base in [exe_dir, resource_dir].into_iter().flatten() {
+        dirs.push(base.to_path_buf());
+        dirs.push(base.join("binaries"));
+        dirs.push(base.join("sidecars"));
+        dirs.push(base.join("postgres").join("bin"));
+        dirs.push(base.join("server"));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        dirs.push(PathBuf::from(r"C:\Program Files\PostgreSQL\17\bin"));
+        dirs.push(PathBuf::from(r"C:\Program Files\PostgreSQL\16\bin"));
+        dirs.push(PathBuf::from(r"C:\Program Files\Yesson\bin"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        dirs.push(PathBuf::from("/Applications/Yesson.app/Contents/MacOS"));
+        dirs.push(PathBuf::from(
+            "/Applications/Yesson.app/Contents/Resources/binaries",
+        ));
+        dirs.push(PathBuf::from("/opt/homebrew/opt/postgresql@17/bin"));
+        dirs.push(PathBuf::from("/usr/local/opt/postgresql@17/bin"));
+        dirs.push(PathBuf::from("/Library/PostgreSQL/17/bin"));
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        dirs.push(PathBuf::from("/usr/lib/postgresql/17/bin"));
+        dirs.push(PathBuf::from("/usr/lib/postgresql/16/bin"));
+        dirs.push(PathBuf::from("/opt/yesson/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+        dirs.push(PathBuf::from("/usr/bin"));
+    }
+
+    dirs
+}
+
+fn find_allowlisted_binary(
+    allowlisted_dirs: &[PathBuf],
+    allowed_filenames: &[&str],
+) -> Option<PathBuf> {
+    for dir in allowlisted_dirs {
+        for name in allowed_filenames {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                if let Ok(verified) =
+                    validate_trusted_binary_path(&candidate, allowlisted_dirs, allowed_filenames)
+                {
+                    return Some(verified);
                 }
             }
         }
     }
+    None
+}
 
+/// Resolves managed PostgreSQL and `yesson-server` binaries exclusively from the
+/// signed/installed app bundle and allowlisted OS install directories.
+pub fn resolve_trusted_binaries(
+    exe_dir: Option<&Path>,
+    resource_dir: Option<&Path>,
+) -> TrustedRuntimeBinaries {
+    let search_dirs = build_trusted_binary_search_dirs(exe_dir, resource_dir);
+
+    #[cfg(target_os = "windows")]
+    let (pg_names, pg_ctl_names, initdb_names, server_names): (
+        &[&str],
+        &[&str],
+        &[&str],
+        &[&str],
+    ) = (
+        &["postgres.exe"],
+        &["pg_ctl.exe"],
+        &["initdb.exe"],
+        &["yesson-server.exe"],
+    );
+    #[cfg(not(target_os = "windows"))]
+    let (pg_names, pg_ctl_names, initdb_names, server_names): (
+        &[&str],
+        &[&str],
+        &[&str],
+        &[&str],
+    ) = (
+        &["postgres"],
+        &["pg_ctl"],
+        &["initdb"],
+        &["yesson-server"],
+    );
+
+    let postgres_bin = find_allowlisted_binary(&search_dirs, pg_names);
+    let pg_ctl_bin = find_allowlisted_binary(&search_dirs, pg_ctl_names);
+    let initdb_bin = find_allowlisted_binary(&search_dirs, initdb_names);
+    let server_bin = find_allowlisted_binary(&search_dirs, server_names);
+
+    let web_dist_dir = [resource_dir, exe_dir]
+        .into_iter()
+        .flatten()
+        .map(|d| d.join("web-dist"))
+        .find(|d| d.is_dir())
+        .and_then(|d| fs::canonicalize(d).ok());
+
+    let working_dir = server_bin
+        .as_ref()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+
+    TrustedRuntimeBinaries {
+        postgres_bin,
+        postgres_args: Vec::new(),
+        pg_ctl_bin,
+        initdb_bin,
+        server_bin,
+        server_args: Vec::new(),
+        web_dist_dir,
+        working_dir,
+    }
+}
+
+/// Redacts ALL occurrences of credentials, bearer tokens, sensitive KEY=VALUE pairs,
+/// and embedded database/cache URI passwords from log lines using global regex replacement.
+pub fn redact_log_message(raw: &str) -> (String, bool) {
+    static BEARER_RE: OnceLock<Regex> = OnceLock::new();
+    static KV_SECRET_RE: OnceLock<Regex> = OnceLock::new();
+    static URI_PASS_RE: OnceLock<Regex> = OnceLock::new();
+
+    let bearer_re = BEARER_RE
+        .get_or_init(|| Regex::new(r#"(?i)\b(bearer\s+)([^\s"',;]+)"#).expect("valid bearer regex"));
+    let kv_re = KV_SECRET_RE.get_or_init(|| {
+        Regex::new(
+            r#"(?i)\b(AUTH_SECRET|HOST_ADMIN_TOKEN|POSTGRES_PASSWORD|PGPASSWORD|BLOB_STORE_S3_SECRET_ACCESS_KEY|ENCRYPTION_KEYS|SECRET_ACCESS_KEY|CRYPT_PASSWORD)(=)([^\s"',;]+)"#,
+        )
+        .expect("valid kv secret regex")
+    });
+    let uri_re = URI_PASS_RE.get_or_init(|| {
+        Regex::new(r#"(?i)((?:postgres|postgresql|redis|rediss|valkey)://[^:/@\s]+:)([^@\s]+)(@)"#)
+            .expect("valid uri password regex")
+    });
+
+    let step1 = bearer_re.replace_all(raw, "${1}[REDACTED]");
+    let step2 = kv_re.replace_all(&step1, "${1}${2}[REDACTED]");
+    let step3 = uri_re.replace_all(&step2, "${1}[REDACTED]${3}");
+
+    let out = step3.into_owned();
+    let redacted = out != raw;
     (out, redacted)
 }
 
@@ -783,6 +923,24 @@ pub fn validate_host_config(config: &HostConfig) -> Result<(), String> {
         }
     }
 
+    if config.lan_tls_mode == LanTlsMode::CustomTlsCert {
+        for (label, maybe_path) in [
+            ("custom_tls_cert_path", config.custom_tls_cert_path.as_deref()),
+            ("custom_tls_key_path", config.custom_tls_key_path.as_deref()),
+        ] {
+            if let Some(raw) = maybe_path.map(str::trim).filter(|s| !s.is_empty()) {
+                let p = Path::new(raw);
+                if p.components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+                {
+                    return Err(format!(
+                        "{label} must not contain parent-directory traversal ('..')"
+                    ));
+                }
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -920,23 +1078,50 @@ pub fn evaluate_lan_status(
     }
 }
 
-/// Opens a native OS folder picker dialog without requiring third-party dialog crates.
+/// Static Windows PowerShell script for the native folder picker dialog.
+/// ZERO string interpolation is used — the optional initial directory is passed strictly
+/// through `YESSON_INITIAL_DATA_DIR`, eliminating PowerShell 5.1 ASCII/Unicode smart-quote
+/// (`U+2018`..`U+201B`) breakout and command-injection vectors (`BUG-037`).
+pub const WINDOWS_FOLDER_PICKER_SCRIPT: &str = "\
+Add-Type -AssemblyName System.Windows.Forms; \
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; \
+$dlg.Description = 'Select Yesson Local Host Data Directory (local SSD/NVMe only)'; \
+$dlg.ShowNewFolderButton = $true; \
+$init = $env:YESSON_INITIAL_DATA_DIR; \
+if ($init -and (Test-Path -LiteralPath $init)) { $dlg.SelectedPath = $init }; \
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }";
+
+/// Builds the safe PowerShell invocation arguments and child environment for the Windows
+/// folder picker dialog without ever interpolating `initial_dir` into script source.
+pub fn build_windows_picker_args_and_env(
+    initial_dir: Option<&str>,
+) -> (Vec<String>, Vec<(String, String)>) {
+    let args = vec![
+        "-NoProfile".to_string(),
+        "-NonInteractive".to_string(),
+        "-STA".to_string(),
+        "-Command".to_string(),
+        WINDOWS_FOLDER_PICKER_SCRIPT.to_string(),
+    ];
+    let mut env_pairs = Vec::new();
+    if let Some(dir) = initial_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        env_pairs.push(("YESSON_INITIAL_DATA_DIR".to_string(), dir.to_string()));
+    }
+    (args, env_pairs)
+}
+
+/// Opens a native OS folder picker dialog without string-interpolating paths into shell scripts.
 pub fn open_native_data_dir_picker(initial_dir: Option<&str>) -> DataDirPickResult {
     let picked: Result<Option<String>, String> = {
         #[cfg(target_os = "windows")]
         {
-            let init_path = initial_dir.unwrap_or("").replace('\'', "''");
-            let script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; \
-                 $dlg = New-Object System.Windows.Forms.FolderBrowserDialog; \
-                 $dlg.Description = 'Select Yesson Local Host Data Directory (local SSD/NVMe only)'; \
-                 $dlg.ShowNewFolderButton = $true; \
-                 if ('{init_path}' -ne '' -and (Test-Path '{init_path}')) {{ $dlg.SelectedPath = '{init_path}' }}; \
-                 if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $dlg.SelectedPath }}"
-            );
-            Command::new("powershell")
-                .args(["-NoProfile", "-STA", "-Command", &script])
-                .output()
+            let (args, env_pairs) = build_windows_picker_args_and_env(initial_dir);
+            let mut cmd = Command::new("powershell");
+            cmd.args(&args).env_remove("YESSON_INITIAL_DATA_DIR");
+            for (k, v) in env_pairs {
+                cmd.env(k, v);
+            }
+            cmd.output()
                 .map_err(|e| format!("Failed to launch Windows folder picker: {e}"))
                 .map(|out| {
                     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -1007,42 +1192,188 @@ pub fn open_native_data_dir_picker(initial_dir: Option<&str>) -> DataDirPickResu
     }
 }
 
-fn ensure_data_dir_layout(data_dir: &Path) -> Result<(String, String), String> {
+#[derive(Debug, Clone)]
+pub struct HostSecrets {
+    pub auth_secret: String,
+    pub host_admin_token: String,
+    pub postgres_password: String,
+    pub postgres_password_file: PathBuf,
+}
+
+#[cfg(target_os = "windows")]
+fn current_windows_user_sid() -> Result<String, String> {
+    let out = Command::new("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .output()
+        .map_err(|e| format!("Failed to query Windows user SID via whoami: {e}"))?;
+    if !out.status.success() {
+        return Err("whoami /user failed while resolving owner SID".to_string());
+    }
+    let line = String::from_utf8_lossy(&out.stdout);
+    let trimmed = line.trim();
+    // Format: "DOMAIN\User","S-1-5-21-..."
+    let sid = trimmed
+        .rsplit(',')
+        .next()
+        .map(|s| s.trim().trim_matches('"'))
+        .filter(|s| s.starts_with("S-1-"))
+        .ok_or_else(|| format!("Unexpected whoami /user output: '{trimmed}'"))?;
+    Ok(sid.to_string())
+}
+
+/// Enforces owner-only permissions (`0600` for files / `0700` for dirs on Unix;
+/// inherited-ACL-stripped owner-SID-only ACL via `icacls` on Windows).
+pub fn enforce_owner_only_permissions(path: &Path, is_dir: bool) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if is_dir { 0o700 } else { 0o600 };
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).map_err(|e| {
+            format!(
+                "Failed to enforce mode {mode:o} on '{}': {e}",
+                path.display()
+            )
+        })?;
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = is_dir;
+        let sid = current_windows_user_sid()?;
+        let grant_arg = format!("*{sid}:(F)");
+        let out = Command::new("icacls")
+            .arg(path)
+            .args(["/inheritance:r", "/grant:r", &grant_arg])
+            .output()
+            .map_err(|e| format!("Failed to invoke icacls on '{}': {e}", path.display()))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!(
+                "icacls failed to restrict permissions on '{}': {}",
+                path.display(),
+                stderr.trim()
+            ));
+        }
+        Ok(())
+    }
+    #[cfg(all(not(unix), not(target_os = "windows")))]
+    {
+        let _ = (path, is_dir);
+        Ok(())
+    }
+}
+
+fn ensure_data_dir_layout(data_dir: &Path) -> Result<HostSecrets, String> {
     for sub in ["postgres", "blobs", "backups", "logs", "secrets"] {
-        fs::create_dir_all(data_dir.join(sub))
+        let sub_path = data_dir.join(sub);
+        fs::create_dir_all(&sub_path)
             .map_err(|e| format!("Failed to prepare data subdirectory '{sub}': {e}"))?;
     }
 
     let secrets_dir = data_dir.join("secrets");
+    enforce_owner_only_permissions(&secrets_dir, true)?;
+
     let auth_secret = load_or_create_secret_file(&secrets_dir.join("auth.secret"))?;
     let host_admin_token = load_or_create_secret_file(&secrets_dir.join("host-admin.token"))?;
-    Ok((auth_secret, host_admin_token))
+    let postgres_password_file = secrets_dir.join("postgres.password");
+    let postgres_password = load_or_create_secret_file(&postgres_password_file)?;
+
+    Ok(HostSecrets {
+        auth_secret,
+        host_admin_token,
+        postgres_password,
+        postgres_password_file,
+    })
 }
 
 fn load_or_create_secret_file(path: &Path) -> Result<String, String> {
     if let Ok(existing) = fs::read_to_string(path) {
         let trimmed = existing.trim();
         if trimmed.len() >= 32 {
+            enforce_owner_only_permissions(path, false)?;
             return Ok(trimmed.to_string());
         }
     }
-    let generated = generate_high_entropy_secret();
-    fs::write(path, format!("{generated}\n"))
-        .map_err(|e| format!("Failed to write secret file '{}': {e}", path.display()))?;
+    let generated = try_generate_high_entropy_secret()?;
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| format!("Failed to create secret file '{}': {e}", path.display()))?;
+        file.write_all(format!("{generated}\n").as_bytes())
+            .map_err(|e| format!("Failed to write secret file '{}': {e}", path.display()))?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, format!("{generated}\n"))
+            .map_err(|e| format!("Failed to write secret file '{}': {e}", path.display()))?;
+    }
+    enforce_owner_only_permissions(path, false)?;
     Ok(generated)
 }
 
+fn ensure_postgres_initialized(
+    initdb_bin: Option<&Path>,
+    pgdata: &Path,
+    pwfile: &Path,
+) -> Result<bool, String> {
+    if pgdata.join("PG_VERSION").is_file() {
+        return Ok(false);
+    }
+    let Some(initdb) = initdb_bin else {
+        return Ok(false);
+    };
+    fs::create_dir_all(pgdata)
+        .map_err(|e| format!("Failed to create PGDATA '{}': {e}", pgdata.display()))?;
+    let out = Command::new(initdb)
+        .args([
+            "-D",
+            &pgdata.to_string_lossy(),
+            "--username=postgres",
+            "--auth=scram-sha-256",
+            "--encoding=UTF8",
+            "--pwfile",
+            &pwfile.to_string_lossy(),
+        ])
+        .output()
+        .map_err(|e| format!("Failed to invoke initdb '{}': {e}", initdb.display()))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!(
+            "initdb failed while initializing authenticated PostgreSQL cluster: {}",
+            stderr.trim()
+        ));
+    }
+    Ok(true)
+}
+
 /// Constructs the deterministic environment map passed to the managed `yesson-server` process.
+/// Uses authenticated local PostgreSQL credentials (`scram-sha-256`), reconciles `LocalOnly`
+/// + `require_auth: false` with `apps/server/src/app.ts`, and wires TLS & web-dist paths.
 pub fn build_server_environment(
     config: &HostConfig,
     ports: &HostPortAllocation,
     auth_secret: &str,
     host_admin_token: &str,
+    postgres_password: &str,
+    web_dist_dir: Option<&Path>,
 ) -> HashMap<String, String> {
     let data_dir = PathBuf::from(&config.data_dir);
     let blob_dir = data_dir.join("blobs");
     let backup_dir = data_dir.join("backups");
     let lan_status = evaluate_lan_status(config, ports.server_port, Vec::new());
+
+    // Defensively enforce REQUIRE_AUTH=true on LAN bind even if called directly.
+    let effective_require_auth = match config.bind_mode {
+        BindMode::Lan => true,
+        BindMode::LocalOnly => config.require_auth,
+    };
 
     let mut env = HashMap::new();
     env.insert("NODE_ENV".to_string(), "production".to_string());
@@ -1055,14 +1386,20 @@ pub fn build_server_environment(
     env.insert("ENABLE_HOCUSPOCUS".to_string(), "true".to_string());
     env.insert("ENABLE_PG_BOSS".to_string(), "true".to_string());
     env.insert("SERVE_WEB_DIST".to_string(), "true".to_string());
-    if let Some(ref dist) = config.binaries.web_dist_dir {
-        if !dist.trim().is_empty() {
-            env.insert("WEB_DIST_DIR".to_string(), dist.trim().to_string());
+    if let Some(dist) = web_dist_dir {
+        let s = dist.to_string_lossy();
+        if !s.trim().is_empty() {
+            env.insert("WEB_DIST_DIR".to_string(), s.to_string());
         }
     }
     env.insert(
         "REQUIRE_AUTH".to_string(),
-        if config.require_auth { "true" } else { "false" }.to_string(),
+        if effective_require_auth {
+            "true"
+        } else {
+            "false"
+        }
+        .to_string(),
     );
     env.insert(
         "YESSON_LOCAL_ONLY".to_string(),
@@ -1082,10 +1419,7 @@ pub fn build_server_environment(
         },
     );
     env.insert("YESSON_DATA_DIR".to_string(), config.data_dir.clone());
-    env.insert(
-        "BLOB_STORE_DRIVER".to_string(),
-        "local-fs".to_string(),
-    );
+    env.insert("BLOB_STORE_DRIVER".to_string(), "local-fs".to_string());
     env.insert(
         "BLOB_STORE_LOCAL_DIR".to_string(),
         blob_dir.to_string_lossy().to_string(),
@@ -1097,7 +1431,7 @@ pub fn build_server_environment(
     env.insert(
         "DATABASE_URL".to_string(),
         format!(
-            "postgres://postgres@127.0.0.1:{}/yesson",
+            "postgres://postgres:{postgres_password}@127.0.0.1:{}/yesson",
             ports.postgres_port
         ),
     );
@@ -1122,6 +1456,25 @@ pub fn build_server_environment(
             env.insert("USERCONTENT_ORIGIN".to_string(), uc.trim().to_string());
         }
     }
+    let tls_mode_str = match config.lan_tls_mode {
+        LanTlsMode::None => "none",
+        LanTlsMode::CaddyLocalCa => "caddy_local_ca",
+        LanTlsMode::CustomTlsCert => "custom_tls_cert",
+        LanTlsMode::TailscaleWireguard => "tailscale_wireguard",
+    };
+    env.insert("YESSON_LAN_TLS_MODE".to_string(), tls_mode_str.to_string());
+    if config.bind_mode == BindMode::Lan && config.lan_tls_mode == LanTlsMode::CustomTlsCert {
+        if let Some(ref cert) = config.custom_tls_cert_path {
+            if !cert.trim().is_empty() {
+                env.insert("YESSON_TLS_CERT_PATH".to_string(), cert.trim().to_string());
+            }
+        }
+        if let Some(ref key) = config.custom_tls_key_path {
+            if !key.trim().is_empty() {
+                env.insert("YESSON_TLS_KEY_PATH".to_string(), key.trim().to_string());
+            }
+        }
+    }
     env
 }
 
@@ -1130,7 +1483,16 @@ pub fn build_server_environment(
 // ---------------------------------------------------------------------------
 
 impl HostManager {
+    #[cfg(test)]
     pub fn new(config: HostConfig, config_file_path: Option<PathBuf>) -> Self {
+        Self::new_with_binaries(config, config_file_path, TrustedRuntimeBinaries::default())
+    }
+
+    pub fn new_with_binaries(
+        config: HostConfig,
+        config_file_path: Option<PathBuf>,
+        trusted_binaries: TrustedRuntimeBinaries,
+    ) -> Self {
         let initial_ports = HostPortAllocation {
             server_port: config.preferred_server_port,
             hocuspocus_port: config.preferred_hocuspocus_port,
@@ -1140,6 +1502,7 @@ impl HostManager {
 
         let inner = HostManagerInner {
             config,
+            trusted_binaries,
             config_file_path,
             state: HostLifecycleState::Bootstrap,
             desired_running: false,
@@ -1168,14 +1531,27 @@ impl HostManager {
         manager
     }
 
-    pub fn load_or_default(config_file_path: PathBuf, default_data_dir: PathBuf) -> Self {
+    pub fn load_or_default_with_bundle(
+        config_file_path: PathBuf,
+        default_data_dir: PathBuf,
+        exe_dir: Option<&Path>,
+        resource_dir: Option<&Path>,
+    ) -> Self {
         let cfg = fs::read_to_string(&config_file_path)
             .ok()
             .and_then(|raw| serde_json::from_str::<HostConfig>(&raw).ok())
             .unwrap_or_else(|| {
                 HostConfig::default_for_data_dir(default_data_dir.to_string_lossy().to_string())
             });
-        Self::new(cfg, Some(config_file_path))
+        let trusted_binaries = resolve_trusted_binaries(exe_dir, resource_dir);
+        Self::new_with_binaries(cfg, Some(config_file_path), trusted_binaries)
+    }
+
+    #[cfg(test)]
+    pub fn set_test_binaries(&self, binaries: TrustedRuntimeBinaries) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.trusted_binaries = binaries;
+        }
     }
 
     pub fn set_event_sinks(&self, log_sink: Option<LogEventSink>, status_sink: Option<StatusEventSink>) {
@@ -1308,6 +1684,24 @@ impl HostManager {
             .map_err(|_| "HostManager mutex poisoned".to_string())?;
         guard.logs.entries.clear();
         Ok(())
+    }
+
+    /// Strictly validates IPC `host_save_config` JSON input, rejecting any WebView attempt
+    /// to override managed binary paths or argument arrays (`BUG-037`).
+    pub fn save_config_from_ipc(&self, raw: serde_json::Value) -> Result<HostConfig, String> {
+        let Some(obj) = raw.as_object() else {
+            return Err("Invalid host config payload: expected JSON object".to_string());
+        };
+        for key in FORBIDDEN_IPC_BINARY_KEYS {
+            if obj.contains_key(*key) {
+                return Err(format!(
+                    "Security policy: WebView IPC cannot override managed binary setting '{key}'. Runtime binaries are resolved exclusively from trusted app bundle / allowlisted install paths."
+                ));
+            }
+        }
+        let parsed: HostConfig = serde_json::from_value(raw)
+            .map_err(|e| format!("Invalid host configuration payload: {e}"))?;
+        self.save_config(parsed)
     }
 
     pub fn save_config(&self, config: HostConfig) -> Result<HostConfig, String> {
@@ -1617,6 +2011,76 @@ impl HostManager {
         slot.pid = None;
     }
 
+    /// Gracefully stops PostgreSQL using `pg_ctl -D <pgdata> -m fast stop` before
+    /// falling back to forced process termination if the child does not exit within
+    /// `grace_timeout` (`BUG-037`). Returns `true` if exited gracefully, `false` if killed.
+    fn graceful_stop_postgres(
+        slot: &mut ManagedProcessSlot,
+        pg_ctl_bin: Option<&Path>,
+        pgdata: &Path,
+        grace_timeout: Duration,
+    ) -> bool {
+        let Some(mut child) = slot.child.take() else {
+            slot.pid = None;
+            return true;
+        };
+        let pid = child.id();
+
+        if let Some(pg_ctl) = pg_ctl_bin {
+            let _ = Command::new(pg_ctl)
+                .args([
+                    "-D",
+                    &pgdata.to_string_lossy(),
+                    "-m",
+                    "fast",
+                    "-t",
+                    &grace_timeout.as_secs().max(1).to_string(),
+                    "stop",
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        } else {
+            #[cfg(unix)]
+            {
+                // PostgreSQL fast shutdown signal on Unix when pg_ctl is unavailable
+                let _ = Command::new("kill")
+                    .args(["-INT", &pid.to_string()])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = pid;
+            }
+        }
+
+        let deadline = Instant::now() + grace_timeout;
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => {
+                    slot.pid = None;
+                    return true;
+                }
+                Ok(None) => {
+                    if Instant::now() >= deadline {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(25));
+                }
+                Err(_) => break,
+            }
+        }
+
+        let _ = child.kill();
+        let _ = child.wait();
+        slot.pid = None;
+        false
+    }
+
     fn ensure_supervisor_running(&self) {
         let Ok(mut handle_guard) = self.supervisor_thread.lock() else {
             return;
@@ -1837,7 +2301,14 @@ impl HostManager {
                 if crashed_components.iter().any(|(_, _, _, exceeded)| *exceeded) {
                     guard.desired_running = false;
                     Self::terminate_slot(&mut guard.server);
-                    Self::terminate_slot(&mut guard.postgres);
+                    let pg_ctl = guard.trusted_binaries.pg_ctl_bin.clone();
+                    let pgdata = PathBuf::from(&guard.config.data_dir).join("postgres");
+                    Self::graceful_stop_postgres(
+                        &mut guard.postgres,
+                        pg_ctl.as_deref(),
+                        &pgdata,
+                        Duration::from_secs(5),
+                    );
                     guard.state = HostLifecycleState::Crashed;
                 }
             }
@@ -1886,7 +2357,7 @@ impl HostManager {
                     thread::sleep(Duration::from_millis(20));
                 }
 
-                // Respawn the crashed component
+                // Respawn the crashed component using strictly trusted binaries
                 let spawn_params = {
                     let Ok(guard) = inner.lock() else {
                         return;
@@ -1895,13 +2366,36 @@ impl HostManager {
                         return;
                     }
                     let (program, args) = match component {
-                        HostLogComponent::Postgres => (
-                            guard.config.binaries.postgres_bin.clone(),
-                            guard.config.binaries.postgres_args.clone(),
-                        ),
+                        HostLogComponent::Postgres => {
+                            let pgdata = PathBuf::from(&guard.config.data_dir).join("postgres");
+                            let args = if guard.trusted_binaries.postgres_args.is_empty() {
+                                vec![
+                                    "-D".to_string(),
+                                    pgdata.to_string_lossy().to_string(),
+                                    "-h".to_string(),
+                                    "127.0.0.1".to_string(),
+                                    "-p".to_string(),
+                                    guard.ports.postgres_port.to_string(),
+                                ]
+                            } else {
+                                guard.trusted_binaries.postgres_args.clone()
+                            };
+                            (
+                                guard
+                                    .trusted_binaries
+                                    .postgres_bin
+                                    .as_ref()
+                                    .map(|p| p.to_string_lossy().to_string()),
+                                args,
+                            )
+                        }
                         HostLogComponent::Server => (
-                            guard.config.binaries.server_bin.clone(),
-                            guard.config.binaries.server_args.clone(),
+                            guard
+                                .trusted_binaries
+                                .server_bin
+                                .as_ref()
+                                .map(|p| p.to_string_lossy().to_string()),
+                            guard.trusted_binaries.server_args.clone(),
                         ),
                         _ => (None, Vec::new()),
                     };
@@ -1910,19 +2404,29 @@ impl HostManager {
                         args,
                         guard.config.clone(),
                         guard.ports.clone(),
-                        guard.config.binaries.working_dir.clone(),
+                        guard
+                            .trusted_binaries
+                            .working_dir
+                            .as_ref()
+                            .map(|p| p.to_string_lossy().to_string()),
+                        guard.trusted_binaries.web_dist_dir.clone(),
                     )
                 };
 
-                let (Some(program), args, cfg, ports, workdir) = spawn_params else {
+                let (Some(program), args, cfg, ports, workdir, web_dist_dir) = spawn_params else {
                     continue;
                 };
 
                 let secrets = ensure_data_dir_layout(Path::new(&cfg.data_dir));
                 let env_map = match (component, secrets) {
-                    (HostLogComponent::Server, Ok((auth_secret, host_token))) => {
-                        build_server_environment(&cfg, &ports, &auth_secret, &host_token)
-                    }
+                    (HostLogComponent::Server, Ok(s)) => build_server_environment(
+                        &cfg,
+                        &ports,
+                        &s.auth_secret,
+                        &s.host_admin_token,
+                        &s.postgres_password,
+                        web_dist_dir.as_deref(),
+                    ),
                     (HostLogComponent::Postgres, _) => {
                         let mut m = HashMap::new();
                         m.insert(
@@ -1965,9 +2469,9 @@ impl HostManager {
                             slot.pid = Some(pid);
                             slot.restart_count += 1;
 
-                            let pg_ok = guard.config.binaries.postgres_bin.is_none()
+                            let pg_ok = guard.trusted_binaries.postgres_bin.is_none()
                                 || guard.postgres.child.is_some();
-                            let srv_ok = guard.config.binaries.server_bin.is_none()
+                            let srv_ok = guard.trusted_binaries.server_bin.is_none()
                                 || guard.server.child.is_some();
                             if pg_ok && srv_ok {
                                 guard.state = HostLifecycleState::Running;
@@ -1989,10 +2493,11 @@ impl HostManager {
     }
 
     /// Starts the local host stack (PostgreSQL 17 sidecar + `yesson-server`), auto-allocating
-    /// free ports, validating `MS-14` invariants, preparing the data directory & secrets,
-    /// and launching the crash-recovery supervisor thread.
+    /// free ports, validating `MS-14` invariants, preparing the data directory & CSPRNG secrets,
+    /// initializing authenticated PostgreSQL (`scram-sha-256`) when needed, and launching
+    /// the crash-recovery supervisor thread using strictly trusted binaries.
     pub fn start(&self) -> Result<HostStatusSnapshot, String> {
-        let cfg = {
+        let (cfg, bins) = {
             let guard = self
                 .inner
                 .lock()
@@ -2002,19 +2507,19 @@ impl HostManager {
             {
                 return Ok(self.build_status_locked(&guard));
             }
-            guard.config.clone()
+            (guard.config.clone(), guard.trusted_binaries.clone())
         };
 
         validate_host_config(&cfg)?;
 
-        if cfg.binaries.postgres_bin.is_none() && cfg.binaries.server_bin.is_none() {
+        if bins.postgres_bin.is_none() && bins.server_bin.is_none() {
             return Err(
-                "No managed postgres or yesson-server runtime binary is configured yet. Configure runtime binaries or use bootstrap mode diagnostics."
+                "No trusted managed postgres or yesson-server runtime binary was found in the app bundle or allowlisted installation paths."
                     .to_string(),
             );
         }
 
-        let (auth_secret, host_admin_token) = ensure_data_dir_layout(Path::new(&cfg.data_dir))?;
+        let secrets = ensure_data_dir_layout(Path::new(&cfg.data_dir))?;
         let ports = allocate_host_ports(
             cfg.bind_mode,
             cfg.preferred_server_port,
@@ -2037,24 +2542,55 @@ impl HostManager {
         }
         self.emit_status_snapshot();
 
-        // 1. Start PostgreSQL 17 sidecar (if configured)
+        let working_dir_str = bins
+            .working_dir
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string());
+        let pgdata_path = PathBuf::from(&cfg.data_dir).join("postgres");
+
+        // 1. Start PostgreSQL 17 sidecar (if resolved from trusted bundle/install paths)
         let mut pg_child: Option<Child> = None;
-        if let Some(ref pg_bin) = cfg.binaries.postgres_bin {
+        if let Some(ref pg_bin) = bins.postgres_bin {
+            if let Err(err) = ensure_postgres_initialized(
+                bins.initdb_bin.as_deref(),
+                &pgdata_path,
+                &secrets.postgres_password_file,
+            ) {
+                if let Ok(mut guard) = self.inner.lock() {
+                    guard.state = HostLifecycleState::Crashed;
+                    guard.postgres.last_error = Some(err.clone());
+                    guard.last_crash_reason = Some(err.clone());
+                }
+                self.record_log(HostLogLevel::Error, HostLogComponent::Postgres, &err);
+                self.emit_status_snapshot();
+                return Err(err);
+            }
+
             let mut pg_env = HashMap::new();
             pg_env.insert(
                 "PGDATA".to_string(),
-                PathBuf::from(&cfg.data_dir)
-                    .join("postgres")
-                    .to_string_lossy()
-                    .to_string(),
+                pgdata_path.to_string_lossy().to_string(),
             );
             pg_env.insert("PGPORT".to_string(), ports.postgres_port.to_string());
+            let pg_args = if bins.postgres_args.is_empty() {
+                vec![
+                    "-D".to_string(),
+                    pgdata_path.to_string_lossy().to_string(),
+                    "-h".to_string(),
+                    "127.0.0.1".to_string(),
+                    "-p".to_string(),
+                    ports.postgres_port.to_string(),
+                ]
+            } else {
+                bins.postgres_args.clone()
+            };
+            let pg_bin_str = pg_bin.to_string_lossy().to_string();
             match self.spawn_managed_child(
                 HostLogComponent::Postgres,
-                pg_bin,
-                &cfg.binaries.postgres_args,
+                &pg_bin_str,
+                &pg_args,
                 &pg_env,
-                cfg.binaries.working_dir.as_deref(),
+                working_dir_str.as_deref(),
             ) {
                 Ok(child) => pg_child = Some(child),
                 Err(err) => {
@@ -2070,22 +2606,37 @@ impl HostManager {
             }
         }
 
-        // 2. Start yesson-server (if configured)
+        // 2. Start yesson-server (if resolved from trusted bundle/install paths)
         let mut srv_child: Option<Child> = None;
-        if let Some(ref srv_bin) = cfg.binaries.server_bin {
-            let srv_env = build_server_environment(&cfg, &ports, &auth_secret, &host_admin_token);
+        if let Some(ref srv_bin) = bins.server_bin {
+            let srv_env = build_server_environment(
+                &cfg,
+                &ports,
+                &secrets.auth_secret,
+                &secrets.host_admin_token,
+                &secrets.postgres_password,
+                bins.web_dist_dir.as_deref(),
+            );
+            let srv_bin_str = srv_bin.to_string_lossy().to_string();
             match self.spawn_managed_child(
                 HostLogComponent::Server,
-                srv_bin,
-                &cfg.binaries.server_args,
+                &srv_bin_str,
+                &bins.server_args,
                 &srv_env,
-                cfg.binaries.working_dir.as_deref(),
+                working_dir_str.as_deref(),
             ) {
                 Ok(child) => srv_child = Some(child),
                 Err(err) => {
-                    if let Some(mut pg) = pg_child.take() {
-                        let _ = pg.kill();
-                        let _ = pg.wait();
+                    if let Some(pg) = pg_child.take() {
+                        let mut tmp_slot = ManagedProcessSlot::new("postgres");
+                        tmp_slot.pid = Some(pg.id());
+                        tmp_slot.child = Some(pg);
+                        Self::graceful_stop_postgres(
+                            &mut tmp_slot,
+                            bins.pg_ctl_bin.as_deref(),
+                            &pgdata_path,
+                            Duration::from_secs(5),
+                        );
                     }
                     if let Ok(mut guard) = self.inner.lock() {
                         guard.state = HostLifecycleState::Crashed;
@@ -2121,12 +2672,13 @@ impl HostManager {
         self.get_status()
     }
 
-    /// Gracefully stops managed `yesson-server` and PostgreSQL sidecar processes and
-    /// halts the crash-recovery supervisor. Safe to call repeatedly in bootstrap mode.
+    /// Gracefully stops managed `yesson-server` and PostgreSQL sidecar processes (using
+    /// `pg_ctl stop -m fast` before fallback kill) and halts the crash-recovery supervisor.
+    /// Safe to call repeatedly in bootstrap mode.
     pub fn stop(&self) -> Result<HostStatusSnapshot, String> {
         self.supervisor_stop.store(true, Ordering::SeqCst);
 
-        {
+        let pg_stopped_gracefully = {
             let mut guard = self
                 .inner
                 .lock()
@@ -2135,14 +2687,31 @@ impl HostManager {
             guard.state = HostLifecycleState::Stopping;
             // Stop server before PostgreSQL to avoid abrupt connection drop logs
             Self::terminate_slot(&mut guard.server);
-            Self::terminate_slot(&mut guard.postgres);
+            let pg_ctl = guard.trusted_binaries.pg_ctl_bin.clone();
+            let pgdata = PathBuf::from(&guard.config.data_dir).join("postgres");
+            let had_pg = guard.postgres.child.is_some();
+            let graceful = Self::graceful_stop_postgres(
+                &mut guard.postgres,
+                pg_ctl.as_deref(),
+                &pgdata,
+                Duration::from_secs(5),
+            );
             guard.state = HostLifecycleState::Stopped;
-        }
+            !had_pg || graceful
+        };
 
         if let Ok(mut handle_guard) = self.supervisor_thread.lock() {
             if let Some(handle) = handle_guard.take() {
                 let _ = handle.join();
             }
+        }
+
+        if !pg_stopped_gracefully {
+            self.record_log(
+                HostLogLevel::Warn,
+                HostLogComponent::Postgres,
+                "PostgreSQL did not exit within graceful pg_ctl stop -m fast timeout; used fallback termination.",
+            );
         }
 
         self.record_log(
@@ -2437,14 +3006,17 @@ mod tests {
         let (bin, args) = sleeper_command(30);
 
         let mut cfg = HostConfig::default_for_data_dir(tmp.to_string_lossy().to_string());
-        cfg.binaries.server_bin = Some(bin);
-        cfg.binaries.server_args = args;
         cfg.crash_recovery.poll_interval_ms = 30;
 
         let streamed = Arc::new(Mutex::new(Vec::<HostLogEntry>::new()));
         let streamed_clone = Arc::clone(&streamed);
 
         let mgr = HostManager::new(cfg, Some(tmp.join("host-config.json")));
+        mgr.set_test_binaries(TrustedRuntimeBinaries {
+            server_bin: Some(PathBuf::from(bin)),
+            server_args: args,
+            ..TrustedRuntimeBinaries::default()
+        });
         mgr.set_event_sinks(
             Some(Arc::new(move |entry| {
                 if let Ok(mut list) = streamed_clone.lock() {
@@ -2502,8 +3074,6 @@ mod tests {
         let (bin, args) = fast_crash_command();
 
         let mut cfg = HostConfig::default_for_data_dir(tmp.to_string_lossy().to_string());
-        cfg.binaries.server_bin = Some(bin);
-        cfg.binaries.server_args = args;
         cfg.crash_recovery = CrashRecoveryPolicy {
             enabled: true,
             max_restart_attempts: 2,
@@ -2514,6 +3084,11 @@ mod tests {
         };
 
         let mgr = HostManager::new(cfg, Some(tmp.join("host-config.json")));
+        mgr.set_test_binaries(TrustedRuntimeBinaries {
+            server_bin: Some(PathBuf::from(bin)),
+            server_args: args,
+            ..TrustedRuntimeBinaries::default()
+        });
         let _ = mgr.start().expect("initial start");
 
         // Wait for supervisor to attempt 2 restarts and then enter Crashed bootstrap mode
@@ -2549,6 +3124,342 @@ mod tests {
             .any(|e| e.message.contains("Crashed bootstrap recovery mode")));
 
         let _ = mgr.stop();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn ipc_save_config_rejects_arbitrary_binary_overrides() {
+        let tmp = make_temp_dir("ipc-reject-bin");
+        let cfg = HostConfig::default_for_data_dir(tmp.to_string_lossy().to_string());
+        let mgr = HostManager::new(cfg.clone(), Some(tmp.join("host-config.json")));
+
+        // Valid IPC JSON without any binary override fields succeeds
+        let valid_json = serde_json::to_value(&cfg).expect("serialize HostConfig");
+        assert!(mgr.save_config_from_ipc(valid_json).is_ok());
+
+        // Attempting to smuggle binaries / serverBin / postgresBin / serverArgs MUST fail
+        for forbidden_key in [
+            "binaries",
+            "serverBin",
+            "server_bin",
+            "postgresBin",
+            "postgres_bin",
+            "serverArgs",
+            "postgresArgs",
+            "pgCtlBin",
+            "initdbBin",
+        ] {
+            let mut malicious = serde_json::to_value(&cfg).expect("serialize HostConfig");
+            malicious
+                .as_object_mut()
+                .unwrap()
+                .insert(forbidden_key.to_string(), serde_json::json!("/bin/sh"));
+            let err = mgr
+                .save_config_from_ipc(malicious)
+                .expect_err(&format!("expected rejection for forbidden key '{forbidden_key}'"));
+            assert!(
+                err.contains("WebView IPC cannot override managed binary"),
+                "unexpected error for {forbidden_key}: {err}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn validate_trusted_binary_path_enforces_allowlist_and_filenames() {
+        let tmp = make_temp_dir("trusted-bin");
+        let allowed_dir = tmp.join("trusted");
+        let untrusted_dir = tmp.join("untrusted");
+        fs::create_dir_all(&allowed_dir).unwrap();
+        fs::create_dir_all(&untrusted_dir).unwrap();
+
+        let good_bin = allowed_dir.join("yesson-server");
+        let wrong_name_bin = allowed_dir.join("cmd.exe");
+        let outside_bin = untrusted_dir.join("yesson-server");
+        fs::write(&good_bin, b"stub").unwrap();
+        fs::write(&wrong_name_bin, b"stub").unwrap();
+        fs::write(&outside_bin, b"stub").unwrap();
+
+        let allowlist = vec![allowed_dir.clone()];
+        let allowed_names = &["yesson-server", "yesson-server.exe"];
+
+        assert!(validate_trusted_binary_path(&good_bin, &allowlist, allowed_names).is_ok());
+        assert!(validate_trusted_binary_path(&wrong_name_bin, &allowlist, allowed_names).is_err());
+        assert!(validate_trusted_binary_path(&outside_bin, &allowlist, allowed_names).is_err());
+        assert!(
+            validate_trusted_binary_path(Path::new("relative/yesson-server"), &allowlist, allowed_names)
+                .is_err()
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn csprng_secrets_are_unique_256bit_hex_with_owner_only_files_and_authenticated_postgres() {
+        let s1 = try_generate_high_entropy_secret().expect("CSPRNG secret 1");
+        let s2 = try_generate_high_entropy_secret().expect("CSPRNG secret 2");
+        assert_eq!(s1.len(), 64);
+        assert_eq!(s2.len(), 64);
+        assert_ne!(s1, s2);
+        assert!(s1.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(s2.chars().all(|c| c.is_ascii_hexdigit()));
+
+        let tmp = make_temp_dir("csprng-secrets");
+        let secrets = ensure_data_dir_layout(&tmp).expect("prepare layout with CSPRNG secrets");
+        assert_eq!(secrets.auth_secret.len(), 64);
+        assert_eq!(secrets.host_admin_token.len(), 64);
+        assert_eq!(secrets.postgres_password.len(), 64);
+        assert_ne!(secrets.auth_secret, secrets.postgres_password);
+        assert!(secrets.postgres_password_file.is_file());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&secrets.postgres_password_file)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600, "secret file must have 0600 permissions");
+        }
+
+        // Subsequent load reuses persisted CSPRNG secrets
+        let reloaded = ensure_data_dir_layout(&tmp).expect("reload persisted secrets");
+        assert_eq!(reloaded.auth_secret, secrets.auth_secret);
+        assert_eq!(reloaded.host_admin_token, secrets.host_admin_token);
+        assert_eq!(reloaded.postgres_password, secrets.postgres_password);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn build_server_environment_reconciles_local_only_no_auth_authenticates_pg_and_wires_tls() {
+        let tmp = make_temp_dir("server-env");
+        let ports = HostPortAllocation {
+            server_port: 3001,
+            hocuspocus_port: 1234,
+            postgres_port: 54329,
+            reallocated: Vec::new(),
+        };
+
+        // 1. LocalOnly + require_auth: false emits reconciled loopback + YESSON_LOCAL_ONLY=true + authenticated PG URL
+        let mut local_cfg = HostConfig::default_for_data_dir(tmp.to_string_lossy().to_string());
+        local_cfg.bind_mode = BindMode::LocalOnly;
+        local_cfg.require_auth = false;
+        let web_dist = tmp.join("web-dist");
+        let local_env = build_server_environment(
+            &local_cfg,
+            &ports,
+            "auth_secret_64hex",
+            "host_token_64hex",
+            "pg_pw_64hex",
+            Some(&web_dist),
+        );
+        assert_eq!(local_env.get("NODE_ENV").map(String::as_str), Some("production"));
+        assert_eq!(local_env.get("HOST").map(String::as_str), Some("127.0.0.1"));
+        assert_eq!(local_env.get("YESSON_LOCAL_ONLY").map(String::as_str), Some("true"));
+        assert_eq!(local_env.get("REQUIRE_AUTH").map(String::as_str), Some("false"));
+        assert_eq!(
+            local_env.get("DATABASE_URL").map(String::as_str),
+            Some("postgres://postgres:pg_pw_64hex@127.0.0.1:54329/yesson")
+        );
+        assert_eq!(
+            local_env.get("WEB_DIST_DIR").map(String::as_str),
+            Some(web_dist.to_string_lossy().as_ref())
+        );
+
+        // 2. LAN mode defensively forces REQUIRE_AUTH=true and wires custom TLS paths
+        let mut lan_cfg = HostConfig::default_for_data_dir(tmp.to_string_lossy().to_string());
+        lan_cfg.bind_mode = BindMode::Lan;
+        lan_cfg.require_auth = false; // even if caller tries to pass false, env forces true
+        lan_cfg.security_preset = "medium".to_string();
+        lan_cfg.lan_tls_mode = LanTlsMode::CustomTlsCert;
+        lan_cfg.custom_tls_cert_path = Some("/etc/yesson/tls/server.crt".to_string());
+        lan_cfg.custom_tls_key_path = Some("/etc/yesson/tls/server.key".to_string());
+        let lan_env = build_server_environment(
+            &lan_cfg,
+            &ports,
+            "auth_secret_64hex",
+            "host_token_64hex",
+            "pg_pw_64hex",
+            None,
+        );
+        assert_eq!(lan_env.get("REQUIRE_AUTH").map(String::as_str), Some("true"));
+        assert_eq!(lan_env.get("YESSON_LOCAL_ONLY").map(String::as_str), Some("false"));
+        assert_eq!(
+            lan_env.get("YESSON_LAN_TLS_MODE").map(String::as_str),
+            Some("custom_tls_cert")
+        );
+        assert_eq!(
+            lan_env.get("YESSON_TLS_CERT_PATH").map(String::as_str),
+            Some("/etc/yesson/tls/server.crt")
+        );
+        assert_eq!(
+            lan_env.get("YESSON_TLS_KEY_PATH").map(String::as_str),
+            Some("/etc/yesson/tls/server.key")
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn windows_folder_picker_prevents_powershell_smart_quote_breakout() {
+        // Malicious path containing Unicode smart quotes U+2018..U+201B, ASCII ', and command injection
+        let payload = "C:\\Data\\\u{2018}; Start-Process calc.exe; \u{2019}\u{201A}\u{201B}'$(whoami)";
+        let (args, env_pairs) = build_windows_picker_args_and_env(Some(payload));
+
+        // Script argument must be completely static and NEVER contain any part of the user path
+        let script_arg = args.last().expect("powershell script arg");
+        assert_eq!(script_arg, WINDOWS_FOLDER_PICKER_SCRIPT);
+        assert!(!script_arg.contains("calc.exe"));
+        assert!(!script_arg.contains("whoami"));
+        assert!(!script_arg.contains('\u{2018}'));
+        assert!(!script_arg.contains('\u{2019}'));
+        assert!(script_arg.contains("$env:YESSON_INITIAL_DATA_DIR"));
+        assert!(script_arg.contains("-LiteralPath"));
+
+        // Path is passed strictly via child environment variable
+        assert_eq!(
+            env_pairs,
+            vec![("YESSON_INITIAL_DATA_DIR".to_string(), payload.to_string())]
+        );
+    }
+
+    #[test]
+    fn log_redaction_replaces_all_multiple_secret_matches_on_same_line() {
+        let line = "Bearer tok_first_111 and bearer tok_second_222 | AUTH_SECRET=sec1 AUTH_SECRET=sec2 | HOST_ADMIN_TOKEN=hat1 HOST_ADMIN_TOKEN=hat2 | POSTGRES_PASSWORD=pgpw1 PGPASSWORD=pgpw2 | postgres://u1:pw_one@127.0.0.1:5432/db1 postgresql://u2:pw_two@127.0.0.1:5432/db2";
+        let (clean, redacted) = redact_log_message(line);
+        assert!(redacted);
+        for secret in [
+            "tok_first_111",
+            "tok_second_222",
+            "sec1",
+            "sec2",
+            "hat1",
+            "hat2",
+            "pgpw1",
+            "pgpw2",
+            "pw_one",
+            "pw_two",
+        ] {
+            assert!(
+                !clean.contains(secret),
+                "expected secret '{secret}' to be globally redacted in: {clean}"
+            );
+        }
+        assert!(clean.contains("postgres://u1:[REDACTED]@127.0.0.1:5432/db1"));
+        assert!(clean.contains("postgresql://u2:[REDACTED]@127.0.0.1:5432/db2"));
+    }
+
+    #[test]
+    fn graceful_postgres_shutdown_invokes_pg_ctl_stop_fast_before_fallback_kill() {
+        let tmp = make_temp_dir("pg-graceful-stop");
+        let pgdata = tmp.join("postgres");
+        fs::create_dir_all(&pgdata).unwrap();
+        let marker = tmp.join("pg_ctl_args.txt");
+
+        // 1. Spawn a child that exits cleanly when stop-flag file is created by stub pg_ctl
+        let stop_flag = tmp.join("stop.signal");
+
+        #[cfg(target_os = "windows")]
+        let (child_cmd, pg_ctl_stub) = {
+            let child = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-Command",
+                    &format!(
+                        "while (-not (Test-Path -LiteralPath '{}')) {{ Start-Sleep -Milliseconds 30 }}",
+                        stop_flag.display()
+                    ),
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn dummy postgres");
+
+            let stub = tmp.join("pg_ctl_stub.cmd");
+            fs::write(
+                &stub,
+                format!(
+                    "@echo off\r\necho %* > \"{}\"\r\necho stop > \"{}\"\r\n",
+                    marker.display(),
+                    stop_flag.display()
+                ),
+            )
+            .unwrap();
+            (child, stub)
+        };
+
+        #[cfg(not(target_os = "windows"))]
+        let (child_cmd, pg_ctl_stub) = {
+            use std::os::unix::fs::PermissionsExt;
+            let child = Command::new("sh")
+                .args([
+                    "-c",
+                    &format!("while [ ! -f '{}' ]; do sleep 0.03; done", stop_flag.display()),
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn dummy postgres");
+
+            let stub = tmp.join("pg_ctl_stub.sh");
+            fs::write(
+                &stub,
+                format!(
+                    "#!/bin/sh\necho \"$*\" > '{}'\ntouch '{}'\n",
+                    marker.display(),
+                    stop_flag.display()
+                ),
+            )
+            .unwrap();
+            fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+            (child, stub)
+        };
+
+        let mut slot = ManagedProcessSlot::new("postgres");
+        slot.pid = Some(child_cmd.id());
+        slot.child = Some(child_cmd);
+
+        let graceful = HostManager::graceful_stop_postgres(
+            &mut slot,
+            Some(&pg_ctl_stub),
+            &pgdata,
+            Duration::from_secs(4),
+        );
+        assert!(graceful, "expected graceful shutdown via pg_ctl -m fast stop");
+        assert!(slot.child.is_none());
+        assert!(slot.pid.is_none());
+
+        let recorded_args = fs::read_to_string(&marker).expect("pg_ctl args recorded");
+        assert!(recorded_args.contains("-m fast"), "recorded args: {recorded_args}");
+        assert!(recorded_args.contains("stop"), "recorded args: {recorded_args}");
+
+        // 2. Fallback kill cleans up a hung process that ignores graceful stop
+        let (hung_bin, hung_args) = sleeper_command(30);
+        let hung_child = Command::new(&hung_bin)
+            .args(&hung_args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn hung child");
+        let mut hung_slot = ManagedProcessSlot::new("postgres");
+        hung_slot.pid = Some(hung_child.id());
+        hung_slot.child = Some(hung_child);
+
+        let was_graceful = HostManager::graceful_stop_postgres(
+            &mut hung_slot,
+            None,
+            &pgdata,
+            Duration::from_millis(120),
+        );
+        assert!(!was_graceful, "expected fallback kill after grace timeout");
+        assert!(hung_slot.child.is_none());
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }

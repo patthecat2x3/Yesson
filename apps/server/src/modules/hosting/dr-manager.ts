@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +31,14 @@ import type { ServerConfig } from '../../config.js';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
+import {
+  defaultAsyncExecFile,
+  fileExistsAsync,
+  redactSecretStrings,
+  runAsyncRcloneRemoteTest,
+  sha256FileAsync,
+  verifyPgDumpWithPgRestore,
+} from './dr-executors.js';
 
 const DR_CONFIG_FILENAME = 'host-dr-config.json';
 const DR_DRILLS_FILENAME = 'host-dr-drills.json';
@@ -68,10 +75,22 @@ export type RcloneRemoteTester = (params: {
   decryptedSecrets: Record<string, string>;
 }) => Promise<{ ok: boolean; detail: string; commandPreview: string }>;
 
+export interface HostRestoreDrillExecutorHelpers {
+  probePostgres: () => Promise<{ status: ServiceStatus; version: string | null }>;
+  verifyTableRowCounts: (
+    expectedCounts: Record<string, number>,
+  ) => Promise<{ ok: boolean; detail: string; errors: string[] }>;
+  verifySnapshotBlobs: (
+    snapshotBlobsDir: string,
+  ) => Promise<{ verifiedBlobs: number; errors: string[] }>;
+  isStorageUp: () => boolean;
+}
+
 export type HostRestoreDrillExecutor = (params: {
   snapshotId: string;
   snapshotDir: string;
   summary: HostBackupSnapshotSummary;
+  helpers: HostRestoreDrillExecutorHelpers;
 }) => Promise<{
   verifiedBlobs: number;
   gates: RestoreDrillGateResult[];
@@ -84,12 +103,6 @@ export interface HostDrManagerOptions {
   rcloneRemoteTester?: RcloneRemoteTester | undefined;
   restoreDrillExecutor?: HostRestoreDrillExecutor | undefined;
   now?: (() => Date) | undefined;
-}
-
-function sha256FileSync(filePath: string): string {
-  const hash = crypto.createHash('sha256');
-  hash.update(fs.readFileSync(filePath));
-  return hash.digest('hex');
 }
 
 function formatDrillTimestamp(date: Date): string {
@@ -159,24 +172,12 @@ function toPublicRemoteSummary(rec: StoredRcloneRemoteRecord): RcloneRemoteSumma
   });
 }
 
-function redactSecretStrings(text: string, secrets: Record<string, string>): string {
-  let out = text;
-  for (const val of Object.values(secrets)) {
-    if (val && val.length >= 4) {
-      out = out.split(val).join('[REDACTED]');
-    }
-  }
-  return out;
-}
-
-function probeRcloneBinary(): { available: boolean; version: string | null } {
+async function probeRcloneBinaryAsync(): Promise<{ available: boolean; version: string | null }> {
   try {
-    const out = execFileSync('rclone', ['version'], {
-      encoding: 'utf8',
+    const out = await defaultAsyncExecFile('rclone', ['version'], {
       timeout: 3_000,
-      stdio: ['ignore', 'pipe', 'ignore'],
     });
-    const firstLine = out.split(/\r?\n/)[0]?.trim() ?? null;
+    const firstLine = out.stdout.split(/\r?\n/)[0]?.trim() ?? null;
     return { available: true, version: firstLine };
   } catch {
     return { available: false, version: null };
@@ -220,12 +221,11 @@ export class HostDrManager {
     });
   }
 
-  private readDrConfig(): StoredDrConfigFile {
-    if (fs.existsSync(this.drConfigPath)) {
+  private async readDrConfig(): Promise<StoredDrConfigFile> {
+    if (await fileExistsAsync(this.drConfigPath)) {
       try {
-        const parsed = JSON.parse(
-          fs.readFileSync(this.drConfigPath, 'utf8'),
-        ) as Partial<StoredDrConfigFile>;
+        const raw = await fs.promises.readFile(this.drConfigPath, 'utf8');
+        const parsed = JSON.parse(raw) as Partial<StoredDrConfigFile>;
         const schedule = HostDrScheduleConfigSchema.parse({
           ...this.defaultSchedule(),
           ...(parsed.schedule ?? {}),
@@ -249,12 +249,13 @@ export class HostDrManager {
     await fs.promises.rename(tmpPath, this.drConfigPath);
   }
 
-  private readDrillHistory(): HostRestoreDrillReport[] {
-    if (!fs.existsSync(this.drillsPath)) {
+  private async readDrillHistory(): Promise<HostRestoreDrillReport[]> {
+    if (!(await fileExistsAsync(this.drillsPath))) {
       return [];
     }
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.drillsPath, 'utf8')) as unknown;
+      const raw = await fs.promises.readFile(this.drillsPath, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
       if (!Array.isArray(parsed)) return [];
       const out: HostRestoreDrillReport[] = [];
       for (const item of parsed) {
@@ -268,7 +269,7 @@ export class HostDrManager {
   }
 
   private async appendDrillReport(report: HostRestoreDrillReport): Promise<void> {
-    const existing = this.readDrillHistory();
+    const existing = await this.readDrillHistory();
     const next = [report, ...existing].slice(0, MAX_STORED_DRILLS);
     await fs.promises.mkdir(path.dirname(this.drillsPath), { recursive: true, mode: 0o700 });
     const tmpPath = `${this.drillsPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
@@ -279,10 +280,13 @@ export class HostDrManager {
     await fs.promises.rename(tmpPath, this.drillsPath);
   }
 
-  getDrConfig(): HostDrConfigResponse {
-    const stored = this.readDrConfig();
-    const binary = probeRcloneBinary();
-    const drills = this.readDrillHistory().slice(0, 10);
+  async getDrConfig(): Promise<HostDrConfigResponse> {
+    const [stored, binary, allDrills] = await Promise.all([
+      this.readDrConfig(),
+      probeRcloneBinaryAsync(),
+      this.readDrillHistory(),
+    ]);
+    const drills = allDrills.slice(0, 10);
 
     return HostDrConfigResponseSchema.parse({
       schedule: stored.schedule,
@@ -294,7 +298,7 @@ export class HostDrManager {
   }
 
   async updateSchedule(request: UpdateHostDrScheduleRequest): Promise<HostDrScheduleConfig> {
-    const stored = this.readDrConfig();
+    const stored = await this.readDrConfig();
 
     if (request.rclone_remote_id) {
       const exists = stored.remotes.some((r) => r.id === request.rclone_remote_id);
@@ -346,7 +350,7 @@ export class HostDrManager {
   }
 
   async upsertRemote(request: UpsertRcloneRemoteRequest): Promise<RcloneRemoteSummary> {
-    const stored = this.readDrConfig();
+    const stored = await this.readDrConfig();
     const nowIso = this.nowFn().toISOString();
 
     const existingIdx = stored.remotes.findIndex(
@@ -425,7 +429,7 @@ export class HostDrManager {
     if (!HOST_ENTITY_ID_REGEX.test(remoteId)) {
       throw new HttpError(400, 'validation_error', `Invalid remote id "${remoteId}"`);
     }
-    const stored = this.readDrConfig();
+    const stored = await this.readDrConfig();
     const nextRemotes = stored.remotes.filter((r) => r.id !== remoteId);
     if (nextRemotes.length === stored.remotes.length) {
       throw new HttpError(404, 'not_found', `rclone remote "${remoteId}" not found`);
@@ -451,7 +455,7 @@ export class HostDrManager {
     if (!HOST_ENTITY_ID_REGEX.test(remoteId)) {
       throw new HttpError(400, 'validation_error', `Invalid remote id "${remoteId}"`);
     }
-    const stored = this.readDrConfig();
+    const stored = await this.readDrConfig();
     const idx = stored.remotes.findIndex((r) => r.id === remoteId);
     if (idx < 0) {
       throw new HttpError(404, 'not_found', `rclone remote "${remoteId}" not found`);
@@ -470,59 +474,19 @@ export class HostDrManager {
       }
     }
 
-    const remoteArg = `${rec.encrypt_with_crypt ? `${rec.name}-crypt` : rec.name}:${rec.target_path.replace(/^\/+/, '')}`;
-    const defaultCommandPreview = `rclone sync <snapshot-dir> ${remoteArg}/snapshots/<ts> --checksum --config [REDACTED]`;
+    const tested = this.options.rcloneRemoteTester
+      ? await this.options.rcloneRemoteTester({
+          remote: summary,
+          decryptedSecrets,
+        })
+      : await runAsyncRcloneRemoteTest({
+          remote: summary,
+          decryptedSecrets,
+        });
 
-    let ok = true;
-    let detail = '';
-    let commandPreview = defaultCommandPreview;
-
-    if (this.options.rcloneRemoteTester) {
-      const tested = await this.options.rcloneRemoteTester({
-        remote: summary,
-        decryptedSecrets,
-      });
-      ok = tested.ok;
-      detail = redactSecretStrings(tested.detail, decryptedSecrets);
-      commandPreview = redactSecretStrings(tested.commandPreview, decryptedSecrets);
-    } else {
-      const issues: string[] = [];
-      if ((rec.type === 's3' || rec.type === 'r2' || rec.type === 'b2') && !rec.bucket) {
-        issues.push('Bucket name is required for S3/R2/B2 remotes');
-      }
-      if (rec.type === 'gdrive' && !rec.folder_id) {
-        issues.push('Google Drive folder_id is required');
-      }
-      if ((rec.type === 'sftp' || rec.type === 'webdav') && !rec.host && !rec.endpoint) {
-        issues.push('Remote host or endpoint URL is required');
-      }
-      if (rec.encrypt_with_crypt && !decryptedSecrets['crypt_password']) {
-        issues.push('rclone crypt encryption is enabled but crypt_password is not configured');
-      }
-
-      if (rec.type === 'local') {
-        const resolved = path.resolve(rec.target_path);
-        try {
-          await fs.promises.mkdir(resolved, { recursive: true });
-          await fs.promises.access(resolved, fs.constants.R_OK | fs.constants.W_OK);
-        } catch (err) {
-          issues.push(
-            `Local target path "${resolved}" is not writable: ${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
-      }
-
-      if (issues.length > 0) {
-        ok = false;
-        detail = redactSecretStrings(issues.join('; '), decryptedSecrets);
-      } else {
-        const bin = probeRcloneBinary();
-        ok = true;
-        detail = bin.available
-          ? `Configuration validated with ${bin.version ?? 'rclone'} (${rec.secret_keys_configured.length} encrypted secret field(s), zero plaintext exposure).`
-          : `Configuration & encrypted credentials validated (${rec.secret_keys_configured.length} secret field(s) stored via AES-256-GCM keyring). Install rclone or use rclone/rclone Docker image to execute remote sync.`;
-      }
-    }
+    const ok = tested.ok;
+    const detail = redactSecretStrings(tested.detail, decryptedSecrets);
+    const commandPreview = redactSecretStrings(tested.commandPreview, decryptedSecrets);
 
     const checkedAt = this.nowFn().toISOString();
     rec.last_tested_at = checkedAt;
@@ -542,11 +506,88 @@ export class HostDrManager {
     });
   }
 
-  listRestoreDrills(): HostRestoreDrillListResponse {
+  async listRestoreDrills(): Promise<HostRestoreDrillListResponse> {
     return HostRestoreDrillListResponseSchema.parse({
       object: 'list',
-      results: this.readDrillHistory(),
+      results: await this.readDrillHistory(),
     });
+  }
+
+  private async verifyTableRowCounts(
+    expectedCounts: Record<string, number>,
+  ): Promise<{ ok: boolean; detail: string; errors: string[] }> {
+    if (!this.db) {
+      return {
+        ok: false,
+        detail: 'Database connection unavailable for row-count verification.',
+        errors: ['Database connection unavailable for row-count verification.'],
+      };
+    }
+    const mismatches: string[] = [];
+    const checkedTables: string[] = [];
+    for (const [tableName, expectedCount] of Object.entries(expectedCounts)) {
+      if (!/^[a-z_][a-z0-9_]*$/.test(tableName) || expectedCount < 0) continue;
+      try {
+        const res = await sql<{
+          c: string;
+        }>`SELECT count(*)::text AS c FROM ${sql.table(tableName)}`.execute(this.db);
+        const actual = Number(res.rows[0]?.c ?? Number.NaN);
+        checkedTables.push(`${tableName}=${actual}`);
+        if (!Number.isFinite(actual) || actual < 0) {
+          mismatches.push(`${tableName}: invalid count (${String(res.rows[0]?.c)})`);
+        } else if (actual !== expectedCount) {
+          mismatches.push(`${tableName}: expected ${expectedCount}, got ${actual}`);
+        }
+      } catch (err) {
+        mismatches.push(`${tableName}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (mismatches.length > 0) {
+      const detail = `Table row-count verification failed: ${mismatches.join('; ')}`;
+      return { ok: false, detail, errors: [detail] };
+    }
+    return {
+      ok: true,
+      detail: `Verified ${checkedTables.length} core table(s): ${checkedTables.join(', ')}.`,
+      errors: [],
+    };
+  }
+
+  private async verifySnapshotBlobs(
+    snapshotBlobsDir: string,
+  ): Promise<{ verifiedBlobs: number; errors: string[] }> {
+    let verifiedBlobs = 0;
+    const blobErrors: string[] = [];
+
+    const walkBlobs = async (dir: string): Promise<void> => {
+      if (!(await fileExistsAsync(dir))) return;
+      const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walkBlobs(full);
+        } else if (entry.isFile() && !entry.name.endsWith('.meta.json')) {
+          if (/^[0-9a-fA-F]{64}$/.test(entry.name)) {
+            const actualSha = await sha256FileAsync(full);
+            if (actualSha !== entry.name.toLowerCase()) {
+              blobErrors.push(
+                `Corrupted blob "${entry.name}": expected ${entry.name.toLowerCase()}, got ${actualSha}`,
+              );
+            } else {
+              verifiedBlobs += 1;
+            }
+          } else {
+            verifiedBlobs += 1;
+          }
+        }
+      }
+    };
+
+    if (await fileExistsAsync(snapshotBlobsDir)) {
+      await walkBlobs(snapshotBlobsDir);
+    }
+
+    return { verifiedBlobs, errors: blobErrors };
   }
 
   async runRestoreDrill(
@@ -578,7 +619,7 @@ export class HostDrManager {
     }
 
     const snapshotDir = helpers.resolveSnapshotDir(snapshotId);
-    if (!fs.existsSync(snapshotDir)) {
+    if (!(await fileExistsAsync(snapshotDir))) {
       throw new HttpError(404, 'not_found', `Backup snapshot "${snapshotId}" not found`);
     }
 
@@ -595,11 +636,19 @@ export class HostDrManager {
     let gates: RestoreDrillGateResult[];
     const errors: string[] = [];
 
+    const executorHelpers: HostRestoreDrillExecutorHelpers = {
+      probePostgres: helpers.probePostgres,
+      verifyTableRowCounts: (expectedCounts) => this.verifyTableRowCounts(expectedCounts),
+      verifySnapshotBlobs: (dir) => this.verifySnapshotBlobs(dir),
+      isStorageUp: () => Boolean(this.blobStore),
+    };
+
     if (this.options.restoreDrillExecutor) {
       const custom = await this.options.restoreDrillExecutor({
         snapshotId,
         snapshotDir,
         summary,
+        helpers: executorHelpers,
       });
       verifiedBlobs = custom.verifiedBlobs;
       gates = custom.gates;
@@ -613,12 +662,18 @@ export class HostDrManager {
       const dumpPath = path.join(snapshotDir, 'postgres', 'yesson.dump');
       let gate1Pass = summary.verified;
       let gate1Detail = `Manifest SHA-256 (${summary.manifest_sha256.slice(0, 12)}…) and payload checksums verified.`;
+      const dumpExists = await fileExistsAsync(dumpPath);
+      const checksumsExists = await fileExistsAsync(checksumsPath);
       if (!gate1Pass) {
         gate1Detail = `Snapshot "${snapshotId}" failed SHA-256 manifest or payload checksum verification.`;
         errors.push(gate1Detail);
-      } else if (fs.existsSync(dumpPath) && fs.existsSync(checksumsPath)) {
-        const dumpSha = sha256FileSync(dumpPath);
-        const sumsText = fs.readFileSync(checksumsPath, 'utf8');
+      } else if (summary.database_included && !dumpExists) {
+        gate1Pass = false;
+        gate1Detail = `Snapshot "${snapshotId}" claims database_included=true but postgres/yesson.dump is missing.`;
+        errors.push(gate1Detail);
+      } else if (dumpExists && checksumsExists) {
+        const dumpSha = await sha256FileAsync(dumpPath);
+        const sumsText = await fs.promises.readFile(checksumsPath, 'utf8');
         if (!sumsText.includes(dumpSha)) {
           gate1Pass = false;
           gate1Detail = `PostgreSQL dump SHA-256 mismatch for postgres/yesson.dump (${dumpSha.slice(0, 12)}…).`;
@@ -643,12 +698,17 @@ export class HostDrManager {
         gate2Detail = 'Aborted PostgreSQL restore verification because Gate 1 checksum failed.';
         errors.push(gate2Detail);
       } else if (summary.database_included) {
-        if (pgProbe.status === 'up') {
-          gate2Detail = `Database snapshot payload validated against live ${pgProbe.version ?? 'PostgreSQL 17'}.`;
-        } else {
+        if (pgProbe.status !== 'up') {
           gate2Pass = false;
           gate2Detail = `Snapshot includes database data but PostgreSQL status is "${pgProbe.status}".`;
           errors.push(gate2Detail);
+        } else {
+          const verified = await verifyPgDumpWithPgRestore({ dumpPath });
+          gate2Pass = verified.ok;
+          gate2Detail = verified.detail;
+          if (!gate2Pass) {
+            errors.push(gate2Detail);
+          }
         }
       } else {
         gate2Detail =
@@ -662,7 +722,7 @@ export class HostDrManager {
         duration_ms: Math.max(0, Date.now() - g2Start),
       });
 
-      // Gate 3: Table Row-Count Verification
+      // Gate 3: Strict Table Row-Count Verification (actual !== expectedCount fails!)
       const g3Start = Date.now();
       let gate3Pass = true;
       let gate3Detail = '';
@@ -671,29 +731,11 @@ export class HostDrManager {
         gate3Detail = 'Skipped row-count verification because Gate 2 failed.';
         errors.push(gate3Detail);
       } else if (summary.table_counts && this.db && pgProbe.status === 'up') {
-        const mismatches: string[] = [];
-        const checkedTables: string[] = [];
-        for (const [tableName, expectedCount] of Object.entries(summary.table_counts)) {
-          if (!/^[a-z_][a-z0-9_]*$/.test(tableName) || expectedCount < 0) continue;
-          try {
-            const res = await sql<{
-              c: string;
-            }>`SELECT count(*)::text AS c FROM ${sql.table(tableName)}`.execute(this.db);
-            const actual = Number(res.rows[0]?.c ?? 0);
-            checkedTables.push(`${tableName}=${actual}`);
-            if (actual < 0 || Number.isNaN(actual)) {
-              mismatches.push(`${tableName} invalid count`);
-            }
-          } catch (err) {
-            mismatches.push(`${tableName}: ${err instanceof Error ? err.message : String(err)}`);
-          }
-        }
-        if (mismatches.length > 0) {
-          gate3Pass = false;
-          gate3Detail = `Table verification failed: ${mismatches.join('; ')}`;
-          errors.push(gate3Detail);
-        } else {
-          gate3Detail = `Verified ${checkedTables.length} core table(s): ${checkedTables.join(', ')}.`;
+        const check = await this.verifyTableRowCounts(summary.table_counts);
+        gate3Pass = check.ok;
+        gate3Detail = check.detail;
+        if (!gate3Pass) {
+          errors.push(...check.errors);
         }
       } else {
         gate3Detail =
@@ -707,45 +749,17 @@ export class HostDrManager {
         duration_ms: Math.max(0, Date.now() - g3Start),
       });
 
-      // Gate 4: Content-Addressed Blob SHA-256 Readback Integrity
+      // Gate 4: Async Streaming Content-Addressed Blob SHA-256 Readback Integrity
       const g4Start = Date.now();
-      let gate4Pass = true;
-      const blobErrors: string[] = [];
-      const snapshotBlobsDir = path.join(snapshotDir, 'blobs');
-      const walkBlobs = (dir: string): void => {
-        if (!fs.existsSync(dir)) return;
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            walkBlobs(full);
-          } else if (entry.isFile() && !entry.name.endsWith('.meta.json')) {
-            if (/^[0-9a-fA-F]{64}$/.test(entry.name)) {
-              const actualSha = sha256FileSync(full);
-              if (actualSha !== entry.name.toLowerCase()) {
-                blobErrors.push(
-                  `Corrupted blob "${entry.name}": expected ${entry.name.toLowerCase()}, got ${actualSha}`,
-                );
-              } else {
-                verifiedBlobs += 1;
-              }
-            } else {
-              verifiedBlobs += 1;
-            }
-          }
-        }
-      };
-
-      if (fs.existsSync(snapshotBlobsDir)) {
-        walkBlobs(snapshotBlobsDir);
-      }
-
-      if (blobErrors.length > 0) {
-        gate4Pass = false;
-        errors.push(...blobErrors);
+      const blobCheck = await this.verifySnapshotBlobs(path.join(snapshotDir, 'blobs'));
+      verifiedBlobs = blobCheck.verifiedBlobs;
+      const gate4Pass = blobCheck.errors.length === 0;
+      if (!gate4Pass) {
+        errors.push(...blobCheck.errors);
       }
       const gate4Detail = gate4Pass
         ? `Verified SHA-256 integrity of ${verifiedBlobs} content-addressed blob file(s) in snapshot.`
-        : `Blob integrity check failed (${blobErrors.length} corrupted file(s)): ${blobErrors[0]}`;
+        : `Blob integrity check failed (${blobCheck.errors.length} corrupted file(s)): ${blobCheck.errors[0]}`;
       gates.push({
         id: 'blob_integrity',
         label: '4. Content-Addressed Blob SHA-256 Integrity',
@@ -759,6 +773,8 @@ export class HostDrManager {
       const storageUp = Boolean(this.blobStore);
       const gate5Pass =
         gate1Pass &&
+        gate2Pass &&
+        gate3Pass &&
         gate4Pass &&
         storageUp &&
         (!summary.database_included || pgProbe.status === 'up');

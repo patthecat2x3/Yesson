@@ -1,3 +1,5 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { ServerProfile } from './server-config';
 
 export interface DesktopConfig {
@@ -31,66 +33,32 @@ export const DEFAULT_DESKTOP_CONFIG: DesktopConfig = {
   onboardingCompleted: false,
 };
 
-interface TauriGlobal {
-  core?: {
-    invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-  };
-  event?: {
-    listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
-  };
-}
-
-function getTauriGlobal(): TauriGlobal | null {
-  if (typeof window === 'undefined') return null;
-  const win = window as unknown as {
-    __TAURI__?: TauriGlobal;
-    __TAURI_INTERNALS__?: {
-      invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-    };
-  };
-  if (win.__TAURI__?.core?.invoke) {
-    return win.__TAURI__;
-  }
-  if (win.__TAURI_INTERNALS__?.invoke) {
-    return {
-      core: { invoke: win.__TAURI_INTERNALS__.invoke },
-      ...(win.__TAURI__?.event ? { event: win.__TAURI__.event } : {}),
-    };
-  }
-  return null;
-}
-
 /**
  * Returns true only when running inside the Tauri v2 Desktop WebView.
+ * Uses `@tauri-apps/api/core` (`isTauri`) so `withGlobalTauri: false` is enforced.
  * Always returns false in standard browsers and Playwright web E2E tests.
  */
 export function isDesktopApp(): boolean {
   if (typeof window === 'undefined') return false;
-  const win = window as unknown as {
-    __TAURI__?: unknown;
-    __TAURI_INTERNALS__?: unknown;
-  };
-  return Boolean(win.__TAURI_INTERNALS__ || win.__TAURI__);
+  return isTauri();
 }
 
 export async function invokeDesktop<T>(
   cmd: string,
   args?: Record<string, unknown>,
 ): Promise<T | null> {
-  const tauri = getTauriGlobal();
-  if (!tauri?.core?.invoke) return null;
-  return tauri.core.invoke<T>(cmd, args);
+  if (!isDesktopApp()) return null;
+  return invoke<T>(cmd, args);
 }
 
 export async function listenDesktopEvent<T>(
   eventName: string,
   handler: (payload: T) => void,
 ): Promise<() => void> {
-  const tauri = getTauriGlobal();
-  if (!tauri?.event?.listen) {
+  if (!isDesktopApp()) {
     return () => {};
   }
-  return tauri.event.listen<T>(eventName, (ev) => {
+  return listen<T>(eventName, (ev) => {
     handler(ev.payload);
   });
 }
@@ -276,16 +244,6 @@ export interface DesktopHostConfig {
     baseBackoffMs: number;
     maxBackoffMs: number;
     pollIntervalMs: number;
-  };
-  binaries: {
-    postgresBin: string | null;
-    postgresArgs: string[];
-    pgCtlBin: string | null;
-    initdbBin: string | null;
-    serverBin: string | null;
-    serverArgs: string[];
-    webDistDir: string | null;
-    workingDir: string | null;
   };
 }
 

@@ -62,6 +62,7 @@ import { HttpError } from '../blocks/errors.js';
 import { createCryptoKeyring, type CryptoKeyring } from '../security/crypto-keyring.js';
 import type { InstanceSecurityConfigService } from '../security/instance-config-service.js';
 import { isLoopbackHostname, isLoopbackOrUnixSocketHost } from '../security/local-only-guard.js';
+import { fileExistsAsync, sha256FileAsync } from './dr-executors.js';
 import {
   HostDrManager,
   type HostRestoreDrillExecutor,
@@ -716,6 +717,15 @@ export class HostingControlPlaneService {
     const pgProbe = await this.probePostgres();
     const bootstrapMode = pgProbe.status !== 'up';
 
+    if (!this.options.backupExecutor && !bootstrapMode) {
+      throw new HttpError(
+        501,
+        'service_unavailable',
+        'Database backup executor (pg_dump) is not configured on this server; refusing to fabricate a verified database backup.',
+        { reason: 'backup_executor_unavailable', database_included: false },
+      );
+    }
+
     const suffix = crypto.randomBytes(3).toString('hex');
     const kindTag = request.kind.replace(/_/g, '-');
     const snapshotId = `${formatSnapshotTimestamp(now)}-${kindTag}-${suffix}`;
@@ -728,33 +738,39 @@ export class HostingControlPlaneService {
     let tableCounts: Record<string, number> | undefined;
     let extraSizeBytes = 0;
 
-    if (this.options.backupExecutor) {
-      const execResult = await this.options.backupExecutor({
-        snapshotId,
-        snapshotDir,
-        request,
-        bootstrapMode,
-      });
-      databaseIncluded = execResult.databaseIncluded;
-      blobsIncluded = execResult.blobsIncluded;
-      tableCounts = execResult.tableCounts;
-      extraSizeBytes = execResult.extraSizeBytes ?? 0;
-    } else {
-      databaseIncluded = !bootstrapMode;
-      if (request.include_blobs && fs.existsSync(this.config.blobStoreLocalDir)) {
-        const destBlobsDir = path.join(snapshotDir, 'blobs');
-        const copiedBytes = await this.copyDirectoryFiles(
-          this.config.blobStoreLocalDir,
-          destBlobsDir,
-        );
-        blobsIncluded = true;
-        extraSizeBytes += copiedBytes;
+    try {
+      if (this.options.backupExecutor) {
+        const execResult = await this.options.backupExecutor({
+          snapshotId,
+          snapshotDir,
+          request,
+          bootstrapMode,
+        });
+        databaseIncluded = execResult.databaseIncluded;
+        blobsIncluded = execResult.blobsIncluded;
+        tableCounts = execResult.tableCounts;
+        extraSizeBytes = execResult.extraSizeBytes ?? 0;
+        if (databaseIncluded && !tableCounts && !bootstrapMode) {
+          tableCounts = await this.collectLiveTableCounts();
+        }
       } else {
-        blobsIncluded = false;
+        // Bootstrap mode (PostgreSQL stopped/unconfigured): never fabricate database_included=true
+        databaseIncluded = false;
+        if (request.include_blobs && (await fileExistsAsync(this.config.blobStoreLocalDir))) {
+          const destBlobsDir = path.join(snapshotDir, 'blobs');
+          const copiedBytes = await this.copyDirectoryFiles(
+            this.config.blobStoreLocalDir,
+            destBlobsDir,
+          );
+          blobsIncluded = true;
+          extraSizeBytes += copiedBytes;
+        } else {
+          blobsIncluded = false;
+        }
       }
-      if (!bootstrapMode) {
-        tableCounts = await this.collectLiveTableCounts();
-      }
+    } catch (err) {
+      await fs.promises.rm(snapshotDir, { recursive: true, force: true }).catch(() => {});
+      throw err;
     }
 
     const payloadObj = {
@@ -793,11 +809,16 @@ export class HostingControlPlaneService {
     await fs.promises.writeFile(manifestPath, manifestText, { encoding: 'utf8', mode: 0o600 });
     const manifestSha = sha256Hex(manifestText);
 
-    const checksumsText = [
+    const checksumLines = [
       `${payloadSha}  ${BACKUP_PAYLOAD_FILENAME}`,
       `${manifestSha}  ${BACKUP_MANIFEST_FILENAME}`,
-      '',
-    ].join('\n');
+    ];
+    const dumpPath = path.join(snapshotDir, 'postgres', 'yesson.dump');
+    if (await fileExistsAsync(dumpPath)) {
+      const dumpSha = await sha256FileAsync(dumpPath);
+      checksumLines.push(`${dumpSha}  postgres/yesson.dump`);
+    }
+    const checksumsText = `${checksumLines.join('\n')}\n`;
     await fs.promises.writeFile(path.join(snapshotDir, BACKUP_CHECKSUMS_FILENAME), checksumsText, {
       encoding: 'utf8',
       mode: 0o600,
@@ -945,14 +966,21 @@ export class HostingControlPlaneService {
       );
     }
 
-    if (this.options.rollbackExecutor) {
-      await this.options.rollbackExecutor({
-        backupId: summary.id,
-        snapshotDir,
-        manifestSha256: summary.manifest_sha256,
-        ...(request.reason ? { reason: request.reason } : {}),
-      });
+    if (!this.options.rollbackExecutor) {
+      throw new HttpError(
+        501,
+        'service_unavailable',
+        'Host rollback executor (pg_restore) is not configured on this server; refusing to report rolled_back without executing a restore.',
+        { reason: 'rollback_executor_unavailable' },
+      );
     }
+
+    await this.options.rollbackExecutor({
+      backupId: summary.id,
+      snapshotDir,
+      manifestSha256: summary.manifest_sha256,
+      ...(request.reason ? { reason: request.reason } : {}),
+    });
 
     const pgProbe = await this.probePostgres();
     const nextState: StoredUpgradeState = {
@@ -1015,7 +1043,7 @@ export class HostingControlPlaneService {
     return this.storageMigrationManager.cutoverStorageDriver(request);
   }
 
-  getDrConfig(): HostDrConfigResponse {
+  async getDrConfig(): Promise<HostDrConfigResponse> {
     return this.drManager.getDrConfig();
   }
 
@@ -1035,7 +1063,7 @@ export class HostingControlPlaneService {
     return this.drManager.testRemote(remoteId);
   }
 
-  listRestoreDrills(): HostRestoreDrillListResponse {
+  async listRestoreDrills(): Promise<HostRestoreDrillListResponse> {
     return this.drManager.listRestoreDrills();
   }
 

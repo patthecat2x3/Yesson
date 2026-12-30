@@ -115,7 +115,7 @@ export async function registerHostingRoutes(
 
       // MS-17 Part 2: Tier-3 rclone Remotes, Backup/Mirror Schedule & 5-Gate Restore Drill
       hostAdminApp.get('/dr/config', async (_request, reply) => {
-        const config = hostingService.getDrConfig();
+        const config = await hostingService.getDrConfig();
         return reply.status(200).send(config);
       });
 
@@ -144,7 +144,7 @@ export async function registerHostingRoutes(
       });
 
       hostAdminApp.get('/dr/restore-drills', async (_request, reply) => {
-        const drills = hostingService.listRestoreDrills();
+        const drills = await hostingService.listRestoreDrills();
         return reply.status(200).send(drills);
       });
 

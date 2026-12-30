@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createInitialDesktopTabsState,
   desktopTabsReducer,
@@ -6,7 +8,33 @@ import {
 } from '../hooks/useDesktopTabs';
 import type { NavLocation } from '../types/workspace';
 import { buildYessonDeepLink, parseYessonDeepLink } from './deep-link';
-import { DEFAULT_DESKTOP_CONFIG, isDesktopApp } from './desktop-bridge';
+import {
+  DEFAULT_DESKTOP_CONFIG,
+  desktopGetConfig,
+  desktopTakePendingDeepLink,
+  hostStart,
+  invokeDesktop,
+  isDesktopApp,
+  listenDesktopEvent,
+} from './desktop-bridge';
+
+const tauriMocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  isTauri: vi.fn(() => {
+    if (typeof window === 'undefined') return false;
+    return '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>);
+  }),
+  listen: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: tauriMocks.invoke,
+  isTauri: tauriMocks.isTauri,
+}));
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: tauriMocks.listen,
+}));
 import {
   formatServerDisplayLabel,
   getApiBaseUrl,
@@ -165,17 +193,94 @@ describe('deep-link (yesson:// URI parser & builder)', () => {
   });
 });
 
-describe('desktop-bridge runtime detection', () => {
+describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () => {
   afterEach(() => {
     delete (globalThis as Record<string, unknown>)['window'];
+    tauriMocks.invoke.mockReset();
+    tauriMocks.listen.mockReset();
   });
 
-  it('returns false in Node/browser and true when Tauri v2 internals are present', () => {
+  it('enforces withGlobalTauri: false in tauri.conf.json and uses @tauri-apps/api/core isTauri()', () => {
+    const tauriConfPath = path.resolve(
+      import.meta.dirname,
+      '../../../desktop/src-tauri/tauri.conf.json',
+    );
+    const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8')) as {
+      app?: { withGlobalTauri?: boolean };
+    };
+    expect(tauriConf.app?.withGlobalTauri).toBe(false);
+
     expect(isDesktopApp()).toBe(false);
     expect(DEFAULT_DESKTOP_CONFIG.activeServerUrl).toBeNull();
 
+    // Legacy window.__TAURI__ alone must NOT enable desktop mode once migrated to @tauri-apps/api
+    (globalThis as Record<string, unknown>)['window'] = {
+      __TAURI__: { core: { invoke: vi.fn() } },
+    };
+    expect(isDesktopApp()).toBe(false);
+
     (globalThis as Record<string, unknown>)['window'] = { __TAURI_INTERNALS__: {} };
     expect(isDesktopApp()).toBe(true);
+  });
+
+  it('routes invokeDesktop and listenDesktopEvent strictly through @tauri-apps/api/core and @tauri-apps/api/event', async () => {
+    // Outside Tauri WebView -> safe browser no-op fallbacks
+    expect(await invokeDesktop('desktop_get_config')).toBeNull();
+    const noopUnsub = await listenDesktopEvent('yesson://deep-link', vi.fn());
+    expect(typeof noopUnsub).toBe('function');
+    expect(tauriMocks.invoke).not.toHaveBeenCalled();
+    expect(tauriMocks.listen).not.toHaveBeenCalled();
+
+    // Inside Tauri v2 WebView (withGlobalTauri: false, __TAURI_INTERNALS__ present)
+    (globalThis as Record<string, unknown>)['window'] = { __TAURI_INTERNALS__: {} };
+
+    tauriMocks.invoke
+      .mockResolvedValueOnce({ ...DEFAULT_DESKTOP_CONFIG, onboardingCompleted: true })
+      .mockResolvedValueOnce('yesson://page/page-42')
+      .mockResolvedValueOnce({ state: 'running' });
+
+    const cfg = await desktopGetConfig();
+    expect(cfg.onboardingCompleted).toBe(true);
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('desktop_get_config', undefined);
+
+    const link = await desktopTakePendingDeepLink();
+    expect(link).toBe('yesson://page/page-42');
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('desktop_take_pending_deep_link', undefined);
+
+    const started = await hostStart();
+    expect(started).toEqual({ state: 'running' });
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('host_start', undefined);
+
+    // Event listeners preserve deep-link, tray, shortcut, and server-picker IPC
+    const unsubSpy = vi.fn();
+    const handlers = new Map<string, (ev: { payload: unknown }) => void>();
+    tauriMocks.listen.mockImplementation(
+      async (eventName: string, cb: (ev: { payload: unknown }) => void) => {
+        handlers.set(eventName, cb);
+        return unsubSpy;
+      },
+    );
+
+    const deepLinkSpy = vi.fn();
+    const quickSearchSpy = vi.fn();
+    const serverPickerSpy = vi.fn();
+
+    const u1 = await listenDesktopEvent<string>('yesson://deep-link', deepLinkSpy);
+    const u2 = await listenDesktopEvent<void>('yesson://open-quick-search', quickSearchSpy);
+    const u3 = await listenDesktopEvent<void>('yesson://open-server-picker', serverPickerSpy);
+
+    handlers.get('yesson://deep-link')?.({ payload: 'yesson://page/abc' });
+    handlers.get('yesson://open-quick-search')?.({ payload: undefined });
+    handlers.get('yesson://open-server-picker')?.({ payload: undefined });
+
+    expect(deepLinkSpy).toHaveBeenCalledWith('yesson://page/abc');
+    expect(quickSearchSpy).toHaveBeenCalledTimes(1);
+    expect(serverPickerSpy).toHaveBeenCalledTimes(1);
+
+    u1();
+    u2();
+    u3();
+    expect(unsubSpy).toHaveBeenCalledTimes(3);
   });
 });
 

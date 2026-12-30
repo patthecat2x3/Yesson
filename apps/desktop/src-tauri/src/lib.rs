@@ -377,9 +377,9 @@ fn host_get_config(host: State<'_, Arc<HostManager>>) -> Result<HostConfig, Stri
 #[tauri::command]
 fn host_save_config(
     host: State<'_, Arc<HostManager>>,
-    config: HostConfig,
+    config: serde_json::Value,
 ) -> Result<HostConfig, String> {
-    host.save_config(config)
+    host.save_config_from_ipc(config)
 }
 
 #[tauri::command]
@@ -508,9 +508,15 @@ pub fn run() {
                 .app_local_data_dir()
                 .unwrap_or_else(|_| host_config_dir.clone())
                 .join("local-host");
-            let host_manager = Arc::new(HostManager::load_or_default(
+            let exe_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+            let resource_dir = handle.path().resource_dir().ok();
+            let host_manager = Arc::new(HostManager::load_or_default_with_bundle(
                 host_config_dir.join("host-config.json"),
                 host_data_dir,
+                exe_dir.as_deref(),
+                resource_dir.as_deref(),
             ));
 
             let log_emit_handle = handle.clone();

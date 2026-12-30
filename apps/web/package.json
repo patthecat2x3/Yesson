@@ -14,6 +14,7 @@
     "@radix-ui/react-slot": "^1.1.2",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.15.1",
+    "@tauri-apps/api": "^2.13.0",
     "@yesson/contracts": "workspace:*",
     "@yesson/editor": "workspace:*",
     "@yesson/formula": "workspace:*",

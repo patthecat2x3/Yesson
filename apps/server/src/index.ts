@@ -1,9 +1,11 @@
 import { buildServer } from './app.js';
 import { loadConfig } from './config.js';
+import { createProductionHostingExecutors } from './modules/hosting/dr-executors.js';
 
 async function main() {
   const config = loadConfig();
-  const app = await buildServer({ config });
+  const hosting = createProductionHostingExecutors(config);
+  const app = await buildServer({ config, hosting });
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, 'Shutting down Yesson server');
