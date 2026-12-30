@@ -57,4 +57,11 @@ export {
   type HttpMcpServerOptions,
   type RunningHttpMcpServer,
 } from './transports/http.js';
+export {
+  DEFAULT_MCP_RATE_LIMIT_MAX,
+  DEFAULT_MCP_RATE_LIMIT_WINDOW_MS,
+  McpHttpRateLimiter,
+  type McpRateLimitDecision,
+  type McpRateLimitOptions,
+} from './transports/rate-limit.js';
 export { startStdioMcpServer, type StdioMcpOptions } from './transports/stdio.js';

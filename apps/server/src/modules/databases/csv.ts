@@ -407,6 +407,7 @@ export async function exportCollectionToCsv(
   db: Kysely<Database>,
   collectionId: string,
   input: CsvExportRequest,
+  aclOptions?: { actorId: string | null; enforceAcl: boolean },
 ): Promise<{ filename: string; csv: string; rowCount: number }> {
   const detail = await service.getCollection(input.workspace_id, collectionId);
   const scope = input.scope ?? 'view';
@@ -468,16 +469,20 @@ export async function exportCollectionToCsv(
 
   while (safetyPages < 200) {
     safetyPages += 1;
-    const page = await service.queryCollection(collectionId, {
-      workspace_id: input.workspace_id,
-      filter: viewFilter,
-      sorts: viewSorts,
-      page_size: 500,
-      cursor,
-      include_total: false,
-      timezone: input.timezone ?? 'UTC',
-      actor_id: input.actor_id ?? null,
-    });
+    const page = await service.queryCollection(
+      collectionId,
+      {
+        workspace_id: input.workspace_id,
+        filter: viewFilter,
+        sorts: viewSorts,
+        page_size: 500,
+        cursor,
+        include_total: false,
+        timezone: input.timezone ?? 'UTC',
+        actor_id: aclOptions?.actorId ?? input.actor_id ?? null,
+      },
+      aclOptions,
+    );
     for (const r of page.results) {
       allRows.push({ row: r });
     }
@@ -485,7 +490,7 @@ export async function exportCollectionToCsv(
     cursor = page.next_cursor;
   }
 
-  // Batch-resolve relation target titles (zero N+1)
+  // Batch-resolve relation target titles (zero N+1) with strict target ACL filtering (BUG-035)
   const relationPropIds = exportProps.filter((p) => p.type === 'relation').map((p) => p.id);
   const relationTargetIds = new Set<string>();
   if (relationPropIds.length > 0) {
@@ -503,14 +508,27 @@ export async function exportCollectionToCsv(
 
   const relationTitles = new Map<string, string>();
   if (relationTargetIds.size > 0) {
-    const targetBlocks = await db
-      .selectFrom('block')
-      .select(['id', 'title'])
-      .where('workspace_id', '=', input.workspace_id)
-      .where('id', 'in', Array.from(relationTargetIds))
-      .execute();
-    for (const b of targetBlocks) {
-      relationTitles.set(b.id, b.title || 'Untitled');
+    let readableTargetIds = Array.from(relationTargetIds);
+    const perms = service.getPermissionsService();
+    if (perms && aclOptions?.enforceAcl) {
+      const allowed = await perms.getReadableBlockIds(
+        input.workspace_id,
+        aclOptions.actorId,
+        readableTargetIds,
+      );
+      readableTargetIds = readableTargetIds.filter((id) => allowed.has(id));
+    }
+    if (readableTargetIds.length > 0) {
+      const targetBlocks = await db
+        .selectFrom('block')
+        .select(['id', 'title'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('id', 'in', readableTargetIds)
+        .where('deleted_at', 'is', null)
+        .execute();
+      for (const b of targetBlocks) {
+        relationTitles.set(b.id, b.title || 'Untitled');
+      }
     }
   }
 

@@ -434,6 +434,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   }
 
   app.setErrorHandler((error, request, reply) => {
+    const isProduction =
+      config.nodeEnv === 'production' || process.env['NODE_ENV'] === 'production';
+
     if (error instanceof HttpError) {
       if (
         error.statusCode === 429 &&
@@ -443,10 +446,16 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       ) {
         reply.header('Retry-After', String(error.details['retry_after_seconds']));
       }
-      const envelope = createApiError(error.statusCode, error.code, error.message, {
-        requestId: request.id,
-        ...(error.details !== undefined ? { details: error.details } : {}),
-      });
+      const redact500 = isProduction && error.statusCode >= 500;
+      const envelope = createApiError(
+        error.statusCode,
+        error.code,
+        redact500 ? 'Internal server error' : error.message,
+        {
+          requestId: request.id,
+          ...(!redact500 && error.details !== undefined ? { details: error.details } : {}),
+        },
+      );
       return reply.status(envelope.status).send(envelope);
     }
 
@@ -455,10 +464,17 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       typeof (error as { statusCode?: unknown }).statusCode === 'number'
         ? (error as { statusCode: number }).statusCode
         : 500;
+    const safeStatus = statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
+    const safeMessage =
+      safeStatus >= 500 && isProduction
+        ? 'Internal server error'
+        : error instanceof Error
+          ? error.message
+          : 'Internal server error';
     const envelope = createApiError(
-      statusCode >= 400 && statusCode <= 599 ? statusCode : 500,
-      statusCode === 400 ? 'validation_error' : 'internal_error',
-      error instanceof Error ? error.message : 'Internal server error',
+      safeStatus,
+      safeStatus === 400 ? 'validation_error' : 'internal_error',
+      safeMessage,
       { requestId: request.id },
     );
     return reply.status(envelope.status).send(envelope);
@@ -794,6 +810,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         securityPolicyService,
         authAdapter,
         rateLimitService,
+        allowedOrigins: config.corsAllowedOrigins,
+        trustProxy: config.trustProxy,
         requireAuth: config.requireAuth,
         allowActorSpoofing: config.allowActorSpoofing,
         ...(config.valkeyUrl ? { valkeyUrl: config.valkeyUrl } : {}),
@@ -811,6 +829,60 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       await realtimeBundle.broadcaster.start();
       await realtimeBundle.server.listen();
       databaseBroadcaster ??= realtimeBundle.broadcaster;
+
+      // Live WebSocket revocation hook on permission, membership, session, or lock changes (BUG-039)
+      const activeRealtime = realtimeBundle;
+      app.addHook('onResponse', async (request, reply) => {
+        if (reply.statusCode < 200 || reply.statusCode >= 300) return;
+        const method = request.method.toUpperCase();
+        if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+
+        const routeUrl = request.routeOptions?.url ?? '';
+        const params = (request.params ?? {}) as Record<string, string | undefined>;
+        const body =
+          request.body && typeof request.body === 'object'
+            ? (request.body as Record<string, unknown>)
+            : {};
+
+        if (
+          (routeUrl === '/api/pages/:id' || routeUrl === '/internal/pages/:id') &&
+          body['is_locked'] === true &&
+          params['id']
+        ) {
+          activeRealtime.revokeConnections({
+            blockId: params['id'],
+            onlyWriters: true,
+            reason: 'Page locked',
+          });
+        } else if (
+          routeUrl.includes('/permissions') ||
+          routeUrl.includes('/share') ||
+          routeUrl.includes('/general-access') ||
+          routeUrl.includes('/restrict-access')
+        ) {
+          const blockId = params['id'] ?? params['blockId'] ?? params['pageId'];
+          if (blockId) {
+            activeRealtime.revokeConnections({
+              blockId,
+              reason: 'Page permissions updated',
+            });
+          }
+        } else if (
+          routeUrl.includes('/members/') ||
+          routeUrl === '/api/auth/logout' ||
+          routeUrl.includes('/sessions')
+        ) {
+          const targetUserId = params['userId'] ?? request.authSession?.user.id;
+          const targetWsId = params['workspaceId'];
+          if (targetUserId) {
+            activeRealtime.revokeConnections({
+              userId: targetUserId,
+              ...(targetWsId ? { workspaceId: targetWsId } : {}),
+              reason: 'Session or membership revoked',
+            });
+          }
+        }
+      });
     }
 
     const databasesService = new DatabasesService(db, permissionsService);
@@ -869,6 +941,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
 
     // MS-19: Opt-In Mandatory-ACL RAG Infrastructure routes (/api/workspaces/:workspaceId/rag/*)
     registerRagRoutes(app, {
+      db,
       ragIndexingService,
       hybridRetrievalService,
       ragBackfillService,

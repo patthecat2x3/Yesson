@@ -2,11 +2,14 @@ import { Redis as HocuspocusRedisExtension } from '@hocuspocus/extension-redis';
 import {
   Hocuspocus,
   type Extension,
+  type beforeHandleMessagePayload,
   type onAuthenticatePayload,
   type onChangePayload,
   type onConnectPayload,
+  type onDisconnectPayload,
   type onLoadDocumentPayload,
   type onStoreDocumentPayload,
+  type onUpgradePayload,
 } from '@hocuspocus/server';
 import {
   DatabaseRoomEventSchema,
@@ -17,12 +20,15 @@ import {
   createUuidV7,
   formatDatabaseRoomName,
   isUuidV7,
+  levelSatisfiesAction,
   parseRealtimeRoomName,
 } from '@yesson/contracts';
+import type { IncomingMessage } from 'node:http';
 import { Redis as IoRedis } from 'ioredis';
 import type { Kysely } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../db/types.js';
+import { HttpError } from '../modules/blocks/errors.js';
 import type { AuthAdapter } from '../modules/identity/auth-adapter.js';
 import type { PermissionsService } from '../modules/permissions/service.js';
 import {
@@ -37,6 +43,13 @@ export { parseValkeyUrl, type ParsedValkeyConnectionConfig };
 
 export const YESSON_PG_LOAD_ORIGIN = 'yesson-pg-load';
 export const HOCUSPOCUS_REDIS_ORIGIN = '__hocuspocus__redis__origin__';
+export const DEFAULT_WS_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024; // 4 MiB (BUG-039)
+export const DEFAULT_WS_MAX_MESSAGES_PER_WINDOW = 2_000;
+export const DEFAULT_WS_MESSAGE_WINDOW_MS = 10_000;
+export const DEFAULT_WS_MAX_TOTAL_ROOMS = 5_000;
+export const DEFAULT_WS_MAX_ROOMS_PER_USER = 100;
+
+export type WsTrustProxyOption = boolean | number | string | string[];
 
 export interface RealtimeServerOptions extends YjsPersistenceOptions {
   db?: Kysely<Database>;
@@ -70,6 +83,18 @@ export interface RealtimeServerOptions extends YjsPersistenceOptions {
   maxDebounce?: number;
   address?: string;
   port?: number;
+  /** Allowed browser `Origin` headers (matches `CORS_ALLOWED_ORIGINS`). */
+  allowedOrigins?: readonly string[];
+  /** Matches `TRUST_PROXY` configuration so client IP resolution never blindly trusts `X-Forwarded-For`. */
+  trustProxy?: WsTrustProxyOption;
+  /** Maximum WebSocket frame/payload size in bytes (default: 4 MiB). */
+  maxPayloadBytes?: number;
+  /** Per-connection WebSocket message rate limit configuration. */
+  messageRateLimit?: { maxMessages?: number; windowMs?: number };
+  /** Maximum total active document rooms on this replica (default: 5000). */
+  maxTotalRooms?: number;
+  /** Maximum concurrent room connections per authenticated user (default: 100). */
+  maxRoomsPerUser?: number;
   /** Optional unified RateLimitService enforcing `ws_upgrade` sliding-window limits. */
   rateLimitService?: RateLimitService;
   /**
@@ -87,6 +112,7 @@ export interface HocuspocusRoomAuthContext {
   collectionId?: string;
   permissionLevel: EffectivePermissionLevel;
   readOnly: boolean;
+  isLocked: boolean;
 }
 
 export interface AuthenticateHocuspocusOptions {
@@ -94,6 +120,96 @@ export interface AuthenticateHocuspocusOptions {
   securityPolicyService?: SecurityPolicyService;
   requireAuth?: boolean;
   allowActorSpoofing?: boolean;
+}
+
+function normalizeWsOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed === '*') {
+    return null;
+  }
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === 'tauri://localhost' ||
+    lower === 'http://tauri.localhost' ||
+    lower === 'https://tauri.localhost'
+  ) {
+    return lower;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== 'http:' &&
+      parsed.protocol !== 'https:' &&
+      parsed.protocol !== 'tauri:'
+    ) {
+      return null;
+    }
+    return parsed.protocol === 'tauri:'
+      ? `tauri://${parsed.host.toLowerCase()}`
+      : parsed.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates the WebSocket `Origin` header against the configured CORS allowlist (BUG-039).
+ * Non-browser clients omitting `Origin` are permitted; browser requests with an `Origin`
+ * must match an entry in `allowedOrigins` when configured.
+ */
+export function validateWsOrigin(
+  originHeader: string | string[] | undefined,
+  allowedOrigins: readonly string[] | undefined,
+): { allowed: boolean; reason?: string } {
+  if (!allowedOrigins || allowedOrigins.length === 0) {
+    return { allowed: true };
+  }
+  const rawOrigin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
+  if (!rawOrigin || rawOrigin.trim().length === 0) {
+    return { allowed: true };
+  }
+  const normalized = normalizeWsOrigin(rawOrigin);
+  if (!normalized) {
+    return { allowed: false, reason: `Forbidden WebSocket Origin: ${rawOrigin}` };
+  }
+  const allowedSet = new Set(
+    allowedOrigins.map((o) => normalizeWsOrigin(o)).filter((o): o is string => Boolean(o)),
+  );
+  if (!allowedSet.has(normalized)) {
+    return { allowed: false, reason: `Forbidden WebSocket Origin: ${rawOrigin}` };
+  }
+  return { allowed: true };
+}
+
+/**
+ * Resolves the client IP for WebSocket connections respecting `TRUST_PROXY` (BUG-039).
+ * When `trustProxy` is disabled/falsy, `X-Forwarded-For` is ignored to prevent spoofing.
+ */
+export function resolveWsClientIp(
+  request: Partial<Pick<IncomingMessage, 'headers' | 'socket'>> | undefined,
+  trustProxy: WsTrustProxyOption = false,
+): string {
+  const remoteAddr = request?.socket?.remoteAddress?.trim() || '127.0.0.1';
+  if (!trustProxy) {
+    return remoteAddr;
+  }
+  const rawXff = request?.headers?.['x-forwarded-for'];
+  const xffStr = Array.isArray(rawXff) ? rawXff.join(',') : rawXff;
+  if (!xffStr || xffStr.trim().length === 0) {
+    return remoteAddr;
+  }
+  const parts = xffStr
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (parts.length === 0) {
+    return remoteAddr;
+  }
+  if (typeof trustProxy === 'number' && trustProxy > 0) {
+    const idx = Math.max(0, parts.length - trustProxy);
+    return parts[idx] ?? remoteAddr;
+  }
+  return parts[0] ?? remoteAddr;
 }
 
 /**
@@ -210,21 +326,30 @@ export async function authenticateHocuspocusRoom(
     }
   }
 
-  // 4. Enforce read vs read-write permissions via `permissions.can(...)`
-  const canRead = await permissionsService.can(workspaceId, targetBlockId, actorId, 'read');
-  if (!canRead) {
+  // 4. Enforce read vs read-write permissions in ONE evaluate() CTE call (BUG-039)
+  const eff = await permissionsService.evaluate(workspaceId, targetBlockId, actorId);
+  if (!levelSatisfiesAction(eff.level, 'read')) {
     throw new Error('Unauthorized: access denied to document room');
   }
 
-  const canEditContent = await permissionsService.can(
-    workspaceId,
-    targetBlockId,
-    actorId,
-    'edit_content',
-  );
-  const eff = await permissionsService.evaluate(workspaceId, targetBlockId, actorId);
+  const canEditContent = levelSatisfiesAction(eff.level, 'edit_content');
 
-  const readOnly = kind === 'db' ? true : !canEditContent;
+  // 5. Enforce block.is_locked at room authentication so locked pages are always read-only (BUG-039)
+  let isLocked = false;
+  if (options.db) {
+    const blockLock = await options.db
+      .selectFrom('block')
+      .select(['is_locked'])
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', targetBlockId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    if (blockLock?.is_locked) {
+      isLocked = true;
+    }
+  }
+
+  const readOnly = kind === 'db' ? true : !canEditContent || isLocked;
   data.connection.readOnly = readOnly;
 
   return {
@@ -235,34 +360,107 @@ export async function authenticateHocuspocusRoom(
     ...(collectionId !== undefined ? { collectionId } : {}),
     permissionLevel: eff.level,
     readOnly,
+    isLocked,
   };
 }
 
+export interface WsSecurityExtensionOptions {
+  rateLimitService?: RateLimitService;
+  allowedOrigins?: readonly string[];
+  trustProxy?: WsTrustProxyOption;
+  maxPayloadBytes?: number;
+  messageRateLimit?: { maxMessages?: number; windowMs?: number };
+  maxTotalRooms?: number;
+}
+
 /**
- * Hocuspocus WebSocket upgrade/connect rate-limiting extension (`P-M15-01`).
- * Rejects excessive WS connection upgrades per client IP using the unified
- * `RateLimitService` (`ws_upgrade` surface) before document loading.
+ * Hocuspocus WebSocket security & DoS protection extension (`P-M15-01`, `BUG-039`):
+ * - Enforces `Origin` allowlist check on upgrade & connect.
+ * - Uses `TRUST_PROXY`-aware IP resolution for `ws_upgrade` rate limits.
+ * - Enforces server-wide active room cap (`maxTotalRooms`).
+ * - Enforces per-message payload size cap (`maxPayloadBytes`) & sliding-window message rate limit.
  */
-export function createWsUpgradeRateLimitExtension(rateLimitService: RateLimitService): Extension {
+export function createWsUpgradeRateLimitExtension(
+  rateLimitServiceOrOptions: RateLimitService | WsSecurityExtensionOptions,
+): Extension {
+  const opts: WsSecurityExtensionOptions =
+    'consume' in rateLimitServiceOrOptions
+      ? { rateLimitService: rateLimitServiceOrOptions }
+      : rateLimitServiceOrOptions;
+
+  const maxPayloadBytes = opts.maxPayloadBytes ?? DEFAULT_WS_MAX_PAYLOAD_BYTES;
+  const maxMessages = opts.messageRateLimit?.maxMessages ?? DEFAULT_WS_MAX_MESSAGES_PER_WINDOW;
+  const messageWindowMs = opts.messageRateLimit?.windowMs ?? DEFAULT_WS_MESSAGE_WINDOW_MS;
+  const maxTotalRooms = opts.maxTotalRooms ?? DEFAULT_WS_MAX_TOTAL_ROOMS;
+  const msgBuckets = new Map<string, number[]>();
+
   return {
     extensionName: 'yesson-ws-rate-limit',
 
+    async onUpgrade(data: onUpgradePayload): Promise<void> {
+      const originCheck = validateWsOrigin(data.request?.headers?.['origin'], opts.allowedOrigins);
+      if (!originCheck.allowed) {
+        throw new Error(originCheck.reason ?? 'Forbidden WebSocket Origin');
+      }
+    },
+
     async onConnect(data: onConnectPayload): Promise<void> {
-      const remoteAddr = data.request?.socket?.remoteAddress?.trim() || '127.0.0.1';
-      const decision = await rateLimitService.consume('ws_upgrade', `ip:${remoteAddr}`);
-      if (!decision.allowed) {
+      const originCheck = validateWsOrigin(
+        data.requestHeaders?.['origin'] ?? data.request?.headers?.['origin'],
+        opts.allowedOrigins,
+      );
+      if (!originCheck.allowed) {
+        throw new Error(originCheck.reason ?? 'Forbidden WebSocket Origin');
+      }
+
+      if (
+        data.instance &&
+        !data.instance.documents.has(data.documentName) &&
+        data.instance.documents.size >= maxTotalRooms
+      ) {
+        throw new Error(`Room capacity exceeded (${maxTotalRooms} active rooms)`);
+      }
+
+      if (opts.rateLimitService) {
+        const clientIp = resolveWsClientIp(data.request, opts.trustProxy ?? false);
+        const decision = await opts.rateLimitService.consume('ws_upgrade', `ip:${clientIp}`);
+        if (!decision.allowed) {
+          throw new Error(
+            `Rate limit exceeded for WebSocket upgrades. Retry after ${decision.retryAfterSeconds} second(s).`,
+          );
+        }
+      }
+    },
+
+    async beforeHandleMessage(data: beforeHandleMessagePayload): Promise<void> {
+      if (data.update && data.update.byteLength > maxPayloadBytes) {
         throw new Error(
-          `Rate limit exceeded for WebSocket upgrades. Retry after ${decision.retryAfterSeconds} second(s).`,
+          `WebSocket message size ${data.update.byteLength} exceeds maxPayloadBytes (${maxPayloadBytes})`,
         );
       }
+      const now = Date.now();
+      const cutoff = now - messageWindowMs;
+      const existing = msgBuckets.get(data.socketId);
+      const recent = existing ? existing.filter((ts) => ts > cutoff) : [];
+      if (recent.length >= maxMessages) {
+        msgBuckets.set(data.socketId, recent);
+        throw new Error('Rate limit exceeded for WebSocket messages on this connection');
+      }
+      recent.push(now);
+      msgBuckets.set(data.socketId, recent);
+    },
+
+    async onDisconnect(data: onDisconnectPayload): Promise<void> {
+      msgBuckets.delete(data.socketId);
     },
   };
 }
 
 /**
- * Hocuspocus ACL authentication extension (`P-M04-01` / `P-M04-02`).
- * Rejects unauthorized connections (`level === 'none'`) and marks `can_view` /
- * `can_comment` connections read-only so Yjs mutations cannot be pushed.
+ * Hocuspocus ACL authentication extension (`P-M04-01` / `P-M04-02` / `BUG-039`).
+ * Rejects unauthorized connections (`level === 'none'`), marks `can_view` /
+ * `can_comment` / locked pages read-only, enforces per-user active room caps,
+ * and rejects read-only or locked-page mutations before Redis broadcast.
  */
 export function createAclAuthExtension(
   permissionsService: PermissionsService,
@@ -272,13 +470,18 @@ export function createAclAuthExtension(
     requireAuth?: boolean;
     allowActorSpoofing?: boolean;
     securityPolicyService?: SecurityPolicyService;
+    maxRoomsPerUser?: number;
   } = {},
 ): Extension {
+  const maxRoomsPerUser = options.maxRoomsPerUser ?? DEFAULT_WS_MAX_ROOMS_PER_USER;
+  const userSockets = new Map<string, Set<string>>();
+  const socketToUser = new Map<string, string>();
+
   return {
     extensionName: 'yesson-acl-auth',
 
     async onAuthenticate(data: onAuthenticatePayload): Promise<HocuspocusRoomAuthContext> {
-      return authenticateHocuspocusRoom(permissionsService, authAdapter, data, {
+      const ctx = await authenticateHocuspocusRoom(permissionsService, authAdapter, data, {
         ...(db ? { db } : {}),
         ...(options.securityPolicyService
           ? { securityPolicyService: options.securityPolicyService }
@@ -288,6 +491,21 @@ export function createAclAuthExtension(
           ? { allowActorSpoofing: options.allowActorSpoofing }
           : {}),
       });
+
+      if (ctx.actorId) {
+        let sockets = userSockets.get(ctx.actorId);
+        if (!sockets) {
+          sockets = new Set<string>();
+          userSockets.set(ctx.actorId, sockets);
+        }
+        if (!sockets.has(data.socketId) && sockets.size >= maxRoomsPerUser) {
+          throw new Error(`Concurrent WebSocket room cap exceeded (${maxRoomsPerUser} rooms)`);
+        }
+        sockets.add(data.socketId);
+        socketToUser.set(data.socketId, ctx.actorId);
+      }
+
+      return ctx;
     },
 
     async onChange(data: onChangePayload): Promise<void> {
@@ -296,8 +514,22 @@ export function createAclAuthExtension(
         return;
       }
       const ctx = data.context as Partial<HocuspocusRoomAuthContext> | undefined;
-      if (ctx?.readOnly === true) {
-        throw new Error('Forbidden: read-only connection cannot mutate document');
+      if (ctx?.readOnly === true || ctx?.isLocked === true) {
+        throw new Error('Forbidden: read-only or locked connection cannot mutate document');
+      }
+    },
+
+    async onDisconnect(data: onDisconnectPayload): Promise<void> {
+      const userId = socketToUser.get(data.socketId);
+      if (userId) {
+        socketToUser.delete(data.socketId);
+        const sockets = userSockets.get(userId);
+        if (sockets) {
+          sockets.delete(data.socketId);
+          if (sockets.size === 0) {
+            userSockets.delete(userId);
+          }
+        }
       }
     },
   };
@@ -307,6 +539,8 @@ export function createAclAuthExtension(
  * Hocuspocus persistence extension backed by PostgreSQL (`yjs_doc`, `yjs_update`,
  * `page_snapshot`, and `event_outbox`). Skips `db:` rooms and remote Redis-replicated
  * transactions (which were already persisted on the originating server).
+ *
+ * Registered BEFORE Valkey Redis broadcast so locked-page rejections fail before replication (BUG-039).
  */
 export function createPostgresPersistenceExtension(
   persistence: YjsPersistenceService,
@@ -317,6 +551,8 @@ export function createPostgresPersistenceExtension(
   // crash-recovery durability when `onChange` resolves.
   const pendingByDoc = new Map<string, Uint8Array[]>();
   const activeFlushByDoc = new Map<string, Promise<void>>();
+  // Track last authenticated writer per document so debounced `onStoreDocument` records accurate `actor_id` (BUG-039)
+  const lastWriterActorByDoc = new Map<string, string | null>();
 
   const flushDoc = (docKey: string, workspaceId: string, blockId: string): Promise<void> => {
     const existing = activeFlushByDoc.get(docKey);
@@ -371,6 +607,10 @@ export function createPostgresPersistenceExtension(
         return;
       }
       const docKey = `${parsed.workspaceId}:${parsed.resourceId}`;
+      const ctx = data.context as Partial<HocuspocusRoomAuthContext> | undefined;
+      if (ctx?.actorId) {
+        lastWriterActorByDoc.set(docKey, ctx.actorId);
+      }
       const queue = pendingByDoc.get(docKey);
       if (queue) {
         queue.push(data.update);
@@ -390,25 +630,32 @@ export function createPostgresPersistenceExtension(
       if (inflight) {
         await inflight.catch(() => {});
       }
+      const ctx = data.context as Partial<HocuspocusRoomAuthContext> | undefined;
+      const actorId = lastWriterActorByDoc.get(docKey) ?? ctx?.actorId ?? null;
       const fullState = Y.encodeStateAsUpdate(data.document);
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+
+      const maxAttempts = 4;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         try {
-          await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState);
+          await persistence.storeDocument(parsed.workspaceId, parsed.resourceId, fullState, {
+            actorId,
+          });
           break;
         } catch (err: unknown) {
           const code =
             typeof err === 'object' && err !== null ? (err as { code?: string }).code : undefined;
           // Ignore stale debounced writes if the backing block/workspace was permanently deleted
-          if (code === '23503') {
+          if (code === '23503' || (err instanceof HttpError && err.statusCode === 404)) {
             return;
           }
-          // Retry once on transient Postgres deadlock (40P01); ignore if workspace is being torn down
-          if (code === '40P01') {
-            if (attempt === 0) {
-              await new Promise((r) => setTimeout(r, 50));
-              continue;
-            }
+          // Ignore stale debounced writes if the page was locked before debounce fired
+          if (err instanceof HttpError && err.statusCode === 423) {
             return;
+          }
+          // Retry transient Postgres deadlocks (40P01) with exponential backoff; surface if retries exhaust (BUG-039)
+          if (code === '40P01' && attempt < maxAttempts - 1) {
+            await new Promise((r) => setTimeout(r, 50 * Math.pow(2, attempt)));
+            continue;
           }
           throw err;
         }
@@ -583,15 +830,73 @@ export class RealtimeDatabaseBroadcaster {
   }
 }
 
+export interface RealtimeRevocationFilter {
+  workspaceId?: string;
+  userId?: string;
+  blockId?: string;
+  /** When true (e.g., on page lock), disconnect only write-enabled connections (or force read-only). */
+  onlyWriters?: boolean;
+  reason?: string;
+}
+
+/**
+ * Live revocation disconnect hook for active Hocuspocus room connections (BUG-039).
+ * Immediately terminates WebSocket connections affected by permission, membership,
+ * session, or page-lock changes so revoked users cannot keep live read/write access.
+ */
+export function revokeHocuspocusConnections(
+  hocuspocus: Hocuspocus | null,
+  filter: RealtimeRevocationFilter,
+): number {
+  if (!hocuspocus) {
+    return 0;
+  }
+  const reason = filter.reason ?? 'Access revoked';
+  let closed = 0;
+
+  for (const [, doc] of hocuspocus.documents.entries()) {
+    for (const connection of doc.getConnections()) {
+      const ctx = (connection.context ?? {}) as Partial<HocuspocusRoomAuthContext>;
+      if (filter.workspaceId && ctx.workspaceId !== filter.workspaceId) {
+        continue;
+      }
+      if (filter.userId && ctx.actorId !== filter.userId) {
+        continue;
+      }
+      if (filter.blockId && ctx.blockId !== filter.blockId) {
+        continue;
+      }
+      if (filter.onlyWriters && (ctx.readOnly === true || connection.readOnly === true)) {
+        continue;
+      }
+      connection.readOnly = true;
+      connection.close({ code: 4403, reason });
+      closed += 1;
+    }
+  }
+  return closed;
+}
+
 export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocuspocus {
   const persistence =
     options.persistence ??
     (options.db ? new YjsPersistenceService(options.db, options) : undefined);
 
+  const maxPayloadBytes = options.maxPayloadBytes ?? DEFAULT_WS_MAX_PAYLOAD_BYTES;
+
   const extensions: Extension[] = [];
-  if (options.rateLimitService) {
-    extensions.push(createWsUpgradeRateLimitExtension(options.rateLimitService));
-  }
+  // 1. Always register WS security/Origin/room-cap/payload/message-rate-limit extension first (BUG-039)
+  extensions.push(
+    createWsUpgradeRateLimitExtension({
+      ...(options.rateLimitService ? { rateLimitService: options.rateLimitService } : {}),
+      ...(options.allowedOrigins ? { allowedOrigins: options.allowedOrigins } : {}),
+      ...(options.trustProxy !== undefined ? { trustProxy: options.trustProxy } : {}),
+      maxPayloadBytes,
+      ...(options.messageRateLimit ? { messageRateLimit: options.messageRateLimit } : {}),
+      ...(options.maxTotalRooms !== undefined ? { maxTotalRooms: options.maxTotalRooms } : {}),
+    }),
+  );
+  // 2. Register ACL & lock authentication guard
   if (options.permissionsService) {
     extensions.push(
       createAclAuthExtension(options.permissionsService, options.authAdapter, options.db, {
@@ -602,9 +907,18 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
         ...(options.allowActorSpoofing !== undefined
           ? { allowActorSpoofing: options.allowActorSpoofing }
           : {}),
+        ...(options.maxRoomsPerUser !== undefined
+          ? { maxRoomsPerUser: options.maxRoomsPerUser }
+          : {}),
       }),
     );
   }
+  // 3. Register Postgres persistence BEFORE Valkey Redis broadcast so locked-page rejections
+  // fail before updates ever replicate across replicas (BUG-039)
+  if (persistence) {
+    extensions.push(createPostgresPersistenceExtension(persistence, options.onAfterStoreDocument));
+  }
+  // 4. Register Valkey Redis horizontal sync LAST
   if (options.valkeyUrl && options.valkeyUrl.trim().length > 0) {
     extensions.push(
       createValkeyRedisExtension(options.valkeyUrl, {
@@ -613,11 +927,8 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
       }),
     );
   }
-  if (persistence) {
-    extensions.push(createPostgresPersistenceExtension(persistence, options.onAfterStoreDocument));
-  }
 
-  return new Hocuspocus({
+  const server = new Hocuspocus({
     name: options.name ?? 'yesson-hocuspocus',
     quiet: true,
     debounce: options.debounce ?? 2_000,
@@ -626,12 +937,31 @@ export function createRealtimeServer(options: RealtimeServerOptions = {}): Hocus
     ...(options.port !== undefined ? { port: options.port } : {}),
     extensions,
   });
+
+  // Enforce bounded `ws` maxPayload on every `.listen()` call by default (BUG-039)
+  const originalListen = server.listen.bind(server);
+  server.listen = ((portOrCallback?: unknown, callback?: unknown, websocketOptions?: unknown) => {
+    const mergedWsOpts = {
+      maxPayload: maxPayloadBytes,
+      ...(websocketOptions && typeof websocketOptions === 'object'
+        ? (websocketOptions as Record<string, unknown>)
+        : {}),
+    };
+    return originalListen(
+      portOrCallback as Parameters<Hocuspocus['listen']>[0],
+      callback as Parameters<Hocuspocus['listen']>[1],
+      mergedWsOpts as Parameters<Hocuspocus['listen']>[2],
+    );
+  }) as Hocuspocus['listen'];
+
+  return server;
 }
 
 export interface RealtimeBundle {
   server: Hocuspocus;
   broadcaster: RealtimeDatabaseBroadcaster;
   valkeyEnabled: boolean;
+  revokeConnections: (filter: RealtimeRevocationFilter) => number;
   close: () => Promise<void>;
 }
 
@@ -652,6 +982,8 @@ export function createRealtimeBundle(options: RealtimeServerOptions = {}): Realt
     server,
     broadcaster,
     valkeyEnabled: Boolean(options.valkeyUrl && options.valkeyUrl.trim().length > 0),
+    revokeConnections: (filter: RealtimeRevocationFilter) =>
+      revokeHocuspocusConnections(server, filter),
     async close() {
       await broadcaster.close();
       await server.destroy();

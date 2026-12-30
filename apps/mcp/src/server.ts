@@ -206,12 +206,12 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
     },
   );
 
-  // 4. update_blocks
+  // 4. update_blocks (Pre-flight validated with best-effort atomic rollback — BUG-040)
   server.registerTool(
     'update_blocks',
     {
       description:
-        'Surgically update or delete one or more blocks by their ^block-id while preserving block identity and Page History attribution.',
+        'Surgically update or delete one or more blocks by their ^block-id while preserving block identity and Page History attribution. Validates all targets upfront and rolls back prior updates on mid-batch failure.',
       inputSchema: {
         edits: z
           .array(
@@ -226,25 +226,27 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
               delete: z.boolean().optional().describe('Set true to delete this block'),
             }),
           )
-          .min(1),
+          .min(1)
+          .max(50),
       },
     },
     async (args) => {
       try {
-        const results: Array<Record<string, unknown>> = [];
+        // Phase 1: Pre-flight validate every target block and capture snapshots BEFORE any write
+        const prepared: Array<{
+          blockId: string;
+          isDelete: boolean;
+          patchPayload?: Record<string, unknown>;
+          rollbackPayload?: Record<string, unknown>;
+        }> = [];
+
         for (const edit of args.edits) {
+          const existing = await apiClient.getBlock(edit.block_id);
           if (edit.delete) {
-            const deleted = await apiClient.deleteBlock(edit.block_id);
-            results.push(deleted);
+            prepared.push({ blockId: edit.block_id, isDelete: true });
             continue;
           }
-
-          let blockType = edit.type;
-          if (!blockType) {
-            const existing = await apiClient.getBlock(edit.block_id);
-            blockType = existing.type;
-          }
-
+          const blockType = edit.type ?? existing.type;
           const patchPayload = buildBlockPatchPayload(blockType, {
             ...(edit.markdown !== undefined ? { markdown: edit.markdown } : {}),
             ...(edit.text !== undefined ? { text: edit.text } : {}),
@@ -252,11 +254,44 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
             ...(edit.color !== undefined ? { color: edit.color } : {}),
             ...(edit.language !== undefined ? { language: edit.language } : {}),
           });
-
-          const updated = await apiClient.updateBlock(edit.block_id, patchPayload);
-          results.push(updated);
+          const existingContent = (existing as Record<string, unknown>)[existing.type];
+          const rollbackPayload =
+            existingContent && typeof existingContent === 'object'
+              ? { [existing.type]: existingContent }
+              : undefined;
+          prepared.push({
+            blockId: edit.block_id,
+            isDelete: false,
+            patchPayload,
+            ...(rollbackPayload ? { rollbackPayload } : {}),
+          });
         }
-        return okJson({ updated: results });
+
+        // Phase 2: Apply edits with best-effort rollback on mid-batch write error
+        const results: Array<Record<string, unknown>> = [];
+        const appliedRollbacks: Array<{ blockId: string; payload: Record<string, unknown> }> = [];
+        try {
+          for (const op of prepared) {
+            if (op.isDelete) {
+              const deleted = await apiClient.deleteBlock(op.blockId);
+              results.push(deleted);
+            } else {
+              const updated = await apiClient.updateBlock(op.blockId, op.patchPayload!);
+              if (op.rollbackPayload) {
+                appliedRollbacks.push({ blockId: op.blockId, payload: op.rollbackPayload });
+              }
+              results.push(updated);
+            }
+          }
+        } catch (writeErr) {
+          for (let i = appliedRollbacks.length - 1; i >= 0; i -= 1) {
+            const rb = appliedRollbacks[i]!;
+            await apiClient.updateBlock(rb.blockId, rb.payload).catch(() => {});
+          }
+          throw writeErr;
+        }
+
+        return okJson({ updated: results, atomic: true });
       } catch (err) {
         return toToolError(err);
       }

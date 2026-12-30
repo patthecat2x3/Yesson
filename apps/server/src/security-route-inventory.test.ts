@@ -80,8 +80,19 @@ function materializeRouteUrl(
     grantId: string;
     jobId: string;
     slug: string;
+    oauthClientId?: string;
   },
 ): string {
+  const resolveIdParam = (): string => {
+    if (urlTemplate.includes('/blobs/')) return ids.blobId;
+    if (urlTemplate.includes('/databases/')) return ids.dbId;
+    if (urlTemplate.includes('/teamspaces/')) return ids.teamspaceId;
+    if (urlTemplate.includes('/integrations/')) return ids.appId;
+    if (urlTemplate.includes('/automations/')) return ids.ruleId;
+    if (urlTemplate.includes('/comments/')) return ids.threadId;
+    return ids.pageId;
+  };
+
   const replaced = urlTemplate
     .replace(':workspaceId', ids.workspaceId)
     .replace(':pageId', ids.pageId)
@@ -115,10 +126,648 @@ function materializeRouteUrl(
     .replace(':remoteId', ids.jobId)
     .replace(':slug', ids.slug)
     .replace(':identifier', ids.slug)
-    .replace(':id', urlTemplate.includes('/blobs/') ? ids.blobId : ids.pageId)
+    .replace(':id', resolveIdParam())
     .replace('*', 'google');
 
   return replaced;
+}
+
+/**
+ * Self-scoped or non-workspace-targeted authenticated routes where `outsiderB` is allowed
+ * to invoke the endpoint for their OWN user context (never seeing Workspace A data).
+ */
+function isSelfScopedUserRoute(method: string, urlTemplate: string): boolean {
+  if (urlTemplate.startsWith('/api/auth/')) return true;
+  if (urlTemplate === '/api/workspaces' || urlTemplate === '/internal/workspaces') return true;
+  if (urlTemplate === '/api/unfurl' || urlTemplate === '/internal/unfurl') return true;
+  if (
+    urlTemplate === '/api/databases/import/csv/preview' ||
+    urlTemplate === '/internal/databases/import/csv/preview'
+  ) {
+    return true;
+  }
+  if (urlTemplate === '/api/templates/system' || urlTemplate === '/internal/templates/system') {
+    return method === 'GET';
+  }
+  if (urlTemplate === '/api/oauth/authorize') return true;
+  return false;
+}
+
+/**
+ * ACL-filtered read-only collection/search/graph endpoints that return either 403/404 OR
+ * HTTP 200 with strictly ZERO items/results/nodes/edges and ZERO Workspace A data for `outsiderB`.
+ */
+function isAclFilteredEmptyListRoute(method: string, urlTemplate: string): boolean {
+  if (
+    method === 'GET' &&
+    (urlTemplate === '/api/workspaces/:workspaceId/guest-invites' ||
+      urlTemplate === '/internal/workspaces/:workspaceId/guest-invites')
+  ) {
+    return true;
+  }
+  if (method === 'GET' && urlTemplate === '/internal/workspaces/:workspaceId/pages') return true;
+  if (
+    method === 'GET' &&
+    (urlTemplate === '/api/teamspaces' || urlTemplate === '/internal/teamspaces')
+  )
+    return true;
+  if ((method === 'GET' || method === 'POST') && urlTemplate === '/internal/search') return true;
+  if (method === 'GET' && (urlTemplate === '/api/graph' || urlTemplate === '/internal/graph'))
+    return true;
+  if (
+    method === 'GET' &&
+    (urlTemplate === '/api/databases' || urlTemplate === '/internal/databases')
+  )
+    return true;
+  return false;
+}
+
+/**
+ * Builds valid minimal query parameters and JSON body payloads referencing Workspace A
+ * resources so routes that validate request schemas before ACL enforcement still reach
+ * their real authorization checks (eliminating `400` test theater — BUG-032).
+ */
+function buildStrictProbeRequest(
+  entry: HttpRouteManifestEntry,
+  baseUrl: string,
+  ids: {
+    workspaceId: string;
+    pageId: string;
+    blockId: string;
+    dbId: string;
+    rowId: string;
+    propId: string;
+    viewId: string;
+    templateId: string;
+    ruleId: string;
+    threadId: string;
+    messageId: string;
+    snapshotId: string;
+    syncGroupId: string;
+    blobId: string;
+    teamspaceId: string;
+    groupId: string;
+    userId: string;
+    inviteId: string;
+    providerId: string;
+    tokenId: string;
+    appId: string;
+    webhookId: string;
+    deliveryId: string;
+    grantId: string;
+    jobId: string;
+    slug: string;
+    oauthClientId?: string;
+  },
+): { url: string; payload?: Record<string, unknown>; headers?: Record<string, string> } {
+  const method = entry.method;
+  const tpl = entry.url;
+  const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH';
+
+  // Attach workspace_id query parameter whenever GET/DELETE routes accept it
+  const qs = new URLSearchParams();
+  if (!tpl.includes(':workspaceId')) {
+    qs.set('workspace_id', ids.workspaceId);
+  }
+  if (tpl.includes('/blobs/') && method === 'GET') {
+    qs.set('block_id', ids.pageId);
+  }
+  if (tpl.includes('/blobs') && method === 'POST') {
+    qs.set('filename', 'probe.bin');
+  }
+  if (tpl.includes('/graph')) {
+    qs.set('center_id', ids.pageId);
+  }
+  if (tpl.includes('/inbox') && method === 'GET') {
+    qs.set('user_id', ids.userId);
+  }
+  if (tpl.includes('/reminders') && method === 'GET') {
+    qs.set('user_id', ids.userId);
+  }
+  if (tpl.includes('/search') && method === 'GET') {
+    qs.set('q', 'secret');
+  }
+  if (tpl.includes('/permissions/rules') || tpl.includes('/permissions/effective')) {
+    qs.set('block_id', ids.pageId);
+  }
+  if (tpl.includes('/synced-blocks/') && tpl.endsWith('/unsync-all')) {
+    qs.set('workspace_id', ids.workspaceId);
+  }
+  if (tpl.includes('/export/csv') && method === 'GET') {
+    qs.set('scope', 'full');
+  }
+
+  const finalUrl =
+    qs.toString().length > 0 &&
+    (method === 'GET' ||
+      method === 'DELETE' ||
+      tpl.includes('/blobs') ||
+      tpl.endsWith('/unsync-all'))
+      ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${qs.toString()}`
+      : baseUrl;
+
+  if (!hasBody) {
+    return { url: finalUrl };
+  }
+
+  // Binary upload route (`/internal/blobs` or `/api/blobs`)
+  if (tpl === '/internal/blobs' || tpl === '/api/blobs') {
+    return {
+      url: finalUrl,
+      headers: { 'content-type': 'application/octet-stream' },
+    };
+  }
+
+  // Route-specific minimal valid payloads targeting Workspace A
+  if (tpl.endsWith('/members') && tpl.includes('/workspaces/')) {
+    return { url: finalUrl, payload: { user_id: ids.userId, role: 'member' } };
+  }
+  if (
+    tpl.includes('/members/:userId') &&
+    tpl.includes('/workspaces/') &&
+    !tpl.includes('/groups/')
+  ) {
+    return { url: finalUrl, payload: { role: 'member' } };
+  }
+  if (tpl.endsWith('/groups')) {
+    return { url: finalUrl, payload: { name: 'Probe Group' } };
+  }
+  if (tpl.endsWith('/groups/:groupId')) {
+    return { url: finalUrl, payload: { name: 'Renamed Probe Group' } };
+  }
+  if (tpl.endsWith('/groups/:groupId/members')) {
+    return { url: finalUrl, payload: { user_id: ids.userId } };
+  }
+  if (tpl.endsWith('/guest-invites')) {
+    return {
+      url: finalUrl,
+      payload: {
+        email: 'probe-guest@yesson.test',
+        block_id: ids.pageId,
+        level: 'can_view',
+      },
+    };
+  }
+  if (tpl.endsWith('/security/policy')) {
+    return { url: finalUrl, payload: { disable_public_page_sharing: true } };
+  }
+  if (tpl.endsWith('/security/bootstrap-admin')) {
+    return { url: finalUrl, payload: {} };
+  }
+  if (tpl.endsWith('/sso/providers')) {
+    return {
+      url: finalUrl,
+      payload: {
+        protocol: 'oidc',
+        name: 'Probe OIDC',
+        issuer_url: 'https://idp.example.com',
+        client_id: 'probe-client',
+        client_secret: 'probe-secret',
+        allowed_domains: ['probe.example.com'],
+      },
+    };
+  }
+  if (tpl.endsWith('/sso/providers/:providerId')) {
+    return { url: finalUrl, payload: { enabled: false } };
+  }
+  if (tpl.endsWith('/scim/tokens')) {
+    return { url: finalUrl, payload: { name: 'Probe SCIM' } };
+  }
+  if (tpl.endsWith('/retention')) {
+    return { url: finalUrl, payload: { retention_days: 30 } };
+  }
+  if (tpl.endsWith('/webhooks') && tpl.includes('/integrations/')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        url: 'https://hooks.example.com/probe',
+        events: ['page.created'],
+      },
+    };
+  }
+  if (tpl.includes('/webhooks/:webhookId')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, is_active: false },
+    };
+  }
+  if (tpl.endsWith('/webhooks/process') || tpl.endsWith('/notifications/process')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, limit: 5 } };
+  }
+  if (tpl.endsWith('/reminders/process-due')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId } };
+  }
+  if (tpl.endsWith('/rag/config')) {
+    return { url: finalUrl, payload: { enabled: false } };
+  }
+  if (tpl.endsWith('/rag/retrieve')) {
+    return { url: finalUrl, payload: { query: 'secret' } };
+  }
+  if (tpl.endsWith('/rag/backfill')) {
+    return { url: finalUrl, payload: {} };
+  }
+  if (tpl.includes('/rag/backfill/:jobId')) {
+    return { url: finalUrl, payload: { action: 'cancel' } };
+  }
+  if (tpl.endsWith('/guest-invites/accept')) {
+    return { url: finalUrl, payload: { token: 'nonexistent-probe-token-0000' } };
+  }
+  if (tpl.endsWith('/import/notion/api')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        notion_token: 'secret_probe_token_1234567890',
+        wait: false,
+      },
+    };
+  }
+  if (tpl.endsWith('/import/notion/zip')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        zip_base64: Buffer.from('PK\x05\x06' + '\x00'.repeat(18)).toString('base64'),
+        filename: 'probe.zip',
+      },
+    };
+  }
+  if (tpl.endsWith('/import/jobs/:id/resume')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        notion_token: 'secret_probe_token_1234567890',
+        wait: false,
+      },
+    };
+  }
+  if (tpl.endsWith('/import/markdown')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        files: [{ path: 'probe.md', content_base64: Buffer.from('# Probe').toString('base64') }],
+      },
+    };
+  }
+  if (tpl.endsWith('/import/html')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        html: '<p>Probe</p>',
+        filename: 'probe.html',
+      },
+    };
+  }
+  if (tpl === '/oauth/authorize') {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        client_id: ids.oauthClientId ?? 'probe-client-id',
+        redirect_uri: 'https://client.example.com/cb',
+        code_challenge: 'a'.repeat(43),
+        code_challenge_method: 'S256',
+        response_type: 'code',
+        scope: 'read_content',
+        selected_page_ids: [ids.pageId],
+      },
+    };
+  }
+  if (tpl.endsWith('/export/mirror')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId } };
+  }
+  if (tpl.includes('/export/bulk') || tpl.includes('/export/jobs')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, format: 'markdown_csv' },
+    };
+  }
+  if (tpl.includes('/export/pdf')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId } };
+  }
+  if (tpl.endsWith('/integrations')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, name: 'Probe Bot', kind: 'internal' },
+    };
+  }
+  if (tpl.endsWith('/integrations/:appId')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, name: 'Renamed Bot' } };
+  }
+  if (tpl.endsWith('/connections')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, integration_app_id: ids.appId },
+    };
+  }
+  if (tpl.includes('/properties') && tpl.includes('/change-type')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, type: 'text' },
+    };
+  }
+  if (tpl.endsWith('/properties')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, name: 'ProbeCol', type: 'text' },
+    };
+  }
+  if (tpl.includes('/properties/:propertyId')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, name: 'RenamedCol' } };
+  }
+  if (tpl.endsWith('/views')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, name: 'Probe View', type: 'table' },
+    };
+  }
+  if (tpl.includes('/views/:viewId')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, name: 'Renamed View' } };
+  }
+  if (tpl.endsWith('/templates') && tpl.includes('/databases/')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, name: 'Probe Tmpl' } };
+  }
+  if (tpl.endsWith('/templates/system/install')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, template_id: 'projects_and_tasks' },
+    };
+  }
+  if (tpl.endsWith('/import/csv/preview')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, csv: 'Name\nRow1' } };
+  }
+  if (tpl.endsWith('/import/csv')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, title: 'Probe CSV', csv: 'Name\nRow1' },
+    };
+  }
+  if (tpl.endsWith('/merge/csv')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, csv: 'Name\nRow1' } };
+  }
+  if (tpl.endsWith('/export/csv')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, scope: 'full' } };
+  }
+  if (tpl.endsWith('/chart')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        x_property_id: ids.propId,
+        aggregation: 'count',
+      },
+    };
+  }
+  if (tpl.endsWith('/sub-items/enable') || tpl.endsWith('/dependencies/enable')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId } };
+  }
+  if (tpl.endsWith('/dependencies')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, shift_mode: 'do_not_shift' },
+    };
+  }
+  if (tpl.endsWith('/page-layout')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        page_layout: {
+          pinned_property_ids: [],
+          sections: [],
+          side_panel_modules: [],
+        },
+      },
+    };
+  }
+  if (tpl.endsWith('/tasks-config')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        status_property_id: ids.propId,
+        assignee_property_id: ids.propId,
+        due_date_property_id: ids.propId,
+      },
+    };
+  }
+  if (tpl.endsWith('/apply-template')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, template_id: ids.templateId },
+    };
+  }
+  if (tpl.endsWith('/recurrence')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        recurrence: {
+          enabled: false,
+          frequency: 'daily',
+          interval: 1,
+          time_of_day: '09:00',
+          timezone: 'UTC',
+        },
+      },
+    };
+  }
+  if (tpl.endsWith('/automations')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        name: 'Probe Rule',
+        trigger: { type: 'page_added' },
+        actions: [{ type: 'send_notification', title: 'Probe', message: 'hi' }],
+      },
+    };
+  }
+  if (tpl.endsWith('/buttons/execute')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        page_id: ids.pageId,
+        actions: [{ type: 'send_notification', title: 'Probe', message: 'hi' }],
+      },
+    };
+  }
+  if (tpl.endsWith('/comments') && !tpl.includes('/messages')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        anchor_type: 'page',
+        body: 'Probe comment',
+      },
+    };
+  }
+  if (tpl.endsWith('/replies') || tpl.endsWith('/messages/:messageId')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, body: 'Probe reply' } };
+  }
+  if (tpl.endsWith('/status') && tpl.includes('/comments/')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, status: 'resolved' } };
+  }
+  if (tpl.endsWith('/suggestions/events')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        suggestion_id: ids.ruleId,
+        action: 'created',
+        summary: 'Probe suggestion',
+      },
+    };
+  }
+  if (tpl.endsWith('/messages')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, body: 'Probe reply' } };
+  }
+  if (tpl.endsWith('/reactions')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, emoji: '👍' } };
+  }
+  if (tpl.endsWith('/resolve') || tpl.endsWith('/reopen')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId } };
+  }
+  if (tpl.endsWith('/follow')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, following: true } };
+  }
+  if (tpl.endsWith('/permissions/rules')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        block_id: ids.pageId,
+        subject_type: 'user',
+        subject_id: ids.userId,
+        level: 'can_view',
+      },
+    };
+  }
+  if (tpl.endsWith('/restrict-access')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, restrict_access: false },
+    };
+  }
+  if (tpl.endsWith('/general-access')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, mode: 'private' },
+    };
+  }
+  if (tpl.endsWith('/share/invite')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        email: 'probe@yesson.test',
+        level: 'can_view',
+      },
+    };
+  }
+  if (tpl.endsWith('/publish')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, is_published: true },
+    };
+  }
+  if (tpl.endsWith('/verify') || tpl.endsWith('/verification')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, owner_id: ids.userId, state: 'verified' },
+    };
+  }
+  if (tpl.endsWith('/wiki')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, enabled: true } };
+  }
+  if (tpl.endsWith('/synced-blocks/:syncGroupId')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, state_base64: 'AAA=' },
+    };
+  }
+  if (tpl.endsWith('/teamspaces') || tpl === '/api/teamspaces' || tpl === '/internal/teamspaces') {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, name: 'Probe TS', visibility: 'open' },
+    };
+  }
+  if (tpl.includes('/teamspaces/') && tpl.includes('/members')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, user_id: ids.userId, role: 'member' },
+    };
+  }
+  if (tpl.endsWith('/reminders')) {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        user_id: ids.userId,
+        page_id: ids.pageId,
+        title: 'Probe reminder',
+        remind_at: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+  }
+  if (tpl === '/internal/inbox') {
+    return {
+      url: finalUrl,
+      payload: {
+        workspace_id: ids.workspaceId,
+        user_id: ids.userId,
+        kind: 'mention',
+        title: 'Probe inbox',
+        body: 'Probe body',
+      },
+    };
+  }
+  if (tpl.includes('/inbox/mark-all-read')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, user_id: ids.userId } };
+  }
+  if (tpl.includes('/inbox/')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, read: true } };
+  }
+  if (tpl.endsWith('/move')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, parent_id: null } };
+  }
+  if (tpl.endsWith('/duplicate') && tpl.includes('/public')) {
+    return { url: finalUrl, payload: { target_workspace_id: ids.workspaceId } };
+  }
+  if (tpl.endsWith('/content') && tpl.includes('/public')) {
+    return { url: finalUrl, payload: { title: 'Hijack' } };
+  }
+  if (tpl.endsWith('/comments') && tpl.includes('/public')) {
+    return { url: finalUrl, payload: { body: 'Probe' } };
+  }
+  if (
+    tpl === '/api/pages' ||
+    tpl === '/internal/pages' ||
+    tpl === '/api/databases' ||
+    tpl === '/internal/databases'
+  ) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, title: 'Probe' } };
+  }
+  if (tpl.endsWith('/search')) {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, query: 'secret' } };
+  }
+  if (tpl.endsWith('/workspaces/:workspaceId')) {
+    return { url: finalUrl, payload: { name: 'Hijacked WS' } };
+  }
+
+  return {
+    url: finalUrl,
+    payload: {
+      workspace_id: ids.workspaceId,
+      block_id: ids.pageId,
+      title: 'Probe',
+    },
+  };
 }
 
 describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Missing ACL Closure', () => {
@@ -149,6 +798,10 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
   let guestPageAId: string;
   let syncedBlockAId: string;
   let dbAId: string;
+  let propAId: string;
+  let teamspaceAId: string;
+  let appAId: string;
+  let oauthClientAId: string;
   let uploadedBlobId: string;
   let botSecret: string;
 
@@ -377,8 +1030,23 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
       payload: { workspace_id: wsAId, title: 'Private Secret DB A' },
     });
     expect(dbRes.statusCode, dbRes.body).toBe(201);
-    const dbJson = dbRes.json() as { id: string; block_id: string };
+    const dbJson = dbRes.json() as {
+      id: string;
+      block_id: string;
+      properties: Array<{ id: string }>;
+    };
     dbAId = dbJson.id;
+    propAId = dbJson.properties[0]?.id ?? createUuidV7();
+
+    // Create a private teamspace in Workspace A
+    const tsRes = await nonStrictApp.inject({
+      method: 'POST',
+      url: '/api/teamspaces',
+      headers: { cookie: ownerA.cookie },
+      payload: { workspace_id: wsAId, name: 'Private TS A', visibility: 'private' },
+    });
+    expect(tsRes.statusCode, tsRes.body).toBe(201);
+    teamspaceAId = (tsRes.json() as { id: string }).id;
 
     // Upload a blob in Workspace A as ownerA
     const blobRes = await nonStrictApp.inject({
@@ -410,7 +1078,26 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
       },
     });
     expect(intRes.statusCode, intRes.body).toBe(201);
-    botSecret = (intRes.json() as { secret: string }).secret;
+    const intJson = intRes.json() as { secret: string; integration: { id: string } };
+    botSecret = intJson.secret;
+    appAId = intJson.integration.id;
+
+    // Create a public OAuth app in Workspace A so POST /oauth/authorize probes hit Workspace A ACLs
+    const oauthAppRes = await nonStrictApp.inject({
+      method: 'POST',
+      url: '/api/integrations',
+      headers: { cookie: ownerA.cookie },
+      payload: {
+        workspace_id: wsAId,
+        name: 'MS13 Probe OAuth App',
+        kind: 'public_oauth',
+        redirect_uris: ['https://client.example.com/cb'],
+      },
+    });
+    expect(oauthAppRes.statusCode, oauthAppRes.body).toBe(201);
+    oauthClientAId = (
+      oauthAppRes.json() as { integration: { oauth_client: { client_id: string } } }
+    ).integration.oauth_client.client_id;
   });
 
   afterAll(async () => {
@@ -443,7 +1130,7 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
       blockId: privatePageAId,
       dbId: dbAId,
       rowId: createUuidV7(),
-      propId: createUuidV7(),
+      propId: propAId,
       viewId: createUuidV7(),
       templateId: createUuidV7(),
       ruleId: createUuidV7(),
@@ -452,23 +1139,39 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
       snapshotId: createUuidV7(),
       syncGroupId: syncedBlockAId,
       blobId: uploadedBlobId,
-      teamspaceId: createUuidV7(),
+      teamspaceId: teamspaceAId,
       groupId: createUuidV7(),
       userId: ownerA.id,
       inviteId: createUuidV7(),
       providerId: createUuidV7(),
       tokenId: createUuidV7(),
-      appId: createUuidV7(),
+      appId: appAId,
       webhookId: createUuidV7(),
       deliveryId: createUuidV7(),
       grantId: createUuidV7(),
       jobId: createUuidV7(),
       slug: `nonexistent-unpublished-${createUuidV7().slice(-6)}`,
+      oauthClientId: oauthClientAId,
     };
 
     // -----------------------------------------------------------------------
-    // A. Live negative probes for 100% of non-public Fastify HTTP routes
+    // A. Live strict negative IDOR & public-link probes for 100% of non-public
+    //    Fastify HTTP routes (BUG-032: NEVER accept HTTP 400 as auth pass!)
     // -----------------------------------------------------------------------
+    const routeViolations: string[] = [];
+    const checkStatus = (
+      actual: number,
+      allowed: readonly number[],
+      label: string,
+      body?: string,
+    ) => {
+      if (!allowed.includes(actual)) {
+        routeViolations.push(
+          `${label}: expected [${allowed.join('/')}] got ${actual}${body ? ` (${body.slice(0, 180)})` : ''}`,
+        );
+      }
+    };
+
     for (const entry of HTTP_ROUTE_MANIFEST) {
       if (entry.classification === 'public_unauthenticated') {
         if (entry.negativeTestId === 'http:POST:/api/auth/bootstrap:locked-409') {
@@ -482,111 +1185,349 @@ describe('MS-13 P-M13-01: Runtime Route/WS/MCP Security Inventory CI Gate & Miss
               workspace_name: 'Hijack WS',
             },
           });
-          expect(res.statusCode, `Expected 409 lock on ${entry.url}`).toBe(409);
+          checkStatus(res.statusCode, [409], `bootstrap-lock ${entry.url}`, res.body);
           executedNegativeTestIds.add(entry.negativeTestId);
         } else if (entry.negativeTestId === 'http:GET:/public/:slug:unpublished-404') {
           const res = await strictApp.inject({
             method: 'GET',
             url: `/public/${probeIds.slug}`,
           });
-          expect(res.statusCode).toBe(404);
+          checkStatus(res.statusCode, [404], `public-unpublished ${entry.url}`, res.body);
           executedNegativeTestIds.add(entry.negativeTestId);
         }
         continue;
       }
 
-      const url = materializeRouteUrl(entry.url, probeIds);
+      const rawUrl = materializeRouteUrl(entry.url, probeIds);
+      const probe = buildStrictProbeRequest(entry, rawUrl, probeIds);
       const injectMethod = entry.method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
       const hasBody = injectMethod === 'POST' || injectMethod === 'PUT' || injectMethod === 'PATCH';
+      const bodyPayload =
+        probe.headers?.['content-type'] === 'application/octet-stream'
+          ? Buffer.from([1, 2, 3, 4])
+          : probe.payload;
 
       if (entry.classification === 'bot_acl') {
-        // Unauthenticated / invalid bearer token must be rejected with 401
         const res = await strictApp.inject({
           method: injectMethod,
-          url,
+          url: probe.url,
           headers: {
             authorization: 'Bearer invalid-bot-token',
             'notion-version': '2026-12-01',
           },
-          ...(hasBody ? { payload: {} } : {}),
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
         });
-        expect(res.statusCode, `Expected 401 on bot_acl route ${entry.method} ${entry.url}`).toBe(
-          401,
+        checkStatus(
+          res.statusCode,
+          [401],
+          `bot_acl invalid-token ${entry.method} ${entry.url}`,
+          res.body,
         );
+
+        const pubLinkRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: {
+            'x-public-link': 'true',
+            'notion-version': '2026-12-01',
+          },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        checkStatus(
+          pubLinkRes.statusCode,
+          [401],
+          `bot_acl x-public-link ${entry.method} ${entry.url}`,
+          pubLinkRes.body,
+        );
+
         executedNegativeTestIds.add(entry.negativeTestId!);
       } else if (entry.classification === 'scim_bearer') {
-        // Missing/invalid SCIM bearer token must be rejected with 401
         const res = await strictApp.inject({
           method: injectMethod,
-          url,
+          url: probe.url,
           headers: { authorization: 'Bearer scim_invalid_token' },
-          ...(hasBody ? { payload: {} } : {}),
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
         });
-        expect(
+        checkStatus(
           res.statusCode,
-          `Expected 401 on scim_bearer route ${entry.method} ${entry.url}`,
-        ).toBe(401);
+          [401],
+          `scim_bearer invalid-token ${entry.method} ${entry.url}`,
+          res.body,
+        );
+
+        const pubLinkRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: { 'x-public-link': 'true' },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        checkStatus(
+          pubLinkRes.statusCode,
+          [401],
+          `scim_bearer x-public-link ${entry.method} ${entry.url}`,
+          pubLinkRes.body,
+        );
+
+        const outsiderRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: { cookie: outsiderB.cookie },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        checkStatus(
+          outsiderRes.statusCode,
+          [401],
+          `scim_bearer outsiderB ${entry.method} ${entry.url}`,
+          outsiderRes.body,
+        );
+
         executedNegativeTestIds.add(entry.negativeTestId!);
       } else if (entry.classification === 'workspace_admin') {
-        // 1) Unauthenticated under strict mode -> 401
         const anonRes = await strictApp.inject({
           method: injectMethod,
-          url,
-          ...(hasBody ? { payload: {} } : {}),
+          url: probe.url,
+          ...(probe.headers ? { headers: probe.headers } : {}),
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
         });
-        expect(
+        checkStatus(
           anonRes.statusCode,
-          `Expected 401 anonymous on workspace_admin ${entry.method} ${entry.url}`,
-        ).toBe(401);
+          [401],
+          `workspace_admin anon ${entry.method} ${entry.url}`,
+          anonRes.body,
+        );
 
-        // 2) Regular non-admin memberA (or already-bootstrapped workspace for bootstrap-admin) -> 403/409
-        const memberRes = await nonStrictApp.inject({
+        const pubLinkRes = await strictApp.inject({
           method: injectMethod,
-          url,
-          headers: { cookie: memberA.cookie },
-          ...(hasBody ? { payload: {} } : {}),
+          url: probe.url,
+          headers: { ...(probe.headers ?? {}), 'x-public-link': 'true' },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
         });
-        const expectedStatuses = entry.url.endsWith('/security/bootstrap-admin')
+        checkStatus(
+          pubLinkRes.statusCode,
+          [401, 403],
+          `workspace_admin x-public-link ${entry.method} ${entry.url}`,
+          pubLinkRes.body,
+        );
+
+        const memberRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: { ...(probe.headers ?? {}), cookie: memberA.cookie },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        const expectedMemberStatuses = entry.url.endsWith('/security/bootstrap-admin')
           ? [403, 409]
-          : [400, 403];
-        expect(
-          expectedStatuses,
-          `Unexpected status ${memberRes.statusCode} for non-admin on ${entry.method} ${entry.url}: ${memberRes.body}`,
-        ).toContain(memberRes.statusCode);
-        // If route checks admin before body parsing, verify strict 403 (or 409 on bootstrap-admin)
-        if (!entry.url.endsWith('/security/bootstrap-admin')) {
-          expect([400, 403]).toContain(memberRes.statusCode);
-        }
+          : [403];
+        checkStatus(
+          memberRes.statusCode,
+          expectedMemberStatuses,
+          `workspace_admin memberA ${entry.method} ${entry.url}`,
+          memberRes.body,
+        );
+
+        const outsiderRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: { ...(probe.headers ?? {}), cookie: outsiderB.cookie },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        const expectedOutsiderStatuses = entry.url.endsWith('/security/bootstrap-admin')
+          ? [403, 404, 409]
+          : [403, 404];
+        checkStatus(
+          outsiderRes.statusCode,
+          expectedOutsiderStatuses,
+          `workspace_admin outsiderB ${entry.method} ${entry.url}`,
+          outsiderRes.body,
+        );
+
         executedNegativeTestIds.add(entry.negativeTestId!);
-      } else {
-        // workspace_acl / host_admin: anonymous call under strict mode must fail with 401
+      } else if (entry.classification === 'host_admin') {
         const anonRes = await strictApp.inject({
           method: injectMethod,
-          url,
-          ...(hasBody ? { payload: {} } : {}),
+          url: probe.url,
+          ...(probe.headers ? { headers: probe.headers } : {}),
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
         });
-        expect(
+        checkStatus(
           anonRes.statusCode,
-          `Expected 401 anonymous on ${entry.classification} ${entry.method} ${entry.url} (got ${anonRes.statusCode}: ${anonRes.body})`,
-        ).toBe(401);
+          [401],
+          `host_admin anon ${entry.method} ${entry.url}`,
+          anonRes.body,
+        );
 
-        // Machine-level `/host-admin/*` control plane must NEVER accept Workspace Owner/Admin cookies (ADR-0009)
-        if (entry.classification === 'host_admin' && entry.url.startsWith('/host-admin')) {
+        const pubLinkRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: { ...(probe.headers ?? {}), 'x-public-link': 'true' },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        checkStatus(
+          pubLinkRes.statusCode,
+          [401, 403],
+          `host_admin x-public-link ${entry.method} ${entry.url}`,
+          pubLinkRes.body,
+        );
+
+        if (entry.url.startsWith('/host-admin')) {
           const ownerRes = await strictApp.inject({
             method: injectMethod,
-            url,
-            headers: { cookie: ownerA.cookie },
-            ...(hasBody ? { payload: {} } : {}),
+            url: probe.url,
+            headers: { ...(probe.headers ?? {}), cookie: ownerA.cookie },
+            ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
           });
-          expect(
+          checkStatus(
             ownerRes.statusCode,
-            `Expected 403 for Workspace Owner cookie on ${entry.method} ${entry.url} (got ${ownerRes.statusCode}: ${ownerRes.body})`,
-          ).toBe(403);
+            [403],
+            `host_admin ownerA ${entry.method} ${entry.url}`,
+            ownerRes.body,
+          );
+
+          const outsiderRes = await strictApp.inject({
+            method: injectMethod,
+            url: probe.url,
+            headers: { ...(probe.headers ?? {}), cookie: outsiderB.cookie },
+            ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+          });
+          checkStatus(
+            outsiderRes.statusCode,
+            [403],
+            `host_admin outsiderB ${entry.method} ${entry.url}`,
+            outsiderRes.body,
+          );
+        } else {
+          // Instance-owner routes (e.g., /api/security/instance-config): regular non-owner memberA MUST receive 403
+          const memberRes = await strictApp.inject({
+            method: injectMethod,
+            url: probe.url,
+            headers: { ...(probe.headers ?? {}), cookie: memberA.cookie },
+            ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+          });
+          checkStatus(
+            memberRes.statusCode,
+            [403],
+            `host_admin memberA ${entry.method} ${entry.url}`,
+            memberRes.body,
+          );
+        }
+
+        executedNegativeTestIds.add(entry.negativeTestId!);
+      } else {
+        const anonRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          ...(probe.headers ? { headers: probe.headers } : {}),
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        checkStatus(
+          anonRes.statusCode,
+          [401],
+          `workspace_acl anon ${entry.method} ${entry.url}`,
+          anonRes.body,
+        );
+
+        const pubLinkRes = await strictApp.inject({
+          method: injectMethod,
+          url: probe.url,
+          headers: { ...(probe.headers ?? {}), 'x-public-link': 'true' },
+          ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+        });
+        checkStatus(
+          pubLinkRes.statusCode,
+          [401, 403, 404],
+          `workspace_acl x-public-link ${entry.method} ${entry.url}`,
+          pubLinkRes.body,
+        );
+
+        if (!isSelfScopedUserRoute(entry.method, entry.url)) {
+          const outsiderRes = await strictApp.inject({
+            method: injectMethod,
+            url: probe.url,
+            headers: { ...(probe.headers ?? {}), cookie: outsiderB.cookie },
+            ...(hasBody ? { payload: bodyPayload ?? {} } : {}),
+          });
+          if (
+            entry.method === 'GET' &&
+            (entry.url === '/api/permissions/effective' ||
+              entry.url === '/internal/permissions/effective')
+          ) {
+            // Permission evaluation returns `{ level: 'none' }` with zero leaked metadata for outsiderB
+            if (outsiderRes.statusCode === 200) {
+              const eff = outsiderRes.json() as { level?: string };
+              if (eff.level !== 'none') {
+                routeViolations.push(
+                  `workspace_acl outsiderB ${entry.method} ${entry.url} returned non-none level: ${outsiderRes.body.slice(0, 180)}`,
+                );
+              }
+            } else {
+              checkStatus(
+                outsiderRes.statusCode,
+                [403, 404],
+                `workspace_acl outsiderB ${entry.method} ${entry.url}`,
+                outsiderRes.body,
+              );
+            }
+          } else if (isAclFilteredEmptyListRoute(entry.method, entry.url)) {
+            if (outsiderRes.statusCode === 200) {
+              const parsed = outsiderRes.json() as {
+                results?: unknown[];
+                items?: unknown[];
+                nodes?: unknown[];
+                edges?: unknown[];
+              };
+              const count =
+                (Array.isArray(parsed.results) ? parsed.results.length : 0) +
+                (Array.isArray(parsed.items) ? parsed.items.length : 0) +
+                (Array.isArray(parsed.nodes) ? parsed.nodes.length : 0) +
+                (Array.isArray(parsed.edges) ? parsed.edges.length : 0);
+              if (count > 0 || outsiderRes.body.includes('Top Secret Restricted Page A')) {
+                routeViolations.push(
+                  `workspace_acl outsiderB ${entry.method} ${entry.url} leaked ${count} records: ${outsiderRes.body.slice(0, 180)}`,
+                );
+              }
+            } else {
+              checkStatus(
+                outsiderRes.statusCode,
+                [403, 404],
+                `workspace_acl outsiderB ${entry.method} ${entry.url}`,
+                outsiderRes.body,
+              );
+            }
+          } else {
+            checkStatus(
+              outsiderRes.statusCode,
+              [403, 404],
+              `workspace_acl outsiderB ${entry.method} ${entry.url}`,
+              outsiderRes.body,
+            );
+          }
+        } else if (
+          entry.method === 'GET' &&
+          (entry.url === '/api/workspaces' || entry.url === '/internal/workspaces')
+        ) {
+          const wsListRes = await strictApp.inject({
+            method: 'GET',
+            url: probe.url,
+            headers: { cookie: outsiderB.cookie },
+          });
+          checkStatus(
+            wsListRes.statusCode,
+            [200],
+            `workspace_acl self list ${entry.url}`,
+            wsListRes.body,
+          );
+          if (wsListRes.body.includes(wsAId)) {
+            routeViolations.push(`workspace_acl self list ${entry.url} leaked wsAId to outsiderB`);
+          }
         }
 
         executedNegativeTestIds.add(entry.negativeTestId!);
       }
     }
+
+    expect(routeViolations, `Route inventory violations:\n${routeViolations.join('\n')}`).toEqual(
+      [],
+    );
 
     // -----------------------------------------------------------------------
     // B. Live negative unauthorized/IDOR tests for all 3 Hocuspocus room kinds

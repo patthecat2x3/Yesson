@@ -22,19 +22,46 @@ import type { DatabasesService } from './service.js';
 export interface PublicFormRateLimitOptions {
   maxRequests?: number;
   windowMs?: number;
+  maxBuckets?: number;
   rateLimitService?: RateLimitService;
 }
+
+const DEFAULT_PUBLIC_FORM_MAX_BUCKETS = 10_000;
 
 export class PublicFormRateLimiter {
   private readonly maxRequests: number;
   private readonly windowMs: number;
+  private readonly maxBuckets: number;
   private readonly rateLimitService: RateLimitService | undefined;
   private readonly buckets = new Map<string, number[]>();
 
   constructor(options: PublicFormRateLimitOptions = {}) {
     this.maxRequests = options.maxRequests ?? 20;
     this.windowMs = options.windowMs ?? 60_000;
+    this.maxBuckets = Math.max(
+      10,
+      Math.floor(options.maxBuckets ?? DEFAULT_PUBLIC_FORM_MAX_BUCKETS),
+    );
     this.rateLimitService = options.rateLimitService;
+  }
+
+  get bucketCount(): number {
+    return this.buckets.size;
+  }
+
+  private evictIfNeeded(nowMs: number): void {
+    if (this.buckets.size < this.maxBuckets) return;
+    const cutoff = nowMs - this.windowMs;
+    for (const [k, timestamps] of this.buckets.entries()) {
+      if (timestamps.length === 0 || timestamps[timestamps.length - 1]! <= cutoff) {
+        this.buckets.delete(k);
+      }
+    }
+    while (this.buckets.size >= this.maxBuckets) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.buckets.delete(oldestKey);
+    }
   }
 
   async checkAsync(
@@ -82,8 +109,13 @@ export class PublicFormRateLimiter {
   } {
     const key = `${formKey}::${clientIp || 'unknown'}`;
     const cutoff = nowMs - this.windowMs;
-    const prev = this.buckets.get(key) ?? [];
-    const recent = prev.filter((ts) => ts > cutoff);
+    const prev = this.buckets.get(key);
+    const recent = prev ? prev.filter((ts) => ts > cutoff) : [];
+    if (prev) {
+      this.buckets.delete(key);
+    } else {
+      this.evictIfNeeded(nowMs);
+    }
 
     if (recent.length >= this.maxRequests) {
       const oldest = recent[0] ?? nowMs;

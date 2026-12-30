@@ -5,8 +5,12 @@ import {
   type DependencyShiftEntry,
   computeDependencyDateShifts,
 } from '@yesson/contracts';
-import type { Transaction } from 'kysely';
+import { type Transaction, sql } from 'kysely';
 import type { Database } from '../../db/types.js';
+import type { PermissionsService } from '../permissions/service.js';
+
+const MAX_DEPENDENCY_TRAVERSAL_ROWS = 500;
+const MAX_DEPENDENCY_TRAVERSAL_DEPTH = 50;
 
 export function extractDateRangeFromPropertyValue(value: unknown): DateRangeInput | null {
   if (!value) return null;
@@ -44,6 +48,11 @@ export function buildShiftedDatePropertyValue(
 /**
  * Applies Notion-compatible automatic date shifts to downstream `Blocking -> Blocked by`
  * rows inside the caller's database transaction when a row's tracked date property changes.
+ *
+ * Security & scalability guarantees (BUG-035):
+ * - Bounded traversal (max 500 downstream rows / depth 50) instead of scanning all collection rows.
+ * - Strictly skips and never mutates locked rows (`is_locked = true`) or rows the actor lacks
+ *   `edit_content` permission on (including `restrict_access = true` restricted rows).
  */
 export async function applyDependencyAutoShifts(
   trx: Transaction<Database>,
@@ -55,6 +64,8 @@ export async function applyDependencyAutoShifts(
     previousDateValue: unknown;
     nextDateValue: unknown;
     actorId: string | null;
+    permissionsService?: PermissionsService;
+    enforceAcl?: boolean;
   },
 ): Promise<DependencyShiftEntry[]> {
   const {
@@ -65,6 +76,8 @@ export async function applyDependencyAutoShifts(
     previousDateValue,
     nextDateValue,
     actorId,
+    permissionsService,
+    enforceAcl,
   } = params;
 
   if (
@@ -81,34 +94,90 @@ export async function applyDependencyAutoShifts(
     return [];
   }
 
-  // Load all active rows in the collection
+  // Bounded traversal of reachable downstream `Blocking` edges from `changedRowId`
+  const reachableEdgesResult = await sql<{ source_row_id: string; target_row_id: string }>`
+    WITH RECURSIVE dep_walk(source_row_id, target_row_id, depth, path) AS (
+      SELECT
+        e.source_row_id,
+        e.target_row_id,
+        1 AS depth,
+        ARRAY[e.source_row_id, e.target_row_id] AS path
+      FROM relation_edge e
+      WHERE e.workspace_id = ${workspaceId}::uuid
+        AND e.property_id = ${dependenciesConfig.blocking_property_id}::uuid
+        AND e.source_row_id = ${changedRowId}::uuid
+      UNION ALL
+      SELECT
+        e.source_row_id,
+        e.target_row_id,
+        w.depth + 1,
+        w.path || e.target_row_id
+      FROM relation_edge e
+      INNER JOIN dep_walk w ON e.source_row_id = w.target_row_id
+      WHERE e.workspace_id = ${workspaceId}::uuid
+        AND e.property_id = ${dependenciesConfig.blocking_property_id}::uuid
+        AND w.depth < ${MAX_DEPENDENCY_TRAVERSAL_DEPTH}
+        AND NOT (e.target_row_id = ANY(w.path))
+    )
+    SELECT DISTINCT source_row_id, target_row_id
+    FROM dep_walk
+    LIMIT ${MAX_DEPENDENCY_TRAVERSAL_ROWS}
+  `.execute(trx);
+
+  const edges = reachableEdgesResult.rows;
+  if (edges.length === 0) {
+    return [];
+  }
+
+  const candidateRowIds = new Set<string>([changedRowId]);
+  for (const edge of edges) {
+    candidateRowIds.add(edge.source_row_id);
+    candidateRowIds.add(edge.target_row_id);
+  }
+
+  // Load ONLY the bounded set of reachable rows in this collection
   const rowRecords = await trx
     .selectFrom('block')
-    .select(['id', 'properties'])
+    .select(['id', 'properties', 'is_locked', 'restrict_access'])
     .where('workspace_id', '=', workspaceId)
     .where('parent_id', '=', collectionBlockId)
     .where('type', '=', 'row')
     .where('deleted_at', 'is', null)
+    .where('id', 'in', Array.from(candidateRowIds))
     .execute();
 
   if (rowRecords.length <= 1) {
     return [];
   }
 
-  // Load all outgoing Blocking edges for this collection
-  const edges = await trx
-    .selectFrom('relation_edge')
-    .select(['source_row_id', 'target_row_id'])
-    .where('workspace_id', '=', workspaceId)
-    .where('property_id', '=', dependenciesConfig.blocking_property_id)
-    .execute();
+  // Determine which downstream rows are unlocked and editable by the caller
+  const allowedDownstreamIds = new Set<string>([changedRowId]);
+  for (const r of rowRecords) {
+    if (r.id === changedRowId) continue;
+    if (r.is_locked) continue;
 
-  if (edges.length === 0) {
+    if (permissionsService && enforceAcl !== false) {
+      const canEdit = await permissionsService.can(workspaceId, r.id, actorId, 'edit_content');
+      if (!canEdit) continue;
+    } else if (r.restrict_access) {
+      continue;
+    }
+    allowedDownstreamIds.add(r.id);
+  }
+
+  if (allowedDownstreamIds.size <= 1) {
     return [];
   }
 
+  // Filter edges so locked or restricted downstream rows are neither mutated nor cascaded through
   const blockingMap = new Map<string, string[]>();
   for (const edge of edges) {
+    if (
+      !allowedDownstreamIds.has(edge.source_row_id) ||
+      !allowedDownstreamIds.has(edge.target_row_id)
+    ) {
+      continue;
+    }
     const list = blockingMap.get(edge.source_row_id) ?? [];
     list.push(edge.target_row_id);
     blockingMap.set(edge.source_row_id, list);
@@ -116,15 +185,17 @@ export async function applyDependencyAutoShifts(
 
   const datePropId = dependenciesConfig.date_property_id;
   const rowPropsById = new Map<string, Record<string, unknown>>();
-  const graphRows: DependencyGraphRow[] = rowRecords.map((r) => {
+  const graphRows: DependencyGraphRow[] = [];
+  for (const r of rowRecords) {
+    if (!allowedDownstreamIds.has(r.id)) continue;
     const props = (r.properties ?? {}) as Record<string, unknown>;
     rowPropsById.set(r.id, props);
-    return {
+    graphRows.push({
       id: r.id,
       dateRange: extractDateRangeFromPropertyValue(props[datePropId]),
       blockingIds: blockingMap.get(r.id) ?? [],
-    };
-  });
+    });
+  }
 
   const shifts = computeDependencyDateShifts({
     changedRowId,
@@ -139,7 +210,11 @@ export async function applyDependencyAutoShifts(
   }
 
   const now = new Date();
+  const appliedShifts: DependencyShiftEntry[] = [];
   for (const shift of shifts) {
+    if (!allowedDownstreamIds.has(shift.row_id) || shift.row_id === changedRowId) {
+      continue;
+    }
     const existingProps = { ...(rowPropsById.get(shift.row_id) ?? {}) };
     existingProps[datePropId] = buildShiftedDatePropertyValue(
       existingProps[datePropId],
@@ -147,7 +222,7 @@ export async function applyDependencyAutoShifts(
       shift.next_end,
     );
 
-    await trx
+    const updated = await trx
       .updateTable('block')
       .set({
         properties: JSON.stringify(existingProps),
@@ -156,8 +231,14 @@ export async function applyDependencyAutoShifts(
       })
       .where('id', '=', shift.row_id)
       .where('workspace_id', '=', workspaceId)
-      .execute();
+      .where('is_locked', '=', false)
+      .returning('id')
+      .executeTakeFirst();
+
+    if (updated) {
+      appliedShifts.push(shift);
+    }
   }
 
-  return shifts;
+  return appliedShifts;
 }

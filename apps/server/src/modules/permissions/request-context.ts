@@ -32,6 +32,8 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/public/',
   '/api/public/',
   '/public-data/',
+  '/api/forms/',
+  '/internal/forms/',
 ] as const;
 
 const PROTECTED_AUTH_PREFIXES = ['/api/auth/sessions', '/api/auth/mfa/'] as const;

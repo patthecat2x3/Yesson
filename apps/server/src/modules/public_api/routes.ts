@@ -453,6 +453,14 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
       }
 
       // Case 3: Parent is workspace root
+      // Page-scoped external OAuth grants cannot self-grant root workspace pages (BUG-040)
+      if (auth.tokenType !== 'internal_secret' || auth.oauthGrantId !== null) {
+        throw new NotionApiError(
+          403,
+          'restricted_resource',
+          'OAuth integrations cannot create pages at workspace root; specify a connected parent page_id or database_id.',
+        );
+      }
       assertCapability(auth, 'insert_content');
       const titleProp = findTitlePropertyValue(body.properties);
       const title = titleProp ? extractTitleFromNotionPropertyValue(titleProp) : 'Untitled';
@@ -659,7 +667,16 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
       async (request, reply) => {
         const auth = request.publicApiAuth!;
         const pageId = normalizeNotionUuid(request.params.page_id, 'page_id');
-        const propKey = decodeURIComponent(request.params.property_id);
+        let propKey: string;
+        try {
+          propKey = decodeURIComponent(request.params.property_id);
+        } catch {
+          throw new NotionApiError(
+            400,
+            'validation_error',
+            `Invalid URL-encoded property_id "${request.params.property_id}".`,
+          );
+        }
 
         await assertPageAcl(deps.permissionsService, auth, pageId, 'read', 'page');
         assertCapability(auth, 'read_content');
@@ -774,6 +791,12 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
         }
         await assertPageAcl(deps.permissionsService, auth, col.block_id, 'edit', 'database');
         newParentId = col.block_id;
+      } else if (auth.tokenType !== 'internal_secret' || auth.oauthGrantId !== null) {
+        throw new NotionApiError(
+          403,
+          'restricted_resource',
+          'OAuth integrations cannot move pages to workspace root; specify a connected parent page_id or database_id.',
+        );
       }
 
       const moved = await deps.blocksService.moveBlock(pageId, {
@@ -1091,6 +1114,12 @@ export function registerPublicApiRoutes(app: FastifyInstance, deps: PublicApiDep
       if ('page_id' in body.parent) {
         parentId = normalizeNotionUuid(body.parent.page_id, 'parent.page_id');
         await assertPageAcl(deps.permissionsService, auth, parentId, 'edit', 'page');
+      } else if (auth.tokenType !== 'internal_secret' || auth.oauthGrantId !== null) {
+        throw new NotionApiError(
+          403,
+          'restricted_resource',
+          'OAuth integrations cannot create databases at workspace root; specify a connected parent page_id.',
+        );
       }
       assertCapability(auth, 'insert_content');
 

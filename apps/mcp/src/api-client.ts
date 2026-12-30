@@ -203,28 +203,63 @@ export class YessonPublicApiClient {
     );
   }
 
-  async getBlockTree(blockId: string, maxDepth = 4): Promise<NotionBlockTree[]> {
+  async getBlockTree(
+    blockId: string,
+    maxDepth = 4,
+    options: {
+      maxNodes?: number;
+      maxPagesPerNode?: number;
+      _state?: { remainingNodes: number; visited: Set<string> };
+    } = {},
+  ): Promise<NotionBlockTree[]> {
+    const clampedDepth = Math.min(Math.max(0, Math.floor(maxDepth)), 10);
+    const maxPagesPerNode = Math.min(Math.max(1, Math.floor(options.maxPagesPerNode ?? 20)), 50);
+    const state = options._state ?? {
+      remainingNodes: Math.min(Math.max(1, Math.floor(options.maxNodes ?? 500)), 2_000),
+      visited: new Set<string>(),
+    };
+
+    if (state.remainingNodes <= 0 || state.visited.has(blockId)) {
+      return [];
+    }
+    state.visited.add(blockId);
+
     const all: NotionBlockTree[] = [];
     let cursor: string | undefined;
+    let pagesFetched = 0;
+
     do {
+      if (state.remainingNodes <= 0 || pagesFetched >= maxPagesPerNode) break;
+      pagesFetched += 1;
       const page = await this.listBlockChildren(blockId, {
-        page_size: 100,
+        page_size: Math.min(100, state.remainingNodes),
         ...(cursor ? { start_cursor: cursor } : {}),
       });
       for (const item of page.results) {
+        if (state.remainingNodes <= 0) break;
+        state.remainingNodes -= 1;
         const node: NotionBlockTree = { ...item };
         if (
-          maxDepth > 0 &&
+          clampedDepth > 0 &&
+          state.remainingNodes > 0 &&
           item.has_children &&
           item.type !== 'child_page' &&
-          item.type !== 'child_database'
+          item.type !== 'child_database' &&
+          !state.visited.has(item.id)
         ) {
-          node._children = await this.getBlockTree(item.id, maxDepth - 1);
+          node._children = await this.getBlockTree(item.id, clampedDepth - 1, {
+            maxPagesPerNode,
+            _state: state,
+          });
         }
         all.push(node);
       }
-      cursor = page.has_more && page.next_cursor ? page.next_cursor : undefined;
+      cursor =
+        state.remainingNodes > 0 && page.has_more && page.next_cursor
+          ? page.next_cursor
+          : undefined;
     } while (cursor);
+
     return all;
   }
 

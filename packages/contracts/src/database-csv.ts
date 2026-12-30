@@ -128,14 +128,30 @@ export function parseCsv(rawInput: string): ParsedCsvTable {
 }
 
 // ---------------------------------------------------------------------------
-// RFC-4180 CSV Serializer
+// RFC-4180 CSV Serializer (with CSV Formula Injection Neutralization)
 // ---------------------------------------------------------------------------
 
-export function escapeCsvCell(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n') || value.includes('\r')) {
-    return `"${value.replace(/"/g, '""')}"`;
+const CSV_FORMULA_TRIGGER_RE = /^[\t\r]|^[ \t\r\n]*[=+@]|^[ \t\r\n]*-(?!\d+(?:\.\d+)?$)/;
+
+/**
+ * Neutralizes spreadsheet formula injection (DDE / Excel / Calc / Sheets) by
+ * prefixing cells starting with `=`, `+`, `@`, `\t`, `\r`, or non-numeric `-`
+ * expressions with a leading single quote (`'`).
+ */
+export function sanitizeCsvFormulaCell(value: string): string {
+  if (value.length === 0) return value;
+  if (CSV_FORMULA_TRIGGER_RE.test(value)) {
+    return `'${value}`;
   }
   return value;
+}
+
+export function escapeCsvCell(value: string): string {
+  const safe = sanitizeCsvFormulaCell(value);
+  if (safe.includes(',') || safe.includes('"') || safe.includes('\n') || safe.includes('\r')) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }
 
 export function serializeCsv(

@@ -54,75 +54,242 @@ function encodeRespArray(args: string[]): string {
   return out;
 }
 
-function parseRespArrayOfInts(raw: string): number[] | null {
-  const lines = raw.split('\r\n');
-  if (!lines[0]?.startsWith('*')) return null;
-  const count = Number(lines[0].slice(1));
-  if (!Number.isInteger(count) || count < 4) return null;
-  const values: number[] = [];
-  let idx = 1;
-  while (values.length < count && idx < lines.length) {
-    const line = lines[idx]!;
-    if (line.startsWith(':')) {
-      values.push(Number(line.slice(1)));
-      idx += 1;
-    } else if (line.startsWith('$')) {
-      values.push(Number(lines[idx + 1] ?? '0'));
-      idx += 2;
-    } else {
-      return null;
-    }
+function tryConsumeRespReply(
+  buf: string,
+): { value: number[] | string | null; rest: string; error?: boolean } | null {
+  if (buf.length === 0) return null;
+  const prefix = buf[0];
+  if (prefix === '+' || prefix === '-' || prefix === ':') {
+    const crlf = buf.indexOf('\r\n');
+    if (crlf === -1) return null;
+    const line = buf.slice(1, crlf);
+    const rest = buf.slice(crlf + 2);
+    if (prefix === '-') return { value: null, rest, error: true };
+    return { value: line, rest };
   }
-  return values.length === count ? values : null;
+  if (prefix === '*') {
+    const firstCrlf = buf.indexOf('\r\n');
+    if (firstCrlf === -1) return null;
+    const count = Number(buf.slice(1, firstCrlf));
+    if (!Number.isInteger(count) || count < 0) {
+      return { value: null, rest: buf.slice(firstCrlf + 2), error: true };
+    }
+    let offset = firstCrlf + 2;
+    const values: number[] = [];
+    for (let i = 0; i < count; i += 1) {
+      if (offset >= buf.length) return null;
+      const ch = buf[offset];
+      const nl = buf.indexOf('\r\n', offset);
+      if (nl === -1) return null;
+      if (ch === ':') {
+        values.push(Number(buf.slice(offset + 1, nl)));
+        offset = nl + 2;
+      } else if (ch === '$') {
+        const len = Number(buf.slice(offset + 1, nl));
+        const bodyStart = nl + 2;
+        if (len < 0) {
+          values.push(0);
+          offset = bodyStart;
+        } else {
+          const bodyEnd = bodyStart + len;
+          if (bodyEnd + 2 > buf.length) return null;
+          values.push(Number(buf.slice(bodyStart, bodyEnd)));
+          offset = bodyEnd + 2;
+        }
+      } else {
+        return { value: null, rest: buf.slice(nl + 2), error: true };
+      }
+    }
+    return { value: values, rest: buf.slice(offset) };
+  }
+  return null;
 }
 
-async function evalValkeySlidingWindow(
-  valkeyUrl: string,
-  key: string,
-  nowMs: number,
-  windowMs: number,
-  limit: number,
-  member: string,
-  timeoutMs = 1_000,
-): Promise<number[] | null> {
-  const parsed = new URL(valkeyUrl);
-  const host = parsed.hostname || '127.0.0.1';
-  const port = parsed.port ? Number(parsed.port) : 6379;
-  const useTls = parsed.protocol === 'rediss:';
+interface PendingRespCommand {
+  resolve: (val: number[] | null) => void;
+  timer: NodeJS.Timeout;
+  isEval: boolean;
+}
 
-  return new Promise<number[] | null>((resolve) => {
-    const socket = useTls ? tls.connect({ host, port }) : net.createConnection({ host, port });
+/**
+ * Persistent keep-alive Valkey RESP client with serialized command queue (BUG-040).
+ * Eliminates TCP/TLS socket-per-request FD exhaustion under burst MCP traffic while
+ * remaining 100% zero-dependency OSI.
+ */
+class PersistentValkeyClient {
+  private readonly host: string;
+  private readonly port: number;
+  private readonly useTls: boolean;
+  private readonly username: string | null;
+  private readonly password: string | null;
+  private readonly dbNum: string | null;
+  private socket: net.Socket | tls.TLSSocket | null = null;
+  private connectPromise: Promise<net.Socket | tls.TLSSocket | null> | null = null;
+  private buffer = '';
+  private queue: PendingRespCommand[] = [];
+  private closed = false;
+  private connectCount = 0;
 
-    let settled = false;
-    let buf = '';
-    const expectedReplies =
-      (parsed.password ? 1 : 0) + (parsed.pathname && parsed.pathname.length > 1 ? 1 : 0) + 1;
-    let receivedReplies = 0;
+  constructor(valkeyUrl: string) {
+    const parsed = new URL(valkeyUrl);
+    this.host = parsed.hostname || '127.0.0.1';
+    this.port = parsed.port ? Number(parsed.port) : 6379;
+    this.useTls = parsed.protocol === 'rediss:';
+    this.username = parsed.username ? decodeURIComponent(parsed.username) : null;
+    this.password = parsed.password ? decodeURIComponent(parsed.password) : null;
+    this.dbNum = parsed.pathname && parsed.pathname.length > 1 ? parsed.pathname.slice(1) : null;
+  }
 
-    const finish = (res: number[] | null) => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resolve(res);
-    };
+  get connectionCount(): number {
+    return this.connectCount;
+  }
 
-    socket.setTimeout(timeoutMs);
-    socket.once('timeout', () => finish(null));
-    socket.once('error', () => finish(null));
+  private resetSocket(): void {
+    const sock = this.socket;
+    this.socket = null;
+    this.connectPromise = null;
+    this.buffer = '';
+    if (sock && !sock.destroyed) {
+      sock.destroy();
+    }
+    const pending = this.queue;
+    this.queue = [];
+    for (const cmd of pending) {
+      clearTimeout(cmd.timer);
+      cmd.resolve(null);
+    }
+  }
 
-    const sendCommands = () => {
-      let payload = '';
-      if (parsed.password) {
-        const authArgs = parsed.username
-          ? ['AUTH', decodeURIComponent(parsed.username), decodeURIComponent(parsed.password)]
-          : ['AUTH', decodeURIComponent(parsed.password)];
-        payload += encodeRespArray(authArgs);
+  private drainBuffer(): void {
+    while (this.queue.length > 0 && this.buffer.length > 0) {
+      const parsed = tryConsumeRespReply(this.buffer);
+      if (!parsed) break;
+      this.buffer = parsed.rest;
+      const cmd = this.queue.shift()!;
+      clearTimeout(cmd.timer);
+      if (parsed.error) {
+        cmd.resolve(null);
+      } else if (cmd.isEval) {
+        cmd.resolve(Array.isArray(parsed.value) ? parsed.value : null);
+      } else {
+        cmd.resolve([]);
       }
-      if (parsed.pathname && parsed.pathname.length > 1) {
-        const dbNum = parsed.pathname.slice(1);
-        payload += encodeRespArray(['SELECT', dbNum]);
-      }
-      payload += encodeRespArray([
+    }
+  }
+
+  private ensureConnected(timeoutMs: number): Promise<net.Socket | tls.TLSSocket | null> {
+    if (this.closed) return Promise.resolve(null);
+    if (this.socket && !this.socket.destroyed && this.socket.writable) {
+      return Promise.resolve(this.socket);
+    }
+    if (this.connectPromise) return this.connectPromise;
+
+    this.connectPromise = new Promise<net.Socket | tls.TLSSocket | null>((resolve) => {
+      const sock = this.useTls
+        ? tls.connect({ host: this.host, port: this.port })
+        : net.createConnection({ host: this.host, port: this.port });
+      sock.setKeepAlive(true, 15_000);
+      sock.setNoDelay(true);
+      this.connectCount += 1;
+
+      let settled = false;
+      const connectTimer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          sock.destroy();
+          this.connectPromise = null;
+          resolve(null);
+        }
+      }, timeoutMs);
+      connectTimer.unref();
+
+      const onFail = () => {
+        clearTimeout(connectTimer);
+        if (!settled) {
+          settled = true;
+          this.connectPromise = null;
+          resolve(null);
+        } else if (this.socket === sock) {
+          this.resetSocket();
+        }
+      };
+
+      sock.on('error', onFail);
+      sock.on('close', () => {
+        if (this.socket === sock) {
+          this.resetSocket();
+        }
+      });
+      sock.on('data', (chunk: Buffer) => {
+        this.buffer += chunk.toString('utf8');
+        this.drainBuffer();
+      });
+
+      sock.once(this.useTls ? 'secureConnect' : 'connect', () => {
+        clearTimeout(connectTimer);
+        if (this.closed) {
+          sock.destroy();
+          if (!settled) {
+            settled = true;
+            this.connectPromise = null;
+            resolve(null);
+          }
+          return;
+        }
+        this.socket = sock;
+        this.connectPromise = null;
+
+        // Enqueue AUTH / SELECT once per persistent connection
+        if (this.password) {
+          const authArgs = this.username
+            ? ['AUTH', this.username, this.password]
+            : ['AUTH', this.password];
+          const t = setTimeout(() => this.resetSocket(), timeoutMs);
+          t.unref();
+          this.queue.push({ resolve: () => {}, timer: t, isEval: false });
+          sock.write(encodeRespArray(authArgs));
+        }
+        if (this.dbNum) {
+          const t = setTimeout(() => this.resetSocket(), timeoutMs);
+          t.unref();
+          this.queue.push({ resolve: () => {}, timer: t, isEval: false });
+          sock.write(encodeRespArray(['SELECT', this.dbNum]));
+        }
+
+        if (!settled) {
+          settled = true;
+          resolve(sock);
+        }
+      });
+    });
+
+    return this.connectPromise;
+  }
+
+  async evalSlidingWindow(
+    key: string,
+    nowMs: number,
+    windowMs: number,
+    limit: number,
+    member: string,
+    timeoutMs = 1_000,
+  ): Promise<number[] | null> {
+    const sock = await this.ensureConnected(timeoutMs);
+    if (!sock || sock.destroyed || !sock.writable) {
+      return null;
+    }
+
+    return new Promise<number[] | null>((resolve) => {
+      const timer = setTimeout(() => {
+        const idx = this.queue.findIndex((c) => c.resolve === resolve);
+        if (idx !== -1) this.queue.splice(idx, 1);
+        this.resetSocket();
+        resolve(null);
+      }, timeoutMs);
+      timer.unref();
+
+      this.queue.push({ resolve, timer, isEval: true });
+      const payload = encodeRespArray([
         'EVAL',
         MCP_SLIDING_WINDOW_LUA,
         '1',
@@ -132,42 +299,32 @@ async function evalValkeySlidingWindow(
         String(limit),
         member,
       ]);
-      socket.write(payload);
-    };
-
-    socket.once(useTls ? 'secureConnect' : 'connect', sendCommands);
-
-    socket.on('data', (chunk) => {
-      buf += chunk.toString('utf8');
-      if (buf.includes('-ERR') || buf.includes('-NOAUTH')) {
-        finish(null);
-        return;
-      }
-      // Skip preceding simple "+OK\r\n" replies for AUTH / SELECT
-      while (receivedReplies < expectedReplies - 1) {
-        const crlf = buf.indexOf('\r\n');
-        if (crlf === -1) return;
-        buf = buf.slice(crlf + 2);
-        receivedReplies += 1;
-      }
-      const parsedInts = parseRespArrayOfInts(buf);
-      if (parsedInts) {
-        finish(parsedInts);
+      try {
+        sock.write(payload);
+      } catch {
+        clearTimeout(timer);
+        this.resetSocket();
+        resolve(null);
       }
     });
-  });
+  }
+
+  close(): void {
+    this.closed = true;
+    this.resetSocket();
+  }
 }
 
 /**
  * Sliding-window rate limiter for `@yesson/mcp` Streamable HTTP transport.
- * Uses Valkey when `VALKEY_URL` is configured, with automatic bounded in-memory
- * fallback (zero external dependencies, 100% OSI).
+ * Reuses a persistent pooled Valkey TCP/TLS client when `VALKEY_URL` is configured,
+ * with automatic bounded in-memory fallback (zero external dependencies, 100% OSI).
  */
 export class McpHttpRateLimiter {
   private readonly maxRequests: number;
   private readonly windowMs: number;
   private readonly maxMemoryBuckets: number;
-  private readonly valkeyUrl: string | undefined;
+  private readonly valkeyClient: PersistentValkeyClient | null;
   private readonly keyPrefix: string;
   private readonly nowFn: () => number;
   private readonly buckets = new Map<string, number[]>();
@@ -183,9 +340,18 @@ export class McpHttpRateLimiter {
       10,
       Math.floor(options.maxMemoryBuckets ?? DEFAULT_MAX_BUCKETS),
     );
-    this.valkeyUrl = options.valkeyUrl?.trim() || undefined;
+    const valkeyUrl = options.valkeyUrl?.trim() || undefined;
+    this.valkeyClient = valkeyUrl ? new PersistentValkeyClient(valkeyUrl) : null;
     this.keyPrefix = options.keyPrefix ?? 'yesson:rl:sw:mcp_http';
     this.nowFn = options.now ?? (() => Date.now());
+  }
+
+  get valkeyConnectionCount(): number {
+    return this.valkeyClient?.connectionCount ?? 0;
+  }
+
+  close(): void {
+    this.valkeyClient?.close();
   }
 
   private evictIfNeeded(nowMs: number): void {
@@ -207,12 +373,11 @@ export class McpHttpRateLimiter {
     const safeKey = key.trim() || 'anonymous';
     const fullKey = `${this.keyPrefix}:${safeKey}`;
 
-    if (this.valkeyUrl) {
+    if (this.valkeyClient) {
       this.seq = (this.seq + 1) % 1_000_000;
       const member = `${nowMs}:${this.seq}:${crypto.randomBytes(4).toString('hex')}`;
       try {
-        const res = await evalValkeySlidingWindow(
-          this.valkeyUrl,
+        const res = await this.valkeyClient.evalSlidingWindow(
           fullKey,
           nowMs,
           this.windowMs,

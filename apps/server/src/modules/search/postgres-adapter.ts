@@ -351,7 +351,6 @@ export class PostgresSearchAdapter implements SearchAdapter {
       const targetRows = effectiveOffset + input.limit + 1;
 
       let collected: RawCandidateRow[] = [];
-      let hadRawFtsMatches = false;
       let usedFuzzyFallback = false;
 
       if (parsed.hasPositiveQuery) {
@@ -367,17 +366,15 @@ export class PostgresSearchAdapter implements SearchAdapter {
           'fts',
         );
         collected = tier1.rows;
-        hadRawFtsMatches = tier1.hadRawMatches;
 
         // Tier 2: Cross-field GIN intersection (title + body) for unquoted multi-term queries
-        // ONLY when Tier 1 found 0 raw workspace matches and no cursor/offset is active.
+        // Based strictly on ACL-authorized `collected` results (never workspace-wide hidden FTS matches — BUG-040)
         if (
           !cursor &&
           effectiveOffset === 0 &&
           !input.title_only &&
           parsed.crossFieldSimpleTokens.length >= 2 &&
-          collected.length === 0 &&
-          !hadRawFtsMatches
+          collected.length === 0
         ) {
           const existingIds = new Set(collected.map((r) => r.page_id));
           const crossField = await this.executeCrossFieldFts(
@@ -398,9 +395,8 @@ export class PostgresSearchAdapter implements SearchAdapter {
         }
 
         // Tier 3: Selective two-stage title-first pg_trgm fuzzy / typo fallback ONLY when
-        // Tier 1 + Tier 2 returned 0 matches (and Tier 1 did not already match ACL-hidden
-        // workspace docs), fuzzy is enabled, no quotes, and on the first page.
-        const shouldRunFuzzyFallback = collected.length === 0 && !hadRawFtsMatches;
+        // Tier 1 + Tier 2 returned 0 ACL-authorized matches (never gated by private raw matches — BUG-040).
+        const shouldRunFuzzyFallback = collected.length === 0;
         if (
           input.fuzzy &&
           !cursor &&

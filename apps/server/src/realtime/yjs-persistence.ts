@@ -153,11 +153,18 @@ export class YjsPersistenceService {
 
       const blockLock = await trx
         .selectFrom('block')
-        .select(['is_locked'])
+        .select(['id', 'is_locked'])
         .where('workspace_id', '=', workspaceId)
         .where('id', '=', blockId)
         .executeTakeFirst();
-      if (blockLock?.is_locked) {
+      if (!blockLock) {
+        throw new HttpError(
+          404,
+          'not_found',
+          `Block ${blockId} not found in workspace ${workspaceId}; document store rejected`,
+        );
+      }
+      if (blockLock.is_locked) {
         throw new HttpError(423, 'locked', `Page ${blockId} is locked; document store rejected`);
       }
 
@@ -212,11 +219,14 @@ export class YjsPersistenceService {
           updated_at: now,
         })
         .onConflict((oc) =>
-          oc.column('block_id').doUpdateSet({
-            snapshot: mergedBuffer,
-            state_vector_version: nextVersion,
-            updated_at: now,
-          }),
+          oc
+            .column('block_id')
+            .doUpdateSet({
+              snapshot: mergedBuffer,
+              state_vector_version: nextVersion,
+              updated_at: now,
+            })
+            .where('yjs_doc.workspace_id', '=', workspaceId),
         )
         .execute();
 

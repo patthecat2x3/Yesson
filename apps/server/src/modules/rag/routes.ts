@@ -10,6 +10,8 @@ import {
   uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance } from 'fastify';
+import type { Kysely } from 'kysely';
+import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { IntegrationsService } from '../integrations/service.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
@@ -38,6 +40,7 @@ function parseOrThrow<T>(
 }
 
 export interface RegisterRagRoutesDeps {
+  readonly db?: Kysely<Database>;
   readonly ragIndexingService: RagIndexingService;
   readonly hybridRetrievalService: HybridRetrievalService;
   readonly ragBackfillService: RagBackfillService;
@@ -49,6 +52,7 @@ export interface RegisterRagRoutesDeps {
 
 export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesDeps): void {
   const {
+    db,
     ragIndexingService,
     hybridRetrievalService,
     ragBackfillService,
@@ -88,6 +92,7 @@ export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesD
 
     // Support authenticated session/actor OR integration bot Bearer token
     let actorId = resolveRequestActorId(request);
+    let botIntegrationId: string | null = null;
     if (!actorId && integrationsService) {
       const authHeader = request.headers.authorization;
       if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
@@ -100,14 +105,34 @@ export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesD
           if (botAuth.workspaceId !== workspaceId) {
             throw new HttpError(403, 'forbidden', 'Integration token belongs to another workspace');
           }
-          if (!botAuth.capabilities.read_retrieval && !botAuth.capabilities.read_content) {
+          // Strictly enforce `read_retrieval` capability (no read_content fallback — BUG-040)
+          if (!botAuth.capabilities.read_retrieval) {
+            if (db) {
+              await db
+                .insertInto('event_outbox')
+                .values({
+                  workspace_id: workspaceId,
+                  event_type: 'retrieval.access_denied',
+                  actor_id: botAuth.botUserId,
+                  payload: JSON.stringify({
+                    workspace_id: workspaceId,
+                    integration_app_id: botAuth.integrationAppId,
+                    reason: 'missing_read_retrieval_capability',
+                    route: '/api/workspaces/:workspaceId/rag/retrieve',
+                    request_id: request.id,
+                  }),
+                })
+                .execute()
+                .catch(() => {});
+            }
             throw new HttpError(
               403,
               'forbidden',
-              'Integration token lacks read_retrieval or read_content capability',
+              'Integration token lacks required read_retrieval capability',
             );
           }
           actorId = botAuth.botUserId;
+          botIntegrationId = botAuth.integrationAppId;
         }
       }
     }
@@ -115,6 +140,10 @@ export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesD
     const resolvedActor = await permissionsService.resolveActor(workspaceId, actorId);
     if (!resolvedActor.isLegacyOpenWorkspace && !resolvedActor.userId) {
       throw new HttpError(401, 'unauthorized', 'Authentication required for RAG retrieval');
+    }
+    // Reject cross-tenant outsiders who are not workspace members, guests, or workspace bots (BUG-032/BUG-040)
+    if (!resolvedActor.isLegacyOpenWorkspace && !botIntegrationId && !resolvedActor.workspaceRole) {
+      throw new HttpError(403, 'forbidden', 'Workspace access required for RAG retrieval');
     }
 
     const rawBody =
@@ -125,6 +154,27 @@ export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesD
 
     const scope = createReadableAclScope(workspaceId, resolvedActor.userId);
     const response = await hybridRetrievalService.retrieve(scope, body);
+
+    if (db) {
+      await db
+        .insertInto('event_outbox')
+        .values({
+          workspace_id: workspaceId,
+          event_type: 'rag.retrieve',
+          actor_id: resolvedActor.userId,
+          payload: JSON.stringify({
+            workspace_id: workspaceId,
+            ...(botIntegrationId ? { integration_app_id: botIntegrationId } : {}),
+            mode: response.mode_executed,
+            result_count: response.results.length,
+            truncated: response.truncated,
+            request_id: request.id,
+          }),
+        })
+        .execute()
+        .catch(() => {});
+    }
+
     return reply.status(200).send(RagRetrieveResponseSchema.parse(response));
   });
 

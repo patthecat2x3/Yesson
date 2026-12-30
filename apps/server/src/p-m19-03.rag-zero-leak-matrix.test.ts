@@ -770,9 +770,14 @@ describe('P-M19-03 / TC-M19 — Hybrid RRF Retrieval, Resumable Crash-Safe Backf
       const botRetRes = await retrieveViaHttp({ authorization: `Bearer ${botBody.secret}` });
       expect(botRetRes.results.map((r) => r.citation.page_id)).toEqual([guestSharedPageId]);
 
-      // F. Cross-tenant Outsider B gets strictly 0 chunks from Workspace A
-      const outsiderRes = await retrieveViaHttp({ cookie: outsider.cookie });
-      expect(outsiderRes.results).toHaveLength(0);
+      // F. Cross-tenant Outsider B is rejected with 403 (0 leaked chunks from Workspace A)
+      const outsiderRes = await app.inject({
+        method: 'POST',
+        url: `/api/workspaces/${wsA}/rag/retrieve`,
+        headers: { cookie: outsider.cookie },
+        payload: { query: canaryQuery, mode: 'hybrid', top_k: 20 },
+      });
+      expect(outsiderRes.statusCode, outsiderRes.body).toBe(403);
     };
 
     // Pass 1: Built-in PgVectorStore pre-filtered transactional CTEs

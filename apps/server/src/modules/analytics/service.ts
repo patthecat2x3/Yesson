@@ -238,8 +238,11 @@ export class AnalyticsService {
     const startDateStr = toIsoDate(startDate);
     const endDateStr = toIsoDate(endDate);
 
-    // Zero-leak: only include pages the requesting admin can read (never leak private teamspace pages they aren't in)
-    const readableIds = await this.permissionsService.getReadableBlockIds(workspaceId, actorId);
+    // Zero-leak: only include pages & activity the requesting admin can read (never leak private teamspace pages/activity — BUG-040)
+    const [readableIds, { subquery: readableSubquery }] = await Promise.all([
+      this.permissionsService.getReadableBlockIds(workspaceId, actorId),
+      this.permissionsService.getReadableBlocksSql(workspaceId, actorId),
+    ]);
 
     const [activeBlocks, verifications, dailyViewRows, dailyEditRows, contributorsRow] =
       await Promise.all([
@@ -271,6 +274,7 @@ export class AnalyticsService {
           SELECT (created_at AT TIME ZONE 'UTC')::date AS edit_date, COUNT(*) AS edit_count
           FROM page_activity
           WHERE workspace_id = ${workspaceId}::uuid
+            AND page_id IN ${readableSubquery}
             AND category = 'edit'
             AND created_at >= ${startDate}
           GROUP BY (created_at AT TIME ZONE 'UTC')::date
@@ -279,6 +283,7 @@ export class AnalyticsService {
           SELECT COUNT(DISTINCT actor_id) AS cnt
           FROM page_activity
           WHERE workspace_id = ${workspaceId}::uuid
+            AND page_id IN ${readableSubquery}
             AND actor_id IS NOT NULL
             AND created_at >= ${startDate}
         `.execute(this.db),

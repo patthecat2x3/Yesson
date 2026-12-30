@@ -1221,6 +1221,7 @@ async function computeSqlAggregations(
   aggregations: Record<string, SummaryCalculation>,
   byId: ReadonlyMap<string, PropertyDefRow>,
   byName: ReadonlyMap<string, PropertyDefRow>,
+  acl?: DatabaseQueryAclContext,
 ): Promise<Record<string, unknown>> {
   const entries = Object.entries(aggregations);
   if (entries.length === 0) {
@@ -1368,6 +1369,9 @@ async function computeSqlAggregations(
     sql<boolean>`block.type = 'row'`,
     sql<boolean>`block.deleted_at IS NULL`,
   ];
+  if (acl) {
+    whereParts.push(sql<boolean>`block.id IN ${acl.readableBlocksSubquery}`);
+  }
   if (filterClause) {
     whereParts.push(filterClause);
   }
@@ -1532,7 +1536,16 @@ export async function executeDatabaseQuery(
       candidateBlocks,
       propertyDefs,
       rollupsByRow,
-      { now: nowDate, timezone },
+      {
+        now: nowDate,
+        timezone,
+        ...(acl
+          ? {
+              readableBlocksSubquery: acl.readableBlocksSubquery,
+              filterReadableTargetIds: acl.filterReadableTargetIds,
+            }
+          : {}),
+      },
     );
 
     let hydratedRows: DatabaseRow[] = await stripUnauthorizedRelations(
@@ -1685,6 +1698,7 @@ export async function executeDatabaseQuery(
           input.aggregations,
           byId,
           byName,
+          acl,
         )
       : Promise.resolve(undefined),
   ]);
@@ -1707,7 +1721,16 @@ export async function executeDatabaseQuery(
     pageBlocks,
     propertyDefs,
     rollupsByRow,
-    { now: nowDate, timezone },
+    {
+      now: nowDate,
+      timezone,
+      ...(acl
+        ? {
+            readableBlocksSubquery: acl.readableBlocksSubquery,
+            filterReadableTargetIds: acl.filterReadableTargetIds,
+          }
+        : {}),
+    },
   );
 
   const results: DatabaseRow[] = await stripUnauthorizedRelations(

@@ -62,6 +62,8 @@ export function toNotionErrorEnvelope(
     };
   }
 
+  const isProduction = process.env['NODE_ENV'] === 'production';
+
   if (err instanceof HttpError) {
     let code: NotionErrorCode = 'internal_server_error';
     let status = err.statusCode;
@@ -87,7 +89,7 @@ export function toNotionErrorEnvelope(
         object: 'error',
         status,
         code,
-        message: err.message,
+        message: status >= 500 && isProduction ? 'Internal server error' : err.message,
         request_id: requestId,
       },
     };
@@ -134,7 +136,11 @@ export function toNotionErrorEnvelope(
       object: 'error',
       status: 500,
       code: 'internal_server_error',
-      message: err instanceof Error ? err.message : 'Internal server error',
+      message: isProduction
+        ? 'Internal server error'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error',
       request_id: requestId,
     },
   };

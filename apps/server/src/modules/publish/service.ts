@@ -566,6 +566,7 @@ export class PublishService {
     workspaceId: string,
     embeddedCollectionIds: readonly string[],
     fullPageBlockId: string | null,
+    publishedBlocksById: ReadonlyMap<string, BlockRow>,
   ): Promise<{ byCollectionId: Map<string, string>; fullPageDbHtml: string | null }> {
     const byCollectionId = new Map<string, string>();
     let fullPageDbHtml: string | null = null;
@@ -589,7 +590,101 @@ export class PublishService {
       })
       .execute();
 
+    if (matchedCollections.length === 0) {
+      return { byCollectionId, fullPageDbHtml };
+    }
+
+    // Load container blocks for all matched collections to enforce subtree/publish/teamspace/restrict_access ACLs (BUG-035)
+    const containerBlockIds = matchedCollections.map((c) => c.block_id);
+    const containerBlocks = await this.db
+      .selectFrom('block')
+      .select(['id', 'parent_id', 'teamspace_id', 'restrict_access', 'deleted_at'])
+      .where('workspace_id', '=', workspaceId)
+      .where('id', 'in', containerBlockIds)
+      .where('deleted_at', 'is', null)
+      .execute();
+    const containerById = new Map(containerBlocks.map((b) => [b.id, b]));
+
+    // Check private/public-sharing-disabled teamspaces
+    const tsIds = Array.from(
+      new Set(
+        containerBlocks
+          .map((b) => b.teamspace_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    );
+    const blockedTeamspaces = new Set<string>();
+    if (tsIds.length > 0) {
+      const tsRows = await this.db
+        .selectFrom('teamspace')
+        .select(['id', 'visibility', 'security_policy'])
+        .where('workspace_id', '=', workspaceId)
+        .where('id', 'in', tsIds)
+        .execute();
+      for (const ts of tsRows) {
+        const tsPol =
+          ts.security_policy && typeof ts.security_policy === 'object'
+            ? (ts.security_policy as Record<string, unknown>)
+            : {};
+        if (ts.visibility === 'private' || tsPol['disable_public_page_sharing'] === true) {
+          blockedTeamspaces.add(ts.id);
+        }
+      }
+    }
+
+    // Check which collections outside the current published subtree are explicitly published themselves
+    const outsideSubtreeBlockIds = containerBlocks
+      .filter(
+        (b) =>
+          !publishedBlocksById.has(b.id) &&
+          !(b.parent_id !== null && publishedBlocksById.has(b.parent_id)),
+      )
+      .map((b) => b.id);
+    const independentlyPublishedBlockIds = new Set<string>();
+    if (outsideSubtreeBlockIds.length > 0) {
+      const pubRows = await this.db
+        .selectFrom('published_page')
+        .select(['block_id', 'expires_at'])
+        .where('workspace_id', '=', workspaceId)
+        .where('block_id', 'in', outsideSubtreeBlockIds)
+        .where('is_published', '=', true)
+        .execute();
+      const nowMs = Date.now();
+      for (const pr of pubRows) {
+        if (pr.expires_at === null || new Date(pr.expires_at).getTime() > nowMs) {
+          independentlyPublishedBlockIds.add(pr.block_id);
+        }
+      }
+    }
+
     for (const col of matchedCollections) {
+      const container = containerById.get(col.block_id);
+      if (!container) continue;
+
+      const isInSubtree =
+        publishedBlocksById.has(container.id) ||
+        (container.parent_id !== null && publishedBlocksById.has(container.parent_id));
+      const isIndependentlyPublished = independentlyPublishedBlockIds.has(container.id);
+      if (!isInSubtree && !isIndependentlyPublished) {
+        continue;
+      }
+
+      // Never expose restricted container blocks or collections inside private/sharing-disabled teamspaces
+      if (container.restrict_access && container.id !== fullPageBlockId) {
+        continue;
+      }
+      if (container.teamspace_id && blockedTeamspaces.has(container.teamspace_id)) {
+        continue;
+      }
+
+      const colPolicy = await this.securityPolicyService.resolveEffectivePolicyForBlock(
+        workspaceId,
+        container.id,
+      );
+      if (colPolicy.disable_public_page_sharing) {
+        continue;
+      }
+
       const [propDefs, rowBlocks] = await Promise.all([
         this.db
           .selectFrom('property_def')
@@ -607,6 +702,7 @@ export class PublishService {
           .where('parent_id', '=', col.block_id)
           .where('type', '=', 'row')
           .where('deleted_at', 'is', null)
+          .where('restrict_access', '=', false)
           .orderBy(sql`sort_key COLLATE "C"`, 'asc')
           .orderBy('id', 'asc')
           .limit(500)
@@ -651,6 +747,7 @@ export class PublishService {
       publish.workspace_id,
       embeddedCollectionIds,
       targetBlock.type === 'database' ? targetBlock.id : null,
+      blocksById,
     );
 
     const bodyHtml = renderYDocToHtmlBody(ydoc, {
@@ -893,6 +990,12 @@ export class PublishService {
         actorId,
         'edit',
       );
+    } else if (!targetActor.isLegacyOpenWorkspace && !targetActor.isNonGuestMember) {
+      throw new HttpError(
+        403,
+        'forbidden',
+        'Workspace member access required to duplicate a template into workspace root',
+      );
     }
 
     // Load all source Yjs docs + projections before starting transaction
@@ -1038,75 +1141,233 @@ export class PublishService {
     }
 
     const now = new Date();
-    if (input.title !== undefined) {
-      await this.db
-        .updateTable('block')
-        .set({ title: input.title, updated_at: now })
-        .where('id', '=', resolved.targetBlock.id)
-        .execute();
-    }
+    const blockId = resolved.targetBlock.id;
+    const workspaceId = resolved.publish.workspace_id;
 
-    if (input.markdown !== undefined) {
-      const ydoc = new Y.Doc();
-      const fragment = ydoc.getXmlFragment('prosemirror');
-      const lines = input.markdown.split(/\r?\n/);
-      for (const line of lines) {
-        const p = new Y.XmlElement('paragraph');
-        if (line.length > 0) {
-          const text = new Y.XmlText();
-          text.insert(0, line);
-          p.insert(0, [text]);
-        }
-        fragment.insert(fragment.length, [p]);
+    await this.db.transaction().execute(async (trx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${blockId}))`.execute(trx);
+
+      const currentBlock = await trx
+        .selectFrom('block')
+        .select(['id', 'title', 'is_locked'])
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', blockId)
+        .where('deleted_at', 'is', null)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!currentBlock) {
+        throw new HttpError(404, 'not_found', 'Public page not found');
       }
-      const snapshot = Buffer.from(Y.encodeStateAsUpdate(ydoc));
+      if (currentBlock.is_locked) {
+        throw new HttpError(403, 'forbidden', 'This page is locked and cannot be edited');
+      }
 
-      await this.db
-        .insertInto('yjs_doc')
-        .values({
-          block_id: resolved.targetBlock.id,
-          workspace_id: resolved.publish.workspace_id,
-          snapshot,
-          state_vector_version: 1,
-          updated_at: now,
-        })
-        .onConflict((oc) =>
-          oc.column('block_id').doUpdateSet({
-            snapshot,
-            updated_at: now,
-          }),
-        )
-        .execute();
-
-      await this.db
-        .deleteFrom('yjs_update')
-        .where('workspace_id', '=', resolved.publish.workspace_id)
-        .where('block_id', '=', resolved.targetBlock.id)
-        .execute();
-
-      await this.db
-        .deleteFrom('block_projection')
-        .where('workspace_id', '=', resolved.publish.workspace_id)
-        .where('page_block_id', '=', resolved.targetBlock.id)
-        .execute();
-
-      if (input.markdown.trim().length > 0) {
-        await this.db
-          .insertInto('block_projection')
-          .values({
-            page_block_id: resolved.targetBlock.id,
-            block_uuid: createUuidV7(),
-            workspace_id: resolved.publish.workspace_id,
-            block_type: 'paragraph',
-            position: 0,
-            plain_text: input.markdown,
-            updated_at: now,
-          })
+      if (input.title !== undefined) {
+        await trx
+          .updateTable('block')
+          .set({ title: input.title, updated_by: actorId, updated_at: now })
+          .where('workspace_id', '=', workspaceId)
+          .where('id', '=', blockId)
           .execute();
       }
-    }
 
-    return this.getPublicPageBySlug(slug, { pageId: resolved.targetBlock.id, actorId });
+      if (input.markdown !== undefined) {
+        // Hydrate existing CRDT state inside the transaction so we preserve CRDT lineage & rich non-paragraph blocks (BUG-035)
+        const existingDoc = await trx
+          .selectFrom('yjs_doc')
+          .select(['snapshot', 'state_vector_version'])
+          .where('workspace_id', '=', workspaceId)
+          .where('block_id', '=', blockId)
+          .forUpdate()
+          .executeTakeFirst();
+
+        const pendingUpdates = await trx
+          .selectFrom('yjs_update')
+          .select(['id', 'update_blob'])
+          .where('workspace_id', '=', workspaceId)
+          .where('block_id', '=', blockId)
+          .where('compacted', '=', false)
+          .orderBy('id', 'asc')
+          .execute();
+
+        const ydoc = new Y.Doc();
+        try {
+          if (existingDoc && existingDoc.snapshot.byteLength > 0) {
+            Y.applyUpdate(ydoc, new Uint8Array(existingDoc.snapshot));
+          }
+          for (const u of pendingUpdates) {
+            if (u.update_blob.byteLength > 0) {
+              Y.applyUpdate(ydoc, new Uint8Array(u.update_blob));
+            }
+          }
+
+          // Preserve existing non-text/rich embedded blocks while replacing plain paragraph nodes
+          const fragment = ydoc.getXmlFragment('prosemirror');
+          const preservedRichNodes: Array<{
+            nodeName: string;
+            attrs: Record<string, unknown>;
+          }> = [];
+          const RICH_NON_TEXT_NODES = new Set([
+            'inlineDatabase',
+            'linkedDatabase',
+            'imageBlock',
+            'videoBlock',
+            'audioBlock',
+            'fileBlock',
+            'pdfBlock',
+            'bookmarkBlock',
+            'embedBlock',
+            'syncedBlock',
+            'htmlBlock',
+            'tabsBlock',
+            'buttonBlock',
+          ]);
+
+          for (let i = 0; i < fragment.length; i += 1) {
+            const child = fragment.get(i);
+            if (child instanceof Y.XmlElement && RICH_NON_TEXT_NODES.has(child.nodeName)) {
+              preservedRichNodes.push({
+                nodeName: child.nodeName,
+                attrs: { ...child.getAttributes() },
+              });
+            }
+          }
+
+          if (fragment.length > 0) {
+            fragment.delete(0, fragment.length);
+          }
+
+          const lines = input.markdown.split(/\r?\n/);
+          const projectionRows: Array<{
+            page_block_id: string;
+            block_uuid: string;
+            workspace_id: string;
+            block_type: string;
+            position: number;
+            plain_text: string;
+            updated_at: Date;
+          }> = [];
+
+          let position = 0;
+          for (const line of lines) {
+            const blockUuid = createUuidV7();
+            const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
+            if (headingMatch) {
+              const level = headingMatch[1]!.length;
+              const headingText = headingMatch[2]!;
+              const el = new Y.XmlElement('heading');
+              el.setAttribute('level', String(level));
+              el.setAttribute('blockId', blockUuid);
+              if (headingText.length > 0) {
+                const text = new Y.XmlText();
+                text.insert(0, headingText);
+                el.insert(0, [text]);
+              }
+              fragment.insert(fragment.length, [el]);
+              if (headingText.trim().length > 0) {
+                projectionRows.push({
+                  page_block_id: blockId,
+                  block_uuid: blockUuid,
+                  workspace_id: workspaceId,
+                  block_type: 'heading',
+                  position: position++,
+                  plain_text: headingText,
+                  updated_at: now,
+                });
+              }
+            } else {
+              const p = new Y.XmlElement('paragraph');
+              p.setAttribute('blockId', blockUuid);
+              if (line.length > 0) {
+                const text = new Y.XmlText();
+                text.insert(0, line);
+                p.insert(0, [text]);
+              }
+              fragment.insert(fragment.length, [p]);
+              if (line.trim().length > 0) {
+                projectionRows.push({
+                  page_block_id: blockId,
+                  block_uuid: blockUuid,
+                  workspace_id: workspaceId,
+                  block_type: 'paragraph',
+                  position: position++,
+                  plain_text: line,
+                  updated_at: now,
+                });
+              }
+            }
+          }
+
+          for (const rich of preservedRichNodes) {
+            const el = new Y.XmlElement(rich.nodeName);
+            for (const [k, v] of Object.entries(rich.attrs)) {
+              el.setAttribute(k, v as string);
+            }
+            fragment.insert(fragment.length, [el]);
+          }
+
+          const snapshot = Buffer.from(Y.encodeStateAsUpdate(ydoc));
+          const nextVersion = (existingDoc?.state_vector_version ?? 0) + 1;
+
+          await trx
+            .insertInto('yjs_doc')
+            .values({
+              block_id: blockId,
+              workspace_id: workspaceId,
+              snapshot,
+              state_vector_version: nextVersion,
+              updated_at: now,
+            })
+            .onConflict((oc) =>
+              oc.column('block_id').doUpdateSet({
+                snapshot,
+                state_vector_version: nextVersion,
+                updated_at: now,
+              }),
+            )
+            .execute();
+
+          if (pendingUpdates.length > 0) {
+            const maxId = pendingUpdates[pendingUpdates.length - 1]!.id;
+            await trx
+              .deleteFrom('yjs_update')
+              .where('workspace_id', '=', workspaceId)
+              .where('block_id', '=', blockId)
+              .where('id', '<=', maxId)
+              .execute();
+          }
+
+          await trx
+            .insertInto('page_snapshot')
+            .values({
+              id: createUuidV7(),
+              workspace_id: workspaceId,
+              block_id: blockId,
+              title: input.title ?? currentBlock.title,
+              yjs_state: snapshot,
+              state_vector_version: nextVersion,
+              actor_id: actorId,
+              created_at: now,
+            })
+            .execute();
+
+          await trx
+            .deleteFrom('block_projection')
+            .where('workspace_id', '=', workspaceId)
+            .where('page_block_id', '=', blockId)
+            .execute();
+
+          if (projectionRows.length > 0) {
+            await trx.insertInto('block_projection').values(projectionRows).execute();
+          }
+        } finally {
+          ydoc.destroy();
+        }
+      }
+    });
+
+    return this.getPublicPageBySlug(slug, { pageId: blockId, actorId });
   }
 
   async commentOnPublicPage(

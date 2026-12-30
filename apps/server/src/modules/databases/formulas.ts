@@ -28,7 +28,7 @@ import {
   isRichTextValue,
   richTextToPlainText,
 } from '@yesson/formula';
-import { type Kysely } from 'kysely';
+import { type Kysely, type RawBuilder, sql } from 'kysely';
 import type { BlockRow, Database, PropertyDefRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 
@@ -313,7 +313,12 @@ export async function evaluateFormulasForRows(
   blocks: readonly BlockRow[],
   propertyDefs: readonly PropertyDefRow[],
   rollupsByRow?: ReadonlyMap<string, Record<string, unknown>>,
-  options: { now?: Date; timezone?: string } = {},
+  options: {
+    now?: Date;
+    timezone?: string;
+    readableBlocksSubquery?: RawBuilder<unknown>;
+    filterReadableTargetIds?: (candidateIds: readonly string[]) => Promise<Set<string>>;
+  } = {},
 ): Promise<Map<string, Record<string, FormulaValue>>> {
   const result = new Map<string, Record<string, FormulaValue>>();
   const formulaDefs = propertyDefs.filter((p) => p.type === 'formula');
@@ -397,17 +402,27 @@ export async function evaluateFormulasForRows(
         : Promise.resolve([]),
     ]);
 
-    const targetRowIds = [...new Set(edges.map((e) => e.target_row_id))];
-    const targetBlocks =
-      targetRowIds.length > 0
-        ? await db
-            .selectFrom('block')
-            .selectAll()
-            .where('workspace_id', '=', workspaceId)
-            .where('id', 'in', targetRowIds)
-            .where('deleted_at', 'is', null)
-            .execute()
-        : [];
+    let targetRowIds = [...new Set(edges.map((e) => e.target_row_id))];
+    if (targetRowIds.length > 0 && options.filterReadableTargetIds) {
+      const readableSet = await options.filterReadableTargetIds(targetRowIds);
+      targetRowIds = targetRowIds.filter((id) => readableSet.has(id));
+    }
+
+    let targetBlocks: BlockRow[] = [];
+    if (targetRowIds.length > 0) {
+      let targetQuery = db
+        .selectFrom('block')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('id', 'in', targetRowIds)
+        .where('deleted_at', 'is', null);
+      if (options.readableBlocksSubquery) {
+        targetQuery = targetQuery.where(
+          sql<boolean>`block.id IN ${options.readableBlocksSubquery}`,
+        );
+      }
+      targetBlocks = await targetQuery.execute();
+    }
 
     const targetBlockById = new Map(targetBlocks.map((b) => [b.id, b]));
     const targetPropsByCollection = new Map<string, PropertyDefRow[]>();

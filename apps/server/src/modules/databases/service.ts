@@ -450,6 +450,24 @@ export class DatabasesService {
     private readonly permissionsService?: PermissionsService,
   ) {}
 
+  getPermissionsService(): PermissionsService | undefined {
+    return this.permissionsService;
+  }
+
+  async getPropertyDef(
+    workspaceId: string,
+    collectionId: string,
+    propertyId: string,
+  ): Promise<PropertyDefRow | undefined> {
+    return this.db
+      .selectFrom('property_def')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('collection_id', '=', collectionId)
+      .where('id', '=', propertyId)
+      .executeTakeFirst();
+  }
+
   async getCollectionBlockId(workspaceId: string, collectionId: string): Promise<string> {
     const { collection } = await this.getCollectionWithBlock(this.db, workspaceId, collectionId);
     return collection.block_id;
@@ -1649,8 +1667,21 @@ export class DatabasesService {
     collectionId: string,
     input: CreateDatabaseRowRequest,
     automationContext?: AutomationEventContext,
+    acl?: { actorId: string | null; enforceAcl: boolean },
   ): Promise<DatabaseRow> {
-    return this.db.transaction().execute(async (trx) => {
+    const inputActorId = input.actor_id ?? null;
+    const shouldEnforceAcl = Boolean(
+      this.permissionsService && (acl ? acl.enforceAcl : inputActorId !== null),
+    );
+    const effectiveActorId = acl ? acl.actorId : inputActorId;
+    // Resolve actor ACL SQL BEFORE opening the write transaction to avoid nested pool connections under concurrency
+    const readableSubquery =
+      this.permissionsService && shouldEnforceAcl
+        ? (await this.permissionsService.getReadableBlocksSql(input.workspace_id, effectiveActorId))
+            .subquery
+        : undefined;
+
+    const { serialized, propertyDefs } = await this.db.transaction().execute(async (trx) => {
       const { collection, block: containerBlock } = await this.getCollectionWithBlock(
         trx,
         input.workspace_id,
@@ -1866,6 +1897,7 @@ export class DatabasesService {
         input.workspace_id,
         [rowId],
         propertyDefs,
+        readableSubquery,
       );
       const formulasByRow = await evaluateFormulasForRows(
         trx,
@@ -1873,6 +1905,9 @@ export class DatabasesService {
         [insertedBlock],
         propertyDefs,
         rollupsByRow,
+        {
+          ...(readableSubquery ? { readableBlocksSubquery: readableSubquery } : {}),
+        },
       );
 
       await appendOutboxEvent(
@@ -1890,14 +1925,28 @@ export class DatabasesService {
         actorId,
       );
 
-      return serializeDatabaseRow(
-        insertedBlock,
-        collectionId,
+      return {
+        serialized: serializeDatabaseRow(
+          insertedBlock,
+          collectionId,
+          propertyDefs,
+          rollupsByRow.get(rowId),
+          formulasByRow.get(rowId),
+        ),
         propertyDefs,
-        rollupsByRow.get(rowId),
-        formulasByRow.get(rowId),
-      );
+      };
     });
+
+    if (this.permissionsService && shouldEnforceAcl) {
+      const [sanitized] = await this.stripRelationTargetsForActor(
+        input.workspace_id,
+        effectiveActorId,
+        [serialized],
+        propertyDefs,
+      );
+      return sanitized!;
+    }
+    return serialized;
   }
 
   async getRow(
@@ -1950,6 +1999,9 @@ export class DatabasesService {
       [rowBlock],
       propertyDefs,
       rollupsByRow,
+      {
+        ...(readableSubquery ? { readableBlocksSubquery: readableSubquery } : {}),
+      },
     );
 
     const serialized = serializeDatabaseRow(
@@ -2037,6 +2089,9 @@ export class DatabasesService {
       rows,
       propertyDefs,
       rollupsByRow,
+      {
+        ...(readableSubquery ? { readableBlocksSubquery: readableSubquery } : {}),
+      },
     );
 
     let serializedRows = rows.map((r) =>
@@ -2069,8 +2124,21 @@ export class DatabasesService {
     rowId: string,
     input: UpdateDatabaseRowRequest,
     automationContext?: AutomationEventContext,
+    acl?: { actorId: string | null; enforceAcl: boolean },
   ): Promise<DatabaseRow> {
-    return this.db.transaction().execute(async (trx) => {
+    const inputActorId = input.actor_id ?? null;
+    const shouldEnforceAcl = Boolean(
+      this.permissionsService && (acl ? acl.enforceAcl : inputActorId !== null),
+    );
+    const effectiveActorId = acl ? acl.actorId : inputActorId;
+    // Resolve actor ACL SQL BEFORE opening the write transaction to avoid nested pool connections under concurrency
+    const readableSubquery =
+      this.permissionsService && shouldEnforceAcl
+        ? (await this.permissionsService.getReadableBlocksSql(input.workspace_id, effectiveActorId))
+            .subquery
+        : undefined;
+
+    const { serialized, propertyDefs } = await this.db.transaction().execute(async (trx) => {
       const { collection } = await this.getCollectionWithBlock(
         trx,
         input.workspace_id,
@@ -2217,7 +2285,9 @@ export class DatabasesService {
             changedRowId: rowId,
             previousDateValue: prevDateVal,
             nextDateValue: nextDateVal,
-            actorId,
+            actorId: effectiveActorId,
+            ...(this.permissionsService ? { permissionsService: this.permissionsService } : {}),
+            enforceAcl: shouldEnforceAcl,
           });
         }
       }
@@ -2227,6 +2297,7 @@ export class DatabasesService {
         input.workspace_id,
         [rowId],
         propertyDefs,
+        readableSubquery,
       );
       const formulasByRow = await evaluateFormulasForRows(
         trx,
@@ -2234,6 +2305,9 @@ export class DatabasesService {
         [updatedBlock],
         propertyDefs,
         rollupsByRow,
+        {
+          ...(readableSubquery ? { readableBlocksSubquery: readableSubquery } : {}),
+        },
       );
 
       const prevProps = (existingRow.properties ?? {}) as Record<string, unknown>;
@@ -2271,14 +2345,28 @@ export class DatabasesService {
         actorId,
       );
 
-      return serializeDatabaseRow(
-        updatedBlock,
-        collectionId,
+      return {
+        serialized: serializeDatabaseRow(
+          updatedBlock,
+          collectionId,
+          propertyDefs,
+          rollupsByRow.get(rowId),
+          formulasByRow.get(rowId),
+        ),
         propertyDefs,
-        rollupsByRow.get(rowId),
-        formulasByRow.get(rowId),
-      );
+      };
     });
+
+    if (this.permissionsService && shouldEnforceAcl) {
+      const [sanitized] = await this.stripRelationTargetsForActor(
+        input.workspace_id,
+        effectiveActorId,
+        [serialized],
+        propertyDefs,
+      );
+      return sanitized!;
+    }
+    return serialized;
   }
 
   async deleteRow(
@@ -2997,8 +3085,11 @@ export class DatabasesService {
     collectionId: string,
     input: CsvExportRequest,
     actorId: string | null = null,
+    aclOptions?: { actorId: string | null; enforceAcl: boolean },
   ): Promise<{ filename: string; csv: string; rowCount: number }> {
-    const result = await exportCollectionToCsv(this, this.db, collectionId, input);
+    const resolvedAcl =
+      aclOptions ?? (this.permissionsService ? { actorId, enforceAcl: true } : undefined);
+    const result = await exportCollectionToCsv(this, this.db, collectionId, input, resolvedAcl);
     await this.db
       .insertInto('event_outbox')
       .values({

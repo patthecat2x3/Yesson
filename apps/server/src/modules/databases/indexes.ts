@@ -23,9 +23,48 @@ export function getPropertyExpressionIndexName(propertyId: string): string | nul
   return `idx_block_prop_${compactId}`;
 }
 
+const BLOCK_EXPR_INDEX_DDL_LOCK = 'yesson:block_expr_index_ddl';
+
+async function runSerializedIndexDdl(
+  db: Kysely<Database>,
+  concurrentSql: string,
+  fallbackSql: string,
+): Promise<void> {
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      await db.connection().execute(async (conn) => {
+        await sql`SELECT pg_advisory_lock(hashtext(${BLOCK_EXPR_INDEX_DDL_LOCK}))`.execute(conn);
+        try {
+          await sql.raw(concurrentSql).execute(conn);
+        } finally {
+          await sql`SELECT pg_advisory_unlock(hashtext(${BLOCK_EXPR_INDEX_DDL_LOCK}))`
+            .execute(conn)
+            .catch(() => {});
+        }
+      });
+      return;
+    } catch (err) {
+      const pgCode = (err as { code?: string } | null)?.code;
+      // Fallback if invoked inside an active transaction block (25001 = active_sql_transaction)
+      if (pgCode === '25001') {
+        await sql.raw(fallbackSql).execute(db);
+        return;
+      }
+      // Retry transient deadlock (40P01) or lock contention (55P03) across concurrent workers
+      if ((pgCode === '40P01' || pgCode === '55P03') && attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 /**
  * Applies ADR-0007 typed partial expression B-Tree indexes for hot sort/range property types
- * (`number`, `date`, `status`) using strictly validated UUID identifiers.
+ * (`number`, `date`, `status`) using strictly validated UUID identifiers and non-blocking
+ * `CREATE INDEX CONCURRENTLY` serialized via Postgres advisory lock (BUG-035).
  */
 export async function ensurePropertyExpressionIndex(
   db: Kysely<Database>,
@@ -37,11 +76,9 @@ export async function ensurePropertyExpressionIndex(
     return;
   }
 
+  let exprBody: string | null = null;
   if (propertyType === 'number') {
-    await sql
-      .raw(
-        `
-      CREATE INDEX IF NOT EXISTS ${indexName}
+    exprBody = `
       ON block (
         workspace_id,
         parent_id,
@@ -49,14 +86,9 @@ export async function ensurePropertyExpressionIndex(
         id ASC
       )
       WHERE type = 'row' AND deleted_at IS NULL
-    `,
-      )
-      .execute(db);
+    `;
   } else if (propertyType === 'date') {
-    await sql
-      .raw(
-        `
-      CREATE INDEX IF NOT EXISTS ${indexName}
+    exprBody = `
       ON block (
         workspace_id,
         parent_id,
@@ -64,14 +96,9 @@ export async function ensurePropertyExpressionIndex(
         id ASC
       )
       WHERE type = 'row' AND deleted_at IS NULL
-    `,
-      )
-      .execute(db);
+    `;
   } else if (propertyType === 'status') {
-    await sql
-      .raw(
-        `
-      CREATE INDEX IF NOT EXISTS ${indexName}
+    exprBody = `
       ON block (
         workspace_id,
         parent_id,
@@ -79,27 +106,27 @@ export async function ensurePropertyExpressionIndex(
         id ASC
       )
       WHERE type = 'row' AND deleted_at IS NULL
-    `,
-      )
-      .execute(db);
+    `;
   }
+
+  if (!exprBody) return;
+
+  await runSerializedIndexDdl(
+    db,
+    `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${indexName} ${exprBody}`,
+    `CREATE INDEX IF NOT EXISTS ${indexName} ${exprBody}`,
+  );
 }
 
 async function dropValidatedIndexName(db: Kysely<Database>, indexName: string): Promise<void> {
   if (!/^idx_block_prop_[0-9a-f]{32}$/.test(indexName)) {
     return;
   }
-  try {
-    await sql.raw(`DROP INDEX CONCURRENTLY IF EXISTS ${indexName}`).execute(db);
-  } catch (err) {
-    const pgCode = (err as { code?: string } | null)?.code;
-    // Fallback if ever invoked inside a transaction block (25001 = active_sql_transaction)
-    if (pgCode === '25001') {
-      await sql.raw(`DROP INDEX IF EXISTS ${indexName}`).execute(db);
-      return;
-    }
-    throw err;
-  }
+  await runSerializedIndexDdl(
+    db,
+    `DROP INDEX CONCURRENTLY IF EXISTS ${indexName}`,
+    `DROP INDEX IF EXISTS ${indexName}`,
+  );
 }
 
 /**

@@ -170,55 +170,65 @@ export class BlocksService {
   ): Promise<Workspace> {
     const id = createUuidV7();
     const now = new Date();
-    const row = await this.db.transaction().execute(async (trx) => {
-      const ws = await trx
-        .insertInto('workspace')
-        .values({
-          id,
-          slug: input.slug,
-          name: input.name,
-        })
-        .returningAll()
-        .executeTakeFirstOrThrow();
-
-      if (ownerUserId) {
-        await trx
-          .insertInto('workspace_member')
+    let row: WorkspaceRow;
+    try {
+      row = await this.db.transaction().execute(async (trx) => {
+        const ws = await trx
+          .insertInto('workspace')
           .values({
-            id: createUuidV7(),
-            workspace_id: ws.id,
-            user_id: ownerUserId,
-            role: 'workspace_owner',
-            status: 'active',
-            scim_managed: false,
-            external_id: null,
-            suspended_at: null,
-            invited_by: ownerUserId,
-            joined_at: now,
-            created_at: now,
-            updated_at: now,
+            id,
+            slug: input.slug,
+            name: input.name,
           })
-          .onConflict((oc) => oc.columns(['workspace_id', 'user_id']).doNothing())
-          .execute();
+          .returningAll()
+          .executeTakeFirstOrThrow();
 
-        await trx
-          .insertInto('event_outbox')
-          .values({
-            workspace_id: ws.id,
-            event_type: 'workspace.created',
-            actor_id: ownerUserId,
-            payload: JSON.stringify({
+        if (ownerUserId) {
+          await trx
+            .insertInto('workspace_member')
+            .values({
+              id: createUuidV7(),
               workspace_id: ws.id,
-              slug: ws.slug,
-              name: ws.name,
-              owner_user_id: ownerUserId,
-            }),
-          })
-          .execute();
-      }
+              user_id: ownerUserId,
+              role: 'workspace_owner',
+              status: 'active',
+              scim_managed: false,
+              external_id: null,
+              suspended_at: null,
+              invited_by: ownerUserId,
+              joined_at: now,
+              created_at: now,
+              updated_at: now,
+            })
+            .onConflict((oc) => oc.columns(['workspace_id', 'user_id']).doNothing())
+            .execute();
 
-      return ws;
-    });
+          await trx
+            .insertInto('event_outbox')
+            .values({
+              workspace_id: ws.id,
+              event_type: 'workspace.created',
+              actor_id: ownerUserId,
+              payload: JSON.stringify({
+                workspace_id: ws.id,
+                slug: ws.slug,
+                name: ws.name,
+                owner_user_id: ownerUserId,
+              }),
+            })
+            .execute();
+        }
+
+        return ws;
+      });
+    } catch (err) {
+      const pgCode =
+        typeof err === 'object' && err !== null ? (err as { code?: string }).code : undefined;
+      if (pgCode === '23505') {
+        throw new HttpError(409, 'conflict', `Workspace slug "${input.slug}" already exists`);
+      }
+      throw err;
+    }
 
     return serializeWorkspace(row);
   }

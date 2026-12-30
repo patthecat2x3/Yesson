@@ -560,12 +560,11 @@ export async function createHttpMcpServer(
         return;
       }
 
-      // 2b. Sliding-window rate limit for MCP HTTP requests (Valkey + bounded in-memory fallback)
-      const bearerForRateLimit = extractBearer(req.headers.authorization);
-      const clientKey = bearerForRateLimit
-        ? `tok:${hashToken(bearerForRateLimit).slice(0, 16)}`
-        : `ip:${req.socket.remoteAddress ?? '127.0.0.1'}`;
-      const rlDecision = await rateLimiter.consume(clientKey);
+      // 2b. Pre-auth IP sliding-window rate limit for MCP HTTP requests (BUG-040).
+      // Key strictly by client IP BEFORE authenticating the Bearer token so an attacker
+      // rotating random invalid Bearer tokens cannot bypass the rate limit.
+      const clientIp = req.socket.remoteAddress?.trim() || '127.0.0.1';
+      const rlDecision = await rateLimiter.consume(`ip:${clientIp}`);
       res.setHeader('x-ratelimit-limit', String(rlDecision.limit));
       res.setHeader('x-ratelimit-remaining', String(rlDecision.remaining));
       res.setHeader('x-ratelimit-reset', String(Math.ceil(rlDecision.resetAtMs / 1_000)));
@@ -811,11 +810,16 @@ export async function createHttpMcpServer(
       });
     } catch (err) {
       if (!res.headersSent) {
+        const isProd = process.env['NODE_ENV'] === 'production';
         sendJson(res, 500, {
           jsonrpc: '2.0',
           error: {
             code: -32603,
-            message: err instanceof Error ? err.message : 'Internal MCP server error',
+            message: isProd
+              ? 'Internal MCP server error'
+              : err instanceof Error
+                ? err.message
+                : 'Internal MCP server error',
           },
           id: null,
         });
@@ -853,6 +857,7 @@ export async function createHttpMcpServer(
     sweepExpiredSessions,
     close: async () => {
       clearInterval(sweepTimer);
+      rateLimiter.close();
       for (const sid of Array.from(sessions.keys())) {
         await evictSession(sid);
       }

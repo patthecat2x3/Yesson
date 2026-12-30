@@ -109,6 +109,46 @@ export function registerDatabaseRoutes(
     return { actorId, enforceAcl };
   };
 
+  const assertRelationTargetCollectionAccess = async (
+    request: FastifyRequest,
+    workspaceId: string,
+    sourceCollectionId: string,
+    config: Record<string, unknown> | undefined,
+    existingConfig?: Record<string, unknown> | undefined,
+    fallbackActorId?: unknown,
+  ): Promise<void> => {
+    const checks: Array<{ targetId: string; action: 'read' | 'edit' }> = [];
+
+    const inspectCfg = (cfg: Record<string, unknown> | undefined, forceEdit: boolean) => {
+      if (!cfg) return;
+      const targetId = cfg['target_collection_id'];
+      if (
+        typeof targetId !== 'string' ||
+        targetId === sourceCollectionId ||
+        !uuidV7Schema.safeParse(targetId).success
+      ) {
+        return;
+      }
+      const isTwoWay = cfg['is_two_way'] === true || forceEdit;
+      checks.push({ targetId, action: isTwoWay ? 'edit' : 'read' });
+    };
+
+    const existingTwoWay = existingConfig?.['is_two_way'] === true;
+    const nextTwoWay = config?.['is_two_way'] === true;
+    inspectCfg(config, existingTwoWay || nextTwoWay);
+    inspectCfg(existingConfig, existingTwoWay);
+
+    for (const check of checks) {
+      await assertCollectionAccess(
+        request,
+        workspaceId,
+        check.targetId,
+        check.action,
+        fallbackActorId,
+      );
+    }
+  };
+
   for (const prefix of prefixes) {
     // Collections
     app.post(prefix, async (request, reply) => {
@@ -228,6 +268,16 @@ export function registerDatabaseRoutes(
         'edit',
         body.actor_id,
       );
+      if (body.type === 'relation') {
+        await assertRelationTargetCollectionAccess(
+          request,
+          body.workspace_id,
+          collectionId,
+          body.config as Record<string, unknown> | undefined,
+          undefined,
+          body.actor_id,
+        );
+      }
       const created = await databasesService.addProperty(collectionId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
@@ -255,6 +305,21 @@ export function registerDatabaseRoutes(
         'edit',
         body.actor_id,
       );
+      const existingProp = await databasesService.getPropertyDef(
+        body.workspace_id,
+        collectionId,
+        parsedPropertyId,
+      );
+      if (existingProp?.type === 'relation') {
+        await assertRelationTargetCollectionAccess(
+          request,
+          body.workspace_id,
+          collectionId,
+          body.config as Record<string, unknown> | undefined,
+          existingProp.config as Record<string, unknown> | undefined,
+          body.actor_id,
+        );
+      }
       const updated = await databasesService.updateProperty(collectionId, parsedPropertyId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
@@ -282,6 +347,23 @@ export function registerDatabaseRoutes(
         'edit',
         body.actor_id,
       );
+      const existingProp = await databasesService.getPropertyDef(
+        body.workspace_id,
+        collectionId,
+        parsedPropertyId,
+      );
+      if (body.type === 'relation' || existingProp?.type === 'relation') {
+        await assertRelationTargetCollectionAccess(
+          request,
+          body.workspace_id,
+          collectionId,
+          body.config as Record<string, unknown> | undefined,
+          existingProp?.type === 'relation'
+            ? (existingProp.config as Record<string, unknown> | undefined)
+            : undefined,
+          body.actor_id,
+        );
+      }
       const result = await databasesService.changePropertyType(collectionId, parsedPropertyId, {
         ...body,
         ...(actorId ? { actor_id: actorId } : {}),
@@ -311,6 +393,21 @@ export function registerDatabaseRoutes(
         'edit',
         body['actor_id'] ?? query['actor_id'],
       );
+      const existingProp = await databasesService.getPropertyDef(
+        workspaceId,
+        collectionId,
+        parsedPropertyId,
+      );
+      if (existingProp?.type === 'relation') {
+        await assertRelationTargetCollectionAccess(
+          request,
+          workspaceId,
+          collectionId,
+          undefined,
+          existingProp.config as Record<string, unknown> | undefined,
+          body['actor_id'] ?? query['actor_id'],
+        );
+      }
       const result = await databasesService.deleteProperty(
         workspaceId,
         collectionId,
@@ -332,17 +429,22 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CreateDatabaseRowRequestSchema, request.body);
-      const { actorId } = await assertCollectionAccess(
+      const { actorId, enforceAcl } = await assertCollectionAccess(
         request,
         body.workspace_id,
         collectionId,
         'edit_content',
         body.actor_id,
       );
-      const created = await databasesService.createRow(collectionId, {
-        ...body,
-        ...(actorId ? { actor_id: actorId } : {}),
-      });
+      const created = await databasesService.createRow(
+        collectionId,
+        {
+          ...body,
+          ...(actorId ? { actor_id: actorId } : {}),
+        },
+        undefined,
+        { actorId, enforceAcl },
+      );
       await emitDbEvent({
         type: 'row.created',
         workspaceId: body.workspace_id,
@@ -401,13 +503,20 @@ export function registerDatabaseRoutes(
       const parsedRowId = parseOrThrow(uuidV7Schema, rowId);
       const body = parseOrThrow(UpdateDatabaseRowRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
-      if (permissionsService && shouldEnforceAcl(request, actorId)) {
+      const enforceAcl = shouldEnforceAcl(request, actorId);
+      if (permissionsService && enforceAcl) {
         await permissionsService.assertCan(body.workspace_id, parsedRowId, actorId, 'edit_content');
       }
-      const updated = await databasesService.updateRow(collectionId, parsedRowId, {
-        ...body,
-        ...(actorId ? { actor_id: actorId } : {}),
-      });
+      const updated = await databasesService.updateRow(
+        collectionId,
+        parsedRowId,
+        {
+          ...body,
+          ...(actorId ? { actor_id: actorId } : {}),
+        },
+        undefined,
+        { actorId, enforceAcl },
+      );
       await emitDbEvent({
         type: 'row.updated',
         workspaceId: body.workspace_id,
@@ -770,7 +879,7 @@ export function registerDatabaseRoutes(
       const { id } = request.params as { id: string };
       const collectionId = parseOrThrow(uuidV7Schema, id);
       const body = parseOrThrow(CsvExportRequestSchema, request.body);
-      const { actorId } = await assertCollectionAccess(
+      const { actorId, enforceAcl } = await assertCollectionAccess(
         request,
         body.workspace_id,
         collectionId,
@@ -783,7 +892,10 @@ export function registerDatabaseRoutes(
         );
         await securityPolicyService.assertExportAllowed(body.workspace_id, blockId);
       }
-      const { filename, csv } = await databasesService.exportCsv(collectionId, body, actorId);
+      const { filename, csv } = await databasesService.exportCsv(collectionId, body, actorId, {
+        actorId,
+        enforceAcl,
+      });
       return reply
         .status(200)
         .header('Content-Type', 'text/csv; charset=utf-8')
@@ -801,7 +913,7 @@ export function registerDatabaseRoutes(
         scope: query['scope'] ?? 'view',
         timezone: query['timezone'] ?? 'UTC',
       });
-      const { actorId } = await assertCollectionAccess(
+      const { actorId, enforceAcl } = await assertCollectionAccess(
         request,
         parsed.workspace_id,
         collectionId,
@@ -815,7 +927,10 @@ export function registerDatabaseRoutes(
         );
         await securityPolicyService.assertExportAllowed(parsed.workspace_id, blockId);
       }
-      const { filename, csv } = await databasesService.exportCsv(collectionId, parsed, actorId);
+      const { filename, csv } = await databasesService.exportCsv(collectionId, parsed, actorId, {
+        actorId,
+        enforceAcl,
+      });
       return reply
         .status(200)
         .header('Content-Type', 'text/csv; charset=utf-8')
@@ -1045,11 +1160,8 @@ export function registerDatabaseRoutes(
       const query = request.query as Record<string, unknown>;
       const body = parseOrThrow(FormSubmitRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, query['actor_id']);
-      const forwarded = request.headers['x-forwarded-for'];
-      const clientIp =
-        typeof forwarded === 'string' && forwarded.trim() !== ''
-          ? forwarded.split(',')[0]!.trim()
-          : request.ip || '127.0.0.1';
+      // Respect Fastify's `trustProxy` (TRUST_PROXY) — never trust raw X-Forwarded-For blindly (BUG-035)
+      const clientIp = request.ip || '127.0.0.1';
 
       try {
         const result = await databasesService.submitFormResponse(identifier, body, {

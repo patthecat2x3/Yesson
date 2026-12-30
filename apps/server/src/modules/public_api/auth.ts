@@ -49,9 +49,11 @@ export function assertCapability(auth: ResolvedIntegrationAuth, cap: RequiredCap
 }
 
 /**
- * Enforces strict zero-leak ACLs on any block/page/database resource:
+ * Enforces strict zero-leak ACLs on any block/page/database resource (BUG-040):
  * - Unconnected or nonexistent objects ALWAYS throw `404 object_not_found` (NEVER `403` leakage).
- * - Connected objects with insufficient permission level throw `403 restricted_resource`.
+ * - If the bot lacks `read_content` (on read paths) or cannot read the object at all, returns
+ *   uniform error status so no 404/403 existence oracle exists.
+ * - Connected readable objects with insufficient permission level throw `403 restricted_resource`.
  */
 export async function assertPageAcl(
   permissionsService: PermissionsService,
@@ -60,8 +62,17 @@ export async function assertPageAcl(
   action: PermissionAction,
   objectLabel = 'page',
 ): Promise<void> {
+  // If reading content without `read_content` capability, fail uniformly with 403 BEFORE probing
+  // object existence so a read-denied bot cannot enumerate connected vs unconnected UUIDs.
+  if (action === 'read' && !auth.capabilities.read_content) {
+    throw new NotionApiError(
+      403,
+      'restricted_resource',
+      `Integration "${auth.integrationName}" does not have the required "read_content" capability.`,
+    );
+  }
   const eff = await permissionsService.evaluate(auth.workspaceId, blockId, auth.botUserId);
-  if (eff.level === 'none') {
+  if (eff.level === 'none' || !levelSatisfiesAction(eff.level, 'read')) {
     throw new NotionApiError(
       404,
       'object_not_found',
