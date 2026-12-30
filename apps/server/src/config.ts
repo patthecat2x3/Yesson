@@ -39,6 +39,8 @@ export interface ServerConfig {
   version: string;
   apiVersion: string;
   databaseUrl?: string | undefined;
+  autoMigrate: boolean;
+  autoMigrateBackup: boolean;
   valkeyUrl?: string | undefined;
   valkeyPrefix: string;
   enablePgBoss: boolean;
@@ -506,6 +508,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     logLevel: env['LOG_LEVEL'] ?? 'info',
     version: env['APP_VERSION'] ?? '0.1.0',
     apiVersion: '2026-01-01',
+    autoMigrate: env['AUTO_MIGRATE'] === 'true',
+    autoMigrateBackup: env['AUTO_MIGRATE_BACKUP'] !== 'false',
     enablePgBoss: env['ENABLE_PG_BOSS'] === 'true',
     enableHocuspocus: env['ENABLE_HOCUSPOCUS'] === 'true',
     hocuspocusPort: Number(env['HOCUSPOCUS_PORT'] ?? '1234'),

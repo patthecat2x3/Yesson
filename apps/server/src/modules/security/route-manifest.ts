@@ -685,6 +685,12 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'Read host upgrade and rollback state',
   ),
   secured(
+    'GET',
+    '/host-admin/updates/check',
+    'host_admin',
+    'Check GitHub Releases latest stable tag (zero outbound calls in Local-only mode)',
+  ),
+  secured(
     'POST',
     '/host-admin/upgrade/prepare',
     'host_admin',

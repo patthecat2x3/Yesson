@@ -975,3 +975,31 @@ export const TestGDriveConnectivityRequestSchema = z
   .openapi('TestGDriveConnectivityRequest');
 
 export type TestGDriveConnectivityRequest = z.infer<typeof TestGDriveConnectivityRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// 9. Stable Release Update Checker (`GET /host-admin/updates/check` — ADR-0016)
+// ---------------------------------------------------------------------------
+
+export const HostUpdatesCheckStatusSchema = z
+  .enum(['up_to_date', 'update_available', 'disabled_local_only', 'unavailable'])
+  .openapi('HostUpdatesCheckStatus');
+
+export type HostUpdatesCheckStatus = z.infer<typeof HostUpdatesCheckStatusSchema>;
+
+export const HostUpdatesCheckResponseSchema = z
+  .object({
+    status: HostUpdatesCheckStatusSchema,
+    current_version: z.string().min(1),
+    latest_version: z.string().nullable(),
+    latest_tag: z.string().nullable(),
+    update_available: z.boolean(),
+    release_url: z.string().nullable(),
+    release_notes: z.string().nullable(),
+    published_at: z.string().datetime().nullable(),
+    checked_at: z.string().datetime(),
+    outbound_disabled_reason: z.string().nullable(),
+    error: z.string().nullable(),
+  })
+  .openapi('HostUpdatesCheckResponse');
+
+export type HostUpdatesCheckResponse = z.infer<typeof HostUpdatesCheckResponseSchema>;

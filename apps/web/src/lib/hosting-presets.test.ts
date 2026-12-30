@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_GHCR_SERVER_REPO,
   createDefaultDockerVpsConfig,
   createDefaultPaasConfig,
   createDefaultTunnelConfig,
@@ -7,6 +8,7 @@ import {
   generateDockerVpsPreset,
   generatePaasPreset,
   generateTunnelPreset,
+  getAlwaysOnEasyInstallCommands,
 } from './hosting-presets';
 
 describe('P-M17-01: Cloud VPS, Persistent-Volume PaaS & Zero-Port-Forward Tunnel Preset Generators', () => {
@@ -238,5 +240,29 @@ describe('P-M17-01: Cloud VPS, Persistent-Volume PaaS & Zero-Port-Forward Tunnel
     expect(formatPdfDegradedTooltip('Host memory (512 MiB) is below 1024 MiB for Chromium.')).toBe(
       'Host memory (512 MiB) is below 1024 MiB for Chromium.',
     );
+  });
+
+  it('pins GHCR stable images, enables AUTO_MIGRATE & ALLOW_NATIVE_CLIENTS, and exposes 1-command Easy Installers (P-M20B-02)', () => {
+    const base = createDefaultDockerVpsConfig();
+    expect(base.appVersion).toBe('2.1.0');
+    const generated = generateDockerVpsPreset(base);
+    expect(generated.dockerComposeYml).toContain(
+      `${DEFAULT_GHCR_SERVER_REPO}:\${YESSON_VERSION:-v2.1.0}`,
+    );
+    expect(generated.dockerComposeYml).toContain('AUTO_MIGRATE: ${AUTO_MIGRATE:-true}');
+    expect(generated.dockerComposeYml).toContain(
+      'AUTO_MIGRATE_BACKUP: ${AUTO_MIGRATE_BACKUP:-true}',
+    );
+    expect(generated.dockerComposeYml).toContain(
+      'ALLOW_NATIVE_CLIENTS: ${ALLOW_NATIVE_CLIENTS:-true}',
+    );
+    expect(generated.dockerComposeYml).toContain('CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}');
+    expect(generated.dockerComposeYml).toContain('start_period: 60s');
+
+    const cmds = getAlwaysOnEasyInstallCommands('2.1.0');
+    expect(cmds.tag).toBe('v2.1.0');
+    expect(cmds.linuxOneLiner).toContain('install-server.sh');
+    expect(cmds.windowsOneLiner).toContain('install-server.ps1');
+    expect(cmds.updateCommandLinux).toBe('sudo yesson-update');
   });
 });

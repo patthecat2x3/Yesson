@@ -52,16 +52,22 @@ RUN pnpm --filter @yesson/server... build \
 
 # ---------------------------------------------------------------------------
 # Stage 2: Minimal Hardened Runtime (non-root UID 10001, read-only rootfs ready)
+# Multi-arch compatible: linux/amd64 + linux/arm64 (Alpine OSI packages only)
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS runtime
 
+ARG APP_VERSION=2.1.0
+
 LABEL org.opencontainers.image.title="yesson-server" \
       org.opencontainers.image.description="Yesson self-hosted server (hardened least-privilege runtime)" \
+      org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://github.com/HoThanhKhoi/Yesson" \
       org.opencontainers.image.licenses="MIT"
 
-# Strip package managers from runtime layer to minimize attack surface
-RUN rm -rf \
+# Install OSI-licensed PostgreSQL 17 client (pg_dump/pg_restore) + rclone (MIT) for
+# fail-closed pre-migration backups & DR, then strip Node package managers from runtime layer.
+RUN apk add --no-cache postgresql17-client rclone \
+  && rm -rf \
     /usr/local/lib/node_modules/npm \
     /usr/local/lib/node_modules/corepack \
     /usr/local/bin/npm \
@@ -80,11 +86,13 @@ COPY --from=builder --chown=root:root /prod/server /app
 COPY --from=builder --chown=root:root /prod/web-dist /app/web-dist
 
 ENV NODE_ENV=production \
+    APP_VERSION=${APP_VERSION} \
     HOST=0.0.0.0 \
     PORT=3001 \
     WEB_DIST_DIR=/app/web-dist \
     YESSON_DATA_DIR=/var/lib/yesson \
     BLOB_STORE_LOCAL_DIR=/var/lib/yesson/blobs \
+    BACKUP_ROOT=/var/lib/yesson/backups \
     TMPDIR=/tmp
 
 EXPOSE 3001
@@ -93,7 +101,7 @@ USER 10001:10001
 
 STOPSIGNAL SIGTERM
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD ["node", "-e", "const port = process.env.PORT || '3001'; fetch(`http://127.0.0.1:${port}/health`).then(async (r) => { if (!r.ok) process.exit(1); const b = await r.json(); process.exit(b && b.status === 'ok' ? 0 : 1); }).catch(() => process.exit(1));"]
 
 CMD ["node", "dist/index.js"]

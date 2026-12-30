@@ -88,6 +88,7 @@ import {
   HostRestoreDrillListResponseSchema,
   HostRestoreDrillReportSchema,
   HostStatusResponseSchema,
+  HostUpdatesCheckResponseSchema,
   HostUpgradeStatusResponseSchema,
   PrepareHostUpgradeRequestSchema,
   PrepareHostUpgradeResponseSchema,
@@ -4350,6 +4351,29 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       200: {
         description: 'Host upgrade state',
         content: { 'application/json': { schema: HostUpgradeStatusResponseSchema } },
+      },
+      401: {
+        description: 'Missing or invalid host-admin credentials',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace session cookie forbidden or loopback constraint violated',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/host-admin/updates/check',
+    summary:
+      'Check GitHub Releases for latest stable Yesson tag (zero outbound calls in Local-only mode)',
+    tags: ['Host Admin'],
+    security: [{ hostAdminBearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Latest stable release comparison or Local-only zero-egress notice',
+        content: { 'application/json': { schema: HostUpdatesCheckResponseSchema } },
       },
       401: {
         description: 'Missing or invalid host-admin credentials',

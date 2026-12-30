@@ -1,0 +1,39 @@
+# Yesson Zero-Port-Forward Tunnel Override (ADR-0016 §6)
+#
+# Use alongside `infra/docker-compose.prod.yml` on Home PCs, Mini-PCs, or NAS hosts
+# behind CGNAT / home routers where host ports 80 & 443 must NOT be bound:
+#
+#   Tailscale Serve/Funnel (loopback-only ports 3001 & 1234):
+#     docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.tunnel.yml up -d
+#
+#   Cloudflare Tunnel (managed `cloudflared` container on internal Docker network):
+#     docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.tunnel.yml --profile cloudflare up -d
+
+services:
+  yesson-server:
+    ports:
+      - '127.0.0.1:${YESSON_LOCAL_PORT:-3001}:3001'
+      - '127.0.0.1:${YESSON_WS_PORT:-1234}:1234'
+    environment:
+      HOST_ADMIN_ALLOW_LOOPBACK: ${HOST_ADMIN_ALLOW_LOOPBACK:-true}
+      HOST_ADMIN_LOOPBACK_ONLY: ${HOST_ADMIN_LOOPBACK_ONLY:-true}
+
+  # Disable host ports 80/443 on Caddy so Tailscale / Cloudflare Tunnel / NAS web UIs never conflict
+  caddy:
+    ports: !reset []
+    profiles:
+      - caddy
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles:
+      - cloudflare
+    restart: unless-stopped
+    depends_on:
+      yesson-server:
+        condition: service_healthy
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    networks:
+      - yesson_internal

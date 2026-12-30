@@ -50,6 +50,32 @@ function clampPort(raw: number, fallback: number): number {
   return Number.isInteger(raw) && raw >= 1 && raw <= 65535 ? raw : fallback;
 }
 
+export const DEFAULT_STABLE_VERSION = '2.1.0';
+export const DEFAULT_GHCR_SERVER_REPO = 'ghcr.io/hothanhkhoi/yesson-server';
+export const DEFAULT_GHCR_MCP_REPO = 'ghcr.io/hothanhkhoi/yesson-mcp';
+
+function normalizeReleaseTag(rawVersion: string): string {
+  const cleaned = rawVersion.trim() || DEFAULT_STABLE_VERSION;
+  return cleaned.startsWith('v') ? cleaned : `v${cleaned}`;
+}
+
+export function getAlwaysOnEasyInstallCommands(version = DEFAULT_STABLE_VERSION): {
+  tag: string;
+  linuxOneLiner: string;
+  windowsOneLiner: string;
+  updateCommandLinux: string;
+} {
+  const tag = normalizeReleaseTag(version);
+  return {
+    tag,
+    linuxOneLiner:
+      'curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash',
+    windowsOneLiner:
+      'irm https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.ps1 | iex',
+    updateCommandLinux: 'sudo yesson-update',
+  };
+}
+
 // ---------------------------------------------------------------------------
 // (a) Docker VPS Preset Generator (Ubuntu/Debian + Caddy Let's Encrypt + 1-Cmd Bootstrap)
 // ---------------------------------------------------------------------------
@@ -142,7 +168,7 @@ export function createDefaultDockerVpsConfig(): DockerVpsPresetConfig {
     sshPort: 22,
     postgresUser: 'yesson',
     postgresDb: 'yesson',
-    appVersion: '0.1.0',
+    appVersion: DEFAULT_STABLE_VERSION,
     secrets: {
       authSecret: generatePresetHex(32),
       hostAdminToken: generatePresetHex(32),
@@ -160,7 +186,8 @@ export function generateDockerVpsPreset(config: DockerVpsPresetConfig): Generate
   const sshPort = clampPort(config.sshPort, 22);
   const pgUser = sanitizeEnvIdentifier(config.postgresUser, 'yesson');
   const pgDb = sanitizeEnvIdentifier(config.postgresDb, 'yesson');
-  const appVersion = config.appVersion.trim() || '0.1.0';
+  const appVersion = config.appVersion.trim() || DEFAULT_STABLE_VERSION;
+  const releaseTag = normalizeReleaseTag(appVersion);
   const pdfExportSupported = config.ramTierMb >= 1024;
 
   const warnings: string[] = [];
@@ -208,6 +235,7 @@ export function generateDockerVpsPreset(config: DockerVpsPresetConfig): Generate
     `# Yesson Docker VPS Production Environment (${DOCKER_VPS_PROVIDER_META[config.provider].label})`,
     '# Store at /opt/yesson/.env with chmod 600. NEVER commit to version control.',
     '',
+    `YESSON_VERSION=${releaseTag}`,
     `APP_VERSION=${appVersion}`,
     `YESSON_DOMAIN=${domain}`,
     `YESSON_USERCONTENT_DOMAIN=${usercontentDomain}`,
@@ -216,7 +244,10 @@ export function generateDockerVpsPreset(config: DockerVpsPresetConfig): Generate
     'YESSON_HTTPS_PORT=443',
     `YESSON_SECURITY_PRESET=${config.securityPreset}`,
     `YESSON_MEMORY_LIMIT_MB=${config.ramTierMb}`,
-    `CORS_ALLOWED_ORIGINS=https://${domain}`,
+    'AUTO_MIGRATE=true',
+    'AUTO_MIGRATE_BACKUP=true',
+    'ALLOW_NATIVE_CLIENTS=true',
+    'CORS_ALLOWED_ORIGINS=',
     'TRUST_PROXY=1',
     '',
     '# Cryptographic & Machine-Level Control-Plane Secrets',
@@ -287,7 +318,7 @@ services:
       - yesson_internal
 
   yesson-server:
-    image: \${YESSON_SERVER_IMAGE:-yesson-server:\${APP_VERSION:-${appVersion}}}
+    image: \${YESSON_SERVER_IMAGE:-${DEFAULT_GHCR_SERVER_REPO}:\${YESSON_VERSION:-${releaseTag}}}
     restart: unless-stopped
     read_only: true
     mem_limit: ${serverMemLimit}
@@ -305,6 +336,9 @@ services:
       HOST: 0.0.0.0
       PORT: '3001'
       APP_VERSION: \${APP_VERSION:-${appVersion}}
+      AUTO_MIGRATE: \${AUTO_MIGRATE:-true}
+      AUTO_MIGRATE_BACKUP: \${AUTO_MIGRATE_BACKUP:-true}
+      ALLOW_NATIVE_CLIENTS: \${ALLOW_NATIVE_CLIENTS:-true}
       SERVE_WEB_DIST: 'true'
       WEB_DIST_DIR: /app/web-dist
       YESSON_MEMORY_LIMIT_MB: \${YESSON_MEMORY_LIMIT_MB:-${config.ramTierMb}}
@@ -320,7 +354,7 @@ services:
       HOST_ADMIN_LOOPBACK_ONLY: 'false'
       AUTH_BASE_URL: https://\${YESSON_DOMAIN:-${domain}}
       USERCONTENT_ORIGIN: https://\${YESSON_USERCONTENT_DOMAIN:-${usercontentDomain}}
-      CORS_ALLOWED_ORIGINS: \${CORS_ALLOWED_ORIGINS:-https://${domain}}
+      CORS_ALLOWED_ORIGINS: \${CORS_ALLOWED_ORIGINS:-}
       TRUST_PROXY: \${TRUST_PROXY:-1}
       YESSON_SECURITY_PRESET: \${YESSON_SECURITY_PRESET:-${config.securityPreset}}
       YESSON_DATA_DIR: /var/lib/yesson
@@ -346,12 +380,12 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 60s
     networks:
       - yesson_internal
 
   yesson-mcp:
-    image: \${YESSON_MCP_IMAGE:-yesson-mcp:\${APP_VERSION:-${appVersion}}}
+    image: \${YESSON_MCP_IMAGE:-${DEFAULT_GHCR_MCP_REPO}:\${YESSON_VERSION:-${releaseTag}}}
     profiles:
       - mcp
     restart: unless-stopped
@@ -700,7 +734,7 @@ export function createDefaultPaasConfig(): PaasPresetConfig {
     s3Bucket: 'yesson-blobs',
     enableValkey: false,
     securityPreset: 'medium',
-    appVersion: '0.1.0',
+    appVersion: DEFAULT_STABLE_VERSION,
     secrets: {
       authSecret: generatePresetHex(32),
       hostAdminToken: generatePresetHex(32),
@@ -720,7 +754,8 @@ export function generatePaasPreset(config: PaasPresetConfig): GeneratedPaasPrese
     Number.isInteger(config.volumeSizeGb) && config.volumeSizeGb >= 1 && config.volumeSizeGb <= 1000
       ? config.volumeSizeGb
       : 10;
-  const appVersion = config.appVersion.trim() || '0.1.0';
+  const appVersion = config.appVersion.trim() || DEFAULT_STABLE_VERSION;
+  const releaseTag = normalizeReleaseTag(appVersion);
   const pdfExportSupported = config.memoryMb >= 1024;
   const blobDriver = config.blobStorage === 's3' ? 's3' : 'local-fs';
   const s3Endpoint = config.s3Endpoint.trim() || 'https://<account-id>.r2.cloudflarestorage.com';
@@ -779,7 +814,7 @@ services:
       retries: 12
 
   yesson-server:
-    image: \${YESSON_SERVER_IMAGE:-yesson-server:${appVersion}}
+    image: \${YESSON_SERVER_IMAGE:-${DEFAULT_GHCR_SERVER_REPO}:${releaseTag}}
     restart: unless-stopped
     read_only: true
     cap_drop:
@@ -796,6 +831,9 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '3001'
+      AUTO_MIGRATE: 'true'
+      AUTO_MIGRATE_BACKUP: 'true'
+      ALLOW_NATIVE_CLIENTS: 'true'
       SERVE_WEB_DIST: 'true'
       WEB_DIST_DIR: /app/web-dist
       YESSON_MEMORY_LIMIT_MB: '${config.memoryMb}'
@@ -908,6 +946,9 @@ numReplicas = 1
         'PORT=3001',
         'SERVE_WEB_DIST=true',
         'WEB_DIST_DIR=/app/web-dist',
+        'AUTO_MIGRATE=true',
+        'AUTO_MIGRATE_BACKUP=true',
+        'ALLOW_NATIVE_CLIENTS=true',
         'REQUIRE_AUTH=true',
         'TRUST_PROXY=1',
         'ENABLE_PG_BOSS=true',
@@ -982,6 +1023,9 @@ primary_region = "${region}"
   PORT = "3001"
   SERVE_WEB_DIST = "true"
   WEB_DIST_DIR = "/app/web-dist"
+  AUTO_MIGRATE = "true"
+  AUTO_MIGRATE_BACKUP = "true"
+  ALLOW_NATIVE_CLIENTS = "true"
   REQUIRE_AUTH = "true"
   TRUST_PROXY = "1"
   ENABLE_PG_BOSS = "true"
@@ -1131,6 +1175,12 @@ ${renderDiskBlock}    envVars:
         value: "true"
       - key: WEB_DIST_DIR
         value: /app/web-dist
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: AUTO_MIGRATE_BACKUP
+        value: "true"
+      - key: ALLOW_NATIVE_CLIENTS
+        value: "true"
       - key: REQUIRE_AUTH
         value: "true"
       - key: TRUST_PROXY
@@ -1249,7 +1299,7 @@ export function createDefaultTunnelConfig(): TunnelPresetConfig {
     hocuspocusPort: 1234,
     securityPreset: 'high',
     lockHostAdminToLoopback: true,
-    appVersion: '0.1.0',
+    appVersion: DEFAULT_STABLE_VERSION,
     secrets: {
       authSecret: generatePresetHex(32),
       hostAdminToken: generatePresetHex(32),
@@ -1261,7 +1311,8 @@ export function createDefaultTunnelConfig(): TunnelPresetConfig {
 export function generateTunnelPreset(config: TunnelPresetConfig): GeneratedTunnelPreset {
   const localPort = clampPort(config.localPort, 3001);
   const wsPort = clampPort(config.hocuspocusPort, 1234);
-  const appVersion = config.appVersion.trim() || '0.1.0';
+  const appVersion = config.appVersion.trim() || DEFAULT_STABLE_VERSION;
+  const releaseTag = normalizeReleaseTag(appVersion);
   const tunnelName = sanitizeSlug(config.tunnelName, 'yesson-home');
   const warnings: string[] = [];
 
@@ -1282,11 +1333,15 @@ export function generateTunnelPreset(config: TunnelPresetConfig): GeneratedTunne
 
     const envFile = `# Yesson Home PC + Cloudflare Tunnel (.env.tunnel)
 # Zero inbound router port forwarding required. Keep chmod 600.
+YESSON_VERSION=${releaseTag}
 APP_VERSION=${appVersion}
 YESSON_DOMAIN=${domain}
 YESSON_USERCONTENT_DOMAIN=${usercontentDomain}
 YESSON_SECURITY_PRESET=${config.securityPreset}
-CORS_ALLOWED_ORIGINS=https://${domain}
+AUTO_MIGRATE=true
+AUTO_MIGRATE_BACKUP=true
+ALLOW_NATIVE_CLIENTS=true
+CORS_ALLOWED_ORIGINS=
 TRUST_PROXY=1
 REQUIRE_AUTH=true
 
@@ -1347,7 +1402,7 @@ services:
       - yesson_tunnel_net
 
   yesson-server:
-    image: \${YESSON_SERVER_IMAGE:-yesson-server:\${APP_VERSION:-${appVersion}}}
+    image: \${YESSON_SERVER_IMAGE:-${DEFAULT_GHCR_SERVER_REPO}:\${YESSON_VERSION:-${releaseTag}}}
     restart: unless-stopped
     read_only: true
     cap_drop:
@@ -1365,6 +1420,9 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '${localPort}'
+      AUTO_MIGRATE: \${AUTO_MIGRATE:-true}
+      AUTO_MIGRATE_BACKUP: \${AUTO_MIGRATE_BACKUP:-true}
+      ALLOW_NATIVE_CLIENTS: \${ALLOW_NATIVE_CLIENTS:-true}
       SERVE_WEB_DIST: 'true'
       WEB_DIST_DIR: /app/web-dist
       DATABASE_URL: postgres://\${POSTGRES_USER:-yesson}:\${POSTGRES_PASSWORD}@postgres:5432/\${POSTGRES_DB:-yesson}
@@ -1378,7 +1436,7 @@ services:
       HOST_ADMIN_LOOPBACK_ONLY: \${HOST_ADMIN_LOOPBACK_ONLY:-${config.lockHostAdminToLoopback ? 'true' : 'false'}}
       AUTH_BASE_URL: https://${domain}
       USERCONTENT_ORIGIN: https://${usercontentDomain}
-      CORS_ALLOWED_ORIGINS: https://${domain}
+      CORS_ALLOWED_ORIGINS: \${CORS_ALLOWED_ORIGINS:-}
       TRUST_PROXY: '1'
       YESSON_SECURITY_PRESET: \${YESSON_SECURITY_PRESET:-${config.securityPreset}}
       YESSON_DATA_DIR: /var/lib/yesson
@@ -1468,16 +1526,20 @@ volumes:
 
   const envFile = `# Yesson Home PC + Tailscale ${isPublicFunnel ? 'Funnel (Public HTTPS)' : 'Serve (Private Tailnet HTTPS)'}
 # Keep yesson-server bound strictly to 127.0.0.1 — Tailscale handles TLS termination & zero-port-forward ingress.
+YESSON_VERSION=${releaseTag}
 APP_VERSION=${appVersion}
 HOST=127.0.0.1
 PORT=${localPort}
 HOCUSPOCUS_PORT=${wsPort}
+AUTO_MIGRATE=true
+AUTO_MIGRATE_BACKUP=true
+ALLOW_NATIVE_CLIENTS=true
 SERVE_WEB_DIST=true
 REQUIRE_AUTH=true
 TRUST_PROXY=1
 YESSON_SECURITY_PRESET=${config.securityPreset}
 AUTH_BASE_URL=https://${tsDomain}
-CORS_ALLOWED_ORIGINS=https://${tsDomain}
+CORS_ALLOWED_ORIGINS=
 
 # Machine-Level Control Plane locked to local Home PC loopback
 AUTH_SECRET=${config.secrets.authSecret}
@@ -1540,7 +1602,7 @@ services:
       - yesson_ts_net
 
   yesson-server:
-    image: \${YESSON_SERVER_IMAGE:-yesson-server:\${APP_VERSION:-${appVersion}}}
+    image: \${YESSON_SERVER_IMAGE:-${DEFAULT_GHCR_SERVER_REPO}:\${YESSON_VERSION:-${releaseTag}}}
     restart: unless-stopped
     read_only: true
     cap_drop:
@@ -1559,6 +1621,9 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '${localPort}'
+      AUTO_MIGRATE: \${AUTO_MIGRATE:-true}
+      AUTO_MIGRATE_BACKUP: \${AUTO_MIGRATE_BACKUP:-true}
+      ALLOW_NATIVE_CLIENTS: \${ALLOW_NATIVE_CLIENTS:-true}
       SERVE_WEB_DIST: 'true'
       WEB_DIST_DIR: /app/web-dist
       DATABASE_URL: postgres://\${POSTGRES_USER:-yesson}:\${POSTGRES_PASSWORD}@postgres:5432/\${POSTGRES_DB:-yesson}
@@ -1571,7 +1636,7 @@ services:
       HOST_ADMIN_ALLOW_LOOPBACK: 'true'
       HOST_ADMIN_LOOPBACK_ONLY: '${config.lockHostAdminToLoopback ? 'true' : 'false'}'
       AUTH_BASE_URL: https://${tsDomain}
-      CORS_ALLOWED_ORIGINS: https://${tsDomain}
+      CORS_ALLOWED_ORIGINS: \${CORS_ALLOWED_ORIGINS:-}
       TRUST_PROXY: '1'
       YESSON_SECURITY_PRESET: \${YESSON_SECURITY_PRESET:-${config.securityPreset}}
       YESSON_DATA_DIR: /var/lib/yesson

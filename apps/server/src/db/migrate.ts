@@ -1,4 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Migrator, type Migration, type MigrationProvider } from 'kysely';
+import pg from 'pg';
+import {
+  defaultAsyncExecFile,
+  isBinaryMissingError,
+  parseDatabaseUrlToPgEnv,
+  redactSecretStrings,
+  sha256FileAsync,
+  type AsyncExecFileFn,
+} from '../modules/hosting/dr-executors.js';
 import { createDatabase } from './client.js';
 import * as m0001 from './migrations/0001_initial_workspace_and_healthcheck.js';
 import * as m0002 from './migrations/0002_core_blocks_yjs_and_projections.js';
@@ -54,24 +65,284 @@ export const migrations: Record<string, Migration> = {
   '0025_synced_block_state': m0025,
 };
 
+/**
+ * Stable 2-key PostgreSQL session advisory lock namespace dedicated to
+ * serializing concurrent `AUTO_MIGRATE` container boots (ADR-0016 §2).
+ */
+export const AUTO_MIGRATE_ADVISORY_LOCK_KEY1 = 0x59455353; // "YESS"
+export const AUTO_MIGRATE_ADVISORY_LOCK_KEY2 = 0x4d494752; // "MIGR"
+
 class StaticMigrationProvider implements MigrationProvider {
+  constructor(private readonly migrationMap: Record<string, Migration> = migrations) {}
+
   async getMigrations(): Promise<Record<string, Migration>> {
-    return migrations;
+    return this.migrationMap;
   }
 }
 
-export async function runMigrations(databaseUrl: string): Promise<void> {
+export interface PendingMigrationsSummary {
+  schemaInitialized: boolean;
+  applied: string[];
+  pending: string[];
+}
+
+export interface ListPendingMigrationsOptions {
+  migrationsOverride?: Record<string, Migration>;
+}
+
+function formatPreMigrateTimestamp(date: Date): string {
+  const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+  return [
+    date.getUTCFullYear(),
+    pad(date.getUTCMonth() + 1),
+    pad(date.getUTCDate()),
+    '-',
+    pad(date.getUTCHours()),
+    pad(date.getUTCMinutes()),
+    pad(date.getUTCSeconds()),
+    '-',
+    pad(date.getUTCMilliseconds(), 3),
+  ].join('');
+}
+
+function sanitizeVersionTag(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return cleaned.length > 0 ? cleaned.slice(0, 64) : 'unknown';
+}
+
+function formatPgDumpFailure(err: unknown, secrets: Record<string, string>): string {
+  if (!err || typeof err !== 'object') {
+    return redactSecretStrings(String(err), secrets);
+  }
+  const e = err as Error & { stderr?: string | Buffer };
+  const stderr =
+    typeof e.stderr === 'string'
+      ? e.stderr.trim()
+      : Buffer.isBuffer(e.stderr)
+        ? e.stderr.toString('utf8').trim()
+        : '';
+  return redactSecretStrings(stderr || e.message || String(err), secrets);
+}
+
+async function queryPendingMigrationsOnClient(
+  client: pg.Client,
+  migrationMap: Record<string, Migration>,
+): Promise<PendingMigrationsSummary> {
+  const allNames = Object.keys(migrationMap).sort();
+  const tableCheck = await client.query<{ tbl: string | null }>(
+    `SELECT to_regclass('kysely_migration')::text AS tbl`,
+  );
+  const schemaInitialized = Boolean(tableCheck.rows[0]?.tbl);
+
+  if (!schemaInitialized) {
+    return {
+      schemaInitialized: false,
+      applied: [],
+      pending: allNames,
+    };
+  }
+
+  const appliedRes = await client.query<{ name: string }>(
+    `SELECT name FROM kysely_migration ORDER BY name ASC`,
+  );
+  const applied = appliedRes.rows.map((r) => r.name);
+  const appliedSet = new Set(applied);
+  const pending = allNames.filter((name) => !appliedSet.has(name));
+
+  return {
+    schemaInitialized: true,
+    applied,
+    pending,
+  };
+}
+
+/**
+ * Inspects `kysely_migration` against the compiled static migration registry
+ * without mutating schema or creating any metadata tables.
+ */
+export async function listPendingMigrations(
+  databaseUrl: string,
+  options: ListPendingMigrationsOptions = {},
+): Promise<PendingMigrationsSummary> {
+  const migrationMap = options.migrationsOverride ?? migrations;
+  const client = new pg.Client({
+    connectionString: databaseUrl,
+    connectionTimeoutMillis: 10_000,
+  });
+  await client.connect();
+  try {
+    return await queryPendingMigrationsOnClient(client, migrationMap);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+export interface RunSafeAutoMigrationOptions {
+  databaseUrl: string;
+  backupRoot: string;
+  appVersion: string;
+  requireBackup?: boolean;
+  execFileAsync?: AsyncExecFileFn;
+  pgDumpBin?: string;
+  migrationsOverride?: Record<string, Migration>;
+  now?: () => Date;
+}
+
+export interface RunSafeAutoMigrationResult {
+  pendingCount: number;
+  appliedMigrations: string[];
+  schemaWasInitialized: boolean;
+  backupCreated: boolean;
+  backupPath: string | null;
+  checksumPath: string | null;
+  backupSha256: string | null;
+}
+
+/**
+ * Fail-closed `AUTO_MIGRATE` startup routine (`ADR-0016` §2):
+ *  1. Acquires a dedicated PostgreSQL session advisory lock to serialize concurrent boots.
+ *  2. Checks pending migrations against `kysely_migration`.
+ *  3. If `pending.length > 0`, `schemaInitialized === true`, and `requireBackup !== false`,
+ *     executes async `pg_dump -Fc -Z 9 --no-owner --no-privileges` into
+ *     `${backupRoot}/pre-migrate-${timestamp}-${appVersion}.dump` + `.sha256`.
+ *  4. Fails closed (aborts startup with zero schema mutation) if `pg_dump` fails or produces
+ *     an empty archive.
+ *  5. Applies pending migrations via Kysely `Migrator` and releases the advisory lock.
+ */
+export async function runSafeAutoMigration(
+  options: RunSafeAutoMigrationOptions,
+): Promise<RunSafeAutoMigrationResult> {
+  const requireBackup = options.requireBackup !== false;
+  const execFn = options.execFileAsync ?? defaultAsyncExecFile;
+  const pgDumpBin = options.pgDumpBin ?? 'pg_dump';
+  const migrationMap = options.migrationsOverride ?? migrations;
+  const nowFn = options.now ?? (() => new Date());
+
+  const lockClient = new pg.Client({
+    connectionString: options.databaseUrl,
+    connectionTimeoutMillis: 10_000,
+  });
+  await lockClient.connect();
+
+  let lockAcquired = false;
+  try {
+    await lockClient.query(`SELECT pg_advisory_lock($1, $2)`, [
+      AUTO_MIGRATE_ADVISORY_LOCK_KEY1,
+      AUTO_MIGRATE_ADVISORY_LOCK_KEY2,
+    ]);
+    lockAcquired = true;
+
+    const status = await queryPendingMigrationsOnClient(lockClient, migrationMap);
+    if (status.pending.length === 0) {
+      return {
+        pendingCount: 0,
+        appliedMigrations: [],
+        schemaWasInitialized: status.schemaInitialized,
+        backupCreated: false,
+        backupPath: null,
+        checksumPath: null,
+        backupSha256: null,
+      };
+    }
+
+    let backupCreated = false;
+    let backupPath: string | null = null;
+    let checksumPath: string | null = null;
+    let backupSha256: string | null = null;
+
+    if (status.schemaInitialized && requireBackup) {
+      const resolvedBackupRoot = path.resolve(options.backupRoot);
+      await fs.promises.mkdir(resolvedBackupRoot, { recursive: true, mode: 0o700 });
+
+      const timestamp = formatPreMigrateTimestamp(nowFn());
+      const safeVersion = sanitizeVersionTag(options.appVersion);
+      const dumpFilename = `pre-migrate-${timestamp}-${safeVersion}.dump`;
+      const dumpPath = path.join(resolvedBackupRoot, dumpFilename);
+      const shaPath = `${dumpPath}.sha256`;
+      const pgConn = parseDatabaseUrlToPgEnv(options.databaseUrl);
+
+      try {
+        await execFn(
+          pgDumpBin,
+          ['-Fc', '-Z', '9', '--no-owner', '--no-privileges', '-f', dumpPath],
+          { env: pgConn.env, timeout: 300_000 },
+        );
+      } catch (err) {
+        await fs.promises.unlink(dumpPath).catch(() => {});
+        if (isBinaryMissingError(err)) {
+          throw new Error(
+            `AUTO_MIGRATE fail-closed abort: pg_dump binary ("${pgDumpBin}") is unavailable; refusing to mutate schema without a verified pre-migration backup.`,
+          );
+        }
+        throw new Error(
+          `AUTO_MIGRATE fail-closed abort: pre-migration pg_dump failed (schema untouched): ${formatPgDumpFailure(err, pgConn.secrets)}`,
+        );
+      }
+
+      const dumpStat = await fs.promises.stat(dumpPath).catch(() => null);
+      if (!dumpStat || dumpStat.size <= 0) {
+        await fs.promises.unlink(dumpPath).catch(() => {});
+        throw new Error(
+          'AUTO_MIGRATE fail-closed abort: pre-migration pg_dump produced an empty or missing dump file (schema untouched).',
+        );
+      }
+
+      backupSha256 = await sha256FileAsync(dumpPath);
+      await fs.promises.writeFile(shaPath, `${backupSha256}  ${dumpFilename}\n`, {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+
+      backupCreated = true;
+      backupPath = dumpPath;
+      checksumPath = shaPath;
+    }
+
+    const appliedMigrations = await executeMigrations(options.databaseUrl, migrationMap);
+
+    return {
+      pendingCount: status.pending.length,
+      appliedMigrations,
+      schemaWasInitialized: status.schemaInitialized,
+      backupCreated,
+      backupPath,
+      checksumPath,
+      backupSha256,
+    };
+  } finally {
+    if (lockAcquired) {
+      await lockClient
+        .query(`SELECT pg_advisory_unlock($1, $2)`, [
+          AUTO_MIGRATE_ADVISORY_LOCK_KEY1,
+          AUTO_MIGRATE_ADVISORY_LOCK_KEY2,
+        ])
+        .catch(() => {});
+    }
+    await lockClient.end().catch(() => {});
+  }
+}
+
+async function executeMigrations(
+  databaseUrl: string,
+  migrationMap: Record<string, Migration> = migrations,
+): Promise<string[]> {
   const db = createDatabase(databaseUrl);
   try {
     const migrator = new Migrator({
       db,
-      provider: new StaticMigrationProvider(),
+      provider: new StaticMigrationProvider(migrationMap),
     });
 
     const { error, results } = await migrator.migrateToLatest();
+    const applied: string[] = [];
 
     for (const item of results ?? []) {
       if (item.status === 'Success') {
+        applied.push(item.migrationName);
         console.log(`[migrate] applied ${item.migrationName}`);
       } else if (item.status === 'Error') {
         console.error(`[migrate] failed ${item.migrationName}`);
@@ -81,9 +352,15 @@ export async function runMigrations(databaseUrl: string): Promise<void> {
     if (error) {
       throw error;
     }
+
+    return applied;
   } finally {
     await db.destroy();
   }
+}
+
+export async function runMigrations(databaseUrl: string): Promise<void> {
+  await executeMigrations(databaseUrl, migrations);
 }
 
 const isDirectExecution =

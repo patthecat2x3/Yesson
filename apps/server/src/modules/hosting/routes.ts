@@ -61,6 +61,11 @@ export async function registerHostingRoutes(
         return reply.status(200).send(status);
       });
 
+      hostAdminApp.get('/updates/check', async (_request, reply) => {
+        const updateInfo = await hostingService.checkForUpdates();
+        return reply.status(200).send(updateInfo);
+      });
+
       hostAdminApp.post('/upgrade/prepare', async (request, reply) => {
         const body = parseOrThrow(PrepareHostUpgradeRequestSchema, request.body ?? {});
         const prepared = await hostingService.prepareUpgrade(body);

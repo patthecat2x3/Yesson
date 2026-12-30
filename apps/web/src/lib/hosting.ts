@@ -12,6 +12,7 @@ import {
   HostRestoreDrillListResponseSchema,
   HostRestoreDrillReportSchema,
   HostStatusResponseSchema,
+  HostUpdatesCheckResponseSchema,
   HostUpgradeStatusResponseSchema,
   PrepareHostUpgradeResponseSchema,
   RcloneRemoteSummarySchema,
@@ -36,6 +37,7 @@ import {
   type HostRestoreDrillListResponse,
   type HostRestoreDrillReport,
   type HostStatusResponse,
+  type HostUpdatesCheckResponse,
   type HostUpgradeStatusResponse,
   type LanTlsPath,
   type PrepareHostUpgradeRequest,
@@ -221,6 +223,18 @@ export async function fetchHostUpgradeStatus(
     baseUrl,
     ...(fetchImpl ? { fetchImpl } : {}),
     parse: (raw) => HostUpgradeStatusResponseSchema.parse(raw),
+  });
+}
+
+export async function fetchHostUpdatesCheck(
+  auth: HostPortalAuthConfig,
+  baseUrl?: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<HostUpdatesCheckResponse> {
+  return hostAdminRequest('/host-admin/updates/check', auth, {
+    baseUrl,
+    ...(fetchImpl ? { fetchImpl } : {}),
+    parse: (raw) => HostUpdatesCheckResponseSchema.parse(raw),
   });
 }
 

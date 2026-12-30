@@ -47,8 +47,11 @@ RUN pnpm --filter @yesson/mcp... build \
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS runtime
 
+ARG APP_VERSION=2.1.0
+
 LABEL org.opencontainers.image.title="yesson-mcp" \
       org.opencontainers.image.description="Yesson MCP Streamable HTTP server (hardened least-privilege runtime)" \
+      org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://github.com/HoThanhKhoi/Yesson" \
       org.opencontainers.image.licenses="MIT"
 

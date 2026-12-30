@@ -9,6 +9,7 @@ import {
   HostBackupSnapshotSummarySchema,
   HostNetworkDiagnosticsResponseSchema,
   HostStatusResponseSchema,
+  HostUpdatesCheckResponseSchema,
   HostUpgradeStatusResponseSchema,
   PrepareHostUpgradeResponseSchema,
   RollbackHostUpgradeResponseSchema,
@@ -31,6 +32,7 @@ import {
   type HostRestoreDrillListResponse,
   type HostRestoreDrillReport,
   type HostStatusResponse,
+  type HostUpdatesCheckResponse,
   type HostUpgradeStatusResponse,
   type HostingDeploymentMode,
   type LanTlsStatus,
@@ -60,6 +62,7 @@ import type { Database } from '../../db/types.js';
 import { checkValkeyHealth } from '../../valkey.js';
 import { HttpError } from '../blocks/errors.js';
 import { createCryptoKeyring, type CryptoKeyring } from '../security/crypto-keyring.js';
+import { assertEgressDomainAllowed } from '../security/http-hardening.js';
 import type { InstanceSecurityConfigService } from '../security/instance-config-service.js';
 import { isLoopbackHostname, isLoopbackOrUnixSocketHost } from '../security/local-only-guard.js';
 import { fileExistsAsync, sha256FileAsync } from './dr-executors.js';
@@ -158,10 +161,29 @@ export interface HostingControlPlaneServiceOptions {
   /** Injectable Google Drive connectivity & quota tester (or fetch impl). */
   gdriveConnectivityTester?: GDriveConnectivityTester | undefined;
   gdriveFetchFn?: typeof fetch | undefined;
+  /** Injectable fetch & feed URL for `GET /host-admin/updates/check` (GitHub Releases). */
+  updatesFetchFn?: typeof fetch | undefined;
+  updatesFeedUrl?: string | undefined;
   /** Injectable network interface reader for deterministic tests. */
   networkInterfacesProvider?: (() => NodeJS.Dict<os.NetworkInterfaceInfo[]>) | undefined;
   /** Injectable clock for deterministic tests. */
   now?: (() => Date) | undefined;
+}
+
+const DEFAULT_GITHUB_LATEST_RELEASE_URL =
+  'https://api.github.com/repos/HoThanhKhoi/Yesson/releases/latest';
+
+function parseSemverTriplet(raw: string): [number, number, number] | null {
+  const cleaned = raw.trim().replace(/^v/i, '');
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(cleaned);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function compareSemverTriplets(a: [number, number, number], b: [number, number, number]): number {
+  if (a[0] !== b[0]) return a[0] - b[0];
+  if (a[1] !== b[1]) return a[1] - b[1];
+  return a[2] - b[2];
 }
 
 function sha256Hex(content: string | Buffer): string {
@@ -1111,5 +1133,158 @@ export class HostingControlPlaneService {
     request: TestGDriveConnectivityRequest = {},
   ): Promise<GDriveTestResult> {
     return this.gdriveManager.testConnectivity(request);
+  }
+
+  // -------------------------------------------------------------------------
+  // MS-20B: Stable Release Update Checker (`GET /host-admin/updates/check` — ADR-0016)
+  // Zero outbound network calls in `Local-only` mode or when blocked by egress policy.
+  // -------------------------------------------------------------------------
+
+  async checkForUpdates(): Promise<HostUpdatesCheckResponse> {
+    const checkedAt = this.nowFn().toISOString();
+    const currentVersion = this.config.version.replace(/^v/i, '');
+
+    if (this.instanceConfigService.isLocalOnlyActive()) {
+      return HostUpdatesCheckResponseSchema.parse({
+        status: 'disabled_local_only',
+        current_version: currentVersion,
+        latest_version: null,
+        latest_tag: null,
+        update_available: false,
+        release_url: null,
+        release_notes: null,
+        published_at: null,
+        checked_at: checkedAt,
+        outbound_disabled_reason:
+          'Outbound update checks are disabled while local_only security mode is active.',
+        error: null,
+      });
+    }
+
+    const feedUrl = this.options.updatesFeedUrl ?? DEFAULT_GITHUB_LATEST_RELEASE_URL;
+    const egressPolicy =
+      this.config.egressAllowedDomains.length > 0 || this.config.egressDeniedDomains.length > 0
+        ? {
+            allowedDomains: this.config.egressAllowedDomains,
+            deniedDomains: this.config.egressDeniedDomains,
+          }
+        : undefined;
+
+    if (egressPolicy) {
+      try {
+        const parsedFeed = new URL(feedUrl);
+        assertEgressDomainAllowed(parsedFeed.hostname, egressPolicy);
+      } catch (err) {
+        return HostUpdatesCheckResponseSchema.parse({
+          status: 'unavailable',
+          current_version: currentVersion,
+          latest_version: null,
+          latest_tag: null,
+          update_available: false,
+          release_url: null,
+          release_notes: null,
+          published_at: null,
+          checked_at: checkedAt,
+          outbound_disabled_reason:
+            err instanceof Error ? err.message : 'Blocked by outbound egress policy.',
+          error: null,
+        });
+      }
+    }
+
+    const fetchFn = this.options.updatesFetchFn ?? fetch;
+    try {
+      const res = await fetchFn(feedUrl, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': `Yesson-Server/${currentVersion}`,
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+
+      if (!res.ok) {
+        return HostUpdatesCheckResponseSchema.parse({
+          status: 'unavailable',
+          current_version: currentVersion,
+          latest_version: null,
+          latest_tag: null,
+          update_available: false,
+          release_url: null,
+          release_notes: null,
+          published_at: null,
+          checked_at: checkedAt,
+          outbound_disabled_reason: null,
+          error: `GitHub Releases returned HTTP ${res.status}`,
+        });
+      }
+
+      const payload = (await res.json()) as {
+        tag_name?: unknown;
+        html_url?: unknown;
+        body?: unknown;
+        published_at?: unknown;
+        draft?: unknown;
+        prerelease?: unknown;
+      };
+
+      const rawTag = typeof payload.tag_name === 'string' ? payload.tag_name.trim() : '';
+      if (!rawTag || payload.draft === true || payload.prerelease === true) {
+        return HostUpdatesCheckResponseSchema.parse({
+          status: 'unavailable',
+          current_version: currentVersion,
+          latest_version: null,
+          latest_tag: null,
+          update_available: false,
+          release_url: null,
+          release_notes: null,
+          published_at: null,
+          checked_at: checkedAt,
+          outbound_disabled_reason: null,
+          error: 'No stable release tag found in release feed',
+        });
+      }
+
+      const latestVersion = rawTag.replace(/^v/i, '');
+      const currentTriplet = parseSemverTriplet(currentVersion);
+      const latestTriplet = parseSemverTriplet(latestVersion);
+      const updateAvailable =
+        currentTriplet !== null && latestTriplet !== null
+          ? compareSemverTriplets(latestTriplet, currentTriplet) > 0
+          : latestVersion !== currentVersion;
+
+      const publishedAt =
+        typeof payload.published_at === 'string' && !Number.isNaN(Date.parse(payload.published_at))
+          ? new Date(payload.published_at).toISOString()
+          : null;
+
+      return HostUpdatesCheckResponseSchema.parse({
+        status: updateAvailable ? 'update_available' : 'up_to_date',
+        current_version: currentVersion,
+        latest_version: latestVersion,
+        latest_tag: rawTag,
+        update_available: updateAvailable,
+        release_url: typeof payload.html_url === 'string' ? payload.html_url : null,
+        release_notes: typeof payload.body === 'string' ? payload.body.slice(0, 4000) : null,
+        published_at: publishedAt,
+        checked_at: checkedAt,
+        outbound_disabled_reason: null,
+        error: null,
+      });
+    } catch (err) {
+      return HostUpdatesCheckResponseSchema.parse({
+        status: 'unavailable',
+        current_version: currentVersion,
+        latest_version: null,
+        latest_tag: null,
+        update_available: false,
+        release_url: null,
+        release_notes: null,
+        published_at: null,
+        checked_at: checkedAt,
+        outbound_disabled_reason: null,
+        error: err instanceof Error ? err.message : 'Failed to reach GitHub Releases API',
+      });
+    }
   }
 }

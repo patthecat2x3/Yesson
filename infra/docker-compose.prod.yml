@@ -36,7 +36,9 @@ services:
     build:
       context: ..
       dockerfile: infra/docker/Dockerfile.server
-    image: ${YESSON_SERVER_IMAGE:-yesson-server:latest}
+      args:
+        APP_VERSION: ${YESSON_VERSION:-v2.1.0}
+    image: ${YESSON_SERVER_IMAGE:-ghcr.io/hothanhkhoi/yesson-server:${YESSON_VERSION:-v2.1.0}}
     restart: unless-stopped
     read_only: true
     cap_drop:
@@ -53,7 +55,10 @@ services:
       HOST: 0.0.0.0
       PORT: '3001'
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      APP_VERSION: ${APP_VERSION:-0.1.0}
+      APP_VERSION: ${APP_VERSION:-${YESSON_VERSION:-v2.1.0}}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_MIGRATE_BACKUP: ${AUTO_MIGRATE_BACKUP:-true}
+      ALLOW_NATIVE_CLIENTS: ${ALLOW_NATIVE_CLIENTS:-true}
       SERVE_WEB_DIST: ${SERVE_WEB_DIST:-true}
       WEB_DIST_DIR: /app/web-dist
       DATABASE_URL: postgres://${POSTGRES_USER:-yesson}:${POSTGRES_PASSWORD:-change_me_postgres_password_before_prod}@postgres:5432/${POSTGRES_DB:-yesson}
@@ -68,7 +73,7 @@ services:
       HOST_ADMIN_LOOPBACK_ONLY: ${HOST_ADMIN_LOOPBACK_ONLY:-false}
       AUTH_BASE_URL: https://${YESSON_DOMAIN:-yesson.localhost}
       USERCONTENT_ORIGIN: https://${YESSON_USERCONTENT_DOMAIN:-usercontent.yesson.localhost}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://yesson.localhost}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       YESSON_SECURITY_PRESET: ${YESSON_SECURITY_PRESET:-medium}
       YESSON_DATA_DIR: /var/lib/yesson
@@ -94,7 +99,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 60s
     networks:
       - yesson_internal
 
@@ -102,7 +107,9 @@ services:
     build:
       context: ..
       dockerfile: infra/docker/Dockerfile.mcp
-    image: ${YESSON_MCP_IMAGE:-yesson-mcp:latest}
+      args:
+        APP_VERSION: ${YESSON_VERSION:-v2.1.0}
+    image: ${YESSON_MCP_IMAGE:-ghcr.io/hothanhkhoi/yesson-mcp:${YESSON_VERSION:-v2.1.0}}
     profiles:
       - mcp
     restart: unless-stopped

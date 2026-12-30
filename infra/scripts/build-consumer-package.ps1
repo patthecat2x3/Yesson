@@ -94,6 +94,7 @@ param(
     [int]$WsPort = 1234,
     [int]$HttpPort = 4173,
     [int]$HttpsPort = 8443,
+    [switch]$LocalOnlyNoAuth,
     [switch]$NoBrowser
 )
 
@@ -103,10 +104,21 @@ $PackageDir = Split-Path -Parent $HostDir
 $WebDistDir = Join-Path $PackageDir "web-dist"
 $TlsDir = Join-Path $HostDir "tls"
 $GatewayScript = Join-Path $HostDir "lan-gateway.mjs"
+$AuthSecretFile = Join-Path $HostDir ".auth-secret"
 
 if (-not (Test-Path $RepoRoot)) {
     throw "Yesson source repo not found at $RepoRoot. Pass -RepoRoot <path-to-yesson>."
 }
+
+# Ensure a persistent >= 32-byte CSPRNG AUTH_SECRET for fail-closed production boots
+if (-not (Test-Path $AuthSecretFile)) {
+    $secretBytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($secretBytes) } finally { $rng.Dispose() }
+    $generatedSecret = ([System.BitConverter]::ToString($secretBytes) -replace '-', '').ToLowerInvariant()
+    [System.IO.File]::WriteAllText($AuthSecretFile, "$generatedSecret`n", [System.Text.UTF8Encoding]::new($false))
+}
+$AuthSecret = (Get-Content -Raw $AuthSecretFile).Trim()
 
 Write-Host "=== [1/4] Starting PostgreSQL 17 & Valkey 8 (Docker Compose) ===" -ForegroundColor Cyan
 Push-Location $RepoRoot
@@ -125,15 +137,22 @@ finally {
 }
 
 Write-Host "=== [3/4] Launching @yesson/server (API :$ApiPort + Hocuspocus WS :$WsPort) ===" -ForegroundColor Cyan
+# Avoid NODE_ENV=production + REQUIRE_AUTH=false fail-closed startup collision:
+# bind strictly to 127.0.0.1 (proxied by lan-gateway.mjs) with REQUIRE_AUTH=true and a CSPRNG AUTH_SECRET.
+# Opt-in -LocalOnlyNoAuth explicitly enables loopback-only YESSON_LOCAL_ONLY=true mode.
 $serverEnv = @{
-    NODE_ENV          = "production"
-    HOST              = "0.0.0.0"
-    PORT              = "$ApiPort"
-    ENABLE_HOCUSPOCUS = "true"
-    HOCUSPOCUS_PORT   = "$WsPort"
-    DATABASE_URL      = "postgres://yesson:yesson_dev_password_change_me@127.0.0.1:5432/yesson_dev"
-    VALKEY_URL        = "redis://127.0.0.1:6379"
-    REQUIRE_AUTH      = "false"
+    NODE_ENV             = "production"
+    HOST                 = "127.0.0.1"
+    PORT                 = "$ApiPort"
+    ENABLE_HOCUSPOCUS    = "true"
+    HOCUSPOCUS_PORT      = "$WsPort"
+    DATABASE_URL         = "postgres://yesson:yesson_dev_password_change_me@127.0.0.1:5432/yesson_dev"
+    VALKEY_URL           = "redis://127.0.0.1:6379"
+    AUTH_SECRET          = $AuthSecret
+    ALLOW_NATIVE_CLIENTS = "true"
+    TRUST_PROXY          = if ($LocalOnlyNoAuth) { "false" } else { "1" }
+    YESSON_LOCAL_ONLY    = if ($LocalOnlyNoAuth) { "true" } else { "false" }
+    REQUIRE_AUTH         = if ($LocalOnlyNoAuth) { "false" } else { "true" }
 }
 foreach ($kv in $serverEnv.GetEnumerator()) {
     [System.Environment]::SetEnvironmentVariable($kv.Key, $kv.Value, "Process")
