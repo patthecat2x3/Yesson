@@ -278,6 +278,26 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
 
     const WRAPPED_SYM = Symbol('yessonVirtWrapped');
     const VIRTUALIZABLE_SET = new Set<string>(VIRTUALIZABLE_BLOCK_TYPES);
+    // Single shared empty DocumentFragment for ALL off-screen blocks (PERF-003):
+    // ProseMirror's `renderDescs` calls `parentDOM.insertBefore(emptyFragment, dom)` which is a
+    // spec-compliant DOM no-op inserting 0 child nodes, eliminating O(N) hidden placeholder <div>s
+    // while `paddingTop`/`paddingBottom` preserve exact scrollbar geometry and `domFromPos`/`parseRange`
+    // cleanly skip nodes whose `parentNode !== contentDOM`.
+    let sharedEmptyFragment: DocumentFragment | null = null;
+    const getSharedEmptyFragment = (): DocumentFragment => {
+      if (!sharedEmptyFragment) {
+        const frag = document.createDocumentFragment();
+        // ProseMirror's `NodeViewDesc.create` checks `dom.hasAttribute("contenteditable")` on leaf
+        // NodeViews; returning `true` avoids mutating the fragment while keeping 0 real DOM nodes.
+        Object.defineProperties(frag, {
+          hasAttribute: { value: () => true, configurable: true },
+          setAttribute: { value: () => {}, configurable: true },
+          removeAttribute: { value: () => {}, configurable: true },
+        });
+        sharedEmptyFragment = frag;
+      }
+      return sharedEmptyFragment;
+    };
 
     const createVirtualizedFactory = (
       innerFactory: NodeViewConstructor | null,
@@ -293,12 +313,8 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
         const isVirt = latestState.enabled && latestState.outOfWindow.has(node);
 
         if (isVirt) {
-          const placeholder = document.createElement('div');
-          placeholder.contentEditable = 'false';
-          placeholder.setAttribute('data-yesson-virt', 'true');
-          placeholder.style.display = 'none';
           return {
-            dom: placeholder,
+            dom: getSharedEmptyFragment() as unknown as HTMLElement,
             update(nextNode) {
               const shouldVirt = latestState.enabled && latestState.outOfWindow.has(nextNode);
               if (!shouldVirt) {
@@ -447,6 +463,11 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
           const selStartIdx = newState.selection.$from.index(0);
           const selEndIdx = newState.selection.$to.index(0);
 
+          if (tr.getMeta('yjsInitialHydrate')) {
+            latestState = buildWindowState(newState.doc, selStartIdx, options, false, -1, -1);
+            return latestState;
+          }
+
           const needsSelectionRecenter =
             !prev.enabled ||
             (prev.startIndex > 0 && selStartIdx < prev.startIndex + 5) ||
@@ -539,18 +560,58 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
 
       view(editorView: EditorView) {
         wrapViewNodeViews(editorView);
-        if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') {
-          return {
-            update(view: EditorView) {
-              wrapViewNodeViews(view);
-            },
-          };
-        }
+
+        let lastAppliedTop = -1;
+        let lastAppliedBottom = -1;
         let rafId: number | null = null;
         let attachedScrollEl: HTMLElement | null = null;
         let lastObservedScrollTop = -1;
         let suppressScrollUntilMs = 0;
         let lastUserScrollGestureMs = 0;
+
+        const syncSpacers = () => {
+          const top = latestState.enabled ? latestState.topSpacerPx : 0;
+          const bottom = latestState.enabled ? latestState.bottomSpacerPx : 0;
+          if (latestState.enabled) {
+            editorView.dom.setAttribute('data-yesson-virt-active', 'true');
+          } else {
+            editorView.dom.removeAttribute('data-yesson-virt-active');
+          }
+          let changed = false;
+          if (top !== lastAppliedTop) {
+            editorView.dom.style.paddingTop = top > 0 ? `${top}px` : '';
+            lastAppliedTop = top;
+            changed = true;
+          }
+          if (bottom !== lastAppliedBottom) {
+            editorView.dom.style.paddingBottom = bottom > 0 ? `${bottom}px` : '';
+            lastAppliedBottom = bottom;
+            changed = true;
+          }
+          if (changed) {
+            suppressScrollUntilMs =
+              typeof performance !== 'undefined' ? performance.now() + 120 : 0;
+            if (attachedScrollEl) {
+              lastObservedScrollTop = attachedScrollEl.scrollTop;
+            }
+          }
+        };
+
+        if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') {
+          syncSpacers();
+          return {
+            update(view: EditorView) {
+              wrapViewNodeViews(view);
+              syncSpacers();
+            },
+            destroy() {
+              editorView.dom.style.paddingTop = '';
+              editorView.dom.style.paddingBottom = '';
+              editorView.dom.removeAttribute('data-yesson-virt-active');
+              sharedEmptyFragment = null;
+            },
+          };
+        }
 
         const markUserScrollGesture = () => {
           lastUserScrollGestureMs = performance.now();
@@ -605,31 +666,6 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
           });
         };
 
-        let lastAppliedTop = -1;
-        let lastAppliedBottom = -1;
-
-        const syncSpacers = () => {
-          const top = latestState.enabled ? latestState.topSpacerPx : 0;
-          const bottom = latestState.enabled ? latestState.bottomSpacerPx : 0;
-          let changed = false;
-          if (top !== lastAppliedTop) {
-            editorView.dom.style.paddingTop = top > 0 ? `${top}px` : '';
-            lastAppliedTop = top;
-            changed = true;
-          }
-          if (bottom !== lastAppliedBottom) {
-            editorView.dom.style.paddingBottom = bottom > 0 ? `${bottom}px` : '';
-            lastAppliedBottom = bottom;
-            changed = true;
-          }
-          if (changed) {
-            suppressScrollUntilMs = performance.now() + 120;
-            if (attachedScrollEl) {
-              lastObservedScrollTop = attachedScrollEl.scrollTop;
-            }
-          }
-        };
-
         const detachScrollEl = (el: HTMLElement) => {
           el.removeEventListener('scroll', onScroll);
           el.removeEventListener('wheel', markUserScrollGesture);
@@ -672,6 +708,8 @@ export const BlockVirtualizationExtension = Extension.create<BlockVirtualization
           destroy() {
             editorView.dom.style.paddingTop = '';
             editorView.dom.style.paddingBottom = '';
+            editorView.dom.removeAttribute('data-yesson-virt-active');
+            sharedEmptyFragment = null;
             if (rafId !== null) {
               cancelAnimationFrame(rafId);
               rafId = null;

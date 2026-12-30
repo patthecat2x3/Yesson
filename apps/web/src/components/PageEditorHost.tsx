@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { DatabaseViewContainer } from '../features/databases/DatabaseViewContainer';
 import { useDatabaseStore } from '../features/databases/store';
 import type { CollaborationController } from '../hooks/useCollaborationController';
@@ -8,11 +9,21 @@ import { getBacklinksForPage } from '../lib/link-graph';
 import { getRealtimeWsUrl, usePageRealtime } from '../lib/realtime';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
 import { getConfiguredServerOrigin } from '../lib/server-config';
+import type { ClientCommentThread } from '../types/collaboration';
 import { DEFAULT_WORKSPACE_PEOPLE } from '../types/inbox';
-import type { PageCover, PageIcon, PageSettingsState, WorkspacePageRecord } from '../types/page';
+import type {
+  PageCover,
+  PageIcon,
+  PageSettingsState,
+  PageSnapshotEntry,
+  WorkspacePageRecord,
+} from '../types/page';
 import type { UserPreferences } from '../types/workspace';
 import { PageEditor } from './PageEditor';
 import { WikiVerificationPopover } from './WikiVerificationPopover';
+
+const EMPTY_SNAPSHOTS: readonly PageSnapshotEntry[] = [];
+const EMPTY_COMMENT_THREADS: readonly ClientCommentThread[] = [];
 
 export interface PageEditorHostProps {
   page: WorkspacePageRecord;
@@ -74,6 +85,11 @@ export function PageEditorHost({
     pageTeamspace?.securityPolicy,
   );
 
+  const pageBacklinks = useMemo(
+    () => getBacklinksForPage(page.id, workspace.activePages, pagesCtrl.workspaceLinkIndex.links),
+    [page.id, pagesCtrl.workspaceLinkIndex.links, workspace.activePages],
+  );
+
   if (page.databaseCollectionId) {
     return (
       <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden px-8 pt-6 pb-4">
@@ -105,7 +121,7 @@ export function PageEditorHost({
 
   return (
     <PageEditor
-      key={`${page.id}-rev-${pagesCtrl.docRevisionByPage[page.id] ?? 0}`}
+      key={`${role}-rev-${pagesCtrl.docRevisionByPage[page.id] ?? 0}`}
       pageId={page.id}
       apiBaseUrl={getConfiguredServerOrigin() ?? ''}
       pageTitle={page.title}
@@ -135,7 +151,7 @@ export function PageEditorHost({
       onToggleLock={() =>
         pagesCtrl.updatePageRecord(page.id, (p) => ({ ...p, isLocked: !p.isLocked }))
       }
-      snapshots={pagesCtrl.snapshotsByPage[page.id] ?? []}
+      snapshots={pagesCtrl.snapshotsByPage[page.id] ?? EMPTY_SNAPSHOTS}
       onSaveSnapshot={(md) => pagesCtrl.handleSaveSnapshot(page.id, md)}
       onRestoreSnapshot={(snap) => pagesCtrl.handleRestoreSnapshot(page.id, snap)}
       onDuplicatePage={() => pagesCtrl.handleDuplicatePage(page.id)}
@@ -191,11 +207,7 @@ export function PageEditorHost({
         pagesCtrl.setCopiedSyncGroupId(syncGroupId);
         pagesCtrl.setCopiedSyncSourcePageId(page.id);
       }}
-      backlinks={getBacklinksForPage(
-        page.id,
-        workspace.activePages,
-        pagesCtrl.workspaceLinkIndex.links,
-      )}
+      backlinks={pageBacklinks}
       onOpenBacklink={(targetId, blockUuid) =>
         pagesCtrl.handleJumpToPageAndBlock(targetId, blockUuid ?? null)
       }
@@ -207,7 +219,7 @@ export function PageEditorHost({
       suggestingMode={collab.suggestingMode}
       onToggleSuggestingMode={() => collab.setSuggestingMode((v) => !v)}
       currentUser={collab.currentUser}
-      commentThreads={collab.commentsByPage[page.id] ?? []}
+      commentThreads={collab.commentsByPage[page.id] ?? EMPTY_COMMENT_THREADS}
       onRequestInlineComment={(draft, applyMark) => {
         collab.pendingInlineMarkApplierRef.current = applyMark;
         collab.setPendingCommentTarget({ pageId: page.id, draft });
@@ -282,6 +294,7 @@ export function PageEditorHost({
       theme={resolvedTheme}
       onToggleTheme={onToggleTheme}
       compact={overlay.splitView || isPeek}
+      deferEditorMount={isPeek}
       editorTestId={testId}
       hideTopChromeControls={isPrimary || isPeek}
       editorHandleRef={

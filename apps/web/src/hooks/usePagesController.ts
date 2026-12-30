@@ -69,6 +69,8 @@ import type { BulkExportModalState } from './useOverlayManager';
 
 const CACHED_YESSON_SCHEMA = createYessonSchema();
 export const MAX_PAGE_TITLE_LENGTH = 500;
+export const MAX_CACHED_INACTIVE_PAGE_DOCS = 10;
+export const MAX_PAGE_PLAINTEXT_CACHE_ENTRIES = 32;
 const NEW_PAGE_RAPID_CLICK_WINDOW_MS = 600;
 
 function formatMutationError(err: unknown, fallback: string): string {
@@ -169,6 +171,7 @@ export function usePagesController({
   const dbStore = useDatabaseStore();
 
   const ydocsRef = useRef<Map<string, Y.Doc>>(new Map());
+  const ydocWorkspaceRef = useRef<Map<string, string>>(new Map());
   const offlineYjsRef = useRef<OfflineYjsManager>(new OfflineYjsManager());
   const pagePlainTextCacheRef = useRef<Map<string, string>>(new Map());
   const syncedRegistry = useMemo(() => new SyncedBlockRegistry(), []);
@@ -214,6 +217,8 @@ export function usePagesController({
 
   useEffect(() => {
     const docsMap = ydocsRef.current;
+    const workspaceMap = ydocWorkspaceRef.current;
+    const plainTextCache = pagePlainTextCacheRef.current;
     const offlineMgr = offlineYjsRef.current;
     const renameTimers = renameTimersRef.current;
     return () => {
@@ -223,6 +228,8 @@ export function usePagesController({
         doc.destroy();
       }
       docsMap.clear();
+      workspaceMap.clear();
+      plainTextCache.clear();
       for (const timer of renameTimers.values()) {
         window.clearTimeout(timer);
       }
@@ -236,31 +243,98 @@ export function usePagesController({
     };
   }, [syncedRegistry]);
 
+  const evictInactivePageDocs = useCallback(
+    (protectedIds: ReadonlySet<string>) => {
+      const docsMap = ydocsRef.current;
+      let inactiveCount = 0;
+      for (const id of docsMap.keys()) {
+        if (!protectedIds.has(id) && !pendingPageCreationsRef.current.has(id)) {
+          inactiveCount += 1;
+        }
+      }
+      if (inactiveCount > MAX_CACHED_INACTIVE_PAGE_DOCS) {
+        for (const [pageId, doc] of Array.from(docsMap.entries())) {
+          if (inactiveCount <= MAX_CACHED_INACTIVE_PAGE_DOCS) break;
+          if (protectedIds.has(pageId) || pendingPageCreationsRef.current.has(pageId)) continue;
+          docsMap.delete(pageId);
+          pagePlainTextCacheRef.current.delete(pageId);
+          const wsId = ydocWorkspaceRef.current.get(pageId) ?? activeWorkspaceIdRef.current;
+          ydocWorkspaceRef.current.delete(pageId);
+          void offlineYjsRef.current
+            .detach(wsId, pageId)
+            .catch(() => {})
+            .finally(() => {
+              doc.destroy();
+            });
+          inactiveCount -= 1;
+        }
+      }
+
+      // Enforce bounded LRU on plain-text cache
+      const plainCache = pagePlainTextCacheRef.current;
+      while (plainCache.size > MAX_PAGE_PLAINTEXT_CACHE_ENTRIES) {
+        const oldestKey = plainCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        plainCache.delete(oldestKey);
+      }
+
+      // Clean up 0-subscriber synced block sub-docs (preserving copied clipboard ref)
+      const keepGroups = copiedSyncGroupId ? new Set([copiedSyncGroupId]) : undefined;
+      syncedRegistry.pruneIdleGroups(keepGroups);
+    },
+    [activeWorkspaceIdRef, copiedSyncGroupId, syncedRegistry],
+  );
+
   const getYDocForPage = useCallback(
     (pageId: string): Y.Doc => {
+      const wsId = activeWorkspaceIdRef.current;
       let doc = ydocsRef.current.get(pageId);
-      if (!doc) {
+      if (doc) {
+        // Refresh LRU recency (Map preserves insertion order)
+        ydocsRef.current.delete(pageId);
+        ydocsRef.current.set(pageId, doc);
+      } else {
         doc = new Y.Doc();
         doc.on('update', () => {
           pagePlainTextCacheRef.current.delete(pageId);
         });
         ydocsRef.current.set(pageId, doc);
       }
-      offlineYjsRef.current.attach(activeWorkspaceIdRef.current, pageId, doc);
+      ydocWorkspaceRef.current.set(pageId, wsId);
+      offlineYjsRef.current.attach(wsId, pageId, doc);
       return doc;
     },
     [activeWorkspaceIdRef],
   );
 
+  // Evict least-recently-used inactive page Y.Docs, OfflineYjsManager IndexedDB bindings,
+  // plain-text caches, and 0-subscriber synced-block docs whenever navigation changes (PERF-004).
+  useEffect(() => {
+    const protectedIds = new Set<string>([activePageId]);
+    if (peekPageId) protectedIds.add(peekPageId);
+    if (secondaryPageId) protectedIds.add(secondaryPageId);
+    evictInactivePageDocs(protectedIds);
+  }, [activePageId, activeWorkspaceId, evictInactivePageDocs, peekPageId, secondaryPageId]);
+
   const getPagePlainText = useCallback((pageId: string): string => {
     const cached = pagePlainTextCacheRef.current.get(pageId);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) {
+      // Refresh LRU recency
+      pagePlainTextCacheRef.current.delete(pageId);
+      pagePlainTextCacheRef.current.set(pageId, cached);
+      return cached;
+    }
     const doc = ydocsRef.current.get(pageId);
     if (!doc) return '';
     try {
       const pmDoc = readProseMirrorDocFromYDoc(doc, CACHED_YESSON_SCHEMA);
       const text = pmDoc.textBetween(0, pmDoc.content.size, ' ', ' ').trim();
       pagePlainTextCacheRef.current.set(pageId, text);
+      while (pagePlainTextCacheRef.current.size > MAX_PAGE_PLAINTEXT_CACHE_ENTRIES) {
+        const oldestKey = pagePlainTextCacheRef.current.keys().next().value;
+        if (oldestKey === undefined) break;
+        pagePlainTextCacheRef.current.delete(oldestKey);
+      }
       return text;
     } catch {
       return '';

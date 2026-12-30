@@ -45,6 +45,10 @@ export const BLOCK_ID_TYPES = [
 
 export const blockIdPluginKey = new PluginKey('yessonBlockId');
 
+// Tracks ProseMirror root docs whose blocks have already been verified to carry unique UUIDv7 IDs
+// so warm page switches (PERF-003) skip O(N) full-document UUID scans.
+const validatedBlockIdDocs = new WeakSet<ProseMirrorNode>();
+
 export interface BlockIdOptions {
   types: readonly string[];
   /**
@@ -129,6 +133,9 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
       new Plugin({
         key: blockIdPluginKey,
         view(editorView) {
+          if (validatedBlockIdDocs.has(editorView.state.doc)) {
+            return {};
+          }
           // Ensure every initial block (top-level and nested) has a valid unique UUIDv7 on mount
           const seen = new Set<string>();
           let tr = editorView.state.tr;
@@ -154,7 +161,10 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
           if (modified) {
             tr.setMeta('addToHistory', false);
             tr.setMeta('yessonInitialBlockIds', true);
+            validatedBlockIdDocs.add(tr.doc);
             editorView.dispatch(tr);
+          } else {
+            validatedBlockIdDocs.add(editorView.state.doc);
           }
           return {};
         },
@@ -170,6 +180,16 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
         appendTransaction(transactions, oldState, newState) {
           const docChanged = transactions.some((tr) => tr.docChanged);
           if (!docChanged) {
+            return null;
+          }
+
+          if (validatedBlockIdDocs.has(newState.doc)) {
+            return null;
+          }
+
+          // Skip O(N) scan when hydrating a warm cached ProseMirror doc whose blocks were already validated
+          if (transactions.some((tr) => tr.getMeta('yjsWarmHydrate') === true)) {
+            validatedBlockIdDocs.add(newState.doc);
             return null;
           }
 
@@ -212,6 +232,9 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
               }),
             )
           ) {
+            if (validatedBlockIdDocs.has(oldState.doc)) {
+              validatedBlockIdDocs.add(newState.doc);
+            }
             return null;
           }
 
@@ -239,8 +262,10 @@ export const BlockIdExtension = Extension.create<BlockIdOptions>({
           });
 
           if (!modified) {
+            validatedBlockIdDocs.add(newState.doc);
             return null;
           }
+          validatedBlockIdDocs.add(tr.doc);
           tr.setMeta('addToHistory', false);
           return tr;
         },

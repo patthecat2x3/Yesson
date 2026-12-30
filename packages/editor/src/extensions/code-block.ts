@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { createUuidV7 } from '@yesson/contracts';
 import { common, createLowlight } from 'lowlight';
+import { blockVirtualizeKey } from './block-virtualization.js';
 
 export type MermaidViewMode = 'code' | 'preview' | 'split';
 
@@ -169,7 +170,52 @@ function buildDecorationsForSingleCodeBlock(node: ProseMirrorNode, pos: number):
   return decos;
 }
 
-function buildCodeDecorations(doc: ProseMirrorNode): DecorationSet {
+const CODE_WINDOW_THRESHOLD = 200;
+const CODE_WINDOW_RADIUS = 70;
+
+function buildCodeDecorationsForRange(
+  doc: ProseMirrorNode,
+  startIndex: number,
+  endIndex: number,
+): DecorationSet {
+  const count = doc.childCount;
+  if (count === 0) return DecorationSet.empty;
+  const clampedStart = Math.max(0, Math.min(count - 1, startIndex));
+  const clampedEnd = Math.max(clampedStart, Math.min(count - 1, endIndex));
+  const decos: Decoration[] = [];
+  let pos = 0;
+  for (let i = 0; i <= clampedEnd; i += 1) {
+    const child = doc.child(i);
+    if (i >= clampedStart) {
+      if (child.type.name === 'codeBlock') {
+        const blockDecos = buildDecorationsForSingleCodeBlock(child, pos);
+        for (const d of blockDecos) decos.push(d);
+      } else if (!child.isTextblock && child.content.size > 0) {
+        const basePos = pos + 1;
+        child.descendants((nested, relPos) => {
+          if (nested.type.name !== 'codeBlock') return true;
+          const blockDecos = buildDecorationsForSingleCodeBlock(nested, basePos + relPos);
+          for (const d of blockDecos) decos.push(d);
+          return false;
+        });
+      }
+    }
+    pos += child.nodeSize;
+  }
+  return decos.length > 0 ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+}
+
+function buildCodeDecorations(doc: ProseMirrorNode, centerIndex = 0): DecorationSet {
+  // On large virtualized documents (>= 200 blocks), highlight ONLY code blocks inside the
+  // active visible window so hydrating/switching to a 3k-5k block page never runs Lowlight
+  // synchronously across hundreds of off-screen code blocks (PERF-003).
+  if (doc.childCount >= CODE_WINDOW_THRESHOLD) {
+    return buildCodeDecorationsForRange(
+      doc,
+      centerIndex - CODE_WINDOW_RADIUS,
+      centerIndex + CODE_WINDOW_RADIUS,
+    );
+  }
   const decos: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'codeBlock') {
@@ -567,7 +613,10 @@ export const CodeBlockNode = Node.create({
       new Plugin<DecorationSet>({
         key: codeHighlightPluginKey,
         state: {
-          init: (_config, state) => buildCodeDecorations(state.doc),
+          init: (_config, state) => {
+            const centerIdx = state.selection.$from.depth >= 0 ? state.selection.$from.index(0) : 0;
+            return buildCodeDecorations(state.doc, centerIdx);
+          },
           apply(tr, prev, oldState, newState) {
             const explicitPos = tr.getMeta(CODE_REHIGHLIGHT_META) as number | undefined;
             if (typeof explicitPos === 'number') {
@@ -576,6 +625,24 @@ export const CodeBlockNode = Node.create({
             }
 
             if (!tr.docChanged) {
+              // When the virtualization window shifts on a large document, re-highlight only the
+              // newly visible window's code blocks.
+              const virtMeta = tr.getMeta(blockVirtualizeKey) as
+                { centerIndex?: number } | undefined;
+              if (
+                typeof virtMeta?.centerIndex === 'number' &&
+                newState.doc.childCount >= CODE_WINDOW_THRESHOLD
+              ) {
+                return buildCodeDecorations(newState.doc, virtMeta.centerIndex);
+              }
+              if (
+                tr.selectionSet &&
+                newState.doc.childCount >= CODE_WINDOW_THRESHOLD &&
+                Math.abs(newState.selection.$from.index(0) - oldState.selection.$from.index(0)) >=
+                  Math.floor(CODE_WINDOW_RADIUS / 2)
+              ) {
+                return buildCodeDecorations(newState.doc, newState.selection.$from.index(0));
+              }
               return prev;
             }
 
@@ -605,7 +672,7 @@ export const CodeBlockNode = Node.create({
             }
 
             // Structural change (new/pasted/deleted codeBlock): rebuild decorations cleanly
-            return buildCodeDecorations(newState.doc);
+            return buildCodeDecorations(newState.doc, $from.index(0));
           },
         },
         view(editorView) {

@@ -201,6 +201,8 @@ export interface PageEditorProps {
   verificationSlot?: React.ReactNode;
   isOffline?: boolean | undefined;
   deferEmptyContentSeed?: boolean | undefined;
+  /** Defers Tiptap `new Editor(...)` by one animation frame so Side Peek shell renders immediately without a >50ms frame spike (PERF-003). */
+  deferEditorMount?: boolean | undefined;
 }
 
 interface HoveredBlockInfo {
@@ -426,6 +428,7 @@ export function PageEditor({
   verificationSlot,
   isOffline = false,
   deferEmptyContentSeed = false,
+  deferEditorMount = false,
 }: PageEditorProps) {
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
@@ -466,24 +469,26 @@ export function PageEditor({
   );
   const [discussionsRevealed, setDiscussionsRevealed] = useState(false);
 
-  // Automatic periodic snapshots (every 5 minutes when markdown content changed)
+  // Automatic periodic snapshots (every 5 minutes when markdown content changed).
+  // Never runs synchronous `docToMarkdown(editor.getJSON())` on mount/page-switch (PERF-003).
   const lastAutoSnapshotMdRef = useRef<string | null>(null);
+  const dirtySinceAutoSnapshotRef = useRef(false);
   const onSaveSnapshotRef = useRef(onSaveSnapshot);
   onSaveSnapshotRef.current = onSaveSnapshot;
 
   useEffect(() => {
     lastAutoSnapshotMdRef.current = snapshots[0]?.markdown ?? null;
+    dirtySinceAutoSnapshotRef.current = false;
   }, [pageId, snapshots]);
 
   useEffect(() => {
     if (!editor || compact || !onSaveSnapshotRef.current) return;
-    if (lastAutoSnapshotMdRef.current === null) {
-      lastAutoSnapshotMdRef.current = docToMarkdown(editor.getJSON());
-    }
     const timer = window.setInterval(
       () => {
-        if (!editor || !onSaveSnapshotRef.current) return;
+        if (!editor || editor.isDestroyed || !onSaveSnapshotRef.current) return;
+        if (!dirtySinceAutoSnapshotRef.current) return;
         const currentMd = docToMarkdown(editor.getJSON());
+        dirtySinceAutoSnapshotRef.current = false;
         if (currentMd.trim().length > 0 && currentMd !== lastAutoSnapshotMdRef.current) {
           lastAutoSnapshotMdRef.current = currentMd;
           onSaveSnapshotRef.current(currentMd);
@@ -650,12 +655,75 @@ export function PageEditor({
   const suggestingModeRef = useRef(suggestingMode);
   suggestingModeRef.current = suggestingMode;
 
+  const canCommentRef = useRef(canComment);
+  canCommentRef.current = canComment;
+
+  const isLockedRef = useRef(isLocked);
+  isLockedRef.current = isLocked;
+
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+
+  const deferEditorMountRef = useRef(deferEditorMount);
+  deferEditorMountRef.current = deferEditorMount;
+
   const showToast = useCallback(
     (msg: string) => {
       pushToast({ message: msg });
     },
     [pushToast],
   );
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+
+  // Track fallback local blob: ObjectURLs per page so replaced/deleted media blocks and
+  // editor unmount always call URL.revokeObjectURL (PERF-004).
+  const createdObjectUrlsByPageRef = useRef<Map<string, Set<string>>>(new Map());
+  const pageIdRef = useRef(pageId);
+  pageIdRef.current = pageId;
+
+  const pruneUnusedObjectUrlsForPage = useCallback((ed: Editor, targetPageId: string) => {
+    const urls = createdObjectUrlsByPageRef.current.get(targetPageId);
+    if (!urls || urls.size === 0) return;
+    const referenced = new Set<string>();
+    ed.state.doc.descendants((node) => {
+      const src = node.attrs?.['src'];
+      if (typeof src === 'string' && src.startsWith('blob:')) {
+        referenced.add(src);
+      }
+      return true;
+    });
+    for (const url of urls) {
+      if (!referenced.has(url)) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke failures in non-browser environments
+        }
+        urls.delete(url);
+      }
+    }
+    if (urls.size === 0) {
+      createdObjectUrlsByPageRef.current.delete(targetPageId);
+    }
+  }, []);
+
+  useEffect(() => {
+    const urlsByPage = createdObjectUrlsByPageRef.current;
+    return () => {
+      for (const urls of urlsByPage.values()) {
+        for (const url of urls) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // ignore revoke failures
+          }
+        }
+        urls.clear();
+      }
+      urlsByPage.clear();
+    };
+  }, []);
 
   const uploadMediaFile = useCallback(
     async (file: File): Promise<UploadedMediaAsset> => {
@@ -691,9 +759,17 @@ export function PageEditor({
           // Fall back to local object URL in standalone/offline mode
         }
       }
+      const objectUrl = URL.createObjectURL(file);
+      const currentPid = pageIdRef.current;
+      let pageUrls = createdObjectUrlsByPageRef.current.get(currentPid);
+      if (!pageUrls) {
+        pageUrls = new Set<string>();
+        createdObjectUrlsByPageRef.current.set(currentPid, pageUrls);
+      }
+      pageUrls.add(objectUrl);
       return {
         id: `local-${Date.now()}`,
-        url: URL.createObjectURL(file),
+        url: objectUrl,
         filename: file.name || 'upload.bin',
         mimeType: file.type || 'application/octet-stream',
         byteSize: file.size || 0,
@@ -701,6 +777,8 @@ export function PageEditor({
     },
     [apiBaseUrl, workspaceId],
   );
+  const uploadMediaFileRef = useRef(uploadMediaFile);
+  uploadMediaFileRef.current = uploadMediaFile;
 
   const unfurlExternalUrl = useCallback(
     async (url: string) => {
@@ -763,6 +841,8 @@ export function PageEditor({
     });
     setColumnDividers(nextHandles);
   }, []);
+
+  const deferredLayoutScanTimerRef = useRef<number | null>(null);
 
   const syncUiFromEditor = useCallback(
     (ed: Editor, transaction?: Editor['state']['tr']) => {
@@ -852,150 +932,287 @@ export function PageEditor({
           : nextMultiSel,
       );
       if (!pureInlineTyping) {
-        const nextSuggestions = extractSuggestionsFromDoc(ed.state.doc);
-        setSuggestions(nextSuggestions);
-        for (const s of nextSuggestions) {
-          if (!knownSuggestionIdsRef.current.has(s.id)) {
-            knownSuggestionIdsRef.current.add(s.id);
-            onSuggestionActionRef.current?.('created', s);
+        const isLargeHydrate =
+          ed.state.doc.childCount >= 200 && Boolean(transaction?.getMeta('yjsInitialHydrate'));
+        const runHeavyScans = () => {
+          if (ed.isDestroyed) return;
+          const nextSuggestions = extractSuggestionsFromDoc(ed.state.doc);
+          setSuggestions((prev) =>
+            prev.length === 0 && nextSuggestions.length === 0 ? prev : nextSuggestions,
+          );
+          for (const s of nextSuggestions) {
+            if (!knownSuggestionIdsRef.current.has(s.id)) {
+              knownSuggestionIdsRef.current.add(s.id);
+              onSuggestionActionRef.current?.('created', s);
+            }
           }
+          refreshColumnDividers(ed);
+          if (transaction?.docChanged) {
+            pruneUnusedObjectUrlsForPage(ed, pageIdRef.current);
+          }
+        };
+        if (isLargeHydrate) {
+          if (deferredLayoutScanTimerRef.current !== null) {
+            window.clearTimeout(deferredLayoutScanTimerRef.current);
+          }
+          deferredLayoutScanTimerRef.current = window.setTimeout(() => {
+            deferredLayoutScanTimerRef.current = null;
+            runHeavyScans();
+          }, 120);
+        } else {
+          runHeavyScans();
         }
-        refreshColumnDividers(ed);
       }
     },
-    [refreshColumnDividers],
+    [pruneUnusedObjectUrlsForPage, refreshColumnDividers],
   );
+  const syncUiFromEditorRef = useRef(syncUiFromEditor);
+  syncUiFromEditorRef.current = syncUiFromEditor;
+
+  const presenceUserRef = useRef(presenceUser);
+  presenceUserRef.current = presenceUser;
+  const externalYdocRef = useRef(externalYdoc);
+  externalYdocRef.current = externalYdoc;
+  const editorTestIdRef = useRef(editorTestId);
+  editorTestIdRef.current = editorTestId;
+
+  const hasCollaborativeAwareness = Boolean(awareness);
+  // In solo/targeted mode (`!hasCollaborativeAwareness`), keep the mounted Tiptap `Editor` instance
+  // alive across page switches and swap Yjs documents in-place via `rebindYjsDocument` (PERF-003).
+  // In collaborative awareness mode, recreate cleanly when `awareness` or `externalYdoc` changes.
+  const editorMountYdocDep = hasCollaborativeAwareness ? externalYdoc : null;
 
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
 
-    const ownsYdoc = !externalYdoc;
-    const ydoc = externalYdoc ?? new Y.Doc();
-    const hasInitialContent =
-      deferEmptyContentSeedRef.current || ydoc.getXmlFragment('prosemirror').length > 0;
+    let cancelled = false;
+    let mountRafId: number | null = null;
+    let instance: Editor | null = null;
+    let ownsYdoc = false;
+    let ownedYdoc: Y.Doc | null = null;
+    let handleFocus: (() => void) | null = null;
+    let handleBlur: (() => void) | null = null;
+    const isPrimaryBenchEditor = editorTestIdRef.current === 'yesson-editor';
 
-    const instance = new Editor({
-      element: el,
-      editorProps: {
-        attributes: {
-          'aria-label': 'Page content',
-          'aria-multiline': 'true',
+    const mountEditorNow = () => {
+      if (cancelled) return;
+      const initialYdocProp = externalYdocRef.current;
+      ownsYdoc = !initialYdocProp;
+      const ydoc = initialYdocProp ?? new Y.Doc();
+      if (ownsYdoc) {
+        ownedYdoc = ydoc;
+      }
+      const hasInitialContent =
+        deferEmptyContentSeedRef.current || ydoc.getXmlFragment('prosemirror').length > 0;
+      const initUser = currentUserRef.current;
+
+      const created = new Editor({
+        element: el,
+        editorProps: {
+          attributes: {
+            'aria-label': 'Page content',
+            'aria-multiline': 'true',
+          },
         },
-      },
-      extensions: createYessonExtensions({
-        ydoc,
-        awareness,
-        presenceUser,
-        undoCaptureTimeout: 150,
-        syncedBlockRegistry,
-        getBreadcrumbAncestors: () => ancestorsRef.current,
-        onBreadcrumbNavigate: (targetId) => onNavigateRef.current?.(targetId),
-        onUploadFile: uploadMediaFile,
-      }),
-      ...(hasInitialContent
-        ? {}
-        : {
-            content: {
-              type: 'doc',
-              content: [{ type: 'paragraph', content: [] }],
-            },
-          }),
-      onTransaction: ({ editor: ed, transaction }) => {
-        syncUiFromEditor(ed, transaction);
-        if (transaction.docChanged) {
-          onDocumentMutatedRef.current?.();
-        }
-      },
-    });
-
-    // Expose live browser 5k-block typing FPS benchmark hook (BUG-004, analogous to __YESSON_GRAPH_BENCH__)
-    window.__YESSON_EDITOR_BENCH__ = {
-      loadSyntheticBlocks: (count: number) => {
-        const t0 = performance.now();
-        const synthetic = seedSyntheticDocument(count);
-        instance.commands.setContent(synthetic, { emitUpdate: false });
-        const hydrateMs = Number((performance.now() - t0).toFixed(2));
-        return { blockCount: instance.state.doc.childCount, hydrateMs };
-      },
-      getBlockCount: () => instance.state.doc.childCount,
-      focusMiddleBlock: () => {
-        const startIdx = Math.floor(instance.state.doc.childCount / 2);
-        let pos = 0;
-        let chosenIdx = 0;
-        let chosenPos = 1;
-        for (let i = 0; i < instance.state.doc.childCount; i += 1) {
-          const child = instance.state.doc.child(i);
-          if (i >= startIdx && child.type.name === 'heading') {
-            chosenIdx = i;
-            chosenPos = pos + Math.max(1, child.content.size);
-            break;
+        extensions: createYessonExtensions({
+          ydoc,
+          awareness,
+          presenceUser: presenceUserRef.current,
+          undoCaptureTimeout: 150,
+          syncedBlockRegistry,
+          getBreadcrumbAncestors: () => ancestorsRef.current,
+          onBreadcrumbNavigate: (targetId) => onNavigateRef.current?.(targetId),
+          onUploadFile: (file) => uploadMediaFileRef.current(file),
+          onPasteNotice: (msg) => showToastRef.current(msg),
+          initialSuggesting:
+            suggestingModeRef.current && canCommentRef.current && !isLockedRef.current,
+          ...(initUser ? { suggestionAuthor: { id: initUser.id, name: initUser.name } } : {}),
+        }),
+        ...(hasInitialContent
+          ? {}
+          : {
+              content: {
+                type: 'doc',
+                content: [{ type: 'paragraph', content: [] }],
+              },
+            }),
+        onTransaction: ({ editor: ed, transaction }) => {
+          syncUiFromEditorRef.current(ed, transaction);
+          if (transaction.docChanged && !transaction.getMeta('yjsInitialHydrate')) {
+            dirtySinceAutoSnapshotRef.current = true;
+            onDocumentMutatedRef.current?.();
           }
-          pos += child.nodeSize;
-        }
-        instance.view.dispatch(
-          instance.state.tr
-            .setSelection(TextSelection.create(instance.state.doc, chosenPos))
-            .scrollIntoView(),
-        );
-        instance.view.focus();
-        return { blockIndex: chosenIdx, pos: chosenPos };
-      },
-      getTextAtMiddle: () => {
-        const startIdx = Math.floor(instance.state.doc.childCount / 2);
-        for (let i = startIdx; i < instance.state.doc.childCount; i += 1) {
-          const child = instance.state.doc.child(i);
-          if (child.type.name === 'heading') {
-            return child.textContent;
-          }
-        }
-        return '';
-      },
-      typeCharViaEditor: (ch: string) => {
-        const from = instance.state.selection.from;
-        instance.view.dispatch(instance.state.tr.insertText(ch, from));
-      },
+        },
+      });
+      instance = created;
+
+      // Expose live browser 5k-block typing FPS benchmark hook only for the primary editor (BUG-004)
+      if (isPrimaryBenchEditor) {
+        window.__YESSON_EDITOR_BENCH__ = {
+          loadSyntheticBlocks: (count: number) => {
+            const t0 = performance.now();
+            const synthetic = seedSyntheticDocument(count);
+            created.commands.setContent(synthetic, { emitUpdate: false });
+            const hydrateMs = Number((performance.now() - t0).toFixed(2));
+            return { blockCount: created.state.doc.childCount, hydrateMs };
+          },
+          getBlockCount: () => created.state.doc.childCount,
+          focusMiddleBlock: () => {
+            const startIdx = Math.floor(created.state.doc.childCount / 2);
+            let pos = 0;
+            let chosenIdx = 0;
+            let chosenPos = 1;
+            for (let i = 0; i < created.state.doc.childCount; i += 1) {
+              const child = created.state.doc.child(i);
+              if (i >= startIdx && child.type.name === 'heading') {
+                chosenIdx = i;
+                chosenPos = pos + Math.max(1, child.content.size);
+                break;
+              }
+              pos += child.nodeSize;
+            }
+            created.view.dispatch(
+              created.state.tr
+                .setSelection(TextSelection.create(created.state.doc, chosenPos))
+                .scrollIntoView(),
+            );
+            created.view.focus();
+            return { blockIndex: chosenIdx, pos: chosenPos };
+          },
+          getTextAtMiddle: () => {
+            const startIdx = Math.floor(created.state.doc.childCount / 2);
+            for (let i = startIdx; i < created.state.doc.childCount; i += 1) {
+              const child = created.state.doc.child(i);
+              if (child.type.name === 'heading') {
+                return child.textContent;
+              }
+            }
+            return '';
+          },
+          typeCharViaEditor: (ch: string) => {
+            const from = created.state.selection.from;
+            created.view.dispatch(created.state.tr.insertText(ch, from));
+          },
+        };
+      }
+
+      setEditor(created);
+
+      handleFocus = () => {
+        if (isMobileRef.current) setEditorFocused(true);
+      };
+      handleBlur = () => {
+        setEditorFocused((prev) => (prev ? false : prev));
+      };
+      created.on('focus', handleFocus);
+      created.on('blur', handleBlur);
     };
 
-    setEditor(instance);
-    syncUiFromEditor(instance);
-
-    const handleFocus = () => {
-      if (isMobileRef.current) setEditorFocused(true);
-    };
-    const handleBlur = () => {
-      setEditorFocused((prev) => (prev ? false : prev));
-    };
-    instance.on('focus', handleFocus);
-    instance.on('blur', handleBlur);
+    if (deferEditorMountRef.current && typeof window.requestAnimationFrame === 'function') {
+      mountRafId = window.requestAnimationFrame(() => {
+        mountRafId = null;
+        mountEditorNow();
+      });
+    } else {
+      mountEditorNow();
+    }
 
     return () => {
-      instance.off('focus', handleFocus);
-      instance.off('blur', handleBlur);
-      delete window.__YESSON_EDITOR_BENCH__;
-      instance.destroy();
-      if (ownsYdoc) {
-        ydoc.destroy();
+      cancelled = true;
+      if (mountRafId !== null) {
+        window.cancelAnimationFrame(mountRafId);
+        mountRafId = null;
+      }
+      if (deferredLayoutScanTimerRef.current !== null) {
+        window.clearTimeout(deferredLayoutScanTimerRef.current);
+        deferredLayoutScanTimerRef.current = null;
+      }
+      if (instance) {
+        if (handleFocus) instance.off('focus', handleFocus);
+        if (handleBlur) instance.off('blur', handleBlur);
+        if (isPrimaryBenchEditor) {
+          delete window.__YESSON_EDITOR_BENCH__;
+        }
+        instance.destroy();
+      }
+      if (ownsYdoc && ownedYdoc) {
+        ownedYdoc.destroy();
       }
       setEditor(null);
       setEditorFocused(false);
     };
+  }, [awareness, editorMountYdocDep, syncedBlockRegistry]);
+
+  // Fast in-place page switch in targeted mode (PERF-003): swap the bound `Y.Doc` without
+  // unmounting `<PageEditor>` or recreating the Tiptap schema / 45 extensions.
+  const prevBoundPageIdRef = useRef(pageId);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (prevBoundPageIdRef.current !== pageId) {
+      prevBoundPageIdRef.current = pageId;
+      setFindOpen(false);
+      setActionMenu(null);
+      setSelectionPos(null);
+      setHoveredBlock(null);
+      hoveredBlockRef.current = null;
+      setEquationModal(null);
+      setCalloutIconPicker(null);
+      setLinkToPagePicker(null);
+      setEditingMention(null);
+      setLocalHistoryOpen(false);
+      setReadOnlySelection(null);
+      knownSuggestionIdsRef.current.clear();
+      lastReportedStatsRef.current = null;
+      dirtySinceAutoSnapshotRef.current = false;
+      if (getFindReplaceState(editor.state).query !== '') {
+        editor.commands.clearSearch();
+      }
+      if (getMultiBlockSelectionState(editor.state).selectedBlockIds.length > 0) {
+        editor.commands.clearBlockSelection();
+      }
+      if (getSlashMenuState(editor.state).active) {
+        editor.commands.dismissSlashMenu();
+      }
+      if (!initialViewState && scrollContainerRef?.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+    }
+    if (!hasCollaborativeAwareness && externalYdoc) {
+      editor.commands.rebindYjsDocument(externalYdoc, {
+        deferEmptySeed: deferEmptyContentSeedRef.current,
+      });
+    }
   }, [
-    awareness,
+    editor,
     externalYdoc,
-    presenceUser,
-    syncedBlockRegistry,
-    syncUiFromEditor,
-    uploadMediaFile,
+    hasCollaborativeAwareness,
+    initialViewState,
+    pageId,
+    scrollContainerRef,
   ]);
 
   // Enforce client-side Lock Page & Permission Level + Suggesting Mode on ProseMirror/Tiptap
+  // (guarded so initial mount never dispatches 3 redundant transactions / re-renders, PERF-003)
+  const lastAppliedSuggestingRef = useRef<boolean | null>(null);
+  const lastAppliedAuthorRef = useRef<{ id: string; name: string } | null>(null);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const allowTyping = !isLocked && (canEdit || (canComment && suggestingMode));
-    editor.setEditable(allowTyping);
-    editor.commands.setSuggestingMode(suggestingMode && canComment && !isLocked);
-    if (currentUser) {
+    if (editor.isEditable !== allowTyping) {
+      editor.setEditable(allowTyping);
+    }
+    const nextSuggesting = suggestingMode && canComment && !isLocked;
+    if (lastAppliedSuggestingRef.current !== nextSuggesting) {
+      lastAppliedSuggestingRef.current = nextSuggesting;
+      editor.commands.setSuggestingMode(nextSuggesting);
+    }
+    if (
+      currentUser &&
+      (lastAppliedAuthorRef.current?.id !== currentUser.id ||
+        lastAppliedAuthorRef.current?.name !== currentUser.name)
+    ) {
+      lastAppliedAuthorRef.current = { id: currentUser.id, name: currentUser.name };
       editor.commands.setSuggestionAuthor({
         id: currentUser.id,
         name: currentUser.name,
@@ -1038,19 +1255,41 @@ export function PageEditor({
     };
   }, [highlightBlockUuid, jumpBlockNonce, editor]);
 
-  // Live word / character counts (fast-path for normal pages; debounced on 250+ block pages to preserve 60 FPS)
+  // Live word / character counts (fast-path for normal pages; zero-alloc counter & deferred on 250+ block pages to preserve 60 FPS)
   const computeDocStats = useCallback(() => {
     if (!editor || editor.isDestroyed) {
       return { words: 0, chars: pageTitle.length, blocks: 0 };
     }
-    const bodyText = editor.state.doc
-      .textBetween(0, editor.state.doc.content.size, ' ', ' ')
-      .trim();
-    const combined = `${pageTitle} ${bodyText}`.trim();
-    const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
+    let words = 0;
+    let chars = 0;
+    const countWords = (text: string) => {
+      let inWord = false;
+      for (let i = 0; i < text.length; i += 1) {
+        const code = text.charCodeAt(i);
+        const isSpace = code <= 32;
+        if (!isSpace) {
+          if (!inWord) {
+            words += 1;
+            inWord = true;
+          }
+        } else {
+          inWord = false;
+        }
+      }
+    };
+    if (pageTitle.length > 0) {
+      countWords(pageTitle);
+    }
+    editor.state.doc.descendants((node) => {
+      if (node.isText && node.text) {
+        chars += node.text.length;
+        countWords(node.text);
+      }
+      return true;
+    });
     return {
       words,
-      chars: bodyText.length,
+      chars,
       blocks: editor.state.doc.childCount,
     };
   }, [editor, pageTitle]);
@@ -1090,7 +1329,7 @@ export function PageEditor({
       if (immediate && blockCount <= 250) {
         emit();
       } else {
-        statsTimerRef.current = window.setTimeout(emit, blockCount > 250 ? 500 : 120);
+        statsTimerRef.current = window.setTimeout(emit, blockCount > 250 ? 1200 : 120);
       }
     },
     [computeDocStats, editor],

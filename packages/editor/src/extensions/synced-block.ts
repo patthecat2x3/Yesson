@@ -33,14 +33,18 @@ interface SyncedGroupSubscriber {
  * to every subscribed editor (and optionally across browser tabs via `BroadcastChannel`).
  * Guards against `BroadcastChannel: Channel is closed` errors on unmount/destroy (P-M07-03).
  */
+export const DEFAULT_MAX_IDLE_SYNCED_GROUPS = 8;
+
 export class SyncedBlockRegistry {
   private readonly groups = new Map<string, SyncedGroupEntry>();
   private readonly channelName: string;
+  private readonly maxIdleGroups: number;
   private channel: BroadcastChannel | null = null;
   private closed = false;
 
-  constructor(channelName = 'yesson-synced-blocks') {
+  constructor(channelName = 'yesson-synced-blocks', options?: { maxIdleGroups?: number }) {
     this.channelName = channelName;
+    this.maxIdleGroups = Math.max(0, options?.maxIdleGroups ?? DEFAULT_MAX_IDLE_SYNCED_GROUPS);
     // Lazily initialize BroadcastChannel on first subscribe/publish so importing
     // @yesson/editor in Node.js never leaves a referenced MessagePort pinning the event loop (BUG-011).
   }
@@ -104,19 +108,65 @@ export class SyncedBlockRegistry {
 
   getOrCreateGroup(syncGroupId: string): SyncedGroupEntry {
     let entry = this.groups.get(syncGroupId);
-    if (!entry) {
-      const ydoc = new Y.Doc();
-      const contentMap = ydoc.getMap<string>('syncedContent');
-      entry = {
-        syncGroupId,
-        ydoc,
-        contentMap,
-        unsynced: false,
-        subscribers: new Set(),
-      };
+    if (entry) {
+      // Refresh LRU order on access
+      this.groups.delete(syncGroupId);
       this.groups.set(syncGroupId, entry);
+      return entry;
     }
+    const ydoc = new Y.Doc();
+    const contentMap = ydoc.getMap<string>('syncedContent');
+    entry = {
+      syncGroupId,
+      ydoc,
+      contentMap,
+      unsynced: false,
+      subscribers: new Set(),
+    };
+    this.groups.set(syncGroupId, entry);
+    this.evictExcessIdleGroups();
     return entry;
+  }
+
+  private evictExcessIdleGroups(
+    keepGroupIds?: ReadonlySet<string>,
+    cap = this.maxIdleGroups,
+  ): void {
+    let idleCount = 0;
+    for (const entry of this.groups.values()) {
+      if (entry.subscribers.size === 0 && !keepGroupIds?.has(entry.syncGroupId)) {
+        idleCount += 1;
+      }
+    }
+    if (idleCount <= cap) return;
+    for (const [id, entry] of this.groups) {
+      if (idleCount <= cap) break;
+      if (entry.subscribers.size === 0 && !keepGroupIds?.has(id)) {
+        this.groups.delete(id);
+        entry.ydoc.destroy();
+        idleCount -= 1;
+      }
+    }
+  }
+
+  /**
+   * Destroys all 0-subscriber synced block sub-docs (except any explicitly pinned IDs such as
+   * the active `copiedSyncGroupId` clipboard reference) to prevent unbounded memory growth (PERF-004).
+   */
+  pruneIdleGroups(keepGroupIds?: ReadonlySet<string>): number {
+    let pruned = 0;
+    for (const [id, entry] of this.groups) {
+      if (entry.subscribers.size === 0 && !keepGroupIds?.has(id)) {
+        this.groups.delete(id);
+        entry.ydoc.destroy();
+        pruned += 1;
+      }
+    }
+    return pruned;
+  }
+
+  getGroupCount(): number {
+    return this.groups.size;
   }
 
   subscribe(syncGroupId: string, subscriber: SyncedGroupSubscriber): () => void {
@@ -129,6 +179,14 @@ export class SyncedBlockRegistry {
     entry.subscribers.add(subscriber);
     return () => {
       entry.subscribers.delete(subscriber);
+      if (entry.subscribers.size === 0) {
+        if (entry.unsynced) {
+          this.groups.delete(syncGroupId);
+          entry.ydoc.destroy();
+        } else {
+          this.evictExcessIdleGroups();
+        }
+      }
     };
   }
 

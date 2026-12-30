@@ -200,15 +200,22 @@ export type {
 } from './extensions/embed-block.js';
 
 export {
+  inspectCsvForSimpleTable,
   isNotionClipboardHtml,
   looksLikeMarkdown,
+  MAX_SMART_PASTE_CSV_CELLS,
+  MAX_SMART_PASTE_CSV_ROWS,
   parseCsvToSimpleTable,
   parseHtmlToBlocks,
   parseMarkdownToBlocks,
   SmartPasteExtension,
   smartPastePluginKey,
 } from './extensions/smart-paste.js';
-export type { SmartPasteOptions, UploadedMediaAsset } from './extensions/smart-paste.js';
+export type {
+  CsvSimpleTableInspection,
+  SmartPasteOptions,
+  UploadedMediaAsset,
+} from './extensions/smart-paste.js';
 
 export {
   EMOJI_CATALOG,
@@ -274,8 +281,12 @@ export type {
 } from './extensions/slash-menu.js';
 
 export {
+  getCachedHydratedProseMirrorDoc,
+  invalidateCachedHydratedProseMirrorDoc,
+  setCachedHydratedProseMirrorDoc,
   targetedYjsPluginKey,
   TargetedYjsSyncController,
+  YESSON_YJS_INITIAL_SEED_ORIGIN,
   YESSON_YJS_LOCAL_ORIGIN,
   YjsBindingExtension,
   yUndoPlugin,

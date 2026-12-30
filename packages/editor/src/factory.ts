@@ -75,6 +75,7 @@ export interface YessonEditorExtensionsOptions {
   getBreadcrumbAncestors?: () => readonly BreadcrumbSegment[];
   onBreadcrumbNavigate?: (pageId: string) => void;
   onUploadFile?: (file: File) => Promise<UploadedMediaAsset>;
+  onPasteNotice?: (message: string) => void;
   initialSuggesting?: boolean;
   suggestionAuthor?: SuggestionAuthor;
 }
@@ -166,6 +167,7 @@ export function createYessonExtensions(options: YessonEditorExtensionsOptions = 
     HtmlBlockNode,
     SmartPasteExtension.configure({
       ...(options.onUploadFile ? { onUploadFile: options.onUploadFile } : {}),
+      ...(options.onPasteNotice ? { onPasteNotice: options.onPasteNotice } : {}),
     }),
     EmojiPickerExtension.configure({
       customEmojis: options.customEmojis ?? [],

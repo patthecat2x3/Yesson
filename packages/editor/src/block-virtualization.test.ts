@@ -45,17 +45,17 @@ describe('@yesson/editor — BlockVirtualizationExtension (BUG-004)', () => {
       expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBe(0);
 
       // Load 500 blocks -> setContent places selection at the end (index 499), keeping 379..499 live
+      // PERF-003: off-screen blocks render into a shared empty DocumentFragment (0 hidden placeholder <div>s),
+      // so .ProseMirror.children.length stays O(visible window) while top/bottom padding preserves scroll height.
       editor.commands.setContent(seedSyntheticDocument(500), { emitUpdate: false });
       const virtState = blockVirtualizeKey.getState(editor.state);
       expect(virtState?.enabled).toBe(true);
-      const virtCount = mountEl.querySelectorAll('[data-yesson-virt="true"]').length;
-      expect(virtCount).toBe(500 - 121);
-      expect(
-        mountEl.querySelectorAll('[data-yesson-virt="true"][contenteditable="false"]').length,
-      ).toBe(virtCount);
+      expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBe(0);
+      expect(editor.view.dom.getAttribute('data-yesson-virt-active')).toBe('true');
+      expect(editor.view.dom.children.length).toBe(121);
       expect(virtState?.topSpacerPx).toBeGreaterThan(0);
 
-      // Jump selection to block 250 -> window shifts to middle, block 0 and block 499 virtualized
+      // Jump selection to block 250 -> window shifts to middle, DOM stays strictly O(visible window)
       let pos250 = 0;
       for (let i = 0; i < 250; i += 1) {
         pos250 += editor.state.doc.child(i).nodeSize;
@@ -69,9 +69,11 @@ describe('@yesson/editor — BlockVirtualizationExtension (BUG-004)', () => {
       expect(shiftedState?.endIndex).toBeGreaterThanOrEqual(250);
       expect(shiftedState?.topSpacerPx).toBeGreaterThan(0);
       expect(shiftedState?.bottomSpacerPx).toBeGreaterThan(0);
-      expect(editor.view.dom.children[0]?.getAttribute('data-yesson-virt')).toBe('true');
-      expect(editor.view.dom.children[499]?.getAttribute('data-yesson-virt')).toBe('true');
-      expect(editor.view.dom.children[250]?.getAttribute('data-yesson-virt')).toBeNull();
+      expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBe(0);
+      expect(editor.view.dom.children.length).toBe(
+        shiftedState!.endIndex - shiftedState!.startIndex + 1,
+      );
+      expect(editor.view.dom.textContent).toContain(editor.state.doc.child(250).textContent);
 
       // Inline typing inside the live window preserves outOfWindow and updates text cleanly
       const beforeText = editor.state.doc.child(250).textContent;
@@ -85,6 +87,7 @@ describe('@yesson/editor — BlockVirtualizationExtension (BUG-004)', () => {
       editor.commands.setContent(seedSyntheticDocument(20), { emitUpdate: false });
       expect(blockVirtualizeKey.getState(editor.state)?.enabled).toBe(false);
       expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBe(0);
+      expect(editor.view.dom.getAttribute('data-yesson-virt-active')).toBeNull();
       expect(editor.view.dom.children.length).toBe(20);
     } finally {
       editor.destroy();
@@ -128,7 +131,8 @@ describe('@yesson/editor — BlockVirtualizationExtension (BUG-004)', () => {
       );
       const virtState = blockVirtualizeKey.getState(editor.state);
       expect(virtState?.enabled).toBe(true);
-      expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBeGreaterThan(100);
+      expect(mountEl.querySelectorAll('[data-yesson-virt="true"]').length).toBe(0);
+      expect(editor.view.dom.children.length).toBeLessThan(150);
 
       // In-window custom interactive NodeViews are delegated (NOT clobbered!)
       expect(mountEl.querySelectorAll('.yesson-toggle-caret').length).toBeGreaterThan(0);

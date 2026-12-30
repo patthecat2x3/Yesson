@@ -138,7 +138,14 @@ export function usePageRealtime({
 
   useEffect(() => {
     setActiveAwareness(localAwareness);
-  }, [localAwareness]);
+    if (!enabled) {
+      localAwareness.destroy();
+      return undefined;
+    }
+    return () => {
+      localAwareness.destroy();
+    };
+  }, [enabled, localAwareness]);
 
   // Reset per-page counters when switching pages
   useEffect(() => {
@@ -227,6 +234,10 @@ export function usePageRealtime({
   }, [canConnectRemote, isOnline, localAwareness, pageId, resolvedWsUrl, token, workspaceId, ydoc]);
 
   useEffect(() => {
+    if (!enabled) {
+      setCollaborators((prev) => (prev.length === 0 ? prev : []));
+      return undefined;
+    }
     activeAwareness.setLocalStateField('user', {
       id: presenceUser.id,
       name: presenceUser.name,
@@ -245,6 +256,7 @@ export function usePageRealtime({
     };
   }, [
     activeAwareness,
+    enabled,
     presenceUser.avatarUrl,
     presenceUser.color,
     presenceUser.id,

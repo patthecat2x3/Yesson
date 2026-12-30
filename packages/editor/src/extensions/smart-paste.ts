@@ -15,9 +15,12 @@ export interface UploadedMediaAsset {
 
 export interface SmartPasteOptions {
   onUploadFile?: (file: File) => Promise<UploadedMediaAsset>;
+  onPasteNotice?: (message: string) => void;
 }
 
 export const smartPastePluginKey = new PluginKey('yessonSmartPaste');
+export const MAX_SMART_PASTE_CSV_ROWS = 200;
+export const MAX_SMART_PASTE_CSV_CELLS = 2_000;
 
 const SINGLE_URL_RE = /^https?:\/\/[^\s]+$/i;
 
@@ -25,7 +28,16 @@ const SINGLE_URL_RE = /^https?:\/\/[^\s]+$/i;
 // 1. RFC 4180 CSV / TSV -> SimpleTable conversion
 // ---------------------------------------------------------------------------
 
-function parseDelimitedRows(input: string, delimiter: ',' | '\t'): string[][] | null {
+interface ParsedDelimitedResult {
+  rows: string[][];
+  exceededRowCap: boolean;
+}
+
+function parseDelimitedRows(
+  input: string,
+  delimiter: ',' | '\t',
+  maxRows = MAX_SMART_PASTE_CSV_ROWS,
+): ParsedDelimitedResult | null {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -57,12 +69,22 @@ function parseDelimitedRows(input: string, delimiter: ',' | '\t'): string[][] | 
         i += 1;
       }
       row.push(field.trim());
-      rows.push(row);
+      if (row.some((cell) => cell.length > 0)) {
+        rows.push(row);
+        if (rows.length > maxRows) {
+          return { rows, exceededRowCap: true };
+        }
+      }
       row = [];
       field = '';
     } else if (ch === '\n') {
       row.push(field.trim());
-      rows.push(row);
+      if (row.some((cell) => cell.length > 0)) {
+        rows.push(row);
+        if (rows.length > maxRows) {
+          return { rows, exceededRowCap: true };
+        }
+      }
       row = [];
       field = '';
     } else {
@@ -76,22 +98,60 @@ function parseDelimitedRows(input: string, delimiter: ',' | '\t'): string[][] | 
 
   if (field.length > 0 || row.length > 0) {
     row.push(field.trim());
-    rows.push(row);
+    if (row.some((cell) => cell.length > 0)) {
+      rows.push(row);
+      if (rows.length > maxRows) {
+        return { rows, exceededRowCap: true };
+      }
+    }
   }
 
-  const nonEmptyRows = rows.filter((r) => r.some((cell) => cell.length > 0));
-  return nonEmptyRows.length >= 2 ? nonEmptyRows : null;
+  return rows.length >= 2 ? { rows, exceededRowCap: false } : null;
+}
+
+export type CsvSimpleTableInspection =
+  | { kind: 'table'; table: JSONContent }
+  | { kind: 'too_large'; rowCount: number; colCount: number }
+  | { kind: 'not_csv' };
+
+function looksLikeCommaProse(rows: readonly string[][], colCount: number): boolean {
+  const sampleRows = rows.slice(0, Math.min(rows.length, 25));
+  let totalWords = 0;
+  let totalCells = 0;
+  let longSentenceCells = 0;
+
+  for (const row of sampleRows) {
+    for (let c = 0; c < colCount; c += 1) {
+      const cell = row[c] ?? '';
+      const words = cell.split(/\s+/).filter(Boolean).length;
+      totalWords += words;
+      totalCells += 1;
+      if (words >= 8 || (cell.length > 48 && /[.!?]$/.test(cell))) {
+        longSentenceCells += 1;
+      }
+    }
+  }
+
+  if (totalCells === 0) return false;
+  const avgWordCount = totalWords / totalCells;
+  if (avgWordCount > 6) {
+    return true;
+  }
+  if (longSentenceCells / totalCells >= 0.4) {
+    return true;
+  }
+  return false;
 }
 
 /**
- * Parses CSV or TSV text into a Yesson `simpleTable` JSONContent node.
- * Returns `null` if the text does not look like structured tabular data
- * (requires >= 2 rows, >= 2 columns, and consistent column count across rows).
+ * Inspects CSV/TSV plain text for SimpleTable smart-paste conversion while enforcing
+ * `MAX_SMART_PASTE_CSV_ROWS` (200) and `MAX_SMART_PASTE_CSV_CELLS` (2,000) safety caps
+ * and comma-prose heuristics across all `colCount >= 2` (PERF-002).
  */
-export function parseCsvToSimpleTable(rawText: string): JSONContent | null {
+export function inspectCsvForSimpleTable(rawText: string): CsvSimpleTableInspection {
   const trimmed = rawText.trim();
   if (!trimmed || !trimmed.includes('\n')) {
-    return null;
+    return { kind: 'not_csv' };
   }
 
   const firstLine = trimmed.split(/\r?\n/, 1)[0] ?? '';
@@ -102,7 +162,7 @@ export function parseCsvToSimpleTable(rawText: string): JSONContent | null {
     firstLine.startsWith('```') ||
     /^[-*+]\s/.test(firstLine)
   ) {
-    return null;
+    return { kind: 'not_csv' };
   }
 
   const delimiter: ',' | '\t' = firstLine.includes('\t')
@@ -111,35 +171,45 @@ export function parseCsvToSimpleTable(rawText: string): JSONContent | null {
       ? ','
       : ',';
   if (!firstLine.includes(delimiter)) {
-    return null;
+    return { kind: 'not_csv' };
   }
 
-  const rows = parseDelimitedRows(trimmed, delimiter);
-  if (!rows || rows.length < 2) {
-    return null;
+  const parsed = parseDelimitedRows(trimmed, delimiter, MAX_SMART_PASTE_CSV_ROWS);
+  if (!parsed || parsed.rows.length < 2) {
+    return { kind: 'not_csv' };
   }
 
+  const { rows, exceededRowCap } = parsed;
   const colCount = rows[0]?.length ?? 0;
   if (colCount < 2) {
-    return null;
+    return { kind: 'not_csv' };
   }
 
-  // Every row must have the same column count to avoid false positives on prose
+  // Every parsed row must have the same column count to avoid false positives on prose
   if (!rows.every((r) => r.length === colCount)) {
-    return null;
+    return { kind: 'not_csv' };
   }
 
-  // Heuristic for CSV (comma-delimited): avoid treating 2-line prose sentences with a single comma as CSV
-  if (delimiter === ',' && colCount === 2) {
-    const avgWordCount =
-      rows.flat().reduce((acc, cell) => acc + cell.split(/\s+/).filter(Boolean).length, 0) /
-      (rows.length * colCount);
-    if (avgWordCount > 6) {
-      return null;
-    }
+  // Comma-prose heuristics for ALL colCount >= 2 (PERF-002)
+  if (delimiter === ',' && looksLikeCommaProse(rows, colCount)) {
+    return { kind: 'not_csv' };
   }
 
-  return buildSimpleTableFromMatrix(rows, true);
+  if (exceededRowCap || rows.length * colCount > MAX_SMART_PASTE_CSV_CELLS) {
+    return { kind: 'too_large', rowCount: rows.length, colCount };
+  }
+
+  return { kind: 'table', table: buildSimpleTableFromMatrix(rows, true) };
+}
+
+/**
+ * Parses CSV or TSV text into a Yesson `simpleTable` JSONContent node.
+ * Returns `null` if the text does not look like structured tabular data
+ * or exceeds the safe SimpleTable row/cell cap (`<= 200` rows, `<= 2,000` cells).
+ */
+export function parseCsvToSimpleTable(rawText: string): JSONContent | null {
+  const inspected = inspectCsvForSimpleTable(rawText);
+  return inspected.kind === 'table' ? inspected.table : null;
 }
 
 function buildSimpleTableFromMatrix(rows: string[][], hasHeaderRow: boolean): JSONContent {
@@ -1098,7 +1168,7 @@ export const SmartPasteExtension = Extension.create<SmartPasteOptions>({
   },
 
   addProseMirrorPlugins() {
-    const { onUploadFile } = this.options;
+    const { onUploadFile, onPasteNotice } = this.options;
 
     return [
       new Plugin({
@@ -1148,11 +1218,17 @@ export const SmartPasteExtension = Extension.create<SmartPasteOptions>({
               }
             }
 
-            // 3. CSV / TSV plain text -> SimpleTable
+            // 3. CSV / TSV plain text -> SimpleTable (capped at <= 200 rows / <= 2,000 cells)
             if (text && !html) {
-              const csvTable = parseCsvToSimpleTable(text);
-              if (csvTable) {
-                return insertBlocksIntoView(view, [csvTable]);
+              const csvResult = inspectCsvForSimpleTable(text);
+              if (csvResult.kind === 'table') {
+                return insertBlocksIntoView(view, [csvResult.table]);
+              }
+              if (csvResult.kind === 'too_large') {
+                onPasteNotice?.(
+                  `Large CSV pasted as plain text blocks (exceeds ${MAX_SMART_PASTE_CSV_ROWS}-row / ${MAX_SMART_PASTE_CSV_CELLS.toLocaleString()}-cell simple table limit). Use Database CSV Import for large datasets.`,
+                );
+                return false;
               }
             }
 

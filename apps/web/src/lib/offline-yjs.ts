@@ -27,7 +27,9 @@ function getSafePersistenceStoreUpdate(
 export function installCoalescedIdbWriter(
   ydoc: Y.Doc,
   persistence: IndexeddbPersistence,
+  options?: { registerGlobalListeners?: boolean },
 ): { flush: () => void; teardown: () => void } {
+  const registerGlobalListeners = options?.registerGlobalListeners ?? true;
   const rawStoreUpdate = getSafePersistenceStoreUpdate(persistence);
   if (!rawStoreUpdate) {
     // Graceful fallback: leave y-indexeddb's default listener untouched if internal API changes.
@@ -74,12 +76,14 @@ export function installCoalescedIdbWriter(
   };
 
   ydoc.on('update', onUpdate);
-  if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', flush);
-    window.addEventListener('beforeunload', flush);
-  }
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVisibilityOrHide);
+  if (registerGlobalListeners) {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', flush);
+      window.addEventListener('beforeunload', flush);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityOrHide);
+    }
   }
 
   const teardown = () => {
@@ -87,12 +91,14 @@ export function installCoalescedIdbWriter(
     flush();
     tornDown = true;
     ydoc.off('update', onUpdate);
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('pagehide', flush);
-      window.removeEventListener('beforeunload', flush);
-    }
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibilityOrHide);
+    if (registerGlobalListeners) {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', flush);
+        window.removeEventListener('beforeunload', flush);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityOrHide);
+      }
     }
   };
 
@@ -112,6 +118,8 @@ export interface AttachedOfflineYDoc {
   synced: boolean;
   whenSynced: Promise<void>;
   /** @internal */
+  _flushWriter?: (() => void) | undefined;
+  /** @internal */
   _teardownWriter?: (() => void) | undefined;
   /** @internal */
   _teardownBroadcast?: (() => void) | undefined;
@@ -123,8 +131,8 @@ export interface AttachedOfflineYDoc {
  * - Workspace-scoped IndexedDB naming (`yesson-yjs:<workspaceId>:<pageId>`) per `R2`.
  * - Idempotent attachment per `(workspaceId, pageId, ydoc)`.
  * - Coalesces rapid typing updates via `Y.mergeUpdates` (350ms idle, 1,500ms `maxWait` cap,
- *   plus immediate flush on `pagehide`/`beforeunload`/`visibilitychange`/`detach`) to preserve
- *   60 FPS on 5,000+ block pages without continuous-typing flush starvation.
+ *   plus a SINGLE shared manager-level `pagehide`/`beforeunload`/`visibilitychange` registration
+ *   — 3 listeners total regardless of visited pages, PERF-004) to preserve 60 FPS on 5,000+ block pages.
  * - Replicates local Yjs updates across sibling browser tabs via `BroadcastChannel`.
  * - Gracefully degrades to a resolved no-op when IndexedDB is unavailable.
  */
@@ -132,6 +140,47 @@ export class OfflineYjsManager {
   private readonly entries = new Map<string, AttachedOfflineYDoc>();
   private readonly senderId = `yjs-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
   private broadcastChannel: BroadcastChannel | null = null;
+  private globalListenersRegistered = false;
+
+  private readonly handleFlushAll = (): void => {
+    for (const entry of this.entries.values()) {
+      entry._flushWriter?.();
+    }
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined' || document.visibilityState === 'hidden') {
+      this.handleFlushAll();
+    }
+  };
+
+  private ensureGlobalFlushListeners(): void {
+    if (this.globalListenersRegistered) return;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.handleFlushAll);
+      window.addEventListener('beforeunload', this.handleFlushAll);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    this.globalListenersRegistered = true;
+  }
+
+  private maybeReleaseGlobalFlushListeners(): void {
+    if (!this.globalListenersRegistered || this.entries.size > 0) return;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.handleFlushAll);
+      window.removeEventListener('beforeunload', this.handleFlushAll);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    this.globalListenersRegistered = false;
+  }
+
+  get attachedCount(): number {
+    return this.entries.size;
+  }
 
   private ensureBroadcastChannel(): BroadcastChannel | null {
     if (typeof BroadcastChannel === 'undefined') return null;
@@ -215,7 +264,10 @@ export class OfflineYjsManager {
     }
 
     const persistence = new IndexeddbPersistence(dbName, ydoc);
-    const writer = installCoalescedIdbWriter(ydoc, persistence);
+    const writer = installCoalescedIdbWriter(ydoc, persistence, {
+      registerGlobalListeners: false,
+    });
+    this.ensureGlobalFlushListeners();
     const entry: AttachedOfflineYDoc = {
       dbName,
       workspaceId,
@@ -223,6 +275,7 @@ export class OfflineYjsManager {
       ydoc,
       persistence,
       synced: persistence.synced,
+      _flushWriter: writer.flush,
       _teardownWriter: writer.teardown,
       _teardownBroadcast: teardownBroadcast,
       whenSynced: persistence.whenSynced
@@ -278,6 +331,7 @@ export class OfflineYjsManager {
     this.entries.delete(dbName);
     existing._teardownBroadcast?.();
     existing._teardownWriter?.();
+    this.maybeReleaseGlobalFlushListeners();
     if (existing.persistence) {
       await existing.persistence.destroy().catch(() => {});
     }
@@ -292,6 +346,7 @@ export class OfflineYjsManager {
     this.entries.delete(dbName);
     existing?._teardownBroadcast?.();
     existing?._teardownWriter?.();
+    this.maybeReleaseGlobalFlushListeners();
     if (existing?.persistence) {
       await existing.persistence.clearData().catch(() => {});
     } else if (typeof indexedDB !== 'undefined' && indexedDB !== null) {
@@ -347,8 +402,12 @@ export class OfflineYjsManager {
       // If another restore/detach superseded this doc while clearing, abort cleanly
       if (this.entries.get(dbName)?.ydoc !== nextYdoc) return;
       const persistence = new IndexeddbPersistence(dbName, nextYdoc);
-      const writer = installCoalescedIdbWriter(nextYdoc, persistence);
+      const writer = installCoalescedIdbWriter(nextYdoc, persistence, {
+        registerGlobalListeners: false,
+      });
+      this.ensureGlobalFlushListeners();
       placeholder.persistence = persistence;
+      placeholder._flushWriter = writer.flush;
       placeholder._teardownWriter = writer.teardown;
       await persistence.whenSynced.catch(() => {});
       writer.flush();
@@ -360,6 +419,7 @@ export class OfflineYjsManager {
   async destroyAll(): Promise<void> {
     const all = Array.from(this.entries.values());
     this.entries.clear();
+    this.maybeReleaseGlobalFlushListeners();
     if (this.broadcastChannel) {
       this.broadcastChannel.removeEventListener('message', this.handleBroadcastMessage);
       try {
