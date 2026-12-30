@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor } from '@yesson/contracts';
 import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
 import {
@@ -52,6 +53,64 @@ export interface BoardViewProps {
   onOpenRow: (rowId: string) => void;
   onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
   onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
+}
+
+const BOARD_COLUMN_VIRTUAL_THRESHOLD = 25;
+
+function BoardColumnCards({
+  rows,
+  estimatedCardHeight,
+  renderCard,
+}: {
+  rows: readonly EvaluatedRow[];
+  estimatedCardHeight: number;
+  renderCard: (evalRow: EvaluatedRow) => React.ReactNode;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualize = rows.length > BOARD_COLUMN_VIRTUAL_THRESHOLD;
+  const virtualizer = useVirtualizer({
+    count: shouldVirtualize ? rows.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => estimatedCardHeight,
+    overscan: 4,
+    initialRect: { width: 260, height: 560 },
+  });
+
+  if (!shouldVirtualize) {
+    return <div className="space-y-2">{rows.map(renderCard)}</div>;
+  }
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="board-column-virtual-scroll"
+      className="max-h-[560px] overflow-y-auto pr-0.5"
+    >
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((vItem) => {
+          const er = rows[vItem.index];
+          if (!er) return null;
+          return (
+            <div
+              key={er.row.id}
+              data-index={vItem.index}
+              ref={virtualizer.measureElement}
+              className="pb-2"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                transform: `translateY(${vItem.start}px)`,
+              }}
+            >
+              {renderCard(er)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function BoardView({
@@ -503,8 +562,14 @@ export function BoardView({
               )}
             </div>
 
-            {/* Cards */}
-            <div className="space-y-2">{colRows.map(renderCard)}</div>
+            {/* Cards (virtualized per column above threshold so 2k+ rows never freeze) */}
+            <BoardColumnCards
+              rows={colRows}
+              estimatedCardHeight={
+                (view.settings.cardPreview !== 'none' ? 100 : 0) + 46 + cardProperties.length * 24
+              }
+              renderCard={renderCard}
+            />
 
             {/* Inline + New inside Column */}
             <button

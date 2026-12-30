@@ -46,13 +46,10 @@ import {
   sanitizeZipEntryPath,
 } from './yjs-html-renderer.js';
 import { buildZipBuffer } from './zip-reader.js';
+import { toIso } from '../../lib/helpers.js';
 
 export const BULK_EXPORT_QUEUE = 'yesson.bulk_export';
 const MAX_INLINE_PDF_IMAGE_BYTES = 10 * 1024 * 1024;
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 function toNullableIso(value: Date | string | null): string | null {
   return value === null ? null : toIso(value);

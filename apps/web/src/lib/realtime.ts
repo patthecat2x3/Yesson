@@ -120,7 +120,6 @@ export function usePageRealtime({
     enabled && Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
 
   const localAwareness = useMemo(() => new Awareness(ydoc), [ydoc]);
-  const [activeAwareness, setActiveAwareness] = useState<Awareness>(localAwareness);
   const [connected, setConnected] = useState(false);
   const [wsSynced, setWsSynced] = useState(false);
   const [collaborators, setCollaborators] = useState<CollaboratorPresence[]>([]);
@@ -137,7 +136,6 @@ export function usePageRealtime({
   pendingLocalUpdatesRef.current = pendingLocalUpdates;
 
   useEffect(() => {
-    setActiveAwareness(localAwareness);
     if (!enabled) {
       localAwareness.destroy();
       return undefined;
@@ -190,8 +188,10 @@ export function usePageRealtime({
     return undefined;
   }, [canConnectRemote, isOnline]);
 
+  // Bind HocuspocusProvider directly to the stable `localAwareness` instance so WS
+  // connect/disconnect/offline/online cycles NEVER swap the Awareness object or tear down Tiptap (PERF-006).
   useEffect(() => {
-    if (!canConnectRemote || !resolvedWsUrl || !isOnline) {
+    if (!canConnectRemote || !resolvedWsUrl) {
       providerRef.current = null;
       setConnected(false);
       setWsSynced(false);
@@ -203,7 +203,8 @@ export function usePageRealtime({
       url: resolvedWsUrl,
       name: roomName,
       document: ydoc,
-      connect: true,
+      awareness: localAwareness,
+      connect: isOnlineRef.current,
       token: token ?? 'cookie-session',
       onConnect() {
         setConnected(true);
@@ -221,24 +222,37 @@ export function usePageRealtime({
     });
 
     providerRef.current = provider;
-    const providerAwareness = provider.awareness ?? localAwareness;
-    setActiveAwareness(providerAwareness);
 
     return () => {
       providerRef.current = null;
+      // Detach our stable awareness from provider before destroy so Hocuspocus does not
+      // prematurely destroy an awareness instance still owned by localAwareness's effect.
+      provider.configuration.awareness = null;
       provider.destroy();
       setConnected(false);
       setWsSynced(false);
-      setActiveAwareness(localAwareness);
     };
-  }, [canConnectRemote, isOnline, localAwareness, pageId, resolvedWsUrl, token, workspaceId, ydoc]);
+  }, [canConnectRemote, localAwareness, pageId, resolvedWsUrl, token, workspaceId, ydoc]);
+
+  // Pause/resume WS transport on offline/online transitions without recreating provider or Awareness
+  useEffect(() => {
+    const provider = providerRef.current;
+    if (!provider || !canConnectRemote) return;
+    if (isOnline) {
+      void provider.connect();
+    } else {
+      provider.disconnect();
+      setConnected(false);
+      setWsSynced(false);
+    }
+  }, [canConnectRemote, isOnline]);
 
   useEffect(() => {
     if (!enabled) {
       setCollaborators((prev) => (prev.length === 0 ? prev : []));
       return undefined;
     }
-    activeAwareness.setLocalStateField('user', {
+    localAwareness.setLocalStateField('user', {
       id: presenceUser.id,
       name: presenceUser.name,
       color: presenceUser.color,
@@ -246,17 +260,17 @@ export function usePageRealtime({
     });
 
     const syncCollaborators = () => {
-      setCollaborators(getCollaboratorsFromAwareness(activeAwareness, { includeLocal: false }));
+      setCollaborators(getCollaboratorsFromAwareness(localAwareness, { includeLocal: false }));
     };
 
     syncCollaborators();
-    activeAwareness.on('change', syncCollaborators);
+    localAwareness.on('change', syncCollaborators);
     return () => {
-      activeAwareness.off('change', syncCollaborators);
+      localAwareness.off('change', syncCollaborators);
     };
   }, [
-    activeAwareness,
     enabled,
+    localAwareness,
     presenceUser.avatarUrl,
     presenceUser.color,
     presenceUser.id,
@@ -273,7 +287,7 @@ export function usePageRealtime({
   });
 
   return {
-    awareness: activeAwareness,
+    awareness: localAwareness,
     collaborators,
     connected,
     wsSynced,

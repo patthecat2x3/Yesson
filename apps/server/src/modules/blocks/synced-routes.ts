@@ -9,6 +9,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { type Kysely, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { Database } from '../../db/types.js';
+import { parseOrThrow, toIso } from '../../lib/helpers.js';
 import { YjsPersistenceService } from '../../realtime/yjs-persistence.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
@@ -20,14 +21,37 @@ interface SyncedMemoryRecord {
   updatedAt: string;
 }
 
+const MAX_MEMORY_SYNCED_GROUPS = 256;
+
 function parseUuidV7OrThrow(raw: unknown): string {
-  const result = uuidV7Schema.safeParse(raw);
-  if (!result.success) {
-    throw new HttpError(400, 'validation_error', 'Invalid UUIDv7 parameter', {
-      issues: result.error.issues,
-    });
+  return parseOrThrow(uuidV7Schema, raw, 'Invalid UUIDv7 parameter');
+}
+
+function setBoundedMemoryRecord(
+  store: Map<string, SyncedMemoryRecord>,
+  key: string,
+  record: SyncedMemoryRecord,
+): void {
+  if (store.has(key)) {
+    store.delete(key);
   }
-  return result.data;
+  store.set(key, record);
+  while (store.size > MAX_MEMORY_SYNCED_GROUPS) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
+}
+
+function getBoundedMemoryRecord(
+  store: Map<string, SyncedMemoryRecord>,
+  key: string,
+): SyncedMemoryRecord | undefined {
+  const existing = store.get(key);
+  if (!existing) return undefined;
+  store.delete(key);
+  store.set(key, existing);
+  return existing;
 }
 
 function resolveWorkspaceId(request: FastifyRequest): string {
@@ -153,9 +177,26 @@ export function registerSyncedBlockRoutes(
 ): void {
   const persistence = db ? new YjsPersistenceService(db) : null;
   const memoryStore = new Map<string, SyncedMemoryRecord>();
-  const unsyncedGroups = new Set<string>();
 
   const keyFor = (workspaceId: string, syncGroupId: string) => `${workspaceId}:${syncGroupId}`;
+
+  const getPersistedUnsyncedState = async (
+    workspaceId: string,
+    syncGroupId: string,
+  ): Promise<{ unsynced: boolean; updatedAt: string | null }> => {
+    if (!db) return { unsynced: false, updatedAt: null };
+    const row = await db
+      .selectFrom('synced_block_state')
+      .select(['unsynced', 'updated_at'])
+      .where('workspace_id', '=', workspaceId)
+      .where('sync_group_id', '=', syncGroupId)
+      .executeTakeFirst();
+    if (!row) return { unsynced: false, updatedAt: null };
+    return {
+      unsynced: row.unsynced,
+      updatedAt: toIso(row.updated_at),
+    };
+  };
 
   app.get('/internal/synced-blocks/:syncGroupId', async (request, reply) => {
     const params = request.params as Record<string, unknown>;
@@ -174,7 +215,10 @@ export function registerSyncedBlockRoutes(
     const key = keyFor(workspaceId, syncGroupId);
 
     if (persistence) {
-      const state = await persistence.loadDocument(workspaceId, syncGroupId);
+      const [state, syncMeta] = await Promise.all([
+        persistence.loadDocument(workspaceId, syncGroupId),
+        getPersistedUnsyncedState(workspaceId, syncGroupId),
+      ]);
       if (!state) {
         throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
       }
@@ -183,13 +227,13 @@ export function registerSyncedBlockRoutes(
           sync_group_id: syncGroupId,
           workspace_id: workspaceId,
           state_base64: Buffer.from(state).toString('base64'),
-          unsynced: unsyncedGroups.has(key),
-          updated_at: new Date().toISOString(),
+          unsynced: syncMeta.unsynced,
+          updated_at: syncMeta.updatedAt ?? new Date().toISOString(),
         }),
       );
     }
 
-    const record = memoryStore.get(key);
+    const record = getBoundedMemoryRecord(memoryStore, key);
     if (!record) {
       throw new HttpError(404, 'not_found', `Synced block group ${syncGroupId} not found`);
     }
@@ -208,14 +252,13 @@ export function registerSyncedBlockRoutes(
     const params = request.params as Record<string, unknown>;
     const syncGroupId = parseUuidV7OrThrow(params['syncGroupId']);
     const rawBody = (request.body ?? {}) as Record<string, unknown>;
-    const parsed = UpsertSyncedBlockRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      throw new HttpError(400, 'validation_error', 'Invalid synced block payload', {
-        issues: parsed.error.issues,
-      });
-    }
+    const parsed = parseOrThrow(
+      UpsertSyncedBlockRequestSchema,
+      request.body,
+      'Invalid synced block payload',
+    );
 
-    const { workspace_id: workspaceId, state_base64: stateBase64 } = parsed.data;
+    const { workspace_id: workspaceId, state_base64: stateBase64 } = parsed;
     await assertSyncedBlockAccess(
       db,
       permissionsService,
@@ -230,7 +273,10 @@ export function registerSyncedBlockRoutes(
     const now = new Date().toISOString();
 
     if (persistence) {
-      const existing = await persistence.loadDocument(workspaceId, syncGroupId);
+      const [existing, syncMeta] = await Promise.all([
+        persistence.loadDocument(workspaceId, syncGroupId),
+        getPersistedUnsyncedState(workspaceId, syncGroupId),
+      ]);
       const merged =
         existing && existing.byteLength > 0
           ? Y.mergeUpdates([existing, incomingUpdate])
@@ -241,20 +287,20 @@ export function registerSyncedBlockRoutes(
           sync_group_id: syncGroupId,
           workspace_id: workspaceId,
           state_base64: Buffer.from(merged).toString('base64'),
-          unsynced: unsyncedGroups.has(key),
+          unsynced: syncMeta.unsynced,
           updated_at: now,
         }),
       );
     }
 
-    const prev = memoryStore.get(key);
+    const prev = getBoundedMemoryRecord(memoryStore, key);
     const merged =
       prev && prev.state.byteLength > 0
         ? Y.mergeUpdates([prev.state, incomingUpdate])
         : incomingUpdate;
-    memoryStore.set(key, {
+    setBoundedMemoryRecord(memoryStore, key, {
       state: merged,
-      unsynced: false,
+      unsynced: prev?.unsynced ?? false,
       updatedAt: now,
     });
 
@@ -263,7 +309,7 @@ export function registerSyncedBlockRoutes(
         sync_group_id: syncGroupId,
         workspace_id: workspaceId,
         state_base64: Buffer.from(merged).toString('base64'),
-        unsynced: false,
+        unsynced: prev?.unsynced ?? false,
         updated_at: now,
       }),
     );
@@ -285,14 +331,32 @@ export function registerSyncedBlockRoutes(
     );
     const key = keyFor(workspaceId, syncGroupId);
 
-    unsyncedGroups.add(key);
-    const existing = memoryStore.get(key);
-    if (existing) {
-      memoryStore.set(key, {
-        ...existing,
-        unsynced: true,
-        updatedAt: new Date().toISOString(),
-      });
+    if (db) {
+      const nowDate = new Date();
+      await db
+        .insertInto('synced_block_state')
+        .values({
+          workspace_id: workspaceId,
+          sync_group_id: syncGroupId,
+          unsynced: true,
+          updated_at: nowDate,
+        })
+        .onConflict((oc) =>
+          oc.columns(['workspace_id', 'sync_group_id']).doUpdateSet({
+            unsynced: true,
+            updated_at: nowDate,
+          }),
+        )
+        .execute();
+    } else {
+      const existing = getBoundedMemoryRecord(memoryStore, key);
+      if (existing) {
+        setBoundedMemoryRecord(memoryStore, key, {
+          ...existing,
+          unsynced: true,
+          updatedAt: new Date().toISOString(),
+        });
+      }
     }
 
     return reply.status(200).send(

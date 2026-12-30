@@ -1132,9 +1132,9 @@ export function GoogleDriveWizardPanel({
                 aria-valuenow={Math.round(lastTest.quota.used_percent ?? 0)}
               >
                 <div
-                  className="h-full rounded-full transition-all"
+                  className="h-full w-full origin-left rounded-full transition-transform duration-200"
                   style={{
-                    width: `${Math.min(100, Math.max(0, lastTest.quota.used_percent ?? 0))}%`,
+                    transform: `scaleX(${Math.min(100, Math.max(0, lastTest.quota.used_percent ?? 0)) / 100})`,
                     backgroundColor: 'var(--yesson-accent-bg)',
                   }}
                 />

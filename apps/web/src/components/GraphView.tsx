@@ -24,6 +24,7 @@ import {
   type ClientGraphNode,
   generateSyntheticGraphData,
 } from '../lib/link-graph';
+import { areTestHooksEnabled } from '../lib/test-hooks';
 import type { WorkspacePageRecord } from '../types/page';
 import type { TeamspaceRecord } from '../types/workspace';
 
@@ -453,51 +454,53 @@ export function GraphView({
       isSoftwareWebGL = false;
     }
 
-    // Expose live WebGL pan/zoom FPS benchmark hook on window
-    window.__YESSON_GRAPH_BENCH__ = {
-      nodeCount: graph.order,
-      edgeCount: graph.size,
-      webglActive: Boolean(sigma),
-      isSoftwareWebGL,
-      measurePanZoomFps: async (frames = 30) => {
-        const s = sigmaRef.current;
-        const camera = s?.getCamera();
-        // Wait 2 rAF ticks so initial WebGL buffer upload settles before measuring pan/zoom
-        for (let w = 0; w < 2; w += 1) {
-          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-        }
-        const durations: number[] = [];
-        // Start a smooth animated pan/zoom so Sigma's WebGL hideEdgesOnMove fast path is active
-        const animPromise = camera
-          ? camera.animate(
-              { x: 0.58, y: 0.44, ratio: 0.65 },
-              { duration: Math.max(450, frames * 18) },
-            )
-          : Promise.resolve();
-        let last = performance.now();
-        for (let f = 0; f < frames; f += 1) {
-          await new Promise<void>((resolve) => {
-            window.requestAnimationFrame(() => {
-              const now = performance.now();
-              durations.push(now - last);
-              last = now;
-              resolve();
+    // Expose live WebGL pan/zoom FPS benchmark hook only in DEV / test-hooks mode (BUG-042)
+    if (areTestHooksEnabled()) {
+      window.__YESSON_GRAPH_BENCH__ = {
+        nodeCount: graph.order,
+        edgeCount: graph.size,
+        webglActive: Boolean(sigma),
+        isSoftwareWebGL,
+        measurePanZoomFps: async (frames = 30) => {
+          const s = sigmaRef.current;
+          const camera = s?.getCamera();
+          // Wait 2 rAF ticks so initial WebGL buffer upload settles before measuring pan/zoom
+          for (let w = 0; w < 2; w += 1) {
+            await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+          }
+          const durations: number[] = [];
+          // Start a smooth animated pan/zoom so Sigma's WebGL hideEdgesOnMove fast path is active
+          const animPromise = camera
+            ? camera.animate(
+                { x: 0.58, y: 0.44, ratio: 0.65 },
+                { duration: Math.max(450, frames * 18) },
+              )
+            : Promise.resolve();
+          let last = performance.now();
+          for (let f = 0; f < frames; f += 1) {
+            await new Promise<void>((resolve) => {
+              window.requestAnimationFrame(() => {
+                const now = performance.now();
+                durations.push(now - last);
+                last = now;
+                resolve();
+              });
             });
-          });
-        }
-        await animPromise;
-        const sorted = durations.slice().sort((a, b) => a - b);
-        const sum = durations.reduce((acc, v) => acc + v, 0);
-        const avg = sum / Math.max(1, durations.length);
-        const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? avg;
-        return {
-          fps: Number((1000 / Math.max(0.1, avg)).toFixed(1)),
-          avgFrameMs: Number(avg.toFixed(2)),
-          p95FrameMs: Number(p95.toFixed(2)),
-          frames: durations.length,
-        };
-      },
-    };
+          }
+          await animPromise;
+          const sorted = durations.slice().sort((a, b) => a - b);
+          const sum = durations.reduce((acc, v) => acc + v, 0);
+          const avg = sum / Math.max(1, durations.length);
+          const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? avg;
+          return {
+            fps: Number((1000 / Math.max(0.1, avg)).toFixed(1)),
+            avgFrameMs: Number(avg.toFixed(2)),
+            p95FrameMs: Number(p95.toFixed(2)),
+            frames: durations.length,
+          };
+        },
+      };
+    }
 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
@@ -526,6 +529,9 @@ export function GraphView({
       if (sigmaRef.current) {
         sigmaRef.current.kill();
         sigmaRef.current = null;
+      }
+      if (areTestHooksEnabled()) {
+        delete window.__YESSON_GRAPH_BENCH__;
       }
     };
   }, [graphData, mode, centerPageId]);

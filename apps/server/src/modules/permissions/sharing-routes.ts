@@ -6,26 +6,9 @@ import {
   uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId, shouldEnforceAcl } from './request-context.js';
 import type { SharingRequestContext, SharingService } from './sharing.js';
-
-function parseOrThrow<T>(
-  schema: {
-    safeParse: (
-      v: unknown,
-    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
-  },
-  value: unknown,
-): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new HttpError(400, 'validation_error', 'Request validation failed', {
-      issues: parsed.error.issues,
-    });
-  }
-  return parsed.data;
-}
+import { parseOrThrow } from '../../lib/helpers.js';
 
 function buildContext(request: FastifyRequest, fallbackActorId?: unknown): SharingRequestContext {
   const actorId = resolveRequestActorId(request, fallbackActorId);

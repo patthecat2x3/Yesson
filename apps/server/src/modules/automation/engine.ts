@@ -43,6 +43,7 @@ import {
   resolveAutomationValueSpec,
 } from './formula-eval.js';
 import { type WebhookDeliveryOptions, sendSignedWebhook } from './webhook.js';
+import { toIso } from '../../lib/helpers.js';
 
 export const AUTOMATIONS_WORKER_NAME = 'automations';
 
@@ -249,10 +250,6 @@ function decryptWebhookSecretsForRuntime(
   }
 
   return { secret, headers };
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function parseJsonRecord(raw: unknown): Record<string, unknown> {

@@ -1,8 +1,9 @@
 import type { CollectionViewType, EffectiveSecurityPolicy, PropertyType } from '@yesson/contracts';
 import { useToast } from '@yesson/ui';
 import { Database, Link2, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDatabaseRealtime } from '../../lib/realtime';
+import { areTestHooksEnabled } from '../../lib/test-hooks';
 import type { ClientPermissionLevel } from '../../types/collaboration';
 import type { WorkspacePerson } from '../../types/inbox';
 import { AutomationsModal } from './AutomationsModal';
@@ -141,9 +142,9 @@ export function DatabaseViewContainer({
     void loadCollectionAutomations(collection.id).catch(() => undefined);
   }, [automationsOpen, collection?.id, isServerConnected, loadCollectionAutomations]);
 
-  // Expose scale-test hook for automated 100k-row Table virtualization E2E verification
+  // Expose scale-test hook strictly in DEV / test-hooks mode (BUG-042)
   useEffect(() => {
-    if (!collection) return;
+    if (!collection || !areTestHooksEnabled()) return;
     const win = window as unknown as {
       __yessonSeedRows?: (count: number) => number;
       __yessonLastCsvExport?: { filename: string; csv: string; rowCount: number };
@@ -176,18 +177,70 @@ export function DatabaseViewContainer({
 
   const cachedAtIso = collection ? store.cachedAtByCollection[collection.id] : undefined;
 
+  // Cache evaluated rows by (rows, properties, referenced relation target collections) so
+  // switching view tabs or toggling groupBy/sorts never re-runs Formula 2.0 / rollups over 2k+ rows (PERF-005).
+  const evalCacheRef = useRef<{
+    collectionId: string;
+    rows: unknown;
+    properties: unknown;
+    targetSnapshots: Array<{ id: string; rows: unknown; properties: unknown }>;
+    result: ReturnType<typeof evaluateCollectionRows>;
+  } | null>(null);
+
   const evaluatedRows = useMemo(() => {
     if (!collection) return [];
-    return evaluateCollectionRows(collection, store.collections);
+    const targetSnapshots: Array<{ id: string; rows: unknown; properties: unknown }> = [];
+    for (const prop of collection.properties) {
+      if (prop.type === 'relation') {
+        const targetId = String(prop.config['target_collection_id'] ?? '');
+        const targetCol = targetId ? store.collections[targetId] : undefined;
+        if (targetCol) {
+          targetSnapshots.push({
+            id: targetId,
+            rows: targetCol.rows,
+            properties: targetCol.properties,
+          });
+        }
+      }
+    }
+    const prev = evalCacheRef.current;
+    if (
+      prev &&
+      prev.collectionId === collection.id &&
+      prev.rows === collection.rows &&
+      prev.properties === collection.properties &&
+      prev.targetSnapshots.length === targetSnapshots.length &&
+      prev.targetSnapshots.every(
+        (t, idx) =>
+          t.id === targetSnapshots[idx]!.id &&
+          t.rows === targetSnapshots[idx]!.rows &&
+          t.properties === targetSnapshots[idx]!.properties,
+      )
+    ) {
+      return prev.result;
+    }
+    const nextResult = evaluateCollectionRows(collection, store.collections);
+    evalCacheRef.current = {
+      collectionId: collection.id,
+      rows: collection.rows,
+      properties: collection.properties,
+      targetSnapshots,
+      result: nextResult,
+    };
+    return nextResult;
   }, [collection, store.collections]);
 
+  const activeHiddenProperties = activeView?.settings.hiddenProperties;
+  const activeColumnOrder = activeView?.settings.columnOrder;
+  const collectionProperties = collection?.properties;
+
   const visibleProperties = useMemo<ClientPropertyDef[]>(() => {
-    if (!collection || !activeView) return [];
-    const hidden = new Set(activeView.settings.hiddenProperties);
-    const order = activeView.settings.columnOrder;
+    if (!collectionProperties || !activeHiddenProperties || !activeColumnOrder) return [];
+    const hidden = new Set(activeHiddenProperties);
+    const order = activeColumnOrder;
     const ordered = (() => {
-      if (order.length === 0) return collection.properties;
-      const byId = new Map(collection.properties.map((p) => [p.id, p]));
+      if (order.length === 0) return collectionProperties;
+      const byId = new Map(collectionProperties.map((p) => [p.id, p]));
       const out: ClientPropertyDef[] = [];
       for (const id of order) {
         const p = byId.get(id);
@@ -200,36 +253,53 @@ export function DatabaseViewContainer({
       return out;
     })();
     return ordered.filter((p) => p.isPrimary || !hidden.has(p.id));
-  }, [activeView, collection]);
+  }, [activeColumnOrder, activeHiddenProperties, collectionProperties]);
+
+  const activeFilter = activeView?.filter ?? null;
+  const activeSorts = activeView?.sorts;
+  const activeLoadLimit = activeView?.settings.loadLimit ?? 'all';
+  const trimmedSearchQuery = searchQuery.trim();
+  const collectionsRef = useRef(store.collections);
+  collectionsRef.current = store.collections;
+  const collectionRef = useRef(collection);
+  collectionRef.current = collection;
 
   const filteredAndSortedRows = useMemo(() => {
-    if (!collection || !activeView) return [];
-    const filtered = evaluatedRows.filter((er) => {
-      if (
-        searchQuery.trim() &&
-        !rowMatchesSearchQuery(
-          er,
-          searchQuery,
-          visibleProperties,
-          collection,
-          store.collections,
-          people,
-        )
-      ) {
-        return false;
-      }
-      return evaluateFilterTree(er, activeView.filter, collection.properties);
-    });
-    const sorted = sortEvaluatedRows(filtered, activeView.sorts, collection.properties);
-    const limit = activeView.settings.loadLimit;
-    return limit === 'all' ? sorted : sorted.slice(0, limit);
+    if (!collectionProperties || !activeSorts) return [];
+    const col = collectionRef.current;
+    const needsFilter = Boolean(trimmedSearchQuery) || activeFilter !== null;
+    const filtered = needsFilter
+      ? evaluatedRows.filter((er) => {
+          if (
+            trimmedSearchQuery &&
+            col &&
+            !rowMatchesSearchQuery(
+              er,
+              trimmedSearchQuery,
+              visibleProperties,
+              col,
+              collectionsRef.current,
+              people,
+            )
+          ) {
+            return false;
+          }
+          return evaluateFilterTree(er, activeFilter, collectionProperties);
+        })
+      : evaluatedRows;
+    const sorted =
+      activeSorts.length > 0
+        ? sortEvaluatedRows(filtered, activeSorts, collectionProperties)
+        : filtered;
+    return activeLoadLimit === 'all' ? sorted : sorted.slice(0, activeLoadLimit);
   }, [
-    activeView,
-    collection,
+    activeFilter,
+    activeLoadLimit,
+    activeSorts,
+    collectionProperties,
     evaluatedRows,
     people,
-    searchQuery,
-    store.collections,
+    trimmedSearchQuery,
     visibleProperties,
   ]);
 
@@ -593,11 +663,13 @@ export function DatabaseViewContainer({
             people,
             scope,
           });
-          (
-            window as unknown as {
-              __yessonLastCsvExport?: { filename: string; csv: string; rowCount: number };
-            }
-          ).__yessonLastCsvExport = result;
+          if (areTestHooksEnabled()) {
+            (
+              window as unknown as {
+                __yessonLastCsvExport?: { filename: string; csv: string; rowCount: number };
+              }
+            ).__yessonLastCsvExport = result;
+          }
           triggerCsvDownload(result.filename, result.csv);
         }}
       />

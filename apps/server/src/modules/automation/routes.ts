@@ -20,23 +20,7 @@ import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { AutomationService } from './engine.js';
-
-function parseOrThrow<T>(
-  schema: {
-    safeParse: (
-      v: unknown,
-    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
-  },
-  value: unknown,
-): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new HttpError(400, 'validation_error', 'Request validation failed', {
-      issues: parsed.error.issues,
-    });
-  }
-  return parsed.data;
-}
+import { parseOrThrow } from '../../lib/helpers.js';
 
 export function registerAutomationRoutes(
   app: FastifyInstance,

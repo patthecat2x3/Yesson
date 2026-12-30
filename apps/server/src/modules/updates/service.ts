@@ -11,10 +11,7 @@ import type { Kysely } from 'kysely';
 import type { Database, PageActivityRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function parseMetadata(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {

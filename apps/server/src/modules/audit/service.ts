@@ -10,10 +10,7 @@ import { type Kysely, sql } from 'kysely';
 import type { AuditEventRow, Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { AUDIT_CHAIN_GENESIS_HASH, computeAuditEventHash } from './hash-chain.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function parseMetadata(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {

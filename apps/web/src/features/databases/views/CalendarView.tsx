@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Popover, Select } from '@yesson/ui';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Inbox, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -85,6 +86,60 @@ function getRowDateRange(
 }
 
 const MAX_VISIBLE_PER_CELL = 3;
+const CALENDAR_POPOVER_VIRTUAL_THRESHOLD = 40;
+
+function VirtualizedCalendarPopoverList({
+  items,
+  maxHeightClass = 'max-h-60',
+  renderItem,
+}: {
+  items: readonly EvaluatedRow[];
+  maxHeightClass?: string;
+  renderItem: (er: EvaluatedRow) => React.ReactNode;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualize = items.length > CALENDAR_POPOVER_VIRTUAL_THRESHOLD;
+  const virtualizer = useVirtualizer({
+    count: shouldVirtualize ? items.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 34,
+    overscan: 6,
+    initialRect: { width: 240, height: 240 },
+  });
+
+  if (!shouldVirtualize) {
+    return (
+      <div className={`${maxHeightClass} space-y-1 overflow-y-auto`}>{items.map(renderItem)}</div>
+    );
+  }
+
+  return (
+    <div ref={scrollRef} className={`${maxHeightClass} overflow-y-auto`}>
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((vItem) => {
+          const er = items[vItem.index];
+          if (!er) return null;
+          return (
+            <div
+              key={er.row.id}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: 34,
+                transform: `translateY(${vItem.start}px)`,
+              }}
+              className="pb-1"
+            >
+              {renderItem(er)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function CalendarView({
   collection,
@@ -154,8 +209,9 @@ export function CalendarView({
     return Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
   }, [anchorDate, calendarMode, weekStartsOn]);
 
-  const { datedEvents, rowById, unscheduled } = useMemo(() => {
+  const { datedEvents, eventById, rowById, unscheduled } = useMemo(() => {
     const events: Array<{ id: string; start: string; end: string }> = [];
+    const evMap = new Map<string, { id: string; start: string; end: string }>();
     const byId = new Map<string, EvaluatedRow>();
     const noDate: EvaluatedRow[] = [];
     for (const er of rows) {
@@ -164,10 +220,12 @@ export function CalendarView({
       if (!range) {
         noDate.push(er);
       } else {
-        events.push({ id: er.row.id, start: range.start, end: range.end });
+        const ev = { id: er.row.id, start: range.start, end: range.end };
+        events.push(ev);
+        evMap.set(er.row.id, ev);
       }
     }
-    return { datedEvents: events, rowById: byId, unscheduled: noDate };
+    return { datedEvents: events, eventById: evMap, rowById: byId, unscheduled: noDate };
   }, [activeDatePropId, rows]);
 
   const cardExtraProps = useMemo(
@@ -176,7 +234,17 @@ export function CalendarView({
   );
 
   // Split gridDays into week chunks of 7 and compute multi-day lane segments per week
+  // Pre-filter events to the visible grid window and use O(1) eventById Map lookups (PERF-005).
   const weeks = useMemo(() => {
+    const gridStartIso = gridDays[0] ? toIsoDate(gridDays[0]) : '';
+    const gridEndIso = gridDays[gridDays.length - 1]
+      ? toIsoDate(gridDays[gridDays.length - 1]!)
+      : '';
+    const visibleGridEvents =
+      gridStartIso && gridEndIso
+        ? datedEvents.filter((ev) => ev.end >= gridStartIso && ev.start <= gridEndIso)
+        : datedEvents;
+
     const out: Array<{
       days: Date[];
       dayIsos: string[];
@@ -199,7 +267,12 @@ export function CalendarView({
     for (let i = 0; i < gridDays.length; i += 7) {
       const days = gridDays.slice(i, i + 7);
       const dayIsos = days.map(toIsoDate);
-      const segments = allocateWeekLanes(dayIsos, datedEvents);
+      const weekStartIso = dayIsos[0] ?? '';
+      const weekEndIso = dayIsos[dayIsos.length - 1] ?? '';
+      const weekEvents = visibleGridEvents.filter(
+        (ev) => ev.end >= weekStartIso && ev.start <= weekEndIso,
+      );
+      const segments = allocateWeekLanes(dayIsos, weekEvents);
       const segmentsByStartIso = new Map<
         string,
         Array<{
@@ -217,7 +290,7 @@ export function CalendarView({
 
       for (const seg of segments) {
         const startIso = dayIsos[seg.startCol]!;
-        const ev = datedEvents.find((e) => e.id === seg.id);
+        const ev = eventById.get(seg.id);
         const list = segmentsByStartIso.get(startIso) ?? [];
         list.push({
           id: seg.id,
@@ -246,7 +319,7 @@ export function CalendarView({
       out.push({ days, dayIsos, segmentsByStartIso, allCoveringByIso });
     }
     return out;
-  }, [gridDays, datedEvents, rowById]);
+  }, [gridDays, datedEvents, eventById, rowById]);
 
   const handleShiftPeriod = (delta: -1 | 1) => {
     setAnchorDate((prev) =>
@@ -433,8 +506,9 @@ export function CalendarView({
                 All items are scheduled.
               </div>
             ) : (
-              <div className="max-h-60 space-y-1 overflow-y-auto">
-                {unscheduled.map((er) => (
+              <VirtualizedCalendarPopoverList
+                items={unscheduled}
+                renderItem={(er) => (
                   <button
                     key={er.row.id}
                     type="button"
@@ -462,8 +536,8 @@ export function CalendarView({
                     {er.row.icon && <span>{er.row.icon}</span>}
                     <span className="truncate">{er.row.title || 'Untitled'}</span>
                   </button>
-                ))}
-              </div>
+                )}
+              />
             )}
           </Popover>
 
@@ -740,20 +814,23 @@ export function CalendarView({
               >
                 {overflowDayIso}
               </div>
-              {overflowRows.map((er) => (
-                <button
-                  key={er.row.id}
-                  type="button"
-                  onClick={() => {
-                    setOverflowDayIso(null);
-                    onOpenRow(er.row.id);
-                  }}
-                  className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
-                >
-                  {er.row.icon && <span>{er.row.icon}</span>}
-                  <span className="truncate">{er.row.title || 'Untitled'}</span>
-                </button>
-              ))}
+              <VirtualizedCalendarPopoverList
+                items={overflowRows}
+                renderItem={(er) => (
+                  <button
+                    key={er.row.id}
+                    type="button"
+                    onClick={() => {
+                      setOverflowDayIso(null);
+                      onOpenRow(er.row.id);
+                    }}
+                    className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
+                  >
+                    {er.row.icon && <span>{er.row.icon}</span>}
+                    <span className="truncate">{er.row.title || 'Untitled'}</span>
+                  </button>
+                )}
+              />
             </Popover>
           )}
         </>

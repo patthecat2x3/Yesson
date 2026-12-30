@@ -8,12 +8,9 @@ import { type Kysely, sql } from 'kysely';
 import type { Database, PageVerificationRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
+import { toIso } from '../../lib/helpers.js';
 
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 function serializeVerification(
   row: PageVerificationRow & { owner_name?: string | null; owner_email?: string | null },

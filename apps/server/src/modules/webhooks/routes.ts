@@ -11,28 +11,7 @@ import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { WebhooksService } from './service.js';
 import type { WebhookWorker } from './worker.js';
-
-type SafeParseFailure = {
-  success: false;
-  error: { issues: Array<{ path: Array<string | number>; message: string }> };
-};
-
-interface ParseSchemaLike<T> {
-  safeParse: (raw: unknown) => { success: true; data: T } | SafeParseFailure;
-}
-
-function parseOrThrow<T>(schema: ParseSchemaLike<T>, raw: unknown): T {
-  const res = schema.safeParse(raw);
-  if (!res.success) {
-    throw new HttpError(
-      400,
-      'validation_error',
-      res.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
-      { issues: res.error.issues },
-    );
-  }
-  return res.data;
-}
+import { parseOrThrow } from '../../lib/helpers.js';
 
 function requireUuidField(raw: unknown, fieldName: string): string {
   if (typeof raw !== 'string' || !isUuidV7(raw)) {

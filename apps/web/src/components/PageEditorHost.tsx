@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { DatabaseViewContainer } from '../features/databases/DatabaseViewContainer';
 import { useDatabaseStore } from '../features/databases/store';
 import type { CollaborationController } from '../hooks/useCollaborationController';
@@ -10,7 +10,6 @@ import { getRealtimeWsUrl, usePageRealtime } from '../lib/realtime';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
 import { getConfiguredServerOrigin } from '../lib/server-config';
 import type { ClientCommentThread } from '../types/collaboration';
-import { DEFAULT_WORKSPACE_PEOPLE } from '../types/inbox';
 import type {
   PageCover,
   PageIcon,
@@ -54,7 +53,12 @@ export function PageEditorHost({
 
   const isPrimary = role === 'primary';
   const isPeek = role === 'peek';
-  const paneYDoc = pagesCtrl.getYDocForPage(page.id);
+  const paneYDoc = pagesCtrl.getOrInitYDocForRender(page.id);
+  const attachPageYDoc = pagesCtrl.attachPageYDoc;
+  useEffect(() => {
+    attachPageYDoc(page.id, paneYDoc);
+  }, [attachPageYDoc, page.id, paneYDoc]);
+
   const needsDedicatedPaneRealtime =
     !isPrimary && !page.databaseCollectionId && page.id !== pagesCtrl.activePage.id;
   const allowSameOriginWs = workspace.adapterMode === 'server-api';
@@ -71,10 +75,25 @@ export function PageEditorHost({
     ? dedicatedPaneRealtime
     : pagesCtrl.pageRealtime;
   const effectiveUseCollaborativeAwareness = needsDedicatedPaneRealtime
-    ? dedicatedPaneRealtime.connected ||
+    ? dedicatedPaneRealtime.canConnectRemote ||
       dedicatedPaneRealtime.collaborators.length > 0 ||
       Boolean(getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs }))
     : pagesCtrl.useCollaborativeAwareness;
+
+  const activeWorkspaceName = workspace.activeWorkspace.name;
+  const activeWorkspaceIcon = workspace.activeWorkspace.icon;
+  const getAncestorsForPage = workspace.getAncestorsForPage;
+  const pageAncestors = useMemo(
+    () => [
+      {
+        id: 'workspace',
+        title: activeWorkspaceName,
+        icon: activeWorkspaceIcon,
+      },
+      ...getAncestorsForPage(page.id),
+    ],
+    [activeWorkspaceIcon, activeWorkspaceName, getAncestorsForPage, page.id],
+  );
 
   const pageTeamspace = page.teamspaceId
     ? workspace.teamspaces.find((t) => t.id === page.teamspaceId)
@@ -97,7 +116,7 @@ export function PageEditorHost({
           workspaceId={workspace.activeWorkspaceId}
           collectionId={page.databaseCollectionId}
           mode="full-page"
-          people={DEFAULT_WORKSPACE_PEOPLE}
+          people={workspace.workspacePeople}
           startOfWeek={prefs.startOfWeek}
           permissionLevel={collab.permissionLevel}
           isOffline={isOffline}
@@ -157,14 +176,7 @@ export function PageEditorHost({
       onDuplicatePage={() => pagesCtrl.handleDuplicatePage(page.id)}
       onOpenMoveModal={() => overlay.setMoveModalPageId(page.id)}
       onDeleteToTrash={() => pagesCtrl.handleTrashPage(page.id)}
-      ancestors={[
-        {
-          id: 'workspace',
-          title: workspace.activeWorkspace.name,
-          icon: workspace.activeWorkspace.icon,
-        },
-        ...workspace.getAncestorsForPage(page.id),
-      ]}
+      ancestors={pageAncestors}
       pages={workspace.pageSummaries}
       onNavigatePage={(id) => {
         if (workspace.activePages.some((p) => p.id === id)) {
@@ -183,7 +195,7 @@ export function PageEditorHost({
       databaseRowMeta={page.databaseRowMeta}
       startOfWeek={prefs.startOfWeek}
       onMoveBlocksToPage={pagesCtrl.handleMoveBlocksToPage}
-      people={DEFAULT_WORKSPACE_PEOPLE}
+      people={workspace.workspacePeople}
       onScheduleReminder={collab.handleScheduleReminder}
       onMentionPerson={collab.handleMentionPerson}
       highlightBlockUuid={
@@ -329,7 +341,7 @@ export function PageEditorHost({
         isPrimary ? (
           <WikiVerificationPopover
             verification={workspace.verificationsByPage[page.id] ?? null}
-            people={DEFAULT_WORKSPACE_PEOPLE}
+            people={workspace.workspacePeople}
             currentUser={collab.currentUser}
             canEdit={
               collab.permissionLevel === 'full_access' || collab.permissionLevel === 'can_edit'

@@ -5,26 +5,9 @@ import {
   uuidV7Schema,
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { HttpError } from '../blocks/errors.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { GraphService } from './service.js';
-
-function parseOrThrow<T>(
-  schema: {
-    safeParse: (
-      v: unknown,
-    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
-  },
-  value: unknown,
-): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new HttpError(400, 'validation_error', 'Request validation failed', {
-      issues: parsed.error.issues,
-    });
-  }
-  return parsed.data;
-}
+import { parseOrThrow } from '../../lib/helpers.js';
 
 function parseCsvParam(raw: unknown): string[] | undefined {
   if (typeof raw !== 'string' || raw.trim().length === 0) return undefined;

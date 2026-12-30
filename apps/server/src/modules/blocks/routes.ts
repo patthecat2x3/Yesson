@@ -26,22 +26,7 @@ import { resolveRequestActorId, shouldEnforceAcl } from '../permissions/request-
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { TeamspacesService } from '../teamspaces/service.js';
-
-interface SafeParseSchema<T> {
-  safeParse(
-    input: unknown,
-  ): { success: true; data: T } | { success: false; error: { issues: unknown[] } };
-}
-
-function parseOrThrow<T>(schema: SafeParseSchema<T>, input: unknown): T {
-  const result = schema.safeParse(input);
-  if (!result.success) {
-    throw new HttpError(400, 'validation_error', 'Request validation failed', {
-      issues: result.error.issues,
-    });
-  }
-  return result.data;
-}
+import { parseOrThrow } from '../../lib/helpers.js';
 
 function resolveWorkspaceIdFromRequest(request: FastifyRequest): string {
   const query = request.query as Record<string, unknown> | undefined;

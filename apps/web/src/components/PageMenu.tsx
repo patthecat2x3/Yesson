@@ -226,749 +226,646 @@ export function PageMenu({
         <MoreHorizontal size={16} />
       </IconButton>
 
-      <Popover
-        id={menuId}
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) closeMenu();
-          else setOpen(true);
-        }}
-        anchorRef={triggerRef}
-        side="bottom"
-        align="end"
-        sideOffset={6}
-        autoFocus={true}
-        returnFocus={true}
-        data-testid="page-menu-popover"
-        ariaLabel="Page menu"
-        className="w-[264px] overflow-y-auto p-1.5"
-      >
-        {/* Top Search Actions Input */}
-        <div className="px-1 pb-1.5 pt-0.5">
-          <div
-            className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
-            style={{
-              borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
-              backgroundColor: 'var(--yesson-bg)',
-            }}
-          >
-            <Search size={12.5} className="shrink-0 opacity-60" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Search page actions"
-              data-testid="page-menu-search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search actions..."
-              className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:opacity-55"
-            />
+      {open && (
+        <Popover
+          id={menuId}
+          open={true}
+          onOpenChange={(next) => {
+            if (!next) closeMenu();
+            else setOpen(true);
+          }}
+          anchorRef={triggerRef}
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          autoFocus={true}
+          returnFocus={true}
+          data-testid="page-menu-popover"
+          ariaLabel="Page menu"
+          className="w-[264px] overflow-y-auto p-1.5"
+        >
+          {/* Top Search Actions Input */}
+          <div className="px-1 pb-1.5 pt-0.5">
+            <div
+              className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
+              style={{
+                borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
+                backgroundColor: 'var(--yesson-bg)',
+              }}
+            >
+              <Search size={12.5} className="shrink-0 opacity-60" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Search page actions"
+                data-testid="page-menu-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search actions..."
+                className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:opacity-55"
+              />
+            </div>
           </div>
-        </div>
 
-        {/* Core Actions */}
-        <div className="space-y-0.5">
-          {matches('Copy link', 'url share') && (
-            <DropdownMenuItem
-              data-testid="page-action-copy-link"
-              icon={<Link2 size={14} />}
-              onClick={() => {
-                onCopyLink();
-                closeMenu();
-              }}
-            >
-              Copy link
-            </DropdownMenuItem>
-          )}
-          {onCopyContents && matches('Copy page contents', 'markdown clipboard') && (
-            <DropdownMenuItem
-              data-testid="page-action-copy-contents"
-              icon={<ClipboardCopy size={14} />}
-              onClick={() => {
-                onCopyContents();
-                closeMenu();
-              }}
-            >
-              Copy page contents
-            </DropdownMenuItem>
-          )}
-          {matches('Duplicate', 'clone copy') && (
-            <DropdownMenuItem
-              data-testid="page-action-duplicate"
-              icon={<Copy size={14} />}
-              shortcut="Ctrl+D"
-              onClick={() => {
-                onDuplicate();
-                closeMenu();
-              }}
-            >
-              Duplicate
-            </DropdownMenuItem>
-          )}
-          {onDuplicateToWorkspace &&
-            matches('Duplicate to another workspace', 'copy cross workspace') && (
+          {/* Core Actions */}
+          <div className="space-y-0.5">
+            {matches('Copy link', 'url share') && (
               <DropdownMenuItem
-                data-testid="page-action-duplicate-other-workspace"
-                icon={<Copy size={14} />}
-                disabled={crossWorkspaceDuplicateDisabled}
-                title={
-                  crossWorkspaceDuplicateDisabled
-                    ? 'Duplicating to other workspaces is disabled by security policy'
-                    : undefined
-                }
+                data-testid="page-action-copy-link"
+                icon={<Link2 size={14} />}
                 onClick={() => {
-                  if (crossWorkspaceDuplicateDisabled) return;
-                  onDuplicateToWorkspace();
+                  onCopyLink();
                   closeMenu();
                 }}
               >
-                Duplicate to another workspace
+                Copy link
               </DropdownMenuItem>
             )}
-          {matches('Move to', 'parent folder teamspace') && (
-            <DropdownMenuItem
-              data-testid="page-action-move"
-              icon={<FolderInput size={14} />}
-              shortcut="Ctrl+Shift+P"
-              onClick={() => {
-                onMoveTo();
-                closeMenu();
-              }}
-            >
-              Move to
-            </DropdownMenuItem>
-          )}
-        </div>
-
-        <DropdownMenuSeparator />
-
-        {/* History & Updates */}
-        <div className="space-y-0.5">
-          {matches('Version history', 'snapshots restore diff') && (
-            <DropdownMenuItem
-              data-testid="page-action-history"
-              icon={<History size={14} />}
-              onClick={() => {
-                onOpenHistory();
-                closeMenu();
-              }}
-            >
-              Version history
-            </DropdownMenuItem>
-          )}
-          {onOpenUpdates && matches('Updates & analytics', 'activity feed follow') && (
-            <DropdownMenuItem
-              data-testid="page-action-updates"
-              icon={<Activity size={14} />}
-              onClick={() => {
-                onOpenUpdates();
-                closeMenu();
-              }}
-            >
-              Updates &amp; analytics
-            </DropdownMenuItem>
-          )}
-        </div>
-
-        <DropdownMenuSeparator />
-
-        {/* Appearance & layout > flyout + Suggest edits + Lock page */}
-        <div className="space-y-0.5">
-          {!normalizedQuery ? (
-            <DropdownMenuSub
-              label="Appearance & layout"
-              icon={<Palette size={14} />}
-              data-testid="page-menu-appearance-trigger"
-              contentTestId="page-menu-appearance-submenu"
-              contentClassName="w-[260px] p-2 space-y-2.5"
-              open={appearanceOpen}
-              onOpenChange={(next) => {
-                setAppearanceOpen(next);
-                if (next) setMoreOpen(false);
-              }}
-            >
-              {/* 3-Card Ag Font Selector */}
-              <div>
-                <div
-                  className="mb-1.5 px-1 text-[11px] font-medium"
-                  style={{ color: 'var(--yesson-text-muted)' }}
+            {onCopyContents && matches('Copy page contents', 'markdown clipboard') && (
+              <DropdownMenuItem
+                data-testid="page-action-copy-contents"
+                icon={<ClipboardCopy size={14} />}
+                onClick={() => {
+                  onCopyContents();
+                  closeMenu();
+                }}
+              >
+                Copy page contents
+              </DropdownMenuItem>
+            )}
+            {matches('Duplicate', 'clone copy') && (
+              <DropdownMenuItem
+                data-testid="page-action-duplicate"
+                icon={<Copy size={14} />}
+                shortcut="Ctrl+D"
+                onClick={() => {
+                  onDuplicate();
+                  closeMenu();
+                }}
+              >
+                Duplicate
+              </DropdownMenuItem>
+            )}
+            {onDuplicateToWorkspace &&
+              matches('Duplicate to another workspace', 'copy cross workspace') && (
+                <DropdownMenuItem
+                  data-testid="page-action-duplicate-other-workspace"
+                  icon={<Copy size={14} />}
+                  disabled={crossWorkspaceDuplicateDisabled}
+                  title={
+                    crossWorkspaceDuplicateDisabled
+                      ? 'Duplicating to other workspaces is disabled by security policy'
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (crossWorkspaceDuplicateDisabled) return;
+                    onDuplicateToWorkspace();
+                    closeMenu();
+                  }}
                 >
-                  Font
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {FONT_OPTIONS.map((opt) => {
-                    const active = settings.font === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`page-font-${opt.id}`}
-                        disabled={isLocked}
-                        className={`flex flex-col items-center rounded-[7px] border py-2 transition-colors cursor-pointer disabled:opacity-45 ${
-                          active ? '' : 'yesson-hover'
-                        }`}
-                        style={{
-                          borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-                          backgroundColor: active
-                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
-                            : undefined,
-                          color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
-                        }}
-                        onClick={() => onChangeSettings({ font: opt.id })}
-                      >
-                        <span
-                          className={`text-[18px] leading-tight font-semibold ${opt.sampleClass}`}
+                  Duplicate to another workspace
+                </DropdownMenuItem>
+              )}
+            {matches('Move to', 'parent folder teamspace') && (
+              <DropdownMenuItem
+                data-testid="page-action-move"
+                icon={<FolderInput size={14} />}
+                shortcut="Ctrl+Shift+P"
+                onClick={() => {
+                  onMoveTo();
+                  closeMenu();
+                }}
+              >
+                Move to
+              </DropdownMenuItem>
+            )}
+          </div>
+
+          <DropdownMenuSeparator />
+
+          {/* History & Updates */}
+          <div className="space-y-0.5">
+            {matches('Version history', 'snapshots restore diff') && (
+              <DropdownMenuItem
+                data-testid="page-action-history"
+                icon={<History size={14} />}
+                onClick={() => {
+                  onOpenHistory();
+                  closeMenu();
+                }}
+              >
+                Version history
+              </DropdownMenuItem>
+            )}
+            {onOpenUpdates && matches('Updates & analytics', 'activity feed follow') && (
+              <DropdownMenuItem
+                data-testid="page-action-updates"
+                icon={<Activity size={14} />}
+                onClick={() => {
+                  onOpenUpdates();
+                  closeMenu();
+                }}
+              >
+                Updates &amp; analytics
+              </DropdownMenuItem>
+            )}
+          </div>
+
+          <DropdownMenuSeparator />
+
+          {/* Appearance & layout > flyout + Suggest edits + Lock page */}
+          <div className="space-y-0.5">
+            {!normalizedQuery ? (
+              <DropdownMenuSub
+                label="Appearance & layout"
+                icon={<Palette size={14} />}
+                data-testid="page-menu-appearance-trigger"
+                contentTestId="page-menu-appearance-submenu"
+                contentClassName="w-[260px] p-2 space-y-2.5"
+                open={appearanceOpen}
+                onOpenChange={(next) => {
+                  setAppearanceOpen(next);
+                  if (next) setMoreOpen(false);
+                }}
+              >
+                {/* 3-Card Ag Font Selector */}
+                <div>
+                  <div
+                    className="mb-1.5 px-1 text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Font
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {FONT_OPTIONS.map((opt) => {
+                      const active = settings.font === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`page-font-${opt.id}`}
+                          disabled={isLocked}
+                          className={`flex flex-col items-center rounded-[7px] border py-2 transition-colors cursor-pointer disabled:opacity-45 ${
+                            active ? '' : 'yesson-hover'
+                          }`}
+                          style={{
+                            borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                            backgroundColor: active
+                              ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                              : undefined,
+                            color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                          }}
+                          onClick={() => onChangeSettings({ font: opt.id })}
                         >
-                          Ag
-                        </span>
-                        <span className="mt-0.5 text-[11px]">{opt.label}</span>
-                      </button>
-                    );
-                  })}
+                          <span
+                            className={`text-[18px] leading-tight font-semibold ${opt.sampleClass}`}
+                          >
+                            Ag
+                          </span>
+                          <span className="mt-0.5 text-[11px]">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              <DropdownMenuSeparator />
+                <DropdownMenuSeparator />
 
-              {/* Switches */}
-              <div className="space-y-1">
-                <div
-                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
-                  onClick={() => !isLocked && onChangeSettings({ smallText: !settings.smallText })}
-                >
-                  <span>Small text</span>
-                  <Switch
+                {/* Switches */}
+                <div className="space-y-1">
+                  <div
+                    className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                    onClick={() =>
+                      !isLocked && onChangeSettings({ smallText: !settings.smallText })
+                    }
+                  >
+                    <span>Small text</span>
+                    <Switch
+                      data-testid="page-toggle-small-text"
+                      checked={settings.smallText}
+                      disabled={isLocked}
+                      ariaLabel="Small text"
+                      onCheckedChange={(checked) => onChangeSettings({ smallText: checked })}
+                    />
+                  </div>
+
+                  <div
+                    className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                    onClick={() =>
+                      !isLocked && onChangeSettings({ fullWidth: !settings.fullWidth })
+                    }
+                  >
+                    <span>Full width</span>
+                    <Switch
+                      data-testid="page-toggle-full-width"
+                      checked={settings.fullWidth}
+                      disabled={isLocked}
+                      ariaLabel="Full width"
+                      onCheckedChange={(checked) => onChangeSettings({ fullWidth: checked })}
+                    />
+                  </div>
+
+                  <div
+                    className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                    onClick={() =>
+                      !isLocked &&
+                      onChangeSettings({ showTableOfContents: !settings.showTableOfContents })
+                    }
+                  >
+                    <span>Table of contents</span>
+                    <Switch
+                      data-testid="page-toggle-toc"
+                      checked={Boolean(settings.showTableOfContents)}
+                      disabled={isLocked}
+                      ariaLabel="Table of contents"
+                      onCheckedChange={(checked) =>
+                        onChangeSettings({ showTableOfContents: checked })
+                      }
+                    />
+                  </div>
+
+                  <div
+                    className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
+                    onClick={() =>
+                      !isLocked &&
+                      onChangeSettings({ showPageDiscussions: !settings.showPageDiscussions })
+                    }
+                  >
+                    <span>Page discussions</span>
+                    <Switch
+                      data-testid="page-toggle-discussions"
+                      checked={Boolean(settings.showPageDiscussions)}
+                      disabled={isLocked}
+                      ariaLabel="Page discussions"
+                      onCheckedChange={(checked) =>
+                        onChangeSettings({ showPageDiscussions: checked })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <DropdownMenuSeparator />
+
+                {/* Inline comments mode */}
+                <div className="space-y-1 px-1">
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Inline comments
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {INLINE_COMMENTS_OPTIONS.map((opt) => {
+                      const active = inlineMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`page-inline-comments-${opt.id}`}
+                          className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
+                          style={{
+                            borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                            backgroundColor: active
+                              ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                              : undefined,
+                            color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                          }}
+                          onClick={() => onChangeSettings({ inlineCommentsMode: opt.id })}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Backlinks mode */}
+                <div className="space-y-1 px-1">
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Backlinks
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {BACKLINKS_MODE_OPTIONS.map((opt) => {
+                      const active = (settings.backlinksMode ?? 'popover') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`page-backlinks-mode-${opt.id}`}
+                          className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
+                          style={{
+                            borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                            backgroundColor: active
+                              ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                              : undefined,
+                            color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                          }}
+                          onClick={() => onChangeSettings({ backlinksMode: opt.id })}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </DropdownMenuSub>
+            ) : (
+              <>
+                {FONT_OPTIONS.filter((opt) => matches(`Font ${opt.label}`, 'style typeface')).map(
+                  (opt) => (
+                    <DropdownMenuItem
+                      key={opt.id}
+                      data-testid={`page-font-${opt.id}`}
+                      active={settings.font === opt.id}
+                      disabled={isLocked}
+                      onClick={() => onChangeSettings({ font: opt.id })}
+                    >
+                      Font: {opt.label}
+                    </DropdownMenuItem>
+                  ),
+                )}
+                {matches('Small text', 'font size') && (
+                  <DropdownMenuItem
                     data-testid="page-toggle-small-text"
-                    checked={settings.smallText}
+                    active={settings.smallText}
                     disabled={isLocked}
-                    ariaLabel="Small text"
-                    onCheckedChange={(checked) => onChangeSettings({ smallText: checked })}
-                  />
-                </div>
-
-                <div
-                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
-                  onClick={() => !isLocked && onChangeSettings({ fullWidth: !settings.fullWidth })}
-                >
-                  <span>Full width</span>
-                  <Switch
+                    onClick={() => onChangeSettings({ smallText: !settings.smallText })}
+                  >
+                    Small text ({settings.smallText ? 'On' : 'Off'})
+                  </DropdownMenuItem>
+                )}
+                {matches('Full width', 'wide layout') && (
+                  <DropdownMenuItem
                     data-testid="page-toggle-full-width"
-                    checked={settings.fullWidth}
+                    active={settings.fullWidth}
                     disabled={isLocked}
-                    ariaLabel="Full width"
-                    onCheckedChange={(checked) => onChangeSettings({ fullWidth: checked })}
-                  />
-                </div>
-
-                <div
-                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
-                  onClick={() =>
-                    !isLocked &&
-                    onChangeSettings({ showTableOfContents: !settings.showTableOfContents })
-                  }
-                >
-                  <span>Table of contents</span>
-                  <Switch
-                    data-testid="page-toggle-toc"
-                    checked={Boolean(settings.showTableOfContents)}
-                    disabled={isLocked}
-                    ariaLabel="Table of contents"
-                    onCheckedChange={(checked) =>
-                      onChangeSettings({ showTableOfContents: checked })
-                    }
-                  />
-                </div>
-
-                <div
-                  className="flex items-center justify-between rounded-[6px] px-1.5 py-1 text-[13px] yesson-hover cursor-pointer"
-                  onClick={() =>
-                    !isLocked &&
-                    onChangeSettings({ showPageDiscussions: !settings.showPageDiscussions })
-                  }
-                >
-                  <span>Page discussions</span>
-                  <Switch
-                    data-testid="page-toggle-discussions"
-                    checked={Boolean(settings.showPageDiscussions)}
-                    disabled={isLocked}
-                    ariaLabel="Page discussions"
-                    onCheckedChange={(checked) =>
-                      onChangeSettings({ showPageDiscussions: checked })
-                    }
-                  />
-                </div>
-              </div>
-
-              <DropdownMenuSeparator />
-
-              {/* Inline comments mode */}
-              <div className="space-y-1 px-1">
-                <div
-                  className="text-[11px] font-medium"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  Inline comments
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {INLINE_COMMENTS_OPTIONS.map((opt) => {
-                    const active = inlineMode === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`page-inline-comments-${opt.id}`}
-                        className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
-                        style={{
-                          borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-                          backgroundColor: active
-                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
-                            : undefined,
-                          color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
-                        }}
-                        onClick={() => onChangeSettings({ inlineCommentsMode: opt.id })}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Backlinks mode */}
-              <div className="space-y-1 px-1">
-                <div
-                  className="text-[11px] font-medium"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  Backlinks
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {BACKLINKS_MODE_OPTIONS.map((opt) => {
-                    const active = (settings.backlinksMode ?? 'popover') === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`page-backlinks-mode-${opt.id}`}
-                        className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
-                        style={{
-                          borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-                          backgroundColor: active
-                            ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
-                            : undefined,
-                          color: active ? 'var(--yesson-accent)' : 'var(--yesson-text)',
-                        }}
-                        onClick={() => onChangeSettings({ backlinksMode: opt.id })}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </DropdownMenuSub>
-          ) : (
-            <>
-              {FONT_OPTIONS.filter((opt) => matches(`Font ${opt.label}`, 'style typeface')).map(
-                (opt) => (
+                    onClick={() => onChangeSettings({ fullWidth: !settings.fullWidth })}
+                  >
+                    Full width ({settings.fullWidth ? 'On' : 'Off'})
+                  </DropdownMenuItem>
+                )}
+                {BACKLINKS_MODE_OPTIONS.filter((opt) =>
+                  matches(`Backlinks ${opt.label}`, 'customize'),
+                ).map((opt) => (
                   <DropdownMenuItem
                     key={opt.id}
-                    data-testid={`page-font-${opt.id}`}
-                    active={settings.font === opt.id}
-                    disabled={isLocked}
-                    onClick={() => onChangeSettings({ font: opt.id })}
+                    data-testid={`page-backlinks-mode-${opt.id}`}
+                    active={(settings.backlinksMode ?? 'popover') === opt.id}
+                    onClick={() => onChangeSettings({ backlinksMode: opt.id })}
                   >
-                    Font: {opt.label}
+                    Backlinks: {opt.label}
                   </DropdownMenuItem>
-                ),
-              )}
-              {matches('Small text', 'font size') && (
-                <DropdownMenuItem
-                  data-testid="page-toggle-small-text"
-                  active={settings.smallText}
-                  disabled={isLocked}
-                  onClick={() => onChangeSettings({ smallText: !settings.smallText })}
-                >
-                  Small text ({settings.smallText ? 'On' : 'Off'})
-                </DropdownMenuItem>
-              )}
-              {matches('Full width', 'wide layout') && (
-                <DropdownMenuItem
-                  data-testid="page-toggle-full-width"
-                  active={settings.fullWidth}
-                  disabled={isLocked}
-                  onClick={() => onChangeSettings({ fullWidth: !settings.fullWidth })}
-                >
-                  Full width ({settings.fullWidth ? 'On' : 'Off'})
-                </DropdownMenuItem>
-              )}
-              {BACKLINKS_MODE_OPTIONS.filter((opt) =>
-                matches(`Backlinks ${opt.label}`, 'customize'),
-              ).map((opt) => (
-                <DropdownMenuItem
-                  key={opt.id}
-                  data-testid={`page-backlinks-mode-${opt.id}`}
-                  active={(settings.backlinksMode ?? 'popover') === opt.id}
-                  onClick={() => onChangeSettings({ backlinksMode: opt.id })}
-                >
-                  Backlinks: {opt.label}
-                </DropdownMenuItem>
-              ))}
-            </>
-          )}
+                ))}
+              </>
+            )}
 
-          {onToggleSuggestingMode &&
-            canSuggest &&
-            matches('Suggest edits', 'track changes review') && (
+            {onToggleSuggestingMode &&
+              canSuggest &&
+              matches('Suggest edits', 'track changes review') && (
+                <div
+                  role="menuitem"
+                  tabIndex={0}
+                  data-testid="page-action-suggest-edits"
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+                  style={{
+                    color: suggestingMode ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                    backgroundColor: suggestingMode
+                      ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
+                      : undefined,
+                  }}
+                  onClick={() => {
+                    onToggleSuggestingMode();
+                    closeMenu();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onToggleSuggestingMode();
+                      closeMenu();
+                    }
+                  }}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+                    <FileDiff size={14} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">Suggest edits</span>
+                  <Switch
+                    checked={suggestingMode}
+                    ariaLabel="Suggest edits"
+                    onCheckedChange={() => {
+                      onToggleSuggestingMode();
+                      closeMenu();
+                    }}
+                  />
+                </div>
+              )}
+
+            {matches('Lock page', 'readonly protect') && (
               <div
                 role="menuitem"
                 tabIndex={0}
-                data-testid="page-action-suggest-edits"
+                data-testid="page-toggle-lock"
                 className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
-                style={{
-                  color: suggestingMode ? 'var(--yesson-accent)' : 'var(--yesson-text)',
-                  backgroundColor: suggestingMode
-                    ? 'var(--yesson-accent-subtle, rgba(35, 131, 226, 0.14))'
-                    : undefined,
-                }}
+                style={{ color: 'var(--yesson-text)' }}
                 onClick={() => {
-                  onToggleSuggestingMode();
+                  onToggleLock();
                   closeMenu();
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onToggleSuggestingMode();
+                    onToggleLock();
                     closeMenu();
                   }
                 }}
               >
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
-                  <FileDiff size={14} />
+                  {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
                 </span>
-                <span className="min-w-0 flex-1 truncate">Suggest edits</span>
+                <span className="min-w-0 flex-1 truncate">Lock page</span>
                 <Switch
-                  checked={suggestingMode}
-                  ariaLabel="Suggest edits"
+                  checked={isLocked}
+                  ariaLabel="Lock page"
                   onCheckedChange={() => {
-                    onToggleSuggestingMode();
+                    onToggleLock();
                     closeMenu();
                   }}
                 />
               </div>
             )}
 
-          {matches('Lock page', 'readonly protect') && (
-            <div
-              role="menuitem"
-              tabIndex={0}
-              data-testid="page-toggle-lock"
-              className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
-              style={{ color: 'var(--yesson-text)' }}
-              onClick={() => {
-                onToggleLock();
-                closeMenu();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onToggleLock();
-                  closeMenu();
-                }
-              }}
-            >
-              <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
-                {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
-              </span>
-              <span className="min-w-0 flex-1 truncate">Lock page</span>
-              <Switch
-                checked={isLocked}
-                ariaLabel="Lock page"
-                onCheckedChange={() => {
-                  onToggleLock();
-                  closeMenu();
-                }}
-              />
-            </div>
-          )}
-
-          {onToggleAvailableOffline &&
-            matches('Available offline', 'offline download sync pin subpages cache') && (
-              <>
-                <div
-                  role="menuitem"
-                  tabIndex={0}
-                  data-testid="page-toggle-available-offline"
-                  data-offline-pinned={isAvailableOffline ? 'true' : 'false'}
-                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
-                  style={{
-                    color: isAvailableOffline ? 'var(--yesson-accent)' : 'var(--yesson-text)',
-                  }}
-                  onClick={() => onToggleAvailableOffline()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onToggleAvailableOffline();
-                    }
-                  }}
-                >
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
-                    <CloudDownload size={14} />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">Available offline</span>
-                  <span onClick={(e) => e.stopPropagation()}>
-                    <Switch
-                      checked={isAvailableOffline}
-                      ariaLabel="Available offline"
-                      onCheckedChange={() => onToggleAvailableOffline()}
-                    />
-                  </span>
-                </div>
-
-                {isAvailableOffline && onToggleIncludeSubpagesOffline && (
+            {onToggleAvailableOffline &&
+              matches('Available offline', 'offline download sync pin subpages cache') && (
+                <>
                   <div
                     role="menuitem"
                     tabIndex={0}
-                    data-testid="page-toggle-offline-subpages"
-                    data-include-subpages={includeSubpagesOffline ? 'true' : 'false'}
-                    className="ml-4 flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-left text-[12px] transition-colors yesson-hover cursor-pointer select-none"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                    onClick={() => onToggleIncludeSubpagesOffline()}
+                    data-testid="page-toggle-available-offline"
+                    data-offline-pinned={isAvailableOffline ? 'true' : 'false'}
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer select-none"
+                    style={{
+                      color: isAvailableOffline ? 'var(--yesson-accent)' : 'var(--yesson-text)',
+                    }}
+                    onClick={() => onToggleAvailableOffline()}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onToggleIncludeSubpagesOffline();
+                        onToggleAvailableOffline();
                       }
                     }}
                   >
-                    <span className="min-w-0 flex-1 truncate">
-                      Include sub-pages{subpageCount > 0 ? ` (${subpageCount})` : ''}
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
+                      <CloudDownload size={14} />
                     </span>
+                    <span className="min-w-0 flex-1 truncate">Available offline</span>
                     <span onClick={(e) => e.stopPropagation()}>
                       <Switch
-                        checked={includeSubpagesOffline}
-                        ariaLabel="Include sub-pages offline"
-                        onCheckedChange={() => onToggleIncludeSubpagesOffline()}
+                        checked={isAvailableOffline}
+                        ariaLabel="Available offline"
+                        onCheckedChange={() => onToggleAvailableOffline()}
                       />
                     </span>
                   </div>
-                )}
-              </>
-            )}
-        </div>
 
-        <DropdownMenuSeparator />
-
-        {/* Connections + Move to Trash + More > */}
-        <div className="space-y-0.5">
-          {workspaceId && activePageId && !normalizedQuery && (
-            <DropdownMenuSub
-              label="Connections"
-              icon={<Plug size={14} />}
-              data-testid="page-menu-connections-trigger"
-              contentTestId="page-menu-connections-submenu"
-              contentClassName="w-[256px] p-1"
-              open={connectionsOpen}
-              onOpenChange={(next) => {
-                setConnectionsOpen(next);
-                if (next) {
-                  setAppearanceOpen(false);
-                  setMoreOpen(false);
-                }
-              }}
-            >
-              <PageConnectionsMenu
-                workspaceId={workspaceId}
-                pageId={activePageId}
-                actorId={actorId}
-                canManage={canManageConnections}
-                onOpenManageSettings={onOpenConnectionsSettings}
-                onCloseMenu={closeMenu}
-              />
-            </DropdownMenuSub>
-          )}
-          {workspaceId &&
-            activePageId &&
-            normalizedQuery &&
-            matches('Add connections', 'integrations api bot oauth') && (
-              <DropdownMenuItem
-                data-testid="page-action-connections"
-                icon={<Plug size={14} />}
-                onClick={() => {
-                  onOpenConnectionsSettings?.();
-                  closeMenu();
-                }}
-              >
-                Add connections
-              </DropdownMenuItem>
-            )}
-          {onOpenVerify &&
-            matches(isVerified ? 'Manage verification' : 'Verify page', 'wiki verified badge') && (
-              <DropdownMenuItem
-                data-testid="page-action-verify"
-                icon={
-                  <BadgeCheck size={14} className={isVerified ? 'text-emerald-500' : undefined} />
-                }
-                onClick={() => {
-                  onOpenVerify();
-                  closeMenu();
-                }}
-              >
-                {isVerified ? 'Manage verification' : 'Verify page'}
-              </DropdownMenuItem>
-            )}
-          {onOpenAnalytics && matches('Page analytics', 'views stats unique viewers edits') && (
-            <DropdownMenuItem
-              data-testid="page-action-analytics"
-              icon={<BarChart2 size={14} />}
-              onClick={() => {
-                onOpenAnalytics();
-                closeMenu();
-              }}
-            >
-              Page analytics
-            </DropdownMenuItem>
-          )}
-          {matches('Move to Trash', 'delete remove') && (
-            <DropdownMenuItem
-              data-testid="page-action-delete"
-              icon={<Trash2 size={14} />}
-              destructive
-              onClick={() => {
-                onDeleteToTrash();
-                closeMenu();
-              }}
-            >
-              Move to Trash
-            </DropdownMenuItem>
-          )}
-
-          {!normalizedQuery ? (
-            <DropdownMenuSub
-              label="More"
-              icon={<MoreHorizontal size={14} />}
-              data-testid="page-menu-more-trigger"
-              contentTestId="page-menu-more-submenu"
-              contentClassName="w-[224px] p-1"
-              open={moreOpen}
-              onOpenChange={(next) => {
-                setMoreOpen(next);
-                if (next) {
-                  setAppearanceOpen(false);
-                  setConnectionsOpen(false);
-                }
-              }}
-            >
-              <DropdownMenuItem
-                data-testid="page-action-export-md"
-                icon={<Download size={14} />}
-                disabled={exportDisabled}
-                title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                onClick={() => {
-                  if (exportDisabled) return;
-                  onExportMarkdown();
-                  closeMenu();
-                }}
-              >
-                Export Markdown
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                data-testid="page-action-export-html"
-                icon={<FileCode2 size={14} />}
-                disabled={exportDisabled}
-                title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                onClick={() => {
-                  if (exportDisabled) return;
-                  onExportHtml();
-                  closeMenu();
-                }}
-              >
-                Export HTML
-              </DropdownMenuItem>
-              {onExportPdf &&
-                (() => {
-                  const pdfItem = (
-                    <DropdownMenuItem
-                      data-testid="page-action-export-pdf"
-                      data-pdf-degraded={pdfDegraded ? 'true' : 'false'}
-                      icon={<FileText size={14} />}
-                      disabled={pdfDisabled}
-                      title={pdfTooltip}
-                      shortcut={pdfDegraded ? 'Unavailable' : undefined}
-                      onClick={() => {
-                        if (pdfDisabled) return;
-                        onExportPdf();
-                        closeMenu();
+                  {isAvailableOffline && onToggleIncludeSubpagesOffline && (
+                    <div
+                      role="menuitem"
+                      tabIndex={0}
+                      data-testid="page-toggle-offline-subpages"
+                      data-include-subpages={includeSubpagesOffline ? 'true' : 'false'}
+                      className="ml-4 flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-left text-[12px] transition-colors yesson-hover cursor-pointer select-none"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                      onClick={() => onToggleIncludeSubpagesOffline()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onToggleIncludeSubpagesOffline();
+                        }
                       }}
                     >
-                      Export PDF
-                    </DropdownMenuItem>
-                  );
-                  return pdfDegraded && pdfTooltip ? (
-                    <Tooltip content={pdfTooltip} side="left" delayMs={150}>
-                      <div className="w-full">{pdfItem}</div>
-                    </Tooltip>
-                  ) : (
-                    pdfItem
-                  );
-                })()}
-              {onOpenBulkExport && (
+                      <span className="min-w-0 flex-1 truncate">
+                        Include sub-pages{subpageCount > 0 ? ` (${subpageCount})` : ''}
+                      </span>
+                      <span onClick={(e) => e.stopPropagation()}>
+                        <Switch
+                          checked={includeSubpagesOffline}
+                          ariaLabel="Include sub-pages offline"
+                          onCheckedChange={() => onToggleIncludeSubpagesOffline()}
+                        />
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+          </div>
+
+          <DropdownMenuSeparator />
+
+          {/* Connections + Move to Trash + More > */}
+          <div className="space-y-0.5">
+            {workspaceId && activePageId && !normalizedQuery && (
+              <DropdownMenuSub
+                label="Connections"
+                icon={<Plug size={14} />}
+                data-testid="page-menu-connections-trigger"
+                contentTestId="page-menu-connections-submenu"
+                contentClassName="w-[256px] p-1"
+                open={connectionsOpen}
+                onOpenChange={(next) => {
+                  setConnectionsOpen(next);
+                  if (next) {
+                    setAppearanceOpen(false);
+                    setMoreOpen(false);
+                  }
+                }}
+              >
+                <PageConnectionsMenu
+                  workspaceId={workspaceId}
+                  pageId={activePageId}
+                  actorId={actorId}
+                  canManage={canManageConnections}
+                  onOpenManageSettings={onOpenConnectionsSettings}
+                  onCloseMenu={closeMenu}
+                />
+              </DropdownMenuSub>
+            )}
+            {workspaceId &&
+              activePageId &&
+              normalizedQuery &&
+              matches('Add connections', 'integrations api bot oauth') && (
                 <DropdownMenuItem
-                  data-testid="page-action-export-bulk"
-                  icon={<FileArchive size={14} />}
-                  disabled={exportDisabled}
-                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  data-testid="page-action-connections"
+                  icon={<Plug size={14} />}
                   onClick={() => {
-                    if (exportDisabled) return;
-                    onOpenBulkExport();
+                    onOpenConnectionsSettings?.();
                     closeMenu();
                   }}
                 >
-                  Export… (Subtree / ZIP)
+                  Add connections
                 </DropdownMenuItem>
               )}
-              {onOpenImport && (
+            {onOpenVerify &&
+              matches(
+                isVerified ? 'Manage verification' : 'Verify page',
+                'wiki verified badge',
+              ) && (
                 <DropdownMenuItem
-                  data-testid="page-action-import"
-                  icon={<Upload size={14} />}
+                  data-testid="page-action-verify"
+                  icon={
+                    <BadgeCheck size={14} className={isVerified ? 'text-emerald-500' : undefined} />
+                  }
                   onClick={() => {
-                    onOpenImport();
+                    onOpenVerify();
                     closeMenu();
                   }}
                 >
-                  Import
+                  {isVerified ? 'Manage verification' : 'Verify page'}
                 </DropdownMenuItem>
               )}
-              {(onToggleLocalGraph || onToggleSplitView) && <DropdownMenuSeparator />}
-              {onToggleLocalGraph && (
-                <DropdownMenuItem
-                  data-testid="page-action-local-graph"
-                  icon={<Network size={14} />}
-                  active={localGraphOpen}
-                  onClick={() => {
-                    onToggleLocalGraph();
-                    closeMenu();
-                  }}
-                >
-                  {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
-                </DropdownMenuItem>
-              )}
-              {onToggleSplitView && (
-                <DropdownMenuItem
-                  data-testid="page-action-split-view"
-                  icon={<Columns2 size={14} />}
-                  active={splitView}
-                  onClick={() => {
-                    onToggleSplitView();
-                    closeMenu();
-                  }}
-                >
-                  {splitView ? 'Close Split View' : 'Open Split View'}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuSub>
-          ) : (
-            <>
-              {matches('Export Markdown', 'download md') && (
+            {onOpenAnalytics && matches('Page analytics', 'views stats unique viewers edits') && (
+              <DropdownMenuItem
+                data-testid="page-action-analytics"
+                icon={<BarChart2 size={14} />}
+                onClick={() => {
+                  onOpenAnalytics();
+                  closeMenu();
+                }}
+              >
+                Page analytics
+              </DropdownMenuItem>
+            )}
+            {matches('Move to Trash', 'delete remove') && (
+              <DropdownMenuItem
+                data-testid="page-action-delete"
+                icon={<Trash2 size={14} />}
+                destructive
+                onClick={() => {
+                  onDeleteToTrash();
+                  closeMenu();
+                }}
+              >
+                Move to Trash
+              </DropdownMenuItem>
+            )}
+
+            {!normalizedQuery ? (
+              <DropdownMenuSub
+                label="More"
+                icon={<MoreHorizontal size={14} />}
+                data-testid="page-menu-more-trigger"
+                contentTestId="page-menu-more-submenu"
+                contentClassName="w-[224px] p-1"
+                open={moreOpen}
+                onOpenChange={(next) => {
+                  setMoreOpen(next);
+                  if (next) {
+                    setAppearanceOpen(false);
+                    setConnectionsOpen(false);
+                  }
+                }}
+              >
                 <DropdownMenuItem
                   data-testid="page-action-export-md"
                   icon={<Download size={14} />}
@@ -982,8 +879,6 @@ export function PageMenu({
                 >
                   Export Markdown
                 </DropdownMenuItem>
-              )}
-              {matches('Export HTML', 'download web') && (
                 <DropdownMenuItem
                   data-testid="page-action-export-html"
                   icon={<FileCode2 size={14} />}
@@ -997,37 +892,34 @@ export function PageMenu({
                 >
                   Export HTML
                 </DropdownMenuItem>
-              )}
-              {onExportPdf &&
-                matches('Export PDF', 'download print pdf') &&
-                (() => {
-                  const pdfItem = (
-                    <DropdownMenuItem
-                      data-testid="page-action-export-pdf"
-                      data-pdf-degraded={pdfDegraded ? 'true' : 'false'}
-                      icon={<FileText size={14} />}
-                      disabled={pdfDisabled}
-                      title={pdfTooltip}
-                      shortcut={pdfDegraded ? 'Unavailable' : undefined}
-                      onClick={() => {
-                        if (pdfDisabled) return;
-                        onExportPdf();
-                        closeMenu();
-                      }}
-                    >
-                      Export PDF
-                    </DropdownMenuItem>
-                  );
-                  return pdfDegraded && pdfTooltip ? (
-                    <Tooltip content={pdfTooltip} side="left" delayMs={150}>
-                      <div className="w-full">{pdfItem}</div>
-                    </Tooltip>
-                  ) : (
-                    pdfItem
-                  );
-                })()}
-              {onOpenBulkExport &&
-                matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
+                {onExportPdf &&
+                  (() => {
+                    const pdfItem = (
+                      <DropdownMenuItem
+                        data-testid="page-action-export-pdf"
+                        data-pdf-degraded={pdfDegraded ? 'true' : 'false'}
+                        icon={<FileText size={14} />}
+                        disabled={pdfDisabled}
+                        title={pdfTooltip}
+                        shortcut={pdfDegraded ? 'Unavailable' : undefined}
+                        onClick={() => {
+                          if (pdfDisabled) return;
+                          onExportPdf();
+                          closeMenu();
+                        }}
+                      >
+                        Export PDF
+                      </DropdownMenuItem>
+                    );
+                    return pdfDegraded && pdfTooltip ? (
+                      <Tooltip content={pdfTooltip} side="left" delayMs={150}>
+                        <div className="w-full">{pdfItem}</div>
+                      </Tooltip>
+                    ) : (
+                      pdfItem
+                    );
+                  })()}
+                {onOpenBulkExport && (
                   <DropdownMenuItem
                     data-testid="page-action-export-bulk"
                     icon={<FileArchive size={14} />}
@@ -1042,66 +934,183 @@ export function PageMenu({
                     Export… (Subtree / ZIP)
                   </DropdownMenuItem>
                 )}
-              {onOpenImport && matches('Import', 'notion obsidian markdown') && (
-                <DropdownMenuItem
-                  data-testid="page-action-import"
-                  icon={<Upload size={14} />}
-                  onClick={() => {
-                    onOpenImport();
-                    closeMenu();
-                  }}
-                >
-                  Import
-                </DropdownMenuItem>
-              )}
-              {onToggleLocalGraph && matches('Local Graph', 'links connections') && (
-                <DropdownMenuItem
-                  data-testid="page-action-local-graph"
-                  icon={<Network size={14} />}
-                  active={localGraphOpen}
-                  onClick={() => {
-                    onToggleLocalGraph();
-                    closeMenu();
-                  }}
-                >
-                  {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
-                </DropdownMenuItem>
-              )}
-              {onToggleSplitView && matches('Split View', 'side by side pane') && (
-                <DropdownMenuItem
-                  data-testid="page-action-split-view"
-                  icon={<Columns2 size={14} />}
-                  active={splitView}
-                  onClick={() => {
-                    onToggleSplitView();
-                    closeMenu();
-                  }}
-                >
-                  {splitView ? 'Close Split View' : 'Open Split View'}
-                </DropdownMenuItem>
-              )}
-            </>
-          )}
-        </div>
+                {onOpenImport && (
+                  <DropdownMenuItem
+                    data-testid="page-action-import"
+                    icon={<Upload size={14} />}
+                    onClick={() => {
+                      onOpenImport();
+                      closeMenu();
+                    }}
+                  >
+                    Import
+                  </DropdownMenuItem>
+                )}
+                {(onToggleLocalGraph || onToggleSplitView) && <DropdownMenuSeparator />}
+                {onToggleLocalGraph && (
+                  <DropdownMenuItem
+                    data-testid="page-action-local-graph"
+                    icon={<Network size={14} />}
+                    active={localGraphOpen}
+                    onClick={() => {
+                      onToggleLocalGraph();
+                      closeMenu();
+                    }}
+                  >
+                    {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
+                  </DropdownMenuItem>
+                )}
+                {onToggleSplitView && (
+                  <DropdownMenuItem
+                    data-testid="page-action-split-view"
+                    icon={<Columns2 size={14} />}
+                    active={splitView}
+                    onClick={() => {
+                      onToggleSplitView();
+                      closeMenu();
+                    }}
+                  >
+                    {splitView ? 'Close Split View' : 'Open Split View'}
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuSub>
+            ) : (
+              <>
+                {matches('Export Markdown', 'download md') && (
+                  <DropdownMenuItem
+                    data-testid="page-action-export-md"
+                    icon={<Download size={14} />}
+                    disabled={exportDisabled}
+                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    onClick={() => {
+                      if (exportDisabled) return;
+                      onExportMarkdown();
+                      closeMenu();
+                    }}
+                  >
+                    Export Markdown
+                  </DropdownMenuItem>
+                )}
+                {matches('Export HTML', 'download web') && (
+                  <DropdownMenuItem
+                    data-testid="page-action-export-html"
+                    icon={<FileCode2 size={14} />}
+                    disabled={exportDisabled}
+                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    onClick={() => {
+                      if (exportDisabled) return;
+                      onExportHtml();
+                      closeMenu();
+                    }}
+                  >
+                    Export HTML
+                  </DropdownMenuItem>
+                )}
+                {onExportPdf &&
+                  matches('Export PDF', 'download print pdf') &&
+                  (() => {
+                    const pdfItem = (
+                      <DropdownMenuItem
+                        data-testid="page-action-export-pdf"
+                        data-pdf-degraded={pdfDegraded ? 'true' : 'false'}
+                        icon={<FileText size={14} />}
+                        disabled={pdfDisabled}
+                        title={pdfTooltip}
+                        shortcut={pdfDegraded ? 'Unavailable' : undefined}
+                        onClick={() => {
+                          if (pdfDisabled) return;
+                          onExportPdf();
+                          closeMenu();
+                        }}
+                      >
+                        Export PDF
+                      </DropdownMenuItem>
+                    );
+                    return pdfDegraded && pdfTooltip ? (
+                      <Tooltip content={pdfTooltip} side="left" delayMs={150}>
+                        <div className="w-full">{pdfItem}</div>
+                      </Tooltip>
+                    ) : (
+                      pdfItem
+                    );
+                  })()}
+                {onOpenBulkExport &&
+                  matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
+                    <DropdownMenuItem
+                      data-testid="page-action-export-bulk"
+                      icon={<FileArchive size={14} />}
+                      disabled={exportDisabled}
+                      title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                      onClick={() => {
+                        if (exportDisabled) return;
+                        onOpenBulkExport();
+                        closeMenu();
+                      }}
+                    >
+                      Export… (Subtree / ZIP)
+                    </DropdownMenuItem>
+                  )}
+                {onOpenImport && matches('Import', 'notion obsidian markdown') && (
+                  <DropdownMenuItem
+                    data-testid="page-action-import"
+                    icon={<Upload size={14} />}
+                    onClick={() => {
+                      onOpenImport();
+                      closeMenu();
+                    }}
+                  >
+                    Import
+                  </DropdownMenuItem>
+                )}
+                {onToggleLocalGraph && matches('Local Graph', 'links connections') && (
+                  <DropdownMenuItem
+                    data-testid="page-action-local-graph"
+                    icon={<Network size={14} />}
+                    active={localGraphOpen}
+                    onClick={() => {
+                      onToggleLocalGraph();
+                      closeMenu();
+                    }}
+                  >
+                    {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
+                  </DropdownMenuItem>
+                )}
+                {onToggleSplitView && matches('Split View', 'side by side pane') && (
+                  <DropdownMenuItem
+                    data-testid="page-action-split-view"
+                    icon={<Columns2 size={14} />}
+                    active={splitView}
+                    onClick={() => {
+                      onToggleSplitView();
+                      closeMenu();
+                    }}
+                  >
+                    {splitView ? 'Close Split View' : 'Open Split View'}
+                  </DropdownMenuItem>
+                )}
+              </>
+            )}
+          </div>
 
-        {/* Footer: Last edited + Word count */}
-        <div
-          data-testid="page-word-count"
-          className="mt-1.5 border-t px-2.5 pb-1 pt-2 text-[11px] leading-relaxed"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            color: 'var(--yesson-text-muted)',
-          }}
-        >
-          <div>
-            Word count: <span className="font-medium">{wordCount}</span> words · {charCount} chars
+          {/* Footer: Last edited + Word count */}
+          <div
+            data-testid="page-word-count"
+            className="mt-1.5 border-t px-2.5 pb-1 pt-2 text-[11px] leading-relaxed"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              color: 'var(--yesson-text-muted)',
+            }}
+          >
+            <div>
+              Word count: <span className="font-medium">{wordCount}</span> words · {charCount} chars
+            </div>
+            <div>
+              Last edited {lastEditedBy ? `by ${lastEditedBy} ` : ''}
+              {formatEditedFooter(lastEditedAt)}
+            </div>
           </div>
-          <div>
-            Last edited {lastEditedBy ? `by ${lastEditedBy} ` : ''}
-            {formatEditedFooter(lastEditedAt)}
-          </div>
-        </div>
-      </Popover>
+        </Popover>
+      )}
     </>
   );
 }

@@ -349,32 +349,6 @@ export async function aggregateDatabaseChart(
     );
   }
 
-  // Fetch all filtered & evaluated rows via the existing query engine (batched pagination)
-  const allRows: DatabaseRow[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < 200; page++) {
-    const queryResult = await databasesService.queryCollection(
-      collectionId,
-      {
-        workspace_id: req.workspace_id,
-        ...(req.view_id ? { view_id: req.view_id } : {}),
-        ...(req.filter !== undefined ? { filter: req.filter } : {}),
-        cursor,
-        page_size: 1000,
-        include_total: false,
-        timezone: req.timezone ?? 'UTC',
-        ...(req.actor_id !== undefined ? { actor_id: req.actor_id } : {}),
-        ...(req.now ? { now: req.now } : {}),
-      },
-      aclOptions,
-    );
-    allRows.push(...queryResult.results);
-    if (!queryResult.has_more || !queryResult.next_cursor) {
-      break;
-    }
-    cursor = queryResult.next_cursor;
-  }
-
   const xOptions = extractOptionLookup(xProp);
   const groupOptions = groupProp ? extractOptionLookup(groupProp) : new Map();
 
@@ -401,42 +375,74 @@ export async function aggregateDatabaseChart(
   const dateBucket = req.date_bucket ?? 'month';
   const timezone = req.timezone ?? 'UTC';
 
-  for (const row of allRows) {
-    const xDims = extractDimensionKeys(row, xProp, xOptions, dateBucket, timezone);
-    const seriesDims: Array<{ key: string; label: string; color?: string }> = groupProp
-      ? extractDimensionKeys(row, groupProp, groupOptions, dateBucket, timezone)
-      : [{ key: defaultSeriesKey, label: seriesMap.get(defaultSeriesKey)!.label }];
-    const yNum = extractNumericValue(row, yProp);
+  // Stream-accumulate bounded pages directly into bucketMap instead of buffering unbounded rows in RAM
+  const MAX_CHART_SCAN_ROWS = 25_000;
+  const CHART_PAGE_SIZE = 1000;
+  const maxPages = Math.ceil(MAX_CHART_SCAN_ROWS / CHART_PAGE_SIZE);
+  let totalRowsScanned = 0;
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page++) {
+    const remaining = MAX_CHART_SCAN_ROWS - totalRowsScanned;
+    if (remaining <= 0) break;
+    const queryResult = await databasesService.queryCollection(
+      collectionId,
+      {
+        workspace_id: req.workspace_id,
+        ...(req.view_id ? { view_id: req.view_id } : {}),
+        ...(req.filter !== undefined ? { filter: req.filter } : {}),
+        cursor,
+        page_size: Math.min(CHART_PAGE_SIZE, remaining),
+        include_total: false,
+        timezone,
+        ...(req.actor_id !== undefined ? { actor_id: req.actor_id } : {}),
+        ...(req.now ? { now: req.now } : {}),
+      },
+      aclOptions,
+    );
 
-    for (const xDim of xDims) {
-      let bucket = bucketMap.get(xDim.key);
-      if (!bucket) {
-        bucket = {
-          key: xDim.key,
-          label: xDim.label,
-          totalAcc: createAccumulator(),
-          seriesAcc: new Map(),
-        };
-        bucketMap.set(xDim.key, bucket);
-      }
-      pushAccumulator(bucket.totalAcc, yNum);
+    for (const row of queryResult.results) {
+      totalRowsScanned += 1;
+      const xDims = extractDimensionKeys(row, xProp, xOptions, dateBucket, timezone);
+      const seriesDims: Array<{ key: string; label: string; color?: string }> = groupProp
+        ? extractDimensionKeys(row, groupProp, groupOptions, dateBucket, timezone)
+        : [{ key: defaultSeriesKey, label: seriesMap.get(defaultSeriesKey)!.label }];
+      const yNum = extractNumericValue(row, yProp);
 
-      for (const sDim of seriesDims) {
-        if (!seriesMap.has(sDim.key)) {
-          seriesMap.set(sDim.key, {
-            key: sDim.key,
-            label: sDim.label,
-            ...(sDim.color ? { color: sDim.color } : {}),
-          });
+      for (const xDim of xDims) {
+        let bucket = bucketMap.get(xDim.key);
+        if (!bucket) {
+          bucket = {
+            key: xDim.key,
+            label: xDim.label,
+            totalAcc: createAccumulator(),
+            seriesAcc: new Map(),
+          };
+          bucketMap.set(xDim.key, bucket);
         }
-        let sAcc = bucket.seriesAcc.get(sDim.key);
-        if (!sAcc) {
-          sAcc = createAccumulator();
-          bucket.seriesAcc.set(sDim.key, sAcc);
+        pushAccumulator(bucket.totalAcc, yNum);
+
+        for (const sDim of seriesDims) {
+          if (!seriesMap.has(sDim.key)) {
+            seriesMap.set(sDim.key, {
+              key: sDim.key,
+              label: sDim.label,
+              ...(sDim.color ? { color: sDim.color } : {}),
+            });
+          }
+          let sAcc = bucket.seriesAcc.get(sDim.key);
+          if (!sAcc) {
+            sAcc = createAccumulator();
+            bucket.seriesAcc.set(sDim.key, sAcc);
+          }
+          pushAccumulator(sAcc, yNum);
         }
-        pushAccumulator(sAcc, yNum);
       }
     }
+
+    if (!queryResult.has_more || !queryResult.next_cursor) {
+      break;
+    }
+    cursor = queryResult.next_cursor;
   }
 
   const series = Array.from(seriesMap.values());
@@ -478,7 +484,7 @@ export async function aggregateDatabaseChart(
   return {
     buckets,
     series,
-    total_rows: allRows.length,
+    total_rows: totalRowsScanned,
     aggregation: req.aggregation,
     x_property_id: xProp.id,
     y_property_id: yProp?.id ?? null,

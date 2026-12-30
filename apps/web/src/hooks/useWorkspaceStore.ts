@@ -8,6 +8,8 @@ import {
   type PageVerification,
   type TeamspaceSecurityPolicy,
   type VerificationPreset,
+  WorkspaceGroupListResponseSchema,
+  WorkspaceMemberListResponseSchema,
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -47,6 +49,8 @@ import {
   readStoredActiveWorkspaceId,
   writeStoredActiveWorkspaceId,
 } from '../lib/workspace-adapter';
+import { type ClientWorkspaceGroup, DEFAULT_WORKSPACE_GROUPS } from '../lib/sharing';
+import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from '../types/inbox';
 import { DEFAULT_PAGE_SETTINGS, iconToShortString, type WorkspacePageRecord } from '../types/page';
 import type {
   NavLocation,
@@ -196,6 +200,102 @@ export function useWorkspaceStore({
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [livePeople, setLivePeople] = useState<WorkspacePerson[] | null>(null);
+  const [liveGroups, setLiveGroups] = useState<ClientWorkspaceGroup[] | null>(null);
+
+  // Fetch live workspace members & groups in server-api mode so authenticated workspaces
+  // never display hardcoded placeholder people/groups (BUG-042).
+  useEffect(() => {
+    if (adapterMode !== 'server-api' || !isUuidV7(activeWorkspaceId) || !isOnline || !authReady) {
+      if (adapterMode !== 'server-api') {
+        setLivePeople(null);
+        setLiveGroups(null);
+      }
+      return;
+    }
+    let cancelled = false;
+    const serverRoot = getServerRootUrl();
+    const wsId = encodeURIComponent(activeWorkspaceId);
+    void Promise.allSettled([
+      apiFetch(`${serverRoot}/api/workspaces/${wsId}/members`),
+      apiFetch(`${serverRoot}/api/workspaces/${wsId}/groups`),
+    ]).then(async ([membersOutcome, groupsOutcome]) => {
+      if (cancelled) return;
+      if (membersOutcome.status === 'fulfilled' && membersOutcome.value.ok) {
+        try {
+          const parsed = WorkspaceMemberListResponseSchema.safeParse(
+            await membersOutcome.value.json(),
+          );
+          if (parsed.success && !cancelled) {
+            const mapped: WorkspacePerson[] = parsed.data.results.map((m) => {
+              const displayName = m.user?.name || m.user?.email || `Member ${m.user_id.slice(-6)}`;
+              const handle =
+                m.user?.email?.split('@')[0] ||
+                displayName.toLowerCase().replace(/[^a-z0-9]+/g, '') ||
+                m.user_id.slice(0, 8);
+              return {
+                id: m.user_id,
+                name: displayName,
+                handle,
+                avatar: m.user?.avatar_url || displayName.slice(0, 1).toUpperCase() || '👤',
+              };
+            });
+            setLivePeople(mapped);
+          }
+        } catch {
+          // ignore malformed payload
+        }
+      }
+      if (groupsOutcome.status === 'fulfilled' && groupsOutcome.value.ok) {
+        try {
+          const parsed = WorkspaceGroupListResponseSchema.safeParse(
+            await groupsOutcome.value.json(),
+          );
+          if (parsed.success && !cancelled) {
+            const mapped: ClientWorkspaceGroup[] = parsed.data.results.map((g) => ({
+              id: g.id,
+              name: g.name,
+              icon: g.icon || '👥',
+              memberCount: g.member_ids?.length ?? 0,
+            }));
+            setLiveGroups(mapped);
+          }
+        } catch {
+          // ignore malformed payload
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, adapterMode, authReady, isOnline]);
+
+  const workspacePeople = useMemo<readonly WorkspacePerson[]>(() => {
+    if (adapterMode !== 'server-api') {
+      return DEFAULT_WORKSPACE_PEOPLE;
+    }
+    if (livePeople && livePeople.length > 0) {
+      return livePeople;
+    }
+    if (currentUserId) {
+      return [
+        {
+          id: currentUserId,
+          name: currentUserName || 'You',
+          handle: (currentUserName || 'you').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'you',
+          avatar: (currentUserName || 'Y').slice(0, 1).toUpperCase(),
+        },
+      ];
+    }
+    return [];
+  }, [adapterMode, currentUserId, currentUserName, livePeople]);
+
+  const workspaceGroups = useMemo<readonly ClientWorkspaceGroup[]>(() => {
+    if (adapterMode !== 'server-api') {
+      return DEFAULT_WORKSPACE_GROUPS;
+    }
+    return liveGroups ?? [];
+  }, [adapterMode, liveGroups]);
 
   const hydrationEpochRef = useRef(0);
   const suppressNextNavTreeWriteRef = useRef(false);
@@ -925,6 +1025,8 @@ export function useWorkspaceStore({
     statusError,
     setStatusError,
     statusLoading,
+    workspacePeople,
+    workspaceGroups,
     loadStatus,
     reloadWorkspaceAdapter,
     handleSelectWorkspace,

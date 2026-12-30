@@ -123,10 +123,7 @@ import {
   stampDynamicMentionsInYjsSnapshot,
 } from './recurring-templates.js';
 import { applyDependencyAutoShifts } from './sub-items-dependencies.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function toNullableIso(value: Date | string | null): string | null {
   return value === null ? null : toIso(value);
@@ -3741,6 +3738,27 @@ export class DatabasesService {
 
     const collectionIds = activeTaskCollections.map((c) => c.id);
     const blockIds = activeTaskCollections.map((c) => c.block_id);
+    const MAX_MY_TASKS_SCAN_ROWS = 5_000;
+
+    let rowsQuery = this.db
+      .selectFrom('block')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('type', '=', 'row')
+      .where('parent_id', 'in', blockIds)
+      .where('deleted_at', 'is', null);
+
+    if (options.readableBlockIds && options.readableBlockIds.size <= MAX_MY_TASKS_SCAN_ROWS) {
+      if (options.readableBlockIds.size === 0) {
+        return {
+          object: 'list',
+          results: [],
+          connected_databases: [],
+          total: 0,
+        };
+      }
+      rowsQuery = rowsQuery.where('id', 'in', Array.from(options.readableBlockIds));
+    }
 
     const [propDefs, rows] = await Promise.all([
       this.db
@@ -3749,14 +3767,7 @@ export class DatabasesService {
         .where('workspace_id', '=', workspaceId)
         .where('collection_id', 'in', collectionIds)
         .execute(),
-      this.db
-        .selectFrom('block')
-        .selectAll()
-        .where('workspace_id', '=', workspaceId)
-        .where('type', '=', 'row')
-        .where('parent_id', 'in', blockIds)
-        .where('deleted_at', 'is', null)
-        .execute(),
+      rowsQuery.orderBy('updated_at', 'desc').limit(MAX_MY_TASKS_SCAN_ROWS).execute(),
     ]);
 
     const propById = new Map(propDefs.map((p) => [p.id, p]));

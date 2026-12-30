@@ -596,14 +596,16 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-500/15">
             <div
               data-testid="import-progress-bar-fill"
-              className={`h-full transition-all duration-300 ${
+              className={`h-full w-full origin-left transition-transform duration-300 ${
                 activeJob.status === 'failed'
                   ? 'bg-red-500'
                   : activeJob.status === 'completed'
                     ? 'bg-emerald-500'
                     : 'bg-blue-500'
               }`}
-              style={{ width: `${Math.min(100, Math.max(0, activeJob.stats.percent))}%` }}
+              style={{
+                transform: `scaleX(${Math.min(100, Math.max(0, activeJob.stats.percent)) / 100})`,
+              }}
             />
           </div>
 

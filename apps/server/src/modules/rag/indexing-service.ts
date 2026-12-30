@@ -38,6 +38,7 @@ import {
   type ExternalRerankEgressAuditPayload,
   createRerankProviderFromConfig,
 } from './rerank-provider.js';
+import { toIso } from '../../lib/helpers.js';
 
 export interface SyncPageChunksResult {
   readonly embedded: number;
@@ -81,10 +82,6 @@ export interface RagIndexingServiceOptions {
 
 export interface SyncPageChunksOptions {
   readonly forceReembed?: boolean;
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function parseHeadingPath(raw: string[] | string): string[] {

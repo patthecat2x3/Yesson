@@ -12,12 +12,9 @@ import {
   dropPropertyExpressionIndexes,
 } from '../databases/indexes.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import { toIso } from '../../lib/helpers.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 function defaultRetentionPolicy(workspaceId: string): WorkspaceRetentionPolicy {
   return {

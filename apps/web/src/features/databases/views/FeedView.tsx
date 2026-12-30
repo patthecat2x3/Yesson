@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor } from '@yesson/contracts';
 import type { JSONContent } from '@yesson/editor';
 import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
@@ -81,6 +82,57 @@ function getRowSnippet(row: ClientDatabaseRow): string {
   return '';
 }
 
+const FEED_VIRTUAL_THRESHOLD = 30;
+
+function VirtualizedFeedList({
+  rows,
+  renderCard,
+}: {
+  rows: readonly EvaluatedRow[];
+  renderCard: (er: EvaluatedRow) => React.ReactNode;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 180,
+    overscan: 5,
+    initialRect: { width: 760, height: 680 },
+  });
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="feed-virtual-scroll-container"
+      className="max-h-[680px] overflow-y-auto pr-1"
+    >
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((vItem) => {
+          const er = rows[vItem.index];
+          if (!er) return null;
+          return (
+            <div
+              key={er.row.id}
+              data-index={vItem.index}
+              ref={virtualizer.measureElement}
+              className="pb-3"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                transform: `translateY(${vItem.start}px)`,
+              }}
+            >
+              {renderCard(er)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function FeedView({
   collection,
   allCollections,
@@ -136,6 +188,138 @@ export function FeedView({
     });
     setDraftTitle('');
     setDraftBody('');
+  };
+
+  const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+
+  const renderFeedCard = (er: EvaluatedRow) => {
+    const author = peopleById.get(er.row.createdBy);
+    const snippet = getRowSnippet(er.row);
+    return (
+      <article
+        key={er.row.id}
+        data-testid={`feed-card-${er.row.id}`}
+        className="group/feedcard relative rounded-[10px] border p-4 shadow-2xs transition hover:shadow-xs"
+        style={{
+          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg)',
+          color: 'var(--yesson-text)',
+        }}
+      >
+        <button
+          ref={(el) => {
+            menuRefs.current[er.row.id] = el;
+          }}
+          type="button"
+          aria-label="Entry actions"
+          onClick={() => setMenuRowId((prev) => (prev === er.row.id ? null : er.row.id))}
+          className="absolute right-3 top-3 rounded p-1 opacity-0 transition-opacity yesson-hover group-hover/feedcard:opacity-100 cursor-pointer"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          <MoreHorizontal className="h-3.5 w-3.5" />
+        </button>
+
+        {er.row.cover && (
+          <div
+            className="mb-3 h-28 w-full rounded-[8px]"
+            style={{ background: er.row.cover, backgroundSize: 'cover' }}
+          />
+        )}
+
+        {(cfg.showAuthor || cfg.showTimestamps) && (
+          <div
+            className="mb-2 flex flex-wrap items-center gap-2 text-xs"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            {cfg.showAuthor && (
+              <span
+                data-testid={`feed-author-${er.row.id}`}
+                className="inline-flex items-center gap-1.5 font-medium"
+                style={{ color: 'var(--yesson-text)' }}
+              >
+                <span
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-[11px]"
+                  style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+                >
+                  {author?.avatar ?? '👤'}
+                </span>
+                <span>{author?.name ?? er.row.createdBy}</span>
+              </span>
+            )}
+            {cfg.showTimestamps && (
+              <span
+                data-testid={`feed-timestamp-${er.row.id}`}
+                className="inline-flex items-center gap-1 text-[11px]"
+                title={`Created ${er.row.createdAt} · Updated ${er.row.updatedAt}`}
+              >
+                <Clock className="h-3 w-3" />
+                <span>{formatRelativeOrDate(er.row.createdAt)}</span>
+              </span>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid={`feed-title-${er.row.id}`}
+          onClick={() => onOpenRow(er.row.id)}
+          className="mb-1.5 flex items-center gap-2 text-left text-base font-semibold hover:underline cursor-pointer"
+          style={{ color: 'var(--yesson-text)' }}
+        >
+          {er.row.icon ? (
+            <span>{er.row.icon}</span>
+          ) : (
+            <FileText className="h-4 w-4 shrink-0 opacity-60" />
+          )}
+          <span>{er.row.title || 'Untitled'}</span>
+        </button>
+
+        {cfg.showSnippet && snippet && (
+          <p
+            data-testid={`feed-snippet-${er.row.id}`}
+            className="mb-3 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            {snippet}
+          </p>
+        )}
+
+        {secondaryProps.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-2.5"
+            style={{ borderColor: 'var(--yesson-border-subtle)' }}
+          >
+            {secondaryProps.map((prop) => (
+              <div key={prop.id} className="flex items-center gap-1.5 text-xs">
+                <span
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {prop.name}:
+                </span>
+                <div className="min-w-[40px]">
+                  <PropertyEditor
+                    property={prop}
+                    evalRow={er}
+                    collection={collection}
+                    allCollections={allCollections}
+                    people={people}
+                    compact
+                    startOfWeek={startOfWeek}
+                    workspaceId={workspaceId}
+                    apiBaseUrl={apiBaseUrl}
+                    onUpdateRow={(patch) => onUpdateRow(er.row.id, patch)}
+                    onAddSelectOption={onAddSelectOption}
+                    onOpenRelatedRow={onOpenRelatedRow}
+                    onEditFormula={onEditFormula}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </article>
+    );
   };
 
   return (
@@ -213,138 +397,10 @@ export function FeedView({
         >
           No entries yet. Use the composer above to add one.
         </div>
+      ) : orderedRows.length > FEED_VIRTUAL_THRESHOLD ? (
+        <VirtualizedFeedList rows={orderedRows} renderCard={renderFeedCard} />
       ) : (
-        <div className="flex flex-col gap-3">
-          {orderedRows.map((er) => {
-            const author = people.find((p) => p.id === er.row.createdBy);
-            const snippet = getRowSnippet(er.row);
-            return (
-              <article
-                key={er.row.id}
-                data-testid={`feed-card-${er.row.id}`}
-                className="group/feedcard relative rounded-[10px] border p-4 shadow-2xs transition hover:shadow-xs"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  backgroundColor: 'var(--yesson-bg)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                <button
-                  ref={(el) => {
-                    menuRefs.current[er.row.id] = el;
-                  }}
-                  type="button"
-                  aria-label="Entry actions"
-                  onClick={() => setMenuRowId((prev) => (prev === er.row.id ? null : er.row.id))}
-                  className="absolute right-3 top-3 rounded p-1 opacity-0 transition-opacity yesson-hover group-hover/feedcard:opacity-100 cursor-pointer"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  <MoreHorizontal className="h-3.5 w-3.5" />
-                </button>
-
-                {er.row.cover && (
-                  <div
-                    className="mb-3 h-28 w-full rounded-[8px]"
-                    style={{ background: er.row.cover, backgroundSize: 'cover' }}
-                  />
-                )}
-
-                {(cfg.showAuthor || cfg.showTimestamps) && (
-                  <div
-                    className="mb-2 flex flex-wrap items-center gap-2 text-xs"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    {cfg.showAuthor && (
-                      <span
-                        data-testid={`feed-author-${er.row.id}`}
-                        className="inline-flex items-center gap-1.5 font-medium"
-                        style={{ color: 'var(--yesson-text)' }}
-                      >
-                        <span
-                          className="flex h-5 w-5 items-center justify-center rounded-full text-[11px]"
-                          style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
-                        >
-                          {author?.avatar ?? '👤'}
-                        </span>
-                        <span>{author?.name ?? er.row.createdBy}</span>
-                      </span>
-                    )}
-                    {cfg.showTimestamps && (
-                      <span
-                        data-testid={`feed-timestamp-${er.row.id}`}
-                        className="inline-flex items-center gap-1 text-[11px]"
-                        title={`Created ${er.row.createdAt} · Updated ${er.row.updatedAt}`}
-                      >
-                        <Clock className="h-3 w-3" />
-                        <span>{formatRelativeOrDate(er.row.createdAt)}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  data-testid={`feed-title-${er.row.id}`}
-                  onClick={() => onOpenRow(er.row.id)}
-                  className="mb-1.5 flex items-center gap-2 text-left text-base font-semibold hover:underline cursor-pointer"
-                  style={{ color: 'var(--yesson-text)' }}
-                >
-                  {er.row.icon ? (
-                    <span>{er.row.icon}</span>
-                  ) : (
-                    <FileText className="h-4 w-4 shrink-0 opacity-60" />
-                  )}
-                  <span>{er.row.title || 'Untitled'}</span>
-                </button>
-
-                {cfg.showSnippet && snippet && (
-                  <p
-                    data-testid={`feed-snippet-${er.row.id}`}
-                    className="mb-3 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    {snippet}
-                  </p>
-                )}
-
-                {secondaryProps.length > 0 && (
-                  <div
-                    className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-2.5"
-                    style={{ borderColor: 'var(--yesson-border-subtle)' }}
-                  >
-                    {secondaryProps.map((prop) => (
-                      <div key={prop.id} className="flex items-center gap-1.5 text-xs">
-                        <span
-                          className="text-[11px] font-medium"
-                          style={{ color: 'var(--yesson-text-muted)' }}
-                        >
-                          {prop.name}:
-                        </span>
-                        <div className="min-w-[40px]">
-                          <PropertyEditor
-                            property={prop}
-                            evalRow={er}
-                            collection={collection}
-                            allCollections={allCollections}
-                            people={people}
-                            compact
-                            startOfWeek={startOfWeek}
-                            workspaceId={workspaceId}
-                            apiBaseUrl={apiBaseUrl}
-                            onUpdateRow={(patch) => onUpdateRow(er.row.id, patch)}
-                            onAddSelectOption={onAddSelectOption}
-                            onOpenRelatedRow={onOpenRelatedRow}
-                            onEditFormula={onEditFormula}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
+        <div className="flex flex-col gap-3">{orderedRows.map(renderFeedCard)}</div>
       )}
 
       {menuRowId && (

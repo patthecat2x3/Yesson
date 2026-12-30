@@ -24,6 +24,7 @@ import * as m0021 from './migrations/0021_audit_hash_chain_and_key_metadata.js';
 import * as m0022 from './migrations/0022_search_scale_indexes.js';
 import * as m0023 from './migrations/0023_rag_chunks_and_embeddings.js';
 import * as m0024 from './migrations/0024_blob_asset_block_ownership.js';
+import * as m0025 from './migrations/0025_synced_block_state.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -50,6 +51,7 @@ export const migrations: Record<string, Migration> = {
   '0022_search_scale_indexes': m0022,
   '0023_rag_chunks_and_embeddings': m0023,
   '0024_blob_asset_block_ownership': m0024,
+  '0025_synced_block_state': m0025,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

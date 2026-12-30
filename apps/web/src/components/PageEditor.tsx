@@ -40,6 +40,7 @@ import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-rea
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_PAGE_TITLE_LENGTH } from '../hooks/usePagesController';
 import { apiFetch } from '../lib/api-fetch';
+import { areTestHooksEnabled } from '../lib/test-hooks';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 import { loadLastUsedColor, saveLastUsedColor } from '../lib/shortcuts';
 import {
@@ -501,6 +502,8 @@ export function PageEditor({
 
   const pageTitle = controlledTitle ?? localTitle;
   const setPageTitle = onChangeTitle ?? setLocalTitle;
+  const setPageTitleRef = useRef(setPageTitle);
+  setPageTitleRef.current = setPageTitle;
   const pageIcon = controlledIcon !== undefined ? controlledIcon : localIcon;
   const setPageIcon = onChangeIcon ?? setLocalIcon;
   const pageCover = controlledCover !== undefined ? controlledCover : localCover;
@@ -509,20 +512,148 @@ export function PageEditor({
   const isLocked = controlledLocked ?? false;
   const effectiveReadOnly = isLocked || !canEdit;
 
+  // Local title draft + debounced commit eliminates per-keystroke App root re-renders
+  // and full-workspace Y.Doc/link-index walks while preserving immediate local feedback (PERF-006).
+  const [titleDraftState, setTitleDraftState] = useState<{ pageId: string; value: string }>(() => ({
+    pageId,
+    value: pageTitle,
+  }));
+  const titleDraft = titleDraftState.pageId === pageId ? titleDraftState.value : pageTitle;
+  const titleDraftRef = useRef(titleDraft);
+  titleDraftRef.current = titleDraft;
+  const titleCommitTimerRef = useRef<number | null>(null);
+  const titlePendingCommitRef = useRef<{ value: string; commit: (next: string) => void } | null>(
+    null,
+  );
+  const lastTitlePageIdRef = useRef(pageId);
+
+  const flushTitleCommit = useCallback(() => {
+    if (titleCommitTimerRef.current !== null) {
+      window.clearTimeout(titleCommitTimerRef.current);
+      titleCommitTimerRef.current = null;
+    }
+    if (titlePendingCommitRef.current !== null) {
+      const pending = titlePendingCommitRef.current;
+      titlePendingCommitRef.current = null;
+      pending.commit(pending.value);
+    }
+  }, []);
+
+  const handleTitleDraftChange = useCallback(
+    (nextRaw: string) => {
+      const cleaned = nextRaw.replace(/\r?\n/g, '').slice(0, MAX_PAGE_TITLE_LENGTH);
+      setTitleDraftState({ pageId, value: cleaned });
+      titlePendingCommitRef.current = { value: cleaned, commit: setPageTitleRef.current };
+      if (titleCommitTimerRef.current !== null) {
+        window.clearTimeout(titleCommitTimerRef.current);
+      }
+      titleCommitTimerRef.current = window.setTimeout(() => {
+        titleCommitTimerRef.current = null;
+        const pending = titlePendingCommitRef.current;
+        titlePendingCommitRef.current = null;
+        if (pending !== null) {
+          pending.commit(pending.value);
+        }
+      }, 100);
+    },
+    [pageId],
+  );
+
+  useEffect(() => {
+    if (lastTitlePageIdRef.current !== pageId) {
+      if (titlePendingCommitRef.current !== null) {
+        flushTitleCommit();
+      }
+      lastTitlePageIdRef.current = pageId;
+      return;
+    }
+    // Only pull external updates on the same page when no local keystroke commit is pending
+    if (titlePendingCommitRef.current === null && pageTitle !== titleDraftRef.current) {
+      setTitleDraftState({ pageId, value: pageTitle });
+    }
+  }, [flushTitleCommit, pageId, pageTitle]);
+
+  useEffect(() => {
+    return () => {
+      flushTitleCommit();
+    };
+  }, [flushTitleCommit]);
+
   useEffect(() => {
     setDiscussionsRevealed(false);
   }, [pageId]);
 
   const MAX_TITLE_TEXTAREA_HEIGHT_PX = 240;
+  const lastMeasuredTitleLenRef = useRef<number>(titleDraft.length);
+  const titleHeightRafRef = useRef<number | null>(null);
+  const titleHeightNeedsShrinkRef = useRef(false);
 
+  // Reflow-free auto-grow for title textarea: size once on page/layout change and
+  // coalesce height adjustments in a single rAF so keystrokes NEVER trigger synchronous
+  // layout/reflow (PERF-006).
   useEffect(() => {
     const el = titleRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    const nextHeight = Math.min(el.scrollHeight, MAX_TITLE_TEXTAREA_HEIGHT_PX);
-    el.style.height = `${nextHeight}px`;
-    el.style.overflowY = el.scrollHeight > MAX_TITLE_TEXTAREA_HEIGHT_PX ? 'auto' : 'hidden';
-  }, [pageTitle, pageSettings.fullWidth, compact]);
+    let innerRafId: number | null = null;
+    const syncHeight = () => {
+      if (!el.isConnected) return;
+      if (el.style.height) {
+        el.style.height = 'auto';
+      }
+      const sh = el.scrollHeight;
+      if (sh > el.clientHeight || el.style.height) {
+        const nextHeight = Math.min(sh, MAX_TITLE_TEXTAREA_HEIGHT_PX);
+        el.style.height = `${nextHeight}px`;
+        el.style.overflowY = sh > MAX_TITLE_TEXTAREA_HEIGHT_PX ? 'auto' : 'hidden';
+      }
+      lastMeasuredTitleLenRef.current = el.value.length;
+    };
+    const outerRafId = window.requestAnimationFrame(() => {
+      if (deferEditorMountRef.current) {
+        innerRafId = window.requestAnimationFrame(syncHeight);
+      } else {
+        syncHeight();
+      }
+    });
+    return () => {
+      window.cancelAnimationFrame(outerRafId);
+      if (innerRafId !== null) window.cancelAnimationFrame(innerRafId);
+    };
+  }, [pageId, pageSettings.fullWidth, compact]);
+
+  useEffect(() => {
+    return () => {
+      if (titleHeightRafRef.current !== null) {
+        window.cancelAnimationFrame(titleHeightRafRef.current);
+        titleHeightRafRef.current = null;
+      }
+    };
+  }, []);
+
+  const scheduleTitleHeightSync = useCallback((el: HTMLTextAreaElement, nextLen: number) => {
+    const shrank = nextLen < lastMeasuredTitleLenRef.current;
+    lastMeasuredTitleLenRef.current = nextLen;
+    if (shrank) {
+      titleHeightNeedsShrinkRef.current = true;
+    }
+    if (titleHeightRafRef.current !== null) return;
+    titleHeightRafRef.current = window.requestAnimationFrame(() => {
+      titleHeightRafRef.current = null;
+      const shouldShrink = titleHeightNeedsShrinkRef.current;
+      titleHeightNeedsShrinkRef.current = false;
+      if (!el.isConnected) return;
+      if (!shouldShrink && el.scrollHeight <= el.clientHeight) {
+        return;
+      }
+      if (shouldShrink) {
+        el.style.height = 'auto';
+      }
+      const sh = el.scrollHeight;
+      const nextHeight = Math.min(sh, MAX_TITLE_TEXTAREA_HEIGHT_PX);
+      el.style.height = `${nextHeight}px`;
+      el.style.overflowY = sh > MAX_TITLE_TEXTAREA_HEIGHT_PX ? 'auto' : 'hidden';
+    });
+  }, []);
 
   const [findOpen, setFindOpen] = useState(false);
   const [openLinkTrigger, setOpenLinkTrigger] = useState(0);
@@ -804,6 +935,21 @@ export function PageEditor({
   );
 
   const refreshColumnDividers = useCallback((ed: Editor) => {
+    // Fast-path bailout: if the document contains zero multi-column blocks, avoid
+    // calling `getBoundingClientRect()` and preserve the prior empty `[]` reference (PERF-006).
+    let hasColumns = false;
+    ed.state.doc.descendants((node) => {
+      if (node.type.name === 'columnList' && node.childCount >= 2) {
+        hasColumns = true;
+        return false;
+      }
+      return !hasColumns;
+    });
+    if (!hasColumns) {
+      setColumnDividers((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+
     const container = containerRef.current;
     if (!container) return;
     const containerRect = container.getBoundingClientRect();
@@ -839,7 +985,24 @@ export function PageEditor({
       }
       return true;
     });
-    setColumnDividers(nextHandles);
+    setColumnDividers((prev) => {
+      if (prev.length === 0 && nextHandles.length === 0) return prev;
+      if (
+        prev.length === nextHandles.length &&
+        prev.every(
+          (p, i) =>
+            p.columnListPos === nextHandles[i]!.columnListPos &&
+            p.leftColIndex === nextHandles[i]!.leftColIndex &&
+            Math.abs(p.top - nextHandles[i]!.top) < 0.5 &&
+            Math.abs(p.left - nextHandles[i]!.left) < 0.5 &&
+            Math.abs(p.height - nextHandles[i]!.height) < 0.5 &&
+            Math.abs(p.listWidth - nextHandles[i]!.listWidth) < 0.5,
+        )
+      ) {
+        return prev;
+      }
+      return nextHandles;
+    });
   }, []);
 
   const deferredLayoutScanTimerRef = useRef<number | null>(null);
@@ -988,6 +1151,7 @@ export function PageEditor({
 
     let cancelled = false;
     let mountRafId: number | null = null;
+    let postMountRafId: number | null = null;
     let instance: Editor | null = null;
     let ownsYdoc = false;
     let ownedYdoc: Y.Doc | null = null;
@@ -1047,8 +1211,9 @@ export function PageEditor({
       });
       instance = created;
 
-      // Expose live browser 5k-block typing FPS benchmark hook only for the primary editor (BUG-004)
-      if (isPrimaryBenchEditor) {
+      // Expose live browser 5k-block typing FPS benchmark hook only for the primary editor
+      // and strictly behind DEV / VITE_ENABLE_TEST_HOOKS / VITE_ENABLE_BENCH (BUG-004, BUG-042).
+      if (isPrimaryBenchEditor && areTestHooksEnabled()) {
         window.__YESSON_EDITOR_BENCH__ = {
           loadSyntheticBlocks: (count: number) => {
             const t0 = performance.now();
@@ -1097,7 +1262,16 @@ export function PageEditor({
         };
       }
 
-      setEditor(created);
+      if (deferEditorMountRef.current && typeof window.requestAnimationFrame === 'function') {
+        postMountRafId = window.requestAnimationFrame(() => {
+          postMountRafId = null;
+          if (!cancelled && !created.isDestroyed) {
+            setEditor(created);
+          }
+        });
+      } else {
+        setEditor(created);
+      }
 
       handleFocus = () => {
         if (isMobileRef.current) setEditorFocused(true);
@@ -1124,6 +1298,10 @@ export function PageEditor({
         window.cancelAnimationFrame(mountRafId);
         mountRafId = null;
       }
+      if (postMountRafId !== null) {
+        window.cancelAnimationFrame(postMountRafId);
+        postMountRafId = null;
+      }
       if (deferredLayoutScanTimerRef.current !== null) {
         window.clearTimeout(deferredLayoutScanTimerRef.current);
         deferredLayoutScanTimerRef.current = null;
@@ -1131,7 +1309,7 @@ export function PageEditor({
       if (instance) {
         if (handleFocus) instance.off('focus', handleFocus);
         if (handleBlur) instance.off('blur', handleBlur);
-        if (isPrimaryBenchEditor) {
+        if (isPrimaryBenchEditor && areTestHooksEnabled()) {
           delete window.__YESSON_EDITOR_BENCH__;
         }
         instance.destroy();
@@ -1298,6 +1476,7 @@ export function PageEditor({
     null,
   );
   const statsTimerRef = useRef<number | null>(null);
+  const statsIdleRef = useRef<number | null>(null);
   const onStatsChangeRef = useRef(onStatsChange);
   onStatsChangeRef.current = onStatsChange;
 
@@ -1306,6 +1485,7 @@ export function PageEditor({
       if (!onStatsChangeRef.current) return;
       const emit = () => {
         statsTimerRef.current = null;
+        statsIdleRef.current = null;
         const next = computeDocStats();
         const prev = lastReportedStatsRef.current;
         if (
@@ -1324,10 +1504,19 @@ export function PageEditor({
         window.clearTimeout(statsTimerRef.current);
         statsTimerRef.current = null;
       }
+      if (statsIdleRef.current !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(statsIdleRef.current);
+        statsIdleRef.current = null;
+      }
 
       const blockCount = editor && !editor.isDestroyed ? editor.state.doc.childCount : 0;
       if (immediate && blockCount <= 250) {
         emit();
+      } else if (blockCount > 250 && typeof window.requestIdleCallback === 'function') {
+        statsTimerRef.current = window.setTimeout(() => {
+          statsTimerRef.current = null;
+          statsIdleRef.current = window.requestIdleCallback(() => emit(), { timeout: 2000 });
+        }, 1200);
       } else {
         statsTimerRef.current = window.setTimeout(emit, blockCount > 250 ? 1200 : 120);
       }
@@ -1345,6 +1534,10 @@ export function PageEditor({
       if (statsTimerRef.current !== null) {
         window.clearTimeout(statsTimerRef.current);
         statsTimerRef.current = null;
+      }
+      if (statsIdleRef.current !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(statsIdleRef.current);
+        statsIdleRef.current = null;
       }
     };
   }, [editor, scheduleStatsReport]);
@@ -1384,11 +1577,13 @@ export function PageEditor({
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'page';
-    (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
-      format: 'markdown',
-      filename: `${slug}.md`,
-      content: md,
-    };
+    if (areTestHooksEnabled()) {
+      (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
+        format: 'markdown',
+        filename: `${slug}.md`,
+        content: md,
+      };
+    }
     triggerDownload(`${slug}.md`, md, 'text/markdown;charset=utf-8');
     showToast(`Exported ${slug}.md`);
   }, [editor, getCurrentMarkdown, pageTitle, showToast]);
@@ -1410,12 +1605,14 @@ export function PageEditor({
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'page';
-    (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
-      format: 'html',
-      filename: `${slug}.html`,
-      content: result.html,
-      assets: result.assets,
-    };
+    if (areTestHooksEnabled()) {
+      (window as unknown as Record<string, unknown>)['__yessonLastExport'] = {
+        format: 'html',
+        filename: `${slug}.html`,
+        content: result.html,
+        assets: result.assets,
+      };
+    }
     triggerDownload(`${slug}.html`, result.html, 'text/html;charset=utf-8');
     showToast(`Exported ${slug}.html`);
   }, [editor, pageCover, pageIcon, pageSettings, pageTitle, showToast, theme]);
@@ -2661,15 +2858,19 @@ export function PageEditor({
             maxLength={MAX_PAGE_TITLE_LENGTH}
             aria-label="Page title"
             data-testid="page-title-input"
-            value={pageTitle}
+            value={titleDraft}
             disabled={effectiveReadOnly}
             onChange={(e) => {
-              setPageTitle(e.target.value.replace(/\r?\n/g, '').slice(0, MAX_PAGE_TITLE_LENGTH));
+              const nextVal = e.target.value;
+              handleTitleDraftChange(nextVal);
+              scheduleTitleHeightSync(e.currentTarget, nextVal.length);
               onUserTyping?.();
             }}
+            onBlur={() => flushTitleCommit()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
+                flushTitleCommit();
                 editor?.commands.focus('start');
                 return;
               }
@@ -2679,6 +2880,7 @@ export function PageEditor({
                   el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
                 if (atEnd || el.value.length === 0) {
                   e.preventDefault();
+                  flushTitleCommit();
                   editor?.commands.focus('start');
                 }
               }

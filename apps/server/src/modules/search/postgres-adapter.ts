@@ -24,6 +24,7 @@ import {
   formatHeadlineSnippet,
   parseSearchQuery,
 } from './query-parser.js';
+import { toIso } from '../../lib/helpers.js';
 
 const TOTAL_COUNT_CAP = 1000;
 const MAX_BREADCRUMB_DEPTH = 32;
@@ -107,10 +108,6 @@ export interface SearchExplainSummary {
   nodeTypes: string[];
   indexesUsed: string[];
   seqScanRelations: string[];
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function uuidArraySql(ids: readonly string[]): RawBuilder<unknown> {

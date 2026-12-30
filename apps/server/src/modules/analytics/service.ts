@@ -11,15 +11,12 @@ import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import { toIso } from '../../lib/helpers.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function toIsoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function normalizeDateKey(value: Date | string): string {

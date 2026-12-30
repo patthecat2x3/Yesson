@@ -14,10 +14,7 @@ import { HttpError } from '../blocks/errors.js';
 import type { IdentityService, ResolvedActorContext } from '../identity/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import { buildAclCteBody, buildReadableBlockIdsSubquery } from './sql-predicates.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function serializeRule(row: PermissionRuleRow): PermissionRule {
   return {

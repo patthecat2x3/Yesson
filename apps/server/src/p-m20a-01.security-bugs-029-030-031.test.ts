@@ -101,9 +101,11 @@ function generateSelfSignedRsaX509(cn: string): {
   const sha256WithRsaAlg = derSeq(derOid('1.2.840.113549.1.1.11'), Buffer.from([0x05, 0x00]));
   const name = derSeq(derSet(derSeq(derOid('2.5.4.3'), derTag(0x0c, Buffer.from(cn, 'utf8')))));
   const now = new Date();
+  const serialBytes = crypto.randomBytes(8);
+  serialBytes[0] = (serialBytes[0]! & 0x7f) | 0x01;
   const tbs = derSeq(
     derTag(0xa0, derInt(2)),
-    derInt(crypto.randomBytes(8)),
+    derInt(serialBytes),
     sha256WithRsaAlg,
     name,
     derSeq(

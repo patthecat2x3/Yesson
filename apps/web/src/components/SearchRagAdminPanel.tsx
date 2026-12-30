@@ -1200,8 +1200,8 @@ export function SearchRagAdminPanel({
                     style={{ backgroundColor: 'var(--yesson-border)' }}
                   >
                     <div
-                      className="h-full bg-[#2383e2] transition-all"
-                      style={{ width: `${pct}%` }}
+                      className="h-full w-full origin-left bg-[#2383e2] transition-transform duration-200"
+                      style={{ transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }}
                     />
                   </div>
 

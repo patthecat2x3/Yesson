@@ -17,7 +17,6 @@ import { usePagesController } from './hooks/usePagesController';
 import { useUserPreferences } from './hooks/useUserPreferences';
 import { computeInitialWorkspaceBootstrap, useWorkspaceStore } from './hooks/useWorkspaceStore';
 import { resolveClientEffectiveSecurityPolicy } from './lib/security';
-import { DEFAULT_WORKSPACE_GROUPS } from './lib/sharing';
 import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from './types/inbox';
 import type { ShellPrimaryView } from './types/workspace';
 
@@ -451,7 +450,7 @@ export function App() {
             collaborators={pagesCtrl.pageRealtime.collaborators}
             onJumpToCollaborator={pagesCtrl.handleJumpToCollaborator}
             currentUser={currentUser}
-            people={DEFAULT_WORKSPACE_PEOPLE}
+            people={workspace.workspacePeople}
             permissionLevel={collab.permissionLevel}
             suggestingMode={collab.suggestingMode}
             onToggleSuggestingMode={() => collab.setSuggestingMode((v) => !v)}
@@ -464,7 +463,7 @@ export function App() {
             isTyping={pagesCtrl.isTyping}
             onPointerActivity={() => pagesCtrl.setIsTyping(false)}
             shareState={collab.activePageShareState}
-            groups={DEFAULT_WORKSPACE_GROUPS}
+            groups={workspace.workspaceGroups}
             onShareInvite={collab.handleShareInvite}
             onShareUpdateEntryLevel={collab.handleShareUpdateEntryLevel}
             onShareRemoveEntry={collab.handleShareRemoveEntry}

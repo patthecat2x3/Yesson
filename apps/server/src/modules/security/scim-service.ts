@@ -19,6 +19,7 @@ import { HttpError } from '../blocks/errors.js';
 import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 import type { AuthAdapter } from '../identity/auth-adapter.js';
 import type { SecurityPolicyService } from './policy-service.js';
+import { toIso } from '../../lib/helpers.js';
 
 export class ScimHttpError extends Error {
   constructor(
@@ -47,10 +48,6 @@ export class ScimHttpError extends Error {
 
 function hashScimToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function serializeScimToken(row: ScimTokenRow): ScimTokenSummary {

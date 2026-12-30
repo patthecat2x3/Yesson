@@ -1431,9 +1431,7 @@ export function PageTreeSidebar({
           aria-label="Workspace sidebar"
           data-testid="page-tree-sidebar"
           data-collapsed={sidebarCollapsed ? 'true' : 'false'}
-          className={`relative shrink-0 overflow-hidden ${
-            resizing ? '' : 'transition-[width] duration-200 ease-out'
-          }`}
+          className="relative shrink-0 overflow-hidden"
           style={{
             width: sidebarCollapsed ? 0 : sidebarWidth,
             borderRight: sidebarCollapsed ? 'none' : '1px solid var(--yesson-border)',
@@ -1508,426 +1506,445 @@ export function PageTreeSidebar({
       )}
 
       {/* Portal: Workspace Switcher Popover (Zero AI / Zero Billing) */}
-      <Popover
-        id={switcherPopoverId}
-        open={switcherOpen}
-        onOpenChange={setSwitcherOpen}
-        anchorRef={activeSwitcherAnchorRef}
-        side="top"
-        align="start"
-        sideOffset={8}
-        autoFocus={true}
-        returnFocus={true}
-        data-testid="workspace-switcher-popover"
-        ariaLabel="Workspaces"
-        className="w-64 p-2 space-y-2"
-      >
-        <div
-          className="px-1.5 text-[11px] font-medium"
-          style={{ color: 'var(--yesson-text-muted)' }}
+      {switcherOpen && (
+        <Popover
+          id={switcherPopoverId}
+          open={true}
+          onOpenChange={setSwitcherOpen}
+          anchorRef={activeSwitcherAnchorRef}
+          side="top"
+          align="start"
+          sideOffset={8}
+          autoFocus={true}
+          returnFocus={true}
+          data-testid="workspace-switcher-popover"
+          ariaLabel="Workspaces"
+          className="w-64 p-2 space-y-2"
         >
-          Workspaces
-        </div>
-        <div className="space-y-0.5">
-          {workspaces.map((ws) => (
+          <div
+            className="px-1.5 text-[11px] font-medium"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            Workspaces
+          </div>
+          <div className="space-y-0.5">
+            {workspaces.map((ws) => (
+              <button
+                key={ws.id}
+                type="button"
+                data-testid={`workspace-item-${ws.id}`}
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
+                onClick={() => {
+                  onSelectWorkspace(ws.id);
+                  setSwitcherOpen(false);
+                }}
+              >
+                <span
+                  className="flex h-5 w-5 items-center justify-center rounded-[4px] text-xs"
+                  style={{ backgroundColor: 'var(--yesson-bg-active)' }}
+                >
+                  {ws.icon}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">{ws.name}</span>
+                {ws.id === activeWorkspaceId && (
+                  <Check size={13} style={{ color: 'var(--yesson-accent)' }} />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {creatingWorkspace ? (
+            <form onSubmit={handleSubmitNewWorkspace} className="space-y-1.5 px-1 pt-1">
+              <input
+                type="text"
+                data-testid="new-workspace-input"
+                value={newWorkspaceName}
+                onChange={(e) => setNewWorkspaceName(e.target.value)}
+                placeholder="Workspace name…"
+                autoFocus
+                className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
+                style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+              />
+              <div className="flex items-center justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  type="button"
+                  onClick={() => setCreatingWorkspace(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="xs"
+                  type="submit"
+                  data-testid="new-workspace-submit"
+                >
+                  Create
+                </Button>
+              </div>
+            </form>
+          ) : (
             <button
-              key={ws.id}
               type="button"
-              data-testid={`workspace-item-${ws.id}`}
+              data-testid="create-workspace-btn"
+              className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
+              onClick={() => setCreatingWorkspace(true)}
+            >
+              <Plus size={13} className="opacity-70" />
+              Create workspace
+            </button>
+          )}
+
+          <div
+            className="border-t pt-1.5 space-y-0.5"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <button
+              type="button"
+              data-testid="switcher-settings-btn"
               className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
               onClick={() => {
-                onSelectWorkspace(ws.id);
                 setSwitcherOpen(false);
+                closeMobileDrawerIfOpen();
+                onOpenSettings();
               }}
             >
-              <span
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] text-xs"
-                style={{ backgroundColor: 'var(--yesson-bg-active)' }}
-              >
-                {ws.icon}
-              </span>
-              <span className="min-w-0 flex-1 truncate font-medium">{ws.name}</span>
-              {ws.id === activeWorkspaceId && (
-                <Check size={13} style={{ color: 'var(--yesson-accent)' }} />
-              )}
+              <Settings size={13} className="opacity-70" />
+              Settings
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              data-testid="switcher-signout-btn"
+              className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer"
+              onClick={() => {
+                setSwitcherOpen(false);
+                if (onSignOut) {
+                  onSignOut();
+                } else {
+                  pushToast({ message: 'Signed out of local session.' });
+                }
+              }}
+            >
+              <LogOut size={13} className="opacity-70" />
+              Log out
+            </button>
+          </div>
+        </Popover>
+      )}
 
-        {creatingWorkspace ? (
-          <form onSubmit={handleSubmitNewWorkspace} className="space-y-1.5 px-1 pt-1">
-            <input
-              type="text"
-              data-testid="new-workspace-input"
-              value={newWorkspaceName}
-              onChange={(e) => setNewWorkspaceName(e.target.value)}
-              placeholder="Workspace name…"
-              autoFocus
-              className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
-              style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-            />
-            <div className="flex items-center justify-end gap-1">
-              <Button
-                variant="ghost"
-                size="xs"
-                type="button"
-                onClick={() => setCreatingWorkspace(false)}
-              >
-                Cancel
-              </Button>
-              <Button variant="primary" size="xs" type="submit" data-testid="new-workspace-submit">
-                Create
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            data-testid="create-workspace-btn"
-            className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
-            onClick={() => setCreatingWorkspace(true)}
-          >
-            <Plus size={13} className="opacity-70" />
-            Create workspace
-          </button>
-        )}
-
-        <div
-          className="border-t pt-1.5 space-y-0.5"
-          style={{ borderColor: 'var(--yesson-border)' }}
+      {/* Portal: 4-dot More Menu (Settings, Templates, Trash) */}
+      {moreMenuOpen && (
+        <DropdownMenu
+          id={moreMenuId}
+          open={true}
+          onOpenChange={setMoreMenuOpen}
+          anchorRef={activeMoreAnchorRef}
+          side="top"
+          align="end"
+          sideOffset={8}
+          data-testid="sidebar-more-menu"
+          ariaLabel="More workspace tools"
+          className="w-52"
         >
-          <button
-            type="button"
-            data-testid="switcher-settings-btn"
-            className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
+          <DropdownMenuItem
+            data-testid="open-settings-btn"
+            icon={<Settings size={14} />}
             onClick={() => {
-              setSwitcherOpen(false);
+              setMoreMenuOpen(false);
               closeMobileDrawerIfOpen();
               onOpenSettings();
             }}
           >
-            <Settings size={13} className="opacity-70" />
             Settings
-          </button>
-          <button
-            type="button"
-            data-testid="switcher-signout-btn"
-            className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer"
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="open-templates-btn"
+            icon={<LayoutTemplate size={14} />}
             onClick={() => {
-              setSwitcherOpen(false);
-              if (onSignOut) {
-                onSignOut();
-              } else {
-                pushToast({ message: 'Signed out of local session.' });
-              }
+              setMoreMenuOpen(false);
+              closeMobileDrawerIfOpen();
+              onOpenTemplates();
             }}
           >
-            <LogOut size={13} className="opacity-70" />
-            Log out
-          </button>
-        </div>
-      </Popover>
-
-      {/* Portal: 4-dot More Menu (Settings, Templates, Trash) */}
-      <DropdownMenu
-        id={moreMenuId}
-        open={moreMenuOpen}
-        onOpenChange={setMoreMenuOpen}
-        anchorRef={activeMoreAnchorRef}
-        side="top"
-        align="end"
-        sideOffset={8}
-        data-testid="sidebar-more-menu"
-        ariaLabel="More workspace tools"
-        className="w-52"
-      >
-        <DropdownMenuItem
-          data-testid="open-settings-btn"
-          icon={<Settings size={14} />}
-          onClick={() => {
-            setMoreMenuOpen(false);
-            closeMobileDrawerIfOpen();
-            onOpenSettings();
-          }}
-        >
-          Settings
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="open-templates-btn"
-          icon={<LayoutTemplate size={14} />}
-          onClick={() => {
-            setMoreMenuOpen(false);
-            closeMobileDrawerIfOpen();
-            onOpenTemplates();
-          }}
-        >
-          Templates
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          data-testid="open-trash-btn"
-          icon={<Trash2 size={14} />}
-          trailing={
-            trashedPages.length > 0 ? (
-              <span
-                data-testid="trash-count-badge"
-                className="rounded-full px-1.5 py-0.5 text-[10px] font-mono"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-active)',
-                  color: 'var(--yesson-text-muted)',
+            Templates
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            data-testid="open-trash-btn"
+            icon={<Trash2 size={14} />}
+            trailing={
+              trashedPages.length > 0 ? (
+                <span
+                  data-testid="trash-count-badge"
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-mono"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-active)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                >
+                  {trashedPages.length}
+                </span>
+              ) : undefined
+            }
+            onClick={() => {
+              setMoreMenuOpen(false);
+              closeMobileDrawerIfOpen();
+              onTrashOpenChange(true);
+            }}
+          >
+            Trash
+          </DropdownMenuItem>
+          {onOpenHostingPortal && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="open-hosting-portal-btn"
+                icon={<Shield size={14} />}
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  closeMobileDrawerIfOpen();
+                  onOpenHostingPortal();
                 }}
               >
-                {trashedPages.length}
-              </span>
-            ) : undefined
-          }
-          onClick={() => {
-            setMoreMenuOpen(false);
-            closeMobileDrawerIfOpen();
-            onTrashOpenChange(true);
-          }}
-        >
-          Trash
-        </DropdownMenuItem>
-        {onOpenHostingPortal && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid="open-hosting-portal-btn"
-              icon={<Shield size={14} />}
-              onClick={() => {
-                setMoreMenuOpen(false);
-                closeMobileDrawerIfOpen();
-                onOpenHostingPortal();
-              }}
-            >
-              Hosting Portal
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenu>
+                Hosting Portal
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenu>
+      )}
 
       {/* Portal: Per-page Row Context Menu */}
-      <DropdownMenu
-        id={pageMenuDomId}
-        open={menuPage !== null}
-        onOpenChange={(open) => {
-          if (!open) setMenuPageId(null);
-        }}
-        anchorRef={pageMenuAnchorRef}
-        side="right"
-        align="start"
-        sideOffset={6}
-        data-testid={menuPage ? `tree-menu-${menuPage.id}` : 'tree-menu'}
-        ariaLabel="Page actions"
-        className="w-52"
-      >
-        {menuPage && (
-          <>
-            <DropdownMenuItem
-              data-testid={`tree-action-side-peek-${menuPage.id}`}
-              icon={<PanelRight size={13} />}
-              onClick={() => {
-                onOpenPageInPeek(menuPage.id, 'side');
-                setMenuPageId(null);
-              }}
-            >
-              Open in Side Peek
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid={`tree-action-center-peek-${menuPage.id}`}
-              icon={<Square size={13} />}
-              onClick={() => {
-                onOpenPageInPeek(menuPage.id, 'center');
-                setMenuPageId(null);
-              }}
-            >
-              Open in Center Peek
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid={`tree-action-favorite-${menuPage.id}`}
-              icon={<Star size={13} />}
-              onClick={() => {
-                onToggleFavorite(menuPage.id);
-                setMenuPageId(null);
-              }}
-            >
-              {menuPage.settings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid={`tree-action-duplicate-${menuPage.id}`}
-              icon={<Copy size={13} />}
-              onClick={() => {
-                onDuplicatePage(menuPage.id);
-                setMenuPageId(null);
-              }}
-            >
-              Duplicate
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid={`tree-action-move-${menuPage.id}`}
-              icon={<FolderInput size={13} />}
-              onClick={() => {
-                onOpenMoveModal(menuPage.id);
-                setMenuPageId(null);
-              }}
-            >
-              Move to
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              data-testid={`tree-action-trash-${menuPage.id}`}
-              icon={<Trash2 size={13} />}
-              destructive
-              onClick={() => {
-                onTrashPage(menuPage.id);
-                setMenuPageId(null);
-              }}
-            >
-              Move to Trash
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenu>
-
-      {/* Portal: Per-teamspace Context Menu */}
-      <DropdownMenu
-        id={teamspaceMenuDomId}
-        open={menuTeamspace !== null}
-        onOpenChange={(open) => {
-          if (!open) setTeamspaceMenuId(null);
-        }}
-        anchorRef={teamspaceMenuAnchorRef}
-        side="right"
-        align="start"
-        sideOffset={6}
-        data-testid={menuTeamspace ? `teamspace-menu-${menuTeamspace.id}` : 'teamspace-menu'}
-        ariaLabel="Teamspace actions"
-        className="w-48"
-      >
-        {menuTeamspace && (
-          <>
-            <DropdownMenuItem
-              data-testid={`teamspace-edit-${menuTeamspace.id}`}
-              icon={<Pencil size={13} />}
-              onClick={() => openEditTeamspaceModal(menuTeamspace)}
-            >
-              Rename &amp; settings
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid={`teamspace-archive-${menuTeamspace.id}`}
-              icon={<Archive size={13} />}
-              destructive
-              onClick={() => {
-                onArchiveTeamspace(menuTeamspace.id);
-                setTeamspaceMenuId(null);
-              }}
-            >
-              Archive teamspace
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenu>
-
-      {/* Move-To Dialog */}
-      <Dialog
-        open={moveSourcePage !== null}
-        onOpenChange={(open) => {
-          if (!open) onOpenMoveModal(null);
-        }}
-        title="Move page"
-        ariaLabelledBy={moveModalTitleId}
-        data-testid="move-to-modal"
-        className="p-4 space-y-3"
-      >
-        {moveSourcePage && (
-          <>
-            <div className="flex items-center justify-between">
-              <h3 id={moveModalTitleId} className="text-sm font-semibold">
-                Move &ldquo;{moveSourcePage.title || 'New page'}&rdquo; to…
-              </h3>
-              <IconButton size="sm" onClick={() => onOpenMoveModal(null)} aria-label="Close">
-                <X size={15} />
-              </IconButton>
-            </div>
-
-            <div className="relative">
-              <Search size={14} className="absolute left-2.5 top-2 opacity-60" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Search destination page"
-                data-testid="move-to-search"
-                value={moveQuery}
-                onChange={(e) => setMoveQuery(e.target.value)}
-                placeholder="Search destination page…"
-                autoFocus
-                className="w-full rounded-[6px] border bg-transparent py-1.5 pl-8 pr-3 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-              />
-            </div>
-
-            <div className="max-h-60 overflow-y-auto space-y-0.5">
-              <button
-                type="button"
-                data-testid="move-target-root"
-                className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+      {menuPage !== null && (
+        <DropdownMenu
+          id={pageMenuDomId}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setMenuPageId(null);
+          }}
+          anchorRef={pageMenuAnchorRef}
+          side="right"
+          align="start"
+          sideOffset={6}
+          data-testid={menuPage ? `tree-menu-${menuPage.id}` : 'tree-menu'}
+          ariaLabel="Page actions"
+          className="w-52"
+        >
+          {menuPage && (
+            <>
+              <DropdownMenuItem
+                data-testid={`tree-action-side-peek-${menuPage.id}`}
+                icon={<PanelRight size={13} />}
                 onClick={() => {
-                  onMovePage(moveSourcePage.id, null, undefined, undefined, {
-                    section: 'private',
-                    teamspaceId: null,
-                  });
-                  onOpenMoveModal(null);
-                  setMoveQuery('');
+                  onOpenPageInPeek(menuPage.id, 'side');
+                  setMenuPageId(null);
                 }}
               >
-                <Home size={13} className="opacity-65" />
-                <span className="font-medium">Private (Workspace Root)</span>
-              </button>
-              {workspaceTeamspaces.map((ts) => (
+                Open in Side Peek
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid={`tree-action-center-peek-${menuPage.id}`}
+                icon={<Square size={13} />}
+                onClick={() => {
+                  onOpenPageInPeek(menuPage.id, 'center');
+                  setMenuPageId(null);
+                }}
+              >
+                Open in Center Peek
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid={`tree-action-favorite-${menuPage.id}`}
+                icon={<Star size={13} />}
+                onClick={() => {
+                  onToggleFavorite(menuPage.id);
+                  setMenuPageId(null);
+                }}
+              >
+                {menuPage.settings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid={`tree-action-duplicate-${menuPage.id}`}
+                icon={<Copy size={13} />}
+                onClick={() => {
+                  onDuplicatePage(menuPage.id);
+                  setMenuPageId(null);
+                }}
+              >
+                Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid={`tree-action-move-${menuPage.id}`}
+                icon={<FolderInput size={13} />}
+                onClick={() => {
+                  onOpenMoveModal(menuPage.id);
+                  setMenuPageId(null);
+                }}
+              >
+                Move to
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid={`tree-action-trash-${menuPage.id}`}
+                icon={<Trash2 size={13} />}
+                destructive
+                onClick={() => {
+                  onTrashPage(menuPage.id);
+                  setMenuPageId(null);
+                }}
+              >
+                Move to Trash
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenu>
+      )}
+
+      {/* Portal: Per-teamspace Context Menu */}
+      {menuTeamspace !== null && (
+        <DropdownMenu
+          id={teamspaceMenuDomId}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setTeamspaceMenuId(null);
+          }}
+          anchorRef={teamspaceMenuAnchorRef}
+          side="right"
+          align="start"
+          sideOffset={6}
+          data-testid={menuTeamspace ? `teamspace-menu-${menuTeamspace.id}` : 'teamspace-menu'}
+          ariaLabel="Teamspace actions"
+          className="w-48"
+        >
+          {menuTeamspace && (
+            <>
+              <DropdownMenuItem
+                data-testid={`teamspace-edit-${menuTeamspace.id}`}
+                icon={<Pencil size={13} />}
+                onClick={() => openEditTeamspaceModal(menuTeamspace)}
+              >
+                Rename &amp; settings
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid={`teamspace-archive-${menuTeamspace.id}`}
+                icon={<Archive size={13} />}
+                destructive
+                onClick={() => {
+                  onArchiveTeamspace(menuTeamspace.id);
+                  setTeamspaceMenuId(null);
+                }}
+              >
+                Archive teamspace
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenu>
+      )}
+
+      {/* Move-To Dialog */}
+      {moveSourcePage !== null && (
+        <Dialog
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) onOpenMoveModal(null);
+          }}
+          title="Move page"
+          ariaLabelledBy={moveModalTitleId}
+          data-testid="move-to-modal"
+          className="p-4 space-y-3"
+        >
+          {moveSourcePage && (
+            <>
+              <div className="flex items-center justify-between">
+                <h3 id={moveModalTitleId} className="text-sm font-semibold">
+                  Move &ldquo;{moveSourcePage.title || 'New page'}&rdquo; to…
+                </h3>
+                <IconButton size="sm" onClick={() => onOpenMoveModal(null)} aria-label="Close">
+                  <X size={15} />
+                </IconButton>
+              </div>
+
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="absolute left-2.5 top-2 opacity-60"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  aria-label="Search destination page"
+                  data-testid="move-to-search"
+                  value={moveQuery}
+                  onChange={(e) => setMoveQuery(e.target.value)}
+                  placeholder="Search destination page…"
+                  autoFocus
+                  className="w-full rounded-[6px] border bg-transparent py-1.5 pl-8 pr-3 text-xs outline-none focus:border-[#2383e2]"
+                  style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+                />
+              </div>
+
+              <div className="max-h-60 overflow-y-auto space-y-0.5">
                 <button
-                  key={`move-ts-${ts.id}`}
                   type="button"
-                  data-testid={`move-target-teamspace-${ts.id}`}
+                  data-testid="move-target-root"
                   className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-xs yesson-hover cursor-pointer"
                   onClick={() => {
                     onMovePage(moveSourcePage.id, null, undefined, undefined, {
-                      section: 'teamspace',
-                      teamspaceId: ts.id,
+                      section: 'private',
+                      teamspaceId: null,
                     });
-                    setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: true }));
                     onOpenMoveModal(null);
                     setMoveQuery('');
                   }}
                 >
-                  <span>{ts.icon}</span>
-                  <span className="font-medium truncate">Teamspace: {ts.name}</span>
+                  <Home size={13} className="opacity-65" />
+                  <span className="font-medium">Private (Workspace Root)</span>
                 </button>
-              ))}
-              {moveCandidates.map((cand) => (
-                <button
-                  key={cand.id}
-                  type="button"
-                  data-testid={`move-target-${cand.id}`}
-                  className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-xs yesson-hover cursor-pointer"
-                  onClick={() => {
-                    onMovePage(moveSourcePage.id, cand.id, undefined, undefined, {
-                      section: cand.section ?? 'private',
-                      teamspaceId: cand.teamspaceId ?? null,
-                    });
-                    setExpanded((prev) => ({ ...prev, [cand.id]: true }));
-                    onOpenMoveModal(null);
-                    setMoveQuery('');
-                  }}
-                >
-                  <PageIconDisplay icon={cand.icon} size="sm" />
-                  <span className="truncate">{cand.title || 'New page'}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </Dialog>
+                {workspaceTeamspaces.map((ts) => (
+                  <button
+                    key={`move-ts-${ts.id}`}
+                    type="button"
+                    data-testid={`move-target-teamspace-${ts.id}`}
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+                    onClick={() => {
+                      onMovePage(moveSourcePage.id, null, undefined, undefined, {
+                        section: 'teamspace',
+                        teamspaceId: ts.id,
+                      });
+                      setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: true }));
+                      onOpenMoveModal(null);
+                      setMoveQuery('');
+                    }}
+                  >
+                    <span>{ts.icon}</span>
+                    <span className="font-medium truncate">Teamspace: {ts.name}</span>
+                  </button>
+                ))}
+                {moveCandidates.map((cand) => (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    data-testid={`move-target-${cand.id}`}
+                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+                    onClick={() => {
+                      onMovePage(moveSourcePage.id, cand.id, undefined, undefined, {
+                        section: cand.section ?? 'private',
+                        teamspaceId: cand.teamspaceId ?? null,
+                      });
+                      setExpanded((prev) => ({ ...prev, [cand.id]: true }));
+                      onOpenMoveModal(null);
+                      setMoveQuery('');
+                    }}
+                  >
+                    <PageIconDisplay icon={cand.icon} size="sm" />
+                    <span className="truncate">{cand.title || 'New page'}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </Dialog>
+      )}
 
       {/* Floating Bottom-Left Trash Popover (414×361px Notion 2026 spec) */}
       {trashOpen &&
@@ -2113,174 +2130,176 @@ export function PageTreeSidebar({
         )}
 
       {/* Create / Edit Teamspace Dialog */}
-      <Dialog
-        open={teamspaceModalOpen}
-        onOpenChange={onTeamspaceModalOpenChange}
-        title={editingTeamspaceId ? 'Edit teamspace' : 'Create teamspace'}
-        ariaLabelledBy={teamspaceModalTitleId}
-        data-testid="teamspace-modal"
-        className="p-4"
-      >
-        <form onSubmit={handleSubmitTeamspace} className="space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <h3 id={teamspaceModalTitleId} className="text-sm font-semibold">
-              {editingTeamspaceId ? 'Teamspace Settings' : 'Create a Teamspace'}
-            </h3>
-            <IconButton
-              size="sm"
-              data-testid="close-teamspace-modal"
-              onClick={() => onTeamspaceModalOpenChange(false)}
-              aria-label="Close"
-            >
-              <X size={15} />
-            </IconButton>
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor={`${sidebarId}-ts-name`}
-              className="block text-[11px] font-medium"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              Icon &amp; Name
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                aria-label="Teamspace icon"
-                data-testid="teamspace-icon-input"
-                value={tsIcon}
-                onChange={(e) => setTsIcon(e.target.value)}
-                className="w-12 rounded-[6px] border bg-transparent px-2 py-1.5 text-center text-sm outline-none focus:border-[var(--yesson-accent)]"
-                style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
-                maxLength={8}
-              />
-              <input
-                id={`${sidebarId}-ts-name`}
-                type="text"
-                data-testid="teamspace-name-input"
-                value={tsName}
-                onChange={(e) => setTsName(e.target.value)}
-                placeholder="e.g. Engineering, Design, Operations…"
-                autoFocus
-                required
-                className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)]"
-                style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
-              />
+      {teamspaceModalOpen && (
+        <Dialog
+          open={true}
+          onOpenChange={onTeamspaceModalOpenChange}
+          title={editingTeamspaceId ? 'Edit teamspace' : 'Create teamspace'}
+          ariaLabelledBy={teamspaceModalTitleId}
+          data-testid="teamspace-modal"
+          className="p-4"
+        >
+          <form onSubmit={handleSubmitTeamspace} className="space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 id={teamspaceModalTitleId} className="text-sm font-semibold">
+                {editingTeamspaceId ? 'Teamspace Settings' : 'Create a Teamspace'}
+              </h3>
+              <IconButton
+                size="sm"
+                data-testid="close-teamspace-modal"
+                onClick={() => onTeamspaceModalOpenChange(false)}
+                aria-label="Close"
+              >
+                <X size={15} />
+              </IconButton>
             </div>
-            <div className="flex items-center gap-1 pt-1">
-              {['🏛️', '⚙️', '🚀', '🎨', '🛡️', '📚'].map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  aria-label={`Choose icon ${emoji}`}
-                  className={`rounded px-1.5 py-0.5 text-xs yesson-hover cursor-pointer ${
-                    tsIcon === emoji
-                      ? 'ring-1 ring-[var(--yesson-accent)] bg-[var(--yesson-accent-subtle)]'
-                      : ''
-                  }`}
-                  onClick={() => setTsIcon(emoji)}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
 
-          <div className="space-y-1">
-            <label
-              htmlFor={`${sidebarId}-ts-desc`}
-              className="block text-[11px] font-medium"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              Description
-            </label>
-            <input
-              id={`${sidebarId}-ts-desc`}
-              type="text"
-              data-testid="teamspace-description-input"
-              value={tsDescription}
-              onChange={(e) => setTsDescription(e.target.value)}
-              placeholder="What is this teamspace for?"
-              className="w-full rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
-              style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label
-              className="block text-[11px] font-medium"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              Visibility
-            </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['open', 'closed', 'private'] as const).map((vis) => (
-                <button
-                  key={vis}
-                  type="button"
-                  data-testid={`teamspace-visibility-${vis}`}
-                  className={`rounded-[6px] border px-2 py-1.5 text-left capitalize cursor-pointer ${
-                    tsVisibility === vis
-                      ? 'border-[#2383e2] bg-[#2383e2]/12 font-semibold'
-                      : 'yesson-hover'
-                  }`}
-                  style={{
-                    borderColor: tsVisibility === vis ? undefined : 'var(--yesson-border)',
-                  }}
-                  onClick={() => setTsVisibility(vis)}
-                >
-                  <div>{vis}</div>
-                  <div
-                    className="text-[10px] font-normal"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    {vis === 'open'
-                      ? 'Anyone can join'
-                      : vis === 'closed'
-                        ? 'Visible, invite only'
-                        : 'Hidden, invite only'}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {tsVisibility !== 'private' && (
-            <label
-              className="flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 cursor-pointer"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
-              <div>
-                <div className="font-medium text-[11.5px]">Default for new members</div>
-                <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Auto-join new workspace members into this teamspace.
-                </div>
+            <div className="space-y-1">
+              <label
+                htmlFor={`${sidebarId}-ts-name`}
+                className="block text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Icon &amp; Name
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  aria-label="Teamspace icon"
+                  data-testid="teamspace-icon-input"
+                  value={tsIcon}
+                  onChange={(e) => setTsIcon(e.target.value)}
+                  className="w-12 rounded-[6px] border bg-transparent px-2 py-1.5 text-center text-sm outline-none focus:border-[var(--yesson-accent)]"
+                  style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
+                  maxLength={8}
+                />
+                <input
+                  id={`${sidebarId}-ts-name`}
+                  type="text"
+                  data-testid="teamspace-name-input"
+                  value={tsName}
+                  onChange={(e) => setTsName(e.target.value)}
+                  placeholder="e.g. Engineering, Design, Operations…"
+                  autoFocus
+                  required
+                  className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)]"
+                  style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
+                />
               </div>
-              <input
-                type="checkbox"
-                data-testid="teamspace-default-checkbox"
-                checked={tsIsDefault}
-                onChange={(e) => setTsIsDefault(e.target.checked)}
-              />
-            </label>
-          )}
+              <div className="flex items-center gap-1 pt-1">
+                {['🏛️', '⚙️', '🚀', '🎨', '🛡️', '📚'].map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`Choose icon ${emoji}`}
+                    className={`rounded px-1.5 py-0.5 text-xs yesson-hover cursor-pointer ${
+                      tsIcon === emoji
+                        ? 'ring-1 ring-[var(--yesson-accent)] bg-[var(--yesson-accent-subtle)]'
+                        : ''
+                    }`}
+                    onClick={() => setTsIcon(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              onClick={() => onTeamspaceModalOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" type="submit" data-testid="teamspace-submit-btn">
-              {editingTeamspaceId ? 'Save changes' : 'Create teamspace'}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+            <div className="space-y-1">
+              <label
+                htmlFor={`${sidebarId}-ts-desc`}
+                className="block text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Description
+              </label>
+              <input
+                id={`${sidebarId}-ts-desc`}
+                type="text"
+                data-testid="teamspace-description-input"
+                value={tsDescription}
+                onChange={(e) => setTsDescription(e.target.value)}
+                placeholder="What is this teamspace for?"
+                className="w-full rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
+                style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                className="block text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Visibility
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['open', 'closed', 'private'] as const).map((vis) => (
+                  <button
+                    key={vis}
+                    type="button"
+                    data-testid={`teamspace-visibility-${vis}`}
+                    className={`rounded-[6px] border px-2 py-1.5 text-left capitalize cursor-pointer ${
+                      tsVisibility === vis
+                        ? 'border-[#2383e2] bg-[#2383e2]/12 font-semibold'
+                        : 'yesson-hover'
+                    }`}
+                    style={{
+                      borderColor: tsVisibility === vis ? undefined : 'var(--yesson-border)',
+                    }}
+                    onClick={() => setTsVisibility(vis)}
+                  >
+                    <div>{vis}</div>
+                    <div
+                      className="text-[10px] font-normal"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {vis === 'open'
+                        ? 'Anyone can join'
+                        : vis === 'closed'
+                          ? 'Visible, invite only'
+                          : 'Hidden, invite only'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {tsVisibility !== 'private' && (
+              <label
+                className="flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 cursor-pointer"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                <div>
+                  <div className="font-medium text-[11.5px]">Default for new members</div>
+                  <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Auto-join new workspace members into this teamspace.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  data-testid="teamspace-default-checkbox"
+                  checked={tsIsDefault}
+                  onChange={(e) => setTsIsDefault(e.target.checked)}
+                />
+              </label>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => onTeamspaceModalOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" type="submit" data-testid="teamspace-submit-btn">
+                {editingTeamspaceId ? 'Save changes' : 'Create teamspace'}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
     </>
   );
 }

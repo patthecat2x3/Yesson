@@ -135,7 +135,7 @@ export function SuggestionsMargin({
               data-testid={`suggestion-card-${s.id}`}
               data-suggestion-card="true"
               onClick={() => handleFocusMark(s.id)}
-              className="rounded-lg border p-2.5 text-xs shadow-sm space-y-2 cursor-pointer transition-all hover:shadow-md"
+              className="rounded-lg border p-2.5 text-xs shadow-sm space-y-2 cursor-pointer transition-[box-shadow,border-color,background-color] hover:shadow-md"
               style={{
                 borderColor: 'var(--yesson-border)',
                 backgroundColor: 'var(--yesson-bg-elevated)',

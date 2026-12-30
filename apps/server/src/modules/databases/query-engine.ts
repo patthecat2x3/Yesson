@@ -1515,11 +1515,13 @@ export async function executeDatabaseQuery(
       );
     }
 
+    const MAX_FORMULA_QUERY_SCAN_ROWS = 10_000;
     const candidateResult = await sql<BlockRow>`
       SELECT block.*
       FROM block
       WHERE ${sql.join(baseWhereParts, sql` AND `)}
       ORDER BY block.sort_key COLLATE "C" ASC, block.id ASC
+      LIMIT ${MAX_FORMULA_QUERY_SCAN_ROWS}
     `.execute(db);
 
     const candidateBlocks = candidateResult.rows;

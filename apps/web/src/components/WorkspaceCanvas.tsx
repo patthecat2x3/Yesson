@@ -52,7 +52,7 @@ export function WorkspaceCanvas({
       id="yesson-main-content"
       ref={pagesCtrl.mainScrollRef}
       data-testid="main-scroll-container"
-      className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden transition-[padding] duration-150 ${
+      className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
         overlay.viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
       } ${overlay.commentsOpen && !overlay.commentsAutoOverlay ? 'pr-[360px]' : ''} ${
         overlay.updatesOpen && !overlay.updatesAutoOverlay ? 'pr-[380px]' : ''

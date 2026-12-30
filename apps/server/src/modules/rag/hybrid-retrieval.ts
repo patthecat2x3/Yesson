@@ -24,6 +24,7 @@ import {
   assertReadableAclScope,
 } from './interfaces.js';
 import { DisabledRerankProvider } from './rerank-provider.js';
+import { toIso } from '../../lib/helpers.js';
 
 const DEFAULT_CANDIDATE_MULTIPLIER = 3;
 const MIN_CANDIDATE_POOL = 20;
@@ -31,10 +32,6 @@ const MAX_CANDIDATE_POOL = 100;
 
 export function buildRagChunkDeepLinkUri(pageId: string, blockUuid: string): string {
   return `yesson://page/${encodeURIComponent(pageId)}#block-${encodeURIComponent(blockUuid)}`;
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function parseHeadingPath(raw: string[] | string): string[] {

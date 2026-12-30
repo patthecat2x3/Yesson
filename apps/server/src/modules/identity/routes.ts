@@ -12,6 +12,7 @@ import {
   GuestInviteSchema,
   ListSessionsResponseSchema,
   MfaStatusResponseSchema,
+  PERMISSION_ACTION_MIN_RANK,
   PasskeyAuthVerifyRequestSchema,
   PasskeyAuthVerifyResponseSchema,
   PasskeyChallengeOptionsResponseSchema,
@@ -54,23 +55,7 @@ import type { RateLimitService } from '../security/rate-limit-service.js';
 import type { AuthAdapter } from './auth-adapter.js';
 import type { MfaService } from './mfa-service.js';
 import type { IdentityService } from './service.js';
-
-function parseOrThrow<T>(
-  schema: {
-    safeParse: (
-      v: unknown,
-    ) => { success: true; data: T } | { success: false; error: { issues: unknown[] } };
-  },
-  value: unknown,
-): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new HttpError(400, 'validation_error', 'Request validation failed', {
-      issues: parsed.error.issues,
-    });
-  }
-  return parsed.data;
-}
+import { parseOrThrow } from '../../lib/helpers.js';
 
 export function fastifyHeadersToWebHeaders(request: FastifyRequest): Headers {
   const headers = new Headers();
@@ -774,17 +759,15 @@ export function registerIdentityRoutes(
       // `share` the invited block (Full access). Everyone else sees an empty list.
       const listActorId = resolveRequestActorId(request, query['actor_id']);
       let results = allInvites;
-      if (permissionsService) {
-        const shareable = new Map<string, boolean>();
-        for (const inv of allInvites) {
-          if (!shareable.has(inv.block_id)) {
-            shareable.set(
-              inv.block_id,
-              await permissionsService.can(workspaceId, inv.block_id, listActorId, 'share'),
-            );
-          }
-        }
-        results = allInvites.filter((inv) => shareable.get(inv.block_id) === true);
+      if (permissionsService && allInvites.length > 0) {
+        const uniqueBlockIds = Array.from(new Set(allInvites.map((inv) => inv.block_id)));
+        const shareableBlockIds = await permissionsService.getReadableBlockIds(
+          workspaceId,
+          listActorId,
+          uniqueBlockIds,
+          PERMISSION_ACTION_MIN_RANK.share,
+        );
+        results = allInvites.filter((inv) => shareableBlockIds.has(inv.block_id));
       }
       return reply
         .status(200)

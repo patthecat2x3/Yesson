@@ -14,6 +14,7 @@ import { makeSignature } from 'better-auth/crypto';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { toIso } from '../../lib/helpers.js';
 
 const DEFAULT_IDLE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -80,10 +81,6 @@ export interface BetterAuthAdapterOptions {
   googleClientId?: string;
   googleClientSecret?: string;
   onSendResetPassword?: (payload: AuthResetEmailPayload) => void | Promise<void>;
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function toDate(value: Date | string): Date {

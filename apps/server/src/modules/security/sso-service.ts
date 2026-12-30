@@ -32,6 +32,7 @@ import {
 } from './saml.js';
 
 import { type CryptoKeyring, createCryptoKeyring } from './crypto-keyring.js';
+import { toIso } from '../../lib/helpers.js';
 
 function resolveSsoKeyring(secretOrKeyring: string | CryptoKeyring): CryptoKeyring {
   return typeof secretOrKeyring === 'string'
@@ -51,10 +52,6 @@ export function decryptSsoSecret(
   authSecretOrKeyring: string | CryptoKeyring,
 ): string {
   return resolveSsoKeyring(authSecretOrKeyring).decrypt(payload, 'sso-secret');
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 /**

@@ -758,9 +758,9 @@ export function StorageMigrationWizard({
               style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
             >
               <div
-                className="h-full transition-all"
+                className="h-full w-full origin-left transition-transform duration-200"
                 style={{
-                  width: `${selectedJob.percent}%`,
+                  transform: `scaleX(${Math.min(100, Math.max(0, selectedJob.percent)) / 100})`,
                   backgroundColor:
                     selectedJob.failed > 0 ? 'var(--yesson-danger)' : 'var(--yesson-accent-bg)',
                 }}

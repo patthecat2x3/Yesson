@@ -567,62 +567,316 @@ export function PageChrome({
       </div>
 
       {/* Portal: Upgraded Icon Picker Popover (Emoji + Callout row + Skin tone + Lucide 10 colors + Upload + Random + Remove) */}
-      <Popover
-        open={iconPickerOpen && !isLocked}
-        onOpenChange={setIconPickerOpen}
-        anchorRef={iconAnchorRef}
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        data-testid="icon-picker-popover"
-        ariaLabel="Icon picker"
-        className="w-[min(368px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
-      >
-        {/* Tabs + Random + Remove */}
-        <div
-          className="flex items-center justify-between border-b pb-2"
-          style={{ borderColor: 'var(--yesson-border)' }}
+      {iconPickerOpen && !isLocked && (
+        <Popover
+          open={true}
+          onOpenChange={setIconPickerOpen}
+          anchorRef={iconAnchorRef}
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          data-testid="icon-picker-popover"
+          ariaLabel="Icon picker"
+          className="w-[min(368px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
         >
-          <div className="flex items-center gap-1">
-            {(['emoji', 'lucide', 'upload'] as const).map((tab) => {
-              const active = iconTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  data-testid={`icon-tab-${tab}`}
-                  className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium capitalize yesson-hover cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
-                    color: active ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-                  }}
-                  onClick={() => setIconTab(tab)}
-                >
-                  {tab === 'lucide' ? 'Icons' : tab}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              data-testid="icon-random-btn"
-              title="Random icon"
-              className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={handleRandomIcon}
-            >
-              <Shuffle size={12} />
-              <span>Random</span>
-            </button>
-            {icon && (
+          {/* Tabs + Random + Remove */}
+          <div
+            className="flex items-center justify-between border-b pb-2"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex items-center gap-1">
+              {(['emoji', 'lucide', 'upload'] as const).map((tab) => {
+                const active = iconTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    data-testid={`icon-tab-${tab}`}
+                    className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium capitalize yesson-hover cursor-pointer"
+                    style={{
+                      backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
+                      color: active ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                    }}
+                    onClick={() => setIconTab(tab)}
+                  >
+                    {tab === 'lucide' ? 'Icons' : tab}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                data-testid="icon-remove-btn"
+                data-testid="icon-random-btn"
+                title="Random icon"
+                className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onClick={handleRandomIcon}
+              >
+                <Shuffle size={12} />
+                <span>Random</span>
+              </button>
+              {icon && (
+                <button
+                  type="button"
+                  data-testid="icon-remove-btn"
+                  className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] text-[#eb5757] hover:bg-[#eb5757]/10 cursor-pointer"
+                  onClick={() => {
+                    onChangeIcon(null);
+                    setIconPickerOpen(false);
+                  }}
+                >
+                  <Trash2 size={12} />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Emoji Tab */}
+          {iconTab === 'emoji' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Search size={12.5} className="absolute left-2 top-2 opacity-50" />
+                  <input
+                    type="text"
+                    data-testid="icon-emoji-search"
+                    value={emojiQuery}
+                    onChange={(e) => setEmojiQuery(e.target.value)}
+                    placeholder="Filter emojis…"
+                    className="w-full rounded-[6px] border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#2383e2]"
+                    style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+                  />
+                </div>
+                <div className="flex items-center gap-0.5" title="Skin tone">
+                  {SKIN_TONES.map((tone) => (
+                    <button
+                      key={tone.id}
+                      type="button"
+                      data-testid={`icon-skin-tone-${tone.id}`}
+                      title={tone.label}
+                      className={`flex h-6 w-6 items-center justify-center rounded text-xs yesson-hover cursor-pointer ${
+                        skinTone === tone.modifier ? 'ring-1 ring-[#2383e2] bg-[#2383e2]/15' : ''
+                      }`}
+                      onClick={() => setSkinTone(tone.modifier)}
+                    >
+                      {tone.preview}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {!emojiQuery.trim() && (
+                <div className="space-y-1">
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Callout
+                  </div>
+                  <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
+                    {CALLOUT_EMOJI_ROW.map((entry) => (
+                      <button
+                        key={`callout-${entry.char}`}
+                        type="button"
+                        className="flex h-8 w-8 items-center justify-center rounded-[5px] text-lg yesson-hover cursor-pointer"
+                        onClick={() => {
+                          onChangeIcon({ type: 'emoji', value: entry.char });
+                          setIconPickerOpen(false);
+                        }}
+                      >
+                        {entry.char}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <div
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {emojiQuery.trim() ? 'Results' : 'All emojis'}
+                </div>
+                <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5 max-h-44 overflow-y-auto">
+                  {filteredEmojis.map((entry) => {
+                    const char = applySkinTone(entry, skinTone);
+                    return (
+                      <button
+                        key={entry.char}
+                        type="button"
+                        data-testid={`icon-emoji-${entry.char}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-[5px] text-lg yesson-hover cursor-pointer"
+                        onClick={() => {
+                          onChangeIcon({ type: 'emoji', value: char });
+                          setIconPickerOpen(false);
+                        }}
+                      >
+                        {char}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Lucide Icons Tab */}
+          {iconTab === 'lucide' && (
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search size={12.5} className="absolute left-2 top-2 opacity-50" />
+                <input
+                  type="text"
+                  data-testid="icon-lucide-filter-input"
+                  value={iconQuery}
+                  onChange={(e) => setIconQuery(e.target.value)}
+                  placeholder="Filter icons…"
+                  className="w-full rounded-[6px] border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#2383e2]"
+                  style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                {LUCIDE_ICON_COLORS.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    title={c.name}
+                    className={`h-4 w-4 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
+                      lucideColor === c.hex ? 'ring-2 ring-[#2383e2] ring-offset-1' : ''
+                    }`}
+                    style={{
+                      backgroundColor: c.hex ?? 'var(--yesson-text)',
+                      borderColor: 'var(--yesson-border)',
+                    }}
+                    onClick={() => setLucideColor(c.hex)}
+                  />
+                ))}
+              </div>
+              <div className="grid grid-cols-9 gap-1 max-h-44 overflow-y-auto">
+                {filteredLucide.map((entry) => {
+                  const IconCmp = entry.Icon;
+                  return (
+                    <button
+                      key={entry.name}
+                      type="button"
+                      data-testid={`icon-lucide-${entry.name}`}
+                      title={entry.label}
+                      className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+                      onClick={() => {
+                        onChangeIcon({
+                          type: 'lucide',
+                          value: entry.name,
+                          ...(lucideColor ? { color: lucideColor } : {}),
+                        });
+                        setIconPickerOpen(false);
+                      }}
+                    >
+                      <IconCmp size={17} style={lucideColor ? { color: lucideColor } : undefined} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Upload Tab */}
+          {iconTab === 'upload' && (
+            <div className="space-y-2.5">
+              <input
+                ref={iconFileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleUploadIcon(e.target.files?.[0])}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full"
+                data-testid="icon-upload-file-btn"
+                onClick={() => iconFileRef.current?.click()}
+              >
+                <Upload size={13} />
+                Upload an image
+              </Button>
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  data-testid="icon-url-input"
+                  value={iconUrlInput}
+                  onChange={(e) => setIconUrlInput(e.target.value)}
+                  placeholder="Paste link to an image…"
+                  className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
+                  style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid="icon-url-submit"
+                  onClick={() => {
+                    if (iconUrlInput.trim()) {
+                      onChangeIcon({ type: 'url', value: iconUrlInput.trim() });
+                      setIconUrlInput('');
+                      setIconPickerOpen(false);
+                    }
+                  }}
+                >
+                  Submit
+                </Button>
+              </div>
+            </div>
+          )}
+        </Popover>
+      )}
+
+      {/* Portal: Upgraded Cover Picker Popover (Categorized Gallery + Upload + Link + Remove) */}
+      {coverPickerOpen && !isLocked && (
+        <Popover
+          open={true}
+          onOpenChange={setCoverPickerOpen}
+          anchorRef={coverAnchorRef}
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          data-testid="cover-picker-popover"
+          ariaLabel="Cover picker"
+          className="w-[min(460px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
+        >
+          <div
+            className="flex items-center justify-between border-b pb-2"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex items-center gap-1">
+              {(['gallery', 'upload', 'url'] as const).map((tab) => {
+                const active = coverTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    data-testid={`cover-tab-${tab}`}
+                    className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium capitalize yesson-hover cursor-pointer"
+                    style={{
+                      backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
+                      color: active ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                    }}
+                    onClick={() => setCoverTab(tab)}
+                  >
+                    {tab === 'url' ? 'Link' : tab}
+                  </button>
+                );
+              })}
+            </div>
+            {cover && (
+              <button
+                type="button"
+                data-testid="cover-picker-remove-btn"
                 className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] text-[#eb5757] hover:bg-[#eb5757]/10 cursor-pointer"
                 onClick={() => {
-                  onChangeIcon(null);
-                  setIconPickerOpen(false);
+                  onChangeCover(null);
+                  setCoverPickerOpen(false);
                 }}
               >
                 <Trash2 size={12} />
@@ -630,352 +884,102 @@ export function PageChrome({
               </button>
             )}
           </div>
-        </div>
 
-        {/* Emoji Tab */}
-        {iconTab === 'emoji' && (
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1">
-                <Search size={12.5} className="absolute left-2 top-2 opacity-50" />
-                <input
-                  type="text"
-                  data-testid="icon-emoji-search"
-                  value={emojiQuery}
-                  onChange={(e) => setEmojiQuery(e.target.value)}
-                  placeholder="Filter emojis…"
-                  className="w-full rounded-[6px] border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#2383e2]"
-                  style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-                />
-              </div>
-              <div className="flex items-center gap-0.5" title="Skin tone">
-                {SKIN_TONES.map((tone) => (
-                  <button
-                    key={tone.id}
-                    type="button"
-                    data-testid={`icon-skin-tone-${tone.id}`}
-                    title={tone.label}
-                    className={`flex h-6 w-6 items-center justify-center rounded text-xs yesson-hover cursor-pointer ${
-                      skinTone === tone.modifier ? 'ring-1 ring-[#2383e2] bg-[#2383e2]/15' : ''
-                    }`}
-                    onClick={() => setSkinTone(tone.modifier)}
-                  >
-                    {tone.preview}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {!emojiQuery.trim() && (
-              <div className="space-y-1">
-                <div
-                  className="text-[11px] font-medium"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  Callout
-                </div>
-                <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
-                  {CALLOUT_EMOJI_ROW.map((entry) => (
-                    <button
-                      key={`callout-${entry.char}`}
-                      type="button"
-                      className="flex h-8 w-8 items-center justify-center rounded-[5px] text-lg yesson-hover cursor-pointer"
-                      onClick={() => {
-                        onChangeIcon({ type: 'emoji', value: entry.char });
-                        setIconPickerOpen(false);
-                      }}
-                    >
-                      {entry.char}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <div
-                className="text-[11px] font-medium"
-                style={{ color: 'var(--yesson-text-muted)' }}
-              >
-                {emojiQuery.trim() ? 'Results' : 'All emojis'}
-              </div>
-              <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5 max-h-44 overflow-y-auto">
-                {filteredEmojis.map((entry) => {
-                  const char = applySkinTone(entry, skinTone);
-                  return (
-                    <button
-                      key={entry.char}
-                      type="button"
-                      data-testid={`icon-emoji-${entry.char}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-[5px] text-lg yesson-hover cursor-pointer"
-                      onClick={() => {
-                        onChangeIcon({ type: 'emoji', value: char });
-                        setIconPickerOpen(false);
-                      }}
-                    >
-                      {char}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Lucide Icons Tab */}
-        {iconTab === 'lucide' && (
-          <div className="space-y-2.5">
-            <div className="relative">
-              <Search size={12.5} className="absolute left-2 top-2 opacity-50" />
-              <input
-                type="text"
-                data-testid="icon-lucide-filter-input"
-                value={iconQuery}
-                onChange={(e) => setIconQuery(e.target.value)}
-                placeholder="Filter icons…"
-                className="w-full rounded-[6px] border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              {LUCIDE_ICON_COLORS.map((c) => (
-                <button
-                  key={c.name}
-                  type="button"
-                  title={c.name}
-                  className={`h-4 w-4 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
-                    lucideColor === c.hex ? 'ring-2 ring-[#2383e2] ring-offset-1' : ''
-                  }`}
-                  style={{
-                    backgroundColor: c.hex ?? 'var(--yesson-text)',
-                    borderColor: 'var(--yesson-border)',
-                  }}
-                  onClick={() => setLucideColor(c.hex)}
-                />
-              ))}
-            </div>
-            <div className="grid grid-cols-9 gap-1 max-h-44 overflow-y-auto">
-              {filteredLucide.map((entry) => {
-                const IconCmp = entry.Icon;
+          {coverTab === 'gallery' && (
+            <div className="max-h-72 overflow-y-auto space-y-3 pr-0.5">
+              {COVER_CATEGORIES.map((category) => {
+                const items = CURATED_COVER_GALLERY.filter((item) => item.category === category);
                 return (
-                  <button
-                    key={entry.name}
-                    type="button"
-                    data-testid={`icon-lucide-${entry.name}`}
-                    title={entry.label}
-                    className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-                    onClick={() => {
-                      onChangeIcon({
-                        type: 'lucide',
-                        value: entry.name,
-                        ...(lucideColor ? { color: lucideColor } : {}),
-                      });
-                      setIconPickerOpen(false);
-                    }}
-                  >
-                    <IconCmp size={17} style={lucideColor ? { color: lucideColor } : undefined} />
-                  </button>
+                  <div key={category} className="space-y-1.5">
+                    <div
+                      className="text-[11px] font-medium"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {category}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`cover-gallery-${item.id}`}
+                          title={item.label}
+                          className="group overflow-hidden rounded-[6px] border text-left transition-[box-shadow,border-color,transform] hover:ring-2 hover:ring-[#2383e2] cursor-pointer"
+                          style={{ borderColor: 'var(--yesson-border)' }}
+                          onClick={() => {
+                            onChangeCover({ type: item.type, value: item.value, position: 50 });
+                            setCoverPickerOpen(false);
+                          }}
+                        >
+                          {item.type === 'gallery' ? (
+                            <img
+                              src={item.value}
+                              alt={item.label}
+                              className="h-14 w-full object-cover"
+                            />
+                          ) : (
+                            <div className="h-14 w-full" style={{ background: item.value }} />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 );
               })}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Upload Tab */}
-        {iconTab === 'upload' && (
-          <div className="space-y-2.5">
-            <input
-              ref={iconFileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => void handleUploadIcon(e.target.files?.[0])}
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              className="w-full"
-              data-testid="icon-upload-file-btn"
-              onClick={() => iconFileRef.current?.click()}
-            >
-              <Upload size={13} />
-              Upload an image
-            </Button>
-            <div className="flex gap-1.5">
+          {coverTab === 'upload' && (
+            <div className="py-2">
+              <input
+                ref={coverFileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleUploadCover(e.target.files?.[0])}
+              />
+              <Button
+                variant="secondary"
+                size="md"
+                className="w-full"
+                data-testid="cover-upload-file-btn"
+                onClick={() => coverFileRef.current?.click()}
+              >
+                <Upload size={14} />
+                Upload cover image
+              </Button>
+            </div>
+          )}
+
+          {coverTab === 'url' && (
+            <div className="flex gap-1.5 py-1">
               <input
                 type="url"
-                data-testid="icon-url-input"
-                value={iconUrlInput}
-                onChange={(e) => setIconUrlInput(e.target.value)}
-                placeholder="Paste link to an image…"
+                data-testid="cover-url-input"
+                value={coverUrlInput}
+                onChange={(e) => setCoverUrlInput(e.target.value)}
+                placeholder="Paste an image link…"
                 className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
                 style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
               />
               <Button
                 variant="primary"
                 size="sm"
-                data-testid="icon-url-submit"
+                data-testid="cover-url-submit"
                 onClick={() => {
-                  if (iconUrlInput.trim()) {
-                    onChangeIcon({ type: 'url', value: iconUrlInput.trim() });
-                    setIconUrlInput('');
-                    setIconPickerOpen(false);
+                  if (coverUrlInput.trim()) {
+                    onChangeCover({ type: 'url', value: coverUrlInput.trim(), position: 50 });
+                    setCoverUrlInput('');
+                    setCoverPickerOpen(false);
                   }
                 }}
               >
                 Submit
               </Button>
             </div>
-          </div>
-        )}
-      </Popover>
-
-      {/* Portal: Upgraded Cover Picker Popover (Categorized Gallery + Upload + Link + Remove) */}
-      <Popover
-        open={coverPickerOpen && !isLocked}
-        onOpenChange={setCoverPickerOpen}
-        anchorRef={coverAnchorRef}
-        side="bottom"
-        align="end"
-        sideOffset={6}
-        data-testid="cover-picker-popover"
-        ariaLabel="Cover picker"
-        className="w-[min(460px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
-      >
-        <div
-          className="flex items-center justify-between border-b pb-2"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
-          <div className="flex items-center gap-1">
-            {(['gallery', 'upload', 'url'] as const).map((tab) => {
-              const active = coverTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  data-testid={`cover-tab-${tab}`}
-                  className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium capitalize yesson-hover cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
-                    color: active ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-                  }}
-                  onClick={() => setCoverTab(tab)}
-                >
-                  {tab === 'url' ? 'Link' : tab}
-                </button>
-              );
-            })}
-          </div>
-          {cover && (
-            <button
-              type="button"
-              data-testid="cover-picker-remove-btn"
-              className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] text-[#eb5757] hover:bg-[#eb5757]/10 cursor-pointer"
-              onClick={() => {
-                onChangeCover(null);
-                setCoverPickerOpen(false);
-              }}
-            >
-              <Trash2 size={12} />
-              <span>Remove</span>
-            </button>
           )}
-        </div>
-
-        {coverTab === 'gallery' && (
-          <div className="max-h-72 overflow-y-auto space-y-3 pr-0.5">
-            {COVER_CATEGORIES.map((category) => {
-              const items = CURATED_COVER_GALLERY.filter((item) => item.category === category);
-              return (
-                <div key={category} className="space-y-1.5">
-                  <div
-                    className="text-[11px] font-medium"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    {category}
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-testid={`cover-gallery-${item.id}`}
-                        title={item.label}
-                        className="group overflow-hidden rounded-[6px] border text-left transition-all hover:ring-2 hover:ring-[#2383e2] cursor-pointer"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                        onClick={() => {
-                          onChangeCover({ type: item.type, value: item.value, position: 50 });
-                          setCoverPickerOpen(false);
-                        }}
-                      >
-                        {item.type === 'gallery' ? (
-                          <img
-                            src={item.value}
-                            alt={item.label}
-                            className="h-14 w-full object-cover"
-                          />
-                        ) : (
-                          <div className="h-14 w-full" style={{ background: item.value }} />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {coverTab === 'upload' && (
-          <div className="py-2">
-            <input
-              ref={coverFileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => void handleUploadCover(e.target.files?.[0])}
-            />
-            <Button
-              variant="secondary"
-              size="md"
-              className="w-full"
-              data-testid="cover-upload-file-btn"
-              onClick={() => coverFileRef.current?.click()}
-            >
-              <Upload size={14} />
-              Upload cover image
-            </Button>
-          </div>
-        )}
-
-        {coverTab === 'url' && (
-          <div className="flex gap-1.5 py-1">
-            <input
-              type="url"
-              data-testid="cover-url-input"
-              value={coverUrlInput}
-              onChange={(e) => setCoverUrlInput(e.target.value)}
-              placeholder="Paste an image link…"
-              className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
-              style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-            />
-            <Button
-              variant="primary"
-              size="sm"
-              data-testid="cover-url-submit"
-              onClick={() => {
-                if (coverUrlInput.trim()) {
-                  onChangeCover({ type: 'url', value: coverUrlInput.trim(), position: 50 });
-                  setCoverUrlInput('');
-                  setCoverPickerOpen(false);
-                }
-              }}
-            >
-              Submit
-            </Button>
-          </div>
-        )}
-      </Popover>
+        </Popover>
+      )}
     </div>
   );
 }

@@ -20,14 +20,11 @@ import type { Database, RagBackfillJobRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { ProjectionsWorker } from '../projections/worker.js';
 import type { RagIndexingService } from './indexing-service.js';
+import { toIso } from '../../lib/helpers.js';
 
 export const RAG_BACKFILL_QUEUE = 'yesson.rag_backfill';
 const DEFAULT_BACKFILL_BATCH_SIZE = 10;
 const INDEXABLE_BLOCK_TYPES = ['page', 'database', 'row'] as const;
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 function toNullableIso(value: Date | string | null): string | null {
   return value === null ? null : toIso(value);

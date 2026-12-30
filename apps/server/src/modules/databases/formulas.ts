@@ -31,10 +31,7 @@ import {
 import { type Kysely, type RawBuilder, sql } from 'kysely';
 import type { BlockRow, Database, PropertyDefRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 export function propertyDefToSchemaEntry(propDef: PropertyDefRow): PropertySchemaEntry {
   switch (propDef.type as PropertyType) {

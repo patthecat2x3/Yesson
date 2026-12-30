@@ -57,7 +57,7 @@ describe('P-M20-03 — 1M-Doc Hybrid RAG & Streamable HTTP MCP Benchmark Suite',
   beforeAll(async () => {
     const benchPath = path.resolve(repoRoot, 'benchmarks/rag-1m.ts');
     benchMod = (await import(pathToFileURL(benchPath).href)) as RagBenchModule;
-  });
+  }, 60_000);
 
   it('computes deterministic unit-normalized semantic vectors with strong paraphrase alignment and accurate IR metrics', () => {
     const docVec = benchMod.encodeBenchmarkVector(

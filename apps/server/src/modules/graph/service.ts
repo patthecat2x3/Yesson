@@ -13,6 +13,7 @@ import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
+import { toIso } from '../../lib/helpers.js';
 
 export type GraphPermissionPredicate = (
   block: {
@@ -41,10 +42,6 @@ function normalizeIconCover(raw: Record<string, unknown> | null | undefined): Ic
     return {};
   }
   return raw as IconCover;
-}
-
-function toIso(d: Date | string): string {
-  return d instanceof Date ? d.toISOString() : new Date(d).toISOString();
 }
 
 function truncateSnippet(text: string, maxLen = 180): string {

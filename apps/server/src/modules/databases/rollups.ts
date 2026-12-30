@@ -8,6 +8,7 @@ import {
 import { type Kysely, type RawBuilder, type Transaction, sql } from 'kysely';
 import type { Database, PropertyDefRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { toIso } from '../../lib/helpers.js';
 
 export interface RollupTargetRowSnapshot {
   id: string;
@@ -17,10 +18,6 @@ export interface RollupTargetRowSnapshot {
   updated_at: Date | string;
   created_by: string | null;
   updated_by: string | null;
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 export function extractRowPropertyValue(

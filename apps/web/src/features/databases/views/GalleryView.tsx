@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor } from '@yesson/contracts';
 import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
 import {
@@ -12,17 +13,148 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { PropertyEditor } from '../PropertyEditor';
 import { groupEvaluatedRows } from '../query-client';
 import {
   type ClientCollection,
   type ClientCollectionView,
+  type ClientGroupBucket,
   type ClientPropertyDef,
   type EvaluatedRow,
   OPTION_COLOR_CLASSES,
 } from '../types';
+
+const GALLERY_VIRTUAL_THRESHOLD = 40;
+
+type GalleryVirtualRow =
+  | { kind: 'group-header'; bucket: ClientGroupBucket; collapsed: boolean }
+  | {
+      kind: 'card-row';
+      key: string;
+      cards: readonly EvaluatedRow[];
+      appendAddButton?: { label: string; initialProps?: Record<string, unknown> | undefined };
+    };
+
+function resolveGalleryColumns(width: number, cardSize: 'small' | 'medium' | 'large'): number {
+  if (cardSize === 'small') {
+    if (width >= 768) return 4;
+    if (width >= 640) return 3;
+    return 2;
+  }
+  if (cardSize === 'large') {
+    return width >= 640 ? 2 : 1;
+  }
+  if (width >= 1024) return 3;
+  if (width >= 640) return 2;
+  return 1;
+}
+
+function VirtualizedGalleryGrid({
+  virtualRows,
+  gridClass,
+  estimatedRowHeight,
+  renderCard,
+  onToggleGroup,
+  onAddRow,
+}: {
+  virtualRows: readonly GalleryVirtualRow[];
+  gridClass: string;
+  estimatedRowHeight: number;
+  renderCard: (evalRow: EvaluatedRow) => React.ReactNode;
+  onToggleGroup: (key: string) => void;
+  onAddRow: (initialProps?: Record<string, unknown>) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const virtualizer = useVirtualizer({
+    count: virtualRows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) =>
+      virtualRows[index]?.kind === 'group-header' ? 38 : estimatedRowHeight,
+    overscan: 3,
+    initialRect: { width: 960, height: 640 },
+  });
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="gallery-virtual-scroll-container"
+      className="max-h-[680px] overflow-y-auto pr-1"
+    >
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((vItem) => {
+          const item = virtualRows[vItem.index];
+          if (!item) return null;
+          return (
+            <div
+              key={vItem.key}
+              data-index={vItem.index}
+              ref={virtualizer.measureElement}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                transform: `translateY(${vItem.start}px)`,
+              }}
+            >
+              {item.kind === 'group-header' ? (
+                <div className="mb-2.5 flex items-center gap-2 pt-1 text-xs font-medium">
+                  <button
+                    type="button"
+                    onClick={() => onToggleGroup(item.bucket.key)}
+                    className="rounded p-0.5 yesson-hover cursor-pointer"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {item.collapsed ? (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${OPTION_COLOR_CLASSES[item.bucket.color].bg} ${OPTION_COLOR_CLASSES[item.bucket.color].text}`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${OPTION_COLOR_CLASSES[item.bucket.color].dot}`}
+                    />
+                    {item.bucket.label}
+                  </span>
+                  <span
+                    className="font-mono text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {item.bucket.rows.length}
+                  </span>
+                </div>
+              ) : (
+                <div className={`grid gap-3.5 pb-3.5 ${gridClass}`}>
+                  {item.cards.map(renderCard)}
+                  {item.appendAddButton && (
+                    <button
+                      type="button"
+                      data-testid="gallery-new-card-btn"
+                      onClick={() => onAddRow(item.appendAddButton?.initialProps)}
+                      className="flex min-h-[140px] flex-col items-center justify-center gap-1.5 rounded-[10px] border border-dashed text-xs font-medium transition yesson-hover cursor-pointer"
+                      style={{
+                        borderColor: 'var(--yesson-border-strong)',
+                        color: 'var(--yesson-text-muted)',
+                      }}
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{item.appendAddButton.label}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export interface GalleryViewProps {
   collection: ClientCollection;
@@ -88,6 +220,24 @@ export function GalleryView({
   const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
   const cardMenuRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const dragRafRef = useRef<number | null>(null);
+  const galleryRootRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(960);
+
+  const shouldVirtualize = rows.length > GALLERY_VIRTUAL_THRESHOLD;
+
+  useEffect(() => {
+    if (!shouldVirtualize) return;
+    const el = galleryRootRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [shouldVirtualize]);
 
   const gridClass =
     view.settings.cardSize === 'small'
@@ -111,6 +261,62 @@ export function GalleryView({
     if (!view.groupBy) return null;
     return groupEvaluatedRows(rows, view.groupBy, null, collection.properties);
   }, [rows, view.groupBy, collection.properties]);
+
+  const virtualGalleryRows = useMemo<GalleryVirtualRow[]>(() => {
+    if (!shouldVirtualize) return [];
+    const cols = resolveGalleryColumns(containerWidth, view.settings.cardSize);
+    const out: GalleryVirtualRow[] = [];
+    const pushChunked = (
+      prefix: string,
+      list: readonly EvaluatedRow[],
+      initialProps?: Record<string, unknown>,
+    ) => {
+      for (let i = 0; i < list.length; i += cols) {
+        const chunk = list.slice(i, i + cols);
+        const isLast = i + cols >= list.length;
+        const fitsInRow = isLast && chunk.length < cols;
+        out.push({
+          kind: 'card-row',
+          key: `${prefix}-${i}`,
+          cards: chunk,
+          ...(fitsInRow ? { appendAddButton: { label: 'New page', initialProps } } : {}),
+        });
+      }
+      if (list.length === 0 || list.length % cols === 0) {
+        out.push({
+          kind: 'card-row',
+          key: `${prefix}-add`,
+          cards: [],
+          appendAddButton: { label: 'New page', initialProps },
+        });
+      }
+    };
+
+    if (groupedBuckets) {
+      for (const bucket of groupedBuckets) {
+        const collapsed = Boolean(collapsedGroups[bucket.key]);
+        out.push({ kind: 'group-header', bucket, collapsed });
+        if (!collapsed) {
+          pushChunked(
+            bucket.key,
+            bucket.rows,
+            view.groupBy ? { [view.groupBy.property_id]: bucket.value } : undefined,
+          );
+        }
+      }
+    } else {
+      pushChunked('all', rows);
+    }
+    return out;
+  }, [
+    shouldVirtualize,
+    containerWidth,
+    view.settings.cardSize,
+    view.groupBy,
+    groupedBuckets,
+    collapsedGroups,
+    rows,
+  ]);
 
   const renderCard = (evalRow: EvaluatedRow) => {
     const { row } = evalRow;
@@ -385,13 +591,33 @@ export function GalleryView({
 
   return (
     <div
+      ref={galleryRootRef}
       data-testid="db-gallery-view"
       data-card-size={view.settings.cardSize}
       data-card-preview={view.settings.cardPreview}
       data-fit-image={fitImage ? 'true' : 'false'}
       className="p-4"
     >
-      {groupedBuckets ? (
+      {shouldVirtualize ? (
+        <VirtualizedGalleryGrid
+          virtualRows={virtualGalleryRows}
+          gridClass={gridClass}
+          estimatedRowHeight={
+            (view.settings.cardPreview === 'none'
+              ? 0
+              : view.settings.cardSize === 'small'
+                ? 112
+                : view.settings.cardSize === 'large'
+                  ? 192
+                  : 144) +
+            60 +
+            cardProperties.length * 24
+          }
+          renderCard={renderCard}
+          onToggleGroup={(key) => setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))}
+          onAddRow={onAddRow}
+        />
+      ) : groupedBuckets ? (
         <div className="space-y-5">
           {groupedBuckets.map((bucket) => {
             const collapsed = Boolean(collapsedGroups[bucket.key]);

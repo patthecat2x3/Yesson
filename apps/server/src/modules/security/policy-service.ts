@@ -32,10 +32,7 @@ import {
   resolveActivePreset,
   resolveSecurityPolicyMatrix,
 } from './policy-precedence.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 export function parseAllowedEmailDomains(raw: unknown): AllowedEmailDomain[] {
   if (!Array.isArray(raw)) {

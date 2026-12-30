@@ -27,6 +27,7 @@ import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
+import { toIso } from '../../lib/helpers.js';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const RECOVERY_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -35,10 +36,6 @@ const TOTP_PERIOD_SECONDS = 30;
 const TOTP_DIGITS = 6;
 const TOTP_SKEW_STEPS = 1;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
 
 export function encodeBase32(buffer: Buffer): string {
   let bits = 0;

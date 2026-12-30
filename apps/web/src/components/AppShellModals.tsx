@@ -7,9 +7,8 @@ import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
-import { DEFAULT_WORKSPACE_GROUPS } from '../lib/sharing';
 import { canCommentWithLevel } from '../types/collaboration';
-import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from '../types/inbox';
+import type { WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
 import { BulkExportModal } from './BulkExportModal';
 import { CommentsSidebarPanel } from './CommentsPanel';
@@ -62,9 +61,12 @@ export function AppShellModals({
 
   const quickSearchPeople = useMemo<readonly WorkspacePerson[]>(() => {
     if (workspace.adapterMode !== 'server-api') {
-      return DEFAULT_WORKSPACE_PEOPLE;
+      return workspace.workspacePeople;
     }
     const byId = new Map<string, WorkspacePerson>();
+    for (const person of workspace.workspacePeople) {
+      byId.set(person.id, person);
+    }
     if (auth.authenticatedUser && isUuidV7(auth.authenticatedUser.id)) {
       byId.set(auth.authenticatedUser.id, {
         id: auth.authenticatedUser.id,
@@ -92,9 +94,10 @@ export function AppShellModals({
         });
       }
     }
-    return byId.size > 0 ? Array.from(byId.values()) : DEFAULT_WORKSPACE_PEOPLE;
+    return Array.from(byId.values());
   }, [
     workspace.adapterMode,
+    workspace.workspacePeople,
     workspace.adapterRef,
     workspace.activePages,
     auth.authenticatedUser,
@@ -130,8 +133,8 @@ export function AppShellModals({
                 pageTitle={peekPage.title}
                 shareState={collab.peekPageShareState}
                 canShare={collab.permissionLevel === 'full_access'}
-                people={DEFAULT_WORKSPACE_PEOPLE}
-                groups={DEFAULT_WORKSPACE_GROUPS}
+                people={workspace.workspacePeople}
+                groups={workspace.workspaceGroups}
                 onInvite={(payload) => collab.handleShareInviteForPage(peekPage.id, payload)}
                 onUpdateEntryLevel={(st, sid, lvl) =>
                   collab.handleShareUpdateEntryLevelForPage(
@@ -207,7 +210,7 @@ export function AppShellModals({
           pendingDraft={collab.pendingCommentTarget?.draft ?? null}
           currentUserId={collab.currentUser.id}
           canComment={canCommentWithLevel(collab.permissionLevel)}
-          people={DEFAULT_WORKSPACE_PEOPLE}
+          people={workspace.workspacePeople}
           enterAddsNewline={prefs.enterAddsNewline}
           layoutMode={overlay.commentsAutoOverlay ? 'overlay' : 'docked'}
           onClose={() => {
@@ -270,119 +273,131 @@ export function AppShellModals({
         />
       )}
 
-      <SettingsModal
-        open={overlay.settingsOpen}
-        onClose={() => overlay.setSettingsOpen(false)}
-        initialTab={overlay.settingsInitialTab}
-        prefs={prefs}
-        onUpdatePrefs={updatePreferences}
-        activeWorkspace={workspace.activeWorkspace}
-        teamspaces={workspaceTeamspaces}
-        onRenameWorkspace={workspace.handleRenameWorkspace}
-        health={workspace.health}
-        meta={workspace.meta}
-        statusError={workspace.statusError}
-        statusLoading={workspace.statusLoading}
-        onRefreshStatus={() => void workspace.loadStatus()}
-        currentUser={collab.currentUser}
-        people={DEFAULT_WORKSPACE_PEOPLE}
-        permissionLevel={collab.permissionLevel}
-        onChangeActorAndPermission={collab.handleChangeActorAndPermission}
-        workspaceSecurityPolicy={workspace.activeWorkspaceSecurityPolicy}
-        onWorkspaceSecurityPolicyChange={(pol) =>
-          workspace.setSecurityPoliciesByWorkspace((prev) => ({
-            ...prev,
-            [workspace.activeWorkspaceId]: pol,
-          }))
-        }
-        onUpdateTeamspaceSecurityPolicy={workspace.handleUpdateTeamspaceSecurityPolicy}
-        onUpdateTeamspaceGovernance={workspace.handleUpdateTeamspace}
-        localPageCount={workspace.activePages.length}
-        localVerifiedCount={
-          Object.values(workspace.verificationsByPage).filter((v) => v.status === 'verified').length
-        }
-        publishedPages={Object.values(workspace.publishedPages)}
-        onOpenPublicSlug={overlay.handleOpenPublicSlug}
-        onUnpublishPage={pagesCtrl.handleUnpublishPage}
-        onOpenWorkspaceExport={() => {
-          overlay.setSettingsOpen(false);
-          overlay.setBulkExportState({ open: true, scope: 'workspace', rootBlockId: null });
-        }}
-        desktopConfig={desktop.isDesktop ? desktop.desktopConfig : undefined}
-        onOpenServerPicker={desktop.isDesktop ? () => desktop.setServerPickerOpen(true) : undefined}
-        onSaveDesktopConfig={desktop.isDesktop ? desktop.handleApplyDesktopConfig : undefined}
-        onUpdateDesktopShortcuts={
-          desktop.isDesktop ? desktop.handleUpdateDesktopShortcuts : undefined
-        }
-        authenticatedUser={auth.authenticatedUser}
-        serverOnline={auth.serverOnline}
-        onSessionRevoked={() => {
-          overlay.setSettingsOpen(false);
-          auth.handleSessionInvalidated();
-        }}
-        onRequestSignIn={() => {
-          overlay.setSettingsOpen(false);
-          auth.openSignInPrompt();
-        }}
-      />
+      {overlay.settingsOpen && (
+        <SettingsModal
+          open={true}
+          onClose={() => overlay.setSettingsOpen(false)}
+          initialTab={overlay.settingsInitialTab}
+          prefs={prefs}
+          onUpdatePrefs={updatePreferences}
+          activeWorkspace={workspace.activeWorkspace}
+          teamspaces={workspaceTeamspaces}
+          onRenameWorkspace={workspace.handleRenameWorkspace}
+          health={workspace.health}
+          meta={workspace.meta}
+          statusError={workspace.statusError}
+          statusLoading={workspace.statusLoading}
+          onRefreshStatus={() => void workspace.loadStatus()}
+          currentUser={collab.currentUser}
+          people={workspace.workspacePeople}
+          permissionLevel={collab.permissionLevel}
+          onChangeActorAndPermission={collab.handleChangeActorAndPermission}
+          workspaceSecurityPolicy={workspace.activeWorkspaceSecurityPolicy}
+          onWorkspaceSecurityPolicyChange={(pol) =>
+            workspace.setSecurityPoliciesByWorkspace((prev) => ({
+              ...prev,
+              [workspace.activeWorkspaceId]: pol,
+            }))
+          }
+          onUpdateTeamspaceSecurityPolicy={workspace.handleUpdateTeamspaceSecurityPolicy}
+          onUpdateTeamspaceGovernance={workspace.handleUpdateTeamspace}
+          localPageCount={workspace.activePages.length}
+          localVerifiedCount={
+            Object.values(workspace.verificationsByPage).filter((v) => v.status === 'verified')
+              .length
+          }
+          publishedPages={Object.values(workspace.publishedPages)}
+          onOpenPublicSlug={overlay.handleOpenPublicSlug}
+          onUnpublishPage={pagesCtrl.handleUnpublishPage}
+          onOpenWorkspaceExport={() => {
+            overlay.setSettingsOpen(false);
+            overlay.setBulkExportState({ open: true, scope: 'workspace', rootBlockId: null });
+          }}
+          desktopConfig={desktop.isDesktop ? desktop.desktopConfig : undefined}
+          onOpenServerPicker={
+            desktop.isDesktop ? () => desktop.setServerPickerOpen(true) : undefined
+          }
+          onSaveDesktopConfig={desktop.isDesktop ? desktop.handleApplyDesktopConfig : undefined}
+          onUpdateDesktopShortcuts={
+            desktop.isDesktop ? desktop.handleUpdateDesktopShortcuts : undefined
+          }
+          authenticatedUser={auth.authenticatedUser}
+          serverOnline={auth.serverOnline}
+          onSessionRevoked={() => {
+            overlay.setSettingsOpen(false);
+            auth.handleSessionInvalidated();
+          }}
+          onRequestSignIn={() => {
+            overlay.setSettingsOpen(false);
+            auth.openSignInPrompt();
+          }}
+        />
+      )}
 
-      <BulkExportModal
-        open={overlay.bulkExportState.open}
-        onClose={() => overlay.setBulkExportState((prev) => ({ ...prev, open: false }))}
-        workspaceId={workspace.activeWorkspaceId}
-        workspaceName={workspace.activeWorkspace.name}
-        scope={overlay.bulkExportState.scope}
-        rootBlockId={overlay.bulkExportState.rootBlockId}
-        {...(overlay.bulkExportState.rootPageTitle
-          ? { rootPageTitle: overlay.bulkExportState.rootPageTitle }
-          : {})}
-        pageCount={workspace.activePages.length}
-        actorId={collab.currentUser.id}
-        exportDisabled={Boolean(activePagePolicy.disable_export)}
-        pdfExportAvailable={workspace.meta?.capabilities.pdf_export ?? true}
-        pdfExportUnavailableReason={workspace.meta?.capabilities.pdf_export_reason ?? null}
-        onJobCompleted={(job) => {
-          overlay.pushToast({ message: `Export ready (${job.archive_filename ?? 'archive.zip'})` });
-        }}
-      />
+      {overlay.bulkExportState.open && (
+        <BulkExportModal
+          open={true}
+          onClose={() => overlay.setBulkExportState((prev) => ({ ...prev, open: false }))}
+          workspaceId={workspace.activeWorkspaceId}
+          workspaceName={workspace.activeWorkspace.name}
+          scope={overlay.bulkExportState.scope}
+          rootBlockId={overlay.bulkExportState.rootBlockId}
+          {...(overlay.bulkExportState.rootPageTitle
+            ? { rootPageTitle: overlay.bulkExportState.rootPageTitle }
+            : {})}
+          pageCount={workspace.activePages.length}
+          actorId={collab.currentUser.id}
+          exportDisabled={Boolean(activePagePolicy.disable_export)}
+          pdfExportAvailable={workspace.meta?.capabilities.pdf_export ?? true}
+          pdfExportUnavailableReason={workspace.meta?.capabilities.pdf_export_reason ?? null}
+          onJobCompleted={(job) => {
+            overlay.pushToast({
+              message: `Export ready (${job.archive_filename ?? 'archive.zip'})`,
+            });
+          }}
+        />
+      )}
 
-      <QuickSearchModal
-        open={overlay.searchOpen}
-        initialQuery={overlay.searchInitialQuery}
-        onClose={() => {
-          overlay.setSearchOpen(false);
-          overlay.setSearchInitialQuery(undefined);
-        }}
-        pages={workspace.activePages}
-        teamspaces={workspaceTeamspaces}
-        people={quickSearchPeople}
-        recentVisits={collab.recentVisits}
-        getPagePlainText={pagesCtrl.getPagePlainText}
-        onSelectPage={pagesCtrl.handleJumpToPageAndBlock}
-        onOpenPeek={overlay.handleOpenPageInPeek}
-        onOpenDatabaseRow={pagesCtrl.handleOpenDatabaseRowPage}
-        {...(workspace.adapterMode === 'server-api' && !isOffline
-          ? { onServerSearch: handleServerSearch }
-          : {})}
-        onCreatePage={() => pagesCtrl.handleCreatePage(null)}
-        onToggleTheme={onToggleTheme}
-        onOpenSettings={() => {
-          overlay.setSettingsInitialTab('preferences');
-          overlay.setSettingsOpen(true);
-        }}
-        onOpenTrash={() => overlay.setTrashOpen(true)}
-      />
+      {overlay.searchOpen && (
+        <QuickSearchModal
+          open={true}
+          initialQuery={overlay.searchInitialQuery}
+          onClose={() => {
+            overlay.setSearchOpen(false);
+            overlay.setSearchInitialQuery(undefined);
+          }}
+          pages={workspace.activePages}
+          teamspaces={workspaceTeamspaces}
+          people={quickSearchPeople}
+          recentVisits={collab.recentVisits}
+          getPagePlainText={pagesCtrl.getPagePlainText}
+          onSelectPage={pagesCtrl.handleJumpToPageAndBlock}
+          onOpenPeek={overlay.handleOpenPageInPeek}
+          onOpenDatabaseRow={pagesCtrl.handleOpenDatabaseRowPage}
+          {...(workspace.adapterMode === 'server-api' && !isOffline
+            ? { onServerSearch: handleServerSearch }
+            : {})}
+          onCreatePage={() => pagesCtrl.handleCreatePage(null)}
+          onToggleTheme={onToggleTheme}
+          onOpenSettings={() => {
+            overlay.setSettingsInitialTab('preferences');
+            overlay.setSettingsOpen(true);
+          }}
+          onOpenTrash={() => overlay.setTrashOpen(true)}
+        />
+      )}
 
-      <TemplatesModal
-        open={overlay.templatesOpen}
-        onClose={() => overlay.setTemplatesOpen(false)}
-        onInstallTemplate={pagesCtrl.handleInstallSystemTemplate}
-      />
+      {overlay.templatesOpen && (
+        <TemplatesModal
+          open={true}
+          onClose={() => overlay.setTemplatesOpen(false)}
+          onInstallTemplate={pagesCtrl.handleInstallSystemTemplate}
+        />
+      )}
 
-      <ShortcutsModal
-        open={overlay.shortcutsOpen}
-        onClose={() => overlay.setShortcutsOpen(false)}
-      />
+      {overlay.shortcutsOpen && (
+        <ShortcutsModal open={true} onClose={() => overlay.setShortcutsOpen(false)} />
+      )}
 
       {overlay.viewport.isMobile && !overlay.viewport.isKeyboardOpen && (
         <MobileBottomNav

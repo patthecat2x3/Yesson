@@ -10,10 +10,7 @@ import type { Database, TeamspaceRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { IdentityService } from '../identity/service.js';
 import { parseTeamspaceSecurityPolicy } from '../security/policy-service.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function serializeTeamspace(
   row: TeamspaceRow,

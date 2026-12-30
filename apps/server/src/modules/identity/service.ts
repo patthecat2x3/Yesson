@@ -32,10 +32,7 @@ import type {
 import { HttpError } from '../blocks/errors.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function serializeUser(row: UserRow): User {
   return {

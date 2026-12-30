@@ -48,7 +48,7 @@ import {
   type WorkspaceDataAdapter,
 } from '../lib/workspace-adapter';
 import type { ClientPageActivityCategory } from '../types/collaboration';
-import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from '../types/inbox';
+import type { WorkspacePerson } from '../types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
   iconToShortString,
@@ -176,6 +176,7 @@ export function usePagesController({
   const pagePlainTextCacheRef = useRef<Map<string, string>>(new Map());
   const syncedRegistry = useMemo(() => new SyncedBlockRegistry(), []);
   const renameTimersRef = useRef<Map<string, number>>(new Map());
+  const renamePropTimersRef = useRef<Map<string, number>>(new Map());
   const renameBaseTitleRef = useRef<Map<string, string>>(new Map());
   const pendingPageCreationsRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const lastQuickCreateRef = useRef<{ key: string; at: number; pageId: string } | null>(null);
@@ -221,6 +222,7 @@ export function usePagesController({
     const plainTextCache = pagePlainTextCacheRef.current;
     const offlineMgr = offlineYjsRef.current;
     const renameTimers = renameTimersRef.current;
+    const renamePropTimers = renamePropTimersRef.current;
     return () => {
       syncedRegistry.destroy();
       void offlineMgr.destroyAll();
@@ -234,6 +236,10 @@ export function usePagesController({
         window.clearTimeout(timer);
       }
       renameTimers.clear();
+      for (const timer of renamePropTimers.values()) {
+        window.clearTimeout(timer);
+      }
+      renamePropTimers.clear();
       if (docMutateTimerRef.current !== null) {
         window.clearTimeout(docMutateTimerRef.current);
       }
@@ -285,26 +291,41 @@ export function usePagesController({
     [activeWorkspaceIdRef, copiedSyncGroupId, syncedRegistry],
   );
 
-  const getYDocForPage = useCallback(
-    (pageId: string): Y.Doc => {
+  // Side-effect-free Y.Doc lookup for render phase (no IndexedDB attach or LRU map mutation
+  // during React render; pair with `attachPageYDoc` inside `useEffect`, PERF-006).
+  const getOrInitYDocForRender = useCallback((pageId: string): Y.Doc => {
+    let doc = ydocsRef.current.get(pageId);
+    if (!doc) {
+      doc = new Y.Doc();
+      doc.on('update', () => {
+        pagePlainTextCacheRef.current.delete(pageId);
+      });
+      ydocsRef.current.set(pageId, doc);
+    }
+    return doc;
+  }, []);
+
+  const attachPageYDoc = useCallback(
+    (pageId: string, doc: Y.Doc): void => {
       const wsId = activeWorkspaceIdRef.current;
-      let doc = ydocsRef.current.get(pageId);
-      if (doc) {
-        // Refresh LRU recency (Map preserves insertion order)
+      // Refresh LRU recency in effect (outside render)
+      if (ydocsRef.current.get(pageId) === doc) {
         ydocsRef.current.delete(pageId);
-        ydocsRef.current.set(pageId, doc);
-      } else {
-        doc = new Y.Doc();
-        doc.on('update', () => {
-          pagePlainTextCacheRef.current.delete(pageId);
-        });
         ydocsRef.current.set(pageId, doc);
       }
       ydocWorkspaceRef.current.set(pageId, wsId);
       offlineYjsRef.current.attach(wsId, pageId, doc);
-      return doc;
     },
     [activeWorkspaceIdRef],
+  );
+
+  const getYDocForPage = useCallback(
+    (pageId: string): Y.Doc => {
+      const doc = getOrInitYDocForRender(pageId);
+      attachPageYDoc(pageId, doc);
+      return doc;
+    },
+    [attachPageYDoc, getOrInitYDocForRender],
   );
 
   // Evict least-recently-used inactive page Y.Docs, OfflineYjsManager IndexedDB bindings,
@@ -531,8 +552,18 @@ export function usePagesController({
       if (prevColId) {
         dbStore.updateCollection(prevColId, { title: nextTitle });
       }
-      propagatePageRenameToYDocs(ydocsRef.current, pageId, nextTitle || 'Untitled');
-      setLinkIndexVersion((v) => v + 1);
+      // Debounce full-workspace Y.Doc rename propagation so title edits never walk all Y.Docs
+      // synchronously per keystroke (PERF-006).
+      const prevPropTimer = renamePropTimersRef.current.get(pageId);
+      if (prevPropTimer !== undefined) {
+        window.clearTimeout(prevPropTimer);
+      }
+      const propTimer = window.setTimeout(() => {
+        renamePropTimersRef.current.delete(pageId);
+        propagatePageRenameToYDocs(ydocsRef.current, pageId, nextTitle || 'Untitled');
+        setLinkIndexVersion((v) => v + 1);
+      }, 200);
+      renamePropTimersRef.current.set(pageId, propTimer);
 
       const wsId = activeWorkspaceIdRef.current;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
@@ -1818,19 +1849,22 @@ export function usePagesController({
 
   const activePage = activePages.find((p) => p.id === activePageId) ?? activePages[0]!;
 
-  // Live Presence & Hocuspocus room binding for active page (P-M04-02)
+  // Live Presence & Hocuspocus room binding for active page (P-M04-02, BUG-042)
   const localPresenceUser = useMemo<PresenceUser>(() => {
-    const me = DEFAULT_WORKSPACE_PEOPLE[0];
-    const id = me?.id ?? 'local-user';
-    const name = me?.name ?? 'You';
+    const id = currentUser.id || 'local-user';
+    const name = currentUser.name || 'You';
     return {
       id,
       name,
       color: pickCollaboratorColor(id),
     };
-  }, []);
+  }, [currentUser.id, currentUser.name]);
 
-  const activePageYDoc = getYDocForPage(activePage.id);
+  const activePageYDoc = getOrInitYDocForRender(activePage.id);
+  useEffect(() => {
+    attachPageYDoc(activePage.id, activePageYDoc);
+  }, [activePage.id, activePageYDoc, attachPageYDoc]);
+
   const allowSameOriginWs = adapterMode === 'server-api';
   const pageRealtime = usePageRealtime({
     workspaceId: activeWorkspaceId,
@@ -1841,7 +1875,7 @@ export function usePagesController({
     allowSameOriginWs,
   });
   const useCollaborativeAwareness =
-    pageRealtime.connected ||
+    pageRealtime.canConnectRemote ||
     pageRealtime.collaborators.length > 0 ||
     Boolean(getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs }));
 
@@ -2184,6 +2218,8 @@ export function usePagesController({
     activePageOfflinePin,
     activePageSubpageCount,
     getYDocForPage,
+    getOrInitYDocForRender,
+    attachPageYDoc,
     getPagePlainText,
     getPageDatabaseHtml,
     updatePageRecord,

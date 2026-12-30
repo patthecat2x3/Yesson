@@ -215,35 +215,64 @@ export function evaluateCollectionRows(
     rowMapsByCollection: new Map<string, Map<string, ClientDatabaseRow>>(),
   };
 
+  // Pre-index target collections and property definitions ONCE so rollup evaluation is O(R + M)
+  // instead of O(R * M * K) per row (PERF-005).
+  const propById = new Map(collection.properties.map((p) => [p.id, p]));
+  const preparedRollups = rollupProps.map((rp) => {
+    const relPropId = String(rp.config['relation_property_id'] ?? '');
+    const targetPropId = String(rp.config['target_property_id'] ?? '');
+    const fn = (rp.config['function'] as RollupFunction | undefined) ?? 'count_all';
+    const relProp = propById.get(relPropId);
+    const targetColId = relProp ? String(relProp.config['target_collection_id'] ?? '') : '';
+    const targetCol = targetColId ? allCollections[targetColId] : undefined;
+    let targetRowMap: Map<string, ClientDatabaseRow> | null = null;
+    let targetProp: ClientPropertyDef | undefined;
+    if (targetCol) {
+      targetProp = targetCol.properties.find((p) => p.id === targetPropId);
+      let existingMap = relationContext.rowMapsByCollection.get(targetCol.id);
+      if (!existingMap) {
+        existingMap = new Map<string, ClientDatabaseRow>();
+        for (const tr of targetCol.rows) {
+          existingMap.set(tr.id, tr);
+        }
+        relationContext.rowMapsByCollection.set(targetCol.id, existingMap);
+      }
+      targetRowMap = existingMap;
+    }
+    return { rp, relPropId, fn, targetProp, targetRowMap };
+  });
+
   return collection.rows.map((row) => {
     const computed: Record<string, unknown> = {};
 
-    // 1. Rollups
-    for (const rp of rollupProps) {
-      const relPropId = String(rp.config['relation_property_id'] ?? '');
-      const targetPropId = String(rp.config['target_property_id'] ?? '');
-      const fn = (rp.config['function'] as RollupFunction | undefined) ?? 'count_all';
-      const relProp = collection.properties.find((p) => p.id === relPropId);
-      const targetColId = relProp ? String(relProp.config['target_collection_id'] ?? '') : '';
-      const targetCol = targetColId ? allCollections[targetColId] : undefined;
-      const linkedIds = Array.isArray(row.properties[relPropId])
-        ? (row.properties[relPropId] as string[])
-        : [];
-      if (targetCol) {
-        const targetProp = targetCol.properties.find((p) => p.id === targetPropId);
-        const linkedRows = targetCol.rows.filter((tr) => linkedIds.includes(tr.id));
-        const vals = targetProp
-          ? linkedRows.map((tr) => getRawPropertyValue(tr, targetProp))
-          : linkedRows.map((tr) => tr.title);
-        if (fn === 'show_original') {
-          computed[rp.id] = vals.filter((v) => v !== null && v !== undefined && v !== '');
-        } else if (fn === 'show_unique') {
-          computed[rp.id] = Array.from(new Set(vals.map((v) => String(v ?? '')))).filter(Boolean);
-        } else {
-          computed[rp.id] = computeSummaryFromValues(vals, fn as SummaryCalculation);
-        }
-      } else {
+    // 1. Rollups — O(1) Map lookup per linked relation ID
+    for (const { rp, relPropId, fn, targetProp, targetRowMap } of preparedRollups) {
+      if (!targetRowMap) {
         computed[rp.id] = null;
+        continue;
+      }
+      const rawLinked = row.properties[relPropId];
+      const linkedIds = Array.isArray(rawLinked) ? (rawLinked as string[]) : [];
+      const vals: unknown[] = [];
+      if (linkedIds.length > 0) {
+        const seenIds = linkedIds.length > 1 ? new Set<string>() : null;
+        for (let i = 0; i < linkedIds.length; i += 1) {
+          const id = linkedIds[i]!;
+          if (seenIds) {
+            if (seenIds.has(id)) continue;
+            seenIds.add(id);
+          }
+          const tr = targetRowMap.get(id);
+          if (!tr) continue;
+          vals.push(targetProp ? getRawPropertyValue(tr, targetProp) : tr.title);
+        }
+      }
+      if (fn === 'show_original') {
+        computed[rp.id] = vals.filter((v) => v !== null && v !== undefined && v !== '');
+      } else if (fn === 'show_unique') {
+        computed[rp.id] = Array.from(new Set(vals.map((v) => String(v ?? '')))).filter(Boolean);
+      } else {
+        computed[rp.id] = computeSummaryFromValues(vals, fn as SummaryCalculation);
       }
     }
 

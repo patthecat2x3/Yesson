@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor, PropertyType, SummaryCalculation } from '@yesson/contracts';
 import { DropdownMenu, DropdownMenuItem, Popover } from '@yesson/ui';
 import {
@@ -23,6 +24,7 @@ import {
   CALCULATION_LABELS,
   type ClientCollection,
   type ClientCollectionView,
+  type ClientGroupBucket,
   type ClientPropertyDef,
   type EvaluatedRow,
   getSelectOptions,
@@ -523,6 +525,139 @@ function TableVirtualRows({
   }
 
   return <div style={{ height: totalHeight, position: 'relative' }}>{slots}</div>;
+}
+
+type GroupedTableFlatItem =
+  | { kind: 'group'; bucket: ClientGroupBucket; isCollapsed: boolean }
+  | { kind: 'row'; evalRow: EvaluatedRow; rowIndex: number };
+
+const GROUP_HEADER_HEIGHT = 34;
+
+interface GroupedTableVirtualRowsProps {
+  groupedBuckets: readonly ClientGroupBucket[];
+  collapsedGroups: Readonly<Record<string, boolean>>;
+  onToggleGroup: (key: string) => void;
+  onAddRowInBucket: (bucket: ClientGroupBucket) => void;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  rowHeight: number;
+  renderDataRow: (
+    evalRow: EvaluatedRow,
+    rowIndex: number,
+    depth: number,
+    hasChildren: boolean,
+    isExpanded: boolean,
+    translateY: number | null,
+    reactKey?: string,
+  ) => React.ReactNode;
+}
+
+function GroupedTableVirtualRows({
+  groupedBuckets,
+  collapsedGroups,
+  onToggleGroup,
+  onAddRowInBucket,
+  scrollContainerRef,
+  rowHeight,
+  renderDataRow,
+}: GroupedTableVirtualRowsProps) {
+  const flatItems = useMemo<GroupedTableFlatItem[]>(() => {
+    const items: GroupedTableFlatItem[] = [];
+    for (const bucket of groupedBuckets) {
+      const isCollapsed = Boolean(collapsedGroups[bucket.key]);
+      items.push({ kind: 'group', bucket, isCollapsed });
+      if (!isCollapsed) {
+        for (let idx = 0; idx < bucket.rows.length; idx += 1) {
+          items.push({ kind: 'row', evalRow: bucket.rows[idx]!, rowIndex: idx });
+        }
+      }
+    }
+    return items;
+  }, [groupedBuckets, collapsedGroups]);
+
+  const virtualizer = useVirtualizer({
+    count: flatItems.length,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: (index) => (flatItems[index]?.kind === 'group' ? GROUP_HEADER_HEIGHT : rowHeight),
+    overscan: VIRTUAL_OVERSCAN,
+    initialRect: { width: 1000, height: 560 },
+  });
+
+  if (flatItems.length === 0) {
+    return (
+      <div className="px-4 py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+        No matching rows. Click &ldquo;+ New&rdquo; to add a row or adjust your filters.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+      {virtualizer.getVirtualItems().map((vItem) => {
+        const item = flatItems[vItem.index];
+        if (!item) return null;
+        if (item.kind === 'group') {
+          const { bucket, isCollapsed } = item;
+          const colorCls = OPTION_COLOR_CLASSES[bucket.color];
+          return (
+            <div
+              key={`grp-${bucket.key}`}
+              data-testid={`table-group-${slugify(bucket.label)}`}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: GROUP_HEADER_HEIGHT,
+                transform: `translateY(${vItem.start}px)`,
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                borderColor: 'var(--yesson-border)',
+              }}
+              className="flex items-center gap-2 border-b px-3 text-xs font-medium"
+            >
+              <button
+                type="button"
+                onClick={() => onToggleGroup(bucket.key)}
+                className="rounded p-0.5 yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                {isCollapsed ? (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
+                {bucket.label}
+              </span>
+              <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                {bucket.rows.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => onAddRowInBucket(bucket)}
+                className="ml-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                + New
+              </button>
+            </div>
+          );
+        }
+        return renderDataRow(
+          item.evalRow,
+          item.rowIndex,
+          0,
+          false,
+          false,
+          vItem.start,
+          `grow-${item.evalRow.row.id}`,
+        );
+      })}
+    </div>
+  );
 }
 
 export function TableView({
@@ -1407,66 +1542,21 @@ export function TableView({
             />
           )}
 
-          {/* Rows: Grouped Sections OR Virtualized Flat/Hierarchy List */}
+          {/* Rows: Virtualized Grouped Sections OR Virtualized Flat/Hierarchy List */}
           {groupedBuckets ? (
-            <div>
-              {groupedBuckets.map((bucket) => {
-                const isCollapsed = Boolean(collapsedGroups[bucket.key]);
-                const colorCls = OPTION_COLOR_CLASSES[bucket.color];
-                return (
-                  <div key={bucket.key} data-testid={`table-group-${slugify(bucket.label)}`}>
-                    <div
-                      className="flex items-center gap-2 border-b px-3 py-1.5 text-xs font-medium"
-                      style={{
-                        backgroundColor: 'var(--yesson-bg-subtle)',
-                        borderColor: 'var(--yesson-border)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCollapsedGroups((prev) => ({ ...prev, [bucket.key]: !isCollapsed }))
-                        }
-                        className="rounded p-0.5 yesson-hover cursor-pointer"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        {isCollapsed ? (
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
-                        {bucket.label}
-                      </span>
-                      <span
-                        className="font-mono text-[11px]"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        {bucket.rows.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onAddRow(
-                            view.groupBy ? { [view.groupBy.property_id]: bucket.value } : undefined,
-                          )
-                        }
-                        className="ml-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        + New
-                      </button>
-                    </div>
-                    {!isCollapsed &&
-                      bucket.rows.map((er, idx) => renderDataRow(er, idx, 0, false, false))}
-                  </div>
-                );
-              })}
-            </div>
+            <GroupedTableVirtualRows
+              groupedBuckets={groupedBuckets}
+              collapsedGroups={collapsedGroups}
+              onToggleGroup={(key) =>
+                setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
+              }
+              onAddRowInBucket={(bucket) =>
+                onAddRow(view.groupBy ? { [view.groupBy.property_id]: bucket.value } : undefined)
+              }
+              scrollContainerRef={scrollContainerRef}
+              rowHeight={rowHeight}
+              renderDataRow={renderDataRow}
+            />
           ) : hierarchyRows.length === 0 ? (
             <div
               className="px-4 py-8 text-center text-xs"

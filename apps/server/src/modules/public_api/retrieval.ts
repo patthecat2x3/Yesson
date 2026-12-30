@@ -34,10 +34,7 @@ import {
   loadPageYDoc,
   locateYjsBlockById,
 } from './yjs-bridge.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 export function buildPageHttpUrl(baseUrl: string, pageId: string, blockUuid?: string): string {
   const origin = baseUrl.replace(/\/+$/, '');

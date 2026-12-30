@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor } from '@yesson/contracts';
 import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
 import {
@@ -19,10 +20,72 @@ import { groupEvaluatedRows } from '../query-client';
 import {
   type ClientCollection,
   type ClientCollectionView,
+  type ClientGroupBucket,
   type ClientPropertyDef,
   type EvaluatedRow,
   OPTION_COLOR_CLASSES,
 } from '../types';
+
+const LIST_VIRTUAL_THRESHOLD = 60;
+
+type ListVirtualItem =
+  | { kind: 'group-header'; bucket: ClientGroupBucket; collapsed: boolean }
+  | { kind: 'group-add'; bucket: ClientGroupBucket }
+  | {
+      kind: 'row';
+      evalRow: EvaluatedRow;
+      depth: number;
+      hasChildren: boolean;
+      isExpanded: boolean;
+    };
+
+function VirtualizedListItems({
+  items,
+  renderItem,
+}: {
+  items: readonly ListVirtualItem[];
+  renderItem: (item: ListVirtualItem) => React.ReactNode;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => (items[index]?.kind === 'row' ? 40 : 34),
+    overscan: 8,
+    initialRect: { width: 900, height: 600 },
+  });
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="list-virtual-scroll-container"
+      className="max-h-[600px] overflow-y-auto"
+    >
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((vItem) => {
+          const item = items[vItem.index];
+          if (!item) return null;
+          return (
+            <div
+              key={vItem.key}
+              data-index={vItem.index}
+              ref={virtualizer.measureElement}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                transform: `translateY(${vItem.start}px)`,
+              }}
+            >
+              {renderItem(item)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export interface ListViewProps {
   collection: ClientCollection;
@@ -109,6 +172,38 @@ export function ListView({
     if (!view.groupBy) return null;
     return groupEvaluatedRows(rows, view.groupBy, null, collection.properties);
   }, [rows, view.groupBy, collection.properties]);
+
+  const flatVirtualItems = useMemo<ListVirtualItem[]>(() => {
+    if (groupedBuckets) {
+      const list: ListVirtualItem[] = [];
+      for (const bucket of groupedBuckets) {
+        const collapsed = Boolean(collapsedGroups[bucket.key]);
+        list.push({ kind: 'group-header', bucket, collapsed });
+        if (!collapsed) {
+          for (const er of bucket.rows) {
+            list.push({
+              kind: 'row',
+              evalRow: er,
+              depth: 0,
+              hasChildren: false,
+              isExpanded: false,
+            });
+          }
+          list.push({ kind: 'group-add', bucket });
+        }
+      }
+      return list;
+    }
+    return hierarchyRows.map(({ evalRow, depth, hasChildren, isExpanded }) => ({
+      kind: 'row' as const,
+      evalRow,
+      depth,
+      hasChildren,
+      isExpanded,
+    }));
+  }, [groupedBuckets, collapsedGroups, hierarchyRows]);
+
+  const shouldVirtualize = flatVirtualItems.length > LIST_VIRTUAL_THRESHOLD;
 
   const toggleSubItemExpand = (rowId: string) => {
     setCollapsedParentIds((prev) => {
@@ -295,9 +390,62 @@ export function ListView({
     );
   };
 
+  const renderVirtualItem = (item: ListVirtualItem) => {
+    if (item.kind === 'group-header') {
+      const { bucket, collapsed } = item;
+      const cls = OPTION_COLOR_CLASSES[bucket.color];
+      return (
+        <div
+          className="flex items-center gap-2 border-b px-2 py-1.5 text-xs font-medium"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setCollapsedGroups((prev) => ({ ...prev, [bucket.key]: !collapsed }))}
+            className="rounded p-0.5 yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
+            {bucket.label}
+          </span>
+          <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            {bucket.rows.length}
+          </span>
+        </div>
+      );
+    }
+    if (item.kind === 'group-add') {
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            onAddRow(view.groupBy ? { [view.groupBy.property_id]: item.bucket.value } : undefined)
+          }
+          className="flex w-full items-center gap-1.5 px-4 py-1.5 text-left text-xs yesson-hover cursor-pointer"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>New</span>
+        </button>
+      );
+    }
+    return renderRow(item.evalRow, item.depth, item.hasChildren, item.isExpanded);
+  };
+
   return (
     <div data-testid="db-list-view" className="overflow-x-auto">
-      {groupedBuckets ? (
+      {shouldVirtualize ? (
+        <VirtualizedListItems items={flatVirtualItems} renderItem={renderVirtualItem} />
+      ) : groupedBuckets ? (
         <div>
           {groupedBuckets.map((bucket) => {
             const collapsed = Boolean(collapsedGroups[bucket.key]);

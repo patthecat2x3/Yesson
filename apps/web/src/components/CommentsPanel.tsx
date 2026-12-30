@@ -1141,7 +1141,7 @@ export function CommentsSidebarPanel({
         {pendingDraft && canComment && (
           <div
             data-testid="comment-draft-composer"
-            className="rounded-lg border-2 border-amber-400/70 p-3 text-xs space-y-2 shadow-sm transition-all"
+            className="rounded-lg border-2 border-amber-400/70 p-3 text-xs space-y-2 shadow-sm transition-[border-color,box-shadow,background-color]"
             style={{
               backgroundColor: 'var(--yesson-bg)',
               marginTop: anchoredTopOffset > 0 ? `${anchoredTopOffset}px` : undefined,

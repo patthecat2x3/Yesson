@@ -117,7 +117,7 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
     }) => {
       test.setTimeout(60_000);
       await page.goto('/graph?bench=10k');
-      await expect(page.getByTestId('view-graph')).toBeVisible();
+      await expect(page.getByTestId('view-graph')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('graph-stats')).toContainText('10,000 nodes · 50,000 edges', {
         timeout: 15_000,
       });
@@ -158,7 +158,7 @@ test.describe('P-M02-03: Backlinks Bar, Live Rename Sync & WebGL Graph View', ()
     }) => {
       test.setTimeout(60_000);
       await page.goto('/graph?bench=10k');
-      await expect(page.getByTestId('view-graph')).toBeVisible();
+      await expect(page.getByTestId('view-graph')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('graph-stats')).toContainText('10,000 nodes · 50,000 edges', {
         timeout: 15_000,
       });

@@ -414,36 +414,38 @@ export function TopBar({
                   >
                     <MoreHorizontal size={14} />
                   </button>
-                  <Popover
-                    id={overflowMenuId}
-                    open={overflowOpen}
-                    onOpenChange={setOverflowOpen}
-                    anchorRef={overflowTriggerRef}
-                    side="bottom"
-                    align="start"
-                    sideOffset={4}
-                    autoFocus={true}
-                    returnFocus={true}
-                    data-testid="breadcrumb-overflow-menu"
-                    ariaLabel="Parent pages"
-                    className="w-56 p-1"
-                  >
-                    {overflow.map((seg) => (
-                      <button
-                        key={seg.id}
-                        type="button"
-                        data-testid={`breadcrumb-overflow-item-${seg.id}`}
-                        className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
-                        onClick={() => {
-                          onNavigateBreadcrumb(seg.id);
-                          setOverflowOpen(false);
-                        }}
-                      >
-                        {seg.icon && <span className="shrink-0 text-xs">{seg.icon}</span>}
-                        <span className="truncate">{seg.title || 'New page'}</span>
-                      </button>
-                    ))}
-                  </Popover>
+                  {overflowOpen && (
+                    <Popover
+                      id={overflowMenuId}
+                      open={true}
+                      onOpenChange={setOverflowOpen}
+                      anchorRef={overflowTriggerRef}
+                      side="bottom"
+                      align="start"
+                      sideOffset={4}
+                      autoFocus={true}
+                      returnFocus={true}
+                      data-testid="breadcrumb-overflow-menu"
+                      ariaLabel="Parent pages"
+                      className="w-56 p-1"
+                    >
+                      {overflow.map((seg) => (
+                        <button
+                          key={seg.id}
+                          type="button"
+                          data-testid={`breadcrumb-overflow-item-${seg.id}`}
+                          className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
+                          onClick={() => {
+                            onNavigateBreadcrumb(seg.id);
+                            setOverflowOpen(false);
+                          }}
+                        >
+                          {seg.icon && <span className="shrink-0 text-xs">{seg.icon}</span>}
+                          <span className="truncate">{seg.title || 'New page'}</span>
+                        </button>
+                      ))}
+                    </Popover>
+                  )}
                 </div>
               )}
 
@@ -557,58 +559,60 @@ export function TopBar({
                 </>
               )}
             </button>
-            <Popover
-              id={offlinePopoverId}
-              open={offlinePopoverOpen}
-              onOpenChange={setOfflinePopoverOpen}
-              anchorRef={offlineBadgeRef}
-              side="bottom"
-              align="end"
-              sideOffset={6}
-              data-testid="topbar-offline-popover"
-              ariaLabel="Offline sync status"
-              className="w-[272px] p-3 text-xs"
-            >
-              <div className="flex items-center gap-2 font-medium">
-                {offlineSyncState === 'offline' ? (
-                  <WifiOff size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
-                ) : (
-                  <RefreshCw
-                    size={14}
-                    className="shrink-0 animate-spin text-blue-600 dark:text-blue-400"
-                  />
-                )}
-                <span>
-                  {offlineSyncState === 'offline' ? 'Working offline' : 'Syncing local changes'}
-                </span>
-              </div>
-              <p
-                className="mt-1.5 text-[11.5px] leading-relaxed"
-                style={{ color: 'var(--yesson-text-muted)' }}
+            {offlinePopoverOpen && (
+              <Popover
+                id={offlinePopoverId}
+                open={true}
+                onOpenChange={setOfflinePopoverOpen}
+                anchorRef={offlineBadgeRef}
+                side="bottom"
+                align="end"
+                sideOffset={6}
+                data-testid="topbar-offline-popover"
+                ariaLabel="Offline sync status"
+                className="w-[272px] p-3 text-xs"
               >
-                {offlineSyncState === 'offline'
-                  ? 'Page edits are saved locally in IndexedDB and merge conflict-free when you reconnect. Database views are read-only while offline.'
-                  : 'Reconnecting and merging queued local edits automatically via Yjs CRDT.'}
-              </p>
-              <div
-                className="mt-2.5 flex items-center justify-between border-t pt-2 text-[11px]"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  color: 'var(--yesson-text-muted)',
-                }}
-              >
-                <span className="inline-flex items-center gap-1">
-                  <CloudDownload size={12} />
-                  {pinnedOfflineCount} pinned offline
-                </span>
-                {pendingOfflineEdits > 0 && (
-                  <span className="font-medium text-amber-700 dark:text-amber-300">
-                    {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'}{' '}
-                    queued
+                <div className="flex items-center gap-2 font-medium">
+                  {offlineSyncState === 'offline' ? (
+                    <WifiOff size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                  ) : (
+                    <RefreshCw
+                      size={14}
+                      className="shrink-0 animate-spin text-blue-600 dark:text-blue-400"
+                    />
+                  )}
+                  <span>
+                    {offlineSyncState === 'offline' ? 'Working offline' : 'Syncing local changes'}
                   </span>
-                )}
-              </div>
-            </Popover>
+                </div>
+                <p
+                  className="mt-1.5 text-[11.5px] leading-relaxed"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {offlineSyncState === 'offline'
+                    ? 'Page edits are saved locally in IndexedDB and merge conflict-free when you reconnect. Database views are read-only while offline.'
+                    : 'Reconnecting and merging queued local edits automatically via Yjs CRDT.'}
+                </p>
+                <div
+                  className="mt-2.5 flex items-center justify-between border-t pt-2 text-[11px]"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <CloudDownload size={12} />
+                    {pinnedOfflineCount} pinned offline
+                  </span>
+                  {pendingOfflineEdits > 0 && (
+                    <span className="font-medium text-amber-700 dark:text-amber-300">
+                      {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'}{' '}
+                      queued
+                    </span>
+                  )}
+                </div>
+              </Popover>
+            )}
           </>
         )}
 
@@ -663,43 +667,45 @@ export function TopBar({
               Share
             </button>
 
-            <Popover
-              id={sharePopoverId}
-              open={shareOpen && Boolean(shareState)}
-              onOpenChange={setShareOpen}
-              anchorRef={shareAnchorRef}
-              side="bottom"
-              align="end"
-              sideOffset={6}
-              ariaLabel="Share page"
-              ariaModal={true}
-              trapFocus={true}
-              autoFocus={true}
-              returnFocus={true}
-              className="p-0"
-            >
-              {shareState && (
-                <ShareMenu
-                  embedded
-                  pageTitle={activePageTitle}
-                  shareState={shareState}
-                  canShare={permissionLevel === 'full_access'}
-                  people={people}
-                  groups={groups}
-                  onInvite={(payload) => onShareInvite?.(payload)}
-                  onUpdateEntryLevel={(st, sid, lvl) => onShareUpdateEntryLevel?.(st, sid, lvl)}
-                  onRemoveEntry={(st, sid) => onShareRemoveEntry?.(st, sid)}
-                  onUpdateGeneralAccess={(mode, lvl) => onShareUpdateGeneralAccess?.(mode, lvl)}
-                  onToggleRestrictAccess={(restrict) => onShareToggleRestrictAccess?.(restrict)}
-                  onCopyLink={onCopyLink}
-                  securityPolicy={securityPolicy}
-                  publishState={publishState}
-                  onPublishUpdate={onPublishUpdate}
-                  onUnpublish={onUnpublish}
-                  onOpenPublicSlug={onOpenPublicSlug}
-                />
-              )}
-            </Popover>
+            {shareOpen && Boolean(shareState) && (
+              <Popover
+                id={sharePopoverId}
+                open={true}
+                onOpenChange={setShareOpen}
+                anchorRef={shareAnchorRef}
+                side="bottom"
+                align="end"
+                sideOffset={6}
+                ariaLabel="Share page"
+                ariaModal={true}
+                trapFocus={true}
+                autoFocus={true}
+                returnFocus={true}
+                className="p-0"
+              >
+                {shareState && (
+                  <ShareMenu
+                    embedded
+                    pageTitle={activePageTitle}
+                    shareState={shareState}
+                    canShare={permissionLevel === 'full_access'}
+                    people={people}
+                    groups={groups}
+                    onInvite={(payload) => onShareInvite?.(payload)}
+                    onUpdateEntryLevel={(st, sid, lvl) => onShareUpdateEntryLevel?.(st, sid, lvl)}
+                    onRemoveEntry={(st, sid) => onShareRemoveEntry?.(st, sid)}
+                    onUpdateGeneralAccess={(mode, lvl) => onShareUpdateGeneralAccess?.(mode, lvl)}
+                    onToggleRestrictAccess={(restrict) => onShareToggleRestrictAccess?.(restrict)}
+                    onCopyLink={onCopyLink}
+                    securityPolicy={securityPolicy}
+                    publishState={publishState}
+                    onPublishUpdate={onPublishUpdate}
+                    onUnpublish={onUnpublish}
+                    onOpenPublicSlug={onOpenPublicSlug}
+                  />
+                )}
+              </Popover>
+            )}
 
             {/* Copy link */}
             {!isMobile && (

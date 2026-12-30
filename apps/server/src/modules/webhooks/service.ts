@@ -17,12 +17,9 @@ import { type DnsResolver, validateExternalUrl } from '../media/ssrf.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
 import type { OutboundEgressPolicy } from '../security/http-hardening.js';
 import { encryptWebhookSecret, generateWebhookSecret } from './crypto.js';
+import { toIso } from '../../lib/helpers.js';
 
 const VALID_EVENT_SET = new Set<string>(WEBHOOK_EVENT_TYPES);
-
-function toIso(d: Date | string): string {
-  return d instanceof Date ? d.toISOString() : new Date(d).toISOString();
-}
 
 function parseEvents(raw: unknown): WebhookEventType[] {
   const arr =

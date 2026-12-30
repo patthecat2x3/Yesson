@@ -43,6 +43,7 @@ import {
   normalizeNotionId,
 } from './notion-types.js';
 import { appendNotionBlocksToYjs, rewriteYDocDeferredReferences } from './yjs-builder.js';
+import { toIso } from '../../lib/helpers.js';
 
 export interface ImportCursorState {
   searchDone: boolean;
@@ -140,10 +141,6 @@ function createEmptyCursorState(includeComments: boolean): ImportCursorState {
     pass2RelationsDone: false,
     pass2FormulasDone: false,
   };
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function toNullableIso(value: Date | string | null): string | null {

@@ -22,10 +22,7 @@ import type {
 } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { PermissionsService } from '../permissions/service.js';
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
+import { toIso } from '../../lib/helpers.js';
 
 function toNullableIso(value: Date | string | null): string | null {
   return value === null ? null : toIso(value);

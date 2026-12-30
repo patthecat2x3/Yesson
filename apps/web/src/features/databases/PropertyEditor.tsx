@@ -705,8 +705,11 @@ function PropertyEditorInteractive({
             title={`${Math.round(pct)}%`}
           >
             <div
-              className="h-full rounded-full transition-all"
-              style={{ width: `${pct}%`, backgroundColor: ringColorVar }}
+              className="h-full w-full origin-left rounded-full transition-transform duration-200"
+              style={{
+                transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})`,
+                backgroundColor: ringColorVar,
+              }}
             />
           </div>
         )}

@@ -133,143 +133,145 @@ export function PageAnalyticsPopover({
         <BarChart2 size={15} className="opacity-75" />
       </IconButton>
 
-      <Popover
-        open={open}
-        onOpenChange={setOpen}
-        anchorRef={anchorRef}
-        side="bottom"
-        align="end"
-        sideOffset={6}
-        data-testid="page-analytics-popover"
-        ariaLabel="Page analytics"
-        className="w-[340px] p-3.5 space-y-3 text-xs"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[13px] font-semibold">Page analytics</div>
-            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Privacy-respecting daily counts (zero user tracking)
+      {open && (
+        <Popover
+          open={true}
+          onOpenChange={setOpen}
+          anchorRef={anchorRef}
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          data-testid="page-analytics-popover"
+          ariaLabel="Page analytics"
+          className="w-[340px] p-3.5 space-y-3 text-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[13px] font-semibold">Page analytics</div>
+              <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                Privacy-respecting daily counts (zero user tracking)
+              </div>
+            </div>
+            <div
+              className="inline-flex rounded-[6px] border p-0.5 text-[10.5px]"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              {([7, 30, 90] as const).map((windowDays) => (
+                <button
+                  key={windowDays}
+                  type="button"
+                  data-testid={`page-analytics-range-${windowDays}d`}
+                  onClick={() => setDays(windowDays)}
+                  className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                    days === windowDays
+                      ? 'bg-[#2383e2] text-white font-semibold'
+                      : 'opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  {windowDays}d
+                </button>
+              ))}
             </div>
           </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div
+              className="rounded-lg border p-2.5"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+              }}
+            >
+              <div
+                className="flex items-center gap-1 text-[10.5px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Eye size={11} />
+                <span>Views</span>
+              </div>
+              <div data-testid="page-analytics-views" className="mt-1 text-base font-semibold">
+                {effective.total_views}
+              </div>
+            </div>
+
+            <div
+              className="rounded-lg border p-2.5"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+              }}
+            >
+              <div
+                className="flex items-center gap-1 text-[10.5px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Users size={11} />
+                <span>Unique</span>
+              </div>
+              <div data-testid="page-analytics-unique" className="mt-1 text-base font-semibold">
+                {effective.unique_viewers}
+              </div>
+            </div>
+
+            <div
+              className="rounded-lg border p-2.5"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+              }}
+            >
+              <div
+                className="flex items-center gap-1 text-[10.5px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Edit3 size={11} />
+                <span>Edits</span>
+              </div>
+              <div data-testid="page-analytics-edits" className="mt-1 text-base font-semibold">
+                {effective.total_edits}
+              </div>
+            </div>
+          </div>
+
           <div
-            className="inline-flex rounded-[6px] border p-0.5 text-[10.5px]"
+            data-testid="page-analytics-chart"
+            className="h-[112px] w-full rounded-lg border px-2 pt-2"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            {([7, 30, 90] as const).map((windowDays) => (
-              <button
-                key={windowDays}
-                type="button"
-                data-testid={`page-analytics-range-${windowDays}d`}
-                onClick={() => setDays(windowDays)}
-                className={`rounded px-1.5 py-0.5 cursor-pointer ${
-                  days === windowDays
-                    ? 'bg-[#2383e2] text-white font-semibold'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
+            {loading ? (
+              <div
+                className="flex h-full items-center justify-center text-[11px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
               >
-                {windowDays}d
-              </button>
-            ))}
+                Loading trend...
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 9, fill: 'var(--yesson-text-muted)' }}
+                    tickLine={false}
+                    axisLine={false}
+                    interval="preserveStartEnd"
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      fontSize: 11,
+                      borderRadius: 6,
+                      border: '1px solid var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-elevated)',
+                      color: 'var(--yesson-text)',
+                    }}
+                  />
+                  <Bar dataKey="views" name="Views" fill="#2383e2" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="edits" name="Edits" fill="#10b981" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div
-            className="rounded-lg border p-2.5"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg-subtle)',
-            }}
-          >
-            <div
-              className="flex items-center gap-1 text-[10.5px]"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Eye size={11} />
-              <span>Views</span>
-            </div>
-            <div data-testid="page-analytics-views" className="mt-1 text-base font-semibold">
-              {effective.total_views}
-            </div>
-          </div>
-
-          <div
-            className="rounded-lg border p-2.5"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg-subtle)',
-            }}
-          >
-            <div
-              className="flex items-center gap-1 text-[10.5px]"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Users size={11} />
-              <span>Unique</span>
-            </div>
-            <div data-testid="page-analytics-unique" className="mt-1 text-base font-semibold">
-              {effective.unique_viewers}
-            </div>
-          </div>
-
-          <div
-            className="rounded-lg border p-2.5"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg-subtle)',
-            }}
-          >
-            <div
-              className="flex items-center gap-1 text-[10.5px]"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Edit3 size={11} />
-              <span>Edits</span>
-            </div>
-            <div data-testid="page-analytics-edits" className="mt-1 text-base font-semibold">
-              {effective.total_edits}
-            </div>
-          </div>
-        </div>
-
-        <div
-          data-testid="page-analytics-chart"
-          className="h-[112px] w-full rounded-lg border px-2 pt-2"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
-          {loading ? (
-            <div
-              className="flex h-full items-center justify-center text-[11px]"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              Loading trend...
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 9, fill: 'var(--yesson-text-muted)' }}
-                  tickLine={false}
-                  axisLine={false}
-                  interval="preserveStartEnd"
-                />
-                <Tooltip
-                  contentStyle={{
-                    fontSize: 11,
-                    borderRadius: 6,
-                    border: '1px solid var(--yesson-border)',
-                    backgroundColor: 'var(--yesson-bg-elevated)',
-                    color: 'var(--yesson-text)',
-                  }}
-                />
-                <Bar dataKey="views" name="Views" fill="#2383e2" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="edits" name="Edits" fill="#10b981" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </Popover>
+        </Popover>
+      )}
     </>
   );
 }

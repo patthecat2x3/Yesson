@@ -1,3 +1,4 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { DependencyShiftMode, PropertyOptionColor } from '@yesson/contracts';
 import { Popover, Select } from '@yesson/ui';
 import {
@@ -75,6 +76,7 @@ const SCALE_ORDER: readonly TimelineScale[] = [
 
 const MS_PER_DAY = 86_400_000;
 const ROW_HEIGHT = 40;
+const TIMELINE_VIRTUAL_THRESHOLD = 40;
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -165,6 +167,7 @@ export function TimelineView({
 
   const subItemsEnabled = Boolean(collection.subItemsConfig?.enabled);
   const ganttRef = useRef<HTMLDivElement | null>(null);
+  const verticalScrollRef = useRef<HTMLDivElement | null>(null);
   const edgeAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const hierarchyRows = useMemo(() => {
@@ -513,6 +516,38 @@ export function TimelineView({
 
   const secondaryProp = visibleProperties.find((p) => !p.isPrimary) ?? null;
 
+  const shouldVirtualize = laneItems.length > TIMELINE_VIRTUAL_THRESHOLD;
+  const laneVirtualizer = useVirtualizer({
+    count: shouldVirtualize ? laneItems.length : 0,
+    getScrollElement: () => verticalScrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 8,
+    initialRect: { width: 1000, height: 600 },
+  });
+
+  const virtualItems = shouldVirtualize ? laneVirtualizer.getVirtualItems() : null;
+  const visibleLaneIndices = useMemo(() => {
+    if (!virtualItems) {
+      return laneItems.map((_, idx) => idx);
+    }
+    return virtualItems.map((vi) => vi.index);
+  }, [laneItems, virtualItems]);
+
+  const visibleMinLaneIdx = visibleLaneIndices[0] ?? 0;
+  const visibleMaxLaneIdx = visibleLaneIndices[visibleLaneIndices.length - 1] ?? -1;
+
+  const visibleDependencies = useMemo(() => {
+    if (!shouldVirtualize) return resolvedDependencies;
+    return resolvedDependencies.filter((edge) => {
+      const from = barGeometry.get(edge.fromRowId);
+      const to = barGeometry.get(edge.toRowId);
+      if (!from || !to) return false;
+      const minEdge = Math.min(from.laneIndex, to.laneIndex);
+      const maxEdge = Math.max(from.laneIndex, to.laneIndex);
+      return maxEdge >= visibleMinLaneIdx - 2 && minEdge <= visibleMaxLaneIdx + 2;
+    });
+  }, [shouldVirtualize, resolvedDependencies, barGeometry, visibleMinLaneIdx, visibleMaxLaneIdx]);
+
   return (
     <div
       data-testid="db-timeline-view"
@@ -647,7 +682,15 @@ export function TimelineView({
       </div>
 
       {/* Main Split Pane: Resizable Left Table + Right Gantt Canvas */}
-      <div className="flex min-h-[260px] overflow-hidden">
+      <div
+        ref={verticalScrollRef}
+        data-testid={shouldVirtualize ? 'timeline-virtual-scroll-container' : undefined}
+        className={
+          shouldVirtualize
+            ? 'flex max-h-[600px] min-h-[260px] items-start overflow-y-auto overflow-x-hidden'
+            : 'flex min-h-[260px] overflow-hidden'
+        }
+      >
         {showTable && (
           <div
             data-testid="timeline-table-pane"
@@ -676,129 +719,150 @@ export function TimelineView({
               )}
             </div>
 
-            {laneItems.map((item) => {
-              if (item.kind === 'group') {
-                const cls = OPTION_COLOR_CLASSES[item.color];
-                const collapsed = Boolean(collapsedGroups[item.key]);
+            <div
+              className="relative"
+              style={shouldVirtualize ? { height: laneItems.length * ROW_HEIGHT } : undefined}
+            >
+              {visibleLaneIndices.map((laneIdx) => {
+                const item = laneItems[laneIdx];
+                if (!item) return null;
+                const rowPosStyle: React.CSSProperties | undefined = shouldVirtualize
+                  ? {
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${laneIdx * ROW_HEIGHT}px)`,
+                    }
+                  : undefined;
+
+                if (item.kind === 'group') {
+                  const cls = OPTION_COLOR_CLASSES[item.color];
+                  const collapsed = Boolean(collapsedGroups[item.key]);
+                  return (
+                    <div
+                      key={`tgrp-${item.key}`}
+                      style={{
+                        ...rowPosStyle,
+                        height: ROW_HEIGHT,
+                        borderColor: 'var(--yesson-border-subtle)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                      }}
+                      className="flex items-center gap-1.5 border-b px-2 text-xs font-medium"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => ({ ...prev, [item.key]: !collapsed }))
+                        }
+                        className="rounded p-0.5 yesson-hover cursor-pointer"
+                      >
+                        {collapsed ? (
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] ${cls.bg} ${cls.text}`}
+                      >
+                        {item.label}
+                      </span>
+                      <span
+                        className="font-mono text-[10px]"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        {item.count}
+                      </span>
+                    </div>
+                  );
+                }
+
+                const { evalRow: er, depth, hasChildren, isExpanded } = item;
                 return (
                   <div
-                    key={`tgrp-${item.key}`}
+                    key={er.row.id}
+                    data-testid={`timeline-table-row-${er.row.id}`}
+                    data-depth={depth}
+                    onClick={() => onOpenRow(er.row.id)}
                     style={{
+                      ...rowPosStyle,
                       height: ROW_HEIGHT,
+                      paddingLeft: subItemsEnabled ? 12 + depth * 16 : 12,
                       borderColor: 'var(--yesson-border-subtle)',
-                      backgroundColor: 'var(--yesson-bg-subtle)',
                     }}
-                    className="flex items-center gap-1.5 border-b px-2 text-xs font-medium"
+                    className="group/trow flex cursor-pointer items-center justify-between gap-2 border-b pr-2 text-xs yesson-hover"
                   >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedGroups((prev) => ({ ...prev, [item.key]: !collapsed }))
-                      }
-                      className="rounded p-0.5 yesson-hover cursor-pointer"
-                    >
-                      {collapsed ? (
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] ${cls.bg} ${cls.text}`}>
-                      {item.label}
-                    </span>
-                    <span
-                      className="font-mono text-[10px]"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      {item.count}
-                    </span>
+                    <div className="flex min-w-0 flex-1 items-center gap-1">
+                      {subItemsEnabled &&
+                        (hasChildren ? (
+                          <button
+                            type="button"
+                            data-testid={`timeline-subitem-toggle-${er.row.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSubItemExpand(er.row.id);
+                            }}
+                            className="rounded p-0.5 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-3 w-3" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="inline-block w-4 shrink-0" />
+                        ))}
+                      <span className="truncate font-medium">
+                        {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
+                        {er.row.title || 'Untitled'}
+                      </span>
+                    </div>
+
+                    {/* Render secondaryProp[0] in left table rows (fixing phantom column header!) */}
+                    {secondaryProp && (
+                      <div
+                        data-testid={`timeline-secondary-cell-${er.row.id}`}
+                        className="max-w-[96px] shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <PropertyEditor
+                          collection={collection}
+                          allCollections={allCollections}
+                          evalRow={er}
+                          property={secondaryProp}
+                          people={people}
+                          compact
+                          onUpdateRow={(patch) => onUpdateRow(er.row.id, patch)}
+                          onAddSelectOption={(pid, name, color) =>
+                            onAddSelectOption?.(pid, name, color) ?? null
+                          }
+                          onEditFormula={onEditFormula}
+                        />
+                      </div>
+                    )}
+
+                    {subItemsEnabled && onAddSubItem && (
+                      <button
+                        type="button"
+                        data-testid={`timeline-add-subitem-btn-${er.row.id}`}
+                        title="Add sub-item"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddSubItem(er.row.id);
+                        }}
+                        className="rounded p-0.5 opacity-0 yesson-hover group-hover/trow:opacity-100 cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 );
-              }
-
-              const { evalRow: er, depth, hasChildren, isExpanded } = item;
-              return (
-                <div
-                  key={er.row.id}
-                  data-testid={`timeline-table-row-${er.row.id}`}
-                  data-depth={depth}
-                  onClick={() => onOpenRow(er.row.id)}
-                  style={{
-                    height: ROW_HEIGHT,
-                    paddingLeft: subItemsEnabled ? 12 + depth * 16 : 12,
-                    borderColor: 'var(--yesson-border-subtle)',
-                  }}
-                  className="group/trow flex cursor-pointer items-center justify-between gap-2 border-b pr-2 text-xs yesson-hover"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-1">
-                    {subItemsEnabled &&
-                      (hasChildren ? (
-                        <button
-                          type="button"
-                          data-testid={`timeline-subitem-toggle-${er.row.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleSubItemExpand(er.row.id);
-                          }}
-                          className="rounded p-0.5 yesson-hover cursor-pointer"
-                          style={{ color: 'var(--yesson-text-muted)' }}
-                        >
-                          {isExpanded ? (
-                            <ChevronDown className="h-3 w-3" />
-                          ) : (
-                            <ChevronRight className="h-3 w-3" />
-                          )}
-                        </button>
-                      ) : (
-                        <span className="inline-block w-4 shrink-0" />
-                      ))}
-                    <span className="truncate font-medium">
-                      {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                      {er.row.title || 'Untitled'}
-                    </span>
-                  </div>
-
-                  {/* Render secondaryProp[0] in left table rows (fixing phantom column header!) */}
-                  {secondaryProp && (
-                    <div
-                      data-testid={`timeline-secondary-cell-${er.row.id}`}
-                      className="max-w-[96px] shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <PropertyEditor
-                        collection={collection}
-                        allCollections={allCollections}
-                        evalRow={er}
-                        property={secondaryProp}
-                        people={people}
-                        compact
-                        onUpdateRow={(patch) => onUpdateRow(er.row.id, patch)}
-                        onAddSelectOption={(pid, name, color) =>
-                          onAddSelectOption?.(pid, name, color) ?? null
-                        }
-                        onEditFormula={onEditFormula}
-                      />
-                    </div>
-                  )}
-
-                  {subItemsEnabled && onAddSubItem && (
-                    <button
-                      type="button"
-                      data-testid={`timeline-add-subitem-btn-${er.row.id}`}
-                      title="Add sub-item"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onAddSubItem(er.row.id);
-                      }}
-                      className="rounded p-0.5 opacity-0 yesson-hover group-hover/trow:opacity-100 cursor-pointer"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+              })}
+            </div>
 
             <button
               type="button"
@@ -898,7 +962,7 @@ export function TimelineView({
                     <path d="M0,0 L6,3 L0,6 Z" fill="var(--yesson-accent)" />
                   </marker>
                 </defs>
-                {resolvedDependencies.map((edge) => {
+                {visibleDependencies.map((edge) => {
                   const from = barGeometry.get(edge.fromRowId);
                   const to = barGeometry.get(edge.toRowId);
                   if (!from || !to) return null;
@@ -975,7 +1039,9 @@ export function TimelineView({
               )}
 
               {/* Lanes (Group headers, Dated bars, or Undated click-to-schedule tracks) */}
-              {laneItems.map((item, laneIdx) => {
+              {visibleLaneIndices.map((laneIdx) => {
+                const item = laneItems[laneIdx];
+                if (!item) return null;
                 if (item.kind === 'group') {
                   return (
                     <div

@@ -65,6 +65,13 @@ export interface YjsUpdateTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+export interface SyncedBlockStateTable {
+  workspace_id: string;
+  sync_group_id: string;
+  unsynced: ColumnType<boolean, boolean | undefined, boolean>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface BlockProjectionTable {
   workspace_id: string;
   page_block_id: string;
@@ -648,6 +655,7 @@ export interface Database {
   rag_chunk: RagChunkTable;
   rag_provider_config: RagProviderConfigTable;
   rag_backfill_job: RagBackfillJobTable;
+  synced_block_state: SyncedBlockStateTable;
 }
 
 export type WorkspaceRow = Selectable<WorkspaceTable>;

@@ -16,16 +16,13 @@ import {
 } from '@yesson/formula';
 import type { BlockRow, PropertyDefRow } from '../../db/types.js';
 import { buildPropertySchemaMap } from '../databases/formulas.js';
+import { toIso } from '../../lib/helpers.js';
 
 export interface AutomationEvalContext {
   row: BlockRow;
   propertyDefs: readonly PropertyDefRow[];
   actorId: string | null;
   now: Date;
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function resolveOptionLabel(propDef: PropertyDefRow, raw: unknown): string | null {

@@ -87,6 +87,7 @@ export function PeekOverlay({
   useFocusTrap({
     active: true,
     containerRef,
+    initialFocusRef: containerRef,
     trapTab: isCenter || isSideOverlay,
     autoFocus: isCenter || isSideOverlay,
     returnFocus: true,
@@ -261,10 +262,10 @@ export function PeekOverlay({
                   <Share2 size={13} className="opacity-70" />
                   <span className="hidden sm:inline">Share</span>
                 </button>
-                {sharePopoverContent && (
+                {sharePopoverContent && shareOpen && (
                   <Popover
                     id={sharePopoverId}
-                    open={shareOpen}
+                    open={true}
                     onOpenChange={setShareOpen}
                     anchorRef={shareBtnRef}
                     side="bottom"
@@ -328,64 +329,66 @@ export function PeekOverlay({
                 >
                   <MoreHorizontal size={15} />
                 </IconButton>
-                <DropdownMenu
-                  id={moreMenuId}
-                  open={moreOpen}
-                  onOpenChange={setMoreOpen}
-                  anchorRef={moreBtnRef}
-                  align="end"
-                  data-testid="peek-more-menu"
-                >
-                  {onToggleLock && (
-                    <DropdownMenuItem
-                      icon={page.isLocked ? <Unlock size={14} /> : <Lock size={14} />}
-                      onClick={() => {
-                        onToggleLock();
-                        setMoreOpen(false);
-                      }}
-                    >
-                      {page.isLocked ? 'Unlock page' : 'Lock page'}
-                    </DropdownMenuItem>
-                  )}
-                  {onDuplicatePage && (
-                    <DropdownMenuItem
-                      icon={<Copy size={14} />}
-                      onClick={() => {
-                        onDuplicatePage();
-                        setMoreOpen(false);
-                      }}
-                    >
-                      Duplicate
-                    </DropdownMenuItem>
-                  )}
-                  {onCopyLink && (
-                    <DropdownMenuItem
-                      icon={<Link2 size={14} />}
-                      onClick={() => {
-                        onCopyLink();
-                        setMoreOpen(false);
-                      }}
-                    >
-                      Copy link
-                    </DropdownMenuItem>
-                  )}
-                  {onDeletePage && (
-                    <>
-                      <DropdownMenuSeparator />
+                {moreOpen && (
+                  <DropdownMenu
+                    id={moreMenuId}
+                    open={true}
+                    onOpenChange={setMoreOpen}
+                    anchorRef={moreBtnRef}
+                    align="end"
+                    data-testid="peek-more-menu"
+                  >
+                    {onToggleLock && (
                       <DropdownMenuItem
-                        destructive
-                        icon={<Trash2 size={14} />}
+                        icon={page.isLocked ? <Unlock size={14} /> : <Lock size={14} />}
                         onClick={() => {
-                          onDeletePage();
+                          onToggleLock();
                           setMoreOpen(false);
-                          onClose();
                         }}
                       >
-                        Move to Trash
+                        {page.isLocked ? 'Unlock page' : 'Lock page'}
                       </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenu>
+                    )}
+                    {onDuplicatePage && (
+                      <DropdownMenuItem
+                        icon={<Copy size={14} />}
+                        onClick={() => {
+                          onDuplicatePage();
+                          setMoreOpen(false);
+                        }}
+                      >
+                        Duplicate
+                      </DropdownMenuItem>
+                    )}
+                    {onCopyLink && (
+                      <DropdownMenuItem
+                        icon={<Link2 size={14} />}
+                        onClick={() => {
+                          onCopyLink();
+                          setMoreOpen(false);
+                        }}
+                      >
+                        Copy link
+                      </DropdownMenuItem>
+                    )}
+                    {onDeletePage && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          destructive
+                          icon={<Trash2 size={14} />}
+                          onClick={() => {
+                            onDeletePage();
+                            setMoreOpen(false);
+                            onClose();
+                          }}
+                        >
+                          Move to Trash
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenu>
+                )}
               </>
             )}
           </div>
