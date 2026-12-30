@@ -87,7 +87,7 @@ function DialogContent({
         aria-labelledby={ariaLabelledBy}
         aria-describedby={ariaDescribedBy}
         aria-label={ariaLabelledBy ? undefined : (title ?? 'Dialog')}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+        className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-4"
         onClick={() => {
           if (dismissOnBackdrop) onOpenChange(false);
         }}

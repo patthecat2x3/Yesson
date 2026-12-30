@@ -144,7 +144,12 @@ export type {
   SimpleTableCellAttributes,
 } from './extensions/simple-table.js';
 
-export { InlineEquationNode, renderLatexToHtml } from './extensions/inline-equation.js';
+export {
+  escapeLatexFallbackHtml,
+  InlineEquationNode,
+  MAX_EQUATION_LATEX_LENGTH,
+  renderLatexToHtml,
+} from './extensions/inline-equation.js';
 export type { InlineEquationAttributes } from './extensions/inline-equation.js';
 
 export { BlockEquationNode } from './extensions/block-equation.js';
@@ -293,7 +298,7 @@ export type {
   RoundTripReport,
 } from './markdown.js';
 
-export { docToStandaloneHtml } from './html-export.js';
+export { docToStandaloneHtml, sanitizeCssBackground } from './html-export.js';
 export type { ExportedAssetRef, HtmlExportOptions, HtmlExportResult } from './html-export.js';
 
 export { CommentAnchorMark } from './extensions/comment-anchor.js';

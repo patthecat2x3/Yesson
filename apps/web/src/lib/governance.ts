@@ -12,6 +12,7 @@ import type {
   WorkspaceAnalyticsResponse,
   WorkspaceRetentionPolicy,
 } from '@yesson/contracts';
+import { apiFetch } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
@@ -49,7 +50,7 @@ export async function listTeamspaceMembers(
 ): Promise<TeamspaceMemberDetail[]> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/teamspaces/${teamspaceId}/members?${params.toString()}`,
     {
       headers: actorHeaders(actorId),
@@ -66,7 +67,7 @@ export async function addTeamspaceMember(
   role: TeamspaceMemberRole = 'member',
   actorId?: string,
 ): Promise<TeamspaceMemberDetail> {
-  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/members`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/members`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -86,7 +87,7 @@ export async function updateTeamspaceMemberRole(
   role: TeamspaceMemberRole,
   actorId?: string,
 ): Promise<TeamspaceMemberDetail> {
-  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/members/${userId}`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/members/${userId}`, {
     method: 'PATCH',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -106,7 +107,7 @@ export async function removeTeamspaceMember(
 ): Promise<{ deleted: true; user_id: string }> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/teamspaces/${teamspaceId}/members/${userId}?${params.toString()}`,
     {
       method: 'DELETE',
@@ -121,7 +122,7 @@ export async function joinTeamspace(
   teamspaceId: string,
   actorId?: string,
 ): Promise<TeamspaceMemberDetail> {
-  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/join`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/join`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -137,7 +138,7 @@ export async function leaveTeamspace(
   teamspaceId: string,
   actorId?: string,
 ): Promise<{ left: true; teamspace_id: string; user_id: string }> {
-  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/leave`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}/leave`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -159,9 +160,12 @@ export async function getPageVerification(
 ): Promise<PageVerification | null> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/verification?${params.toString()}`, {
-    headers: actorHeaders(actorId),
-  });
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/pages/${pageId}/verification?${params.toString()}`,
+    {
+      headers: actorHeaders(actorId),
+    },
+  );
   const data = await parseJsonOrThrow<{ verification: PageVerification | null }>(res);
   return data.verification;
 }
@@ -172,7 +176,7 @@ export async function verifyPage(
   input: { ownerId: string; preset: VerificationPreset; expiresAt?: string | null },
   actorId?: string,
 ): Promise<PageVerification> {
-  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/verification`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/pages/${pageId}/verification`, {
     method: 'PUT',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -193,10 +197,13 @@ export async function unverifyPage(
 ): Promise<{ deleted: true; block_id: string }> {
   const params = new URLSearchParams({ workspace_id: workspaceId });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/verification?${params.toString()}`, {
-    method: 'DELETE',
-    headers: actorHeaders(actorId),
-  });
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/pages/${pageId}/verification?${params.toString()}`,
+    {
+      method: 'DELETE',
+      headers: actorHeaders(actorId),
+    },
+  );
   return parseJsonOrThrow<{ deleted: true; block_id: string }>(res);
 }
 
@@ -221,7 +228,7 @@ export async function queryAuditLog(
   if (query.limit) params.set('limit', String(query.limit));
 
   const qs = params.toString();
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/audit-log${qs ? `?${qs}` : ''}`,
     {
       headers: actorHeaders(actorId),
@@ -256,7 +263,7 @@ export async function recordPageView(
   actorId?: string,
   viewerToken?: string,
 ): Promise<RecordPageViewResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/views`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/pages/${pageId}/views`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -276,7 +283,7 @@ export async function getPageAnalytics(
 ): Promise<PageAnalyticsResponse> {
   const params = new URLSearchParams({ workspace_id: workspaceId, days: String(days) });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(`${getApiBaseUrl()}/pages/${pageId}/analytics?${params.toString()}`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/pages/${pageId}/analytics?${params.toString()}`, {
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<PageAnalyticsResponse>(res);
@@ -289,7 +296,7 @@ export async function getWorkspaceAnalytics(
 ): Promise<WorkspaceAnalyticsResponse> {
   const params = new URLSearchParams({ days: String(days) });
   if (actorId) params.set('actor_id', actorId);
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/analytics?${params.toString()}`,
     {
       headers: actorHeaders(actorId),
@@ -320,7 +327,7 @@ export async function getRetentionPolicy(
   workspaceId: string,
   actorId?: string,
 ): Promise<WorkspaceRetentionPolicy> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/retention`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/retention`, {
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<WorkspaceRetentionPolicy>(res);
@@ -331,7 +338,7 @@ export async function updateRetentionPolicy(
   patch: UpdateWorkspaceRetentionPolicyRequest,
   actorId?: string,
 ): Promise<WorkspaceRetentionPolicy> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/retention`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/retention`, {
     method: 'PUT',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -346,7 +353,7 @@ export async function runRetentionPurgeNow(
   workspaceId: string,
   actorId?: string,
 ): Promise<RunTrashRetentionPurgeResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/retention/purge-now`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/retention/purge-now`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({}),

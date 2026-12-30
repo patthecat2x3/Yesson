@@ -5,6 +5,7 @@ import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
 import { getBacklinksForPage } from '../lib/link-graph';
+import { getRealtimeWsUrl, usePageRealtime } from '../lib/realtime';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
 import { getConfiguredServerOrigin } from '../lib/server-config';
 import { DEFAULT_WORKSPACE_PEOPLE } from '../types/inbox';
@@ -40,6 +41,30 @@ export function PageEditorHost({
 }: PageEditorHostProps) {
   const dbStore = useDatabaseStore();
 
+  const isPrimary = role === 'primary';
+  const isPeek = role === 'peek';
+  const paneYDoc = pagesCtrl.getYDocForPage(page.id);
+  const needsDedicatedPaneRealtime =
+    !isPrimary && !page.databaseCollectionId && page.id !== pagesCtrl.activePage.id;
+  const allowSameOriginWs = workspace.adapterMode === 'server-api';
+  const dedicatedPaneRealtime = usePageRealtime({
+    workspaceId: workspace.activeWorkspaceId,
+    pageId: page.id,
+    ydoc: paneYDoc,
+    presenceUser: pagesCtrl.localPresenceUser,
+    isOnline: !isOffline,
+    allowSameOriginWs,
+    enabled: needsDedicatedPaneRealtime,
+  });
+  const effectiveRealtime = needsDedicatedPaneRealtime
+    ? dedicatedPaneRealtime
+    : pagesCtrl.pageRealtime;
+  const effectiveUseCollaborativeAwareness = needsDedicatedPaneRealtime
+    ? dedicatedPaneRealtime.connected ||
+      dedicatedPaneRealtime.collaborators.length > 0 ||
+      Boolean(getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs }))
+    : pagesCtrl.useCollaborativeAwareness;
+
   const pageTeamspace = page.teamspaceId
     ? workspace.teamspaces.find((t) => t.id === page.teamspaceId)
     : undefined;
@@ -71,8 +96,6 @@ export function PageEditorHost({
     );
   }
 
-  const isPrimary = role === 'primary';
-  const isPeek = role === 'peek';
   const testId =
     role === 'secondary'
       ? 'yesson-editor-secondary'
@@ -153,18 +176,14 @@ export function PageEditorHost({
           : null
       }
       jumpBlockNonce={isPrimary ? pagesCtrl.jumpBlockNonce : 0}
-      ydoc={pagesCtrl.getYDocForPage(page.id)}
+      ydoc={paneYDoc}
       isOffline={isOffline}
       deferEmptyContentSeed={
-        pagesCtrl.pageRealtime.canConnectRemote ||
+        effectiveRealtime.canConnectRemote ||
         !pagesCtrl.offlineYjsRef.current.get(workspace.activeWorkspaceId, page.id)?.synced
       }
-      awareness={
-        isPrimary && page.id === pagesCtrl.activePage.id && pagesCtrl.useCollaborativeAwareness
-          ? pagesCtrl.pageRealtime.awareness
-          : null
-      }
-      presenceUser={isPrimary ? pagesCtrl.localPresenceUser : null}
+      awareness={effectiveUseCollaborativeAwareness ? effectiveRealtime.awareness : null}
+      presenceUser={pagesCtrl.localPresenceUser}
       syncedBlockRegistry={pagesCtrl.syncedRegistry}
       copiedSyncGroupId={pagesCtrl.copiedSyncGroupId}
       copiedSyncSourcePageId={pagesCtrl.copiedSyncSourcePageId}

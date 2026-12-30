@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/api-fetch';
 import type { WorkspacePerson } from '../../types/inbox';
 import { formatFormulaDisplayValue, getEffectivePropertyValue } from './query-client';
 import {
@@ -24,7 +25,7 @@ export async function uploadDatabaseBlobFile(
   if (workspaceId) {
     try {
       const endpoint = `${apiBaseUrl}/internal/blobs?workspace_id=${encodeURIComponent(workspaceId)}&filename=${encodeURIComponent(file.name || 'upload.bin')}`;
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': file.type || 'application/octet-stream',

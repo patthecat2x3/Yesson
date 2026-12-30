@@ -1,40 +1,70 @@
 import { IndexeddbPersistence, Y } from '@yesson/editor';
 import { recordVisitedPage } from './offline-cache';
 
-const IDB_WRITE_COALESCE_MS = 350;
+export const IDB_WRITE_COALESCE_MS = 350;
+export const IDB_WRITE_MAX_WAIT_MS = 1500;
+const YJS_BROADCAST_CHANNEL = 'yesson:yjs-sync';
+export const YJS_BROADCAST_ORIGIN = Symbol('yesson-yjs-broadcast');
 
-function installCoalescedIdbWriter(
+interface YjsBroadcastMessage {
+  type: 'yjs_update';
+  senderId: string;
+  dbName: string;
+  update: Uint8Array;
+}
+
+type PersistenceWithInternalStore = IndexeddbPersistence & {
+  _storeUpdate?: (update: Uint8Array, origin: unknown) => void;
+};
+
+function getSafePersistenceStoreUpdate(
+  persistence: IndexeddbPersistence,
+): ((update: Uint8Array, origin: unknown) => void) | null {
+  const candidate = (persistence as PersistenceWithInternalStore)._storeUpdate;
+  return typeof candidate === 'function' ? candidate : null;
+}
+
+export function installCoalescedIdbWriter(
   ydoc: Y.Doc,
   persistence: IndexeddbPersistence,
 ): { flush: () => void; teardown: () => void } {
-  const rawStoreUpdate = persistence._storeUpdate;
-  if (typeof rawStoreUpdate !== 'function') {
+  const rawStoreUpdate = getSafePersistenceStoreUpdate(persistence);
+  if (!rawStoreUpdate) {
+    // Graceful fallback: leave y-indexeddb's default listener untouched if internal API changes.
     return { flush: () => {}, teardown: () => {} };
   }
 
   ydoc.off('update', rawStoreUpdate);
 
   let pending: Uint8Array[] = [];
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   let tornDown = false;
 
   const flush = () => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    if (maxWaitTimer !== null) {
+      clearTimeout(maxWaitTimer);
+      maxWaitTimer = null;
     }
     if (pending.length === 0) return;
     const batch = pending;
     pending = [];
     const merged = batch.length === 1 ? batch[0]! : Y.mergeUpdates(batch);
-    rawStoreUpdate(merged, 'yesson-coalesced-idb');
+    rawStoreUpdate.call(persistence, merged, 'yesson-coalesced-idb');
   };
 
   const onUpdate = (update: Uint8Array, origin: unknown) => {
     if (tornDown || origin === persistence) return;
     pending.push(update);
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(flush, IDB_WRITE_COALESCE_MS);
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = setTimeout(flush, IDB_WRITE_COALESCE_MS);
+    if (maxWaitTimer === null) {
+      maxWaitTimer = setTimeout(flush, IDB_WRITE_MAX_WAIT_MS);
+    }
   };
 
   const onVisibilityOrHide = () => {
@@ -83,6 +113,8 @@ export interface AttachedOfflineYDoc {
   whenSynced: Promise<void>;
   /** @internal */
   _teardownWriter?: (() => void) | undefined;
+  /** @internal */
+  _teardownBroadcast?: (() => void) | undefined;
 }
 
 /**
@@ -90,12 +122,67 @@ export interface AttachedOfflineYDoc {
  *
  * - Workspace-scoped IndexedDB naming (`yesson-yjs:<workspaceId>:<pageId>`) per `R2`.
  * - Idempotent attachment per `(workspaceId, pageId, ydoc)`.
- * - Coalesces rapid typing updates via `Y.mergeUpdates` (150ms idle + immediate flush on
- *   `pagehide`/`visibilitychange`/`detach`) to preserve 60 FPS on 5,000+ block pages.
+ * - Coalesces rapid typing updates via `Y.mergeUpdates` (350ms idle, 1,500ms `maxWait` cap,
+ *   plus immediate flush on `pagehide`/`beforeunload`/`visibilitychange`/`detach`) to preserve
+ *   60 FPS on 5,000+ block pages without continuous-typing flush starvation.
+ * - Replicates local Yjs updates across sibling browser tabs via `BroadcastChannel`.
  * - Gracefully degrades to a resolved no-op when IndexedDB is unavailable.
  */
 export class OfflineYjsManager {
   private readonly entries = new Map<string, AttachedOfflineYDoc>();
+  private readonly senderId = `yjs-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+  private broadcastChannel: BroadcastChannel | null = null;
+
+  private ensureBroadcastChannel(): BroadcastChannel | null {
+    if (typeof BroadcastChannel === 'undefined') return null;
+    if (this.broadcastChannel) return this.broadcastChannel;
+    try {
+      const channel = new BroadcastChannel(YJS_BROADCAST_CHANNEL);
+      channel.addEventListener('message', this.handleBroadcastMessage);
+      this.broadcastChannel = channel;
+      return channel;
+    } catch {
+      return null;
+    }
+  }
+
+  private readonly handleBroadcastMessage = (event: MessageEvent<unknown>): void => {
+    const msg = event.data as Partial<YjsBroadcastMessage> | null;
+    if (!msg || msg.type !== 'yjs_update') return;
+    if (msg.senderId === this.senderId || typeof msg.dbName !== 'string') return;
+    const entry = this.entries.get(msg.dbName);
+    if (!entry || !msg.update) return;
+    const bytes = msg.update instanceof Uint8Array ? msg.update : new Uint8Array(msg.update);
+    if (bytes.byteLength === 0) return;
+    try {
+      Y.applyUpdate(entry.ydoc, bytes, YJS_BROADCAST_ORIGIN);
+    } catch {
+      // Ignore malformed cross-tab update payloads
+    }
+  };
+
+  private bindDocBroadcast(dbName: string, ydoc: Y.Doc): () => void {
+    const channel = this.ensureBroadcastChannel();
+    if (!channel) return () => {};
+    const onUpdate = (update: Uint8Array, origin: unknown) => {
+      if (origin === YJS_BROADCAST_ORIGIN || isIndexedDbOrigin(origin)) return;
+      try {
+        const msg: YjsBroadcastMessage = {
+          type: 'yjs_update',
+          senderId: this.senderId,
+          dbName,
+          update,
+        };
+        this.broadcastChannel?.postMessage(msg);
+      } catch {
+        // Ignore broadcast errors on closed channels
+      }
+    };
+    ydoc.on('update', onUpdate);
+    return () => {
+      ydoc.off('update', onUpdate);
+    };
+  }
 
   attach(workspaceId: string, pageId: string, ydoc: Y.Doc): AttachedOfflineYDoc {
     const dbName = formatOfflineYjsDbName(workspaceId, pageId);
@@ -104,10 +191,13 @@ export class OfflineYjsManager {
       return existing;
     }
     if (existing) {
+      existing._teardownBroadcast?.();
       existing._teardownWriter?.();
       void existing.persistence?.destroy().catch(() => {});
       this.entries.delete(dbName);
     }
+
+    const teardownBroadcast = this.bindDocBroadcast(dbName, ydoc);
 
     if (typeof indexedDB === 'undefined' || indexedDB === null) {
       const fallback: AttachedOfflineYDoc = {
@@ -118,6 +208,7 @@ export class OfflineYjsManager {
         persistence: null,
         synced: true,
         whenSynced: Promise.resolve(),
+        _teardownBroadcast: teardownBroadcast,
       };
       this.entries.set(dbName, fallback);
       return fallback;
@@ -133,6 +224,7 @@ export class OfflineYjsManager {
       persistence,
       synced: persistence.synced,
       _teardownWriter: writer.teardown,
+      _teardownBroadcast: teardownBroadcast,
       whenSynced: persistence.whenSynced
         .then(async () => {
           entry.synced = true;
@@ -184,6 +276,7 @@ export class OfflineYjsManager {
     const existing = this.entries.get(dbName);
     if (!existing) return;
     this.entries.delete(dbName);
+    existing._teardownBroadcast?.();
     existing._teardownWriter?.();
     if (existing.persistence) {
       await existing.persistence.destroy().catch(() => {});
@@ -197,6 +290,7 @@ export class OfflineYjsManager {
     const dbName = formatOfflineYjsDbName(workspaceId, pageId);
     const existing = this.entries.get(dbName);
     this.entries.delete(dbName);
+    existing?._teardownBroadcast?.();
     existing?._teardownWriter?.();
     if (existing?.persistence) {
       await existing.persistence.clearData().catch(() => {});
@@ -227,14 +321,18 @@ export class OfflineYjsManager {
       persistence: null,
       synced: true,
       whenSynced: Promise.resolve(),
+      _teardownBroadcast: this.bindDocBroadcast(dbName, nextYdoc),
     };
     this.entries.set(dbName, placeholder);
 
     if (typeof indexedDB === 'undefined' || indexedDB === null) {
+      previous?._teardownBroadcast?.();
+      previous?._teardownWriter?.();
       return placeholder;
     }
 
     placeholder.whenSynced = (async () => {
+      previous?._teardownBroadcast?.();
       previous?._teardownWriter?.();
       if (previous?.persistence) {
         await previous.persistence.clearData().catch(() => {});
@@ -262,8 +360,18 @@ export class OfflineYjsManager {
   async destroyAll(): Promise<void> {
     const all = Array.from(this.entries.values());
     this.entries.clear();
+    if (this.broadcastChannel) {
+      this.broadcastChannel.removeEventListener('message', this.handleBroadcastMessage);
+      try {
+        this.broadcastChannel.close();
+      } catch {
+        // ignore close errors
+      }
+      this.broadcastChannel = null;
+    }
     await Promise.all(
       all.map((entry) => {
+        entry._teardownBroadcast?.();
         entry._teardownWriter?.();
         return entry.persistence?.destroy().catch(() => {}) ?? Promise.resolve();
       }),
@@ -273,4 +381,8 @@ export class OfflineYjsManager {
 
 export function isIndexedDbOrigin(origin: unknown): boolean {
   return origin instanceof IndexeddbPersistence;
+}
+
+export function isBroadcastOrigin(origin: unknown): boolean {
+  return origin === YJS_BROADCAST_ORIGIN;
 }

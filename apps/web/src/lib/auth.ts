@@ -24,6 +24,7 @@ import type {
   TotpEnrollResponse,
   TotpVerifyResponse,
 } from '@yesson/contracts';
+import { apiFetch } from './api-fetch';
 import { getApiBaseUrl, getServerRootUrl } from './server-config';
 
 export class AuthApiError extends Error {
@@ -78,7 +79,7 @@ async function authFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
     ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...((init.headers as Record<string, string> | undefined) ?? {}),
   };
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     credentials: 'include',
     ...init,
     headers,
@@ -125,7 +126,7 @@ export async function getAuthSession(): Promise<AuthSessionResponse | null> {
  */
 export async function probeServerRequiresAuth(): Promise<boolean> {
   try {
-    const res = await fetch(`${getServerRootUrl()}/internal/workspaces`, {
+    const res = await apiFetch(`${getServerRootUrl()}/internal/workspaces`, {
       method: 'GET',
       credentials: 'include',
     });

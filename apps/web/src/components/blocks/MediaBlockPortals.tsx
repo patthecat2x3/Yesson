@@ -595,43 +595,61 @@ function SingleMediaBlockView({
               </div>
             )}
 
-            {kind === 'pdfBlock' && (
-              <div
-                className="w-full overflow-hidden rounded-[6px] border"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <div className="yesson-pdf-header border-0 border-b">
-                  <span className="yesson-pdf-title text-xs font-medium">
-                    {String(attrs['filename'] ?? 'Document.pdf')}
-                  </span>
-                  <a
-                    href={primarySrc}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="yesson-pdf-open-link"
-                  >
-                    Open original ↗
-                  </a>
-                </div>
-                <iframe
-                  src={`${primarySrc}#toolbar=1&navpanes=0`}
-                  title={String(attrs['filename'] ?? 'Document.pdf')}
-                  style={{ height: `${liveHeight ?? Number(attrs['height'] ?? 560)}px` }}
-                  className="block w-full border-0"
-                  loading="lazy"
-                />
-                <div
-                  onPointerDown={startHeightResize}
-                  className="flex h-2.5 w-full cursor-ns-resize items-center justify-center border-t yesson-hover"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
+            {kind === 'pdfBlock' &&
+              (() => {
+                const safePdfSrc = sanitizeMediaUrl(primarySrc);
+                return (
                   <div
-                    className="h-1 w-8 rounded-full"
-                    style={{ backgroundColor: 'var(--yesson-border)' }}
-                  />
-                </div>
-              </div>
-            )}
+                    className="w-full overflow-hidden rounded-[6px] border"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                  >
+                    <div className="yesson-pdf-header border-0 border-b">
+                      <span className="yesson-pdf-title text-xs font-medium">
+                        {String(attrs['filename'] ?? 'Document.pdf')}
+                      </span>
+                      {safePdfSrc && (
+                        <a
+                          href={safePdfSrc}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="yesson-pdf-open-link"
+                        >
+                          Open original ↗
+                        </a>
+                      )}
+                    </div>
+                    {safePdfSrc ? (
+                      <iframe
+                        src={`${safePdfSrc}#toolbar=1&navpanes=0`}
+                        title={String(attrs['filename'] ?? 'Document.pdf')}
+                        sandbox="allow-downloads"
+                        referrerPolicy="no-referrer"
+                        style={{ height: `${liveHeight ?? Number(attrs['height'] ?? 560)}px` }}
+                        className="block w-full border-0"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        data-testid="pdf-unsafe-url-fallback"
+                        className="flex items-center justify-center p-6 text-xs"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        Blocked unsupported PDF URL.
+                      </div>
+                    )}
+                    <div
+                      onPointerDown={startHeightResize}
+                      className="flex h-2.5 w-full cursor-ns-resize items-center justify-center border-t yesson-hover"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      <div
+                        className="h-1 w-8 rounded-full"
+                        style={{ backgroundColor: 'var(--yesson-border)' }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
 
             {kind === 'bookmarkBlock' && (
               <a

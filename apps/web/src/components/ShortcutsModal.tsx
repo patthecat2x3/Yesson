@@ -51,7 +51,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts reference"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-center justify-center bg-black/45 p-4"
       onClick={onClose}
     >
       <div

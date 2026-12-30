@@ -164,7 +164,7 @@ export function ServerPickerModal({
       role="dialog"
       aria-modal="true"
       aria-label="Connect to Self-Hosted Yesson Server"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-center justify-center bg-black/45 p-4"
       onClick={() => {
         if (!isFirstLaunch) onClose();
       }}

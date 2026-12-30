@@ -220,12 +220,15 @@ function PopoverContent({
         aria-label={ariaLabelledBy ? undefined : ariaLabel}
         onKeyDown={onKeyDown}
         onClick={(e) => e.stopPropagation()}
-        className={cn('fixed z-50 rounded-[10px] border text-xs outline-none', className)}
+        className={cn(
+          'fixed z-[var(--yesson-z-popover,65)] rounded-[10px] border text-xs outline-none',
+          className,
+        )}
         style={{
           top: coords.top,
           left: coords.left,
           maxHeight: coords.maxHeight,
-          visibility: coords.ready ? 'visible' : 'hidden',
+          opacity: coords.ready ? 1 : 0,
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
           color: 'var(--yesson-text)',

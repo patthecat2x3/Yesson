@@ -5,16 +5,31 @@ export interface InlineEquationAttributes {
   latex: string;
 }
 
+export const MAX_EQUATION_LATEX_LENGTH = 4096;
+
+export function escapeLatexFallbackHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function renderLatexToHtml(latex: string, displayMode: boolean): string {
+  const bounded = (latex || 'E = mc^2').slice(0, MAX_EQUATION_LATEX_LENGTH);
   try {
-    return katex.renderToString(latex || 'E = mc^2', {
+    return katex.renderToString(bounded, {
       displayMode,
       throwOnError: false,
       strict: 'ignore',
+      trust: false,
+      maxExpand: 1000,
+      maxSize: 100,
       output: 'htmlAndMathml',
     });
   } catch {
-    return latex;
+    return `<span class="yesson-equation-fallback">${escapeLatexFallbackHtml(bounded)}</span>`;
   }
 }
 

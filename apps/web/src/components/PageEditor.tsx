@@ -38,6 +38,8 @@ import {
 import { useToast } from '@yesson/ui';
 import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MAX_PAGE_TITLE_LENGTH } from '../hooks/usePagesController';
+import { apiFetch } from '../lib/api-fetch';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 import { loadLastUsedColor, saveLastUsedColor } from '../lib/shortcuts';
 import {
@@ -506,11 +508,15 @@ export function PageEditor({
     setDiscussionsRevealed(false);
   }, [pageId]);
 
+  const MAX_TITLE_TEXTAREA_HEIGHT_PX = 240;
+
   useEffect(() => {
     const el = titleRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    const nextHeight = Math.min(el.scrollHeight, MAX_TITLE_TEXTAREA_HEIGHT_PX);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > MAX_TITLE_TEXTAREA_HEIGHT_PX ? 'auto' : 'hidden';
   }, [pageTitle, pageSettings.fullWidth, compact]);
 
   const [findOpen, setFindOpen] = useState(false);
@@ -656,7 +662,7 @@ export function PageEditor({
       if (workspaceId) {
         try {
           const endpoint = `${apiBaseUrl}/internal/blobs?workspace_id=${encodeURIComponent(workspaceId)}&filename=${encodeURIComponent(file.name || 'upload.bin')}`;
-          const res = await fetch(endpoint, {
+          const res = await apiFetch(endpoint, {
             method: 'POST',
             headers: {
               'Content-Type': file.type || 'application/octet-stream',
@@ -698,7 +704,7 @@ export function PageEditor({
 
   const unfurlExternalUrl = useCallback(
     async (url: string) => {
-      const res = await fetch(`${apiBaseUrl}/internal/unfurl`, {
+      const res = await apiFetch(`${apiBaseUrl}/internal/unfurl`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url }),
@@ -1010,9 +1016,16 @@ export function PageEditor({
   // Jump-to-block highlight when navigating from Inbox / Search / Presence Avatar Stack
   useEffect(() => {
     if (!highlightBlockUuid || !mountRef.current) return;
-    const el = mountRef.current.querySelector(
-      `[data-block-id="${highlightBlockUuid}"]`,
-    ) as HTMLElement | null;
+    const escapedUuid =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(highlightBlockUuid)
+        : highlightBlockUuid.replace(/["\\\]\n\r]/g, '\\$&');
+    let el: HTMLElement | null = null;
+    try {
+      el = mountRef.current.querySelector(`[data-block-id="${escapedUuid}"]`) as HTMLElement | null;
+    } catch {
+      return;
+    }
     if (!el) return;
     el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     el.classList.add('yesson-block-jump-highlight');
@@ -2406,12 +2419,13 @@ export function PageEditor({
           <textarea
             ref={titleRef}
             rows={1}
+            maxLength={MAX_PAGE_TITLE_LENGTH}
             aria-label="Page title"
             data-testid="page-title-input"
             value={pageTitle}
             disabled={effectiveReadOnly}
             onChange={(e) => {
-              setPageTitle(e.target.value.replace(/\r?\n/g, ''));
+              setPageTitle(e.target.value.replace(/\r?\n/g, '').slice(0, MAX_PAGE_TITLE_LENGTH));
               onUserTyping?.();
             }}
             onKeyDown={(e) => {

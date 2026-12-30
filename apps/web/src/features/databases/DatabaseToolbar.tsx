@@ -251,6 +251,7 @@ export function DatabaseToolbar({
 }: DatabaseToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [compactTabs, setCompactTabs] = useState(false);
+  const [stackedToolbar, setStackedToolbar] = useState(false);
 
   const [compactSwitcherOpen, setCompactSwitcherOpen] = useState(false);
   const [addViewOpen, setAddViewOpen] = useState(false);
@@ -281,13 +282,14 @@ export function DatabaseToolbar({
   const sortPillRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Responsive View Tab Bar via ResizeObserver
+  // Responsive View Tab Bar via ResizeObserver (prevents 768px Calendar tab clipping, BUG-041)
   useEffect(() => {
     const el = toolbarRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? 1000;
-      setCompactTabs(width < 640);
+      setCompactTabs(width < 520);
+      setStackedToolbar(width >= 520 && width < 700);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -437,7 +439,11 @@ export function DatabaseToolbar({
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         {/* Left: View Tabs (Wide) or Dropdown Pill (Narrow Inline) */}
-        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+        <div
+          className={`flex min-w-0 items-center gap-0.5 ${
+            stackedToolbar ? 'basis-full' : 'flex-1'
+          }`}
+        >
           {compactTabs ? (
             <>
               <button

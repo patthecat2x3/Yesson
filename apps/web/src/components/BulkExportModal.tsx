@@ -229,7 +229,7 @@ export function BulkExportModal({
       role="dialog"
       aria-modal="true"
       aria-label="Export content"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-center justify-center bg-black/45 p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

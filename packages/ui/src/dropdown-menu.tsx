@@ -98,14 +98,27 @@ export function DropdownMenu({
 
   useEffect(() => {
     if (!open) return;
-    const raf = window.requestAnimationFrame(() => {
+    let raf2: number | null = null;
+    const focusFirst = () => {
       const items = getEnabledMenuItems(menuListRef.current);
       if (items.length > 0) {
         applyRovingTabIndex(items, 0);
         items[0]?.focus();
       }
+      return items[0] ?? null;
+    };
+    const raf1 = window.requestAnimationFrame(() => {
+      const target = focusFirst();
+      if (target && document.activeElement !== target) {
+        raf2 = window.requestAnimationFrame(() => {
+          focusFirst();
+        });
+      }
     });
-    return () => window.cancelAnimationFrame(raf);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2 !== null) window.cancelAnimationFrame(raf2);
+    };
   }, [open]);
 
   return (

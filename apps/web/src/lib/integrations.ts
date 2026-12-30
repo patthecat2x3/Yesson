@@ -18,6 +18,7 @@ import type {
   WebhookSubscription,
   WebhookSubscriptionListResponse,
 } from '@yesson/contracts';
+import { apiFetch } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
@@ -48,7 +49,7 @@ export async function listIntegrations(
   workspaceId: string,
   actorId?: string,
 ): Promise<IntegrationApp[]> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations?workspace_id=${encodeURIComponent(workspaceId)}`,
     actorId ? { headers: { 'x-actor-id': actorId } } : undefined,
   );
@@ -60,7 +61,7 @@ export async function createIntegration(
   payload: Omit<CreateIntegrationRequest, 'actor_id'>,
   actorId?: string,
 ): Promise<CreateIntegrationResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/integrations`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/integrations`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify(payload),
@@ -73,7 +74,7 @@ export async function updateIntegration(
   payload: Omit<UpdateIntegrationRequest, 'actor_id'>,
   actorId?: string,
 ): Promise<IntegrationApp> {
-  const res = await fetch(`${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}`, {
     method: 'PATCH',
     headers: actorHeaders(actorId),
     body: JSON.stringify(payload),
@@ -86,7 +87,7 @@ export async function deleteIntegration(
   appId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}?workspace_id=${encodeURIComponent(workspaceId)}`,
     {
       method: 'DELETE',
@@ -101,7 +102,7 @@ export async function rotateIntegrationSecret(
   appId: string,
   actorId?: string,
 ): Promise<RotateIntegrationSecretResponse> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/rotate-secret`,
     {
       method: 'POST',
@@ -117,7 +118,7 @@ export async function revokeOAuthGrant(
   grantId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/grants/${encodeURIComponent(grantId)}?workspace_id=${encodeURIComponent(workspaceId)}`,
     {
       method: 'DELETE',
@@ -132,7 +133,7 @@ export async function listPageConnections(
   pageId: string,
   actorId?: string,
 ): Promise<PageConnection[]> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/pages/${encodeURIComponent(pageId)}/connections?workspace_id=${encodeURIComponent(workspaceId)}`,
     actorId ? { headers: { 'x-actor-id': actorId } } : undefined,
   );
@@ -147,7 +148,7 @@ export async function connectIntegrationToPage(
   level?: PermissionLevel,
   actorId?: string,
 ): Promise<PageConnection[]> {
-  const res = await fetch(`${getApiBaseUrl()}/pages/${encodeURIComponent(pageId)}/connections`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/pages/${encodeURIComponent(pageId)}/connections`, {
     method: 'POST',
     headers: actorHeaders(actorId),
     body: JSON.stringify({
@@ -166,7 +167,7 @@ export async function disconnectIntegrationFromPage(
   integrationAppId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/pages/${encodeURIComponent(pageId)}/connections/${encodeURIComponent(integrationAppId)}?workspace_id=${encodeURIComponent(workspaceId)}`,
     {
       method: 'DELETE',
@@ -181,7 +182,7 @@ export async function listIntegrationWebhooks(
   appId: string,
   actorId?: string,
 ): Promise<WebhookSubscription[]> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks?workspace_id=${encodeURIComponent(workspaceId)}`,
     actorId ? { headers: { 'x-actor-id': actorId } } : undefined,
   );
@@ -194,11 +195,14 @@ export async function createIntegrationWebhook(
   payload: Omit<CreateWebhookSubscriptionRequest, 'actor_id'>,
   actorId?: string,
 ): Promise<CreateWebhookSubscriptionResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks`, {
-    method: 'POST',
-    headers: actorHeaders(actorId),
-    body: JSON.stringify(payload),
-  });
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks`,
+    {
+      method: 'POST',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify(payload),
+    },
+  );
   return parseJsonOrThrow<CreateWebhookSubscriptionResponse>(res);
 }
 
@@ -208,7 +212,7 @@ export async function updateIntegrationWebhook(
   payload: Omit<UpdateWebhookSubscriptionRequest, 'actor_id'>,
   actorId?: string,
 ): Promise<WebhookSubscription> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}`,
     {
       method: 'PATCH',
@@ -225,7 +229,7 @@ export async function deleteIntegrationWebhook(
   webhookId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}?workspace_id=${encodeURIComponent(workspaceId)}`,
     {
       method: 'DELETE',
@@ -241,7 +245,7 @@ export async function rotateWebhookSecret(
   webhookId: string,
   actorId?: string,
 ): Promise<RotateWebhookSecretResponse> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}/rotate-secret`,
     {
       method: 'POST',
@@ -261,7 +265,7 @@ export async function listWebhookDeliveries(
   const params = new URLSearchParams({ workspace_id: workspaceId });
   if (options.status) params.set('status', options.status);
   if (options.limit) params.set('limit', String(options.limit));
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}/deliveries?${params.toString()}`,
     options.actorId ? { headers: { 'x-actor-id': options.actorId } } : undefined,
   );
@@ -276,7 +280,7 @@ export async function redeliverWebhookDelivery(
   deliveryId: string,
   actorId?: string,
 ): Promise<WebhookDelivery> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/integrations/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}/deliveries/${encodeURIComponent(deliveryId)}/redeliver`,
     {
       method: 'POST',

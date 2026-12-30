@@ -15,7 +15,7 @@ import {
 } from '@yesson/editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readNavigatorOnline } from '../hooks/useNetworkStatus';
-import { isIndexedDbOrigin } from './offline-yjs';
+import { isBroadcastOrigin, isIndexedDbOrigin } from './offline-yjs';
 import { getDerivedWsUrl, getSameOriginWsUrl, normalizeWsUrl } from './server-config';
 
 export type OfflineSyncBadgeState = 'synced' | 'offline' | 'syncing';
@@ -82,6 +82,8 @@ export interface UsePageRealtimeOptions {
   wsUrl?: string | null;
   isOnline?: boolean;
   allowSameOriginWs?: boolean;
+  /** When false, suppresses remote Hocuspocus connection (e.g. when sharing another pane's room). */
+  enabled?: boolean;
 }
 
 export interface PageRealtimeState {
@@ -109,11 +111,13 @@ export function usePageRealtime({
   wsUrl,
   isOnline: isOnlineProp,
   allowSameOriginWs = false,
+  enabled = true,
 }: UsePageRealtimeOptions): PageRealtimeState {
   const isOnline = isOnlineProp ?? readNavigatorOnline();
   const resolvedWsUrl =
     wsUrl !== undefined ? wsUrl : getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs });
-  const canConnectRemote = Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
+  const canConnectRemote =
+    enabled && Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
 
   const localAwareness = useMemo(() => new Awareness(ydoc), [ydoc]);
   const [activeAwareness, setActiveAwareness] = useState<Awareness>(localAwareness);
@@ -146,7 +150,7 @@ export function usePageRealtime({
   // Track local Y.Doc mutations queued while offline / disconnected from Hocuspocus
   useEffect(() => {
     const handleUpdate = (_update: Uint8Array, origin: unknown) => {
-      if (isIndexedDbOrigin(origin)) return;
+      if (isIndexedDbOrigin(origin) || isBroadcastOrigin(origin)) return;
       if (providerRef.current && origin === providerRef.current) return;
       if (!isOnlineRef.current || (canConnectRemote && !connectedRef.current)) {
         setPendingLocalUpdates((n) => n + 1);

@@ -37,6 +37,169 @@ export interface CachedNavTreeSnapshot {
   teamspaces: TeamspaceRecord[];
   pages: WorkspacePageRecord[];
   cachedAt: string;
+  revision?: number;
+  deletedPageIds?: string[];
+}
+
+export interface SaveNavTreeOptions {
+  /** Authoritative replacement (e.g. fresh server sync); still increments monotonic revision. */
+  replace?: boolean;
+  /** Page IDs explicitly permanently deleted by the caller so merge does not resurrect them. */
+  removedPageIds?: readonly string[];
+  /** Suppress BroadcastChannel emission (e.g. when persisting an already-received broadcast). */
+  silent?: boolean;
+}
+
+const NAV_TREE_BROADCAST_CHANNEL = 'yesson:nav-tree-sync';
+const MAX_TRACKED_TOMBSTONES = 500;
+const TAB_SENDER_ID = `tab-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+
+interface NavTreeBroadcastMessage {
+  type: 'nav_tree_updated';
+  senderId: string;
+  workspaceId: string;
+  revision: number;
+  snapshot: CachedNavTreeSnapshot;
+}
+
+let navTreeBroadcastChannel: BroadcastChannel | null = null;
+
+function getNavTreeBroadcastChannel(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (!navTreeBroadcastChannel) {
+    try {
+      navTreeBroadcastChannel = new BroadcastChannel(NAV_TREE_BROADCAST_CHANNEL);
+    } catch {
+      return null;
+    }
+  }
+  return navTreeBroadcastChannel;
+}
+
+function compareIsoTimestamps(a?: string, b?: string): number {
+  if (!a && !b) return 0;
+  if (!a) return -1;
+  if (!b) return 1;
+  return a.localeCompare(b);
+}
+
+/**
+ * Pure monotonic merge for cross-tab `nav_tree` snapshots (BUG-038):
+ * - Preserves pages created in sibling tabs instead of clobbering them with a stale tab snapshot.
+ * - Resolves per-page updates using `updatedAt` (preferring incoming on equal/missing timestamps).
+ * - Respects explicit permanent-delete tombstones (`deletedPageIds` / `removedPageIds`).
+ * - Always increments a monotonic `revision` counter.
+ */
+export function mergeNavTreeSnapshots(
+  existing: CachedNavTreeSnapshot | null,
+  incoming: CachedNavTreeSnapshot,
+  options?: { replace?: boolean; removedPageIds?: readonly string[] },
+): CachedNavTreeSnapshot {
+  const existingRev = existing?.revision ?? 0;
+  const incomingRev = incoming.revision ?? 0;
+  const nextRevision = Math.max(existingRev, incomingRev) + 1;
+
+  const tombstones = new Set<string>([
+    ...(existing?.deletedPageIds ?? []),
+    ...(incoming.deletedPageIds ?? []),
+    ...(options?.removedPageIds ?? []),
+  ]);
+
+  if (options?.replace || !existing) {
+    const filteredPages = incoming.pages.filter((p) => !tombstones.has(p.id));
+    const boundedTombstones = Array.from(tombstones).slice(-MAX_TRACKED_TOMBSTONES);
+    return {
+      workspaceId: incoming.workspaceId,
+      workspaces: incoming.workspaces,
+      teamspaces: incoming.teamspaces,
+      pages: filteredPages,
+      cachedAt: incoming.cachedAt,
+      revision: nextRevision,
+      ...(boundedTombstones.length > 0 ? { deletedPageIds: boundedTombstones } : {}),
+    };
+  }
+
+  // Merge workspaces by id (incoming overrides existing on matching id; preserve sibling additions)
+  const wsMap = new Map<string, WorkspaceRecord>();
+  for (const w of existing.workspaces) wsMap.set(w.id, w);
+  for (const w of incoming.workspaces) wsMap.set(w.id, w);
+
+  // Merge teamspaces by id
+  const tsMap = new Map<string, TeamspaceRecord>();
+  for (const t of existing.teamspaces) tsMap.set(t.id, t);
+  for (const t of incoming.teamspaces) tsMap.set(t.id, t);
+
+  // Merge pages by id: preserve pages present only in existing unless tombstoned
+  const pageMap = new Map<string, WorkspacePageRecord>();
+  for (const p of existing.pages) {
+    if (!tombstones.has(p.id)) {
+      pageMap.set(p.id, p);
+    }
+  }
+  for (const p of incoming.pages) {
+    if (tombstones.has(p.id)) continue;
+    const prev = pageMap.get(p.id);
+    if (!prev) {
+      pageMap.set(p.id, p);
+      continue;
+    }
+    const cmp = compareIsoTimestamps(p.updatedAt, prev.updatedAt);
+    if (cmp >= 0) {
+      pageMap.set(p.id, p);
+    }
+  }
+
+  const boundedTombstones = Array.from(tombstones).slice(-MAX_TRACKED_TOMBSTONES);
+  return {
+    workspaceId: incoming.workspaceId,
+    workspaces: Array.from(wsMap.values()),
+    teamspaces: Array.from(tsMap.values()),
+    pages: Array.from(pageMap.values()),
+    cachedAt:
+      compareIsoTimestamps(incoming.cachedAt, existing.cachedAt) >= 0
+        ? incoming.cachedAt
+        : existing.cachedAt,
+    revision: nextRevision,
+    ...(boundedTombstones.length > 0 ? { deletedPageIds: boundedTombstones } : {}),
+  };
+}
+
+/**
+ * Subscribes to live cross-tab `nav_tree` updates for `workspaceId` via `BroadcastChannel`.
+ */
+export function subscribeNavTreeSync(
+  workspaceId: string,
+  onUpdate: (snapshot: CachedNavTreeSnapshot) => void,
+): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => {};
+  let channel: BroadcastChannel;
+  try {
+    channel = new BroadcastChannel(NAV_TREE_BROADCAST_CHANNEL);
+  } catch {
+    return () => {};
+  }
+  let highestSeenRevision = 0;
+
+  const onMessage = (event: MessageEvent<unknown>) => {
+    const msg = event.data as Partial<NavTreeBroadcastMessage> | null;
+    if (!msg || msg.type !== 'nav_tree_updated') return;
+    if (msg.senderId === TAB_SENDER_ID) return;
+    if (msg.workspaceId !== workspaceId || !msg.snapshot) return;
+    const rev = typeof msg.revision === 'number' ? msg.revision : (msg.snapshot.revision ?? 0);
+    if (rev > 0 && rev <= highestSeenRevision) return;
+    highestSeenRevision = Math.max(highestSeenRevision, rev);
+    onUpdate(msg.snapshot);
+  };
+
+  channel.addEventListener('message', onMessage);
+  return () => {
+    channel.removeEventListener('message', onMessage);
+    try {
+      channel.close();
+    } catch {
+      // ignore close errors
+    }
+  };
 }
 
 export interface CachedDatabaseSlice {
@@ -293,24 +456,50 @@ export async function listVisitedPages(workspaceId: string): Promise<OfflineVisi
 
 export async function saveNavTreeCache(
   snapshot: Omit<CachedNavTreeSnapshot, 'cachedAt'> & { cachedAt?: string },
+  options: SaveNavTreeOptions = {},
 ): Promise<CachedNavTreeSnapshot> {
-  const record: CachedNavTreeSnapshot = {
+  const incoming: CachedNavTreeSnapshot = {
     workspaceId: snapshot.workspaceId,
     workspaces: snapshot.workspaces,
     teamspaces: snapshot.teamspaces,
     pages: snapshot.pages,
     cachedAt: snapshot.cachedAt ?? new Date().toISOString(),
+    ...(snapshot.revision !== undefined ? { revision: snapshot.revision } : {}),
+    ...(snapshot.deletedPageIds ? { deletedPageIds: snapshot.deletedPageIds } : {}),
   };
   const db = await openOfflineCacheDb();
-  if (!db) return record;
-  try {
-    const tx = db.transaction(STORE_NAV_TREE, 'readwrite');
-    tx.objectStore(STORE_NAV_TREE).put(record);
-    await idbTxComplete(tx);
-  } catch {
-    // ignore
+  let merged = mergeNavTreeSnapshots(null, incoming, options);
+  if (db) {
+    try {
+      const tx = db.transaction(STORE_NAV_TREE, 'readwrite');
+      const store = tx.objectStore(STORE_NAV_TREE);
+      const existing = (await idbRequestToPromise(store.get(incoming.workspaceId))) as
+        CachedNavTreeSnapshot | undefined;
+      merged = mergeNavTreeSnapshots(existing ?? null, incoming, options);
+      store.put(merged);
+      await idbTxComplete(tx);
+    } catch {
+      // ignore storage quota errors
+    }
   }
-  return record;
+  if (!options.silent) {
+    const channel = getNavTreeBroadcastChannel();
+    if (channel) {
+      try {
+        const msg: NavTreeBroadcastMessage = {
+          type: 'nav_tree_updated',
+          senderId: TAB_SENDER_ID,
+          workspaceId: merged.workspaceId,
+          revision: merged.revision ?? 1,
+          snapshot: merged,
+        };
+        channel.postMessage(msg);
+      } catch {
+        // ignore channel errors
+      }
+    }
+  }
+  return merged;
 }
 
 export async function loadNavTreeCache(workspaceId: string): Promise<CachedNavTreeSnapshot | null> {

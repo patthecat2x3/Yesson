@@ -29,7 +29,7 @@ export function getCsrfTokenFromCookie(cookieSource?: string): string | null {
   return null;
 }
 
-function isFirstPartyApiUrl(input: RequestInfo | URL): boolean {
+export function isFirstPartyApiUrl(input: RequestInfo | URL): boolean {
   const urlStr =
     typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
@@ -58,12 +58,30 @@ function isFirstPartyApiUrl(input: RequestInfo | URL): boolean {
   return false;
 }
 
+export function resolveFirstPartyApiOrigin(input: RequestInfo | URL): string {
+  const urlStr =
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  if (urlStr.startsWith('/') && !urlStr.startsWith('//')) {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return window.location.origin;
+    }
+    return '';
+  }
+  try {
+    return new URL(urlStr).origin;
+  } catch {
+    return '';
+  }
+}
+
 let csrfInterceptorInstalled = false;
+let nativeFetchRef: typeof fetch | null = null;
 
 /**
- * Installs a lightweight fetch wrapper that attaches the signed `X-CSRF-Token`
- * double-submit header from the `yesson_csrf` cookie on first-party mutating requests.
- * Never leaks the CSRF token to third-party origins.
+ * Installs a lightweight fetch wrapper that attaches `credentials: 'include'` and
+ * the signed `X-CSRF-Token` double-submit header (from cookie or `/api/auth/csrf`
+ * cache for cross-origin desktop clients) on first-party API requests.
+ * Never leaks credentials or CSRF tokens to third-party origins.
  */
 export function installCsrfFetchInterceptor(): void {
   if (
@@ -75,33 +93,56 @@ export function installCsrfFetchInterceptor(): void {
   }
   csrfInterceptorInstalled = true;
   const nativeFetch = window.fetch.bind(window);
+  nativeFetchRef = nativeFetch;
 
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (!isFirstPartyApiUrl(input)) {
+      return nativeFetch(input, init);
+    }
+
     const method = (
       init?.method ??
       (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
 
-    if (!MUTATING_METHODS.has(method) || !isFirstPartyApiUrl(input)) {
-      return nativeFetch(input, init);
-    }
+    const credentials: RequestCredentials = init?.credentials ?? 'include';
 
-    const token = getCsrfTokenFromCookie();
-    if (!token) {
-      return nativeFetch(input, init);
+    if (!MUTATING_METHODS.has(method)) {
+      return nativeFetch(input, {
+        ...init,
+        credentials,
+      });
     }
 
     const headers = new Headers(
       init?.headers ??
         (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined),
     );
+
     if (!headers.has(CSRF_HEADER_NAME)) {
-      headers.set(CSRF_HEADER_NAME, token);
+      const targetOrigin = resolveFirstPartyApiOrigin(input);
+      const isSameOrigin =
+        Boolean(window.location?.origin) &&
+        window.location.origin.toLowerCase() === targetOrigin.toLowerCase();
+      let token = isSameOrigin ? getCsrfTokenFromCookie() : null;
+      if (!token) {
+        // Dynamically reuse api-fetch's per-origin token cache without circular top-level import
+        const { resolveCsrfTokenForOrigin } = await import('./api-fetch');
+        token = await resolveCsrfTokenForOrigin(targetOrigin, nativeFetch);
+      }
+      if (token) {
+        headers.set(CSRF_HEADER_NAME, token);
+      }
     }
 
     return nativeFetch(input, {
       ...init,
+      credentials,
       headers,
     });
   };
+}
+
+export function getNativeFetchForInternalUse(): typeof fetch {
+  return nativeFetchRef ?? globalThis.fetch.bind(globalThis);
 }

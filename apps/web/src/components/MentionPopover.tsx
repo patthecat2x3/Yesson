@@ -491,7 +491,7 @@ export function MentionPopover({
       data-testid="mention-popover"
       role="listbox"
       aria-label={mentionState.trigger === '[[' ? 'Link to page' : 'Mention'}
-      className="fixed z-50 w-[296px] overflow-y-auto rounded-[10px] border p-1.5 text-xs"
+      className="fixed z-[var(--yesson-z-popover,55)] w-[296px] overflow-y-auto rounded-[10px] border p-1.5 text-xs"
       style={{
         top: pos.top,
         left: pos.left,
@@ -824,7 +824,7 @@ export function MentionDateEditPopover({
       data-testid="mention-date-edit-popover"
       role="dialog"
       aria-label="Edit date or reminder"
-      className="fixed z-50 w-[276px] rounded-[10px] border p-2.5 text-xs space-y-2.5"
+      className="fixed z-[var(--yesson-z-popover,55)] w-[276px] rounded-[10px] border p-2.5 text-xs space-y-2.5"
       style={{
         top: pos.top,
         left: pos.left,

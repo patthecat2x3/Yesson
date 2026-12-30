@@ -34,6 +34,7 @@ import {
   type UpdateWorkspaceSecurityPolicyRequest,
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
+import { apiFetch } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 export type SecurityUiCategoryId =
@@ -524,7 +525,7 @@ export async function getWorkspaceSecurityPolicy(
   workspaceId: string,
   actorId?: string,
 ): Promise<WorkspaceSecurityPolicy> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
     credentials: 'include',
     headers: actorHeaders(actorId),
   });
@@ -536,7 +537,7 @@ export async function updateWorkspaceSecurityPolicy(
   patch: UpdateWorkspaceSecurityPolicyRequest,
   actorId?: string,
 ): Promise<WorkspaceSecurityPolicy> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/policy`, {
     method: 'PUT',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -551,7 +552,7 @@ export async function getEffectiveSecurityPolicy(
   actorId?: string,
 ): Promise<EffectiveSecurityPolicy> {
   const qs = teamspaceId ? `?teamspace_id=${encodeURIComponent(teamspaceId)}` : '';
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/security/effective-policy${qs}`,
     {
       credentials: 'include',
@@ -565,7 +566,7 @@ export async function listSsoProviders(
   workspaceId: string,
   actorId?: string,
 ): Promise<SsoProvider[]> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
     credentials: 'include',
     headers: actorHeaders(actorId),
   });
@@ -578,7 +579,7 @@ export async function createSsoProvider(
   input: CreateSsoProviderRequest,
   actorId?: string,
 ): Promise<SsoProvider> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers`, {
     method: 'POST',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -593,7 +594,7 @@ export async function updateSsoProvider(
   patch: UpdateSsoProviderRequest,
   actorId?: string,
 ): Promise<SsoProvider> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`,
     {
       method: 'PATCH',
@@ -610,7 +611,7 @@ export async function deleteSsoProvider(
   providerId: string,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/providers/${providerId}`,
     {
       method: 'DELETE',
@@ -626,12 +627,15 @@ export async function parseSamlMetadata(
   metadataXml: string,
   actorId?: string,
 ): Promise<ParseSamlMetadataResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/sso/saml/parse-metadata`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: actorHeaders(actorId),
-    body: JSON.stringify({ metadata_xml: metadataXml }),
-  });
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/sso/saml/parse-metadata`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify({ metadata_xml: metadataXml }),
+    },
+  );
   return parseJsonOrThrow<ParseSamlMetadataResponse>(res);
 }
 
@@ -639,7 +643,7 @@ export async function listScimTokens(
   workspaceId: string,
   actorId?: string,
 ): Promise<ScimTokenSummary[]> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
     credentials: 'include',
     headers: actorHeaders(actorId),
   });
@@ -652,7 +656,7 @@ export async function createScimToken(
   name: string,
   actorId?: string,
 ): Promise<CreateScimTokenResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens`, {
     method: 'POST',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -666,11 +670,14 @@ export async function revokeScimToken(
   tokenId: string,
   actorId?: string,
 ): Promise<ScimTokenSummary> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens/${tokenId}`, {
-    method: 'DELETE',
-    credentials: 'include',
-    headers: actorHeaders(actorId),
-  });
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/scim/tokens/${tokenId}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: actorHeaders(actorId),
+    },
+  );
   return parseJsonOrThrow<ScimTokenSummary>(res);
 }
 
@@ -680,7 +687,7 @@ export async function updateTeamspaceSecurityPolicy(
   securityPolicy: TeamspaceSecurityPolicy,
   actorId?: string,
 ): Promise<void> {
-  const res = await fetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/teamspaces/${teamspaceId}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -693,7 +700,7 @@ export async function updateTeamspaceSecurityPolicy(
 }
 
 export async function discoverSso(input: SsoDiscoverRequest): Promise<SsoDiscoverResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/auth/sso/discover`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/auth/sso/discover`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -706,7 +713,7 @@ export async function initiateSso(
   providerId: string,
   redirectTo?: string,
 ): Promise<SsoInitiateResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/auth/sso/${providerId}/initiate`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/auth/sso/${providerId}/initiate`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -721,7 +728,7 @@ export async function getSecurityProfile(
   actorId?: string,
 ): Promise<ResolvedSecurityProfile> {
   const qs = teamspaceId ? `?teamspace_id=${encodeURIComponent(teamspaceId)}` : '';
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/profile${qs}`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/profile${qs}`, {
     credentials: 'include',
     headers: actorHeaders(actorId),
   });
@@ -732,19 +739,22 @@ export async function resetSecurityProfileOverrides(
   workspaceId: string,
   actorId?: string,
 ): Promise<WorkspaceSecurityPolicy> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/security/profile/reset`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: actorHeaders(actorId),
-    body: JSON.stringify({}),
-  });
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/workspaces/${workspaceId}/security/profile/reset`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify({}),
+    },
+  );
   return parseJsonOrThrow<WorkspaceSecurityPolicy>(res);
 }
 
 export async function getInstanceSecurityConfig(
   actorId?: string,
 ): Promise<InstanceSecurityConfigSnapshot | null> {
-  const res = await fetch(`${getApiBaseUrl()}/security/instance-config`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/security/instance-config`, {
     credentials: 'include',
     headers: actorHeaders(actorId),
   });
@@ -758,7 +768,7 @@ export async function updateInstanceSecurityConfig(
   patch: UpdateInstanceSecurityConfigRequest,
   actorId?: string,
 ): Promise<InstanceSecurityConfigSnapshot> {
-  const res = await fetch(`${getApiBaseUrl()}/security/instance-config`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/security/instance-config`, {
     method: 'PUT',
     credentials: 'include',
     headers: actorHeaders(actorId),

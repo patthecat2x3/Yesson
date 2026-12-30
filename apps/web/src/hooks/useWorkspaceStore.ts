@@ -12,13 +12,16 @@ import {
 } from '@yesson/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDatabaseStore } from '../features/databases/store';
+import { apiFetch } from '../lib/api-fetch';
 import { getPageVerification, recordPageView, unverifyPage, verifyPage } from '../lib/governance';
 import {
   getOfflinePins,
   loadDatabaseSlicesForWorkspace,
   loadNavTreeCache,
+  mergeNavTreeSnapshots,
   type OfflinePagePin,
   saveNavTreeCache,
+  subscribeNavTreeSync,
 } from '../lib/offline-cache';
 import {
   type LocalPublishedPageRecord,
@@ -195,6 +198,13 @@ export function useWorkspaceStore({
   const [statusLoading, setStatusLoading] = useState(false);
 
   const hydrationEpochRef = useRef(0);
+  const suppressNextNavTreeWriteRef = useRef(false);
+  const workspacesRef = useRef(workspaces);
+  workspacesRef.current = workspaces;
+  const teamspacesRef = useRef(teamspaces);
+  teamspacesRef.current = teamspaces;
+  const pagesStateRef = useRef(pages);
+  pagesStateRef.current = pages;
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
   const onAuthUnauthorizedRef = useRef(onAuthUnauthorized);
@@ -206,8 +216,8 @@ export function useWorkspaceStore({
     try {
       const serverRoot = getServerRootUrl();
       const [healthRes, metaRes] = await Promise.all([
-        fetch(`${serverRoot}/health`),
-        fetch(`${serverRoot}/v1/meta`),
+        apiFetch(`${serverRoot}/health`),
+        apiFetch(`${serverRoot}/v1/meta`),
       ]);
       if (!healthRes.ok || !metaRes.ok) {
         throw new Error(`Server returned ${healthRes.status} / ${metaRes.status}`);
@@ -377,9 +387,31 @@ export function useWorkspaceStore({
     };
   }, [activeWorkspaceId, initialBootstrap.isExplicitRemoteWs, isOnline]);
 
+  // Cross-tab BroadcastChannel nav_tree synchronization (BUG-038)
+  useEffect(() => {
+    return subscribeNavTreeSync(activeWorkspaceId, (incoming) => {
+      const currentSnapshot = {
+        workspaceId: activeWorkspaceIdRef.current,
+        workspaces: workspacesRef.current,
+        teamspaces: teamspacesRef.current,
+        pages: pagesStateRef.current,
+        cachedAt: new Date().toISOString(),
+      };
+      const merged = mergeNavTreeSnapshots(currentSnapshot, incoming);
+      suppressNextNavTreeWriteRef.current = true;
+      if (merged.workspaces.length > 0) setWorkspaces(merged.workspaces);
+      if (merged.teamspaces.length > 0) setTeamspaces(merged.teamspaces);
+      setPages(merged.pages);
+    });
+  }, [activeWorkspaceId]);
+
   // Persist sidebar navigation tree metadata to IndexedDB on idle for instant offline browsing
   useEffect(() => {
     if (!navTreeHydrated) return;
+    if (suppressNextNavTreeWriteRef.current) {
+      suppressNextNavTreeWriteRef.current = false;
+      return;
+    }
     let idleId: number | null = null;
     const timer = window.setTimeout(() => {
       const write = () => {
@@ -395,7 +427,7 @@ export function useWorkspaceStore({
       } else {
         write();
       }
-    }, 500);
+    }, 200);
     return () => {
       window.clearTimeout(timer);
       if (idleId !== null && typeof window.cancelIdleCallback === 'function') {

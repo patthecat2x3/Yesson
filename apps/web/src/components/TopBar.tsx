@@ -296,7 +296,7 @@ export function TopBar({
     <header
       data-testid="workspace-topbar"
       data-typing-fade={isTyping ? 'true' : 'false'}
-      className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-1.5 sm:gap-2 overflow-x-clip px-2 sm:px-3 text-xs select-none"
+      className="sticky top-0 z-[var(--yesson-z-sticky,20)] flex shrink-0 items-center justify-between gap-1.5 sm:gap-2 overflow-x-clip px-2 sm:px-3 text-xs select-none"
       style={{
         height: 'var(--yesson-topbar-height)',
         backgroundColor: 'var(--yesson-bg)',

@@ -30,6 +30,17 @@
   --yesson-shadow-modal: 0 20px 52px rgba(15, 15, 15, 0.18), 0 0 0 1px rgba(15, 15, 15, 0.09);
   --yesson-scrollbar-thumb: rgba(55, 53, 47, 0.16);
   --yesson-scrollbar-thumb-hover: rgba(55, 53, 47, 0.3);
+
+  /* Formal Z-Index Layer Scale (BUG-041)
+   * Portaled popovers/selects/dropdowns layer above modals so controls inside dialogs stay interactive. */
+  --yesson-z-sticky: 20;
+  --yesson-z-sidebar: 30;
+  --yesson-z-drawer: 40;
+  --yesson-z-peek: 45;
+  --yesson-z-modal: 55;
+  --yesson-z-popover: 65;
+  --yesson-z-toast: 80;
+  --yesson-z-skip-link: 100;
   color-scheme: light;
 
   /* Notion 10-hue text palette (light mode — WCAG AA tuned) */
@@ -177,7 +188,7 @@
   position: fixed;
   top: -100px;
   left: 12px;
-  z-index: 100;
+  z-index: var(--yesson-z-skip-link, 100);
   border-radius: 6px;
   padding: 8px 14px;
   font-size: 13px;
@@ -186,6 +197,32 @@
   color: var(--yesson-accent-fg);
   box-shadow: var(--yesson-shadow-popover);
   transition: top 120ms ease;
+}
+
+/* Mobile & Tablet (<= 1023px) WCAG Touch Target Sizing for TopBar controls (BUG-041) */
+@media (max-width: 1023px) {
+  [data-testid='workspace-topbar'] button,
+  [data-testid='workspace-topbar'] a[href],
+  [data-testid='workspace-topbar'] [role='button'] {
+    min-height: 36px;
+    min-width: 36px;
+  }
+}
+
+/* Respect OS reduced-motion preference globally (BUG-041) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .yesson-skip-link:focus {

@@ -10,6 +10,7 @@ import {
   analyzeFormulaDependencies,
   compileFormula,
   evaluateCompiled,
+  type FormulaPage,
   type FormulaType,
   type FormulaValue,
   type PropertySchemaMap,
@@ -73,7 +74,14 @@ export function getRawPropertyValue(row: ClientDatabaseRow, prop: ClientProperty
   return row.properties[prop.id] ?? null;
 }
 
-function toFormulaValue(raw: unknown, prop: ClientPropertyDef): FormulaValue {
+function toFormulaValue(
+  raw: unknown,
+  prop: ClientPropertyDef,
+  relationContext?: {
+    allCollections: Readonly<Record<string, ClientCollection>>;
+    rowMapsByCollection: Map<string, Map<string, ClientDatabaseRow>>;
+  },
+): FormulaValue {
   if (raw === null || raw === undefined) return null;
   if (prop.type === 'number' || prop.type === 'unique_id') {
     const n = Number(raw);
@@ -92,7 +100,39 @@ function toFormulaValue(raw: unknown, prop: ClientPropertyDef): FormulaValue {
     }
     return null;
   }
-  if (prop.type === 'multi_select' || prop.type === 'person' || prop.type === 'relation') {
+  if (prop.type === 'relation') {
+    if (!Array.isArray(raw)) return [];
+    const targetColId = String(prop.config['target_collection_id'] ?? '');
+    const targetCol = targetColId ? relationContext?.allCollections[targetColId] : undefined;
+    if (!targetCol || !relationContext) {
+      return raw.map((x) => String(x));
+    }
+    let rowMap = relationContext.rowMapsByCollection.get(targetCol.id);
+    if (!rowMap) {
+      rowMap = new Map(targetCol.rows.map((r) => [r.id, r]));
+      relationContext.rowMapsByCollection.set(targetCol.id, rowMap);
+    }
+    const pages: FormulaPage[] = [];
+    for (const item of raw) {
+      const targetRow = rowMap.get(String(item));
+      if (!targetRow) continue;
+      const pageProps: Record<string, FormulaValue> = {};
+      for (const tp of targetCol.properties) {
+        if (tp.type === 'formula' || tp.type === 'rollup') continue;
+        const targetRaw = getRawPropertyValue(targetRow, tp);
+        // Hydrate target properties without recursing further into nested relations (matches server formulas.ts:448-458)
+        pageProps[tp.name] = toFormulaValue(targetRaw, tp);
+      }
+      pages.push({
+        kind: 'page',
+        id: targetRow.id,
+        title: targetRow.title,
+        properties: pageProps,
+      });
+    }
+    return pages;
+  }
+  if (prop.type === 'multi_select' || prop.type === 'person') {
     if (Array.isArray(raw)) return raw.map((x) => String(x));
     return [];
   }
@@ -170,6 +210,11 @@ export function evaluateCollectionRows(
     formulaProps.filter((fp) => cyclicNames.has(fp.name.toLowerCase())).map((fp) => fp.id),
   );
 
+  const relationContext = {
+    allCollections,
+    rowMapsByCollection: new Map<string, Map<string, ClientDatabaseRow>>(),
+  };
+
   return collection.rows.map((row) => {
     const computed: Record<string, unknown> = {};
 
@@ -207,7 +252,7 @@ export function evaluateCollectionRows(
     for (const prop of collection.properties) {
       if (prop.type === 'formula') continue;
       const raw = prop.type === 'rollup' ? computed[prop.id] : getRawPropertyValue(row, prop);
-      propBag[prop.name] = toFormulaValue(raw, prop);
+      propBag[prop.name] = toFormulaValue(raw, prop, relationContext);
     }
 
     for (const cid of cyclicFormulaIds) {

@@ -182,7 +182,7 @@ export function WorkspaceCanvas({
             data-panel-layout={overlay.localGraphAutoOverlay ? 'overlay' : 'docked'}
             className={
               overlay.localGraphAutoOverlay
-                ? 'fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-40 w-[min(360px,100vw)] max-w-full shadow-2xl'
+                ? 'fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-[var(--yesson-z-drawer,40)] w-[min(360px,100vw)] max-w-full shadow-2xl'
                 : 'w-[360px] shrink-0 h-full'
             }
           >

@@ -1,4 +1,4 @@
-import { renderLatexToHtml } from '@yesson/editor';
+import { MAX_EQUATION_LATEX_LENGTH, renderLatexToHtml } from '@yesson/editor';
 import { Popover } from '@yesson/ui';
 import { CornerDownLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +53,8 @@ export function EquationPopover({
   const previewHtml = renderLatexToHtml(value || 'E = mc^2', displayMode);
 
   const handleSave = () => {
-    onSave(value.trim() || 'E = mc^2');
+    const clamped = value.slice(0, MAX_EQUATION_LATEX_LENGTH).trim();
+    onSave(clamped || 'E = mc^2');
   };
 
   return (
@@ -90,8 +91,9 @@ export function EquationPopover({
               ref={inputRef}
               autoFocus
               rows={2}
+              maxLength={MAX_EQUATION_LATEX_LENGTH}
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => setValue(e.target.value.slice(0, MAX_EQUATION_LATEX_LENGTH))}
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                   e.preventDefault();

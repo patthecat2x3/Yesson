@@ -34,6 +34,7 @@ import {
   SelectPropertyConfigSchema,
 } from '@yesson/contracts';
 import type { JSONContent } from '@yesson/editor';
+import { useToast } from '@yesson/ui';
 import {
   createContext,
   type ReactNode,
@@ -907,6 +908,18 @@ export interface DatabaseStoreContextValue {
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
 
 export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
+  const { pushToast } = useToast();
+  const pushToastRef = useRef(pushToast);
+  pushToastRef.current = pushToast;
+
+  const notifyMutationError = (err: unknown, fallback: string) => {
+    const msg =
+      err instanceof Error && err.message.trim().length > 0
+        ? `${fallback}: ${err.message}`
+        : fallback;
+    pushToastRef.current({ message: msg });
+  };
+
   const [collections, setCollections] = useState<Record<string, ClientCollection>>(() => {
     const sample = makeDefaultCollection({
       id: 'col-tasks-demo',
@@ -1209,6 +1222,7 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
             const queuedPatch = inFlightRowPatchesRef.current.get(stableRowId);
             inFlightRowPatchesRef.current.delete(stableRowId);
             if (queuedPatch) {
+              const fallbackRow = serverDatabaseRowToClient(serverRow, row.uniqueIdNumber);
               void sync.adapter
                 .updateDatabaseRow(collectionId, serverRow.id, {
                   workspaceId: sync.workspaceId,
@@ -1217,11 +1231,41 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                     ? { properties: queuedPatch.properties }
                     : {}),
                 })
-                .catch(() => {});
+                .catch((err: unknown) => {
+                  setCollections((prev) => {
+                    const current = prev[collectionId];
+                    if (!current) return prev;
+                    return {
+                      ...prev,
+                      [collectionId]: {
+                        ...current,
+                        rows: current.rows.map((r) =>
+                          r.id === stableRowId || r.id === serverRow.id ? fallbackRow : r,
+                        ),
+                      },
+                    };
+                  });
+                  notifyMutationError(err, 'Failed to save database row');
+                });
             }
             return serverRow.id;
           })
-          .catch(() => null)
+          .catch((err: unknown) => {
+            inFlightRowPatchesRef.current.delete(stableRowId);
+            setCollections((prev) => {
+              const current = prev[collectionId];
+              if (!current) return prev;
+              return {
+                ...prev,
+                [collectionId]: {
+                  ...current,
+                  rows: current.rows.filter((r) => r.id !== stableRowId),
+                },
+              };
+            });
+            notifyMutationError(err, 'Failed to create database row');
+            return null;
+          })
           .finally(() => {
             pendingRowsRef.current.delete(stableRowId);
           });
@@ -1246,6 +1290,8 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         properties?: Record<string, unknown>;
       },
     ) => {
+      const prevRowsSnapshot = collectionsRef.current[collectionId]?.rows ?? null;
+
       setCollections((prev) => {
         const col = prev[collectionId];
         if (!col) return prev;
@@ -1434,7 +1480,22 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                 ...(patch.title !== undefined ? { title: patch.title } : {}),
                 ...(patch.properties !== undefined ? { properties: patch.properties } : {}),
               })
-              .catch(() => {});
+              .catch((err: unknown) => {
+                if (prevRowsSnapshot) {
+                  setCollections((prev) => {
+                    const current = prev[collectionId];
+                    if (!current) return prev;
+                    return {
+                      ...prev,
+                      [collectionId]: {
+                        ...current,
+                        rows: prevRowsSnapshot,
+                      },
+                    };
+                  });
+                }
+                notifyMutationError(err, 'Failed to save database row');
+              });
           }
         }
       }
@@ -1443,6 +1504,10 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteRow = useCallback((collectionId: string, rowId: string) => {
+    const prevCol = collectionsRef.current[collectionId];
+    const removedIdx = prevCol ? prevCol.rows.findIndex((r) => r.id === rowId) : -1;
+    const removedRow = removedIdx >= 0 && prevCol ? prevCol.rows[removedIdx] : undefined;
+
     setCollections((prev) => {
       const col = prev[collectionId];
       if (!col) return prev;
@@ -1462,7 +1527,22 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         if (isUuidV7(resolved)) {
           void sync.adapter
             .deleteDatabaseRow(sync.workspaceId, collectionId, resolved)
-            .catch(() => {});
+            .catch((err: unknown) => {
+              if (removedRow) {
+                setCollections((prev) => {
+                  const current = prev[collectionId];
+                  if (!current || current.rows.some((r) => r.id === removedRow.id)) return prev;
+                  const nextRows = [...current.rows];
+                  const insertAt = Math.max(0, Math.min(removedIdx, nextRows.length));
+                  nextRows.splice(insertAt, 0, removedRow);
+                  return {
+                    ...prev,
+                    [collectionId]: { ...current, rows: nextRows },
+                  };
+                });
+              }
+              notifyMutationError(err, 'Failed to delete database row');
+            });
         }
       };
       if (pending) {
@@ -1476,6 +1556,14 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
   const deleteRows = useCallback((collectionId: string, rowIds: readonly string[]) => {
     if (rowIds.length === 0) return;
     const idSet = new Set(rowIds);
+    const prevCol = collectionsRef.current[collectionId];
+    const removedRowsById = new Map<string, ClientDatabaseRow>();
+    if (prevCol) {
+      for (const r of prevCol.rows) {
+        if (idSet.has(r.id)) removedRowsById.set(r.id, r);
+      }
+    }
+
     setCollections((prev) => {
       const col = prev[collectionId];
       if (!col) return prev;
@@ -1494,7 +1582,20 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         if (isUuidV7(resolved)) {
           void sync.adapter
             .deleteDatabaseRow(sync.workspaceId, collectionId, resolved)
-            .catch(() => {});
+            .catch((err: unknown) => {
+              const restored = removedRowsById.get(rowId);
+              if (restored) {
+                setCollections((prev) => {
+                  const current = prev[collectionId];
+                  if (!current || current.rows.some((r) => r.id === restored.id)) return prev;
+                  return {
+                    ...prev,
+                    [collectionId]: { ...current, rows: [...current.rows, restored] },
+                  };
+                });
+              }
+              notifyMutationError(err, 'Failed to delete database row');
+            });
         }
       }
     }
@@ -2048,7 +2149,23 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
                 });
               }
             })
-            .catch(() => undefined)
+            .catch((err: unknown) => {
+              if (existingCol) {
+                setCollections((prev) => {
+                  const current = prev[collectionId];
+                  if (!current) return prev;
+                  return {
+                    ...prev,
+                    [collectionId]: {
+                      ...current,
+                      properties: existingCol.properties,
+                      rows: willChangeType ? existingCol.rows : current.rows,
+                    },
+                  };
+                });
+              }
+              notifyMutationError(err, 'Failed to update database property');
+            })
             .finally(() => {
               if (pendingPropertyUpdatesRef.current.get(propertyId) === runUpdate) {
                 pendingPropertyUpdatesRef.current.delete(propertyId);

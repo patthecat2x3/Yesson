@@ -100,7 +100,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             data-testid="toast-viewport"
             aria-live="polite"
-            className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2"
+            className="pointer-events-none fixed bottom-5 left-1/2 z-[var(--yesson-z-toast,80)] flex -translate-x-1/2 flex-col items-center gap-2"
           >
             {toasts.map((toast) => (
               <div

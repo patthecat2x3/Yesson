@@ -28,6 +28,7 @@ import {
   removeOfflinePin,
   resolveEffectiveOfflinePageIds,
   saveDatabaseSliceCache,
+  saveNavTreeCache,
   setOfflinePin,
 } from '../lib/offline-cache';
 import { OfflineYjsManager } from '../lib/offline-yjs';
@@ -67,6 +68,25 @@ import type {
 import type { BulkExportModalState } from './useOverlayManager';
 
 const CACHED_YESSON_SCHEMA = createYessonSchema();
+export const MAX_PAGE_TITLE_LENGTH = 500;
+const NEW_PAGE_RAPID_CLICK_WINDOW_MS = 600;
+
+function formatMutationError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim().length > 0) {
+    return `${fallback}: ${err.message}`;
+  }
+  return fallback;
+}
+
+function isOfflineNetworkFailure(err: unknown, isOnline: boolean): boolean {
+  return (
+    !isOnline &&
+    typeof err === 'object' &&
+    err !== null &&
+    'isNetworkError' in err &&
+    Boolean((err as { isNetworkError?: boolean }).isNetworkError)
+  );
+}
 
 export function collectSubtreeIds(
   pages: readonly WorkspacePageRecord[],
@@ -153,7 +173,17 @@ export function usePagesController({
   const pagePlainTextCacheRef = useRef<Map<string, string>>(new Map());
   const syncedRegistry = useMemo(() => new SyncedBlockRegistry(), []);
   const renameTimersRef = useRef<Map<string, number>>(new Map());
-  const pendingPageCreationsRef = useRef<Map<string, Promise<unknown>>>(new Map());
+  const renameBaseTitleRef = useRef<Map<string, string>>(new Map());
+  const pendingPageCreationsRef = useRef<Map<string, Promise<boolean>>>(new Map());
+  const lastQuickCreateRef = useRef<{ key: string; at: number; pageId: string } | null>(null);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
+  const workspacesRef = useRef(workspaces);
+  workspacesRef.current = workspaces;
+  const teamspacesRef = useRef(teamspaces);
+  teamspacesRef.current = teamspaces;
 
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const peekScrollRef = useRef<HTMLDivElement | null>(null);
@@ -310,10 +340,13 @@ export function usePagesController({
     setLinkIndexVersion((v) => v + 1);
   }, []);
 
-  const waitPendingPageCreation = useCallback(async (pageId: string): Promise<void> => {
+  const waitPendingPageCreation = useCallback(async (pageId: string): Promise<boolean> => {
     const p = pendingPageCreationsRef.current.get(pageId);
-    if (p) {
-      await p.catch(() => {});
+    if (!p) return true;
+    try {
+      return await p;
+    } catch {
+      return false;
     }
   }, []);
 
@@ -327,21 +360,40 @@ export function usePagesController({
         settings?: WorkspacePageRecord['settings'];
         isLocked?: boolean;
       },
+      options?: {
+        rollback?: () => void;
+        onSuccess?: () => void;
+        errorLabel?: string;
+      },
     ) => {
       const wsId = activeWorkspaceIdRef.current;
       if (adapterRef.current.mode !== 'server-api' || !isUuidV7(wsId) || !isUuidV7(pageId)) {
+        options?.onSuccess?.();
         return;
       }
-      void waitPendingPageCreation(pageId).then(() =>
-        adapterRef.current
+      void waitPendingPageCreation(pageId).then((createdOk) => {
+        if (!createdOk) return;
+        return adapterRef.current
           .updatePage(pageId, {
             workspaceId: wsId,
             ...patch,
           })
-          .catch(() => {}),
-      );
+          .then(() => {
+            options?.onSuccess?.();
+          })
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+            options?.rollback?.();
+            pushToast({
+              message: formatMutationError(
+                err,
+                options?.errorLabel ?? 'Failed to save page changes',
+              ),
+            });
+          });
+      });
     },
-    [activeWorkspaceIdRef, adapterRef, waitPendingPageCreation],
+    [activeWorkspaceIdRef, adapterRef, pushToast, waitPendingPageCreation],
   );
 
   const updatePageRecord = useCallback(
@@ -350,47 +402,61 @@ export function usePagesController({
       updater: (prev: WorkspacePageRecord) => WorkspacePageRecord,
       options?: { reindexLinks?: boolean },
     ) => {
-      let updatedPage: WorkspacePageRecord | null = null;
-      setPages((prev) =>
-        prev.map((p) => {
-          if (p.id !== pageId) return p;
-          updatedPage = updater(p);
-          return updatedPage;
-        }),
-      );
+      const prevPage = pagesRef.current.find((p) => p.id === pageId);
+      if (!prevPage) return;
+      const nextPage = updater(prevPage);
+      setPages((prev) => prev.map((p) => (p.id === pageId ? updater(p) : p)));
       if (options?.reindexLinks) {
         setLinkIndexVersion((v) => v + 1);
       }
-      if (updatedPage) {
-        const next = updatedPage as WorkspacePageRecord;
-        persistPagePatch(pageId, {
-          title: next.title,
-          icon: next.icon,
-          cover: next.cover,
-          settings: next.settings,
-          isLocked: next.isLocked,
-        });
-      }
+      persistPagePatch(
+        pageId,
+        {
+          title: nextPage.title,
+          icon: nextPage.icon,
+          cover: nextPage.cover,
+          settings: nextPage.settings,
+          isLocked: nextPage.isLocked,
+        },
+        {
+          rollback: () => {
+            setPages((prev) => prev.map((p) => (p.id === pageId ? prevPage : p)));
+            if (options?.reindexLinks) {
+              setLinkIndexVersion((v) => v + 1);
+            }
+          },
+          errorLabel: 'Failed to update page',
+        },
+      );
     },
     [persistPagePatch, setPages],
   );
 
   const handleRenamePage = useCallback(
-    (pageId: string, nextTitle: string) => {
+    (pageId: string, rawNextTitle: string) => {
+      const nextTitle = rawNextTitle.slice(0, MAX_PAGE_TITLE_LENGTH);
+      const prevPage = pagesRef.current.find((p) => p.id === pageId);
+      if (!prevPage) return;
+
+      if (!renameBaseTitleRef.current.has(pageId)) {
+        renameBaseTitleRef.current.set(pageId, prevPage.title);
+      }
+      const prevRowMeta = prevPage.databaseRowMeta;
+      const prevColId = prevPage.databaseCollectionId;
+
       setPages((prev) =>
-        prev.map((p) => {
-          if (p.id !== pageId) return p;
-          if (p.databaseRowMeta) {
-            dbStore.updateRow(p.databaseRowMeta.collectionId, p.databaseRowMeta.rowId, {
-              title: nextTitle,
-            });
-          }
-          if (p.databaseCollectionId) {
-            dbStore.updateCollection(p.databaseCollectionId, { title: nextTitle });
-          }
-          return { ...p, title: nextTitle, updatedAt: new Date().toISOString() };
-        }),
+        prev.map((p) =>
+          p.id === pageId ? { ...p, title: nextTitle, updatedAt: new Date().toISOString() } : p,
+        ),
       );
+      if (prevRowMeta) {
+        dbStore.updateRow(prevRowMeta.collectionId, prevRowMeta.rowId, {
+          title: nextTitle,
+        });
+      }
+      if (prevColId) {
+        dbStore.updateCollection(prevColId, { title: nextTitle });
+      }
       propagatePageRenameToYDocs(ydocsRef.current, pageId, nextTitle || 'Untitled');
       setLinkIndexVersion((v) => v + 1);
 
@@ -402,9 +468,37 @@ export function usePagesController({
         }
         const timer = window.setTimeout(() => {
           renameTimersRef.current.delete(pageId);
-          persistPagePatch(pageId, { title: nextTitle });
+          const rollbackTitle = renameBaseTitleRef.current.get(pageId) ?? prevPage.title;
+          persistPagePatch(
+            pageId,
+            { title: nextTitle },
+            {
+              onSuccess: () => {
+                renameBaseTitleRef.current.delete(pageId);
+              },
+              rollback: () => {
+                renameBaseTitleRef.current.delete(pageId);
+                setPages((prev) =>
+                  prev.map((p) => (p.id === pageId ? { ...p, title: rollbackTitle } : p)),
+                );
+                if (prevRowMeta) {
+                  dbStore.updateRow(prevRowMeta.collectionId, prevRowMeta.rowId, {
+                    title: rollbackTitle,
+                  });
+                }
+                if (prevColId) {
+                  dbStore.updateCollection(prevColId, { title: rollbackTitle });
+                }
+                propagatePageRenameToYDocs(ydocsRef.current, pageId, rollbackTitle || 'Untitled');
+                setLinkIndexVersion((v) => v + 1);
+              },
+              errorLabel: 'Failed to rename page',
+            },
+          );
         }, 150);
         renameTimersRef.current.set(pageId, timer);
+      } else {
+        renameBaseTitleRef.current.delete(pageId);
       }
     },
     [activeWorkspaceIdRef, adapterRef, dbStore, persistPagePatch, setPages],
@@ -412,18 +506,22 @@ export function usePagesController({
 
   const handleChangePageIcon = useCallback(
     (pageId: string, nextIcon: PageIcon | null) => {
+      const prevPage = pagesRef.current.find((p) => p.id === pageId);
+      if (!prevPage) return;
+      const prevIcon = prevPage.icon;
+      const prevRowMeta = prevPage.databaseRowMeta;
+      const currentTitle = prevPage.title || 'Untitled';
+
       setPages((prev) =>
-        prev.map((p) => {
-          if (p.id !== pageId) return p;
-          if (p.databaseRowMeta) {
-            dbStore.updateRow(p.databaseRowMeta.collectionId, p.databaseRowMeta.rowId, {
-              icon: nextIcon ? iconToShortString(nextIcon) : null,
-            });
-          }
-          return { ...p, icon: nextIcon, updatedAt: new Date().toISOString() };
-        }),
+        prev.map((p) =>
+          p.id === pageId ? { ...p, icon: nextIcon, updatedAt: new Date().toISOString() } : p,
+        ),
       );
-      const currentTitle = pages.find((p) => p.id === pageId)?.title || 'Untitled';
+      if (prevRowMeta) {
+        dbStore.updateRow(prevRowMeta.collectionId, prevRowMeta.rowId, {
+          icon: nextIcon ? iconToShortString(nextIcon) : null,
+        });
+      }
       propagatePageRenameToYDocs(
         ydocsRef.current,
         pageId,
@@ -431,9 +529,30 @@ export function usePagesController({
         iconToShortString(nextIcon),
       );
       setLinkIndexVersion((v) => v + 1);
-      persistPagePatch(pageId, { icon: nextIcon });
+      persistPagePatch(
+        pageId,
+        { icon: nextIcon },
+        {
+          rollback: () => {
+            setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, icon: prevIcon } : p)));
+            if (prevRowMeta) {
+              dbStore.updateRow(prevRowMeta.collectionId, prevRowMeta.rowId, {
+                icon: prevIcon ? iconToShortString(prevIcon) : null,
+              });
+            }
+            propagatePageRenameToYDocs(
+              ydocsRef.current,
+              pageId,
+              currentTitle,
+              iconToShortString(prevIcon),
+            );
+            setLinkIndexVersion((v) => v + 1);
+          },
+          errorLabel: 'Failed to update page icon',
+        },
+      );
     },
-    [dbStore, pages, persistPagePatch, setPages],
+    [dbStore, persistPagePatch, setPages],
   );
 
   const handleToggleFavorite = useCallback(
@@ -457,15 +576,39 @@ export function usePagesController({
         navigate?: boolean;
       },
     ): string => {
-      const newId = createUuidV7();
       const wsId = activeWorkspaceIdRef.current;
-      const parentPage = parentId ? pages.find((p) => p.id === parentId) : undefined;
+      const parentPage = parentId ? pagesRef.current.find((p) => p.id === parentId) : undefined;
       const resolvedSection = options?.section ?? parentPage?.section ?? 'private';
       const resolvedTeamspaceId =
         options?.teamspaceId !== undefined
           ? options.teamspaceId
           : (parentPage?.teamspaceId ?? null);
+
+      // Guard rapid multi-click (e.g. accidental double/triple-click on New Page button, BUG-041)
+      const isQuickUntitledCreate = !options?.title && options?.navigate !== false;
+      const quickKey = `${wsId}|${parentId ?? ''}|${resolvedSection}|${resolvedTeamspaceId ?? ''}`;
+      const nowMs = Date.now();
+      if (isQuickUntitledCreate && lastQuickCreateRef.current) {
+        const prev = lastQuickCreateRef.current;
+        const prevRecord = pagesRef.current.find((p) => p.id === prev.pageId);
+        const prevStillUntitledOrPending =
+          !prevRecord || (prevRecord.deletedAt === null && prevRecord.title === '');
+        if (
+          prev.key === quickKey &&
+          nowMs - prev.at < NEW_PAGE_RAPID_CLICK_WINDOW_MS &&
+          prevStillUntitledOrPending
+        ) {
+          return prev.pageId;
+        }
+      }
+
+      const newId = createUuidV7();
+      const prevActivePageId = activePageId;
       const nowIso = new Date().toISOString();
+      const clampedTitle = (options?.title ?? '').slice(0, MAX_PAGE_TITLE_LENGTH);
+      if (isQuickUntitledCreate) {
+        lastQuickCreateRef.current = { key: quickKey, at: nowMs, pageId: newId };
+      }
 
       setPages((prev) => {
         const maxOrder = prev.reduce((max, p) => Math.max(max, p.sortOrder), 0);
@@ -476,7 +619,7 @@ export function usePagesController({
             workspaceId: wsId,
             section: resolvedSection,
             teamspaceId: resolvedTeamspaceId,
-            title: options?.title ?? '',
+            title: clampedTitle,
             icon: options?.icon ?? null,
             cover: null,
             parentId,
@@ -492,23 +635,48 @@ export function usePagesController({
       });
 
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId)) {
-        const waitParent = parentId ? waitPendingPageCreation(parentId) : Promise.resolve();
-        const promise = waitParent
-          .then(() =>
-            adapterRef.current.createPage({
+        const waitParent = parentId ? waitPendingPageCreation(parentId) : Promise.resolve(true);
+        const promise: Promise<boolean> = waitParent
+          .then((parentOk) => {
+            if (!parentOk) {
+              throw new Error('Parent page was not created');
+            }
+            return adapterRef.current.createPage({
               id: newId,
               workspaceId: wsId,
               parentId,
               teamspaceId: resolvedTeamspaceId,
-              title: options?.title ?? '',
+              title: clampedTitle,
               icon: options?.icon ?? null,
-            }),
-          )
-          .catch((err) => {
-            if (err && typeof err === 'object' && 'status' in err && Number(err.status) === 403) {
-              setPages((prev) => prev.filter((p) => p.id !== newId));
-              pushToast({ message: 'Permission denied creating page' });
+            });
+          })
+          .then(() => true)
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) {
+              return true;
             }
+            if (lastQuickCreateRef.current?.pageId === newId) {
+              lastQuickCreateRef.current = null;
+            }
+            setPages((prev) => prev.filter((p) => p.id !== newId));
+            const createdDoc = ydocsRef.current.get(newId);
+            if (createdDoc) {
+              createdDoc.destroy();
+              ydocsRef.current.delete(newId);
+            }
+            void offlineYjsRef.current.clearAndDetach(wsId, newId);
+            pagePlainTextCacheRef.current.delete(newId);
+            if (options?.navigate !== false && prevActivePageId && prevActivePageId !== newId) {
+              onNavigate({ view: 'page', pageId: prevActivePageId }, { replace: true });
+            }
+            const isForbidden =
+              err && typeof err === 'object' && 'status' in err && Number(err.status) === 403;
+            pushToast({
+              message: isForbidden
+                ? 'Permission denied creating page'
+                : formatMutationError(err, 'Failed to create page'),
+            });
+            return false;
           })
           .finally(() => {
             pendingPageCreationsRef.current.delete(newId);
@@ -522,11 +690,11 @@ export function usePagesController({
       return newId;
     },
     [
+      activePageId,
       activeWorkspaceIdRef,
       adapterRef,
       currentUser.id,
       onNavigate,
-      pages,
       pushToast,
       setPages,
       waitPendingPageCreation,
@@ -679,24 +847,54 @@ export function usePagesController({
       });
 
       const wsId = activeWorkspaceIdRef.current;
+      const prevActivePageId = activePageId;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
-        void adapterRef.current
+        const promise: Promise<boolean> = adapterRef.current
           .createPage({
             id: newId,
             workspaceId: wsId,
             parentId: source.parentId,
             teamspaceId: source.teamspaceId ?? null,
-            title: `${source.title || 'Untitled'} (Copy)`,
+            title: `${source.title || 'Untitled'} (Copy)`.slice(0, MAX_PAGE_TITLE_LENGTH),
             icon: source.icon,
             cover: source.cover,
             settings: { ...source.settings, isFavorite: false },
           })
-          .catch(() => {});
+          .then(() => true)
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) return true;
+            setPages((prev) => prev.filter((p) => p.id !== newId));
+            const dupDoc = ydocsRef.current.get(newId);
+            if (dupDoc) {
+              dupDoc.destroy();
+              ydocsRef.current.delete(newId);
+            }
+            void offlineYjsRef.current.clearAndDetach(wsId, newId);
+            pagePlainTextCacheRef.current.delete(newId);
+            if (prevActivePageId && prevActivePageId !== newId) {
+              onNavigate({ view: 'page', pageId: prevActivePageId }, { replace: true });
+            }
+            pushToast({ message: formatMutationError(err, 'Failed to duplicate page') });
+            return false;
+          })
+          .finally(() => {
+            pendingPageCreationsRef.current.delete(newId);
+          });
+        pendingPageCreationsRef.current.set(newId, promise);
       }
 
       onNavigate({ view: 'page', pageId: newId });
     },
-    [activeWorkspaceIdRef, adapterRef, getYDocForPage, onNavigate, pages, setPages],
+    [
+      activePageId,
+      activeWorkspaceIdRef,
+      adapterRef,
+      getYDocForPage,
+      onNavigate,
+      pages,
+      pushToast,
+      setPages,
+    ],
   );
 
   const handleDuplicatePageToOtherWorkspace = useCallback(
@@ -752,11 +950,27 @@ export function usePagesController({
           .duplicatePage(pageId, {
             workspaceId: activeWorkspaceId,
             targetWorkspaceId: targetWorkspace.id,
-            title: `${source.title || 'Untitled'} (Copy)`,
+            title: `${source.title || 'Untitled'} (Copy)`.slice(0, MAX_PAGE_TITLE_LENGTH),
           })
-          .catch(() => {});
+          .then(() => {
+            pushToast({ message: `Duplicated to ${targetWorkspace.name}` });
+          })
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+            setPages((prev) => prev.filter((p) => p.id !== newId));
+            const dupDoc = ydocsRef.current.get(newId);
+            if (dupDoc) {
+              dupDoc.destroy();
+              ydocsRef.current.delete(newId);
+            }
+            void offlineYjsRef.current.clearAndDetach(targetWorkspace.id, newId);
+            pushToast({
+              message: formatMutationError(err, 'Failed to duplicate page to workspace'),
+            });
+          });
+      } else {
+        pushToast({ message: `Duplicated to ${targetWorkspace.name}` });
       }
-      pushToast({ message: `Duplicated to ${targetWorkspace.name}` });
     },
     [
       activeWorkspaceId,
@@ -779,11 +993,40 @@ export function usePagesController({
       placement?: 'before' | 'after',
       destination?: { section: PageSection; teamspaceId: string | null },
     ) => {
-      let resolvedTeamspaceForServer: string | null | undefined = destination?.teamspaceId;
+      if (targetParentId === pageId) return;
+      const currentPages = pagesRef.current;
+      const subtree = collectSubtreeIds(currentPages, pageId);
+      if (targetParentId && subtree.has(targetParentId)) {
+        return;
+      }
+
+      const prevAffected = new Map<string, WorkspacePageRecord>();
+      for (const p of currentPages) {
+        if (subtree.has(p.id)) {
+          prevAffected.set(p.id, p);
+        }
+      }
+
+      const resolvedDest =
+        destination ??
+        (targetParentId
+          ? (() => {
+              const parent = currentPages.find((p) => p.id === targetParentId);
+              return parent
+                ? {
+                    section: parent.section ?? 'private',
+                    teamspaceId: parent.teamspaceId ?? null,
+                  }
+                : undefined;
+            })()
+          : undefined);
+      const resolvedTeamspaceForServer: string | null | undefined =
+        resolvedDest?.teamspaceId ?? destination?.teamspaceId;
+
       setPages((prev) => {
         if (targetParentId === pageId) return prev;
-        const subtree = collectSubtreeIds(prev, pageId);
-        if (targetParentId && subtree.has(targetParentId)) {
+        const prevSubtree = collectSubtreeIds(prev, pageId);
+        if (targetParentId && prevSubtree.has(targetParentId)) {
           return prev;
         }
         const siblings = prev
@@ -810,24 +1053,6 @@ export function usePagesController({
           }
         }
 
-        const resolvedDest =
-          destination ??
-          (targetParentId
-            ? (() => {
-                const parent = prev.find((p) => p.id === targetParentId);
-                return parent
-                  ? {
-                      section: parent.section ?? 'private',
-                      teamspaceId: parent.teamspaceId ?? null,
-                    }
-                  : undefined;
-              })()
-            : undefined);
-
-        if (resolvedDest) {
-          resolvedTeamspaceForServer = resolvedDest.teamspaceId;
-        }
-
         return prev.map((p) => {
           if (p.id === pageId) {
             return {
@@ -839,7 +1064,7 @@ export function usePagesController({
                 : {}),
             };
           }
-          if (resolvedDest && subtree.has(p.id)) {
+          if (resolvedDest && prevSubtree.has(p.id)) {
             return {
               ...p,
               section: resolvedDest.section,
@@ -852,8 +1077,9 @@ export function usePagesController({
 
       const wsId = activeWorkspaceIdRef.current;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
-        void waitPendingPageCreation(pageId).then(() =>
-          adapterRef.current
+        void waitPendingPageCreation(pageId).then((createdOk) => {
+          if (!createdOk) return;
+          return adapterRef.current
             .moveBlock(pageId, {
               workspaceId: wsId,
               parentId: targetParentId,
@@ -861,26 +1087,39 @@ export function usePagesController({
                 ? { teamspaceId: resolvedTeamspaceForServer }
                 : {}),
             })
-            .catch(() => {}),
-        );
+            .catch((err: unknown) => {
+              if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+              setPages((prev) => prev.map((p) => prevAffected.get(p.id) ?? p));
+              pushToast({ message: formatMutationError(err, 'Failed to move page') });
+            });
+        });
       }
     },
-    [activeWorkspaceIdRef, adapterRef, setPages, waitPendingPageCreation],
+    [activeWorkspaceIdRef, adapterRef, pushToast, setPages, waitPendingPageCreation],
   );
 
   const handleRestorePage = useCallback(
     (pageId: string) => {
+      const currentPages = pagesRef.current;
+      const target = currentPages.find((p) => p.id === pageId);
+      if (!target || target.deletedAt === null) return;
+      const subtree = collectSubtreeIds(currentPages, pageId);
+      const prevAffected = new Map<string, WorkspacePageRecord>();
+      for (const p of currentPages) {
+        if (subtree.has(p.id)) prevAffected.set(p.id, p);
+      }
+
       setPages((prev) => {
-        const target = prev.find((p) => p.id === pageId);
-        if (!target || target.deletedAt === null) return prev;
-        const subtree = collectSubtreeIds(prev, pageId);
+        const curTarget = prev.find((p) => p.id === pageId);
+        if (!curTarget || curTarget.deletedAt === null) return prev;
+        const curSubtree = collectSubtreeIds(prev, pageId);
         const parentRecord =
-          target.parentId !== null ? prev.find((p) => p.id === target.parentId) : undefined;
+          curTarget.parentId !== null ? prev.find((p) => p.id === curTarget.parentId) : undefined;
         const parentStillTrashed =
-          target.parentId !== null && (!parentRecord || parentRecord.deletedAt !== null);
+          curTarget.parentId !== null && (!parentRecord || parentRecord.deletedAt !== null);
 
         return prev.map((p) => {
-          if (!subtree.has(p.id)) return p;
+          if (!curSubtree.has(p.id)) return p;
           return {
             ...p,
             deletedAt: null,
@@ -890,69 +1129,123 @@ export function usePagesController({
       });
       const wsId = activeWorkspaceIdRef.current;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
-        void adapterRef.current.restoreBlock(wsId, pageId).catch(() => {});
+        void adapterRef.current.restoreBlock(wsId, pageId).catch((err: unknown) => {
+          if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+          setPages((prev) => prev.map((p) => prevAffected.get(p.id) ?? p));
+          pushToast({ message: formatMutationError(err, 'Failed to restore page') });
+        });
       }
     },
-    [activeWorkspaceIdRef, adapterRef, setPages],
+    [activeWorkspaceIdRef, adapterRef, pushToast, setPages],
   );
 
   const handleTrashPage = useCallback(
     (pageId: string) => {
       const nowIso = new Date().toISOString();
       const wsId = activeWorkspaceIdRef.current;
+      const currentPages = pagesRef.current;
+      const subtree = collectSubtreeIds(currentPages, pageId);
+      const prevAffected = new Map<string, WorkspacePageRecord>();
+      for (const p of currentPages) {
+        if (subtree.has(p.id)) prevAffected.set(p.id, p);
+      }
+      const prevActivePageId = activePageId;
+
+      const remainingAfterTrash = currentPages.filter(
+        (p) =>
+          (p.workspaceId ?? DEFAULT_LOCAL_WORKSPACE_ID) === wsId &&
+          p.deletedAt === null &&
+          !subtree.has(p.id),
+      );
+      const needsFallbackPage = subtree.has(activePageId) && remainingAfterTrash.length === 0;
+      const freshFallbackId = needsFallbackPage ? createUuidV7() : null;
+      const fallbackTarget = subtree.has(activePageId) ? (remainingAfterTrash[0] ?? null) : null;
+
       setPages((prev) => {
-        const subtree = collectSubtreeIds(prev, pageId);
+        const curSubtree = collectSubtreeIds(prev, pageId);
         const next = prev.map((p) =>
-          subtree.has(p.id) && p.deletedAt === null ? { ...p, deletedAt: nowIso } : p,
+          curSubtree.has(p.id) && p.deletedAt === null ? { ...p, deletedAt: nowIso } : p,
         );
-        if (subtree.has(activePageId)) {
-          const fallback = next.find(
-            (p) => (p.workspaceId ?? DEFAULT_LOCAL_WORKSPACE_ID) === wsId && p.deletedAt === null,
-          );
-          if (fallback) {
-            onNavigate({ view: 'page', pageId: fallback.id, peekPageId: null, peekMode: 'full' });
-          } else {
-            const freshId = createUuidV7();
-            next.push({
-              id: freshId,
-              workspaceId: wsId,
-              section: 'private',
-              teamspaceId: null,
-              title: '',
-              icon: null,
-              cover: null,
-              parentId: null,
-              sortOrder: 1000,
-              settings: { ...DEFAULT_PAGE_SETTINGS },
-              isLocked: false,
-              deletedAt: null,
-            });
-            if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId)) {
-              void adapterRef.current
-                .createPage({ id: freshId, workspaceId: wsId, title: '' })
-                .catch(() => {});
-            }
-            onNavigate({ view: 'page', pageId: freshId, peekPageId: null, peekMode: 'full' });
-          }
-        } else if (peekPageId && subtree.has(peekPageId)) {
-          onNavigate({ peekPageId: null, peekMode: 'full' });
+        if (freshFallbackId && !next.some((p) => p.id === freshFallbackId)) {
+          next.push({
+            id: freshFallbackId,
+            workspaceId: wsId,
+            section: 'private',
+            teamspaceId: null,
+            title: '',
+            icon: null,
+            cover: null,
+            parentId: null,
+            sortOrder: 1000,
+            settings: { ...DEFAULT_PAGE_SETTINGS },
+            isLocked: false,
+            deletedAt: null,
+          });
         }
         return next;
       });
 
-      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
-        void waitPendingPageCreation(pageId).then(() =>
-          adapterRef.current.trashBlock(wsId, pageId).catch(() => {}),
-        );
+      if (subtree.has(activePageId)) {
+        if (fallbackTarget) {
+          onNavigate({
+            view: 'page',
+            pageId: fallbackTarget.id,
+            peekPageId: null,
+            peekMode: 'full',
+          });
+        } else if (freshFallbackId) {
+          onNavigate({ view: 'page', pageId: freshFallbackId, peekPageId: null, peekMode: 'full' });
+        }
+      } else if (peekPageId && subtree.has(peekPageId)) {
+        onNavigate({ peekPageId: null, peekMode: 'full' });
       }
 
-      pushToast({
-        message: 'Moved to Trash',
-        action: {
-          label: 'Undo',
-          onClick: () => handleRestorePage(pageId),
-        },
-      });
+      if (freshFallbackId && adapterRef.current.mode === 'server-api' && isUuidV7(wsId)) {
+        void adapterRef.current
+          .createPage({ id: freshFallbackId, workspaceId: wsId, title: '' })
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+            setPages((prev) => prev.filter((p) => p.id !== freshFallbackId));
+            pushToast({ message: formatMutationError(err, 'Failed to create fallback page') });
+          });
+      }
+
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
+        void waitPendingPageCreation(pageId).then((createdOk) => {
+          if (!createdOk) return;
+          return adapterRef.current
+            .trashBlock(wsId, pageId)
+            .then(() => {
+              pushToast({
+                message: 'Moved to Trash',
+                action: {
+                  label: 'Undo',
+                  onClick: () => handleRestorePage(pageId),
+                },
+              });
+            })
+            .catch((err: unknown) => {
+              if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+              setPages((prev) =>
+                prev
+                  .filter((p) => p.id !== freshFallbackId)
+                  .map((p) => prevAffected.get(p.id) ?? p),
+              );
+              if (prevActivePageId) {
+                onNavigate({ view: 'page', pageId: prevActivePageId }, { replace: true });
+              }
+              pushToast({ message: formatMutationError(err, 'Failed to move page to Trash') });
+            });
+        });
+      } else {
+        pushToast({
+          message: 'Moved to Trash',
+          action: {
+            label: 'Undo',
+            onClick: () => handleRestorePage(pageId),
+          },
+        });
+      }
     },
     [
       activePageId,
@@ -969,25 +1262,58 @@ export function usePagesController({
 
   const handlePermanentDeletePage = useCallback(
     (pageId: string) => {
-      setPages((prev) => {
-        const subtree = collectSubtreeIds(prev, pageId);
+      const wsId = activeWorkspaceIdRef.current;
+      const currentPages = pagesRef.current;
+      const subtree = collectSubtreeIds(currentPages, pageId);
+      const removedPages = currentPages.filter((p) => subtree.has(p.id));
+      const remainingPages = currentPages.filter((p) => !subtree.has(p.id));
+
+      const cleanupLocalDocs = () => {
         for (const id of subtree) {
           const doc = ydocsRef.current.get(id);
           if (doc) {
             doc.destroy();
             ydocsRef.current.delete(id);
           }
-          void offlineYjsRef.current.clearAndDetach(activeWorkspaceIdRef.current, id);
+          void offlineYjsRef.current.clearAndDetach(wsId, id);
           pagePlainTextCacheRef.current.delete(id);
         }
-        return prev.filter((p) => !subtree.has(p.id));
-      });
-      const wsId = activeWorkspaceIdRef.current;
+        void saveNavTreeCache(
+          {
+            workspaceId: wsId,
+            workspaces: [...workspacesRef.current],
+            teamspaces: [...teamspacesRef.current],
+            pages: remainingPages,
+          },
+          { removedPageIds: Array.from(subtree) },
+        );
+      };
+
+      setPages((prev) => prev.filter((p) => !subtree.has(p.id)));
+
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
-        void adapterRef.current.permanentDeleteBlock(wsId, pageId).catch(() => {});
+        void adapterRef.current
+          .permanentDeleteBlock(wsId, pageId)
+          .then(() => {
+            cleanupLocalDocs();
+          })
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) {
+              cleanupLocalDocs();
+              return;
+            }
+            setPages((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              const restored = removedPages.filter((p) => !existingIds.has(p.id));
+              return restored.length > 0 ? [...prev, ...restored] : prev;
+            });
+            pushToast({ message: formatMutationError(err, 'Failed to permanently delete page') });
+          });
+      } else {
+        cleanupLocalDocs();
       }
     },
-    [activeWorkspaceIdRef, adapterRef, setPages],
+    [activeWorkspaceIdRef, adapterRef, pushToast, setPages],
   );
 
   const handleSaveSnapshot = useCallback(
@@ -1217,7 +1543,10 @@ export function usePagesController({
         dbStore.registerPendingCollection(col.id, createPromise);
         pendingPageCreationsRef.current.set(
           newPageId,
-          createPromise.finally(() => pendingPageCreationsRef.current.delete(newPageId)),
+          createPromise
+            .then(() => true)
+            .catch(() => false)
+            .finally(() => pendingPageCreationsRef.current.delete(newPageId)),
         );
       }
 
@@ -1575,8 +1904,14 @@ export function usePagesController({
       const wsId = activeWorkspaceIdRef.current;
       let resolvedSlug = (patch.slug ?? slugifyForPublicUrl(page.title, page.id)).toLowerCase();
 
+      let previousPublishRecord: LocalPublishedPageRecord | undefined;
+      let capturedPrevious = false;
       setPublishedPages((prev) => {
         const existing = prev[pageId];
+        if (!capturedPrevious) {
+          previousPublishRecord = existing;
+          capturedPrevious = true;
+        }
         resolvedSlug = (
           patch.slug ??
           existing?.slug ??
@@ -1616,18 +1951,36 @@ export function usePagesController({
         return { ...prev, [pageId]: nextRecord };
       });
 
-      if (isUuidV7(wsId) && isUuidV7(pageId)) {
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
         const actorForApi = adapterRef.current.actorId ?? currentUser.id;
-        void waitPendingPageCreation(pageId).then(() =>
-          publishOrUpdatePageApi(
+        void waitPendingPageCreation(pageId).then((createdOk) => {
+          if (!createdOk) return;
+          return publishOrUpdatePageApi(
             wsId,
             pageId,
             { ...patch, slug: patch.slug ?? resolvedSlug },
             actorForApi,
-          ).catch(() => {}),
-        );
+          )
+            .then(() => {
+              pushToast({ message: 'Publish settings saved' });
+            })
+            .catch((err: unknown) => {
+              if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+              setPublishedPages((prev) => {
+                const next = { ...prev };
+                if (previousPublishRecord) {
+                  next[pageId] = previousPublishRecord;
+                } else {
+                  delete next[pageId];
+                }
+                return next;
+              });
+              pushToast({ message: formatMutationError(err, 'Failed to save publish settings') });
+            });
+        });
+      } else {
+        pushToast({ message: 'Publish settings saved' });
       }
-      pushToast({ message: 'Publish settings saved' });
     },
     [
       activeWorkspaceIdRef,
@@ -1642,8 +1995,14 @@ export function usePagesController({
 
   const handleUnpublishPage = useCallback(
     (pageId: string) => {
+      let previousPublishRecord: LocalPublishedPageRecord | undefined;
+      let capturedPrevious = false;
       setPublishedPages((prev) => {
         const existing = prev[pageId];
+        if (!capturedPrevious) {
+          previousPublishRecord = existing;
+          capturedPrevious = true;
+        }
         if (!existing) return prev;
         return {
           ...prev,
@@ -1655,11 +2014,28 @@ export function usePagesController({
         };
       });
       const wsId = activeWorkspaceIdRef.current;
-      if (isUuidV7(wsId) && isUuidV7(pageId)) {
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
         const actorForApi = adapterRef.current.actorId ?? currentUser.id;
-        void unpublishPageApi(wsId, pageId, actorForApi).catch(() => {});
+        void unpublishPageApi(wsId, pageId, actorForApi)
+          .then(() => {
+            pushToast({ message: 'Page unpublished from web' });
+          })
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+            setPublishedPages((prev) => {
+              const next = { ...prev };
+              if (previousPublishRecord) {
+                next[pageId] = previousPublishRecord;
+              } else {
+                delete next[pageId];
+              }
+              return next;
+            });
+            pushToast({ message: formatMutationError(err, 'Failed to unpublish page') });
+          });
+      } else {
+        pushToast({ message: 'Page unpublished from web' });
       }
-      pushToast({ message: 'Page unpublished from web' });
     },
     [activeWorkspaceIdRef, adapterRef, currentUser.id, pushToast, setPublishedPages],
   );

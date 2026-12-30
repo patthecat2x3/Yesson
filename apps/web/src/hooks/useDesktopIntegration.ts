@@ -1,6 +1,7 @@
 import { isUuidV7, type HealthResponse, type MetaResponse } from '@yesson/contracts';
 import { createYessonSchema, type JSONContent, populateYDocFromJson, type Y } from '@yesson/editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from '../lib/api-fetch';
 import { parseYessonDeepLink } from '../lib/deep-link';
 import {
   DEFAULT_DESKTOP_CONFIG,
@@ -433,7 +434,7 @@ export function useDesktopIntegration({
       try {
         const root = getServerRootUrl();
         const url = `${root}/internal/inbox?workspace_id=${encodeURIComponent(activeWorkspaceId)}&user_id=${encodeURIComponent(currentUserId)}&filter=unread`;
-        const res = await fetch(url, { credentials: 'include' });
+        const res = await apiFetch(url, { credentials: 'include' });
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
           notifications?: Array<{

@@ -10,6 +10,7 @@ import {
   type StartRagBackfillRequest,
   type UpdateRagProviderConfigRequestInput,
 } from '@yesson/contracts';
+import { apiFetch } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
@@ -163,7 +164,7 @@ export async function getRagProviderConfig(
   workspaceId: string,
   actorId?: string,
 ): Promise<RagProviderConfig> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/config`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/config`, {
     method: 'GET',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -176,7 +177,7 @@ export async function updateRagProviderConfig(
   payload: UpdateRagProviderConfigRequestInput,
   actorId?: string,
 ): Promise<RagProviderConfig> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/config`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/config`, {
     method: 'PUT',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -189,7 +190,7 @@ export async function listRagBackfillJobs(
   workspaceId: string,
   actorId?: string,
 ): Promise<RagBackfillJob[]> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/backfill`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/backfill`, {
     method: 'GET',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -203,7 +204,7 @@ export async function startRagBackfill(
   payload: Partial<StartRagBackfillRequest>,
   actorId?: string,
 ): Promise<RagBackfillJob> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/backfill`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/backfill`, {
     method: 'POST',
     credentials: 'include',
     headers: actorHeaders(actorId),
@@ -218,7 +219,7 @@ export async function controlRagBackfill(
   action: ControlRagBackfillRequest['action'],
   actorId?: string,
 ): Promise<RagBackfillJob> {
-  const res = await fetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/backfill/${jobId}`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/backfill/${jobId}`, {
     method: 'PATCH',
     credentials: 'include',
     headers: actorHeaders(actorId),

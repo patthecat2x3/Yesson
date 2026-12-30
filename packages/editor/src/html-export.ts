@@ -39,12 +39,45 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const SAFE_RASTER_DATA_IMAGE_RE =
+  /^data:image\/(png|jpe?g|gif|webp|avif|bmp);base64,[a-z0-9+/=\s]+$/i;
+
 function safeHref(url: string): string {
   const trimmed = url.trim();
-  if (/^(https?:|mailto:|yesson:|data:image\/|\/|\.)/i.test(trimmed)) {
+  if (!trimmed || trimmed.startsWith('//')) {
+    return '#';
+  }
+  if (/^data:/i.test(trimmed)) {
+    return SAFE_RASTER_DATA_IMAGE_RE.test(trimmed) ? escapeHtml(trimmed) : '#';
+  }
+  if (/^(https?:|mailto:|yesson:|\/|\.)/i.test(trimmed)) {
     return escapeHtml(trimmed);
   }
   return '#';
+}
+
+const SAFE_CSS_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const SAFE_CSS_COLOR_FN_RE = /^(?:rgba?|hsla?)\(\s*[0-9.%\s,/+-]+\)$/i;
+const SAFE_CSS_KEYWORD_RE = /^[a-z]{3,20}$/i;
+const SAFE_CSS_GRADIENT_RE =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\(\s*[#a-z0-9.,%\s()/+-]+\)$/i;
+const FORBIDDEN_CSS_TOKENS_RE =
+  /[;{}\\"'`<>]|url\s*\(|expression\s*\(|var\s*\(|@import|behavior\s*:/i;
+
+export function sanitizeCssBackground(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 512 || FORBIDDEN_CSS_TOKENS_RE.test(trimmed)) {
+    return '#f1f1ef';
+  }
+  if (
+    SAFE_CSS_HEX_RE.test(trimmed) ||
+    SAFE_CSS_COLOR_FN_RE.test(trimmed) ||
+    SAFE_CSS_KEYWORD_RE.test(trimmed) ||
+    SAFE_CSS_GRADIENT_RE.test(trimmed)
+  ) {
+    return escapeHtml(trimmed);
+  }
+  return '#f1f1ef';
 }
 
 function resolveAsset(
@@ -131,7 +164,8 @@ function renderBlockHtml(
         )
         .join('')}</ul>`;
     case 'orderedList': {
-      const start = Number(node.attrs?.['start'] ?? 1);
+      const rawStart = Number(node.attrs?.['start'] ?? 1);
+      const start = Number.isFinite(rawStart) ? Math.max(1, Math.floor(rawStart)) : 1;
       const startAttr = start !== 1 ? ` start="${start}"` : '';
       return `<ol${startAttr}>${(node.content ?? [])
         .map(
@@ -170,7 +204,8 @@ function renderBlockHtml(
       return `<details class="yesson-toggle"${open}><summary>${summary}</summary><div class="yesson-toggle-body">${bodyHtml}</div></details>`;
     }
     case 'toggleHeading': {
-      const level = Number(node.attrs?.['level'] ?? 1);
+      const rawLevel = Number(node.attrs?.['level'] ?? 1);
+      const level = Number.isFinite(rawLevel) ? Math.min(4, Math.max(1, Math.floor(rawLevel))) : 1;
       const rawChildren = node.content ?? [];
       const hasSummaryNode = rawChildren[0]?.type === 'toggleSummary';
       const summary = hasSummaryNode
@@ -238,7 +273,8 @@ function renderBlockHtml(
     case 'columnList': {
       const cols = (node.content ?? [])
         .map((col) => {
-          const width = Number(col.attrs?.['width'] ?? 50);
+          const rawWidth = Number(col.attrs?.['width'] ?? 50);
+          const width = Number.isFinite(rawWidth) ? Math.max(5, Math.min(100, rawWidth)) : 50;
           const body = (col.content ?? [])
             .map((c) => renderBlockHtml(c, options, assets))
             .join('\n');
@@ -350,12 +386,13 @@ export function docToStandaloneHtml(
 
   let coverHtml = '';
   if (options.cover) {
-    const pos = options.cover.position ?? 50;
+    const rawPos = Number(options.cover.position ?? 50);
+    const pos = Number.isFinite(rawPos) ? Math.max(0, Math.min(100, rawPos)) : 50;
     if (options.cover.type === 'url') {
       const src = safeHref(resolveAsset(options.cover.value, 'cover', options, assets));
       coverHtml = `<div class="yesson-cover"><img src="${src}" alt="Page cover" style="object-position: 50% ${pos}%;" /></div>`;
     } else {
-      coverHtml = `<div class="yesson-cover" style="background: ${escapeHtml(options.cover.value)};"></div>`;
+      coverHtml = `<div class="yesson-cover" style="background: ${sanitizeCssBackground(options.cover.value)};"></div>`;
     }
   }
 

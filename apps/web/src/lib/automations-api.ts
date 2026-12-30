@@ -14,6 +14,7 @@ import {
   ProcessAutomationsResponseSchema,
   isUuidV7,
 } from '@yesson/contracts';
+import { apiFetch } from './api-fetch';
 import { CSRF_HEADER_NAME, getCsrfTokenFromCookie } from './csrf';
 import { getApiBaseUrl } from './server-config';
 
@@ -62,7 +63,7 @@ async function requestAutomationJson<T>(
 ): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
   const hasBody = options.body !== undefined;
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method,
     credentials: 'include',
     headers: buildHeaders(method, hasBody, options.actorId),

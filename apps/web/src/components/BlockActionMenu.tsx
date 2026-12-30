@@ -172,7 +172,7 @@ function BlockActionFlyoutPortal({
       <div
         data-yesson-portal-id={flyoutId}
         data-testid={testId}
-        className="fixed z-50 rounded-[10px] border p-1.5 text-xs"
+        className="fixed z-[var(--yesson-z-popover,55)] rounded-[10px] border p-1.5 text-xs"
         style={{
           top,
           left,

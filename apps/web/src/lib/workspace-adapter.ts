@@ -47,6 +47,7 @@ import {
   type WorkspacePageRecord,
 } from '../types/page';
 import type { TeamspaceRecord, WorkspaceRecord } from '../types/workspace';
+import { apiFetch } from './api-fetch';
 import { saveDatabaseSliceCache, saveNavTreeCache } from './offline-cache';
 import type { LocalPublishedPageRecord } from './publish';
 import { getApiBaseUrl, getServerRootUrl } from './server-config';
@@ -194,7 +195,7 @@ export async function probeServerHealth(timeoutMs = 1200): Promise<boolean> {
     controller !== null ? globalThis.setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const serverRoot = getServerRootUrl();
-    const res = await fetch(`${serverRoot}/health`, {
+    const res = await apiFetch(`${serverRoot}/health`, {
       method: 'GET',
       ...(controller ? { signal: controller.signal } : {}),
     });
@@ -210,7 +211,7 @@ export async function probeServerHealth(timeoutMs = 1200): Promise<boolean> {
 
 export async function resolveServerActorId(): Promise<string | null> {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/auth/session`, {
+    const res = await apiFetch(`${getApiBaseUrl()}/auth/session`, {
       credentials: 'include',
     });
     if (res.ok) {
@@ -645,7 +646,7 @@ export class WorkspaceDataAdapter {
   private async requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await apiFetch(url, {
         credentials: 'include',
         ...init,
         headers: this.headers(init.headers as Record<string, string> | undefined),
