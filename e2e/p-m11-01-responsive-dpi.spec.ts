@@ -362,10 +362,31 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
     page,
   }) => {
     await page.addInitScript(() => {
-      (window as unknown as { __TAURI_INTERNALS__?: Record<string, unknown> }).__TAURI_INTERNALS__ =
-        {
-          metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-        };
+      const win = window as unknown as Record<string, unknown>;
+      win['isTauri'] = true;
+      win['__TAURI_INTERNALS__'] = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1,
+        unregisterCallback: () => {},
+        invoke: async (cmd: string) => {
+          if (cmd === 'desktop_get_config') {
+            return {
+              activeServerUrl: null,
+              activeWsUrl: null,
+              profiles: [],
+              quickSearchShortcut: 'CmdOrControl+Shift+Space',
+              quickCaptureShortcut: 'CmdOrControl+Shift+K',
+              closeToTray: true,
+              nativeNotifications: true,
+              onboardingCompleted: true,
+            };
+          }
+          if (cmd === 'app_get_platform_info') {
+            return { platform: 'windows', version: '2.1.0', canAutoUpdate: true };
+          }
+          return null;
+        },
+      };
     });
 
     for (const width of [480, 683, 960]) {

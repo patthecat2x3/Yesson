@@ -174,8 +174,7 @@ export function AppUpdateBanner({
               type="button"
               data-testid="app-update-install-btn"
               onClick={onInstallDesktopUpdate}
-              className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-[#1d6fcb] px-2.5 text-xs font-medium text-white hover:bg-[#165cad] cursor-pointer"
             >
               <Download size={12} />
               <span>Update &amp; Restart</span>
@@ -186,8 +185,7 @@ export function AppUpdateBanner({
                 type="button"
                 data-testid="app-update-download-apk-btn"
                 onClick={() => onDownloadApk(safeDownloadUrl)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--yesson-accent)' }}
+                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-[#1d6fcb] px-2.5 text-xs font-medium text-white hover:bg-[#165cad] cursor-pointer"
               >
                 <ExternalLink size={12} />
                 <span>Download Update APK</span>

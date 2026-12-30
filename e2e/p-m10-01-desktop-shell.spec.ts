@@ -9,8 +9,10 @@ test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
-    // Inject lightweight Tauri v2 runtime mock before app scripts load
+    // Inject lightweight Tauri v2 runtime mock (@tauri-apps/api/core + @tauri-apps/api/event)
     await page.addInitScript(() => {
+      let nextCbId = 1;
+      const callbacks = new Map<number, (payload: unknown) => void>();
       const listeners = new Map<string, Array<(ev: { payload: unknown }) => void>>();
       let savedConfig = {
         activeServerUrl: null as string | null,
@@ -30,57 +32,76 @@ test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep
         const list = listeners.get(eventName) ?? [];
         for (const fn of list) fn({ payload });
       };
-      win['__TAURI__'] = {
-        core: {
-          invoke: async (cmd: string, args?: Record<string, unknown>) => {
-            switch (cmd) {
-              case 'desktop_get_config':
-                return savedConfig;
-              case 'desktop_save_config':
-                savedConfig = (args?.['config'] as typeof savedConfig) ?? savedConfig;
-                return savedConfig;
-              case 'desktop_update_shortcuts':
-                savedConfig = {
-                  ...savedConfig,
-                  quickSearchShortcut: String(args?.['quickSearchShortcut'] ?? ''),
-                  quickCaptureShortcut: String(args?.['quickCaptureShortcut'] ?? ''),
-                };
-                return savedConfig;
-              case 'desktop_test_server':
-                return {
-                  ok: true,
-                  normalizedUrl: String(args?.['rawUrl'] ?? '').replace(/\/+$/, ''),
-                  latencyMs: 12,
-                  version: '0.1.0',
-                  healthStatus: 'ok',
-                  error: null,
-                };
-              case 'desktop_take_pending_deep_link':
-                return null;
-              case 'desktop_send_notification':
-                sentNotifications.push({
-                  title: String(args?.['title'] ?? ''),
-                  body: String(args?.['body'] ?? ''),
-                });
-                return undefined;
-              default:
-                return null;
-            }
-          },
+      win['isTauri'] = true;
+      win['__TAURI_INTERNALS__'] = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: (cb: (payload: unknown) => void) => {
+          const id = nextCbId++;
+          callbacks.set(id, cb);
+          return id;
         },
-        event: {
-          listen: async (eventName: string, handler: (ev: { payload: unknown }) => void) => {
-            const list = listeners.get(eventName) ?? [];
-            list.push(handler);
-            listeners.set(eventName, list);
-            return () => {
-              const cur = listeners.get(eventName) ?? [];
-              listeners.set(
-                eventName,
-                cur.filter((fn) => fn !== handler),
-              );
-            };
-          },
+        unregisterCallback: (id: number) => {
+          callbacks.delete(id);
+        },
+        invoke: async (cmd: string, args?: Record<string, unknown>) => {
+          switch (cmd) {
+            case 'desktop_get_config':
+              return savedConfig;
+            case 'desktop_save_config':
+              savedConfig = (args?.['config'] as typeof savedConfig) ?? savedConfig;
+              return savedConfig;
+            case 'desktop_update_shortcuts':
+              savedConfig = {
+                ...savedConfig,
+                quickSearchShortcut: String(args?.['quickSearchShortcut'] ?? ''),
+                quickCaptureShortcut: String(args?.['quickCaptureShortcut'] ?? ''),
+              };
+              return savedConfig;
+            case 'desktop_test_server':
+              return {
+                ok: true,
+                normalizedUrl: String(args?.['rawUrl'] ?? '').replace(/\/+$/, ''),
+                latencyMs: 12,
+                version: '2.1.0',
+                healthStatus: 'ok',
+                error: null,
+              };
+            case 'app_get_platform_info':
+              return { platform: 'windows', version: '2.1.0', canAutoUpdate: true };
+            case 'desktop_check_update':
+            case 'app_check_release_update':
+              return {
+                updateAvailable: false,
+                currentVersion: '2.1.0',
+                latestVersion: '2.1.0',
+                releaseNotes: null,
+                downloadUrl: null,
+                sha256: null,
+              };
+            case 'desktop_take_pending_deep_link':
+              return null;
+            case 'desktop_send_notification':
+              sentNotifications.push({
+                title: String(args?.['title'] ?? ''),
+                body: String(args?.['body'] ?? ''),
+              });
+              return undefined;
+            case 'plugin:event|listen': {
+              const eventName = String(args?.['event'] ?? '');
+              const handlerId = Number(args?.['handler'] ?? 0);
+              const cb = callbacks.get(handlerId);
+              if (eventName && cb) {
+                const list = listeners.get(eventName) ?? [];
+                list.push(cb as (ev: { payload: unknown }) => void);
+                listeners.set(eventName, list);
+              }
+              return handlerId || nextCbId++;
+            }
+            case 'plugin:event|unlisten':
+              return null;
+            default:
+              return null;
+          }
         },
       };
     });
@@ -128,18 +149,22 @@ test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep
 
     await page.goto('/');
 
-    // 1. First-launch self-hosted Server Picker modal appears automatically
-    const picker = page.getByTestId('server-picker-modal');
-    await expect(picker).toBeVisible();
-    await page.getByTestId('server-picker-url-input').fill('http://127.0.0.1:3001');
-    await page.getByTestId('server-picker-test-btn').click();
-    await expect(page.getByTestId('server-picker-probe-result')).toContainText('Reachable');
-    await page.getByTestId('server-picker-save-btn').click();
-    await expect(picker).toBeHidden();
+    // 1. First-launch Startup Mode Picker appears automatically (no silent ws-default drop)
+    const startupPicker = page.getByTestId('startup-mode-picker');
+    await expect(startupPicker).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('startup-server-url-input').fill('http://127.0.0.1:3001');
+    await page.getByTestId('startup-test-btn').click();
+    await expect(page.getByTestId('startup-probe-result')).toContainText('Reachable');
+    await page.getByTestId('startup-connect-btn').click();
+    await expect(startupPicker).toBeHidden({ timeout: 10_000 });
 
-    // Server connection pill in tab bar reflects configured self-hosted host
+    // Server connection pill in tab bar reflects configured self-hosted host and opens ServerPickerModal
     await expect(page.getByTestId('desktop-tab-bar')).toBeVisible();
     await expect(page.getByTestId('desktop-server-pill')).toContainText('127.0.0.1:3001');
+    await page.getByTestId('desktop-server-pill').click();
+    await expect(page.getByTestId('server-picker-modal')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('server-picker-modal')).toBeHidden();
 
     // 2. Multi-tab bar: Ctrl+T opens new tab, middle-click opens background tab, Ctrl+Tab cycles, Ctrl+W closes, Ctrl+Shift+T reopens
     await expect(page.getByTestId('desktop-tab-0')).toHaveAttribute('data-active', 'true');

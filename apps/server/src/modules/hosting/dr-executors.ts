@@ -461,7 +461,16 @@ export function createProductionHostingExecutors(
       try {
         await execFn(
           pgDumpBin,
-          ['-Fc', '-Z', '9', '--no-owner', '--no-privileges', '-f', dumpPath],
+          [
+            '-Fc',
+            '-Z',
+            '9',
+            '--no-owner',
+            '--no-privileges',
+            '--exclude-schema=pgboss',
+            '-f',
+            dumpPath,
+          ],
           { env: pgConn.env, timeout: 300_000 },
         );
       } catch (err) {

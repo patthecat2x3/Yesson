@@ -179,6 +179,25 @@ export function usePagesController({
   const renamePropTimersRef = useRef<Map<string, number>>(new Map());
   const renameBaseTitleRef = useRef<Map<string, string>>(new Map());
   const pendingPageCreationsRef = useRef<Map<string, Promise<boolean>>>(new Map());
+  const [pendingCreatedPageIds, setPendingCreatedPageIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const markPageCreationPending = useCallback((pageId: string) => {
+    setPendingCreatedPageIds((prev) => {
+      if (prev.has(pageId)) return prev;
+      const next = new Set(prev);
+      next.add(pageId);
+      return next;
+    });
+  }, []);
+  const clearPageCreationPending = useCallback((pageId: string) => {
+    setPendingCreatedPageIds((prev) => {
+      if (!prev.has(pageId)) return prev;
+      const next = new Set(prev);
+      next.delete(pageId);
+      return next;
+    });
+  }, []);
   const lastQuickCreateRef = useRef<{ key: string; at: number; pageId: string } | null>(null);
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
@@ -740,6 +759,7 @@ export function usePagesController({
       });
 
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId)) {
+        markPageCreationPending(newId);
         const waitParent = parentId ? waitPendingPageCreation(parentId) : Promise.resolve(true);
         const promise: Promise<boolean> = waitParent
           .then((parentOk) => {
@@ -785,6 +805,7 @@ export function usePagesController({
           })
           .finally(() => {
             pendingPageCreationsRef.current.delete(newId);
+            clearPageCreationPending(newId);
           });
         pendingPageCreationsRef.current.set(newId, promise);
       }
@@ -798,7 +819,9 @@ export function usePagesController({
       activePageId,
       activeWorkspaceIdRef,
       adapterRef,
+      clearPageCreationPending,
       currentUser.id,
+      markPageCreationPending,
       onNavigate,
       pushToast,
       setPages,
@@ -954,6 +977,7 @@ export function usePagesController({
       const wsId = activeWorkspaceIdRef.current;
       const prevActivePageId = activePageId;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
+        markPageCreationPending(newId);
         const promise: Promise<boolean> = adapterRef.current
           .createPage({
             id: newId,
@@ -984,6 +1008,7 @@ export function usePagesController({
           })
           .finally(() => {
             pendingPageCreationsRef.current.delete(newId);
+            clearPageCreationPending(newId);
           });
         pendingPageCreationsRef.current.set(newId, promise);
       }
@@ -994,7 +1019,9 @@ export function usePagesController({
       activePageId,
       activeWorkspaceIdRef,
       adapterRef,
+      clearPageCreationPending,
       getYDocForPage,
+      markPageCreationPending,
       onNavigate,
       pages,
       pushToast,
@@ -1873,6 +1900,7 @@ export function usePagesController({
     presenceUser: localPresenceUser,
     isOnline,
     allowSameOriginWs,
+    deferRemoteConnect: pendingCreatedPageIds.has(activePage.id),
   });
   const useCollaborativeAwareness =
     pageRealtime.canConnectRemote ||
@@ -2212,6 +2240,7 @@ export function usePagesController({
     secondaryPage,
     activeBreadcrumbs,
     localPresenceUser,
+    pendingCreatedPageIds,
     pageRealtime,
     useCollaborativeAwareness,
     effectiveOfflinePageIds,

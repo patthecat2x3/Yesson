@@ -70,6 +70,7 @@ export function PageEditorHost({
     isOnline: !isOffline,
     allowSameOriginWs,
     enabled: needsDedicatedPaneRealtime,
+    deferRemoteConnect: pagesCtrl.pendingCreatedPageIds.has(page.id),
   });
   const effectiveRealtime = needsDedicatedPaneRealtime
     ? dedicatedPaneRealtime

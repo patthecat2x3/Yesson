@@ -295,7 +295,13 @@ test.describe('P-M17-02: Visual Storage Migration, Checksum Cutover Refusal, rcl
       let liveLogs = '';
       liveServer = spawn(
         process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-        ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
+        [
+          '--filter',
+          '@yesson/server',
+          'exec',
+          'tsx',
+          '../../e2e/helpers/boot-hosting-test-server.ts',
+        ],
         {
           cwd: REPO_ROOT,
           shell: process.platform === 'win32',

@@ -252,7 +252,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
           isNative ||
           Boolean(configuredOrigin) ||
           Boolean(import.meta.env.PROD) ||
-          !healthProbe.isViteDevOfflineFallback;
+          (!import.meta.env.DEV && !healthProbe.isViteDevOfflineFallback);
         const nextGate = resolveAuthGateState({
           serverOnline: false,
           session: null,

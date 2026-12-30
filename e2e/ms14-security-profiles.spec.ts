@@ -12,6 +12,35 @@ const BASE_DATABASE_URL =
   'postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev';
 const E2E_AUTH_SECRET = 'yesson-e2e-ms14-high-entropy-auth-secret-32bytes-minimum';
 const WCAG_21_AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function generateTotpCode(base32Secret: string, timestampMs: number = Date.now()): string {
+  const cleaned = base32Secret.replace(/[\s=-]+/g, '').toUpperCase();
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const ch of cleaned) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx === -1) throw new Error(`Invalid base32 char "${ch}"`);
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  const step = Math.floor(timestampMs / 1000 / 30);
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step), 0);
+  const digest = crypto.createHmac('sha1', Buffer.from(bytes)).update(counter).digest();
+  const offset = digest[digest.length - 1]! & 0x0f;
+  const binary =
+    ((digest[offset]! & 0x7f) << 24) |
+    ((digest[offset + 1]! & 0xff) << 16) |
+    ((digest[offset + 2]! & 0xff) << 8) |
+    (digest[offset + 3]! & 0xff);
+  return String(binary % 1_000_000).padStart(6, '0');
+}
 
 async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -196,6 +225,44 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
         timeout: 15_000,
       });
 
+      // Enroll & verify TOTP MFA for the owner session so switching to High preset
+      // (`require_mfa_for_all_users: true`, enforced server-side per BUG-029) keeps the session verified.
+      const totpSecret = await page.evaluate(async (origin) => {
+        const csrfRes = await fetch(`${origin}/api/auth/csrf`, { credentials: 'include' });
+        const csrfJson = (await csrfRes.json()) as { csrf_token: string };
+        const enrollRes = await fetch(`${origin}/api/auth/mfa/totp/enroll`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfJson.csrf_token,
+          },
+          body: JSON.stringify({}),
+        });
+        if (!enrollRes.ok) throw new Error(`TOTP enroll failed: ${enrollRes.status}`);
+        const enrolled = (await enrollRes.json()) as { secret: string };
+        return enrolled.secret;
+      }, loopbackOrigin);
+      // Use previous 30s step (-30s, accepted by ±1 skew) so current-step code is fresh for remote sign-in
+      const totpCode = generateTotpCode(totpSecret, Date.now() - 30_000);
+      await page.evaluate(
+        async ({ origin, code }) => {
+          const csrfRes = await fetch(`${origin}/api/auth/csrf`, { credentials: 'include' });
+          const csrfJson = (await csrfRes.json()) as { csrf_token: string };
+          const verifyRes = await fetch(`${origin}/api/auth/mfa/totp/verify`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': csrfJson.csrf_token,
+            },
+            body: JSON.stringify({ code }),
+          });
+          if (!verifyRes.ok) throw new Error(`TOTP verify failed: ${verifyRes.status}`);
+        },
+        { origin: loopbackOrigin, code: totpCode },
+      );
+
       // -----------------------------------------------------------------------
       // Step 1: Consolidated Single Security Tab, R1 Guard, 5-Tier Presets & 31 Controls
       // -----------------------------------------------------------------------
@@ -373,6 +440,11 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
       await remotePage.getByTestId('auth-email-input').fill(ownerEmail);
       await remotePage.getByTestId('auth-password-input').fill(ownerPassword);
       await remotePage.getByTestId('auth-submit-btn').click();
+      // Owner has TOTP MFA enrolled -> complete MFA challenge using current 30s TOTP step
+      await expect(remotePage.getByTestId('auth-mfa-challenge')).toBeVisible({ timeout: 10_000 });
+      const remoteTotpCode = generateTotpCode(totpSecret, Date.now());
+      await remotePage.getByTestId('mfa-totp-code-input').fill(remoteTotpCode);
+      await remotePage.getByTestId('mfa-totp-submit-btn').click();
       await expect(remotePage.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
 
       await openSecuritySettings(remotePage);

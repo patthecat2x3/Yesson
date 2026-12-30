@@ -167,7 +167,13 @@ test.describe('TC-M16: Standalone Hosting Portal UI, Bootstrap Mode, Workspace-A
       let bootstrapLogs = '';
       bootstrapServer = spawn(
         process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-        ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
+        [
+          '--filter',
+          '@yesson/server',
+          'exec',
+          'tsx',
+          '../../e2e/helpers/boot-hosting-test-server.ts',
+        ],
         {
           cwd: REPO_ROOT,
           shell: process.platform === 'win32',
@@ -241,7 +247,13 @@ test.describe('TC-M16: Standalone Hosting Portal UI, Bootstrap Mode, Workspace-A
       let liveLogs = '';
       liveServer = spawn(
         process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-        ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
+        [
+          '--filter',
+          '@yesson/server',
+          'exec',
+          'tsx',
+          '../../e2e/helpers/boot-hosting-test-server.ts',
+        ],
         {
           cwd: REPO_ROOT,
           shell: process.platform === 'win32',

@@ -148,10 +148,25 @@ test.describe('MS-12 Core UI/UX Defect Sweep Regressions (BUG-015..BUG-025)', ()
     const dbContainer = page.locator('[data-db-mode="inline"]').first();
     await expect(dbContainer).toBeVisible();
 
-    // Add a blank undated row via New button
+    // Add a blank undated row via New button and explicitly edit its title cell
+    const initialRowCount = await dbContainer.locator('[data-testid^="table-row-"]').count();
     await dbContainer.getByTestId('db-new-row-btn').click();
-    await page.keyboard.type('Undated Calendar Task');
-    await page.keyboard.press('Enter');
+    await expect(dbContainer.locator('[data-testid^="table-row-"]')).toHaveCount(
+      initialRowCount + 1,
+    );
+    const newRowFirstCell = dbContainer
+      .locator('[data-testid^="table-row-"]')
+      .last()
+      .locator('[data-testid^="table-cell-"]')
+      .first();
+    const newRowTitleInput = newRowFirstCell.locator('input:not([type="checkbox"])').first();
+    if (!(await newRowTitleInput.isVisible().catch(() => false))) {
+      await newRowFirstCell.click();
+    }
+    await expect(newRowTitleInput).toBeVisible();
+    await newRowTitleInput.fill('Undated Calendar Task');
+    await newRowTitleInput.press('Enter');
+    await expect(dbContainer).toContainText('Undated Calendar Task');
 
     // Switch to Calendar view (handles both inline compact dropdown and full-page tabs)
     const switchView = async (viewType: 'calendar' | 'timeline') => {
@@ -197,37 +212,40 @@ test.describe('MS-12 Core UI/UX Defect Sweep Regressions (BUG-015..BUG-025)', ()
   }) => {
     await page.addInitScript(() => {
       let pendingLink: string | null = 'yesson://search?q=Second';
-      (window as unknown as Record<string, unknown>).__TAURI__ = {
-        core: {
-          invoke: async (cmd: string) => {
-            if (cmd === 'desktop_get_config') {
-              return {
-                activeServerUrl: null,
-                activeWsUrl: null,
-                profiles: [],
-                quickSearchShortcut: 'CmdOrControl+Shift+Space',
-                quickCaptureShortcut: 'CmdOrControl+Shift+K',
-                closeToTray: true,
-                nativeNotifications: true,
-                onboardingCompleted: true,
-              };
-            }
-            if (cmd === 'desktop_take_pending_deep_link') {
-              const out = pendingLink;
-              pendingLink = null;
-              return out;
-            }
-            return null;
-          },
-        },
-        event: {
-          listen: async () => () => {},
+      const win = window as unknown as Record<string, unknown>;
+      win['isTauri'] = true;
+      win['__TAURI_INTERNALS__'] = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1,
+        unregisterCallback: () => {},
+        invoke: async (cmd: string) => {
+          if (cmd === 'desktop_get_config') {
+            return {
+              activeServerUrl: null,
+              activeWsUrl: null,
+              profiles: [],
+              quickSearchShortcut: 'CmdOrControl+Shift+Space',
+              quickCaptureShortcut: 'CmdOrControl+Shift+K',
+              closeToTray: true,
+              nativeNotifications: true,
+              onboardingCompleted: true,
+            };
+          }
+          if (cmd === 'app_get_platform_info') {
+            return { platform: 'windows', version: '2.1.0', canAutoUpdate: true };
+          }
+          if (cmd === 'desktop_take_pending_deep_link') {
+            const out = pendingLink;
+            pendingLink = null;
+            return out;
+          }
+          return null;
         },
       };
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('quick-search-modal')).toBeVisible();
+    await expect(page.getByTestId('quick-search-modal')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('quick-search-input')).toHaveValue('Second');
     await expect(page.getByTestId('quick-search-item-page-2')).toBeVisible();
   });

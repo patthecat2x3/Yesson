@@ -190,10 +190,20 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
       await expect(pageA.getByTestId('topbar-offline-badge')).toHaveCount(0, { timeout: 15_000 });
       await expect(pageB.getByTestId('topbar-offline-badge')).toHaveCount(0, { timeout: 15_000 });
 
-      // Verify 100% identical CRDT convergence between both browser contexts
-      const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
-      const textA = normalize((await editorA.innerText()) ?? '');
-      const textB = normalize((await editorB.innerText()) ?? '');
+      // Verify 100% identical CRDT document convergence between both browser contexts
+      // (excluding ephemeral live-presence remote cursor label widgets)
+      const readCleanDocText = async (editorLoc: typeof editorA) =>
+        editorLoc.evaluate((el) => {
+          const clone = el.cloneNode(true) as HTMLElement;
+          clone
+            .querySelectorAll(
+              '.yesson-remote-cursor, .yesson-remote-cursor-label, [data-testid="remote-cursor"]',
+            )
+            .forEach((n) => n.remove());
+          return (clone.textContent ?? '').replace(/\s+/g, ' ').trim();
+        });
+      const textA = await readCleanDocText(editorA);
+      const textB = await readCleanDocText(editorB);
       expect(textA).toBe(textB);
       expect(textA).toContain('Shared baseline sentence');
       expect(textA).toContain('Alpha disconnected offline edit');
@@ -365,7 +375,10 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
 
       const page = await context.newPage();
       await page.goto(previewUrl);
-      await expect(page.getByTestId('workspace-topbar')).toBeVisible();
+      // Production preview without a backend displays Startup Mode Picker (zero silent ws-default drop)
+      await expect(page.getByTestId('startup-mode-picker')).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId('startup-continue-local-btn').click();
+      await expect(page.getByTestId('workspace-topbar')).toBeVisible({ timeout: 10_000 });
 
       // Wait for Workbox Service Worker to register, activate, and claim this client
       await page.evaluate(async () => {

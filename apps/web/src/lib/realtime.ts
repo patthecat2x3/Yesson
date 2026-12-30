@@ -118,6 +118,11 @@ export interface UsePageRealtimeOptions {
   allowSameOriginWs?: boolean;
   /** When false, suppresses remote Hocuspocus connection (e.g. when sharing another pane's room). */
   enabled?: boolean;
+  /**
+   * When true, keeps local Awareness stable (preventing editor teardown) while deferring
+   * HocuspocusProvider connection until an optimistic `POST /internal/pages` finishes committing.
+   */
+  deferRemoteConnect?: boolean;
 }
 
 export interface PageRealtimeState {
@@ -146,6 +151,7 @@ export function usePageRealtime({
   isOnline: isOnlineProp,
   allowSameOriginWs = false,
   enabled = true,
+  deferRemoteConnect = false,
 }: UsePageRealtimeOptions): PageRealtimeState {
   const isOnline = isOnlineProp ?? readNavigatorOnline();
   const liveNativeToken = useLiveNativeSessionToken();
@@ -153,7 +159,11 @@ export function usePageRealtime({
   const resolvedWsUrl =
     wsUrl !== undefined ? wsUrl : getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs });
   const canConnectRemote =
-    enabled && Boolean(resolvedWsUrl) && isUuidV7(workspaceId) && isUuidV7(pageId);
+    enabled &&
+    !deferRemoteConnect &&
+    Boolean(resolvedWsUrl) &&
+    isUuidV7(workspaceId) &&
+    isUuidV7(pageId);
 
   const localAwareness = useMemo(() => new Awareness(ydoc), [ydoc]);
   const [connected, setConnected] = useState(false);
@@ -244,14 +254,28 @@ export function usePageRealtime({
       token: effectiveToken,
       onConnect() {
         setConnected(true);
+        if (provider.isSynced) {
+          setWsSynced(true);
+          setPendingLocalUpdates(0);
+        }
+      },
+      onStatus({ status }) {
+        if (status === 'connected') {
+          setConnected(true);
+        } else if (status === 'disconnected') {
+          setConnected(false);
+          setWsSynced(false);
+        }
       },
       onSynced({ state }) {
         if (state) {
+          setConnected(true);
           setWsSynced(true);
           setPendingLocalUpdates(0);
         }
       },
       onDisconnect() {
+        provider.isSynced = false;
         setConnected(false);
         setWsSynced(false);
       },
@@ -277,6 +301,7 @@ export function usePageRealtime({
     if (isOnline) {
       void provider.connect();
     } else {
+      provider.isSynced = false;
       provider.disconnect();
       setConnected(false);
       setWsSynced(false);
