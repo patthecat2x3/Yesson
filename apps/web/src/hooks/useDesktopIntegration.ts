@@ -1,20 +1,26 @@
 import { isUuidV7, type HealthResponse, type MetaResponse } from '@yesson/contracts';
 import { createYessonSchema, type JSONContent, populateYDocFromJson, type Y } from '@yesson/editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '../lib/api-fetch';
+import { apiFetch, clearCachedCsrfTokens } from '../lib/api-fetch';
 import { parseYessonDeepLink } from '../lib/deep-link';
 import {
   DEFAULT_DESKTOP_CONFIG,
   type DesktopConfig,
-  desktopGetConfig,
   desktopSaveConfig,
   desktopSendNotification,
   desktopTakePendingDeepLink,
   desktopUpdateShortcuts,
-  isDesktopApp,
+  ensureNativeConfigHydrated,
+  isAndroidTauri,
+  isDesktopTauri,
+  isNativeTauriApp,
   listenDesktopEvent,
 } from '../lib/desktop-bridge';
-import { getServerRootUrl, setConfiguredServerOrigin } from '../lib/server-config';
+import {
+  getServerRootUrl,
+  setConfiguredServerOrigin,
+  setExplicitLocalOnlyOptIn,
+} from '../lib/server-config';
 import type { LocalInboxNotification, LocalNotificationKind } from '../types/inbox';
 import { iconToShortString, type PageSection, type WorkspacePageRecord } from '../types/page';
 import type { NavLocation, ShellPrimaryView } from '../types/workspace';
@@ -43,6 +49,11 @@ export interface UseDesktopIntegrationOptions {
   setNotifications: React.Dispatch<React.SetStateAction<LocalInboxNotification[]>>;
   loadStatus: () => Promise<void>;
   reloadWorkspaceAdapter: (options?: { preserveActivePage?: boolean }) => Promise<void>;
+  refreshAuthSession: (opts?: {
+    forceAuthPrompt?: boolean;
+    notifyUnlocked?: boolean;
+    exitStartupPicker?: boolean;
+  }) => Promise<void>;
   setHealth: React.Dispatch<React.SetStateAction<HealthResponse | null>>;
   setMeta: React.Dispatch<React.SetStateAction<MetaResponse | null>>;
   setStatusError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -67,12 +78,15 @@ export function useDesktopIntegration({
   setNotifications,
   loadStatus,
   reloadWorkspaceAdapter,
+  refreshAuthSession,
   setHealth,
   setMeta,
   setStatusError,
   pushToast,
 }: UseDesktopIntegrationOptions) {
-  const isDesktop = useMemo(() => isDesktopApp(), []);
+  const isNativeApp = useMemo(() => isNativeTauriApp(), []);
+  const isDesktop = useMemo(() => isDesktopTauri(), []);
+  const isAndroid = useMemo(() => isAndroidTauri(), []);
   const [desktopConfig, setDesktopConfig] = useState<DesktopConfig>(DEFAULT_DESKTOP_CONFIG);
   const [serverPickerOpen, setServerPickerOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
@@ -166,18 +180,23 @@ export function useDesktopIntegration({
     async (next: DesktopConfig) => {
       const saved = await desktopSaveConfig(next);
       setDesktopConfig(saved);
+      clearCachedCsrfTokens();
       setConfiguredServerOrigin(saved.activeServerUrl, saved.activeWsUrl);
       if (saved.activeServerUrl) {
+        setExplicitLocalOnlyOptIn(false);
+        await refreshAuthSession({ notifyUnlocked: true, exitStartupPicker: true });
         void loadStatus();
         void reloadWorkspaceAdapter();
       } else {
+        setExplicitLocalOnlyOptIn(true);
         setHealth(null);
         setMeta(null);
         setStatusError(null);
+        await refreshAuthSession({ exitStartupPicker: true });
         void reloadWorkspaceAdapter();
       }
     },
-    [loadStatus, reloadWorkspaceAdapter, setHealth, setMeta, setStatusError],
+    [loadStatus, refreshAuthSession, reloadWorkspaceAdapter, setHealth, setMeta, setStatusError],
   );
 
   const handleUpdateDesktopShortcuts = useCallback(
@@ -301,23 +320,17 @@ export function useDesktopIntegration({
   const handleDeepLinkRef = useRef(handleDeepLinkUrl);
   handleDeepLinkRef.current = handleDeepLinkUrl;
 
-  // Desktop lifecycle: load persisted config, drain cold-start deep link, subscribe to Rust events
+  // Native Tauri lifecycle (Desktop + Android): hydrate persisted config, drain cold-start deep link, subscribe to Rust events
   useEffect(() => {
-    if (!isDesktop) return;
+    if (!isNativeApp) return;
     let cancelled = false;
     const unsubs: Array<() => void> = [];
 
     void (async () => {
-      const cfg = await desktopGetConfig();
+      const cfg = await ensureNativeConfigHydrated();
       if (cancelled) return;
       setDesktopConfig(cfg);
       setConfiguredServerOrigin(cfg.activeServerUrl, cfg.activeWsUrl);
-      if (!cfg.onboardingCompleted) {
-        setServerPickerOpen(true);
-      } else if (cfg.activeServerUrl) {
-        void loadStatus();
-        void reloadWorkspaceAdapter();
-      }
 
       const pendingLink = await desktopTakePendingDeepLink();
       if (!cancelled && pendingLink) {
@@ -351,7 +364,7 @@ export function useDesktopIntegration({
       cancelled = true;
       for (const unsub of unsubs) unsub();
     };
-  }, [isDesktop, loadStatus, reloadWorkspaceAdapter, setSearchOpen]);
+  }, [isNativeApp, setSearchOpen]);
 
   // Desktop-only tab keyboard shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+T, Ctrl+1..9)
   useEffect(() => {
@@ -410,7 +423,7 @@ export function useDesktopIntegration({
   // Native OS notification bridge from Yesson Inbox
   const notifiedIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (!isDesktop) return;
+    if (!isNativeApp) return;
     if (notifiedIdsRef.current === null) {
       notifiedIdsRef.current = new Set(workspaceNotifications.map((n) => n.id));
       return;
@@ -424,11 +437,11 @@ export function useDesktopIntegration({
         }
       }
     }
-  }, [isDesktop, desktopConfig.nativeNotifications, workspaceNotifications]);
+  }, [isNativeApp, desktopConfig.nativeNotifications, workspaceNotifications]);
 
-  // Self-hosted server inbox polling in desktop mode
+  // Self-hosted server inbox polling in native app mode
   useEffect(() => {
-    if (!isDesktop || !desktopConfig.activeServerUrl || !isUuidV7(activeWorkspaceId)) return;
+    if (!isNativeApp || !desktopConfig.activeServerUrl || !isUuidV7(activeWorkspaceId)) return;
     let cancelled = false;
     const pollInbox = async () => {
       try {
@@ -487,7 +500,7 @@ export function useDesktopIntegration({
       window.clearInterval(timer);
     };
   }, [
-    isDesktop,
+    isNativeApp,
     desktopConfig.activeServerUrl,
     activeWorkspaceId,
     currentUserId,
@@ -531,7 +544,9 @@ export function useDesktopIntegration({
   );
 
   return {
+    isNativeApp,
     isDesktop,
+    isAndroid,
     desktopConfig,
     serverPickerOpen,
     setServerPickerOpen,

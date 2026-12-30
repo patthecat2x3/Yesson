@@ -438,25 +438,26 @@ export function AppShellModals({
         />
       )}
 
+      {desktop.isNativeApp && (
+        <ServerPickerModal
+          open={desktop.serverPickerOpen}
+          isFirstLaunch={!desktop.desktopConfig.onboardingCompleted}
+          config={desktop.desktopConfig}
+          onClose={() => desktop.setServerPickerOpen(false)}
+          onApplyServer={desktop.handleApplyDesktopConfig}
+          onOpenHostingPortal={overlay.handleOpenHostingPortal}
+        />
+      )}
+
       {desktop.isDesktop && (
-        <>
-          <ServerPickerModal
-            open={desktop.serverPickerOpen}
-            isFirstLaunch={!desktop.desktopConfig.onboardingCompleted}
-            config={desktop.desktopConfig}
-            onClose={() => desktop.setServerPickerOpen(false)}
-            onApplyServer={desktop.handleApplyDesktopConfig}
-            onOpenHostingPortal={overlay.handleOpenHostingPortal}
-          />
-          <QuickCaptureModal
-            open={desktop.quickCaptureOpen}
-            initialTitle={desktop.quickCaptureDraft.title}
-            initialBody={desktop.quickCaptureDraft.body}
-            pages={workspace.activePages}
-            onClose={() => desktop.setQuickCaptureOpen(false)}
-            onCapture={desktop.handleQuickCaptureSubmit}
-          />
-        </>
+        <QuickCaptureModal
+          open={desktop.quickCaptureOpen}
+          initialTitle={desktop.quickCaptureDraft.title}
+          initialBody={desktop.quickCaptureDraft.body}
+          pages={workspace.activePages}
+          onClose={() => desktop.setQuickCaptureOpen(false)}
+          onCapture={desktop.handleQuickCaptureSubmit}
+        />
       )}
     </>
   );

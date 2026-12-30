@@ -330,7 +330,11 @@ export class SecurityPolicyService {
   async bootstrapFirstInstanceAdmin(
     input: InstanceBootstrapRequest,
     authAdapter: AuthAdapter,
-  ): Promise<{ response: InstanceBootstrapResponse; setCookieHeaders: string[] }> {
+  ): Promise<{
+    response: InstanceBootstrapResponse;
+    setCookieHeaders: string[];
+    sessionToken?: string;
+  }> {
     this.assertBootstrapTokenValid(input.bootstrap_token);
 
     return this.db.transaction().execute(async (trx) => {
@@ -442,6 +446,7 @@ export class SecurityPolicyService {
           },
         },
         setCookieHeaders: authResult.setCookieHeaders,
+        ...(authResult.token ? { sessionToken: authResult.token } : {}),
       };
     });
   }

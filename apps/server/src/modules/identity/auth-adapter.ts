@@ -11,6 +11,7 @@ import {
 } from '@yesson/contracts';
 import { betterAuth } from 'better-auth';
 import { makeSignature } from 'better-auth/crypto';
+import { bearer } from 'better-auth/plugins';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
@@ -66,6 +67,7 @@ export interface AuthAdapter {
     userId: string,
     meta?: { ipAddress?: string | null; userAgent?: string | null },
   ): Promise<AuthSignInResult>;
+  getSessionTokenById?(sessionId: string): Promise<string | null>;
   revokeAllSessionsForUser(userId: string): Promise<void>;
   handleRawRequest(request: Request): Promise<Response>;
 }
@@ -76,6 +78,7 @@ export interface BetterAuthAdapterOptions {
   baseUrl: string;
   nodeEnv?: string;
   trustedOrigins?: string[];
+  allowNativeClients?: boolean;
   sessionIdleTtlSeconds?: number;
   sessionAbsoluteTtlSeconds?: number;
   googleClientId?: string;
@@ -116,16 +119,40 @@ function normalizeUser(raw: {
   };
 }
 
+export const NATIVE_TAURI_ORIGINS = [
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+] as const;
+
+export function isNativeTauriOrigin(rawOrigin: string | undefined): boolean {
+  if (!rawOrigin) return false;
+  const normalized = rawOrigin.trim().toLowerCase().replace(/\/+$/, '');
+  return (NATIVE_TAURI_ORIGINS as readonly string[]).includes(normalized);
+}
+
+function extractSignedSessionToken(
+  headers: Headers,
+  fallbackRawToken?: string | null,
+): string | undefined {
+  const fromHeader = headers.get('set-auth-token')?.trim();
+  if (fromHeader && fromHeader.length > 0) {
+    return fromHeader;
+  }
+  const fallback = fallbackRawToken?.trim();
+  return fallback && fallback.length > 0 ? fallback : undefined;
+}
+
 export function buildTrustedOrigins(params: {
   baseUrl: string;
   nodeEnv: string;
   extraOrigins?: string[];
+  allowNativeClients?: boolean;
 }): string[] {
+  const allowNative = params.allowNativeClients !== false;
   const origins = [
     params.baseUrl,
-    'tauri://localhost',
-    'http://tauri.localhost',
-    'https://tauri.localhost',
+    ...(allowNative ? NATIVE_TAURI_ORIGINS : []),
     ...(params.extraOrigins ?? []),
   ];
 
@@ -164,6 +191,9 @@ export class BetterAuthAdapter implements AuthAdapter {
       buildTrustedOrigins({
         baseUrl: options.baseUrl,
         nodeEnv,
+        ...(options.allowNativeClients !== undefined
+          ? { allowNativeClients: options.allowNativeClients }
+          : {}),
         ...(options.trustedOrigins ? { extraOrigins: options.trustedOrigins } : {}),
       }),
     );
@@ -188,6 +218,7 @@ export class BetterAuthAdapter implements AuthAdapter {
       baseURL: options.baseUrl,
       basePath: '/api/auth',
       trustedOrigins: [...this.trustedOrigins],
+      plugins: [bearer()],
       user: {
         modelName: 'user',
         fields: {
@@ -315,10 +346,11 @@ export class BetterAuthAdapter implements AuthAdapter {
         ).toISOString(),
       };
 
+      const signedToken = extractSignedSessionToken(response.headers, response.response.token);
       return {
         user,
         session,
-        ...(response.response.token ? { token: response.response.token } : {}),
+        ...(signedToken ? { token: signedToken } : {}),
         setCookieHeaders,
       };
     } catch (err) {
@@ -373,10 +405,11 @@ export class BetterAuthAdapter implements AuthAdapter {
         ).toISOString(),
       };
 
+      const signedToken = extractSignedSessionToken(response.headers, response.response.token);
       return {
         user,
         session,
-        ...(response.response.token ? { token: response.response.token } : {}),
+        ...(signedToken ? { token: signedToken } : {}),
         setCookieHeaders,
       };
     } catch (err) {
@@ -572,7 +605,8 @@ export class BetterAuthAdapter implements AuthAdapter {
       .execute();
 
     const signature = await makeSignature(rawToken, this.secret);
-    const signedCookieValue = encodeURIComponent(`${rawToken}.${signature}`);
+    const signedBearerToken = `${rawToken}.${signature}`;
+    const signedCookieValue = encodeURIComponent(signedBearerToken);
     const cookieName = this.useSecureCookies
       ? '__Secure-better-auth.session_token'
       : 'better-auth.session_token';
@@ -597,9 +631,22 @@ export class BetterAuthAdapter implements AuthAdapter {
         absolute_expires_at: absoluteExpiresAt.toISOString(),
         mfa_verified_at: null,
       },
-      token: rawToken,
+      token: signedBearerToken,
       setCookieHeaders: [setCookieHeader],
     };
+  }
+
+  async getSessionTokenById(sessionId: string): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('auth_session')
+      .select(['token'])
+      .where('id', '=', sessionId)
+      .executeTakeFirst();
+    if (!row?.token) {
+      return null;
+    }
+    const signature = await makeSignature(row.token, this.secret);
+    return `${row.token}.${signature}`;
   }
 
   async revokeAllSessionsForUser(userId: string): Promise<void> {

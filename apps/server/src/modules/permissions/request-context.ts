@@ -189,14 +189,16 @@ export function registerAuthContextHook(
   app.decorateRequest('allowActorSpoofing', false);
 
   app.addHook('preHandler', async (request) => {
-    request.authSession = null;
-    request.actorId = null;
+    const preVerifiedSession = request.authSession;
+    request.authSession = preVerifiedSession;
+    request.actorId = preVerifiedSession ? preVerifiedSession.user.id : null;
     request.allowActorSpoofing = allowActorSpoofing;
     request.isPublicLinkRequest =
       request.headers['x-public-link'] === 'true' ||
       (request.query as Record<string, unknown> | undefined)?.['public_link'] === 'true';
 
     if (
+      !request.authSession &&
       authAdapter &&
       !isDedicatedBearerRoute(request.url) &&
       (request.headers.cookie || request.headers.authorization)

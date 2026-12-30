@@ -309,12 +309,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         }
       : undefined;
 
-  const { allowedOrigins } = await registerHttpHardening(app, {
+  const { allowedOrigins, setBearerVerifier } = await registerHttpHardening(app, {
     authSecret: config.authSecret,
     authBaseUrl: config.authBaseUrl,
     nodeEnv: config.nodeEnv,
     corsAllowedOrigins: config.corsAllowedOrigins,
     authTrustedOrigins: config.authTrustedOrigins,
+    allowNativeClients: config.allowNativeClients,
     ipAllowlist: config.ipAllowlist,
     ipDenylist: config.ipDenylist,
     csrfRequireDoubleSubmit: config.csrfRequireDoubleSubmit,
@@ -577,6 +578,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         baseUrl: config.authBaseUrl,
         nodeEnv: config.nodeEnv,
         trustedOrigins: config.authTrustedOrigins,
+        allowNativeClients: config.allowNativeClients,
         sessionIdleTtlSeconds: config.sessionIdleTtlSeconds,
         sessionAbsoluteTtlSeconds: config.sessionAbsoluteTtlSeconds,
         ...(config.googleClientId ? { googleClientId: config.googleClientId } : {}),
@@ -585,6 +587,25 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
           ? { onSendResetPassword: options.onSendResetPassword }
           : {}),
       });
+
+    setBearerVerifier(async (request) => {
+      const authHeader = request.headers.authorization;
+      if (
+        typeof authHeader !== 'string' ||
+        !authHeader.trim().toLowerCase().startsWith('bearer ')
+      ) {
+        return false;
+      }
+      const headers = new Headers();
+      headers.set('authorization', authHeader.trim());
+      const session = await authAdapter.getSession(headers);
+      if (!session) {
+        return false;
+      }
+      request.authSession = session;
+      request.actorId = session.user.id;
+      return true;
+    });
 
     const securityPolicyService = new SecurityPolicyService(db, {
       ...(config.bootstrapToken ? { bootstrapToken: config.bootstrapToken } : {}),
@@ -643,6 +664,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       expectedOrigins: buildTrustedOrigins({
         baseUrl: config.authBaseUrl,
         nodeEnv: config.nodeEnv,
+        allowNativeClients: config.allowNativeClients,
         extraOrigins: config.authTrustedOrigins,
       }),
     });
@@ -655,6 +677,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       securityPolicyService,
       mfaService,
       rateLimitService,
+      { allowNativeClients: config.allowNativeClients },
     );
     registerPermissionRoutes(app, permissionsService);
     registerSharingRoutes(
@@ -682,6 +705,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       scimService,
       authAdapter,
       instanceConfigService,
+      { allowNativeClients: config.allowNativeClients },
     );
 
     const teamspacesService = new TeamspacesService(db, identityService);
@@ -817,7 +841,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         securityPolicyService,
         authAdapter,
         rateLimitService,
-        allowedOrigins: config.corsAllowedOrigins,
+        allowedOrigins,
         trustProxy: config.trustProxy,
         requireAuth: config.requireAuth,
         allowActorSpoofing: config.allowActorSpoofing,
@@ -877,6 +901,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
         } else if (
           routeUrl.includes('/members/') ||
           routeUrl === '/api/auth/logout' ||
+          routeUrl === '/api/auth/sign-out' ||
           routeUrl.includes('/sessions')
         ) {
           const targetUserId = params['userId'] ?? request.authSession?.user.id;

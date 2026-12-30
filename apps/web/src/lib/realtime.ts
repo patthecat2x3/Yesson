@@ -16,7 +16,41 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readNavigatorOnline } from '../hooks/useNetworkStatus';
 import { isBroadcastOrigin, isIndexedDbOrigin } from './offline-yjs';
-import { getDerivedWsUrl, getSameOriginWsUrl, normalizeWsUrl } from './server-config';
+import {
+  getDerivedWsUrl,
+  getNativeSessionToken,
+  getSameOriginWsUrl,
+  normalizeWsUrl,
+  subscribeNativeSessionToken,
+} from './server-config';
+
+/**
+ * Resolves the Hocuspocus authentication token:
+ * 1. Explicit caller override (`token`),
+ * 2. Native Tauri Bearer session token (`getNativeSessionToken()`),
+ * 3. Same-origin cookie fallback (`'cookie-session'`).
+ */
+export function resolveRealtimeAuthToken(explicitToken?: string): string {
+  if (explicitToken && explicitToken.trim().length > 0) {
+    return explicitToken.trim();
+  }
+  const nativeToken = getNativeSessionToken();
+  if (nativeToken) {
+    return nativeToken;
+  }
+  return 'cookie-session';
+}
+
+function useLiveNativeSessionToken(): string | null {
+  const [nativeToken, setNativeToken] = useState<string | null>(() => getNativeSessionToken());
+  useEffect(() => {
+    setNativeToken(getNativeSessionToken());
+    return subscribeNativeSessionToken(() => {
+      setNativeToken(getNativeSessionToken());
+    });
+  }, []);
+  return nativeToken;
+}
 
 export type OfflineSyncBadgeState = 'synced' | 'offline' | 'syncing';
 
@@ -114,6 +148,8 @@ export function usePageRealtime({
   enabled = true,
 }: UsePageRealtimeOptions): PageRealtimeState {
   const isOnline = isOnlineProp ?? readNavigatorOnline();
+  const liveNativeToken = useLiveNativeSessionToken();
+  const effectiveToken = token ?? liveNativeToken ?? 'cookie-session';
   const resolvedWsUrl =
     wsUrl !== undefined ? wsUrl : getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs });
   const canConnectRemote =
@@ -205,7 +241,7 @@ export function usePageRealtime({
       document: ydoc,
       awareness: localAwareness,
       connect: isOnlineRef.current,
-      token: token ?? 'cookie-session',
+      token: effectiveToken,
       onConnect() {
         setConnected(true);
       },
@@ -232,7 +268,7 @@ export function usePageRealtime({
       setConnected(false);
       setWsSynced(false);
     };
-  }, [canConnectRemote, localAwareness, pageId, resolvedWsUrl, token, workspaceId, ydoc]);
+  }, [canConnectRemote, effectiveToken, localAwareness, pageId, resolvedWsUrl, workspaceId, ydoc]);
 
   // Pause/resume WS transport on offline/online transitions without recreating provider or Awareness
   useEffect(() => {
@@ -320,6 +356,8 @@ export function useDatabaseRealtime({
   allowSameOriginWs = false,
   onEvent,
 }: UseDatabaseRealtimeOptions): { connected: boolean } {
+  const liveNativeToken = useLiveNativeSessionToken();
+  const effectiveToken = token ?? liveNativeToken ?? 'cookie-session';
   const resolvedWsUrl =
     wsUrl !== undefined ? wsUrl : getRealtimeWsUrl({ allowSameOriginFallback: allowSameOriginWs });
   const canConnectRemote =
@@ -338,7 +376,7 @@ export function useDatabaseRealtime({
     const provider = new HocuspocusProvider({
       url: resolvedWsUrl,
       name: roomName,
-      token: token ?? 'cookie-session',
+      token: effectiveToken,
       onConnect() {
         setConnected(true);
       },
@@ -362,7 +400,7 @@ export function useDatabaseRealtime({
       provider.destroy();
       setConnected(false);
     };
-  }, [canConnectRemote, collectionId, resolvedWsUrl, token, workspaceId]);
+  }, [canConnectRemote, collectionId, effectiveToken, resolvedWsUrl, workspaceId]);
 
   return { connected };
 }

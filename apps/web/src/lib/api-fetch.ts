@@ -4,6 +4,7 @@ import {
   isFirstPartyApiUrl,
   resolveFirstPartyApiOrigin,
 } from './csrf';
+import { getNativeSessionToken } from './server-config';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -167,10 +168,20 @@ export async function apiFetch(
   const credentials: RequestCredentials = init?.credentials ?? 'include';
   const targetOrigin = resolveFirstPartyApiOrigin(input);
 
+  const hadExplicitAuth = hasHeaderCaseInsensitive(resolvedHeaders, 'authorization');
+  const nativeBearerToken = hadExplicitAuth ? null : getNativeSessionToken(targetOrigin);
+  if (nativeBearerToken) {
+    resolvedHeaders = withAddedHeader(
+      resolvedHeaders,
+      'Authorization',
+      `Bearer ${nativeBearerToken}`,
+    );
+  }
+
   const isMutating = MUTATING_METHODS.has(method);
   const hadExplicitCsrf = hasHeaderCaseInsensitive(resolvedHeaders, CSRF_HEADER_NAME);
 
-  if (isMutating && !hadExplicitCsrf) {
+  if (isMutating && !hadExplicitCsrf && !nativeBearerToken) {
     const token = await resolveCsrfTokenForOrigin(targetOrigin, fetchImpl);
     if (token) {
       resolvedHeaders = withAddedHeader(resolvedHeaders, CSRF_HEADER_NAME, token);

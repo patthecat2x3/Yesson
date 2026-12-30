@@ -52,7 +52,7 @@ import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { PermissionsService } from '../permissions/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import type { RateLimitService } from '../security/rate-limit-service.js';
-import type { AuthAdapter } from './auth-adapter.js';
+import { type AuthAdapter, isNativeTauriOrigin } from './auth-adapter.js';
 import type { MfaService } from './mfa-service.js';
 import type { IdentityService } from './service.js';
 import { parseOrThrow } from '../../lib/helpers.js';
@@ -82,6 +82,36 @@ function requireAuthenticatedSession(request: FastifyRequest) {
   return request.authSession;
 }
 
+function isAllowlistedNativeOriginRequest(
+  request: FastifyRequest,
+  allowNativeClients: boolean,
+): boolean {
+  if (!allowNativeClients) return false;
+  const origin = typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
+  return isNativeTauriOrigin(origin);
+}
+
+async function resolveNativeSessionTokenForRequest(
+  request: FastifyRequest,
+  authAdapter: AuthAdapter,
+  sessionId: string,
+  allowNativeClients: boolean,
+): Promise<string | undefined> {
+  if (!isAllowlistedNativeOriginRequest(request, allowNativeClients)) {
+    return undefined;
+  }
+  const fromAdapter = await authAdapter.getSessionTokenById?.(sessionId);
+  if (fromAdapter) {
+    return fromAdapter;
+  }
+  const authHeader = request.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.trim().toLowerCase().startsWith('bearer ')) {
+    const raw = authHeader.trim().slice(7).trim();
+    if (raw.length > 0) return raw;
+  }
+  return undefined;
+}
+
 export function registerIdentityRoutes(
   app: FastifyInstance,
   identityService: IdentityService,
@@ -90,7 +120,9 @@ export function registerIdentityRoutes(
   securityPolicyService?: SecurityPolicyService,
   mfaService?: MfaService,
   rateLimitService?: RateLimitService,
+  options: { allowNativeClients?: boolean } = {},
 ): void {
+  const allowNativeClients = options.allowNativeClients !== false;
   // ---------------------------------------------------------------------------
   // Authentication (Better Auth behind AuthAdapter)
   // ---------------------------------------------------------------------------
@@ -104,10 +136,15 @@ export function registerIdentityRoutes(
       });
     }
     applySetCookieHeaders(reply, result.setCookieHeaders);
+    const nativeToken =
+      isAllowlistedNativeOriginRequest(request, allowNativeClients) && result.token
+        ? result.token
+        : undefined;
     return reply.status(201).send(
       AuthSessionResponseSchema.parse({
         user: result.user,
         session: result.session,
+        ...(nativeToken ? { token: nativeToken } : {}),
       }),
     );
   });
@@ -203,10 +240,15 @@ export function registerIdentityRoutes(
       breakGlass: Boolean(body.break_glass),
     });
     applySetCookieHeaders(reply, result.setCookieHeaders);
+    const nativeToken =
+      isAllowlistedNativeOriginRequest(request, allowNativeClients) && result.token
+        ? result.token
+        : undefined;
     return reply.status(200).send(
       AuthSessionResponseSchema.parse({
         user: result.user,
         session: result.session,
+        ...(nativeToken ? { token: nativeToken } : {}),
       }),
     );
   });
@@ -367,7 +409,18 @@ export function registerIdentityRoutes(
         if (rateLimitService) {
           await rateLimitService.clearAuthFailures('mfa', authSession.user.id);
         }
-        return reply.status(200).send(TotpVerifyResponseSchema.parse(result));
+        const nativeToken = await resolveNativeSessionTokenForRequest(
+          request,
+          authAdapter,
+          authSession.session.id,
+          allowNativeClients,
+        );
+        return reply.status(200).send(
+          TotpVerifyResponseSchema.parse({
+            ...result,
+            ...(nativeToken ? { token: nativeToken } : {}),
+          }),
+        );
       } catch (err) {
         if (err instanceof HttpError && err.statusCode === 401 && rateLimitService) {
           const failure = await rateLimitService.recordAuthFailure('mfa', authSession.user.id);
@@ -450,7 +503,18 @@ export function registerIdentityRoutes(
         if (rateLimitService) {
           await rateLimitService.clearAuthFailures('mfa', authSession.user.id);
         }
-        return reply.status(200).send(RecoveryCodeVerifyResponseSchema.parse(result));
+        const nativeToken = await resolveNativeSessionTokenForRequest(
+          request,
+          authAdapter,
+          authSession.session.id,
+          allowNativeClients,
+        );
+        return reply.status(200).send(
+          RecoveryCodeVerifyResponseSchema.parse({
+            ...result,
+            ...(nativeToken ? { token: nativeToken } : {}),
+          }),
+        );
       } catch (err) {
         if (err instanceof HttpError && err.statusCode === 401 && rateLimitService) {
           const failure = await rateLimitService.recordAuthFailure('mfa', authSession.user.id);
@@ -539,7 +603,18 @@ export function registerIdentityRoutes(
         response: body.response,
         sessionId: authSession.session.id,
       });
-      return reply.status(200).send(PasskeyAuthVerifyResponseSchema.parse(result));
+      const nativeToken = await resolveNativeSessionTokenForRequest(
+        request,
+        authAdapter,
+        authSession.session.id,
+        allowNativeClients,
+      );
+      return reply.status(200).send(
+        PasskeyAuthVerifyResponseSchema.parse({
+          ...result,
+          ...(nativeToken ? { token: nativeToken } : {}),
+        }),
+      );
     });
   }
 

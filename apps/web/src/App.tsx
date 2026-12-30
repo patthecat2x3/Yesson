@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AppShellModals } from './components/AppShellModals';
 import { AuthGateView, FirstRunBootstrapView } from './components/auth';
 import { DesktopTabBar } from './components/DesktopTabBar';
@@ -6,6 +6,7 @@ import { HostingPortalView } from './components/hosting';
 import { PageTreeSidebar } from './components/PageTreeSidebar';
 import { PublicPageView } from './components/PublicPageView';
 import { StandaloneFormView } from './components/StandaloneFormView';
+import { StartupModePicker } from './components/StartupModePicker';
 import { TopBar } from './components/TopBar';
 import { WorkspaceCanvas } from './components/WorkspaceCanvas';
 import { useAuthSession } from './hooks/useAuthSession';
@@ -33,9 +34,13 @@ export function App() {
   }, []);
 
   const [currentUser, setCurrentUser] = useState<WorkspacePerson>(DEFAULT_WORKSPACE_PEOPLE[0]!);
+  const reloadWorkspaceRef = useRef<(() => Promise<void>) | null>(null);
 
   const auth = useAuthSession({
     onAuthenticatedUser: (person) => setCurrentUser(person),
+    onAuthUnlocked: () => {
+      void reloadWorkspaceRef.current?.();
+    },
   });
 
   const overlay = useOverlayManager({
@@ -57,6 +62,7 @@ export function App() {
     pushToast: overlay.pushToast,
     onAuthUnauthorized: auth.handleSessionInvalidated,
   });
+  reloadWorkspaceRef.current = workspace.reloadWorkspaceAdapter;
 
   const resolvedActivePage =
     workspace.activePages.find((p) => p.id === overlay.activePageId) ?? workspace.activePages[0]!;
@@ -125,6 +131,7 @@ export function App() {
     setNotifications: collab.setNotifications,
     loadStatus: workspace.loadStatus,
     reloadWorkspaceAdapter: workspace.reloadWorkspaceAdapter,
+    refreshAuthSession: auth.refreshAuthSession,
     setHealth: workspace.setHealth,
     setMeta: workspace.setMeta,
     setStatusError: workspace.setStatusError,
@@ -213,6 +220,22 @@ export function App() {
       >
         Loading workspace...
       </div>
+    );
+  }
+
+  if (auth.gate === 'startup_picker') {
+    return (
+      <StartupModePicker
+        resolvedTheme={resolvedTheme}
+        onToggleTheme={toggleThemeQuick}
+        isNativeApp={desktop.isNativeApp}
+        desktopConfig={desktop.desktopConfig}
+        unreachableServerUrl={auth.unreachableServerUrl}
+        onConnectServer={auth.connectToServerOrigin}
+        onSaveDesktopConfig={desktop.isNativeApp ? desktop.handleApplyDesktopConfig : undefined}
+        onOpenHostingPortal={overlay.handleOpenHostingPortal}
+        onContinueLocalOnly={auth.enterLocalOnlyMode}
+      />
     );
   }
 
@@ -489,6 +512,11 @@ export function App() {
             onToggleIncludeSubpagesOffline={() =>
               pagesCtrl.handleToggleIncludeSubpagesOffline(activePage.id)
             }
+            isLocalOnlyMode={
+              workspace.adapterMode === 'local-offline' &&
+              (auth.localOnlyOptIn || desktop.isNativeApp || Boolean(import.meta.env.PROD))
+            }
+            onConnectServer={auth.openStartupModePicker}
           />
 
           <WorkspaceCanvas

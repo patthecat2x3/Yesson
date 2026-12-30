@@ -271,16 +271,24 @@ export async function authenticateHocuspocusRoom(
         }
       }
     } else if (authAdapter) {
+      const trimmedToken = data.token.trim();
+      const hasBearerPrefix = trimmedToken.toLowerCase().startsWith('bearer ');
+      const rawCredential = hasBearerPrefix ? trimmedToken.slice(7).trim() : trimmedToken;
+      const looksLikeSessionCookie =
+        !hasBearerPrefix &&
+        /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(rawCredential);
       const headers = new Headers();
-      if (data.token.includes('=')) {
-        headers.set('cookie', data.token);
-      } else {
-        headers.set('authorization', `Bearer ${data.token}`);
+      if (looksLikeSessionCookie) {
+        headers.set('cookie', rawCredential);
+      } else if (rawCredential.length > 0) {
+        headers.set('authorization', `Bearer ${rawCredential}`);
       }
-      const session = await authAdapter.getSession(headers);
-      if (session) {
-        actorId = session.user.id;
-        sessionMfaVerifiedAt = session.session.mfa_verified_at ?? null;
+      if (headers.has('cookie') || headers.has('authorization')) {
+        const session = await authAdapter.getSession(headers);
+        if (session) {
+          actorId = session.user.id;
+          sessionMfaVerifiedAt = session.session.mfa_verified_at ?? null;
+        }
       }
     }
   }

@@ -1850,6 +1850,7 @@ export const InstanceBootstrapResponseSchema = z
     session: AuthSessionInfoSchema,
     workspace: WorkspaceSchema,
     member: WorkspaceMemberSchema,
+    token: z.string().min(1).optional(),
   })
   .openapi('InstanceBootstrapResponse');
 

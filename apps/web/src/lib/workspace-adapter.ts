@@ -187,9 +187,21 @@ export function getOrCreateLocalActorUuid(): string {
   }
 }
 
-export async function probeServerHealth(timeoutMs = 1200): Promise<boolean> {
-  if (isExplicitLocalModeRequested()) return false;
-  if (typeof fetch !== 'function') return false;
+export interface ServerHealthProbeResult {
+  online: boolean;
+  /** True only when Vite dev server's `/health` proxy returned `{ status: 'offline', mode: 'local-offline' }`. */
+  isViteDevOfflineFallback: boolean;
+}
+
+export async function probeServerHealthDetailed(
+  timeoutMs = 1200,
+): Promise<ServerHealthProbeResult> {
+  if (isExplicitLocalModeRequested()) {
+    return { online: false, isViteDevOfflineFallback: false };
+  }
+  if (typeof fetch !== 'function') {
+    return { online: false, isViteDevOfflineFallback: false };
+  }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer =
     controller !== null ? globalThis.setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -199,14 +211,24 @@ export async function probeServerHealth(timeoutMs = 1200): Promise<boolean> {
       method: 'GET',
       ...(controller ? { signal: controller.signal } : {}),
     });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { status?: string };
-    return data?.status === 'ok';
+    if (!res.ok) return { online: false, isViteDevOfflineFallback: false };
+    const data = (await res.json()) as { status?: string; mode?: string };
+    if (data?.status === 'ok') {
+      return { online: true, isViteDevOfflineFallback: false };
+    }
+    const isViteFallback =
+      !serverRoot && data?.status === 'offline' && data?.mode === 'local-offline';
+    return { online: false, isViteDevOfflineFallback: isViteFallback };
   } catch {
-    return false;
+    return { online: false, isViteDevOfflineFallback: false };
   } finally {
     if (timer !== null) globalThis.clearTimeout(timer);
   }
+}
+
+export async function probeServerHealth(timeoutMs = 1200): Promise<boolean> {
+  const result = await probeServerHealthDetailed(timeoutMs);
+  return result.online;
 }
 
 export async function resolveServerActorId(): Promise<string | null> {

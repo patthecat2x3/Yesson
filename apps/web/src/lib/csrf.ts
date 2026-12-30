@@ -1,4 +1,4 @@
-import { getServerRootUrl } from './server-config';
+import { getNativeSessionToken, getServerRootUrl } from './server-config';
 
 export const CSRF_COOKIE_NAME = 'yesson_csrf';
 export const CSRF_HEADER_NAME = 'X-CSRF-Token';
@@ -106,21 +106,27 @@ export function installCsrfFetchInterceptor(): void {
     ).toUpperCase();
 
     const credentials: RequestCredentials = init?.credentials ?? 'include';
+    const targetOrigin = resolveFirstPartyApiOrigin(input);
+    const headers = new Headers(
+      init?.headers ??
+        (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined),
+    );
+    const nativeBearerToken = headers.has('Authorization')
+      ? null
+      : getNativeSessionToken(targetOrigin);
+    if (nativeBearerToken) {
+      headers.set('Authorization', `Bearer ${nativeBearerToken}`);
+    }
 
     if (!MUTATING_METHODS.has(method)) {
       return nativeFetch(input, {
         ...init,
         credentials,
+        ...(nativeBearerToken ? { headers } : {}),
       });
     }
 
-    const headers = new Headers(
-      init?.headers ??
-        (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined),
-    );
-
-    if (!headers.has(CSRF_HEADER_NAME)) {
-      const targetOrigin = resolveFirstPartyApiOrigin(input);
+    if (!headers.has(CSRF_HEADER_NAME) && !nativeBearerToken) {
       const isSameOrigin =
         Boolean(window.location?.origin) &&
         window.location.origin.toLowerCase() === targetOrigin.toLowerCase();

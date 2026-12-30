@@ -32,7 +32,7 @@ import {
 } from '@yesson/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
-import type { AuthAdapter } from '../identity/auth-adapter.js';
+import { type AuthAdapter, isNativeTauriOrigin } from '../identity/auth-adapter.js';
 import { resolveRequestActorId } from '../permissions/request-context.js';
 import type { InstanceSecurityConfigService } from './instance-config-service.js';
 import { isRemoteRequest } from './local-only-guard.js';
@@ -91,7 +91,9 @@ export function registerSecurityRoutes(
   scimService: ScimService,
   authAdapter?: AuthAdapter,
   instanceConfigService?: InstanceSecurityConfigService,
+  options: { allowNativeClients?: boolean } = {},
 ): void {
+  const allowNativeClients = options.allowNativeClients !== false;
   // Content-type parsers for SCIM (`application/scim+json`) and SAML HTTP-POST (`application/x-www-form-urlencoded`)
   if (!app.hasContentTypeParser('application/scim+json')) {
     app.addContentTypeParser('application/scim+json', { parseAs: 'string' }, (_req, body, done) => {
@@ -419,17 +421,26 @@ export function registerSecurityRoutes(
       typeof request.headers['x-bootstrap-token'] === 'string'
         ? request.headers['x-bootstrap-token']
         : undefined;
-    const { response, setCookieHeaders } = await policyService.bootstrapFirstInstanceAdmin(
-      {
-        ...body,
-        ...(body.bootstrap_token === undefined && headerToken !== undefined
-          ? { bootstrap_token: headerToken }
-          : {}),
-      },
-      authAdapter,
-    );
+    const { response, setCookieHeaders, sessionToken } =
+      await policyService.bootstrapFirstInstanceAdmin(
+        {
+          ...body,
+          ...(body.bootstrap_token === undefined && headerToken !== undefined
+            ? { bootstrap_token: headerToken }
+            : {}),
+        },
+        authAdapter,
+      );
     applySetCookieHeaders(reply, setCookieHeaders);
-    return reply.status(201).send(InstanceBootstrapResponseSchema.parse(response));
+    const origin = typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
+    const includeNativeToken =
+      allowNativeClients && isNativeTauriOrigin(origin) && Boolean(sessionToken);
+    return reply.status(201).send(
+      InstanceBootstrapResponseSchema.parse({
+        ...response,
+        ...(includeNativeToken && sessionToken ? { token: sessionToken } : {}),
+      }),
+    );
   });
 
   // ---------------------------------------------------------------------------

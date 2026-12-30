@@ -75,6 +75,7 @@ export interface ServerConfig {
   authBaseUrl: string;
   authTrustedOrigins: string[];
   corsAllowedOrigins: string[];
+  allowNativeClients: boolean;
   trustProxy: TrustProxyConfig;
   ipAllowlist: string[];
   ipDenylist: string[];
@@ -417,6 +418,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ? Array.from(new Set(policyNet.cors_allowed_origins.map((o) => normalizeOrigin(o))))
     : [];
   const corsAllowedOrigins = policyCorsOrigins.length > 0 ? policyCorsOrigins : envCorsOrigins;
+  const allowNativeClients = env['ALLOW_NATIVE_CLIENTS'] !== 'false';
 
   const trustProxy: TrustProxyConfig = localOnly
     ? false
@@ -528,6 +530,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     authBaseUrl,
     authTrustedOrigins: parseTrustedOrigins(env['AUTH_TRUSTED_ORIGINS']),
     corsAllowedOrigins,
+    allowNativeClients,
     trustProxy,
     ipAllowlist,
     ipDenylist,

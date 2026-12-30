@@ -5,6 +5,7 @@ import 'katex/dist/katex.min.css';
 import { App } from './App.js';
 import { DatabaseStoreProvider } from './features/databases/store';
 import { installCsrfFetchInterceptor } from './lib/csrf';
+import { isNativeTauriApp } from './lib/desktop-bridge';
 import './index.css';
 
 installCsrfFetchInterceptor();
@@ -25,14 +26,22 @@ createRoot(rootEl).render(
 );
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const registerSw = () => {
-    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-      // Ignore service worker registration errors in unsupported contexts (e.g. Tauri custom protocol)
-    });
-  };
-  if (document.readyState === 'complete') {
-    registerSw();
+  if (isNativeTauriApp()) {
+    // Native Tauri WebViews load bundled assets directly; never register a PWA Service Worker.
+    void navigator.serviceWorker
+      .getRegistrations?.()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
   } else {
-    window.addEventListener('load', registerSw, { once: true });
+    const registerSw = () => {
+      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+        // Ignore service worker registration errors in unsupported contexts
+      });
+    };
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw, { once: true });
+    }
   }
 }

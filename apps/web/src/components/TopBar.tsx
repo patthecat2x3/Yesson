@@ -15,6 +15,7 @@ import {
   CloudDownload,
   FileDiff,
   Globe,
+  HardDrive,
   Link2,
   Lock,
   Menu,
@@ -165,6 +166,9 @@ export interface TopBarProps {
   activePageSubpageCount?: number | undefined;
   onToggleAvailableOffline?: (() => void) | undefined;
   onToggleIncludeSubpagesOffline?: (() => void) | undefined;
+  /** True when explicitly running in Local-Only (unsynced) mode; renders persistent badge + Connect CTA. */
+  isLocalOnlyMode?: boolean | undefined;
+  onConnectServer?: (() => void) | undefined;
 }
 
 export function TopBar({
@@ -251,6 +255,8 @@ export function TopBar({
   activePageSubpageCount = 0,
   onToggleAvailableOffline,
   onToggleIncludeSubpagesOffline,
+  isLocalOnlyMode = false,
+  onConnectServer,
 }: TopBarProps) {
   const topBarId = useId();
   const sharePopoverId = `${topBarId}-share-popover`;
@@ -518,12 +524,33 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right Cluster: Offline/Syncing badge, Edited <relative>, Share, Copy link, Comments, Star, Unified Updates & History, ... */}
+      {/* Right Cluster: Local-Only badge, Offline/Syncing badge, Edited <relative>, Share, Copy link, Comments, Star, Unified Updates & History, ... */}
       <div
         className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-300 ${
           isTyping ? 'opacity-15 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
         }`}
       >
+        {isLocalOnlyMode && (
+          <div
+            data-testid="topbar-local-only-badge"
+            className="mr-1 inline-flex h-6 shrink-0 items-center gap-1.5 rounded-[5px] border border-amber-600/30 bg-amber-500/15 pl-2 pr-1 text-[11.5px] font-medium text-amber-900 dark:border-amber-400/35 dark:bg-amber-950/60 dark:text-amber-200"
+          >
+            <HardDrive size={11.5} className="shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Local-Only (Not Syncing)</span>
+            <span className="sm:hidden">Local-Only</span>
+            {onConnectServer && (
+              <button
+                type="button"
+                data-testid="topbar-local-only-connect-btn"
+                onClick={onConnectServer}
+                className="ml-0.5 inline-flex h-4.5 items-center rounded-[4px] bg-[#1d6fcb] px-1.5 text-[11px] font-semibold text-white hover:bg-[#165cad] cursor-pointer"
+              >
+                Connect
+              </button>
+            )}
+          </div>
+        )}
+
         {offlineSyncState !== 'synced' && (
           <>
             <button

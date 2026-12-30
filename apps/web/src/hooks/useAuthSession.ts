@@ -6,6 +6,7 @@ import type {
   User,
 } from '@yesson/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearCachedCsrfTokens } from '../lib/api-fetch';
 import {
   getAuthSession,
   getBootstrapStatus,
@@ -13,15 +14,25 @@ import {
   probeServerRequiresAuth,
   signOut as apiSignOut,
 } from '../lib/auth';
+import { ensureNativeConfigHydrated, isNativeTauriApp } from '../lib/desktop-bridge';
+import {
+  clearNativeSessionToken,
+  getConfiguredServerOrigin,
+  getExplicitLocalOnlyOptIn,
+  isExplicitStartupPickerRequested,
+  setConfiguredServerOrigin,
+  setExplicitLocalOnlyOptIn,
+} from '../lib/server-config';
 import {
   isExplicitLocalModeRequested,
-  probeServerHealth,
+  probeServerHealthDetailed,
   writeStoredActiveWorkspaceId,
 } from '../lib/workspace-adapter';
 import type { WorkspacePerson } from '../types/inbox';
 
 export type AuthGateState =
   | 'checking'
+  | 'startup_picker'
   | 'local_offline'
   | 'bootstrap_required'
   | 'auth_required'
@@ -36,13 +47,29 @@ export interface AuthGateDecisionInput {
   bootstrapStatus: BootstrapStatusResponse | null;
   serverRequiresAuth: boolean;
   explicitAuthRouteRequested: boolean;
+  /** When true, unreachable/unconfigured boot renders StartupModePicker instead of silent local_offline. */
+  requireStartupModeChoice?: boolean;
+  /** True when the user explicitly opted into Local-Only mode on this device. */
+  explicitLocalOnlyOptIn?: boolean;
+  /** True when the user explicitly opened the Startup Mode Picker (e.g. Connect button or ?startup=picker). */
+  explicitStartupPickerRequested?: boolean;
 }
 
 /**
  * Pure state resolver mapping server/session/MFA/bootstrap probes to the exact UI gate.
  */
 export function resolveAuthGateState(input: AuthGateDecisionInput): AuthGateState {
+  if (input.explicitStartupPickerRequested) {
+    return 'startup_picker';
+  }
+
   if (!input.serverOnline) {
+    if (input.explicitLocalOnlyOptIn) {
+      return 'local_offline';
+    }
+    if (input.requireStartupModeChoice) {
+      return 'startup_picker';
+    }
     return 'local_offline';
   }
 
@@ -127,14 +154,19 @@ export interface UseAuthSessionOptions {
 
 export function useAuthSession(options: UseAuthSessionOptions = {}) {
   const initialIntent = readAuthQueryIntent();
-  const [gate, setGate] = useState<AuthGateState>(() =>
-    isExplicitLocalModeRequested() ? 'local_offline' : 'checking',
-  );
+  const initialStartupPicker = isExplicitStartupPickerRequested();
+  const [gate, setGate] = useState<AuthGateState>(() => {
+    if (initialStartupPicker) return 'startup_picker';
+    if (isExplicitLocalModeRequested()) return 'local_offline';
+    return 'checking';
+  });
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [mfaStatus, setMfaStatus] = useState<MfaStatusResponse | null>(null);
   const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatusResponse | null>(null);
   const [serverOnline, setServerOnline] = useState(false);
   const [serverRequiresAuth, setServerRequiresAuth] = useState(false);
+  const [localOnlyOptIn, setLocalOnlyOptIn] = useState<boolean>(() => getExplicitLocalOnlyOptIn());
+  const [unreachableServerUrl, setUnreachableServerUrl] = useState<string | null>(null);
   const [initialResetToken, setInitialResetToken] = useState<string | null>(
     initialIntent.initialResetToken,
   );
@@ -143,6 +175,9 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
   );
 
   const probeEpochRef = useRef(0);
+  const startupPickerForcedRef = useRef(initialStartupPicker);
+  const localOnlyOptInRef = useRef(localOnlyOptIn);
+  localOnlyOptInRef.current = localOnlyOptIn;
   const onAuthenticatedUserRef = useRef(options.onAuthenticatedUser);
   onAuthenticatedUserRef.current = options.onAuthenticatedUser;
   const onAuthUnlockedRef = useRef(options.onAuthUnlocked);
@@ -151,27 +186,94 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
   onSignedOutRef.current = options.onSignedOut;
 
   const refreshAuthSession = useCallback(
-    async (opts?: { forceAuthPrompt?: boolean; notifyUnlocked?: boolean }) => {
+    async (opts?: {
+      forceAuthPrompt?: boolean;
+      notifyUnlocked?: boolean;
+      exitStartupPicker?: boolean;
+    }) => {
       const epoch = ++probeEpochRef.current;
       const forcePrompt = opts?.forceAuthPrompt ?? explicitAuthRequested;
+      if (opts?.exitStartupPicker) {
+        startupPickerForcedRef.current = false;
+      }
+
+      // Always hydrate persisted native Tauri server config BEFORE probing `/health` (eliminates boot race)
+      let nativeLocalOptIn = false;
+      const isNative = isNativeTauriApp();
+      if (isNative) {
+        const nativeCfg = await ensureNativeConfigHydrated();
+        if (epoch !== probeEpochRef.current) return;
+        nativeLocalOptIn = Boolean(nativeCfg.onboardingCompleted && !nativeCfg.activeServerUrl);
+      }
+
+      if (startupPickerForcedRef.current) {
+        setGate('startup_picker');
+        return;
+      }
 
       if (isExplicitLocalModeRequested()) {
         setServerOnline(false);
+        setUnreachableServerUrl(null);
         setSession(null);
         setMfaStatus(null);
+        setLocalOnlyOptIn(true);
         setGate('local_offline');
         return;
       }
 
-      const online = await probeServerHealth(1200);
-      if (epoch !== probeEpochRef.current) return;
-      setServerOnline(online);
+      const configuredOrigin = getConfiguredServerOrigin();
+      const effectiveLocalOnlyOptIn =
+        localOnlyOptInRef.current || getExplicitLocalOnlyOptIn() || nativeLocalOptIn;
 
-      if (!online) {
+      // Native Tauri app with no configured server yet: show Startup Mode Picker (or explicit local-only)
+      if (isNative && !configuredOrigin) {
+        setServerOnline(false);
+        setUnreachableServerUrl(null);
         setSession(null);
         setMfaStatus(null);
-        setGate('local_offline');
+        if (effectiveLocalOnlyOptIn) {
+          setLocalOnlyOptIn(true);
+          setGate('local_offline');
+        } else {
+          setGate('startup_picker');
+        }
         return;
+      }
+
+      const healthProbe = await probeServerHealthDetailed(1200);
+      if (epoch !== probeEpochRef.current) return;
+      setServerOnline(healthProbe.online);
+
+      if (!healthProbe.online) {
+        setSession(null);
+        setMfaStatus(null);
+        setUnreachableServerUrl(configuredOrigin);
+        const requireStartupModeChoice =
+          isNative ||
+          Boolean(configuredOrigin) ||
+          Boolean(import.meta.env.PROD) ||
+          !healthProbe.isViteDevOfflineFallback;
+        const nextGate = resolveAuthGateState({
+          serverOnline: false,
+          session: null,
+          mfaStatus: null,
+          bootstrapStatus: null,
+          serverRequiresAuth: false,
+          explicitAuthRouteRequested: false,
+          requireStartupModeChoice,
+          explicitLocalOnlyOptIn: effectiveLocalOnlyOptIn && !configuredOrigin,
+        });
+        if (nextGate === 'local_offline' && effectiveLocalOnlyOptIn) {
+          setLocalOnlyOptIn(true);
+        }
+        setGate(nextGate);
+        return;
+      }
+
+      setUnreachableServerUrl(null);
+      if (localOnlyOptInRef.current) {
+        setLocalOnlyOptIn(false);
+        setExplicitLocalOnlyOptIn(false);
       }
 
       const [bootStatus, currentSession] = await Promise.all([
@@ -198,7 +300,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
       }
 
       const nextGate = resolveAuthGateState({
-        serverOnline: online,
+        serverOnline: healthProbe.online,
         session: currentSession,
         mfaStatus: currentMfa,
         bootstrapStatus: bootStatus,
@@ -213,6 +315,8 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
         if (opts?.notifyUnlocked) {
           onAuthUnlockedRef.current?.();
         }
+      } else if (nextGate === 'anonymous_open' && opts?.notifyUnlocked) {
+        onAuthUnlockedRef.current?.();
       }
     },
     [explicitAuthRequested],
@@ -306,6 +410,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
     } catch {
       // Clear client state even if server session was already invalidated
     }
+    clearNativeSessionToken();
     setSession(null);
     setMfaStatus(null);
     if (serverOnline) {
@@ -318,6 +423,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
   }, [bootstrapStatus?.needs_bootstrap, serverOnline]);
 
   const handleSessionInvalidated = useCallback(() => {
+    clearNativeSessionToken();
     setSession(null);
     setMfaStatus(null);
     if (serverOnline) {
@@ -333,6 +439,35 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
     setGate(bootstrapStatus?.needs_bootstrap ? 'bootstrap_required' : 'auth_required');
   }, [bootstrapStatus?.needs_bootstrap]);
 
+  const openStartupModePicker = useCallback(() => {
+    startupPickerForcedRef.current = true;
+    setGate('startup_picker');
+  }, []);
+
+  const enterLocalOnlyMode = useCallback(() => {
+    startupPickerForcedRef.current = false;
+    setExplicitLocalOnlyOptIn(true);
+    setLocalOnlyOptIn(true);
+    setUnreachableServerUrl(null);
+    setServerOnline(false);
+    setSession(null);
+    setMfaStatus(null);
+    setGate('local_offline');
+  }, []);
+
+  const connectToServerOrigin = useCallback(
+    async (origin: string, wsUrl?: string | null) => {
+      startupPickerForcedRef.current = false;
+      setExplicitLocalOnlyOptIn(false);
+      setLocalOnlyOptIn(false);
+      clearCachedCsrfTokens();
+      setConfiguredServerOrigin(origin, wsUrl ?? null);
+      setGate('checking');
+      await refreshAuthSession({ notifyUnlocked: true });
+    },
+    [refreshAuthSession],
+  );
+
   const canHydrateWorkspace =
     gate === 'local_offline' || gate === 'authenticated' || gate === 'anonymous_open';
 
@@ -344,6 +479,8 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
     bootstrapStatus,
     serverOnline,
     serverRequiresAuth,
+    localOnlyOptIn,
+    unreachableServerUrl,
     initialResetToken,
     canHydrateWorkspace,
     refreshAuthSession,
@@ -354,6 +491,9 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
     handleSignOut,
     handleSessionInvalidated,
     openSignInPrompt,
+    openStartupModePicker,
+    enterLocalOnlyMode,
+    connectToServerOrigin,
   };
 }
 

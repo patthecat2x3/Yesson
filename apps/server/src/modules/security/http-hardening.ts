@@ -3,7 +3,11 @@ import net from 'node:net';
 import cors from '@fastify/cors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError } from '../blocks/errors.js';
-import { buildTrustedOrigins } from '../identity/auth-adapter.js';
+import {
+  NATIVE_TAURI_ORIGINS,
+  buildTrustedOrigins,
+  isNativeTauriOrigin,
+} from '../identity/auth-adapter.js';
 
 export const CSRF_COOKIE_NAME = 'yesson_csrf';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -25,17 +29,21 @@ export interface ParsedCidrRule {
   prefixLen: number;
 }
 
+export type BearerTokenVerifier = (request: FastifyRequest) => Promise<boolean>;
+
 export interface HttpHardeningOptions {
   authSecret: string;
   authBaseUrl: string;
   nodeEnv: string;
   corsAllowedOrigins?: readonly string[];
   authTrustedOrigins?: readonly string[];
+  allowNativeClients?: boolean;
   ipAllowlist?: readonly string[];
   ipDenylist?: readonly string[];
   csrfRequireDoubleSubmit: boolean;
   hstsMaxAgeSeconds?: number;
   usercontentOrigin?: string;
+  verifyBearerToken?: BearerTokenVerifier;
   now?: () => number;
 }
 
@@ -99,13 +107,21 @@ export function resolveCorsAllowedOrigins(params: {
   authBaseUrl: string;
   authTrustedOrigins?: readonly string[];
   nodeEnv: string;
+  allowNativeClients?: boolean;
 }): string[] {
+  const allowNative = params.allowNativeClients !== false;
   if (params.configuredOrigins && params.configuredOrigins.length > 0) {
-    return Array.from(new Set(params.configuredOrigins.map((o) => normalizeOrigin(o))));
+    const merged = [
+      ...params.configuredOrigins,
+      ...(params.authBaseUrl ? [params.authBaseUrl] : []),
+      ...(allowNative ? NATIVE_TAURI_ORIGINS : []),
+    ];
+    return Array.from(new Set(merged.map((o) => normalizeOrigin(o))));
   }
   const defaults = buildTrustedOrigins({
     baseUrl: params.authBaseUrl,
     nodeEnv: params.nodeEnv,
+    allowNativeClients: allowNative,
     ...(params.authTrustedOrigins ? { extraOrigins: [...params.authTrustedOrigins] } : {}),
   });
   return Array.from(new Set(defaults.map((o) => normalizeOrigin(o))));
@@ -556,12 +572,19 @@ function buildDefaultCspForPath(pathOnly: string, usercontentOrigin?: string): s
 export async function registerHttpHardening(
   app: FastifyInstance,
   options: HttpHardeningOptions,
-): Promise<{ allowedOrigins: readonly string[] }> {
+): Promise<{
+  allowedOrigins: readonly string[];
+  setBearerVerifier: (verifier: BearerTokenVerifier) => void;
+}> {
+  const allowNativeClients = options.allowNativeClients !== false;
+  let bearerVerifier: BearerTokenVerifier | undefined = options.verifyBearerToken;
+
   const allowedOrigins = resolveCorsAllowedOrigins({
     ...(options.corsAllowedOrigins ? { configuredOrigins: options.corsAllowedOrigins } : {}),
     authBaseUrl: options.authBaseUrl,
     ...(options.authTrustedOrigins ? { authTrustedOrigins: options.authTrustedOrigins } : {}),
     nodeEnv: options.nodeEnv,
+    allowNativeClients,
   });
   const allowedOriginSet = new Set<string>(allowedOrigins);
 
@@ -649,7 +672,8 @@ export async function registerHttpHardening(
     }
 
     const cookies = parseCookieHeader(request.headers.cookie);
-    const cookieAuthenticated = Boolean(request.authSession) || hasSessionCookie(cookies);
+    const hasCookieSession = hasSessionCookie(cookies);
+    const cookieAuthenticated = hasCookieSession;
 
     const rawSecFetchSite = request.headers['sec-fetch-site'];
     const secFetchSite =
@@ -665,6 +689,11 @@ export async function registerHttpHardening(
         : Array.isArray(rawCsrfHeader)
           ? rawCsrfHeader[0]?.trim()
           : undefined;
+    const rawAuthorization = request.headers.authorization;
+    const hasBearerHeader =
+      typeof rawAuthorization === 'string' &&
+      rawAuthorization.trim().toLowerCase().startsWith('bearer ') &&
+      rawAuthorization.trim().length > 7;
 
     const selfOrigin = getRequestSelfOrigin(request);
     const isOriginTrusted = (candidate: string | null): boolean => {
@@ -677,9 +706,32 @@ export async function registerHttpHardening(
     // Layer A: Sec-Fetch-Site validation (always enforced when header is present)
     if (secFetchSite) {
       if (secFetchSite === 'cross-site') {
-        throw new HttpError(403, 'forbidden', 'Cross-site state-changing request rejected (CSRF)', {
-          reason: 'csrf_sec_fetch_site',
-        });
+        const normalizedOrigin = tryNormalizeOrigin(originHeader);
+        const isAllowlistedNativeOrigin =
+          allowNativeClients &&
+          normalizedOrigin !== null &&
+          isNativeTauriOrigin(normalizedOrigin) &&
+          allowedOriginSet.has(normalizedOrigin);
+        let hasVerifiedBearer = false;
+        if (!hasCookieSession && hasBearerHeader) {
+          if (request.authSession) {
+            hasVerifiedBearer = true;
+          } else if (bearerVerifier) {
+            hasVerifiedBearer = await bearerVerifier(request);
+          }
+        }
+        const allowCrossSiteNativeOrBearer =
+          !hasCookieSession && (hasVerifiedBearer || isAllowlistedNativeOrigin);
+        if (!allowCrossSiteNativeOrBearer) {
+          throw new HttpError(
+            403,
+            'forbidden',
+            'Cross-site state-changing request rejected (CSRF)',
+            {
+              reason: 'csrf_sec_fetch_site',
+            },
+          );
+        }
       }
       if (secFetchSite === 'same-site') {
         const normalizedOrigin = tryNormalizeOrigin(originHeader);
@@ -825,5 +877,10 @@ export async function registerHttpHardening(
     return payload;
   });
 
-  return { allowedOrigins };
+  return {
+    allowedOrigins,
+    setBearerVerifier: (verifier: BearerTokenVerifier) => {
+      bearerVerifier = verifier;
+    },
+  };
 }

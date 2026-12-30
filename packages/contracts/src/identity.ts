@@ -91,6 +91,7 @@ export const AuthSessionResponseSchema = z
   .object({
     user: UserSchema,
     session: AuthSessionInfoSchema,
+    token: z.string().min(1).optional(),
   })
   .openapi('AuthSessionResponse');
 
@@ -410,6 +411,7 @@ export const TotpVerifyResponseSchema = z
     enabled: z.literal(true),
     mfa_verified_at: z.string().datetime(),
     recovery_codes: z.array(z.string()).optional(),
+    token: z.string().min(1).optional(),
   })
   .openapi('TotpVerifyResponse');
 
@@ -444,6 +446,7 @@ export const RecoveryCodeVerifyResponseSchema = z
     verified: z.literal(true),
     recovery_codes_remaining: z.number().int().nonnegative(),
     mfa_verified_at: z.string().datetime(),
+    token: z.string().min(1).optional(),
   })
   .openapi('RecoveryCodeVerifyResponse');
 
@@ -506,6 +509,7 @@ export const PasskeyAuthVerifyResponseSchema = z
     verified: z.literal(true),
     credential_id: z.string().min(1),
     mfa_verified_at: z.string().datetime(),
+    token: z.string().min(1).optional(),
   })
   .openapi('PasskeyAuthVerifyResponse');
 

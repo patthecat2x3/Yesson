@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isDesktopApp } from '../lib/desktop-bridge';
+import { isNativeTauriApp } from '../lib/desktop-bridge';
 
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms?: string[];
@@ -56,13 +56,13 @@ export interface PwaInstallState {
 export function usePwaInstallPrompt(): PwaInstallState {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(
-    () => isDesktopApp() || isRunningStandalone(),
+    () => isNativeTauriApp() || isRunningStandalone(),
   );
   const [isDismissed, setIsDismissed] = useState<boolean>(() => loadDismissed());
   const isIos = detectIosSafari();
 
   useEffect(() => {
-    if (typeof window === 'undefined' || isDesktopApp()) return;
+    if (typeof window === 'undefined' || isNativeTauriApp()) return;
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();

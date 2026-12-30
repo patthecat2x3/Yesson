@@ -9,9 +9,135 @@ export interface ServerProfile {
 const STORAGE_KEY_SERVER_URL = 'yesson.desktop.serverUrl';
 const STORAGE_KEY_WS_URL = 'yesson.desktop.wsUrl';
 const STORAGE_KEY_PROFILES = 'yesson.desktop.serverProfiles';
+const STORAGE_KEY_NATIVE_TOKENS = 'yesson.native.sessionTokens.v1';
+const STORAGE_KEY_STARTUP_MODE = 'yesson.startupMode.v1';
 
 let memoryServerOrigin: string | null = null;
 let memoryWsUrl: string | null = null;
+const memoryNativeTokensByOrigin = new Map<string, string>();
+const nativeTokenListeners = new Set<() => void>();
+
+function notifyNativeTokenListeners(): void {
+  for (const listener of nativeTokenListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+function normalizeTokenOriginKey(origin?: string | null): string {
+  const candidate = origin ?? getConfiguredServerOrigin() ?? getServerRootUrl();
+  if (!candidate || candidate.trim().length === 0) return '__same_origin__';
+  try {
+    return new URL(candidate).origin.toLowerCase();
+  } catch {
+    return candidate.trim().toLowerCase().replace(/\/+$/, '');
+  }
+}
+
+function readStoredNativeTokens(): Record<string, string> {
+  const raw = readLocalStorage(STORAGE_KEY_NATIVE_TOKENS);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.trim().length > 0) {
+        out[k.toLowerCase()] = v.trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredNativeTokens(tokens: Record<string, string>): void {
+  const entries = Object.entries(tokens).filter(([, v]) => v.trim().length > 0);
+  if (entries.length === 0) {
+    writeLocalStorage(STORAGE_KEY_NATIVE_TOKENS, null);
+    return;
+  }
+  writeLocalStorage(STORAGE_KEY_NATIVE_TOKENS, JSON.stringify(Object.fromEntries(entries)));
+}
+
+/**
+ * Retrieves the persisted native Bearer session token for the given (or active) server origin.
+ * Only populated when the server explicitly returns a native session token to an allowlisted Tauri origin.
+ */
+export function getNativeSessionToken(origin?: string | null): string | null {
+  const key = normalizeTokenOriginKey(origin);
+  const inMemory = memoryNativeTokensByOrigin.get(key);
+  if (inMemory) return inMemory;
+  const stored = readStoredNativeTokens()[key];
+  if (stored) {
+    memoryNativeTokensByOrigin.set(key, stored);
+    return stored;
+  }
+  return null;
+}
+
+/**
+ * Stores or clears the native Bearer session token for the given (or active) server origin.
+ */
+export function setNativeSessionToken(token: string | null, origin?: string | null): void {
+  const key = normalizeTokenOriginKey(origin);
+  const stored = readStoredNativeTokens();
+  const trimmed = token?.trim() ?? '';
+  if (trimmed.length > 0) {
+    memoryNativeTokensByOrigin.set(key, trimmed);
+    stored[key] = trimmed;
+  } else {
+    memoryNativeTokensByOrigin.delete(key);
+    delete stored[key];
+  }
+  writeStoredNativeTokens(stored);
+  notifyNativeTokenListeners();
+}
+
+export function clearNativeSessionToken(origin?: string | null): void {
+  if (origin !== undefined) {
+    setNativeSessionToken(null, origin);
+    return;
+  }
+  const activeKey = normalizeTokenOriginKey(null);
+  memoryNativeTokensByOrigin.delete(activeKey);
+  const stored = readStoredNativeTokens();
+  delete stored[activeKey];
+  writeStoredNativeTokens(stored);
+  notifyNativeTokenListeners();
+}
+
+export function subscribeNativeSessionToken(listener: () => void): () => void {
+  nativeTokenListeners.add(listener);
+  return () => {
+    nativeTokenListeners.delete(listener);
+  };
+}
+
+/**
+ * True when the user explicitly opted into Local-Only mode on this device
+ * (via Startup Mode Picker or `?mode=local|offline`).
+ */
+export function getExplicitLocalOnlyOptIn(): boolean {
+  const modeParam = readUrlQueryParam('mode');
+  if (modeParam === 'local' || modeParam === 'offline') {
+    return true;
+  }
+  return readLocalStorage(STORAGE_KEY_STARTUP_MODE) === 'local_only';
+}
+
+export function setExplicitLocalOnlyOptIn(enabled: boolean): void {
+  writeLocalStorage(STORAGE_KEY_STARTUP_MODE, enabled ? 'local_only' : null);
+}
+
+export function isExplicitStartupPickerRequested(): boolean {
+  const startupParam = readUrlQueryParam('startup');
+  return startupParam === 'picker' || startupParam === 'connect';
+}
 
 function readLocalStorage(key: string): string | null {
   try {
@@ -138,6 +264,7 @@ export function setConfiguredServerOrigin(origin: string | null, wsUrl?: string 
 export function resetServerConfigCache(): void {
   memoryServerOrigin = null;
   memoryWsUrl = null;
+  memoryNativeTokensByOrigin.clear();
 }
 
 /**
@@ -194,15 +321,23 @@ export function getDerivedWsUrl(): string | null {
 }
 
 /**
- * Derives the same-origin `/ws` WebSocket endpoint when the web/PWA client is served
- * through a single-origin reverse proxy or LAN gateway (excluding Vite dev `:5173`).
+ * Derives the same-origin WebSocket endpoint when the web/PWA client is served
+ * directly from Yesson (`:3001` -> `:1234` Hocuspocus) or through a single-origin
+ * reverse proxy / LAN gateway (`.../ws`), excluding Vite dev (`:5173`).
  */
 export function getSameOriginWsUrl(): string | null {
   if (typeof window === 'undefined' || !window.location?.host) return null;
   const proto = window.location.protocol;
   if (proto !== 'http:' && proto !== 'https:') return null;
-  if (window.location.port === '5173') return null;
+  const port = window.location.port;
+  if (port === '5173' || window.location.host.endsWith(':5173')) return null;
   const wsProtocol = proto === 'https:' ? 'wss:' : 'ws:';
+  if (port === '3001' || window.location.host.endsWith(':3001')) {
+    const rawHost = window.location.hostname || window.location.host.replace(/:3001$/, '');
+    const formattedHost =
+      rawHost.includes(':') && !rawHost.startsWith('[') ? `[${rawHost}]` : rawHost;
+    return `${wsProtocol}//${formattedHost}:1234`;
+  }
   return `${wsProtocol}//${window.location.host}/ws`;
 }
 

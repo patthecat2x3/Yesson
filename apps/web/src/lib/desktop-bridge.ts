@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ServerProfile } from './server-config';
+import { type ServerProfile, setConfiguredServerOrigin } from './server-config';
 
 export interface DesktopConfig {
   activeServerUrl: string | null;
@@ -34,20 +34,68 @@ export const DEFAULT_DESKTOP_CONFIG: DesktopConfig = {
 };
 
 /**
- * Returns true only when running inside the Tauri v2 Desktop WebView.
+ * Returns true when running inside ANY Tauri v2 native WebView (Windows, macOS, Linux, Android, iOS).
  * Uses `@tauri-apps/api/core` (`isTauri`) so `withGlobalTauri: false` is enforced.
  * Always returns false in standard browsers and Playwright web E2E tests.
  */
-export function isDesktopApp(): boolean {
+export function isNativeTauriApp(): boolean {
   if (typeof window === 'undefined') return false;
   return isTauri();
+}
+
+/**
+ * Returns true only when running inside the Tauri v2 Android APK WebView.
+ */
+export function isAndroidTauri(userAgentOverride?: string): boolean {
+  if (!isNativeTauriApp()) return false;
+  const nav =
+    typeof window !== 'undefined'
+      ? (window.navigator as Navigator & { userAgentData?: { platform?: string } })
+      : undefined;
+  const ua = userAgentOverride ?? nav?.userAgent ?? '';
+  if (/Android/i.test(ua)) return true;
+  if (
+    userAgentOverride === undefined &&
+    nav?.userAgentData?.platform?.toLowerCase() === 'android'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true only when running inside a Tauri v2 Desktop WebView (Windows / macOS / Linux).
+ * Excludes Android and iOS mobile WebViews so mobile never mounts DesktopTabBar or local Postgres controls.
+ */
+export function isDesktopTauri(userAgentOverride?: string): boolean {
+  if (!isNativeTauriApp()) return false;
+  if (isAndroidTauri(userAgentOverride)) return false;
+  const ua =
+    userAgentOverride ?? (typeof window !== 'undefined' ? (window.navigator?.userAgent ?? '') : '');
+  if (/iPhone|iPad|iPod/i.test(ua)) return false;
+  return true;
+}
+
+/**
+ * Backwards-compatible alias for `isDesktopTauri()`.
+ */
+export function isDesktopApp(): boolean {
+  return isDesktopTauri();
 }
 
 export async function invokeDesktop<T>(
   cmd: string,
   args?: Record<string, unknown>,
 ): Promise<T | null> {
-  if (!isDesktopApp()) return null;
+  if (!isNativeTauriApp()) return null;
+  return invoke<T>(cmd, args);
+}
+
+async function invokeDesktopOnly<T>(
+  cmd: string,
+  args?: Record<string, unknown>,
+): Promise<T | null> {
+  if (!isDesktopTauri()) return null;
   return invoke<T>(cmd, args);
 }
 
@@ -55,12 +103,41 @@ export async function listenDesktopEvent<T>(
   eventName: string,
   handler: (payload: T) => void,
 ): Promise<() => void> {
-  if (!isDesktopApp()) {
+  if (!isNativeTauriApp()) {
     return () => {};
   }
   return listen<T>(eventName, (ev) => {
     handler(ev.payload);
   });
+}
+
+let nativeConfigHydrationPromise: Promise<DesktopConfig> | null = null;
+
+/**
+ * Awaits `desktop_get_config` once on native Tauri startup and applies the persisted
+ * server origin BEFORE `useAuthSession` probes `/health` (eliminates the cold-start boot race).
+ */
+export async function ensureNativeConfigHydrated(): Promise<DesktopConfig> {
+  if (!isNativeTauriApp()) {
+    return { ...DEFAULT_DESKTOP_CONFIG };
+  }
+  if (!nativeConfigHydrationPromise) {
+    nativeConfigHydrationPromise = (async () => {
+      try {
+        const cfg = await desktopGetConfig();
+        setConfiguredServerOrigin(cfg.activeServerUrl, cfg.activeWsUrl);
+        return cfg;
+      } catch {
+        return { ...DEFAULT_DESKTOP_CONFIG };
+      }
+    })();
+  }
+  return nativeConfigHydrationPromise;
+}
+
+/** Reset cached native config hydration promise (for tests or after saving new config). */
+export function resetNativeConfigHydrationCache(): void {
+  nativeConfigHydrationPromise = null;
 }
 
 export async function desktopGetConfig(): Promise<DesktopConfig> {
@@ -70,7 +147,9 @@ export async function desktopGetConfig(): Promise<DesktopConfig> {
 
 export async function desktopSaveConfig(config: DesktopConfig): Promise<DesktopConfig> {
   const saved = await invokeDesktop<DesktopConfig>('desktop_save_config', { config });
-  return saved ?? config;
+  const resolved = saved ?? config;
+  nativeConfigHydrationPromise = Promise.resolve(resolved);
+  return resolved;
 }
 
 export async function desktopUpdateShortcuts(
@@ -294,47 +373,47 @@ export interface DesktopSwitchBindModeRequest {
 }
 
 export async function hostGetStatus(): Promise<DesktopHostStatusSnapshot | null> {
-  return invokeDesktop<DesktopHostStatusSnapshot>('host_get_status');
+  return invokeDesktopOnly<DesktopHostStatusSnapshot>('host_get_status');
 }
 
 export async function hostGetConfig(): Promise<DesktopHostConfig | null> {
-  return invokeDesktop<DesktopHostConfig>('host_get_config');
+  return invokeDesktopOnly<DesktopHostConfig>('host_get_config');
 }
 
 export async function hostSaveConfig(config: DesktopHostConfig): Promise<DesktopHostConfig | null> {
-  return invokeDesktop<DesktopHostConfig>('host_save_config', { config });
+  return invokeDesktopOnly<DesktopHostConfig>('host_save_config', { config });
 }
 
 export async function hostStart(): Promise<DesktopHostStatusSnapshot | null> {
-  return invokeDesktop<DesktopHostStatusSnapshot>('host_start');
+  return invokeDesktopOnly<DesktopHostStatusSnapshot>('host_start');
 }
 
 export async function hostStop(): Promise<DesktopHostStatusSnapshot | null> {
-  return invokeDesktop<DesktopHostStatusSnapshot>('host_stop');
+  return invokeDesktopOnly<DesktopHostStatusSnapshot>('host_stop');
 }
 
 export async function hostRestart(): Promise<DesktopHostStatusSnapshot | null> {
-  return invokeDesktop<DesktopHostStatusSnapshot>('host_restart');
+  return invokeDesktopOnly<DesktopHostStatusSnapshot>('host_restart');
 }
 
 export async function hostSwitchBindMode(
   request: DesktopSwitchBindModeRequest,
 ): Promise<DesktopHostStatusSnapshot | null> {
-  return invokeDesktop<DesktopHostStatusSnapshot>('host_switch_bind_mode', { request });
+  return invokeDesktopOnly<DesktopHostStatusSnapshot>('host_switch_bind_mode', { request });
 }
 
 export async function hostAllocatePorts(): Promise<DesktopHostPortAllocation | null> {
-  return invokeDesktop<DesktopHostPortAllocation>('host_allocate_ports');
+  return invokeDesktopOnly<DesktopHostPortAllocation>('host_allocate_ports');
 }
 
 export async function hostSetDataDir(path: string): Promise<DesktopDataDirValidationResult | null> {
-  return invokeDesktop<DesktopDataDirValidationResult>('host_set_data_dir', { path });
+  return invokeDesktopOnly<DesktopDataDirValidationResult>('host_set_data_dir', { path });
 }
 
 export async function hostPickDataDir(
   applySelection = false,
 ): Promise<DesktopDataDirPickResult | null> {
-  return invokeDesktop<DesktopDataDirPickResult>('host_pick_data_dir', { applySelection });
+  return invokeDesktopOnly<DesktopDataDirPickResult>('host_pick_data_dir', { applySelection });
 }
 
 export async function hostGetLogs(options?: {
@@ -342,7 +421,7 @@ export async function hostGetLogs(options?: {
   limit?: number;
   component?: DesktopHostLogComponent;
 }): Promise<DesktopHostLogEntry[]> {
-  const logs = await invokeDesktop<DesktopHostLogEntry[]>('host_get_logs', {
+  const logs = await invokeDesktopOnly<DesktopHostLogEntry[]>('host_get_logs', {
     sinceSeq: options?.sinceSeq ?? null,
     limit: options?.limit ?? null,
     component: options?.component ?? null,
@@ -351,9 +430,9 @@ export async function hostGetLogs(options?: {
 }
 
 export async function hostClearLogs(): Promise<void> {
-  await invokeDesktop<void>('host_clear_logs');
+  await invokeDesktopOnly<void>('host_clear_logs');
 }
 
 export async function hostGetLanStatus(): Promise<DesktopHostLanStatusSummary | null> {
-  return invokeDesktop<DesktopHostLanStatusSummary>('host_get_lan_status');
+  return invokeDesktopOnly<DesktopHostLanStatusSummary>('host_get_lan_status');
 }

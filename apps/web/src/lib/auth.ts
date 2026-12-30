@@ -25,7 +25,18 @@ import type {
   TotpVerifyResponse,
 } from '@yesson/contracts';
 import { apiFetch } from './api-fetch';
-import { getApiBaseUrl, getServerRootUrl } from './server-config';
+import {
+  clearNativeSessionToken,
+  getApiBaseUrl,
+  getServerRootUrl,
+  setNativeSessionToken,
+} from './server-config';
+
+function captureNativeToken(payload: { token?: string | undefined } | null | undefined): void {
+  if (typeof payload?.token === 'string' && payload.token.trim().length > 0) {
+    setNativeSessionToken(payload.token);
+  }
+}
 
 export class AuthApiError extends Error {
   readonly status: number;
@@ -100,10 +111,12 @@ export async function getBootstrapStatus(): Promise<BootstrapStatusResponse> {
 export async function bootstrapFirstInstanceAdmin(
   input: InstanceBootstrapRequest,
 ): Promise<InstanceBootstrapResponse> {
-  return authFetch<InstanceBootstrapResponse>(`${getApiBaseUrl()}/auth/bootstrap`, {
+  const result = await authFetch<InstanceBootstrapResponse>(`${getApiBaseUrl()}/auth/bootstrap`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
+  captureNativeToken(result);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -137,24 +150,32 @@ export async function probeServerRequiresAuth(): Promise<boolean> {
 }
 
 export async function signUpEmail(input: SignUpEmailRequest): Promise<AuthSessionResponse> {
-  return authFetch<AuthSessionResponse>(`${getApiBaseUrl()}/auth/sign-up/email`, {
+  const result = await authFetch<AuthSessionResponse>(`${getApiBaseUrl()}/auth/sign-up/email`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
+  captureNativeToken(result);
+  return result;
 }
 
 export async function signInEmail(input: SignInEmailRequest): Promise<AuthSessionResponse> {
-  return authFetch<AuthSessionResponse>(`${getApiBaseUrl()}/auth/sign-in/email`, {
+  const result = await authFetch<AuthSessionResponse>(`${getApiBaseUrl()}/auth/sign-in/email`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
+  captureNativeToken(result);
+  return result;
 }
 
 export async function signOut(): Promise<{ ok: true }> {
-  return authFetch<{ ok: true }>(`${getApiBaseUrl()}/auth/sign-out`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+  try {
+    return await authFetch<{ ok: true }>(`${getApiBaseUrl()}/auth/sign-out`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  } finally {
+    clearNativeSessionToken();
+  }
 }
 
 export async function requestPasswordReset(input: PasswordResetRequest): Promise<{ ok: true }> {
@@ -200,10 +221,12 @@ export async function enrollTotp(): Promise<TotpEnrollResponse> {
 }
 
 export async function verifyTotp(code: string): Promise<TotpVerifyResponse> {
-  return authFetch<TotpVerifyResponse>(`${getApiBaseUrl()}/auth/mfa/totp/verify`, {
+  const result = await authFetch<TotpVerifyResponse>(`${getApiBaseUrl()}/auth/mfa/totp/verify`, {
     method: 'POST',
     body: JSON.stringify({ code: code.trim() }),
   });
+  captureNativeToken(result);
+  return result;
 }
 
 export async function disableTotp(code: string): Promise<TotpDisableResponse> {
@@ -221,13 +244,15 @@ export async function regenerateRecoveryCodes(code: string): Promise<RecoveryCod
 }
 
 export async function verifyRecoveryCode(code: string): Promise<RecoveryCodeVerifyResponse> {
-  return authFetch<RecoveryCodeVerifyResponse>(
+  const result = await authFetch<RecoveryCodeVerifyResponse>(
     `${getApiBaseUrl()}/auth/mfa/recovery-codes/verify`,
     {
       method: 'POST',
       body: JSON.stringify({ code: code.trim() }),
     },
   );
+  captureNativeToken(result);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -428,7 +453,7 @@ export async function authenticateWithPasskey(): Promise<PasskeyAuthVerifyRespon
     throw new AuthApiError('Passkey verification was cancelled.', 400, 'webauthn_cancelled');
   }
 
-  return authFetch<PasskeyAuthVerifyResponse>(
+  const result = await authFetch<PasskeyAuthVerifyResponse>(
     `${getApiBaseUrl()}/auth/mfa/passkeys/authenticate/verify`,
     {
       method: 'POST',
@@ -438,6 +463,8 @@ export async function authenticateWithPasskey(): Promise<PasskeyAuthVerifyRespon
       }),
     },
   );
+  captureNativeToken(result);
+  return result;
 }
 
 export async function deletePasskey(passkeyId: string): Promise<DeletePasskeyResponse> {
