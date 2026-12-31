@@ -202,29 +202,30 @@ export function PageMenu({
 
   return (
     <>
-      <IconButton
-        ref={triggerRef}
-        data-testid="page-menu-trigger"
-        aria-label="Page actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        title="Page actions"
-        active={open}
-        onClick={() => {
-          setOpen((v) => {
-            if (v) {
-              setAppearanceOpen(false);
-              setMoreOpen(false);
-              setConnectionsOpen(false);
-              setQuery('');
-            }
-            return !v;
-          });
-        }}
-      >
-        <MoreHorizontal size={16} />
-      </IconButton>
+      <Tooltip content="Page actions" disabled={open} asChild>
+        <IconButton
+          ref={triggerRef}
+          data-testid="page-menu-trigger"
+          aria-label="Page actions"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          active={open}
+          onClick={() => {
+            setOpen((v) => {
+              if (v) {
+                setAppearanceOpen(false);
+                setMoreOpen(false);
+                setConnectionsOpen(false);
+                setQuery('');
+              }
+              return !v;
+            });
+          }}
+        >
+          <MoreHorizontal size={16} />
+        </IconButton>
+      </Tooltip>
 
       {open && (
         <Popover

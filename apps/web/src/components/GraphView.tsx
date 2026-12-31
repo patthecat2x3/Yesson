@@ -1,5 +1,5 @@
 import type { GraphDirection, GraphNodeType, LinkKind } from '@yesson/contracts';
-import { Select } from '@yesson/ui';
+import { Select, Tooltip } from '@yesson/ui';
 import Graph from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
 import FA2Layout from 'graphology-layout-forceatlas2/worker';
@@ -683,26 +683,30 @@ export function GraphView({
             Controls
           </button>
           {isLocal && onExpandToGlobal && (
-            <button
-              type="button"
-              data-testid="local-graph-expand-global"
-              title="Open Global Graph"
-              className="rounded p-1 hover:bg-neutral-500/10 cursor-pointer"
-              onClick={onExpandToGlobal}
-            >
-              <Maximize2 size={13} />
-            </button>
+            <Tooltip content="Open Global Graph" asChild>
+              <button
+                type="button"
+                data-testid="local-graph-expand-global"
+                aria-label="Open Global Graph"
+                className="rounded p-1 yesson-hover cursor-pointer"
+                onClick={onExpandToGlobal}
+              >
+                <Maximize2 size={13} />
+              </button>
+            </Tooltip>
           )}
           {isLocal && onClose && (
-            <button
-              type="button"
-              data-testid="local-graph-close"
-              title="Close Local Graph"
-              className="rounded p-1 hover:bg-neutral-500/10 cursor-pointer"
-              onClick={onClose}
-            >
-              <X size={14} />
-            </button>
+            <Tooltip content="Close Local Graph" asChild>
+              <button
+                type="button"
+                data-testid="local-graph-close"
+                aria-label="Close Local Graph"
+                className="rounded p-1 yesson-hover cursor-pointer"
+                onClick={onClose}
+              >
+                <X size={14} />
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -733,7 +737,7 @@ export function GraphView({
                   key={n.id}
                   type="button"
                   data-testid={`graph-fallback-node-${n.id}`}
-                  className="rounded-md border px-2 py-1 hover:bg-neutral-500/10 cursor-pointer"
+                  className="rounded-md border px-2 py-1 yesson-hover cursor-pointer"
                   style={{ borderColor: 'var(--yesson-border)' }}
                   onClick={(e) => {
                     if (e.ctrlKey || e.metaKey) onOpenPagePeek(n.id);
@@ -801,12 +805,16 @@ export function GraphView({
                       type="button"
                       data-testid={`local-graph-dir-${dir}`}
                       className={`rounded border py-1 text-[10px] capitalize cursor-pointer ${
-                        direction === dir
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                          : 'hover:bg-neutral-500/10'
+                        direction === dir ? 'font-medium' : 'yesson-hover'
                       }`}
                       style={
-                        direction === dir ? undefined : { borderColor: 'var(--yesson-border)' }
+                        direction === dir
+                          ? {
+                              borderColor: 'var(--yesson-accent)',
+                              backgroundColor: 'var(--yesson-accent-subtle)',
+                              color: 'var(--yesson-accent)',
+                            }
+                          : { borderColor: 'var(--yesson-border)' }
                       }
                       onClick={() => setDirection(dir)}
                     >
@@ -852,11 +860,17 @@ export function GraphView({
                     type="button"
                     data-testid={`graph-color-${grp}`}
                     className={`rounded border py-1 text-[10px] capitalize cursor-pointer ${
-                      colorBy === grp
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                        : 'hover:bg-neutral-500/10'
+                      colorBy === grp ? 'font-medium' : 'yesson-hover'
                     }`}
-                    style={colorBy === grp ? undefined : { borderColor: 'var(--yesson-border)' }}
+                    style={
+                      colorBy === grp
+                        ? {
+                            borderColor: 'var(--yesson-accent)',
+                            backgroundColor: 'var(--yesson-accent-subtle)',
+                            color: 'var(--yesson-accent)',
+                          }
+                        : { borderColor: 'var(--yesson-border)' }
+                    }
                     onClick={() => setColorBy(grp)}
                   >
                     {grp}
@@ -872,14 +886,19 @@ export function GraphView({
                 data-testid="graph-toggle-orphans"
                 role="switch"
                 aria-checked={includeOrphans}
-                className="flex w-full items-center justify-between rounded px-1 py-1 hover:bg-neutral-500/10 cursor-pointer"
+                className="flex w-full items-center justify-between rounded px-1 py-1 yesson-hover cursor-pointer"
                 onClick={() => setIncludeOrphans((v) => !v)}
               >
                 <span>Show orphans ({graphData.orphanCount})</span>
                 <span
                   className={`flex h-4 w-7 items-center rounded-full px-0.5 transition-colors ${
-                    includeOrphans ? 'justify-end bg-blue-600' : 'justify-start bg-neutral-400/50'
+                    includeOrphans ? 'justify-end' : 'justify-start'
                   }`}
+                  style={{
+                    backgroundColor: includeOrphans
+                      ? 'var(--yesson-accent-bg)'
+                      : 'var(--yesson-border-strong)',
+                  }}
                 >
                   <span className="h-3 w-3 rounded-full bg-white" />
                 </span>
@@ -901,11 +920,17 @@ export function GraphView({
                       type="button"
                       data-testid={`graph-node-type-${t}`}
                       className={`rounded border px-2 py-0.5 text-[10px] capitalize cursor-pointer ${
-                        active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                          : 'opacity-55 hover:opacity-100'
+                        active ? 'font-medium' : 'opacity-55 hover:opacity-100 yesson-hover'
                       }`}
-                      style={active ? undefined : { borderColor: 'var(--yesson-border)' }}
+                      style={
+                        active
+                          ? {
+                              borderColor: 'var(--yesson-accent)',
+                              backgroundColor: 'var(--yesson-accent-subtle)',
+                              color: 'var(--yesson-accent)',
+                            }
+                          : { borderColor: 'var(--yesson-border)' }
+                      }
                       onClick={() => toggleNodeType(t)}
                     >
                       {t}
@@ -930,9 +955,16 @@ export function GraphView({
                       type="button"
                       data-testid={`graph-edge-kind-${k}`}
                       className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] cursor-pointer ${
-                        active ? 'border-blue-500 bg-blue-500/10' : 'opacity-50 hover:opacity-100'
+                        active ? 'font-medium' : 'opacity-50 hover:opacity-100 yesson-hover'
                       }`}
-                      style={active ? undefined : { borderColor: 'var(--yesson-border)' }}
+                      style={
+                        active
+                          ? {
+                              borderColor: 'var(--yesson-accent)',
+                              backgroundColor: 'var(--yesson-accent-subtle)',
+                            }
+                          : { borderColor: 'var(--yesson-border)' }
+                      }
                       onClick={() => toggleEdgeKind(k)}
                     >
                       <span
@@ -961,7 +993,7 @@ export function GraphView({
                       key={n.id}
                       type="button"
                       data-testid={`graph-node-list-item-${n.id}`}
-                      className="flex w-full items-center justify-between gap-1 rounded px-1.5 py-1 text-left text-[11px] hover:bg-neutral-500/10 cursor-pointer"
+                      className="flex w-full items-center justify-between gap-1 rounded px-1.5 py-1 text-left text-[11px] yesson-hover cursor-pointer"
                       onMouseEnter={() => {
                         if (graphRef.current?.hasNode(n.id)) {
                           hoveredNodeIdRef.current = n.id;
@@ -1037,43 +1069,55 @@ export function GraphView({
             boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
-          <button
-            type="button"
-            data-testid="graph-layout-toggle"
-            title={layoutRunning ? 'Pause ForceAtlas2 layout' : 'Run ForceAtlas2 layout'}
-            className="flex h-7 items-center gap-1 rounded px-2 text-[11px] hover:bg-neutral-500/10 cursor-pointer"
-            onClick={toggleLayoutWorker}
+          <Tooltip
+            content={layoutRunning ? 'Pause ForceAtlas2 layout' : 'Run ForceAtlas2 layout'}
+            side="top"
+            asChild
           >
-            {layoutRunning ? <Pause size={12} /> : <Play size={12} />}
-            <span className="hidden sm:inline">{layoutRunning ? 'Pause' : 'Layout'}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="graph-zoom-in"
-            title="Zoom in"
-            className="flex h-7 w-7 items-center justify-center rounded hover:bg-neutral-500/10 cursor-pointer"
-            onClick={handleZoomIn}
-          >
-            <ZoomIn size={13} />
-          </button>
-          <button
-            type="button"
-            data-testid="graph-zoom-out"
-            title="Zoom out"
-            className="flex h-7 w-7 items-center justify-center rounded hover:bg-neutral-500/10 cursor-pointer"
-            onClick={handleZoomOut}
-          >
-            <ZoomOut size={13} />
-          </button>
-          <button
-            type="button"
-            data-testid="graph-reset-camera"
-            title="Reset camera"
-            className="flex h-7 w-7 items-center justify-center rounded hover:bg-neutral-500/10 cursor-pointer"
-            onClick={handleResetCamera}
-          >
-            <RotateCcw size={13} />
-          </button>
+            <button
+              type="button"
+              data-testid="graph-layout-toggle"
+              aria-label={layoutRunning ? 'Pause ForceAtlas2 layout' : 'Run ForceAtlas2 layout'}
+              className="flex h-7 items-center gap-1 rounded px-2 text-[11px] yesson-hover cursor-pointer"
+              onClick={toggleLayoutWorker}
+            >
+              {layoutRunning ? <Pause size={12} /> : <Play size={12} />}
+              <span className="hidden sm:inline">{layoutRunning ? 'Pause' : 'Layout'}</span>
+            </button>
+          </Tooltip>
+          <Tooltip content="Zoom in" side="top" asChild>
+            <button
+              type="button"
+              data-testid="graph-zoom-in"
+              aria-label="Zoom in"
+              className="flex h-7 w-7 items-center justify-center rounded yesson-hover cursor-pointer"
+              onClick={handleZoomIn}
+            >
+              <ZoomIn size={13} />
+            </button>
+          </Tooltip>
+          <Tooltip content="Zoom out" side="top" asChild>
+            <button
+              type="button"
+              data-testid="graph-zoom-out"
+              aria-label="Zoom out"
+              className="flex h-7 w-7 items-center justify-center rounded yesson-hover cursor-pointer"
+              onClick={handleZoomOut}
+            >
+              <ZoomOut size={13} />
+            </button>
+          </Tooltip>
+          <Tooltip content="Reset camera" side="top" asChild>
+            <button
+              type="button"
+              data-testid="graph-reset-camera"
+              aria-label="Reset camera"
+              className="flex h-7 w-7 items-center justify-center rounded yesson-hover cursor-pointer"
+              onClick={handleResetCamera}
+            >
+              <RotateCcw size={13} />
+            </button>
+          </Tooltip>
         </div>
       </div>
     </div>

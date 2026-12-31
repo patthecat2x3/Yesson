@@ -458,7 +458,7 @@ export function ChartView({
                     ? {
                         backgroundColor: 'var(--yesson-bg-elevated)',
                         color: 'var(--yesson-accent)',
-                        boxShadow: 'var(--yesson-shadow-sm)',
+                        boxShadow: 'var(--yesson-shadow-popover)',
                       }
                     : { color: 'var(--yesson-text-muted)' }
                 }

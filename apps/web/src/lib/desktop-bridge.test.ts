@@ -515,12 +515,12 @@ describe('desktopTabsReducer (multi-tab state machine)', () => {
     expect(state.closedStack).toHaveLength(0);
   });
 
-  it('replaces the last remaining tab with a Home tab instead of leaving 0 tabs', () => {
+  it('replaces the last remaining tab with a New Tab view instead of leaving 0 tabs', () => {
     let state = createInitialDesktopTabsState(loc('page-1'), 'Page 1', null);
     const onlyId = state.activeTabId;
     state = desktopTabsReducer(state, { type: 'CLOSE_TAB', tabId: onlyId });
     expect(state.tabs).toHaveLength(1);
-    expect(state.tabs[0]!.location.view).toBe('home');
+    expect(state.tabs[0]!.location.view).toBe('new_tab');
     expect(state.closedStack).toHaveLength(1);
   });
 });

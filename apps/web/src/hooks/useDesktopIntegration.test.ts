@@ -432,10 +432,10 @@ describe('useDesktopIntegration startup update-check scheduling & Option A opt-o
 
     // Enabled state (Windows Local-Only): Check button enabled, no suppression notice, toggle checked
     await renderModal({ platform: 'windows', autoCheckUpdates: true, suppressed: false });
-    const checkBtn = container.querySelector<HTMLButtonElement>(
+    const checkBtn = document.body.querySelector<HTMLButtonElement>(
       '[data-testid="settings-check-updates-btn"]',
     );
-    const toggle = container.querySelector<HTMLButtonElement>(
+    const toggle = document.body.querySelector<HTMLButtonElement>(
       '[data-testid="settings-auto-check-updates-toggle"]',
     );
     expect(checkBtn).toBeTruthy();
@@ -443,7 +443,7 @@ describe('useDesktopIntegration startup update-check scheduling & Option A opt-o
     expect(toggle).toBeTruthy();
     expect(toggle!.getAttribute('aria-checked')).toBe('true');
     expect(
-      container.querySelector('[data-testid="settings-updates-local-only-notice"]'),
+      document.body.querySelector('[data-testid="settings-updates-local-only-notice"]'),
     ).toBeNull();
 
     // Clicking toggle invokes onToggle(false)
@@ -454,10 +454,12 @@ describe('useDesktopIntegration startup update-check scheduling & Option A opt-o
 
     // Opted-out state (Android): Check button disabled (no silent no-op) + notice rendered
     await renderModal({ platform: 'android', autoCheckUpdates: false, suppressed: true });
-    const androidCheckBtn = container.querySelector<HTMLButtonElement>(
+    const androidCheckBtn = document.body.querySelector<HTMLButtonElement>(
       '[data-testid="settings-check-updates-btn"]',
     );
-    const notice = container.querySelector('[data-testid="settings-updates-local-only-notice"]');
+    const notice = document.body.querySelector(
+      '[data-testid="settings-updates-local-only-notice"]',
+    );
     expect(androidCheckBtn!.disabled).toBe(true);
     expect(notice?.textContent).toContain(LOCAL_ONLY_UPDATE_DISABLED_REASON);
 
@@ -468,7 +470,7 @@ describe('useDesktopIntegration startup update-check scheduling & Option A opt-o
       suppressed: false,
       installing: true,
     });
-    const toggleDuringInstall = container.querySelector<HTMLButtonElement>(
+    const toggleDuringInstall = document.body.querySelector<HTMLButtonElement>(
       '[data-testid="settings-auto-check-updates-toggle"]',
     );
     expect(toggleDuringInstall!.disabled).toBe(true);

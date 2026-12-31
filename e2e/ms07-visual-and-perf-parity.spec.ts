@@ -122,15 +122,17 @@ test.describe('P-M07-06 — MS-07 Closeout Gate: Shell Parity, CDP RAM/CPU Profi
     expect(tplText).not.toMatch(/zero paid marketplace|\bFree\b/i);
     await page.keyboard.press('Escape');
 
-    // 6. 2026 Settings Modal (776x622px, 4 groups, Search settings, collapsible System Diagnostics, zero Billing/AI)
+    // 6. 2026 Resizable Settings Modal (1020x680px default, 4 groups, Search settings, collapsible System Diagnostics, zero Billing/AI)
     await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
     const settingsModal = page.getByTestId('settings-modal');
     await expect(settingsModal).toBeVisible();
-    const settingsDialogBox = await settingsModal.locator('> div').boundingBox();
+    const settingsDialogBox = await settingsModal
+      .locator('[data-dialog-panel="true"]')
+      .boundingBox();
     expect(settingsDialogBox).toBeTruthy();
-    expect(Math.round(settingsDialogBox!.width)).toBe(776);
-    expect(Math.round(settingsDialogBox!.height)).toBe(622);
+    expect(Math.round(settingsDialogBox!.width)).toBe(1020);
+    expect(Math.round(settingsDialogBox!.height)).toBe(680);
     await expect(page.getByTestId('settings-search-input')).toBeVisible();
     await expect(page.getByTestId('pref-high-contrast')).toBeVisible();
     await expect(page.getByTestId('pref-enter-adds-newline')).toBeVisible();

@@ -1,5 +1,5 @@
 import { isUuidV7, type PageAnalyticsResponse } from '@yesson/contracts';
-import { IconButton, Popover } from '@yesson/ui';
+import { IconButton, Popover, Tooltip as UiTooltip } from '@yesson/ui';
 import { BarChart2, Edit3, Eye, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
@@ -122,16 +122,17 @@ export function PageAnalyticsPopover({
 
   return (
     <>
-      <IconButton
-        ref={anchorRef}
-        data-testid="topbar-analytics-btn"
-        active={open}
-        title="Page analytics"
-        aria-label="Page analytics"
-        onClick={() => setOpen(!open)}
-      >
-        <BarChart2 size={15} className="opacity-75" />
-      </IconButton>
+      <UiTooltip content="Page analytics" disabled={open} asChild>
+        <IconButton
+          ref={anchorRef}
+          data-testid="topbar-analytics-btn"
+          active={open}
+          aria-label="Page analytics"
+          onClick={() => setOpen(!open)}
+        >
+          <BarChart2 size={15} className="opacity-75" />
+        </IconButton>
+      </UiTooltip>
 
       {open && (
         <Popover

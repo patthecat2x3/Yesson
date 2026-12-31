@@ -6,6 +6,7 @@ import {
   IconButton,
   Popover,
   type ResolvedTheme,
+  Tooltip,
 } from '@yesson/ui';
 import {
   ArrowLeft,
@@ -332,40 +333,43 @@ export function TopBar({
           </IconButton>
         ) : (
           sidebarCollapsed && (
-            <IconButton
-              data-testid="sidebar-open-btn"
-              aria-label="Open sidebar"
-              title="Open sidebar (Ctrl+\)"
-              onMouseEnter={() => onHoverSidebarTrigger(true)}
-              onClick={(e) => {
-                e.stopPropagation();
-                onExpandSidebar();
-              }}
-            >
-              <Menu size={16} />
-            </IconButton>
+            <Tooltip content="Open sidebar" shortcut="Ctrl+\" asChild>
+              <IconButton
+                data-testid="sidebar-open-btn"
+                aria-label="Open sidebar"
+                onMouseEnter={() => onHoverSidebarTrigger(true)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onExpandSidebar();
+                }}
+              >
+                <Menu size={16} />
+              </IconButton>
+            </Tooltip>
           )
         )}
 
         <div className="mr-0.5 hidden sm:flex shrink-0 items-center gap-0.5">
-          <IconButton
-            data-testid="nav-back-btn"
-            aria-label="Go back"
-            title="Back (Ctrl+[)"
-            disabled={!canGoBack}
-            onClick={onGoBack}
-          >
-            <ArrowLeft size={14} />
-          </IconButton>
-          <IconButton
-            data-testid="nav-forward-btn"
-            aria-label="Go forward"
-            title="Forward (Ctrl+])"
-            disabled={!canGoForward}
-            onClick={onGoForward}
-          >
-            <ArrowRight size={14} />
-          </IconButton>
+          <Tooltip content="Back" shortcut="Ctrl+[" disabled={!canGoBack} asChild>
+            <IconButton
+              data-testid="nav-back-btn"
+              aria-label="Go back"
+              disabled={!canGoBack}
+              onClick={onGoBack}
+            >
+              <ArrowLeft size={14} />
+            </IconButton>
+          </Tooltip>
+          <Tooltip content="Forward" shortcut="Ctrl+]" disabled={!canGoForward} asChild>
+            <IconButton
+              data-testid="nav-forward-btn"
+              aria-label="Go forward"
+              disabled={!canGoForward}
+              onClick={onGoForward}
+            >
+              <ArrowRight size={14} />
+            </IconButton>
+          </Tooltip>
         </div>
 
         {activeView === 'page' ? (
@@ -743,51 +747,59 @@ export function TopBar({
 
             {/* Copy link */}
             {!isMobile && (
-              <IconButton
-                data-testid="topbar-copy-link-btn"
-                aria-label="Copy link"
-                title="Copy link"
-                onClick={onCopyLink}
-              >
-                <Link2 size={15} className="opacity-75" />
-              </IconButton>
+              <Tooltip content="Copy link" shortcut="Ctrl+L" asChild>
+                <IconButton
+                  data-testid="topbar-copy-link-btn"
+                  aria-label="Copy link"
+                  onClick={onCopyLink}
+                >
+                  <Link2 size={15} className="opacity-75" />
+                </IconButton>
+              </Tooltip>
             )}
 
             {/* Comments Sidebar button (clean, unobtrusive) */}
             {onToggleComments && (
-              <IconButton
-                data-testid="topbar-comments-btn"
-                active={commentsOpen}
-                title="Comments"
-                aria-label="Toggle comments sidebar"
-                onClick={onToggleComments}
-              >
-                <span className="relative inline-flex items-center">
-                  <MessageSquare size={15} className="opacity-75" />
-                  {openCommentCount > 0 && (
-                    <span
-                      data-testid="topbar-comments-badge"
-                      className="ml-0.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-tight"
-                    >
-                      {openCommentCount}
-                    </span>
-                  )}
-                </span>
-              </IconButton>
+              <Tooltip content="Comments" asChild>
+                <IconButton
+                  data-testid="topbar-comments-btn"
+                  active={commentsOpen}
+                  aria-label="Toggle comments sidebar"
+                  onClick={onToggleComments}
+                >
+                  <span className="relative inline-flex items-center">
+                    <MessageSquare size={15} className="opacity-75" />
+                    {openCommentCount > 0 && (
+                      <span
+                        data-testid="topbar-comments-badge"
+                        className="ml-0.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-tight"
+                      >
+                        {openCommentCount}
+                      </span>
+                    )}
+                  </span>
+                </IconButton>
+              </Tooltip>
             )}
 
             {/* Favorite star */}
-            <IconButton
-              data-testid="page-favorite-toggle"
-              title={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
-              aria-label={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
-              onClick={() => onChangeSettings({ isFavorite: !pageSettings.isFavorite })}
+            <Tooltip
+              content={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+              asChild
             >
-              <Star
-                size={15}
-                className={pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-70'}
-              />
-            </IconButton>
+              <IconButton
+                data-testid="page-favorite-toggle"
+                aria-label={pageSettings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                onClick={() => onChangeSettings({ isFavorite: !pageSettings.isFavorite })}
+              >
+                <Star
+                  size={15}
+                  className={
+                    pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-70'
+                  }
+                />
+              </IconButton>
+            </Tooltip>
 
             {/* Page Analytics Popover (shown inline >= 640px; always reachable via PageMenu) */}
             {workspaceId && activePageId && (
@@ -806,21 +818,22 @@ export function TopBar({
             )}
 
             {/* Unified Updates & History button */}
-            <IconButton
-              data-testid="topbar-updates-btn"
-              active={updatesOpen}
-              title="Updates & version history"
-              aria-label="Updates and version history"
-              onClick={() => {
-                if (onOpenUnifiedHistoryUpdates) {
-                  onOpenUnifiedHistoryUpdates();
-                } else {
-                  onOpenHistory();
-                }
-              }}
-            >
-              <Clock size={15} className="opacity-75" />
-            </IconButton>
+            <Tooltip content="Updates & version history" asChild>
+              <IconButton
+                data-testid="topbar-updates-btn"
+                active={updatesOpen}
+                aria-label="Updates and version history"
+                onClick={() => {
+                  if (onOpenUnifiedHistoryUpdates) {
+                    onOpenUnifiedHistoryUpdates();
+                  } else {
+                    onOpenHistory();
+                  }
+                }}
+              >
+                <Clock size={15} className="opacity-75" />
+              </IconButton>
+            </Tooltip>
 
             {/* Borderless Page Menu (...) */}
             <PageMenu
