@@ -20,9 +20,9 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await expect(page.getByTestId('sidebar-nav-inbox')).toBeVisible();
     await expect(page.getByTestId('sidebar-nav-graph')).toBeVisible();
 
-    // Collapsible sections: Teamspaces, Shared, Private
+    // Collapsible sections: Teamspaces, Private (Shared stays hidden when empty for calm Notion sidebar)
     await expect(page.getByTestId('teamspaces-section')).toBeVisible();
-    await expect(page.getByTestId('shared-section')).toBeVisible();
+    await expect(page.getByTestId('shared-section')).toHaveCount(0);
     await expect(page.getByTestId('pages-tree-section')).toBeVisible();
 
     // Bottom utility links inside 4-dot More menu: Settings, Templates, Trash

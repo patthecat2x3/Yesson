@@ -392,6 +392,7 @@ export function App() {
           onTeamspaceModalOpenChange={overlay.setTeamspaceModalOpen}
           inboxUnreadCount={collab.inboxUnreadCount}
           offlineAvailablePageIds={pagesCtrl.effectiveOfflinePageIds}
+          isDesktopShell={desktop.isDesktop}
           isMobile={overlay.viewport.isMobile}
           mobileDrawerOpen={overlay.mobileSidebarOpen}
           onMobileDrawerOpenChange={overlay.handleMobileSidebarOpenChange}
@@ -400,6 +401,7 @@ export function App() {
 
         <div className="flex flex-1 min-w-0 flex-col">
           <TopBar
+            isDesktopShell={desktop.isDesktop}
             isMobile={overlay.viewport.isMobile}
             onOpenMobileSidebar={() => overlay.handleMobileSidebarOpenChange(true)}
             sidebarCollapsed={prefs.sidebarCollapsed}

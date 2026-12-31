@@ -131,6 +131,8 @@ export interface PageTreeSidebarProps {
   onTeamspaceModalOpenChange: (open: boolean) => void;
   inboxUnreadCount?: number;
   offlineAvailablePageIds?: ReadonlySet<string> | undefined;
+  /** True when rendered beneath DesktopTabBar, which owns Collapse, Inbox, and New Page icons. */
+  isDesktopShell?: boolean;
   /** Narrow-viewport responsive mode (`<= 768px`): renders a touch-friendly slide-over drawer. */
   isMobile?: boolean;
   mobileDrawerOpen?: boolean;
@@ -197,6 +199,7 @@ export function PageTreeSidebar({
   onTeamspaceModalOpenChange,
   inboxUnreadCount = 0,
   offlineAvailablePageIds,
+  isDesktopShell = false,
   isMobile = false,
   mobileDrawerOpen = false,
   onMobileDrawerOpenChange,
@@ -850,91 +853,92 @@ export function PageTreeSidebar({
 
   const sidebarContent = (isFloatingPeek: boolean) => (
     <div className="flex h-full flex-col select-none">
-      {/* 2026 Top Bar: Collapse (Ctrl+\) on left; Inbox + New page compose on right */}
-      <div
-        className="flex shrink-0 items-center justify-between px-2"
-        style={{ height: 'var(--yesson-topbar-height)' }}
-      >
-        {isMobile ? (
-          <IconButton
-            data-testid="mobile-sidebar-close-btn"
-            aria-label="Close navigation menu"
-            title="Close navigation menu"
-            onClick={() => onMobileDrawerOpenChange?.(false)}
-          >
-            <X size={16} className="opacity-75" />
-          </IconButton>
-        ) : (
-          <Tooltip
-            content={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
-            shortcut="Ctrl+\"
-            asChild
-          >
+      {/* Top Action Row: hidden in Desktop shell (owned by DesktopTabBar) except floating peek / mobile */}
+      {(!isDesktopShell || isMobile || isFloatingPeek) && (
+        <div
+          className="flex shrink-0 items-center justify-between px-2"
+          style={{ height: 'var(--yesson-topbar-height)' }}
+        >
+          {isMobile ? (
             <IconButton
-              data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
-              aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
-              onClick={() => {
-                onToggleCollapse();
-                if (isFloatingPeek) {
-                  onHoverPeekChange(false);
-                }
-              }}
+              data-testid="mobile-sidebar-close-btn"
+              aria-label="Close navigation menu"
+              onClick={() => onMobileDrawerOpenChange?.(false)}
             >
-              <ChevronsLeft
-                size={16}
-                className={isFloatingPeek ? 'rotate-180 opacity-65' : 'opacity-65'}
-              />
+              <X size={16} className="opacity-75" />
             </IconButton>
-          </Tooltip>
-        )}
+          ) : (
+            <Tooltip
+              content={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+              shortcut="Ctrl+\"
+              asChild
+            >
+              <IconButton
+                data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
+                aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+                onClick={() => {
+                  onToggleCollapse();
+                  if (isFloatingPeek) {
+                    onHoverPeekChange(false);
+                  }
+                }}
+              >
+                <ChevronsLeft
+                  size={16}
+                  className={isFloatingPeek ? 'rotate-180 opacity-65' : 'opacity-65'}
+                />
+              </IconButton>
+            </Tooltip>
+          )}
 
-        <div className="flex items-center gap-0.5">
-          <Tooltip content="Inbox" asChild>
-            <IconButton
-              data-testid={isFloatingPeek ? undefined : 'sidebar-nav-inbox'}
-              active={activeView === 'inbox'}
-              aria-label="Inbox"
-              onClick={() => {
-                onSelectPrimaryView('inbox');
-                closeMobileDrawerIfOpen();
-              }}
-            >
-              <span className="relative inline-flex items-center justify-center">
-                <Inbox size={15} className="opacity-75" />
-                {inboxUnreadCount > 0 && (
-                  <span
-                    data-testid={isFloatingPeek ? undefined : 'sidebar-inbox-badge'}
-                    className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
-                    style={{
-                      backgroundColor: 'var(--yesson-accent-bg)',
-                      color: 'var(--yesson-accent-fg)',
-                    }}
-                  >
-                    {inboxUnreadCount}
-                  </span>
-                )}
-              </span>
-            </IconButton>
-          </Tooltip>
+          <div className="flex items-center gap-0.5">
+            <Tooltip content="Inbox" asChild>
+              <IconButton
+                data-testid={isFloatingPeek ? undefined : 'sidebar-nav-inbox'}
+                active={activeView === 'inbox'}
+                aria-label="Inbox"
+                onClick={() => {
+                  onSelectPrimaryView('inbox');
+                  closeMobileDrawerIfOpen();
+                }}
+              >
+                <span className="relative inline-flex items-center justify-center">
+                  <Inbox size={15} className="opacity-75" />
+                  {inboxUnreadCount > 0 && (
+                    <span
+                      data-testid={isFloatingPeek ? undefined : 'sidebar-inbox-badge'}
+                      className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                      style={{
+                        backgroundColor: 'var(--yesson-accent-bg)',
+                        color: 'var(--yesson-accent-fg)',
+                      }}
+                    >
+                      {inboxUnreadCount}
+                    </span>
+                  )}
+                </span>
+              </IconButton>
+            </Tooltip>
 
-          <Tooltip content="New page" asChild>
-            <IconButton
-              data-testid={isFloatingPeek ? undefined : 'sidebar-new-page-btn'}
-              aria-label="New page"
-              onClick={() => {
-                onCreatePage(null, { section: 'private' });
-                closeMobileDrawerIfOpen();
-              }}
-            >
-              <SquarePen size={15} className="opacity-75" />
-            </IconButton>
-          </Tooltip>
+            <Tooltip content="New page" asChild>
+              <IconButton
+                data-testid={isFloatingPeek ? undefined : 'sidebar-new-page-btn'}
+                aria-label="New page"
+                onClick={() => {
+                  onCreatePage(null, { section: 'private' });
+                  closeMobileDrawerIfOpen();
+                }}
+              >
+                <SquarePen size={15} className="opacity-75" />
+              </IconButton>
+            </Tooltip>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Bordered Quick Search Pill + Compact Primary Nav (Home, Graph) */}
+      {/* Borderless Quick Search + Compact Primary Nav (Home, Graph) */}
       <div
-        className="px-2.5 pb-2 space-y-1"
+        className={`px-2.5 pb-2 space-y-1 ${isDesktopShell && !isMobile && !isFloatingPeek ? 'pt-2.5' : ''}`}
         data-testid={isFloatingPeek ? undefined : 'sidebar-primary-nav'}
       >
         <button

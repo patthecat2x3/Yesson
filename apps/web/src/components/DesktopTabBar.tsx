@@ -1,7 +1,7 @@
 import { Tooltip } from '@yesson/ui';
 import {
-  ChevronLeft,
-  ChevronRight,
+  ArrowLeft,
+  ArrowRight,
   Copy,
   FileText,
   Home,
@@ -230,7 +230,8 @@ export function DesktopTabBar({
 
         {onToggleSidebar && (
           <Tooltip
-            content={sidebarCollapsed ? 'Open sidebar (Ctrl+\\)' : 'Close sidebar (Ctrl+\\)'}
+            content={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
+            shortcut="Ctrl+\"
             asChild
           >
             <button
@@ -238,7 +239,7 @@ export function DesktopTabBar({
               data-testid="desktop-titlebar-sidebar-toggle"
               aria-label={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
               onClick={onToggleSidebar}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
             >
               <PanelLeft size={14.5} />
             </button>
@@ -252,7 +253,7 @@ export function DesktopTabBar({
               data-testid="desktop-titlebar-inbox-btn"
               aria-label="Open Inbox"
               onClick={onOpenInbox}
-              className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+              className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
             >
               <Inbox size={14.5} />
               {inboxUnreadCount > 0 && (
@@ -267,13 +268,13 @@ export function DesktopTabBar({
         )}
 
         {onQuickCreatePage && (
-          <Tooltip content="New page (Ctrl+N)" asChild>
+          <Tooltip content="New page" shortcut="Ctrl+N" asChild>
             <button
               type="button"
               data-testid="desktop-titlebar-new-page-btn"
               aria-label="Create new page"
               onClick={onQuickCreatePage}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
             >
               <SquarePen size={14} />
             </button>
@@ -282,28 +283,28 @@ export function DesktopTabBar({
 
         {onGoBack && onGoForward && (
           <div className="ml-0.5 flex items-center gap-0.5">
-            <Tooltip content="Back (Ctrl+[)" asChild>
+            <Tooltip content="Back" shortcut="Ctrl+[" disabled={!canGoBack} asChild>
               <button
                 type="button"
                 data-testid="desktop-titlebar-back-btn"
                 aria-label="Go back"
                 disabled={!canGoBack}
                 onClick={onGoBack}
-                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
               >
-                <ChevronLeft size={15} />
+                <ArrowLeft size={14} />
               </button>
             </Tooltip>
-            <Tooltip content="Forward (Ctrl+])" asChild>
+            <Tooltip content="Forward" shortcut="Ctrl+]" disabled={!canGoForward} asChild>
               <button
                 type="button"
                 data-testid="desktop-titlebar-forward-btn"
                 aria-label="Go forward"
                 disabled={!canGoForward}
                 onClick={onGoForward}
-                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
               >
-                <ChevronRight size={15} />
+                <ArrowRight size={14} />
               </button>
             </Tooltip>
           </div>

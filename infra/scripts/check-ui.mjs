@@ -94,7 +94,7 @@ export function scanUiFile(relPath, content) {
     // 3. Literal Markdown backticks in JSX text (single-line or multi-line prose)
     if (
       />[^<{}]*`[A-Za-z0-9_./:@=-]+`[^<{}]*</.test(line) ||
-      (!/[=({[\?:,]$/.test(trimmed) &&
+      (!/[=({[?:,]$/.test(trimmed) &&
         !/^(?:const|let|var|return|throw|export|import|case|default)\b/.test(trimmed) &&
         !/\$\{/.test(line) &&
         /`(?:--[a-z-]+|local-fs|s3|gdrive|HOST_ADMIN_TOKEN|USERCONTENT_ORIGIN|\/mcp|rclone|pg_dump|CryptoKeyring|failed === 0)`/.test(

@@ -51,6 +51,8 @@ import {
 } from '../lib/workspace-adapter';
 import { type ClientWorkspaceGroup, DEFAULT_WORKSPACE_GROUPS } from '../lib/sharing';
 import { DEFAULT_WORKSPACE_PEOPLE, type WorkspacePerson } from '../types/inbox';
+import { readLocalUserProfile, subscribeLocalUserProfile } from '../lib/local-profile';
+import { areTestHooksEnabled } from '../lib/test-hooks';
 import { DEFAULT_PAGE_SETTINGS, iconToShortString, type WorkspacePageRecord } from '../types/page';
 import type {
   NavLocation,
@@ -270,9 +272,13 @@ export function useWorkspaceStore({
     };
   }, [activeWorkspaceId, adapterMode, authReady, isOnline]);
 
+  const [localProfile, setLocalProfile] = useState<WorkspacePerson>(() => readLocalUserProfile());
+
+  useEffect(() => subscribeLocalUserProfile(setLocalProfile), []);
+
   const workspacePeople = useMemo<readonly WorkspacePerson[]>(() => {
     if (adapterMode !== 'server-api') {
-      return DEFAULT_WORKSPACE_PEOPLE;
+      return areTestHooksEnabled() ? DEFAULT_WORKSPACE_PEOPLE : [localProfile];
     }
     if (livePeople && livePeople.length > 0) {
       return livePeople;
@@ -288,7 +294,7 @@ export function useWorkspaceStore({
       ];
     }
     return [];
-  }, [adapterMode, currentUserId, currentUserName, livePeople]);
+  }, [adapterMode, currentUserId, currentUserName, livePeople, localProfile]);
 
   const workspaceGroups = useMemo<readonly ClientWorkspaceGroup[]>(() => {
     if (adapterMode !== 'server-api') {

@@ -519,6 +519,10 @@ body,
   color: var(--yesson-text);
 }
 
+.yesson-editor[data-empty-body='true'] .ProseMirror {
+  min-height: 56px;
+}
+
 [data-small-text='true'] .yesson-editor .ProseMirror {
   font-size: 14px;
   line-height: 1.5;

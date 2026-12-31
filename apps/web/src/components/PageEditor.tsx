@@ -3249,6 +3249,7 @@ export function PageEditor({
           <div
             ref={mountRef}
             data-testid={editorTestId}
+            data-empty-body={isBodyEmpty ? 'true' : 'false'}
             className="yesson-editor min-w-0 flex-1"
             onKeyDownCapture={handleEditorKeyDown}
             onClick={handleEditorClick}
@@ -3361,61 +3362,68 @@ export function PageEditor({
 
         {/* Subtle Bottom Empty-Page Quick Chips (Database, Templates, Import — zero AI per R1) */}
         {!compact && !effectiveReadOnly && !databaseRowMeta && isBodyEmpty && (
-          <div data-testid="empty-page-quick-chips" className="mt-10 select-none space-y-2 pt-4">
-            <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Get started with
+          <>
+            <div data-testid="empty-page-quick-chips" className="mt-4 select-none space-y-2 pt-2">
+              <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                Get started with
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {onCreateFullPageDatabase && (
+                  <button
+                    type="button"
+                    data-testid="empty-chip-database"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[var(--yesson-radius-sm,6px)] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                    onClick={() => {
+                      const created = onCreateFullPageDatabase('Untitled Database');
+                      onNavigatePage?.(created.pageId);
+                    }}
+                  >
+                    <Database size={14} className="opacity-75" />
+                    <span>Database</span>
+                  </button>
+                )}
+                {onOpenTemplates && (
+                  <button
+                    type="button"
+                    data-testid="empty-chip-templates"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[var(--yesson-radius-sm,6px)] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                    onClick={onOpenTemplates}
+                  >
+                    <LayoutTemplate size={14} className="opacity-75" />
+                    <span>Templates</span>
+                  </button>
+                )}
+                {onOpenImport && (
+                  <button
+                    type="button"
+                    data-testid="empty-chip-import"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-[var(--yesson-radius-sm,6px)] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                    onClick={onOpenImport}
+                  >
+                    <Upload size={14} className="opacity-75" />
+                    <span>Import</span>
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {onCreateFullPageDatabase && (
-                <button
-                  type="button"
-                  data-testid="empty-chip-database"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    color: 'var(--yesson-text-muted)',
-                  }}
-                  onClick={() => {
-                    const created = onCreateFullPageDatabase('Untitled Database');
-                    onNavigatePage?.(created.pageId);
-                  }}
-                >
-                  <Database size={14} className="opacity-75" />
-                  <span>Database</span>
-                </button>
-              )}
-              {onOpenTemplates && (
-                <button
-                  type="button"
-                  data-testid="empty-chip-templates"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    color: 'var(--yesson-text-muted)',
-                  }}
-                  onClick={onOpenTemplates}
-                >
-                  <LayoutTemplate size={14} className="opacity-75" />
-                  <span>Templates</span>
-                </button>
-              )}
-              {onOpenImport && (
-                <button
-                  type="button"
-                  data-testid="empty-chip-import"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-3 text-[13px] yesson-hover cursor-pointer transition-colors"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    color: 'var(--yesson-text-muted)',
-                  }}
-                  onClick={onOpenImport}
-                >
-                  <Upload size={14} className="opacity-75" />
-                  <span>Import</span>
-                </button>
-              )}
-            </div>
-          </div>
+            <div
+              aria-hidden="true"
+              className="min-h-[260px] cursor-text"
+              onClick={() => editor?.commands.focus('end')}
+            />
+          </>
         )}
       </div>
 

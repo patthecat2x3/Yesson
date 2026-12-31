@@ -58,6 +58,7 @@ function formatRelativeEdited(iso?: string): string {
 }
 
 export interface TopBarProps {
+  isDesktopShell?: boolean;
   isMobile?: boolean;
   onOpenMobileSidebar?: (() => void) | undefined;
   sidebarCollapsed: boolean;
@@ -173,6 +174,7 @@ export interface TopBarProps {
 }
 
 export function TopBar({
+  isDesktopShell = false,
   isMobile = false,
   onOpenMobileSidebar,
   sidebarCollapsed,
@@ -332,7 +334,8 @@ export function TopBar({
             <Menu size={18} />
           </IconButton>
         ) : (
-          sidebarCollapsed && (
+          sidebarCollapsed &&
+          !isDesktopShell && (
             <Tooltip content="Open sidebar" shortcut="Ctrl+\" asChild>
               <IconButton
                 data-testid="sidebar-open-btn"
@@ -349,28 +352,30 @@ export function TopBar({
           )
         )}
 
-        <div className="mr-0.5 hidden sm:flex shrink-0 items-center gap-0.5">
-          <Tooltip content="Back" shortcut="Ctrl+[" disabled={!canGoBack} asChild>
-            <IconButton
-              data-testid="nav-back-btn"
-              aria-label="Go back"
-              disabled={!canGoBack}
-              onClick={onGoBack}
-            >
-              <ArrowLeft size={14} />
-            </IconButton>
-          </Tooltip>
-          <Tooltip content="Forward" shortcut="Ctrl+]" disabled={!canGoForward} asChild>
-            <IconButton
-              data-testid="nav-forward-btn"
-              aria-label="Go forward"
-              disabled={!canGoForward}
-              onClick={onGoForward}
-            >
-              <ArrowRight size={14} />
-            </IconButton>
-          </Tooltip>
-        </div>
+        {!isDesktopShell && (
+          <div className="mr-0.5 hidden sm:flex shrink-0 items-center gap-0.5">
+            <Tooltip content="Back" shortcut="Ctrl+[" disabled={!canGoBack} asChild>
+              <IconButton
+                data-testid="nav-back-btn"
+                aria-label="Go back"
+                disabled={!canGoBack}
+                onClick={onGoBack}
+              >
+                <ArrowLeft size={14} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip content="Forward" shortcut="Ctrl+]" disabled={!canGoForward} asChild>
+              <IconButton
+                data-testid="nav-forward-btn"
+                aria-label="Go forward"
+                disabled={!canGoForward}
+                onClick={onGoForward}
+              >
+                <ArrowRight size={14} />
+              </IconButton>
+            </Tooltip>
+          </div>
+        )}
 
         {activeView === 'page' ? (
           <div className="flex min-w-0 items-center gap-1 overflow-hidden">

@@ -62,8 +62,14 @@ test.describe('MS-21: Frameless Desktop Tabs, Per-Tab History, New Tab & Calm Ho
     await expect(page.getByTestId('desktop-window-maximize')).toBeVisible();
     await expect(page.getByTestId('desktop-window-close')).toBeVisible();
 
+    // Desktop shell owns Sidebar toggle, Inbox, New Page, and Back/Forward (zero duplicate chrome)
+    await expect(page.getByTestId('sidebar-collapse-btn')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-nav-inbox')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-new-page-btn')).toHaveCount(0);
+    await expect(page.getByTestId('nav-back-btn')).toHaveCount(0);
+
     // Create a second page in Tab 0 so Tab 0 builds Back/Forward history
-    await page.getByTestId('sidebar-new-page-btn').click();
+    await page.getByTestId('desktop-titlebar-new-page-btn').click();
     await expect(page.getByTestId('desktop-titlebar-back-btn')).toBeEnabled();
 
     // Click "+" -> must open NewTabView (NOT clobber back into a duplicate page!)

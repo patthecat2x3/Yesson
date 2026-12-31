@@ -98,7 +98,7 @@ export const LOCAL_INITIAL_PAGES: WorkspacePageRecord[] = [
     section: 'private',
     teamspaceId: null,
     title: 'Second Page',
-    icon: { type: 'emoji', value: '📝' },
+    icon: null,
     cover: null,
     parentId: 'page-1',
     sortOrder: 2000,
