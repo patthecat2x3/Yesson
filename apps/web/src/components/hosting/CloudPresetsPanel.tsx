@@ -1,4 +1,4 @@
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -292,29 +292,23 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   VPS Provider / OS Target
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-vps-provider`}
                   data-testid="vps-provider-select"
                   value={vpsConfig.provider}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     setVpsConfig((prev) => ({
                       ...prev,
-                      provider: e.target.value as DockerVpsProvider,
+                      provider: val as DockerVpsProvider,
                     }))
                   }
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  {(Object.keys(DOCKER_VPS_PROVIDER_META) as DockerVpsProvider[]).map((key) => (
-                    <option key={key} value={key}>
-                      {DOCKER_VPS_PROVIDER_META[key].label}
-                    </option>
-                  ))}
-                </select>
+                  options={(Object.keys(DOCKER_VPS_PROVIDER_META) as DockerVpsProvider[]).map(
+                    (key) => ({
+                      value: key,
+                      label: DOCKER_VPS_PROVIDER_META[key].label,
+                    }),
+                  )}
+                />
                 <p className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                   {DOCKER_VPS_PROVIDER_META[vpsConfig.provider].recommendedPlan}
                 </p>
@@ -324,28 +318,23 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 <label htmlFor={`${idPrefix}-vps-ram`} className="mb-1 block text-xs font-medium">
                   VPS RAM Tier
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-vps-ram`}
                   data-testid="vps-ram-select"
-                  value={vpsConfig.ramTierMb}
-                  onChange={(e) =>
+                  value={String(vpsConfig.ramTierMb)}
+                  onValueChange={(val) =>
                     setVpsConfig((prev) => ({
                       ...prev,
-                      ramTierMb: Number(e.target.value) as 512 | 1024 | 2048 | 4096,
+                      ramTierMb: Number(val) as 512 | 1024 | 2048 | 4096,
                     }))
                   }
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value={512}>512 MiB (Degraded PDF · Markdown/HTML/CSV OK)</option>
-                  <option value={1024}>1 GiB (Minimum for PDF Export)</option>
-                  <option value={2048}>2 GiB (Recommended)</option>
-                  <option value={4096}>4+ GiB (Team / Oracle Free ARM)</option>
-                </select>
+                  options={[
+                    { value: '512', label: '512 MiB (Degraded PDF · Markdown/HTML/CSV OK)' },
+                    { value: '1024', label: '1 GiB (Minimum for PDF Export)' },
+                    { value: '2048', label: '2 GiB (Recommended)' },
+                    { value: '4096', label: '4+ GiB (Team / Oracle Free ARM)' },
+                  ]}
+                />
               </div>
 
               <div>
@@ -355,28 +344,23 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   Security Preset
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-vps-preset`}
                   data-testid="vps-security-preset-select"
                   value={vpsConfig.securityPreset}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     setVpsConfig((prev) => ({
                       ...prev,
-                      securityPreset: e.target.value as HostingSecurityPreset,
+                      securityPreset: val as HostingSecurityPreset,
                     }))
                   }
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium (Default)</option>
-                  <option value="high">High (Hardened)</option>
-                  <option value="extreme">Extreme (Zero-Trust)</option>
-                </select>
+                  options={[
+                    { value: 'low', label: 'Low' },
+                    { value: 'medium', label: 'Medium (Default)' },
+                    { value: 'high', label: 'High (Hardened)' },
+                    { value: 'extreme', label: 'Extreme (Zero-Trust)' },
+                  ]}
+                />
               </div>
 
               <div className="md:col-span-2">
@@ -395,7 +379,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -419,7 +403,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -438,7 +422,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -451,27 +435,22 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   Blob Storage
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-vps-storage`}
                   data-testid="vps-storage-select"
                   value={vpsConfig.blobStorage}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     setVpsConfig((prev) => ({
                       ...prev,
-                      blobStorage: e.target.value as VpsBlobStorageMode,
+                      blobStorage: val as VpsBlobStorageMode,
                     }))
                   }
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value="local-fs">Local SSD Volume (`local-fs`)</option>
-                  <option value="seaweedfs">Self-Hosted SeaweedFS S3</option>
-                  <option value="external_s3">External S3 (Cloudflare R2 / Backblaze B2)</option>
-                </select>
+                  options={[
+                    { value: 'local-fs', label: 'Local SSD Volume (local-fs)' },
+                    { value: 'seaweedfs', label: 'Self-Hosted SeaweedFS S3' },
+                    { value: 'external_s3', label: 'External S3 (Cloudflare R2 / Backblaze B2)' },
+                  ]}
+                />
               </div>
 
               <div>
@@ -491,7 +470,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -517,7 +496,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -539,7 +518,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -561,7 +540,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -653,12 +632,12 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   PaaS Platform
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-paas-platform`}
                   data-testid="paas-platform-select"
                   value={paasConfig.platform}
-                  onChange={(e) => {
-                    const nextPlatform = e.target.value as PaasPlatform;
+                  onValueChange={(val) => {
+                    const nextPlatform = val as PaasPlatform;
                     setPaasConfig((prev) => ({ ...prev, platform: nextPlatform }));
                     setActiveFileIdByCategory((prev) => ({
                       ...prev,
@@ -672,19 +651,11 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                               : 'render-yaml',
                     }));
                   }}
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  {(Object.keys(PAAS_PLATFORM_META) as PaasPlatform[]).map((p) => (
-                    <option key={p} value={p}>
-                      {PAAS_PLATFORM_META[p].label}
-                    </option>
-                  ))}
-                </select>
+                  options={(Object.keys(PAAS_PLATFORM_META) as PaasPlatform[]).map((p) => ({
+                    value: p,
+                    label: PAAS_PLATFORM_META[p].label,
+                  }))}
+                />
                 <p className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                   {PAAS_PLATFORM_META[paasConfig.platform].summary}
                 </p>
@@ -703,7 +674,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -726,7 +697,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -748,7 +719,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -761,53 +732,43 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   Blob Storage Wiring
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-paas-storage`}
                   data-testid="paas-storage-select"
                   value={paasConfig.blobStorage}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     setPaasConfig((prev) => ({
                       ...prev,
-                      blobStorage: e.target.value as PaasBlobStorageMode,
+                      blobStorage: val as PaasBlobStorageMode,
                     }))
                   }
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value="volume">Persistent Volume (`/var/lib/yesson`)</option>
-                  <option value="s3">External S3 (Cloudflare R2 / Backblaze B2 / S3)</option>
-                </select>
+                  options={[
+                    { value: 'volume', label: 'Persistent Volume (/var/lib/yesson)' },
+                    { value: 's3', label: 'External S3 (Cloudflare R2 / Backblaze B2 / S3)' },
+                  ]}
+                />
               </div>
 
               <div>
                 <label htmlFor={`${idPrefix}-paas-ram`} className="mb-1 block text-xs font-medium">
                   Container Memory
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-paas-ram`}
                   data-testid="paas-ram-select"
-                  value={paasConfig.memoryMb}
-                  onChange={(e) =>
+                  value={String(paasConfig.memoryMb)}
+                  onValueChange={(val) =>
                     setPaasConfig((prev) => ({
                       ...prev,
-                      memoryMb: Number(e.target.value) as 512 | 1024 | 2048,
+                      memoryMb: Number(val) as 512 | 1024 | 2048,
                     }))
                   }
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value={512}>512 MiB (Degraded PDF · Markdown/HTML/CSV OK)</option>
-                  <option value={1024}>1 GiB (PDF Export Enabled)</option>
-                  <option value={2048}>2 GiB (Recommended)</option>
-                </select>
+                  options={[
+                    { value: '512', label: '512 MiB (Degraded PDF · Markdown/HTML/CSV OK)' },
+                    { value: '1024', label: '1 GiB (PDF Export Enabled)' },
+                    { value: '2048', label: '2 GiB (Recommended)' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -835,7 +796,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -860,7 +821,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -882,7 +843,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -904,7 +865,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -925,12 +886,12 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   Zero-Port-Forward Tunnel Provider
                 </label>
-                <select
+                <Select
                   id={`${idPrefix}-tunnel-provider`}
                   data-testid="tunnel-provider-select"
                   value={tunnelConfig.provider}
-                  onChange={(e) => {
-                    const nextProv = e.target.value as TunnelProvider;
+                  onValueChange={(val) => {
+                    const nextProv = val as TunnelProvider;
                     setTunnelConfig((prev) => ({
                       ...prev,
                       provider: nextProv,
@@ -946,20 +907,17 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                       tunnel: nextProv === 'cloudflare_tunnel' ? 'cf-compose' : 'ts-sh',
                     }));
                   }}
-                  className="w-full rounded-md border px-2.5 py-2 text-xs"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value="cloudflare_tunnel">
-                    Cloudflare Tunnel (`cloudflared` · Custom Domain HTTPS)
-                  </option>
-                  <option value="tailscale_funnel">
-                    Tailscale Funnel / Serve (`*.ts.net` Automatic HTTPS)
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: 'cloudflare_tunnel',
+                      label: 'Cloudflare Tunnel (Custom Domain HTTPS)',
+                    },
+                    {
+                      value: 'tailscale_funnel',
+                      label: 'Tailscale Funnel / Serve (*.ts.net HTTPS)',
+                    },
+                  ]}
+                />
               </div>
 
               {tunnelConfig.provider === 'tailscale_funnel' ? (
@@ -967,30 +925,27 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   <label htmlFor={`${idPrefix}-ts-mode`} className="mb-1 block text-xs font-medium">
                     Tailscale Exposure Scope
                   </label>
-                  <select
+                  <Select
                     id={`${idPrefix}-ts-mode`}
                     data-testid="tunnel-tailscale-mode-select"
                     value={tunnelConfig.tailscaleMode}
-                    onChange={(e) =>
+                    onValueChange={(val) =>
                       setTunnelConfig((prev) => ({
                         ...prev,
-                        tailscaleMode: e.target.value as TailscaleExposureMode,
+                        tailscaleMode: val as TailscaleExposureMode,
                       }))
                     }
-                    className="w-full rounded-md border px-2.5 py-2 text-xs"
-                    style={{
-                      backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
-                      color: 'var(--yesson-text)',
-                    }}
-                  >
-                    <option value="funnel_public">
-                      Tailscale Funnel (Public Internet HTTPS, Zero Port Forward)
-                    </option>
-                    <option value="serve_tailnet">
-                      Tailscale Serve (Private Tailnet Devices Only)
-                    </option>
-                  </select>
+                    options={[
+                      {
+                        value: 'funnel_public',
+                        label: 'Tailscale Funnel (Public Internet HTTPS, Zero Port Forward)',
+                      },
+                      {
+                        value: 'serve_tailnet',
+                        label: 'Tailscale Serve (Private Tailnet Devices Only)',
+                      },
+                    ]}
+                  />
                 </div>
               ) : (
                 <div className="md:col-span-2">
@@ -1008,7 +963,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -1033,7 +988,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -1055,7 +1010,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                     style={{
                       backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-control-border)',
+                      borderColor: 'var(--yesson-border)',
                       color: 'var(--yesson-text)',
                     }}
                   />
@@ -1146,9 +1101,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   style={{
                     backgroundColor: selected ? 'var(--yesson-accent-bg)' : 'var(--yesson-bg)',
                     color: selected ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
-                    borderColor: selected
-                      ? 'var(--yesson-accent-bg)'
-                      : 'var(--yesson-control-border)',
+                    borderColor: selected ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
                   }}
                 >
                   {file.filename}

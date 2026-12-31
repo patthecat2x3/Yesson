@@ -9,7 +9,7 @@ import type {
   RcloneRemoteType,
   StorageDriver,
 } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   ArrowRight,
@@ -479,7 +479,7 @@ export function DrAndModeSwitchPanel({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -489,26 +489,21 @@ export function DrAndModeSwitchPanel({
             <label htmlFor={`${idPrefix}-rc-type`} className="mb-1 block text-[11px] font-medium">
               Provider Type
             </label>
-            <select
+            <Select
               id={`${idPrefix}-rc-type`}
               data-testid="dr-remote-type-select"
               value={remoteType}
-              onChange={(e) => setRemoteType(e.target.value as RcloneRemoteType)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="r2">Cloudflare R2 (`r2`)</option>
-              <option value="b2">Backblaze B2 (`b2`)</option>
-              <option value="s3">S3 Compatible (`s3`)</option>
-              <option value="gdrive">Google Drive (`gdrive`)</option>
-              <option value="sftp">SFTP / NAS (`sftp`)</option>
-              <option value="webdav">WebDAV (`webdav`)</option>
-              <option value="local">Local / Mounted Drive (`local`)</option>
-            </select>
+              onValueChange={(val) => setRemoteType(val as RcloneRemoteType)}
+              options={[
+                { value: 'r2', label: 'Cloudflare R2' },
+                { value: 'b2', label: 'Backblaze B2' },
+                { value: 's3', label: 'S3 Compatible' },
+                { value: 'gdrive', label: 'Google Drive' },
+                { value: 'sftp', label: 'SFTP / NAS' },
+                { value: 'webdav', label: 'WebDAV' },
+                { value: 'local', label: 'Local / Mounted Drive' },
+              ]}
+            />
           </div>
 
           <div>
@@ -526,7 +521,7 @@ export function DrAndModeSwitchPanel({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -550,7 +545,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -571,7 +566,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -591,7 +586,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -615,7 +610,7 @@ export function DrAndModeSwitchPanel({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -639,7 +634,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -659,7 +654,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -683,7 +678,7 @@ export function DrAndModeSwitchPanel({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -704,7 +699,7 @@ export function DrAndModeSwitchPanel({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -728,7 +723,7 @@ export function DrAndModeSwitchPanel({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -883,7 +878,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -906,7 +901,7 @@ export function DrAndModeSwitchPanel({
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -941,25 +936,19 @@ export function DrAndModeSwitchPanel({
               >
                 Target `rclone` Remote
               </label>
-              <select
+              <Select
                 id={`${idPrefix}-sync-remote`}
                 data-testid="dr-sync-remote-select"
                 value={selectedRcloneRemoteId}
-                onChange={(e) => setSelectedRcloneRemoteId(e.target.value)}
-                className="w-full rounded-md border px-2.5 py-1.5 text-xs"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                <option value="">None (local backups only)</option>
-                {(drConfig?.remotes ?? []).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} ({r.type})
-                  </option>
-                ))}
-              </select>
+                onValueChange={setSelectedRcloneRemoteId}
+                options={[
+                  { value: '', label: 'None (local backups only)' },
+                  ...(drConfig?.remotes ?? []).map((r) => ({
+                    value: r.id,
+                    label: `${r.name} (${r.type})`,
+                  })),
+                ]}
+              />
             </div>
           </div>
 
@@ -997,7 +986,7 @@ export function DrAndModeSwitchPanel({
                 className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -1018,7 +1007,7 @@ export function DrAndModeSwitchPanel({
                 className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -1039,7 +1028,7 @@ export function DrAndModeSwitchPanel({
                 className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -1107,25 +1096,22 @@ export function DrAndModeSwitchPanel({
           <label htmlFor={`${idPrefix}-drill-snap`} className="mb-1 block text-[11px] font-medium">
             Target Backup Snapshot
           </label>
-          <select
+          <Select
             id={`${idPrefix}-drill-snap`}
             data-testid="dr-drill-snapshot-select"
             value={drillBackupId}
-            onChange={(e) => setDrillBackupId(e.target.value)}
-            className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
-            style={{
-              backgroundColor: 'var(--yesson-bg)',
-              borderColor: 'var(--yesson-control-border)',
-              color: 'var(--yesson-text)',
-            }}
-          >
-            <option value="">Latest verified snapshot ({backups[0]?.id ?? 'none yet'})</option>
-            {backups.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.id} ({b.verified ? 'SHA-256 OK' : 'INVALID'})
-              </option>
-            ))}
-          </select>
+            onValueChange={setDrillBackupId}
+            options={[
+              {
+                value: '',
+                label: `Latest verified snapshot (${backups[0]?.id ?? 'none yet'})`,
+              },
+              ...backups.map((b) => ({
+                value: b.id,
+                label: `${b.id} (${b.verified ? 'SHA-256 OK' : 'INVALID'})`,
+              })),
+            ]}
+          />
         </div>
 
         {latestDrill && (
@@ -1215,48 +1201,32 @@ export function DrAndModeSwitchPanel({
             <label htmlFor={`${idPrefix}-src-mode`} className="mb-1 block text-[11px] font-medium">
               Current Host Mode
             </label>
-            <select
+            <Select
               id={`${idPrefix}-src-mode`}
               data-testid="mode-switch-source-select"
               value={sourceMode}
-              onChange={(e) => setSourceMode(e.target.value as HostSwitchMode)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              {(Object.keys(MODE_LABELS) as HostSwitchMode[]).map((m) => (
-                <option key={m} value={m}>
-                  {MODE_LABELS[m]}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => setSourceMode(val as HostSwitchMode)}
+              options={(Object.keys(MODE_LABELS) as HostSwitchMode[]).map((m) => ({
+                value: m,
+                label: MODE_LABELS[m],
+              }))}
+            />
           </div>
 
           <div>
             <label htmlFor={`${idPrefix}-dst-mode`} className="mb-1 block text-[11px] font-medium">
               Target Host Mode
             </label>
-            <select
+            <Select
               id={`${idPrefix}-dst-mode`}
               data-testid="mode-switch-target-select"
               value={targetMode}
-              onChange={(e) => handleTargetModeChange(e.target.value as HostSwitchMode)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              {(Object.keys(MODE_LABELS) as HostSwitchMode[]).map((m) => (
-                <option key={m} value={m}>
-                  {MODE_LABELS[m]}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => handleTargetModeChange(val as HostSwitchMode)}
+              options={(Object.keys(MODE_LABELS) as HostSwitchMode[]).map((m) => ({
+                value: m,
+                label: MODE_LABELS[m],
+              }))}
+            />
           </div>
 
           <div>
@@ -1275,7 +1245,7 @@ export function DrAndModeSwitchPanel({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -1285,22 +1255,17 @@ export function DrAndModeSwitchPanel({
             <label htmlFor={`${idPrefix}-dst-drv`} className="mb-1 block text-[11px] font-medium">
               Target BlobStore
             </label>
-            <select
+            <Select
               id={`${idPrefix}-dst-drv`}
               data-testid="mode-switch-storage-select"
               value={targetStorageDriver}
-              onChange={(e) => setTargetStorageDriver(e.target.value as StorageDriver)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="local-fs">local-fs</option>
-              <option value="s3">s3</option>
-              <option value="gdrive">gdrive</option>
-            </select>
+              onValueChange={(val) => setTargetStorageDriver(val as StorageDriver)}
+              options={[
+                { value: 'local-fs', label: 'Local filesystem (local-fs)' },
+                { value: 's3', label: 'S3-compatible (s3)' },
+                { value: 'gdrive', label: 'Google Drive (gdrive)' },
+              ]}
+            />
           </div>
         </div>
 

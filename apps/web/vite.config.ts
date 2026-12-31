@@ -107,7 +107,20 @@ export function createDevProxyConfig(target = DEFAULT_API_PROXY_TARGET) {
   };
 }
 
+const WEB_PKG_VERSION = (() => {
+  try {
+    const pkgPath = path.resolve(import.meta.dirname, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
+    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '2.1.7';
+  } catch {
+    return '2.1.7';
+  }
+})();
+
 export default defineConfig({
+  define: {
+    __YESSON_APP_VERSION__: JSON.stringify(WEB_PKG_VERSION),
+  },
   plugins: [react(), tailwindcss(), yessonPwaServiceWorkerPlugin()],
   optimizeDeps: {
     exclude: ['maplibre-gl'],

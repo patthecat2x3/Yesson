@@ -2,6 +2,7 @@ import { isUuidV7, type HealthResponse, type MetaResponse } from '@yesson/contra
 import { createYessonSchema, type JSONContent, populateYDocFromJson, type Y } from '@yesson/editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, clearCachedCsrfTokens } from '../lib/api-fetch';
+import { APP_VERSION } from '../lib/app-version';
 import { parseYessonDeepLink } from '../lib/deep-link';
 import {
   appCheckReleaseUpdate,
@@ -130,7 +131,7 @@ export function useDesktopIntegration({
   });
   const [platformInfo, setPlatformInfo] = useState<AppPlatformInfo>(() => ({
     platform: isAndroid ? 'android' : isDesktop ? 'windows' : 'web',
-    version: '0.1.0',
+    version: APP_VERSION,
     canAutoUpdate: isDesktop,
   }));
   const [nativeHydrated, setNativeHydrated] = useState(false);

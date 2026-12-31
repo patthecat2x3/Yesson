@@ -412,7 +412,8 @@ test.describe('TC-M16: Standalone Hosting Portal UI, Bootstrap Mode, Workspace-A
       );
 
       // SeaweedFS profile
-      await page.getByTestId('nas-storage-profile-select').selectOption('seaweedfs');
+      await page.getByTestId('nas-storage-profile-select').click();
+      await page.getByRole('option', { name: /SeaweedFS/i }).click();
       await page.getByTestId('nas-file-tab-env').click();
       const envBeforeRotate = await page.getByTestId('nas-generated-file-preview').textContent();
       expect(envBeforeRotate).toContain('BLOB_STORE_S3_ENDPOINT=http://seaweedfs:8333');
@@ -421,7 +422,8 @@ test.describe('TC-M16: Standalone Hosting Portal UI, Bootstrap Mode, Workspace-A
       expect(envAfterRotate).not.toEqual(envBeforeRotate);
 
       // Garage profile + MCP + Valkey
-      await page.getByTestId('nas-storage-profile-select').selectOption('garage');
+      await page.getByTestId('nas-storage-profile-select').click();
+      await page.getByRole('option', { name: /Garage/i }).click();
       await page.getByTestId('nas-valkey-switch').click();
       await page.getByTestId('nas-mcp-switch').click();
       await expect(page.getByTestId('nas-file-tab-garage')).toBeVisible();

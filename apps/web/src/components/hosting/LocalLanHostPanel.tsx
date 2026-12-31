@@ -413,7 +413,7 @@ export function LocalLanHostPanel({
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -502,7 +502,7 @@ export function LocalLanHostPanel({
                       onClick={() => void handleCopy(item.command, `${item.os} firewall rule`)}
                       aria-label={`Copy ${item.os} firewall command`}
                       className="rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
-                      style={{ borderColor: 'var(--yesson-control-border)' }}
+                      style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       Copy
                     </button>
@@ -549,7 +549,7 @@ export function LocalLanHostPanel({
                 style={{
                   backgroundColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-bg)',
                   color: active ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
-                  borderColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-control-border)',
+                  borderColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
                 }}
               >
                 {tab.label}
@@ -573,7 +573,7 @@ export function LocalLanHostPanel({
               className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -594,7 +594,7 @@ export function LocalLanHostPanel({
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -612,7 +612,7 @@ export function LocalLanHostPanel({
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />

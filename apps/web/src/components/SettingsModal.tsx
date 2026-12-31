@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../lib/app-version';
 import type {
   HealthResponse,
   MetaResponse,
@@ -2034,7 +2035,10 @@ export function SettingsModal({
                     <div>
                       <div className="text-[13px] font-medium">
                         Yesson v
-                        {(appPlatformInfo?.version ?? meta?.version ?? '0.1.0').replace(/^v/i, '')}
+                        {(appPlatformInfo?.version ?? meta?.version ?? APP_VERSION).replace(
+                          /^v/i,
+                          '',
+                        )}
                       </div>
                       <div
                         className="mt-0.5 text-[12px]"

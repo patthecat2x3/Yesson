@@ -1,15 +1,17 @@
 import { createUuidV7 } from '@yesson/contracts';
+import { Button, Tooltip } from '@yesson/ui';
 import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
   HardDrive,
+  HelpCircle,
   Loader2,
   Moon,
   QrCode,
   RefreshCw,
   Server,
-  Sparkles,
+  ServerCog,
   Sun,
   WifiOff,
   X,
@@ -132,7 +134,7 @@ export function StartupModePicker({
 
     if (!canUseCamera || !DetectorCtor) {
       setQrError(
-        'Camera QR scanning is not available in this browser. Paste the server URL or QR text directly into the field above.',
+        'Camera QR scanning is unavailable here. Paste your server URL directly into the field above.',
       );
       return;
     }
@@ -177,9 +179,7 @@ export function StartupModePicker({
         timerId = window.setTimeout(() => void scanTick(), 300);
       } catch {
         if (!cancelled) {
-          setQrError(
-            'Could not access camera. Allow camera permission or paste your server URL above.',
-          );
+          setQrError('Could not access camera. Allow permission or paste your server URL above.');
         }
       }
     })();
@@ -321,14 +321,11 @@ export function StartupModePicker({
         color: 'var(--yesson-text)',
       }}
     >
-      {/* Top Bar */}
-      <header
-        className="flex items-center justify-between border-b px-5 py-3.5"
-        style={{ borderColor: 'var(--yesson-border)' }}
-      >
-        <div className="flex items-center gap-2.5 text-sm font-semibold">
+      {/* Calm Borderless Header */}
+      <header className="flex h-12 shrink-0 items-center justify-between px-6">
+        <div className="flex items-center gap-2 text-[14px] font-semibold tracking-tight">
           <span
-            className="flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold"
+            className="flex h-6 w-6 items-center justify-center rounded-[6px] text-[12px] font-bold"
             style={{
               backgroundColor: 'var(--yesson-bg-active)',
               color: 'var(--yesson-text)',
@@ -339,106 +336,128 @@ export function StartupModePicker({
           </span>
           <span>Yesson</span>
         </div>
-        <button
-          type="button"
-          data-testid="startup-theme-toggle"
-          onClick={onToggleTheme}
-          aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium yesson-hover cursor-pointer"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
-          {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-          <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
-        </button>
+        <Tooltip content={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`} asChild>
+          <button
+            type="button"
+            data-testid="startup-theme-toggle"
+            onClick={onToggleTheme}
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+          >
+            {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        </Tooltip>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-5 py-8 sm:py-12">
+      <main className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-center px-6 py-10">
         {unreachableServerUrl && (
           <div
             data-testid="startup-unreachable-banner"
             role="status"
-            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border px-4 py-3 text-[12.5px]"
             style={{
-              borderColor: 'rgba(217, 119, 6, 0.45)',
-              backgroundColor:
-                resolvedTheme === 'dark' ? 'rgba(180, 83, 9, 0.18)' : 'rgba(254, 243, 199, 0.7)',
+              borderColor: 'var(--yesson-status-warn-border)',
+              backgroundColor: 'var(--yesson-status-warn-bg)',
             }}
           >
             <div className="flex items-center gap-2.5">
               <WifiOff
-                size={16}
-                className="shrink-0 text-amber-700 dark:text-amber-300"
+                size={15}
+                className="shrink-0"
+                style={{ color: 'var(--yesson-status-warn-fg)' }}
                 aria-hidden="true"
               />
               <div>
-                <div className="font-semibold">
+                <div className="font-medium">
                   Could not reach {formatServerDisplayLabel(unreachableServerUrl)}
                 </div>
-                <div style={{ color: 'var(--yesson-text-muted)' }}>
-                  Check your connection, switch to another server, or explicitly continue in
-                  Local-Only mode.
+                <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  Retry your connection or continue locally on this device.
                 </div>
               </div>
             </div>
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               data-testid="startup-retry-btn"
               disabled={connecting}
               onClick={() => void handleRetryUnreachable()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1d6fcb] px-3 text-xs font-medium text-white hover:bg-[#165cad] disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw size={13} className={connecting ? 'animate-spin' : ''} />
               Retry Connection
-            </button>
+            </Button>
           </div>
         )}
 
-        <div className="mb-7 space-y-2 text-center sm:text-left">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
-            Choose how you want to run Yesson
+        <div className="mb-8 space-y-1.5">
+          <h1 className="text-[26px] font-semibold tracking-tight leading-tight">
+            Welcome to Yesson
           </h1>
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-            Connect to an always-on self-hosted server to sync pages and databases live across your
-            laptop, desktop, and phone — or work locally on this device.
+          <p className="text-[14px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            Connect a self-hosted server to sync across devices, or start locally on this device.
           </p>
         </div>
 
-        <div className="space-y-4">
-          {/* Choice 1: Connect to Always-On Server */}
+        <div className="space-y-6">
+          {/* Primary Section: Connect to Existing Server */}
           <section
             data-testid="startup-choice-connect"
             aria-labelledby={`${idPrefix}-connect-heading`}
-            className="rounded-xl border p-5"
+            className="rounded-[12px] p-5"
             style={{
-              borderColor: 'var(--yesson-border-strong)',
-              backgroundColor: 'var(--yesson-bg-elevated)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div className="mb-4 flex items-start gap-3">
-              <div
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1d6fcb]/15 text-[#1d6fcb] dark:text-[#7cc0ff]"
-                aria-hidden="true"
-              >
-                <Server size={18} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 id={`${idPrefix}-connect-heading`} className="text-[15px] font-semibold">
-                  1. Connect to an Always-On Server
+            <div className="mb-3.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Server size={16} className="shrink-0 opacity-75" aria-hidden="true" />
+                <h2 id={`${idPrefix}-connect-heading`} className="text-[14px] font-semibold">
+                  Connect to a server
                 </h2>
-                <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Paste your Yesson server URL or scan a setup QR code to sign in and sync live
-                  across devices.
-                </p>
+                <Tooltip
+                  content="Enter your self-hosted Yesson URL (or scan a QR code) to sync pages and databases live across your desktop, browser, and phone."
+                  asChild
+                >
+                  <button
+                    type="button"
+                    aria-label="About connecting to a server"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
+                  >
+                    <HelpCircle size={13} />
+                  </button>
+                </Tooltip>
               </div>
+              <Tooltip content="Scan a server setup QR code" asChild>
+                <button
+                  type="button"
+                  data-testid="startup-scan-qr-btn"
+                  onClick={() => {
+                    setQrOpen((v) => !v);
+                    setQrError(null);
+                  }}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <QrCode size={13.5} aria-hidden="true" />
+                  <span>Scan QR</span>
+                </button>
+              </Tooltip>
             </div>
 
             <form onSubmit={(e) => void handleConnectSubmit(e)} className="space-y-3">
-              <div>
-                <label htmlFor={urlInputId} className="mb-1.5 block text-xs font-medium">
-                  Self-Hosted Server URL
-                </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
+              <label htmlFor={urlInputId} className="sr-only">
+                Self-Hosted Server URL
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div
+                  className="yesson-input-shell flex h-9 flex-1 items-center rounded-[8px] border px-3"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg)',
+                    borderColor: 'var(--yesson-border)',
+                  }}
+                >
                   <input
                     id={urlInputId}
                     data-testid="startup-server-url-input"
@@ -451,59 +470,49 @@ export function StartupModePicker({
                       setProbe(null);
                       setError(null);
                     }}
-                    placeholder="https://notes.yourdomain.com or http://192.168.1.50:3001"
-                    className="h-9 flex-1 rounded-lg border bg-transparent px-3 text-sm outline-none focus:border-[#1d6fcb]"
-                    style={{ borderColor: 'var(--yesson-border)' }}
+                    placeholder="https://notes.yourdomain.com"
+                    className="w-full bg-transparent text-[13.5px] outline-none placeholder:opacity-45"
+                    style={{ color: 'var(--yesson-text)' }}
                   />
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      data-testid="startup-scan-qr-btn"
-                      onClick={() => {
-                        setQrOpen((v) => !v);
-                        setQrError(null);
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium yesson-hover cursor-pointer"
-                      style={{ borderColor: 'var(--yesson-border)' }}
-                    >
-                      <QrCode size={14} aria-hidden="true" />
-                      <span>Scan QR</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="startup-test-btn"
-                      disabled={probing || connecting || !urlInput.trim()}
-                      onClick={() => void handleTestConnection()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium yesson-hover disabled:opacity-50 cursor-pointer"
-                      style={{ borderColor: 'var(--yesson-border)' }}
-                    >
-                      {probing && <Loader2 size={13} className="animate-spin" />}
-                      <span>Test</span>
-                    </button>
-                    <button
-                      type="submit"
-                      data-testid="startup-connect-btn"
-                      disabled={connecting || !urlInput.trim()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d6fcb] px-4 text-xs font-semibold text-white hover:bg-[#165cad] disabled:opacity-50 cursor-pointer"
-                    >
-                      {connecting ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <ArrowRight size={14} aria-hidden="true" />
-                      )}
-                      <span>Connect</span>
-                    </button>
-                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    data-testid="startup-test-btn"
+                    disabled={probing || connecting || !urlInput.trim()}
+                    onClick={() => void handleTestConnection()}
+                    className="h-9"
+                  >
+                    {probing && <Loader2 size={13} className="animate-spin" />}
+                    <span>Test</span>
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    data-testid="startup-connect-btn"
+                    disabled={connecting || !urlInput.trim()}
+                    className="h-9"
+                  >
+                    {connecting ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <ArrowRight size={14} aria-hidden="true" />
+                    )}
+                    <span>Connect</span>
+                  </Button>
                 </div>
               </div>
 
               {qrOpen && (
                 <div
                   data-testid="startup-qr-panel"
-                  className="rounded-lg border p-3 text-xs"
+                  className="yesson-animate-popover-in rounded-[8px] border p-3 text-[12px]"
                   style={{
                     borderColor: 'var(--yesson-border)',
-                    backgroundColor: 'var(--yesson-bg-subtle)',
+                    backgroundColor: 'var(--yesson-bg)',
                   }}
                 >
                   <div className="mb-2 flex items-center justify-between">
@@ -512,7 +521,7 @@ export function StartupModePicker({
                       type="button"
                       aria-label="Close QR scanner"
                       onClick={() => setQrOpen(false)}
-                      className="rounded p-1 yesson-hover cursor-pointer"
+                      className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
                     >
                       <X size={13} />
                     </button>
@@ -534,19 +543,21 @@ export function StartupModePicker({
                 <div
                   data-testid="startup-probe-result"
                   role="status"
-                  className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+                  className="flex items-center gap-2 rounded-[8px] px-3 py-2 text-[12.5px]"
                   style={{
-                    borderColor: probe.ok ? 'rgba(22, 163, 74, 0.45)' : 'rgba(220, 38, 38, 0.45)',
-                    backgroundColor: probe.ok ? 'rgba(22, 163, 74, 0.1)' : 'rgba(220, 38, 38, 0.1)',
+                    backgroundColor: probe.ok
+                      ? 'rgba(22, 163, 74, 0.12)'
+                      : 'var(--yesson-status-critical-bg)',
+                    color: probe.ok ? undefined : 'var(--yesson-status-critical-fg)',
                   }}
                 >
                   {probe.ok ? (
                     <CheckCircle2
-                      size={15}
-                      className="shrink-0 text-emerald-700 dark:text-emerald-300"
+                      size={14}
+                      className="shrink-0 text-emerald-600 dark:text-emerald-400"
                     />
                   ) : (
-                    <AlertCircle size={15} className="shrink-0 text-red-700 dark:text-red-300" />
+                    <AlertCircle size={14} className="shrink-0" />
                   )}
                   <span>
                     {probe.ok
@@ -560,7 +571,11 @@ export function StartupModePicker({
                 <div
                   data-testid="startup-connect-error"
                   role="alert"
-                  className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300"
+                  className="flex items-center gap-2 rounded-[8px] px-3 py-2 text-[12.5px]"
+                  style={{
+                    backgroundColor: 'var(--yesson-status-critical-bg)',
+                    color: 'var(--yesson-status-critical-fg)',
+                  }}
                 >
                   <AlertCircle size={14} className="shrink-0" />
                   <span>{error}</span>
@@ -569,14 +584,17 @@ export function StartupModePicker({
             </form>
 
             {savedProfiles.length > 0 && (
-              <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--yesson-border)' }}>
+              <div
+                className="mt-4 border-t pt-3"
+                style={{ borderColor: 'var(--yesson-border-subtle)' }}
+              >
                 <div
-                  className="mb-2 text-[11px] font-semibold uppercase tracking-wide"
+                  className="mb-2 text-[11.5px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Saved Servers
+                  Saved servers
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {savedProfiles.map((profile) => (
                     <button
                       key={profile.id}
@@ -585,13 +603,13 @@ export function StartupModePicker({
                       onClick={() =>
                         void persistProfileAndConnect(profile.url, profile.wsUrl ?? null)
                       }
-                      className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs yesson-hover cursor-pointer"
-                      style={{ borderColor: 'var(--yesson-border)' }}
+                      className="inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[12px] yesson-hover cursor-pointer transition-colors"
+                      style={{ backgroundColor: 'var(--yesson-bg)' }}
                     >
-                      <Server size={12} className="opacity-70" />
+                      <Server size={12} className="opacity-65" />
                       <span className="font-medium">{profile.name}</span>
                       <span style={{ color: 'var(--yesson-text-muted)' }}>
-                        ({formatServerDisplayLabel(profile.url)})
+                        {formatServerDisplayLabel(profile.url)}
                       </span>
                     </button>
                   ))}
@@ -600,95 +618,103 @@ export function StartupModePicker({
             )}
           </section>
 
-          {/* Choices 2 & 3 side-by-side on desktop */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* Choice 2: Set Up a New Always-On Server */}
-            <section
-              data-testid="startup-choice-setup"
-              aria-labelledby={`${idPrefix}-setup-heading`}
-              className="flex flex-col justify-between rounded-xl border p-5"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-elevated)',
-              }}
-            >
-              <div>
-                <div className="mb-3 flex items-center gap-2.5">
-                  <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
-                    aria-hidden="true"
-                  >
-                    <Sparkles size={16} />
-                  </div>
-                  <h2 id={`${idPrefix}-setup-heading`} className="text-[14.5px] font-semibold">
-                    2. Set Up a New Always-On Server
-                  </h2>
-                </div>
-                <p
-                  className="text-xs leading-relaxed"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  Deploy your own private Yesson instance on a home PC, NAS, VPS, or ARM server
-                  using the guided Easy Installer and Hosting Portal.
-                </p>
-              </div>
-              <div className="mt-4">
-                <button
-                  type="button"
-                  data-testid="startup-open-hosting-btn"
-                  onClick={onOpenHostingPortal}
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold yesson-hover cursor-pointer"
-                  style={{ borderColor: 'var(--yesson-border-strong)' }}
-                >
-                  <span>Open Hosting &amp; Setup Guide</span>
-                  <ArrowRight size={13} aria-hidden="true" />
-                </button>
-              </div>
-            </section>
-
-            {/* Choice 3: Use Local-Only on This Device */}
+          {/* Two Clean, Symmetric Secondary Options */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <section
               data-testid="startup-choice-local"
               aria-labelledby={`${idPrefix}-local-heading`}
-              className="flex flex-col justify-between rounded-xl border p-5"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-elevated)',
-              }}
+              className="flex flex-col justify-between rounded-[12px] p-5"
+              style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
             >
               <div>
-                <div className="mb-3 flex items-center gap-2.5">
-                  <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
-                    aria-hidden="true"
-                  >
-                    <HardDrive size={16} />
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <HardDrive size={16} className="shrink-0 opacity-75" aria-hidden="true" />
+                    <h2 id={`${idPrefix}-local-heading`} className="text-[14px] font-semibold">
+                      Use on this device
+                    </h2>
                   </div>
-                  <h2 id={`${idPrefix}-local-heading`} className="text-[14.5px] font-semibold">
-                    3. Use Local-Only on This Device
-                  </h2>
+                  <Tooltip
+                    content="Stores pages and media locally with zero server required. Connect a server any time later to sync across devices."
+                    asChild
+                  >
+                    <button
+                      type="button"
+                      aria-label="About local-only mode"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
+                    >
+                      <HelpCircle size={13} />
+                    </button>
+                  </Tooltip>
                 </div>
                 <p
-                  className="text-xs leading-relaxed"
+                  className="text-[12.5px] leading-relaxed"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Keep everything stored locally on this device with zero server required. Pages
-                  will not sync to other devices until you click Connect in the top bar.
+                  Start immediately with local storage and zero setup.
                 </p>
               </div>
               <div className="mt-4">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="md"
                   data-testid="startup-continue-local-btn"
                   disabled={connecting}
                   onClick={() => void handleLocalOnlyClick()}
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold yesson-hover disabled:opacity-50 cursor-pointer"
-                  style={{ borderColor: 'var(--yesson-border-strong)' }}
+                  className="h-9 w-full justify-center"
                 >
-                  <span>Continue in Local-Only Mode</span>
-                </button>
+                  Continue in Local-Only Mode
+                </Button>
+              </div>
+            </section>
+
+            <section
+              data-testid="startup-choice-setup"
+              aria-labelledby={`${idPrefix}-setup-heading`}
+              className="flex flex-col justify-between rounded-[12px] p-5"
+              style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+            >
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ServerCog size={16} className="shrink-0 opacity-75" aria-hidden="true" />
+                    <h2 id={`${idPrefix}-setup-heading`} className="text-[14px] font-semibold">
+                      Set up self-hosting
+                    </h2>
+                  </div>
+                  <Tooltip
+                    content="Guided installers and ready-to-run configs for a home PC, NAS, Docker, or cloud VPS."
+                    asChild
+                  >
+                    <button
+                      type="button"
+                      aria-label="About self-hosting setup"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
+                    >
+                      <HelpCircle size={13} />
+                    </button>
+                  </Tooltip>
+                </div>
+                <p
+                  className="text-[12.5px] leading-relaxed"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Host your own private server on a PC, NAS, or VPS.
+                </p>
+              </div>
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  data-testid="startup-open-hosting-btn"
+                  onClick={onOpenHostingPortal}
+                  className="h-9 w-full justify-center"
+                >
+                  <span>Hosting &amp; Setup Guide</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Button>
               </div>
             </section>
           </div>

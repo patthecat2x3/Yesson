@@ -1,5 +1,5 @@
 import type { HostStatusResponse } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   CheckCircle2,
   Copy,
@@ -271,7 +271,7 @@ export function OfflineModePanel({
               className="w-full rounded-md border px-3 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
               placeholder="~/.yesson/data"
@@ -357,27 +357,22 @@ export function OfflineModePanel({
               >
                 Backup Schedule
               </label>
-              <select
+              <Select
                 id={`${idPrefix}-backup-schedule`}
                 data-testid="offline-backup-schedule-select"
                 value={offlineConfig.backupSchedule}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onUpdateOfflineConfig({
                     ...offlineConfig,
-                    backupSchedule: e.target.value as LocalBackupSchedule,
+                    backupSchedule: val as LocalBackupSchedule,
                   })
                 }
-                className="w-full rounded-md border px-2.5 py-2 text-xs"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                <option value="daily">Daily (Recommended)</option>
-                <option value="weekly">Weekly</option>
-                <option value="manual">Manual only</option>
-              </select>
+                options={[
+                  { value: 'daily', label: 'Daily (Recommended)' },
+                  { value: 'weekly', label: 'Weekly' },
+                  { value: 'manual', label: 'Manual only' },
+                ]}
+              />
             </div>
 
             <div>
@@ -401,7 +396,7 @@ export function OfflineModePanel({
                 className="w-full rounded-md border px-2.5 py-2 text-xs"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -476,7 +471,7 @@ export function OfflineModePanel({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -489,27 +484,22 @@ export function OfflineModePanel({
               >
                 Cadence
               </label>
-              <select
+              <Select
                 id={`${idPrefix}-mirror-schedule`}
                 data-testid="offline-mirror-schedule-select"
                 value={offlineConfig.obsidianMirrorSchedule}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onUpdateOfflineConfig({
                     ...offlineConfig,
-                    obsidianMirrorSchedule: e.target.value as ObsidianMirrorSchedule,
+                    obsidianMirrorSchedule: val as ObsidianMirrorSchedule,
                   })
                 }
-                className="w-full rounded-md border px-2.5 py-2 text-xs"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                <option value="nightly">Nightly (02:00)</option>
-                <option value="hourly">Hourly</option>
-                <option value="manual">Manual only</option>
-              </select>
+                options={[
+                  { value: 'nightly', label: 'Nightly (02:00)' },
+                  { value: 'hourly', label: 'Hourly' },
+                  { value: 'manual', label: 'Manual only' },
+                ]}
+              />
             </div>
           </div>
 

@@ -471,8 +471,10 @@ test.describe('P-M17-02: Visual Storage Migration, Checksum Cutover Refusal, rcl
       await expect(page.getByTestId('dr-drill-gate-yesson_health_check')).toContainText('pass');
 
       // Guided Host Mode Switcher (Offline -> NAS/VPS)
-      await page.getByTestId('mode-switch-source-select').selectOption('offline_local_only');
-      await page.getByTestId('mode-switch-target-select').selectOption('nas_server');
+      await page.getByTestId('mode-switch-source-select').click();
+      await page.getByRole('option', { name: /Offline/i }).click();
+      await page.getByTestId('mode-switch-target-select').click();
+      await page.getByRole('option', { name: /NAS/i }).click();
       await page.getByTestId('mode-switch-plan-btn').click();
       await expect(page.getByTestId('mode-switch-plan-result')).toBeVisible({ timeout: 10_000 });
 

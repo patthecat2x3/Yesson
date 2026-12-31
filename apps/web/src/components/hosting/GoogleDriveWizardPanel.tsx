@@ -375,7 +375,7 @@ export function GoogleDriveWizardPanel({
             className="rounded-lg border p-3 text-left transition-colors cursor-pointer space-y-1"
             style={{
               borderColor:
-                mode === 'byo_oauth' ? 'var(--yesson-accent-bg)' : 'var(--yesson-control-border)',
+                mode === 'byo_oauth' ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
               backgroundColor:
                 mode === 'byo_oauth' ? 'var(--yesson-bg-subtle)' : 'var(--yesson-bg)',
             }}
@@ -403,9 +403,7 @@ export function GoogleDriveWizardPanel({
             className="rounded-lg border p-3 text-left transition-colors cursor-pointer space-y-1"
             style={{
               borderColor:
-                mode === 'rclone_s3_bridge'
-                  ? 'var(--yesson-accent-bg)'
-                  : 'var(--yesson-control-border)',
+                mode === 'rclone_s3_bridge' ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
               backgroundColor:
                 mode === 'rclone_s3_bridge' ? 'var(--yesson-bg-subtle)' : 'var(--yesson-bg)',
             }}
@@ -528,7 +526,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -551,7 +549,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -579,7 +577,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -607,7 +605,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -631,7 +629,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -671,7 +669,7 @@ export function GoogleDriveWizardPanel({
                         className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                         style={{
                           backgroundColor: 'var(--yesson-bg)',
-                          borderColor: 'var(--yesson-control-border)',
+                          borderColor: 'var(--yesson-border)',
                           color: 'var(--yesson-text)',
                         }}
                       />
@@ -693,7 +691,7 @@ export function GoogleDriveWizardPanel({
                         className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                         style={{
                           backgroundColor: 'var(--yesson-bg)',
-                          borderColor: 'var(--yesson-control-border)',
+                          borderColor: 'var(--yesson-border)',
                           color: 'var(--yesson-text)',
                         }}
                       />
@@ -715,7 +713,7 @@ export function GoogleDriveWizardPanel({
                         className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
                         style={{
                           backgroundColor: 'var(--yesson-bg)',
-                          borderColor: 'var(--yesson-control-border)',
+                          borderColor: 'var(--yesson-border)',
                           color: 'var(--yesson-text)',
                         }}
                       />
@@ -743,7 +741,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -766,7 +764,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -791,7 +789,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -817,7 +815,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -861,7 +859,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -883,7 +881,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -911,7 +909,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -969,7 +967,7 @@ export function GoogleDriveWizardPanel({
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono disabled:opacity-60"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -1215,7 +1213,7 @@ export function GoogleDriveWizardPanel({
                   onClick={() => void copySnippet(block.title, block.text)}
                   className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
                   style={{
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 >
@@ -1258,7 +1256,7 @@ export function GoogleDriveWizardPanel({
               }
               className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
               style={{
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             >

@@ -21,6 +21,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useId, useState } from 'react';
+import { APP_VERSION } from '../../lib/app-version';
 import {
   formatBytes,
   formatUptime,
@@ -89,7 +90,8 @@ export function HostHealthUpgradeConsole({
   onProbeWorkspaceIsolation,
 }: HostHealthUpgradeConsoleProps) {
   const idPrefix = useId();
-  const currentVersion = upgradeStatus?.current_version ?? hostStatus?.server.version ?? '0.1.0';
+  const currentVersion =
+    upgradeStatus?.current_version ?? hostStatus?.server.version ?? APP_VERSION;
 
   const [backupLabel, setBackupLabel] = useState('');
   const [includeBlobs, setIncludeBlobs] = useState(true);
@@ -219,27 +221,21 @@ export function HostHealthUpgradeConsole({
       {/* Posture Cards Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold">
-            Health, Backup, Upgrade &amp; Rollback Console
-          </h2>
-          <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-            Live machine posture, SHA-256 verified backups, and safe pre-upgrade snapshot → apply →
-            <code>/health</code> verification → 1-click rollback.
+          <h3 className="text-[15px] font-semibold">System status &amp; updates</h3>
+          <p className="text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            Inspect machine health, create verified backups, and apply or roll back updates safely.
           </p>
         </div>
         <Button
           type="button"
           variant="secondary"
+          size="sm"
           data-testid="host-console-refresh-btn"
           disabled={loading || !canCallHostAdmin}
           onClick={() => void onRefreshAll()}
         >
-          <RefreshCw
-            size={13}
-            className={`mr-1.5 ${loading ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          Refresh Posture
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+          Refresh
         </Button>
       </div>
 
@@ -436,7 +432,7 @@ export function HostHealthUpgradeConsole({
             disabled={probingIsolation}
             onClick={() => void handleRunIsolationProbe()}
             className="w-full rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
-            style={{ borderColor: 'var(--yesson-control-border)' }}
+            style={{ borderColor: 'var(--yesson-border)' }}
           >
             {probingIsolation ? 'Verifying…' : 'Verify Workspace-Admin Isolation'}
           </button>
@@ -555,7 +551,7 @@ export function HostHealthUpgradeConsole({
                   className="min-w-0 flex-1 rounded border px-2 py-1 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-control-border)',
+                    borderColor: 'var(--yesson-border)',
                     color: 'var(--yesson-text)',
                   }}
                 />
@@ -757,7 +753,7 @@ export function HostHealthUpgradeConsole({
               className="w-full rounded-md border px-2.5 py-2 text-xs"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />

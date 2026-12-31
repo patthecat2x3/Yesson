@@ -1,5 +1,5 @@
 import type { SecurityPreset } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -161,7 +161,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -185,7 +185,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -195,79 +195,64 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             <label htmlFor={`${idPrefix}-nas-tls`} className="mb-1 block text-xs font-medium">
               HTTPS / TLS Mode
             </label>
-            <select
+            <Select
               id={`${idPrefix}-nas-tls`}
               data-testid="nas-tls-mode-select"
               value={config.tlsMode}
-              onChange={(e) =>
-                setConfig((prev) => ({ ...prev, tlsMode: e.target.value as NasTlsMode }))
+              onValueChange={(val) =>
+                setConfig((prev) => ({ ...prev, tlsMode: val as NasTlsMode }))
               }
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="internal">Caddy Local CA (`tls internal`)</option>
-              <option value="acme">Automatic Let’s Encrypt (ACME)</option>
-              <option value="custom_cert">Custom TLS Certificate</option>
-            </select>
+              options={[
+                { value: 'internal', label: 'Caddy Local CA (tls internal)' },
+                { value: 'acme', label: 'Automatic Let’s Encrypt (ACME)' },
+                { value: 'custom_cert', label: 'Custom TLS Certificate' },
+              ]}
+            />
           </div>
 
           <div>
             <label htmlFor={`${idPrefix}-nas-storage`} className="mb-1 block text-xs font-medium">
               Blob Storage Profile
             </label>
-            <select
+            <Select
               id={`${idPrefix}-nas-storage`}
               data-testid="nas-storage-profile-select"
               value={config.objectStorage}
-              onChange={(e) =>
+              onValueChange={(val) =>
                 setConfig((prev) => ({
                   ...prev,
-                  objectStorage: e.target.value as NasObjectStorageProfile,
+                  objectStorage: val as NasObjectStorageProfile,
                 }))
               }
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="local-fs">Local Docker Volume (`local-fs`)</option>
-              <option value="seaweedfs">SeaweedFS S3 (Apache-2.0)</option>
-              <option value="garage">Garage S3 (AGPL-3.0)</option>
-            </select>
+              options={[
+                { value: 'local-fs', label: 'Local Docker Volume (local-fs)' },
+                { value: 'seaweedfs', label: 'SeaweedFS S3 (Apache-2.0)' },
+                { value: 'garage', label: 'Garage S3 (AGPL-3.0)' },
+              ]}
+            />
           </div>
 
           <div>
             <label htmlFor={`${idPrefix}-nas-preset`} className="mb-1 block text-xs font-medium">
               Security Preset
             </label>
-            <select
+            <Select
               id={`${idPrefix}-nas-preset`}
               data-testid="nas-security-preset-select"
               value={config.securityPreset}
-              onChange={(e) =>
+              onValueChange={(val) =>
                 setConfig((prev) => ({
                   ...prev,
-                  securityPreset: e.target.value as Exclude<SecurityPreset, 'local_only'>,
+                  securityPreset: val as Exclude<SecurityPreset, 'local_only'>,
                 }))
               }
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="low">Low</option>
-              <option value="medium">Medium (Safe Default)</option>
-              <option value="high">High (Hardened)</option>
-              <option value="extreme">Extreme (Zero-Trust)</option>
-            </select>
+              options={[
+                { value: 'low', label: 'Low' },
+                { value: 'medium', label: 'Medium (Safe Default)' },
+                { value: 'high', label: 'High (Hardened)' },
+                { value: 'extreme', label: 'Extreme (Zero-Trust)' },
+              ]}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -288,7 +273,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 className="w-full rounded-md border px-2 py-2 text-xs"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -310,7 +295,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 className="w-full rounded-md border px-2 py-2 text-xs"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -333,7 +318,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               className="w-full rounded-md border px-2.5 py-2 text-xs"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -444,9 +429,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                   style={{
                     backgroundColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-bg)',
                     color: active ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
-                    borderColor: active
-                      ? 'var(--yesson-accent-bg)'
-                      : 'var(--yesson-control-border)',
+                    borderColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
                   }}
                 >
                   {t.label}
@@ -560,7 +543,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             className="min-w-0 flex-1 rounded-md border px-3 py-2 text-xs font-mono"
             style={{
               backgroundColor: 'var(--yesson-bg)',
-              borderColor: 'var(--yesson-control-border)',
+              borderColor: 'var(--yesson-border)',
               color: 'var(--yesson-text)',
             }}
           />

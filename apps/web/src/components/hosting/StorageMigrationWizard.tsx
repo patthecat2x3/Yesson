@@ -5,7 +5,7 @@ import type {
   StorageMigrationJob,
   StorageTargetConfig,
 } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -396,22 +396,17 @@ export function StorageMigrationWizard({
             >
               Destination Driver
             </label>
-            <select
+            <Select
               id={`${idPrefix}-dest-driver`}
               data-testid="storage-dest-driver-select"
               value={destDriver}
-              onChange={(e) => setDestDriver(e.target.value as StorageDriver)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="s3">S3 / SeaweedFS / R2 / Backblaze B2 (`s3`)</option>
-              <option value="local-fs">Local Filesystem (`local-fs`)</option>
-              <option value="gdrive">Google Drive (`gdrive`)</option>
-            </select>
+              onValueChange={(val) => setDestDriver(val as StorageDriver)}
+              options={[
+                { value: 's3', label: 'S3 / SeaweedFS / R2 / Backblaze B2' },
+                { value: 'local-fs', label: 'Local Filesystem' },
+                { value: 'gdrive', label: 'Google Drive' },
+              ]}
+            />
           </div>
 
           <div>
@@ -427,7 +422,7 @@ export function StorageMigrationWizard({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -453,7 +448,7 @@ export function StorageMigrationWizard({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -475,7 +470,7 @@ export function StorageMigrationWizard({
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-control-border)',
+                borderColor: 'var(--yesson-border)',
                 color: 'var(--yesson-text)',
               }}
             />
@@ -501,7 +496,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -524,7 +519,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -547,7 +542,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -582,7 +577,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -603,7 +598,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -630,7 +625,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />
@@ -653,7 +648,7 @@ export function StorageMigrationWizard({
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
+                  borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text)',
                 }}
               />

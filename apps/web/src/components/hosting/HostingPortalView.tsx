@@ -4,21 +4,22 @@ import type {
   HostStatusResponse,
   HostUpgradeStatusResponse,
 } from '@yesson/contracts';
-import { Button, computeRovingIndex, useToast } from '@yesson/ui';
+import { Button, computeRovingIndex, Select, Tooltip, useToast } from '@yesson/ui';
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Cloud,
   HardDrive,
+  HelpCircle,
   KeyRound,
   Laptop,
-  Lock,
   Moon,
   Server,
-  Shield,
   ShieldCheck,
   Sun,
   Wifi,
@@ -70,28 +71,85 @@ export interface HostingPortalViewProps {
   onToggleTheme: () => void;
   onExitPortal: () => void;
   activeWorkspaceId?: string;
+  initialTab?: HostingPortalTab;
 }
 
-const PORTAL_TABS: ReadonlyArray<{
+interface PortalTabDef {
   id: HostingPortalTab;
+  group: 'manage' | 'setup';
   label: string;
   shortLabel: string;
-}> = [
-  { id: 'console', label: 'Health, Backup & Upgrade', shortLabel: 'Health & Upgrade' },
-  { id: 'storage_migration', label: 'Storage Migration', shortLabel: 'Storage' },
-  { id: 'dr_and_switch', label: 'DR, rclone & Mode Switch', shortLabel: 'DR & Switch' },
-  { id: 'gdrive', label: 'Google Drive (Tier-2/3)', shortLabel: 'Google Drive' },
-  { id: 'offline', label: 'Mode 1: Offline (Local-Only)', shortLabel: 'Offline' },
-  { id: 'local_lan', label: 'Mode 2: Host Right Here (LAN)', shortLabel: 'Local / LAN' },
-  { id: 'nas_server', label: 'Mode 3: Own NAS / Server', shortLabel: 'NAS / Docker' },
-  { id: 'cloud_presets', label: 'Mode 4: Cloud, VPS & Tunnels', shortLabel: 'VPS / PaaS' },
+  description: string;
+}
+
+const PORTAL_TABS: ReadonlyArray<PortalTabDef> = [
+  {
+    id: 'console',
+    group: 'manage',
+    label: 'Health & Updates',
+    shortLabel: 'Health',
+    description: 'Check host status, create backups, and safely apply or roll back updates.',
+  },
+  {
+    id: 'dr_and_switch',
+    group: 'manage',
+    label: 'Backups & Recovery',
+    shortLabel: 'Backups',
+    description: 'Configure scheduled backups, restore drills, and host migrations.',
+  },
+  {
+    id: 'storage_migration',
+    group: 'manage',
+    label: 'Storage Migration',
+    shortLabel: 'Storage',
+    description: 'Move attachments between local disk, S3-compatible storage, and Google Drive.',
+  },
+  {
+    id: 'gdrive',
+    group: 'manage',
+    label: 'Google Drive',
+    shortLabel: 'Drive',
+    description: 'Connect Google Drive for off-site backups or external file storage.',
+  },
+  {
+    id: 'offline',
+    group: 'setup',
+    label: 'This Device',
+    shortLabel: 'Local',
+    description: 'Run completely offline on this computer with local backups.',
+  },
+  {
+    id: 'local_lan',
+    group: 'setup',
+    label: 'Home / LAN',
+    shortLabel: 'LAN',
+    description: 'Host from this machine and share across devices on your home network.',
+  },
+  {
+    id: 'nas_server',
+    group: 'setup',
+    label: 'NAS & Docker',
+    shortLabel: 'NAS',
+    description: 'Generate a ready-to-run Docker Compose bundle for a NAS or home server.',
+  },
+  {
+    id: 'cloud_presets',
+    group: 'setup',
+    label: 'Cloud & VPS',
+    shortLabel: 'Cloud',
+    description: 'Deploy to a VPS, PaaS platform, or behind a zero-port-forward tunnel.',
+  },
 ];
+
+const MANAGE_TABS = PORTAL_TABS.filter((t) => t.group === 'manage');
+const SETUP_TABS = PORTAL_TABS.filter((t) => t.group === 'setup');
 
 export function HostingPortalView({
   resolvedTheme,
   onToggleTheme,
   onExitPortal,
   activeWorkspaceId = 'default-workspace',
+  initialTab = 'console',
 }: HostingPortalViewProps) {
   const idPrefix = useId();
   const { pushToast } = useToast();
@@ -107,7 +165,8 @@ export function HostingPortalView({
     cloud_presets: null,
   });
 
-  const [activeTab, setActiveTab] = useState<HostingPortalTab>('console');
+  const [activeTab, setActiveTab] = useState<HostingPortalTab>(initialTab);
+  const [authExpandedOnSetup, setAuthExpandedOnSetup] = useState(false);
   const [authChannel, setAuthChannel] = useState<'host_token' | 'local_ipc'>('host_token');
   const [tokenInput, setTokenInput] = useState('');
   const [activeAuth, setActiveAuth] = useState<HostPortalAuthConfig>({ mode: 'none' });
@@ -162,7 +221,7 @@ export function HostingPortalView({
         setAuthError(
           err instanceof Error
             ? err.message
-            : 'Unable to reach /host-admin/* control plane. Bootstrap tools remain available below.',
+            : 'Unable to reach host admin endpoint. Setup guides remain available.',
         );
       }
     } finally {
@@ -170,7 +229,6 @@ export function HostingPortalView({
     }
   }, []);
 
-  // Hydrate desktop Rust host_manager status automatically (works in bootstrap mode with server/DB stopped)
   useEffect(() => {
     if (!isDesktop) return;
     let cancelled = false;
@@ -194,7 +252,7 @@ export function HostingPortalView({
         : { mode: 'host_token', token: tokenInput.trim() };
 
     if (nextAuth.mode === 'host_token' && nextAuth.token.length === 0) {
-      setAuthError('Enter your HOST_ADMIN_TOKEN or switch to Local IPC (Loopback) mode.');
+      setAuthError('Enter your host admin token or switch to Local IPC.');
       return;
     }
 
@@ -281,25 +339,57 @@ export function HostingPortalView({
     serverBaseOverride.trim() ||
     (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3001');
 
+  const activeTabDef = PORTAL_TABS.find((t) => t.id === activeTab) ?? PORTAL_TABS[0]!;
+  const isManageTab = activeTabDef.group === 'manage';
+  const showAuthForm = isManageTab || authExpandedOnSetup;
+
   const renderTabIcon = (tabId: HostingPortalTab) => {
     switch (tabId) {
       case 'console':
-        return <Activity size={14} aria-hidden="true" />;
+        return <Activity size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'storage_migration':
-        return <ArrowRightLeft size={14} aria-hidden="true" />;
+        return <ArrowRightLeft size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'dr_and_switch':
-        return <ShieldCheck size={14} aria-hidden="true" />;
+        return <ShieldCheck size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'gdrive':
-        return <HardDrive size={14} aria-hidden="true" />;
+        return <HardDrive size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'offline':
-        return <Laptop size={14} aria-hidden="true" />;
+        return <Laptop size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'local_lan':
-        return <Wifi size={14} aria-hidden="true" />;
+        return <Wifi size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'nas_server':
-        return <Server size={14} aria-hidden="true" />;
+        return <Server size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
       case 'cloud_presets':
-        return <Cloud size={14} aria-hidden="true" />;
+        return <Cloud size={15} className="shrink-0 opacity-75" aria-hidden="true" />;
     }
+  };
+
+  const renderNavButton = (t: PortalTabDef) => {
+    const active = activeTab === t.id;
+    return (
+      <button
+        key={t.id}
+        ref={(el) => {
+          tabRefs.current[t.id] = el;
+        }}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        tabIndex={active ? 0 : -1}
+        data-testid={`hosting-tab-${t.id}`}
+        onClick={() => setActiveTab(t.id)}
+        className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
+          active ? 'font-medium' : 'opacity-80 hover:opacity-100 yesson-hover'
+        }`}
+        style={{
+          backgroundColor: active ? 'var(--yesson-bg-active)' : 'transparent',
+          color: 'var(--yesson-text)',
+        }}
+      >
+        {renderTabIcon(t.id)}
+        <span className="truncate">{t.label}</span>
+      </button>
+    );
   };
 
   return (
@@ -307,79 +397,80 @@ export function HostingPortalView({
       data-testid="hosting-portal-view"
       data-theme={resolvedTheme}
       data-bootstrap-mode={isBootstrapMode ? 'true' : 'false'}
-      className="flex min-h-screen w-screen flex-col overflow-y-auto"
+      className="flex h-screen w-screen flex-col overflow-hidden"
       style={{
         backgroundColor: 'var(--yesson-bg)',
         color: 'var(--yesson-text)',
       }}
     >
-      {/* Top Bar */}
+      {/* Clean 48px Top Header */}
       <header
-        className="sticky top-0 z-20 border-b px-4 py-3 sm:px-6"
+        className="flex h-12 shrink-0 items-center justify-between border-b px-4 sm:px-5"
         style={{
-          backgroundColor: 'var(--yesson-bg-subtle)',
-          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg)',
+          borderColor: 'var(--yesson-border-subtle)',
         }}
       >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              data-testid="hosting-portal-back-btn"
-              onClick={onExitPortal}
-              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
-              style={{
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              <span>Workspace</span>
-            </button>
-
-            <div className="flex items-center gap-2">
-              <span
-                className="flex h-7 w-7 items-center justify-center rounded-md border"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-elevated)',
-                  borderColor: 'var(--yesson-border)',
-                }}
-                aria-hidden="true"
-              >
-                <Shield size={15} />
-              </span>
-              <div>
-                <h1 className="text-sm font-semibold leading-tight">Yesson Hosting Portal</h1>
-                <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Machine-Level Control Plane · Strictly Separate from Workspace Settings
-                </p>
-              </div>
-            </div>
-          </div>
-
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-testid="hosting-portal-back-btn"
+            onClick={onExitPortal}
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Workspace</span>
+          </Button>
+          <span
+            aria-hidden="true"
+            className="h-4 w-px"
+            style={{ backgroundColor: 'var(--yesson-border)' }}
+          />
           <div className="flex items-center gap-2">
+            <h1 className="text-[14px] font-semibold">Hosting &amp; Setup</h1>
+            <Tooltip
+              content="Host controls run separately from workspace accounts and cookies so you can manage or recover your server even if the database is offline."
+              asChild
+            >
+              <button
+                type="button"
+                data-testid="hosting-trust-boundary-badge"
+                aria-label="About host control separation"
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
+              >
+                <HelpCircle size={13.5} />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {connected && hostStatus && (
             <span
-              data-testid="hosting-trust-boundary-badge"
-              className="hidden sm:inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+              data-testid="hosting-connected-pill"
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium"
               style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-elevated)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text-muted)',
               }}
             >
-              <Lock size={11} aria-hidden="true" />
-              Host-Admin Boundary (`/host-admin/*`)
+              <CheckCircle2 size={12} className="text-emerald-500" aria-hidden="true" />
+              Connected ({hostStatus.trust_boundary.auth_method} ·{' '}
+              {hostStatus.bootstrap_mode ? 'bootstrap' : hostStatus.mode})
             </span>
+          )}
 
+          <Tooltip
+            content={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            asChild
+          >
             <button
               type="button"
               data-testid="hosting-theme-toggle"
               aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
               onClick={onToggleTheme}
-              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
-              style={{
-                borderColor: 'var(--yesson-control-border)',
-                color: 'var(--yesson-text)',
-              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
             >
               {resolvedTheme === 'dark' ? (
                 <Sun size={14} aria-hidden="true" />
@@ -388,209 +479,28 @@ export function HostingPortalView({
               )}
               <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
             </button>
-          </div>
+          </Tooltip>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:px-6">
-        {/* Bootstrap Mode Banner */}
-        {isBootstrapMode && (
-          <div
-            data-testid="hosting-bootstrap-banner"
-            role="status"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-lg border px-4 py-3 text-xs"
-            style={{
-              backgroundColor: 'var(--yesson-bg-elevated)',
-              borderColor: 'var(--yesson-border)',
-            }}
-          >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <div className="space-y-0.5">
-                <p className="font-semibold">
-                  {hostStatus?.bootstrap_mode
-                    ? 'Bootstrap Mode Active — PostgreSQL is stopped or unconfigured'
-                    : 'Standalone Bootstrap Access — Host Control Plane Ready'}
-                </p>
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  {hostStatus?.bootstrap_mode
-                    ? 'You can still inspect disk/network diagnostics, create bootstrap metadata backups, generate NAS Docker bundles, or configure Local-Only mode without a running database.'
-                    : 'This portal runs independently of Workspace Auth and PostgreSQL. Authenticate below with HOST_ADMIN_TOKEN or Local IPC to manage a live host, or use the Offline, Local/LAN, and NAS wizards immediately.'}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Host-Admin Control-Plane Authentication Bar */}
-        <section
-          aria-label="Host control plane authentication"
-          data-testid="hosting-auth-bar"
-          className="rounded-lg border p-4 space-y-3"
+      {/* Two-Pane Body: Calm Sidebar + Spacious Content */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row overflow-hidden">
+        {/* Left Navigation Sidebar */}
+        <nav
+          aria-label="Hosting Portal modes"
+          className="shrink-0 border-b md:border-b-0 md:border-r md:w-[232px] overflow-x-auto md:overflow-y-auto px-3 py-3"
           style={{
-            backgroundColor: 'var(--yesson-bg-elevated)',
-            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+            borderColor: 'var(--yesson-border-subtle)',
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <KeyRound size={15} aria-hidden="true" />
-              <h2 className="text-xs font-semibold">
-                Host Control-Plane Connection (Workspace Cookies Never Sent)
-              </h2>
-            </div>
-            {connected && hostStatus && (
-              <span
-                data-testid="hosting-connected-pill"
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  backgroundColor: 'var(--yesson-bg-subtle)',
-                }}
-              >
-                <CheckCircle2 size={12} aria-hidden="true" />
-                Connected via {hostStatus.trust_boundary.auth_method} (
-                {hostStatus.bootstrap_mode ? 'bootstrap' : hostStatus.mode})
-              </span>
-            )}
-          </div>
-
-          <form
-            onSubmit={(e) => void handleConnectSubmit(e)}
-            className="grid gap-2.5 md:grid-cols-[180px_1fr_1fr_auto]"
-          >
-            <div>
-              <label
-                htmlFor={`${idPrefix}-auth-channel`}
-                className="mb-1 block text-[11px] font-medium"
-              >
-                Auth Method
-              </label>
-              <select
-                id={`${idPrefix}-auth-channel`}
-                data-testid="hosting-auth-channel-select"
-                value={authChannel}
-                onChange={(e) => setAuthChannel(e.target.value as 'host_token' | 'local_ipc')}
-                className="w-full rounded-md border px-2.5 py-2 text-xs"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                <option value="host_token">HOST_ADMIN_TOKEN</option>
-                <option value="local_ipc">Local IPC (Loopback)</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-server-origin`}
-                className="mb-1 block text-[11px] font-medium"
-              >
-                Host Origin (Blank = Current Origin)
-              </label>
-              <input
-                id={`${idPrefix}-server-origin`}
-                data-testid="hosting-server-origin-input"
-                type="text"
-                value={serverBaseOverride}
-                onChange={(e) => setServerBaseOverride(e.target.value)}
-                placeholder="http://127.0.0.1:3001"
-                className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
-                  color: 'var(--yesson-text)',
-                }}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${idPrefix}-host-token`}
-                className="mb-1 block text-[11px] font-medium"
-              >
-                {authChannel === 'host_token'
-                  ? 'HOST_ADMIN_TOKEN (Memory-Only, Never Stored in URL)'
-                  : 'Local Loopback IPC Header (`X-Yesson-Host-Ipc: 1`)'}
-              </label>
-              <input
-                id={`${idPrefix}-host-token`}
-                data-testid="hosting-token-input"
-                type="password"
-                autoComplete="off"
-                disabled={authChannel === 'local_ipc'}
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder={
-                  authChannel === 'host_token'
-                    ? 'Paste >= 32-byte HOST_ADMIN_TOKEN'
-                    : 'Direct loopback IPC (no token needed)'
-                }
-                className="w-full rounded-md border px-2.5 py-2 text-xs font-mono disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-control-border)',
-                  color: 'var(--yesson-text)',
-                }}
-              />
-            </div>
-
-            <div className="flex items-end gap-2">
-              <Button
-                type="submit"
-                variant="primary"
-                data-testid="hosting-connect-btn"
-                disabled={loading}
-              >
-                {loading ? 'Connecting…' : connected ? 'Reconnect' : 'Connect'}
-              </Button>
-              {connected && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  data-testid="hosting-disconnect-btn"
-                  onClick={handleDisconnect}
-                >
-                  Lock
-                </Button>
-              )}
-            </div>
-          </form>
-
-          {authError && (
-            <div
-              data-testid="hosting-auth-error"
-              role="alert"
-              className="flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
-              style={{
-                borderColor: 'var(--yesson-danger)',
-                backgroundColor: 'var(--yesson-bg-subtle)',
-                color: 'var(--yesson-danger)',
-              }}
-            >
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{authError}</span>
-            </div>
-          )}
-        </section>
-
-        {/* Primary 4-Mode Tab Strip */}
-        <nav aria-label="Hosting Portal modes">
           <div
             role="tablist"
             aria-label="Hosting Portal sections"
-            className="flex flex-wrap gap-2 border-b pb-3"
-            style={{ borderColor: 'var(--yesson-border)' }}
+            className="flex md:flex-col gap-1 md:gap-4"
             onKeyDown={(e) => {
               const currentIdx = PORTAL_TABS.findIndex((t) => t.id === activeTab);
-              const nextIdx = computeRovingIndex(
-                currentIdx,
-                PORTAL_TABS.length,
-                e.key,
-                'horizontal',
-              );
+              const nextIdx = computeRovingIndex(currentIdx, PORTAL_TABS.length, e.key, 'vertical');
               if (nextIdx !== null) {
                 e.preventDefault();
                 const nextTab = PORTAL_TABS[nextIdx]!;
@@ -599,133 +509,351 @@ export function HostingPortalView({
               }
             }}
           >
-            {PORTAL_TABS.map((t) => {
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  ref={(el) => {
-                    tabRefs.current[t.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  data-testid={`hosting-tab-${t.id}`}
-                  onClick={() => setActiveTab(t.id)}
-                  className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor: active
-                      ? 'var(--yesson-accent-bg)'
-                      : 'var(--yesson-bg-elevated)',
-                    color: active ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
-                    borderColor: active
-                      ? 'var(--yesson-accent-bg)'
-                      : 'var(--yesson-control-border)',
-                  }}
-                >
-                  {renderTabIcon(t.id)}
-                  <span className="hidden sm:inline">{t.label}</span>
-                  <span className="sm:hidden">{t.shortLabel}</span>
-                </button>
-              );
-            })}
+            <div className="flex md:flex-col gap-0.5">
+              <div
+                className="hidden md:block px-2.5 pb-1 text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Manage Host
+              </div>
+              {MANAGE_TABS.map(renderNavButton)}
+            </div>
+
+            <div className="flex md:flex-col gap-0.5">
+              <div
+                className="hidden md:block px-2.5 pb-1 text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Setup Guides
+              </div>
+              {SETUP_TABS.map(renderNavButton)}
+            </div>
           </div>
         </nav>
 
-        {/* Active Panel */}
-        <div role="tabpanel">
-          {activeTab === 'console' && (
-            <HostHealthUpgradeConsole
-              hostStatus={hostStatus}
-              networkDiagnostics={networkDiagnostics}
-              backups={backups}
-              backupRoot={backupRoot}
-              upgradeStatus={upgradeStatus}
-              canCallHostAdmin={activeAuth.mode !== 'none'}
-              loading={loading}
-              onRefreshAll={handleRefreshAll}
-              onCreateBackup={handleCreateBackup}
-              onPrepareUpgrade={handlePrepareUpgrade}
-              onVerifyHealth={handleVerifyHealth}
-              onRollbackToBackup={handleRollbackToBackup}
-              onProbeWorkspaceIsolation={handleProbeWorkspaceIsolation}
-            />
-          )}
+        {/* Right Scrollable Main Pane */}
+        <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-9">
+          <div className="mx-auto w-full max-w-[840px] space-y-6">
+            {/* Section Title & Quiet Bootstrap Status */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[20px] font-semibold tracking-tight">{activeTabDef.label}</h2>
+                {isBootstrapMode && (
+                  <div
+                    data-testid="hosting-bootstrap-banner"
+                    role="status"
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px]"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
+                  >
+                    <AlertTriangle size={12.5} className="shrink-0 opacity-75" aria-hidden="true" />
+                    <span>
+                      {hostStatus?.bootstrap_mode
+                        ? 'Bootstrap mode (database stopped)'
+                        : 'Standalone mode'}
+                    </span>
+                    <Tooltip
+                      content={
+                        hostStatus?.bootstrap_mode
+                          ? 'PostgreSQL is stopped or unconfigured. You can still inspect diagnostics, run bootstrap backups, or generate setup configs.'
+                          : 'Running independently of workspace sign-in. Authenticate below to manage a live server, or follow any setup guide immediately.'
+                      }
+                      asChild
+                    >
+                      <button
+                        type="button"
+                        aria-label="About standalone bootstrap mode"
+                        className="inline-flex h-4 w-4 items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+                      >
+                        <HelpCircle size={12} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                )}
+              </div>
+              <p className="text-[13px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                {activeTabDef.description}
+              </p>
+            </div>
 
-          {activeTab === 'storage_migration' && (
-            <StorageMigrationWizard
-              auth={activeAuth}
-              serverBaseUrl={serverBaseOverride}
-              canCallHostAdmin={activeAuth.mode !== 'none'}
-              onStorageSwitched={handleRefreshAll}
-              onNotify={(message) => pushToast({ message })}
-            />
-          )}
+            {/* Quiet Host Connection Strip (always available on Manage tabs; collapsed on Setup tabs) */}
+            {!isManageTab && !authExpandedOnSetup ? (
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={() => setAuthExpandedOnSetup(true)}
+                  className="inline-flex items-center gap-1.5 rounded-[7px] px-2 py-1 text-[12.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  <ChevronRight size={13.5} />
+                  <KeyRound size={13} />
+                  <span>
+                    {connected ? 'Connected to host admin' : 'Connect to an existing server host'}
+                  </span>
+                </button>
+              </div>
+            ) : null}
 
-          {activeTab === 'dr_and_switch' && (
-            <DrAndModeSwitchPanel
-              auth={activeAuth}
-              serverBaseUrl={serverBaseOverride}
-              canCallHostAdmin={activeAuth.mode !== 'none'}
-              backups={backups}
-              activeWorkspaceId={activeWorkspaceId}
-              onRefreshBackups={handleRefreshAll}
-              onCreateQuickBackup={async (label) => {
-                await handleCreateBackup({ label, include_blobs: true });
-              }}
-              onNotify={(message) => pushToast({ message })}
-            />
-          )}
+            {showAuthForm && (
+              <section
+                aria-label="Host connection"
+                data-testid="hosting-auth-bar"
+                className="rounded-[10px] p-4 space-y-3"
+                style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <KeyRound size={14} className="opacity-75" aria-hidden="true" />
+                    <span className="text-[13px] font-medium">Host connection</span>
+                    <Tooltip
+                      content="Uses your host admin token or local loopback IPC. Workspace session cookies are never sent to host endpoints."
+                      asChild
+                    >
+                      <button
+                        type="button"
+                        aria-label="About host authentication"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
+                      >
+                        <HelpCircle size={12.5} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                  {!isManageTab && (
+                    <button
+                      type="button"
+                      onClick={() => setAuthExpandedOnSetup(false)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
+                    >
+                      <ChevronDown size={13} />
+                      Hide
+                    </button>
+                  )}
+                </div>
 
-          {activeTab === 'gdrive' && (
-            <GoogleDriveWizardPanel
-              auth={activeAuth}
-              serverBaseUrl={serverBaseOverride}
-              canCallHostAdmin={activeAuth.mode !== 'none'}
-              onNotify={(message) => pushToast({ message })}
-            />
-          )}
+                <form
+                  onSubmit={(e) => void handleConnectSubmit(e)}
+                  className="grid gap-2.5 md:grid-cols-[160px_1fr_1fr_auto]"
+                >
+                  <div>
+                    <label
+                      htmlFor={`${idPrefix}-auth-channel`}
+                      className="mb-1 block text-[11.5px] font-medium"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      Method
+                    </label>
+                    <Select
+                      id={`${idPrefix}-auth-channel`}
+                      data-testid="hosting-auth-channel-select"
+                      value={authChannel}
+                      onValueChange={(val) => setAuthChannel(val as 'host_token' | 'local_ipc')}
+                      options={[
+                        { value: 'host_token', label: 'Admin token' },
+                        { value: 'local_ipc', label: 'Local IPC' },
+                      ]}
+                    />
+                  </div>
 
-          {activeTab === 'offline' && (
-            <OfflineModePanel
-              isDesktop={isDesktop}
-              workspaceId={activeWorkspaceId}
-              hostStatus={hostStatus}
-              desktopHostStatus={desktopHostStatus}
-              offlineConfig={offlineConfig}
-              onUpdateOfflineConfig={handleUpdateOfflineConfig}
-              onRunBackupNow={async (label) => {
-                await handleCreateBackup({ label, include_blobs: true });
-              }}
-              onDesktopStatusChanged={setDesktopHostStatus}
-              onNotify={(message) => pushToast({ message })}
-              canCallHostAdmin={activeAuth.mode !== 'none'}
-            />
-          )}
+                  <div>
+                    <label
+                      htmlFor={`${idPrefix}-server-origin`}
+                      className="mb-1 block text-[11.5px] font-medium"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      Server URL
+                    </label>
+                    <div
+                      className="yesson-input-shell flex h-8 items-center rounded-[7px] border px-2.5"
+                      style={{
+                        backgroundColor: 'var(--yesson-bg)',
+                        borderColor: 'var(--yesson-border)',
+                      }}
+                    >
+                      <input
+                        id={`${idPrefix}-server-origin`}
+                        data-testid="hosting-server-origin-input"
+                        type="text"
+                        value={serverBaseOverride}
+                        onChange={(e) => setServerBaseOverride(e.target.value)}
+                        placeholder="http://127.0.0.1:3001"
+                        className="w-full bg-transparent font-mono text-[12px] outline-none placeholder:opacity-45"
+                        style={{ color: 'var(--yesson-text)' }}
+                      />
+                    </div>
+                  </div>
 
-          {activeTab === 'local_lan' && (
-            <LocalLanHostPanel
-              isDesktop={isDesktop}
-              networkDiagnostics={networkDiagnostics}
-              desktopHostStatus={desktopHostStatus}
-              onDesktopStatusChanged={setDesktopHostStatus}
-              onNotify={(message) => pushToast({ message })}
-            />
-          )}
+                  <div>
+                    <label
+                      htmlFor={`${idPrefix}-host-token`}
+                      className="mb-1 block text-[11.5px] font-medium"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {authChannel === 'host_token' ? 'Admin token' : 'Loopback IPC'}
+                    </label>
+                    <div
+                      className="yesson-input-shell flex h-8 items-center rounded-[7px] border px-2.5"
+                      style={{
+                        backgroundColor: 'var(--yesson-bg)',
+                        borderColor: 'var(--yesson-border)',
+                      }}
+                    >
+                      <input
+                        id={`${idPrefix}-host-token`}
+                        data-testid="hosting-token-input"
+                        type="password"
+                        autoComplete="off"
+                        disabled={authChannel === 'local_ipc'}
+                        value={tokenInput}
+                        onChange={(e) => setTokenInput(e.target.value)}
+                        placeholder={
+                          authChannel === 'host_token'
+                            ? 'Paste host admin token'
+                            : 'No token required on loopback'
+                        }
+                        className="w-full bg-transparent font-mono text-[12px] outline-none placeholder:opacity-45 disabled:opacity-55"
+                        style={{ color: 'var(--yesson-text)' }}
+                      />
+                    </div>
+                  </div>
 
-          {activeTab === 'nas_server' && (
-            <NasBundlePanel
-              defaultTestUrl={defaultNasTestUrl}
-              onNotify={(message) => pushToast({ message })}
-            />
-          )}
+                  <div className="flex items-end gap-1.5">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      data-testid="hosting-connect-btn"
+                      disabled={loading}
+                    >
+                      {loading ? 'Connecting…' : connected ? 'Reconnect' : 'Connect'}
+                    </Button>
+                    {connected && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        data-testid="hosting-disconnect-btn"
+                        onClick={handleDisconnect}
+                      >
+                        Lock
+                      </Button>
+                    )}
+                  </div>
+                </form>
 
-          {activeTab === 'cloud_presets' && (
-            <CloudPresetsPanel onNotify={(message) => pushToast({ message })} />
-          )}
-        </div>
-      </main>
+                {authError && (
+                  <div
+                    data-testid="hosting-auth-error"
+                    role="alert"
+                    className="flex items-start gap-2 rounded-[7px] px-3 py-2 text-[12px]"
+                    style={{
+                      backgroundColor: 'var(--yesson-status-critical-bg)',
+                      color: 'var(--yesson-status-critical-fg)',
+                    }}
+                  >
+                    <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>{authError}</span>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Active Panel */}
+            <div role="tabpanel">
+              {activeTab === 'console' && (
+                <HostHealthUpgradeConsole
+                  hostStatus={hostStatus}
+                  networkDiagnostics={networkDiagnostics}
+                  backups={backups}
+                  backupRoot={backupRoot}
+                  upgradeStatus={upgradeStatus}
+                  canCallHostAdmin={activeAuth.mode !== 'none'}
+                  loading={loading}
+                  onRefreshAll={handleRefreshAll}
+                  onCreateBackup={handleCreateBackup}
+                  onPrepareUpgrade={handlePrepareUpgrade}
+                  onVerifyHealth={handleVerifyHealth}
+                  onRollbackToBackup={handleRollbackToBackup}
+                  onProbeWorkspaceIsolation={handleProbeWorkspaceIsolation}
+                />
+              )}
+
+              {activeTab === 'storage_migration' && (
+                <StorageMigrationWizard
+                  auth={activeAuth}
+                  serverBaseUrl={serverBaseOverride}
+                  canCallHostAdmin={activeAuth.mode !== 'none'}
+                  onStorageSwitched={handleRefreshAll}
+                  onNotify={(message) => pushToast({ message })}
+                />
+              )}
+
+              {activeTab === 'dr_and_switch' && (
+                <DrAndModeSwitchPanel
+                  auth={activeAuth}
+                  serverBaseUrl={serverBaseOverride}
+                  canCallHostAdmin={activeAuth.mode !== 'none'}
+                  backups={backups}
+                  activeWorkspaceId={activeWorkspaceId}
+                  onRefreshBackups={handleRefreshAll}
+                  onCreateQuickBackup={async (label) => {
+                    await handleCreateBackup({ label, include_blobs: true });
+                  }}
+                  onNotify={(message) => pushToast({ message })}
+                />
+              )}
+
+              {activeTab === 'gdrive' && (
+                <GoogleDriveWizardPanel
+                  auth={activeAuth}
+                  serverBaseUrl={serverBaseOverride}
+                  canCallHostAdmin={activeAuth.mode !== 'none'}
+                  onNotify={(message) => pushToast({ message })}
+                />
+              )}
+
+              {activeTab === 'offline' && (
+                <OfflineModePanel
+                  isDesktop={isDesktop}
+                  workspaceId={activeWorkspaceId}
+                  hostStatus={hostStatus}
+                  desktopHostStatus={desktopHostStatus}
+                  offlineConfig={offlineConfig}
+                  onUpdateOfflineConfig={handleUpdateOfflineConfig}
+                  onRunBackupNow={async (label) => {
+                    await handleCreateBackup({ label, include_blobs: true });
+                  }}
+                  onDesktopStatusChanged={setDesktopHostStatus}
+                  onNotify={(message) => pushToast({ message })}
+                  canCallHostAdmin={activeAuth.mode !== 'none'}
+                />
+              )}
+
+              {activeTab === 'local_lan' && (
+                <LocalLanHostPanel
+                  isDesktop={isDesktop}
+                  networkDiagnostics={networkDiagnostics}
+                  desktopHostStatus={desktopHostStatus}
+                  onDesktopStatusChanged={setDesktopHostStatus}
+                  onNotify={(message) => pushToast({ message })}
+                />
+              )}
+
+              {activeTab === 'nas_server' && (
+                <NasBundlePanel
+                  defaultTestUrl={defaultNasTestUrl}
+                  onNotify={(message) => pushToast({ message })}
+                />
+              )}
+
+              {activeTab === 'cloud_presets' && (
+                <CloudPresetsPanel onNotify={(message) => pushToast({ message })} />
+              )}
+            </div>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
