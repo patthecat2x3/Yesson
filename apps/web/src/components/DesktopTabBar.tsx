@@ -132,7 +132,7 @@ export function DesktopTabBar({
       // Only initiate drag on primary button and never on the close button
       if (e.button !== 0) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button')) return;
+      if (target?.closest('[data-tab-close="true"]')) return;
 
       const el = tabRefs.current.get(tab.id);
       const rect = el?.getBoundingClientRect();
@@ -202,8 +202,6 @@ export function DesktopTabBar({
   return (
     <div
       data-testid="desktop-tab-bar"
-      role="tablist"
-      aria-label="Open tabs"
       className="flex h-[38px] shrink-0 items-center select-none overflow-hidden border-b pl-2"
       style={{
         backgroundColor: 'var(--yesson-bg-subtle)',
@@ -317,108 +315,117 @@ export function DesktopTabBar({
         data-tauri-drag-region
         className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden pr-2"
       >
-        {tabs.map((tab, idx) => {
-          const isActive = tab.id === activeTabId;
-          const isDraggingThis = Boolean(dragState?.active && dragState.tabId === tab.id);
+        <div role="navigation" aria-label="Open tabs" className="flex items-center gap-0.5">
+          {tabs.map((tab, idx) => {
+            const isActive = tab.id === activeTabId;
+            const isDraggingThis = Boolean(dragState?.active && dragState.tabId === tab.id);
 
-          let translateX = 0;
-          if (dragState?.active) {
-            if (isDraggingThis) {
-              translateX = dragState.deltaX;
-            } else if (
-              dragState.fromIndex < dragState.currentTargetIndex &&
-              idx > dragState.fromIndex &&
-              idx <= dragState.currentTargetIndex
-            ) {
-              translateX = -dragState.tabWidth;
-            } else if (
-              dragState.fromIndex > dragState.currentTargetIndex &&
-              idx < dragState.fromIndex &&
-              idx >= dragState.currentTargetIndex
-            ) {
-              translateX = dragState.tabWidth;
+            let translateX = 0;
+            if (dragState?.active) {
+              if (isDraggingThis) {
+                translateX = dragState.deltaX;
+              } else if (
+                dragState.fromIndex < dragState.currentTargetIndex &&
+                idx > dragState.fromIndex &&
+                idx <= dragState.currentTargetIndex
+              ) {
+                translateX = -dragState.tabWidth;
+              } else if (
+                dragState.fromIndex > dragState.currentTargetIndex &&
+                idx < dragState.fromIndex &&
+                idx >= dragState.currentTargetIndex
+              ) {
+                translateX = dragState.tabWidth;
+              }
             }
-          }
 
-          const nextTab = tabs[idx + 1];
-          const showTrailingDivider =
-            !isActive && Boolean(nextTab && nextTab.id !== activeTabId) && !dragState?.active;
+            const nextTab = tabs[idx + 1];
+            const showTrailingDivider =
+              !isActive && Boolean(nextTab && nextTab.id !== activeTabId) && !dragState?.active;
 
-          return (
-            <div
-              key={tab.id}
-              ref={(el) => {
-                if (el) {
-                  tabRefs.current.set(tab.id, el);
-                } else {
-                  tabRefs.current.delete(tab.id);
-                }
-              }}
-              role="tab"
-              aria-selected={isActive}
-              data-testid={`desktop-tab-${idx}`}
-              data-active={isActive ? 'true' : 'false'}
-              data-dragging={isDraggingThis ? 'true' : 'false'}
-              onPointerDown={(e) => handleTabPointerDown(e, tab, idx)}
-              onClick={() => {
-                if (suppressNextClickRef.current) return;
-                onActivateTab(tab.id);
-              }}
-              onMouseDown={(e) => {
-                if (e.button === 1) {
-                  e.preventDefault();
-                }
-              }}
-              onAuxClick={(e) => {
-                if (e.button === 1) {
-                  e.preventDefault();
-                  onCloseTab(tab.id);
-                }
-              }}
-              className={`group relative flex h-[30px] min-w-[96px] sm:min-w-[120px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] cursor-pointer ${
-                isActive ? 'font-medium' : 'opacity-75 hover:opacity-100 yesson-hover'
-              }`}
-              style={{
-                backgroundColor: isActive ? 'var(--yesson-bg)' : 'transparent',
-                boxShadow: isActive
-                  ? '0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--yesson-border)'
-                  : undefined,
-                transform: translateX !== 0 ? `translate3d(${translateX}px, 0, 0)` : undefined,
-                transition: isDraggingThis
-                  ? 'none'
-                  : 'transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms ease, opacity 120ms ease',
-                zIndex: isDraggingThis ? 20 : isActive ? 5 : 1,
-                touchAction: 'none',
-              }}
-            >
-              <TabLeadingIcon tab={tab} />
-              <span className="min-w-0 flex-1 truncate">{tab.title || 'New tab'}</span>
-              <button
-                type="button"
-                data-testid={`desktop-tab-close-${idx}`}
-                aria-label={`Close ${tab.title || 'tab'}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCloseTab(tab.id);
+            return (
+              <div
+                key={tab.id}
+                ref={(el) => {
+                  if (el) {
+                    tabRefs.current.set(tab.id, el);
+                  } else {
+                    tabRefs.current.delete(tab.id);
+                  }
                 }}
-                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] yesson-hover transition-opacity cursor-pointer ${
-                  isActive
-                    ? 'opacity-55 hover:opacity-100'
-                    : 'opacity-0 group-hover:opacity-55 hover:!opacity-100'
+                data-testid={`desktop-tab-${idx}`}
+                data-active={isActive ? 'true' : 'false'}
+                data-dragging={isDraggingThis ? 'true' : 'false'}
+                onPointerDown={(e) => handleTabPointerDown(e, tab, idx)}
+                onMouseDown={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                  }
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    onCloseTab(tab.id);
+                  }
+                }}
+                className={`group relative flex h-[30px] min-w-[96px] sm:min-w-[120px] max-w-[210px] shrink-0 items-center gap-1 rounded-[7px] pl-2.5 pr-1.5 text-[12.5px] ${
+                  isActive ? 'font-medium' : 'yesson-hover'
                 }`}
+                style={{
+                  backgroundColor: isActive ? 'var(--yesson-bg)' : 'transparent',
+                  color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                  boxShadow: isActive
+                    ? '0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--yesson-border)'
+                    : undefined,
+                  transform: translateX !== 0 ? `translate3d(${translateX}px, 0, 0)` : undefined,
+                  transition: isDraggingThis
+                    ? 'none'
+                    : 'transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms ease, color 120ms ease',
+                  zIndex: isDraggingThis ? 20 : isActive ? 5 : 1,
+                  touchAction: 'none',
+                }}
               >
-                <X size={11} />
-              </button>
-              {showTrailingDivider && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-[-2px] top-1/2 h-3.5 w-px -translate-y-1/2 group-hover:opacity-0 transition-opacity"
-                  style={{ backgroundColor: 'var(--yesson-border)' }}
-                />
-              )}
-            </div>
-          );
-        })}
+                <button
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    if (suppressNextClickRef.current) return;
+                    onActivateTab(tab.id);
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer bg-transparent border-0 p-0 outline-none"
+                  style={{ color: 'inherit' }}
+                >
+                  <TabLeadingIcon tab={tab} />
+                  <span className="min-w-0 flex-1 truncate">{tab.title || 'New tab'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-tab-close="true"
+                  data-testid={`desktop-tab-close-${idx}`}
+                  aria-label={`Close ${tab.title || 'tab'}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCloseTab(tab.id);
+                  }}
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] yesson-hover transition-opacity cursor-pointer ${
+                    isActive
+                      ? 'opacity-70 hover:opacity-100'
+                      : 'opacity-0 group-hover:opacity-70 hover:!opacity-100'
+                  }`}
+                >
+                  <X size={11} />
+                </button>
+                {showTrailingDivider && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-[-2px] top-1/2 h-3.5 w-px -translate-y-1/2 group-hover:opacity-0 transition-opacity"
+                    style={{ backgroundColor: 'var(--yesson-border)' }}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
 
         <Tooltip content="New tab (Ctrl+T)" asChild>
           <button
@@ -444,7 +451,7 @@ export function DesktopTabBar({
             data-testid="desktop-server-pill"
             aria-label={serverTooltip}
             onClick={onOpenServerPicker}
-            className="mr-1 flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[11.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+            className="mr-1 flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[11.5px] yesson-hover cursor-pointer transition-colors"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <span

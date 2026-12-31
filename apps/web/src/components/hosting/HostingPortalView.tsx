@@ -584,7 +584,7 @@ export function HostingPortalView({
                 <button
                   type="button"
                   onClick={() => setAuthExpandedOnSetup(true)}
-                  className="inline-flex items-center gap-1.5 rounded-[7px] px-2 py-1 text-[12.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-[7px] px-2 py-1 text-[12.5px] font-medium yesson-hover cursor-pointer transition-colors"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   <ChevronRight size={13.5} />

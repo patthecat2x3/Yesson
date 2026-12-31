@@ -182,14 +182,15 @@ test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep
 
     // Open another tab via Ctrl+T
     await page.keyboard.press('Control+t');
-    const tabCountBeforeClose = await page.locator('[role="tab"]').count();
+    const tabSelector = '[data-testid="desktop-tab-bar"] [data-active]';
+    const tabCountBeforeClose = await page.locator(tabSelector).count();
     expect(tabCountBeforeClose).toBeGreaterThanOrEqual(2);
 
     // Close active tab via Ctrl+W and reopen via Ctrl+Shift+T
     await page.keyboard.press('Control+w');
-    await expect(page.locator('[role="tab"]')).toHaveCount(tabCountBeforeClose - 1);
+    await expect(page.locator(tabSelector)).toHaveCount(tabCountBeforeClose - 1);
     await page.keyboard.press('Control+Shift+T');
-    await expect(page.locator('[role="tab"]')).toHaveCount(tabCountBeforeClose);
+    await expect(page.locator(tabSelector)).toHaveCount(tabCountBeforeClose);
 
     // 3. yesson:// deep link into running window opens Quick Capture & navigates to Inbox
     await page.evaluate(() => {

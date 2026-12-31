@@ -514,16 +514,16 @@ export function NewTabView({
         >
           <div className="flex flex-wrap items-center gap-3">
             <span>
-              <kbd className="font-sans opacity-80">Ctrl+↵</kbd> Open in new tab
+              <kbd className="font-sans font-medium">Ctrl+↵</kbd> Open in new tab
             </span>
             <span>
-              <kbd className="font-sans opacity-80">Ctrl+L</kbd> Copy link
+              <kbd className="font-sans font-medium">Ctrl+L</kbd> Copy link
             </span>
             <span>
-              <kbd className="font-sans opacity-80">↑↓</kbd> Navigate
+              <kbd className="font-sans font-medium">↑↓</kbd> Navigate
             </span>
           </div>
-          <span className="hidden sm:inline opacity-70">{activePages.length} pages</span>
+          <span className="hidden sm:inline">{activePages.length} pages</span>
         </div>
       </div>
     </main>

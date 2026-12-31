@@ -273,7 +273,10 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   {renderCategoryIcon(item.id)}
                   {item.title}
                 </span>
-                <span className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                <span
+                  className="text-[11.5px]"
+                  style={{ color: selected ? 'var(--yesson-text)' : 'var(--yesson-text-muted)' }}
+                >
                   {item.subtitle}
                 </span>
               </button>
@@ -1145,6 +1148,8 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
 
         <pre
           data-testid="cloud-generated-file-preview"
+          tabIndex={0}
+          aria-label="Generated configuration file preview"
           className="max-h-96 overflow-auto rounded-md border p-3 text-[11.5px] font-mono leading-relaxed"
           style={{
             backgroundColor: 'var(--yesson-bg)',
