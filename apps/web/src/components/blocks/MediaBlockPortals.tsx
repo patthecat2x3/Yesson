@@ -135,11 +135,13 @@ function SingleMediaBlockView({
   const [moreOpen, setMoreOpen] = useState(false);
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const dragDepthRef = useRef(0);
 
   useEffect(() => {
     outerEl.setAttribute('data-portal-mounted', 'true');
@@ -351,12 +353,73 @@ function SingleMediaBlockView({
   const alignJustify =
     alignment === 'left' ? 'items-start' : alignment === 'right' ? 'items-end' : 'items-center';
 
+  const hasDraggedFiles = (dt: DataTransfer | null) =>
+    Boolean(dt && (dt.files.length > 0 || Array.from(dt.types ?? []).includes('Files')));
+
+  const handleMediaDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!meta.supportsUpload || !hasDraggedFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsFileDragOver(true);
+  };
+
+  const handleMediaDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!meta.supportsUpload || !hasDraggedFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isFileDragOver) setIsFileDragOver(true);
+  };
+
+  const handleMediaDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!meta.supportsUpload) return;
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsFileDragOver(false);
+    }
+  };
+
+  const handleMediaDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!meta.supportsUpload) return;
+    dragDepthRef.current = 0;
+    setIsFileDragOver(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void applyUploadedFile(file);
+  };
+
   return createPortal(
     <div
       ref={containerRef}
       data-media-interactive="true"
-      className="group/media relative my-2 w-full"
+      data-media-dropzone={meta.supportsUpload ? 'true' : undefined}
+      data-file-drag-over={isFileDragOver ? 'true' : undefined}
+      onDragEnter={handleMediaDragEnter}
+      onDragOver={handleMediaDragOver}
+      onDragLeave={handleMediaDragLeave}
+      onDrop={handleMediaDrop}
+      className={`group/media relative my-2 w-full rounded-[8px] transition-shadow ${
+        isFileDragOver ? 'ring-2 ring-dashed ring-[#2383e2] ring-offset-2' : ''
+      }`}
     >
+      {isFileDragOver && (
+        <div
+          data-testid={`media-drop-overlay-${kind}`}
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[8px]"
+          style={{ backgroundColor: 'rgba(35, 131, 226, 0.12)' }}
+        >
+          <span
+            className="rounded-full px-3 py-1 text-xs font-medium shadow-sm"
+            style={{ backgroundColor: 'var(--yesson-accent-bg)', color: 'var(--yesson-accent-fg)' }}
+          >
+            {hasSource ? 'Drop to replace' : 'Drop to upload'}
+          </span>
+        </div>
+      )}
       <div ref={anchorRef} className="w-full">
         {!hasSource ? (
           <button
@@ -369,13 +432,18 @@ function SingleMediaBlockView({
             }}
             className="flex w-full items-center gap-2.5 rounded-[6px] border px-3.5 py-3 text-left text-sm transition-colors yesson-hover cursor-pointer"
             style={{
-              backgroundColor: 'var(--yesson-bg-subtle)',
-              borderColor: 'var(--yesson-border)',
-              color: 'var(--yesson-text-muted)',
+              backgroundColor: isFileDragOver
+                ? 'var(--yesson-accent-subtle)'
+                : 'var(--yesson-bg-subtle)',
+              borderColor: isFileDragOver ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+              color: isFileDragOver ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
             }}
           >
             <MediaPlaceholderIcon kind={kind} />
-            <span>{meta.label}</span>
+            <span>{isBusy ? 'Uploading…' : meta.label}</span>
+            {meta.supportsUpload && !isBusy && (
+              <span className="ml-auto text-xs opacity-65">Click or drop a file</span>
+            )}
           </button>
         ) : (
           <div

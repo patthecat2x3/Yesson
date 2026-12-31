@@ -286,7 +286,7 @@ export function SelectionToolbar({
       data-testid="selection-toolbar"
       role="toolbar"
       aria-label="Text formatting toolbar"
-      className="fixed z-[var(--yesson-z-popover,65)] flex flex-col gap-1.5"
+      className="yesson-animate-popover-in fixed z-[var(--yesson-z-popover,65)] flex flex-col gap-1.5"
       style={{
         top: pos.top,
         left: pos.left,
@@ -505,7 +505,7 @@ export function SelectionToolbar({
       {submenu === 'turnInto' && (
         <div
           data-testid="toolbar-turn-into-menu"
-          className="w-52 max-h-64 overflow-y-auto rounded-[10px] border p-1"
+          className="yesson-animate-popover-in w-52 max-h-64 overflow-y-auto rounded-[10px] border p-1"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
             borderColor: 'var(--yesson-border)',
@@ -540,7 +540,7 @@ export function SelectionToolbar({
       {submenu === 'link' && (
         <div
           data-testid="toolbar-link-popover"
-          className="w-72 rounded-[10px] border p-2 space-y-2"
+          className="yesson-animate-popover-in w-72 rounded-[10px] border p-2 space-y-2"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
             borderColor: 'var(--yesson-border)',

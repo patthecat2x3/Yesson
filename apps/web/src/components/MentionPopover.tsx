@@ -104,13 +104,14 @@ function MiniCalendarGrid({
   const month = viewMonth.getMonth();
   const firstDayOfWeek = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const nowLocal = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const todayIso = `${nowLocal.getFullYear()}-${pad(nowLocal.getMonth() + 1)}-${pad(nowLocal.getDate())}`;
 
   const cells: Array<{ day: number | null; iso: string }> = [];
   for (let i = 0; i < firstDayOfWeek; i += 1) {
     cells.push({ day: null, iso: `pad-${i}` });
   }
-  const pad = (n: number) => String(n).padStart(2, '0');
   for (let d = 1; d <= daysInMonth; d += 1) {
     cells.push({ day: d, iso: `${year}-${pad(month + 1)}-${pad(d)}` });
   }
@@ -491,7 +492,7 @@ export function MentionPopover({
       data-testid="mention-popover"
       role="listbox"
       aria-label={mentionState.trigger === '[[' ? 'Link to page' : 'Mention'}
-      className="fixed z-[var(--yesson-z-popover,65)] w-[296px] overflow-y-auto rounded-[10px] border p-1.5 text-xs"
+      className="yesson-animate-popover-in fixed z-[var(--yesson-z-popover,65)] w-[296px] overflow-y-auto rounded-[10px] border p-1.5 text-xs"
       style={{
         top: pos.top,
         left: pos.left,

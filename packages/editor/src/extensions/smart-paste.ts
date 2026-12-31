@@ -993,7 +993,55 @@ export function parseHtmlToBlocks(html: string): JSONContent[] {
 // 4. ProseMirror SmartPasteExtension (Clipboard + Drag-and-Drop Upload)
 // ---------------------------------------------------------------------------
 
-function insertBlocksIntoView(view: EditorView, blocks: JSONContent[]): boolean {
+const EXTENSION_MIME_FALLBACK: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  svg: 'image/svg+xml',
+  bmp: 'image/bmp',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  mkv: 'video/x-matroska',
+  ogv: 'video/ogg',
+  avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  flac: 'audio/flac',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  opus: 'audio/opus',
+  pdf: 'application/pdf',
+};
+
+export function inferFileMimeType(file: Pick<File, 'name' | 'type'>): string {
+  const declared = (file.type || '').trim().toLowerCase();
+  if (declared && declared !== 'application/octet-stream') {
+    return declared;
+  }
+  const name = (file.name || '').trim().toLowerCase();
+  const dot = name.lastIndexOf('.');
+  if (dot > -1 && dot < name.length - 1) {
+    const ext = name.slice(dot + 1);
+    const mapped = EXTENSION_MIME_FALLBACK[ext];
+    if (mapped) return mapped;
+  }
+  return declared || 'application/octet-stream';
+}
+
+function insertBlocksIntoView(
+  view: EditorView,
+  blocks: JSONContent[],
+  insertAtPos?: number | null,
+): boolean {
   if (blocks.length === 0) return false;
   const { schema } = view.state;
   const pmNodes: ProseMirrorNode[] = [];
@@ -1007,6 +1055,17 @@ function insertBlocksIntoView(view: EditorView, blocks: JSONContent[]): boolean 
   }
 
   if (pmNodes.length === 0) return false;
+
+  if (typeof insertAtPos === 'number' && Number.isFinite(insertAtPos)) {
+    const clamped = Math.max(0, Math.min(view.state.doc.content.size, insertAtPos));
+    const $pos = view.state.doc.resolve(clamped);
+    // Always insert block-level media nodes cleanly between top-level blocks rather than splitting text mid-word
+    const safePos = $pos.depth >= 1 ? $pos.after(1) : clamped;
+    const tr = view.state.tr.insert(safePos, Fragment.fromArray(pmNodes)).scrollIntoView();
+    view.dispatch(tr);
+    return true;
+  }
+
   const { $from } = view.state.selection;
   const isInlineSingleParagraph =
     pmNodes.length === 1 &&
@@ -1047,16 +1106,49 @@ function updateMediaBlockByBlockId(
   }
 }
 
+function resolveDropInsertPosition(
+  view: EditorView,
+  coords: { left: number; top: number },
+): number | null {
+  try {
+    const hit = view.posAtCoords(coords);
+    if (!hit) return null;
+    const clamped = Math.max(0, Math.min(view.state.doc.content.size, hit.pos));
+    const $pos = view.state.doc.resolve(clamped);
+    if ($pos.depth >= 1) {
+      const topPos = $pos.before(1);
+      const domNode = view.nodeDOM(topPos);
+      if (domNode instanceof HTMLElement) {
+        const rect = domNode.getBoundingClientRect();
+        return coords.top < rect.top + rect.height / 2 ? topPos : $pos.after(1);
+      }
+      return $pos.after(1);
+    }
+    return clamped;
+  } catch {
+    return null;
+  }
+}
+
 function handleFileUploadInsertion(
   view: EditorView,
   files: File[],
   onUploadFile?: (file: File) => Promise<UploadedMediaAsset>,
+  dropCoords?: { left: number; top: number },
 ): boolean {
   if (files.length === 0) return false;
 
+  const insertPos = dropCoords ? resolveDropInsertPosition(view, dropCoords) : null;
+  const prepared: Array<{
+    file: File;
+    blockId: string;
+    previewUrl: string;
+    blockJson: JSONContent;
+  }> = [];
+
   for (const file of files) {
     const blockId = createUuidV7();
-    const mime = (file.type || 'application/octet-stream').toLowerCase();
+    const mime = inferFileMimeType(file);
     const previewUrl =
       typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
         ? URL.createObjectURL(file)
@@ -1128,33 +1220,42 @@ function handleFileUploadInsertion(
       };
     }
 
-    insertBlocksIntoView(view, [blockJson]);
+    prepared.push({ file, blockId, previewUrl, blockJson });
+  }
 
-    if (onUploadFile) {
-      void onUploadFile(file)
+  const inserted = insertBlocksIntoView(
+    view,
+    prepared.map((p) => p.blockJson),
+    insertPos,
+  );
+  if (!inserted) return false;
+
+  if (onUploadFile) {
+    for (const entry of prepared) {
+      void onUploadFile(entry.file)
         .then((uploaded) => {
-          updateMediaBlockByBlockId(view, blockId, {
+          updateMediaBlockByBlockId(view, entry.blockId, {
             src: uploaded.url,
             assetId: uploaded.id,
-            ...(blockJson.type === 'fileBlock'
+            ...(entry.blockJson.type === 'fileBlock'
               ? {
                   filename: uploaded.filename,
                   mimeType: uploaded.mimeType,
                   byteSize: uploaded.byteSize,
                 }
               : {}),
-            ...(blockJson.type === 'pdfBlock' ? { filename: uploaded.filename } : {}),
+            ...(entry.blockJson.type === 'pdfBlock' ? { filename: uploaded.filename } : {}),
           });
           if (
-            previewUrl &&
-            previewUrl.startsWith('blob:') &&
+            entry.previewUrl &&
+            entry.previewUrl.startsWith('blob:') &&
             uploaded.url &&
-            uploaded.url !== previewUrl &&
+            uploaded.url !== entry.previewUrl &&
             typeof URL !== 'undefined' &&
             typeof URL.revokeObjectURL === 'function'
           ) {
             try {
-              URL.revokeObjectURL(previewUrl);
+              URL.revokeObjectURL(entry.previewUrl);
             } catch {
               // ignore already-revoked preview URLs
             }
@@ -1268,10 +1369,17 @@ export const SmartPasteExtension = Extension.create<SmartPasteOptions>({
 
           handleDrop(view, event, _slice, moved) {
             if (moved) return false;
+            const target = event.target as HTMLElement | null;
+            if (target?.closest('[data-media-dropzone="true"]')) {
+              return false;
+            }
             const dt = event.dataTransfer;
             if (!dt || !dt.files || dt.files.length === 0) return false;
             event.preventDefault();
-            return handleFileUploadInsertion(view, Array.from(dt.files), onUploadFile);
+            return handleFileUploadInsertion(view, Array.from(dt.files), onUploadFile, {
+              left: event.clientX,
+              top: event.clientY,
+            });
           },
         },
       }),

@@ -713,6 +713,12 @@ export function PageEditor({
   const hoverRafRef = useRef<number | null>(null);
   const pendingPointerRef = useRef<{ x: number; y: number } | null>(null);
   const marqueeDraggedRef = useRef(false);
+  const [fileDropIndicator, setFileDropIndicator] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const fileDragDepthRef = useRef(0);
 
   const [actionMenu, setActionMenu] = useState<{
     blockIds: readonly string[];
@@ -2001,10 +2007,22 @@ export function PageEditor({
       if (!pmEl) return;
 
       const matched = findRecursiveBlockElementAtPoint(pmEl, pointer.x, pointer.y, true);
-      if (!matched) return;
+      if (!matched) {
+        if (hoveredBlockRef.current !== null) {
+          hoveredBlockRef.current = null;
+          setHoveredBlock(null);
+        }
+        return;
+      }
 
       const blockId = matched.getAttribute('data-block-id');
-      if (!blockId) return;
+      if (!blockId) {
+        if (hoveredBlockRef.current !== null) {
+          hoveredBlockRef.current = null;
+          setHoveredBlock(null);
+        }
+        return;
+      }
 
       const next = computeHoveredBlockGeometry(container, matched, blockId);
       const prev = hoveredBlockRef.current;
@@ -2020,6 +2038,99 @@ export function PageEditor({
       hoveredBlockRef.current = next;
       setHoveredBlock(next);
     });
+  };
+
+  const handleCanvasMouseLeave = () => {
+    if (actionMenu || dropIndicator || marquee) return;
+    if (hoverRafRef.current !== null) {
+      window.cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = null;
+    }
+    if (hoveredBlockRef.current !== null) {
+      hoveredBlockRef.current = null;
+      setHoveredBlock(null);
+    }
+  };
+
+  const hasDraggedOsFiles = (dt: DataTransfer | null): boolean =>
+    Boolean(dt && (dt.files.length > 0 || Array.from(dt.types ?? []).includes('Files')));
+
+  const handleCanvasDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    if (effectiveReadOnly || !hasDraggedOsFiles(e.dataTransfer)) return;
+    fileDragDepthRef.current += 1;
+  };
+
+  const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (effectiveReadOnly || !hasDraggedOsFiles(e.dataTransfer)) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-media-dropzone="true"]')) {
+      if (fileDropIndicator !== null) setFileDropIndicator(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+
+    const container = containerRef.current;
+    const mount = mountRef.current;
+    const pmEl = mount?.querySelector('.ProseMirror') as HTMLElement | null;
+    if (!container || !pmEl) return;
+
+    const cRect = container.getBoundingClientRect();
+    const pmRect = pmEl.getBoundingClientRect();
+    const matched = findRecursiveBlockElementAtPoint(pmEl, e.clientX, e.clientY, true);
+    let top: number;
+    if (matched) {
+      const mRect = matched.getBoundingClientRect();
+      top =
+        e.clientY < mRect.top + mRect.height / 2
+          ? mRect.top - cRect.top - 2
+          : mRect.bottom - cRect.top - 2;
+    } else {
+      const lastChild = pmEl.lastElementChild as HTMLElement | null;
+      const anchorBottom = lastChild ? lastChild.getBoundingClientRect().bottom : pmRect.top + 24;
+      top = anchorBottom - cRect.top + 4;
+    }
+
+    const left = Math.max(0, pmRect.left - cRect.left);
+    const width = Math.max(120, pmRect.width);
+    setFileDropIndicator((prev) =>
+      prev && Math.abs(prev.top - top) < 2 && Math.abs(prev.left - left) < 2
+        ? prev
+        : { top, left, width },
+    );
+  };
+
+  const handleCanvasDragLeave = () => {
+    fileDragDepthRef.current = Math.max(0, fileDragDepthRef.current - 1);
+    if (fileDragDepthRef.current === 0) {
+      setFileDropIndicator(null);
+    }
+  };
+
+  const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    fileDragDepthRef.current = 0;
+    setFileDropIndicator(null);
+    if (effectiveReadOnly || !editor) return;
+    const target = e.target as HTMLElement | null;
+    // MediaBlockPortals handles drops directly inside [data-media-dropzone="true"]
+    if (target?.closest('[data-media-dropzone="true"]')) return;
+    // ProseMirror SmartPasteExtension handles drops inside .ProseMirror
+    if (target?.closest('.ProseMirror')) return;
+    const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length === 0) return;
+
+    e.preventDefault();
+    // Dropped on outer canvas/padding below blocks: delegate cleanly to ProseMirror SmartPaste handler
+    const syntheticDrop = {
+      dataTransfer: e.dataTransfer,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      target: mountRef.current?.querySelector('.ProseMirror') ?? target,
+      preventDefault: () => {},
+    } as unknown as DragEvent;
+    editor.view.someProp('handleDrop', (fn) =>
+      fn(editor.view, syntheticDrop, null as never, false),
+    );
   };
 
   // Recursive drag-and-drop via `⋮⋮` handle (click opens menu; drag shows ghost + 4px #2383E2 drop line)
@@ -2791,6 +2902,11 @@ export function PageEditor({
       data-page-locked={isLocked ? 'true' : 'false'}
       className="relative min-h-full w-full pb-24"
       onMouseMove={handleCanvasMouseMove}
+      onMouseLeave={handleCanvasMouseLeave}
+      onDragEnter={handleCanvasDragEnter}
+      onDragOver={handleCanvasDragOver}
+      onDragLeave={handleCanvasDragLeave}
+      onDrop={handleCanvasDrop}
       onPointerDown={handleCanvasPointerDown}
       onClick={handleCanvasClick}
     >
@@ -2968,7 +3084,7 @@ export function PageEditor({
           <div
             data-testid="block-gutter"
             data-block-target={hoveredBlock.blockId}
-            className="absolute z-30 flex items-center gap-0.5 select-none"
+            className="absolute z-30 flex items-center gap-0.5 select-none transition-[top,left,opacity] duration-[110ms] ease-out"
             style={{
               top: hoveredBlock.top,
               left: hoveredBlock.left,
@@ -3025,6 +3141,28 @@ export function PageEditor({
         )}
 
         {/* Crisp 4px #2383E2 Horizontal / Vertical Drop Indicator */}
+        {fileDropIndicator && !dropIndicator && (
+          <div
+            data-testid="file-drop-indicator"
+            className="pointer-events-none absolute z-40 flex items-center"
+            style={{
+              top: fileDropIndicator.top,
+              left: fileDropIndicator.left,
+              width: fileDropIndicator.width,
+            }}
+          >
+            <div className="h-[4px] flex-1 rounded-full" style={{ backgroundColor: '#2383E2' }} />
+            <span
+              className="ml-2 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium shadow-sm"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
+            >
+              Drop file to insert
+            </span>
+          </div>
+        )}
         {dropIndicator && dropIndicator.kind === 'horizontal' && (
           <div
             data-testid="drop-indicator-horizontal"

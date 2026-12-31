@@ -200,6 +200,7 @@ export type {
 } from './extensions/embed-block.js';
 
 export {
+  inferFileMimeType,
   inspectCsvForSimpleTable,
   isNotionClipboardHtml,
   looksLikeMarkdown,

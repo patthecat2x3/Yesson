@@ -4,6 +4,7 @@ import {
   createYessonExtensions,
   Editor,
   filterSlashCommands,
+  inferFileMimeType,
   isNotionClipboardHtml,
   isUuidV7,
   parseCsvToSimpleTable,
@@ -368,6 +369,78 @@ describe('P-M01-04: Media Blocks, Embeds & Smart Paste Conversion', () => {
         src: '/internal/blobs/01950000-0000-7000-8000-000000000042',
         assetId: '01950000-0000-7000-8000-000000000042',
       });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('infers extension MIME types on OS drops with empty file.type and batches multi-file drops (P-M22-04)', async () => {
+    expect(inferFileMimeType({ name: 'capture.mkv', type: '' })).toBe('video/x-matroska');
+    expect(inferFileMimeType({ name: 'hero.webp', type: '' })).toBe('image/webp');
+    expect(inferFileMimeType({ name: 'track.flac', type: '' })).toBe('audio/flac');
+    expect(inferFileMimeType({ name: 'handbook.pdf', type: '' })).toBe('application/pdf');
+
+    let seq = 0;
+    const onUploadFile = vi.fn(async (file: File): Promise<UploadedMediaAsset> => {
+      seq += 1;
+      const digest = String(seq).padStart(64, 'a');
+      return {
+        id: `local-blob-${digest}`,
+        url: `local-blob://${digest}`,
+        filename: file.name,
+        mimeType: inferFileMimeType(file),
+        byteSize: file.size,
+      };
+    });
+
+    const { editor, cleanup } = createTestEditor({ onUploadFile });
+    try {
+      const files = [
+        new File([new Uint8Array([1, 2, 3])], 'banner.webp', { type: '' }),
+        new File([new Uint8Array([4, 5, 6])], 'clip.mkv', { type: '' }),
+        new File([new Uint8Array([7, 8, 9])], 'voice.flac', { type: '' }),
+        new File([new Uint8Array([10, 11])], 'spec.pdf', { type: '' }),
+        new File([new Uint8Array([12, 13])], 'data.bin', { type: '' }),
+      ];
+
+      const dropEvent = {
+        dataTransfer: { files },
+        clientX: 100,
+        clientY: 100,
+        target: editor.view.dom,
+        preventDefault: vi.fn(),
+      } as unknown as DragEvent;
+
+      const handled = editor.view.someProp('handleDrop', (fn) =>
+        fn(editor.view, dropEvent, null as never, false),
+      );
+      expect(handled).toBe(true);
+      expect(onUploadFile).toHaveBeenCalledTimes(5);
+
+      await new Promise((resolve) => setTimeout(resolve, 15));
+
+      const blockTypes: string[] = [];
+      const srcs: string[] = [];
+      editor.state.doc.descendants((node) => {
+        if (
+          ['imageBlock', 'videoBlock', 'audioBlock', 'pdfBlock', 'fileBlock'].includes(
+            node.type.name,
+          )
+        ) {
+          blockTypes.push(node.type.name);
+          srcs.push(String(node.attrs['src'] ?? ''));
+        }
+        return true;
+      });
+
+      expect(blockTypes).toEqual([
+        'imageBlock',
+        'videoBlock',
+        'audioBlock',
+        'pdfBlock',
+        'fileBlock',
+      ]);
+      expect(srcs.every((s) => s.startsWith('local-blob://'))).toBe(true);
     } finally {
       cleanup();
     }
