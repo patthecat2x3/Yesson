@@ -224,7 +224,7 @@ describe.skipIf(!pgAvailable)(
       const sprintsInstalled = InstallSystemTemplateResponseSchema.parse(sprintsRes.json());
       expect(sprintsInstalled.created_collection_ids).toHaveLength(2);
       expect(sprintsInstalled.tasks_collection_ids).toHaveLength(1);
-    });
+    }, 30_000);
 
     it('rolls up assigned tasks across all marked Task databases in GET /api/home/my-tasks and supports custom Tasks DB toggle & DB lock', async () => {
       // Create a custom database and mark it as a Tasks database

@@ -12,6 +12,12 @@ export function createDatabase(databaseUrl: string): Kysely<Database> {
     idleTimeoutMillis: 30_000,
   });
 
+  // Prevent unhandled EventEmitter errors when idle connections are terminated
+  // (e.g., Postgres restart, failover, or isolated test database teardown).
+  pool.on('error', () => {
+    // Active queries surface errors on their own promises; idle sockets are recycled by pg.Pool.
+  });
+
   return new Kysely<Database>({
     dialect: new PostgresDialect({ pool }),
   });

@@ -152,6 +152,8 @@ describe('P-M18-01: PostgresSearchAdapter Algorithmic Overhaul, EXPLAIN Index Pl
 
   afterAll(async () => {
     for (const wsId of createdWorkspaceIds) {
+      await db.deleteFrom('block_projection').where('workspace_id', '=', wsId).execute();
+      await db.deleteFrom('block').where('workspace_id', '=', wsId).execute();
       await db.deleteFrom('workspace').where('id', '=', wsId).execute();
     }
     if (createdUserIds.length > 0) {
@@ -159,7 +161,7 @@ describe('P-M18-01: PostgresSearchAdapter Algorithmic Overhaul, EXPLAIN Index Pl
     }
     await app?.close();
     await db?.destroy();
-  }, 30_000);
+  }, 60_000);
 
   async function createTestWorkspace(name: string): Promise<string> {
     const wsId = createUuidV7();
@@ -259,7 +261,10 @@ describe('P-M18-01: PostgresSearchAdapter Algorithmic Overhaul, EXPLAIN Index Pl
       plain_text: 'Detailed quantum bitmap index architecture for enterprise search workloads.',
     });
 
-    for (let i = 0; i < 1247; i += 1) {
+    // Seed 3,000 blocks so PostgreSQL's planner naturally selects GIN FTS, pg_trgm,
+    // block_pkey (recursive breadcrumb CTE), and B-Tree browse indexes on a fresh empty CI DB,
+    // while keeping block_projection at 2,495 rows for fast GIN index teardown.
+    for (let i = 0; i < 2997; i += 1) {
       const id = createUuidV7();
       if (i < 20) rootIds.push(id);
       const ts = new Date(baseTime + (i + 10) * 1000);
@@ -273,24 +278,26 @@ describe('P-M18-01: PostgresSearchAdapter Algorithmic Overhaul, EXPLAIN Index Pl
         created_at: ts,
         updated_at: ts,
       });
-      projRows.push(
-        {
-          workspace_id: wsId,
-          page_block_id: id,
-          block_uuid: createUuidV7(),
-          block_type: 'paragraph',
-          position: 1,
-          plain_text: `Standard operational note number ${i} covering deployment checklist item ${i % 41}.`,
-        },
-        {
-          workspace_id: wsId,
-          page_block_id: id,
-          block_uuid: createUuidV7(),
-          block_type: 'paragraph',
-          position: 2,
-          plain_text: `Secondary section for document ${i} with routine telemetry summary ${i % 29}.`,
-        },
-      );
+      if (i < 1247) {
+        projRows.push(
+          {
+            workspace_id: wsId,
+            page_block_id: id,
+            block_uuid: createUuidV7(),
+            block_type: 'paragraph',
+            position: 1,
+            plain_text: `Standard operational note number ${i} covering deployment checklist item ${i % 41}.`,
+          },
+          {
+            workspace_id: wsId,
+            page_block_id: id,
+            block_uuid: createUuidV7(),
+            block_type: 'paragraph',
+            position: 2,
+            plain_text: `Secondary section for document ${i} with routine telemetry summary ${i % 29}.`,
+          },
+        );
+      }
     }
 
     // Batch insert blocks and projections
@@ -307,6 +314,16 @@ describe('P-M18-01: PostgresSearchAdapter Algorithmic Overhaul, EXPLAIN Index Pl
         .execute();
     }
 
+    // Flush GIN fastupdate pending lists without VACUUM table locks, then refresh planner stats
+    await sql`SELECT gin_clean_pending_list('idx_block_title_unaccent_trgm'::regclass)`.execute(db);
+    await sql`SELECT gin_clean_pending_list('idx_block_title_unaccent_fts'::regclass)`.execute(db);
+    await sql`SELECT gin_clean_pending_list('idx_block_title_english_fts'::regclass)`.execute(db);
+    await sql`SELECT gin_clean_pending_list('idx_block_projection_unaccent_trgm'::regclass)`.execute(
+      db,
+    );
+    await sql`SELECT gin_clean_pending_list('idx_block_projection_unaccent_fts'::regclass)`.execute(
+      db,
+    );
     await sql`ANALYZE block`.execute(db);
     await sql`ANALYZE block_projection`.execute(db);
 

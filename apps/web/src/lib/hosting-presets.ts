@@ -50,7 +50,7 @@ function clampPort(raw: number, fallback: number): number {
   return Number.isInteger(raw) && raw >= 1 && raw <= 65535 ? raw : fallback;
 }
 
-export const DEFAULT_STABLE_VERSION = '2.1.2';
+export const DEFAULT_STABLE_VERSION = '2.1.3';
 export const DEFAULT_GHCR_SERVER_REPO = 'ghcr.io/patthecat2x3/yesson-server';
 export const DEFAULT_GHCR_MCP_REPO = 'ghcr.io/patthecat2x3/yesson-mcp';
 
