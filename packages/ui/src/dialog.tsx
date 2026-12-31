@@ -463,6 +463,7 @@ function DialogContent({
           <div
             ref={panelRef}
             tabIndex={-1}
+            data-dialog-panel="true"
             data-maximized={resizable && isMaximized ? 'true' : undefined}
             data-resizing={isResizing ? 'true' : undefined}
             className={cn(

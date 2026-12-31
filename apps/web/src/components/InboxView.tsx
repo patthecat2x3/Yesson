@@ -211,8 +211,8 @@ export function InboxView({
                 style={
                   filter === tab.id
                     ? {
-                        color: 'var(--yesson-accent)',
-                        backgroundColor: 'var(--yesson-accent-subtle)',
+                        color: 'var(--yesson-text)',
+                        backgroundColor: 'var(--yesson-bg-active)',
                       }
                     : { color: 'var(--yesson-text-muted)' }
                 }

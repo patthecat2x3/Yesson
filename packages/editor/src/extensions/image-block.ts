@@ -67,6 +67,15 @@ export function createMediaBlockNodeView(nodeTypeName: string, outerTag: 'figure
         while (renderedEl.firstChild) {
           staticHost.appendChild(renderedEl.firstChild);
         }
+        // Prevent Chromium from logging ERR_UNKNOWN_URL_SCHEME on hidden static fallback nodes
+        // whose `local-blob://` URI is resolved by MediaBlockPortals inside `.yesson-media-portal-host`.
+        for (const el of Array.from(staticHost.querySelectorAll('[src^="local-blob://"]'))) {
+          const rawSrc = el.getAttribute('src');
+          if (rawSrc) {
+            el.setAttribute('data-local-src', rawSrc);
+            el.removeAttribute('src');
+          }
+        }
       }
     };
 
