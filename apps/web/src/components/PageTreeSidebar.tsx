@@ -932,19 +932,15 @@ export function PageTreeSidebar({
         <button
           type="button"
           data-testid={isFloatingPeek ? undefined : 'sidebar-nav-search'}
-          className="flex h-[34px] md:h-[30px] w-full items-center justify-between rounded-[7px] border px-2.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer"
-          style={{
-            borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
-            backgroundColor: 'var(--yesson-bg)',
-            color: 'var(--yesson-text-muted)',
-          }}
+          className="flex h-[34px] md:h-[30px] w-full items-center justify-between rounded-[6px] px-2 text-left text-[13.5px] transition-colors yesson-hover cursor-pointer"
+          style={{ color: 'var(--yesson-text)' }}
           onClick={() => {
             onOpenSearch();
             closeMobileDrawerIfOpen();
           }}
         >
           <span className="flex items-center gap-2">
-            <Search size={13.5} className="opacity-75" />
+            <Search size={15} className="shrink-0 opacity-65" />
             <span>Search</span>
           </span>
           {!isMobile && <Kbd>Ctrl+K</Kbd>}
@@ -1223,30 +1219,32 @@ export function PageTreeSidebar({
           )}
         </section>
 
-        {/* Shared */}
-        <section
-          className="group/section"
-          data-testid={isFloatingPeek ? undefined : 'shared-section'}
-        >
-          <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
-            <button
-              type="button"
-              data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
-              aria-expanded={sharedOpen}
-              aria-controls={sharedOpen && sharedPages.length > 0 ? sharedListId : undefined}
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={() => setSharedOpen((v) => !v)}
-            >
-              <span>Shared</span>
-            </button>
-          </div>
-          {sharedOpen && sharedPages.length > 0 && (
-            <div id={sharedListId} className="space-y-0.5">
-              {renderTreeNodes(sharedChildrenByParent, null, 0)}
+        {/* Shared (hidden when empty for calm Notion sidebar) */}
+        {sharedPages.length > 0 && (
+          <section
+            className="group/section"
+            data-testid={isFloatingPeek ? undefined : 'shared-section'}
+          >
+            <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
+              <button
+                type="button"
+                data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
+                aria-expanded={sharedOpen}
+                aria-controls={sharedOpen ? sharedListId : undefined}
+                className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onClick={() => setSharedOpen((v) => !v)}
+              >
+                <span>Shared</span>
+              </button>
             </div>
-          )}
-        </section>
+            {sharedOpen && (
+              <div id={sharedListId} className="space-y-0.5">
+                {renderTreeNodes(sharedChildrenByParent, null, 0)}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Private */}
         <section

@@ -535,17 +535,22 @@ export function TopBar({
         {isLocalOnlyMode && (
           <div
             data-testid="topbar-local-only-badge"
-            className="mr-1 inline-flex h-6 shrink-0 items-center gap-1.5 rounded-[5px] border border-amber-600/30 bg-amber-500/15 pl-2 pr-1 text-[11.5px] font-medium text-amber-900 dark:border-amber-400/35 dark:bg-amber-950/60 dark:text-amber-200"
+            className="mr-1 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[12px]"
+            style={{
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              color: 'var(--yesson-text-muted)',
+            }}
           >
-            <HardDrive size={11.5} className="shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Local-Only (Not Syncing)</span>
-            <span className="sm:hidden">Local-Only</span>
+            <HardDrive size={12} className="shrink-0 opacity-75" aria-hidden="true" />
+            <span className="hidden md:inline">Local-Only (Not Syncing)</span>
+            <span className="md:hidden">Local</span>
             {onConnectServer && (
               <button
                 type="button"
                 data-testid="topbar-local-only-connect-btn"
                 onClick={onConnectServer}
-                className="ml-0.5 inline-flex h-4.5 items-center rounded-[4px] bg-[#1d6fcb] px-1.5 text-[11px] font-semibold text-white hover:bg-[#165cad] cursor-pointer"
+                className="ml-0.5 inline-flex h-5 items-center rounded-[5px] px-1.5 text-[11.5px] font-medium yesson-hover cursor-pointer transition-colors"
+                style={{ color: 'var(--yesson-accent)' }}
               >
                 Connect
               </button>

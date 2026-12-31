@@ -1433,11 +1433,8 @@ export function PageEditor({
     };
   }, [highlightBlockUuid, jumpBlockNonce, editor]);
 
-  // Live word / character counts (fast-path for normal pages; zero-alloc counter & deferred on 250+ block pages to preserve 60 FPS)
+  // Live word / character counts (consistent body+title counting so words and chars never contradict)
   const computeDocStats = useCallback(() => {
-    if (!editor || editor.isDestroyed) {
-      return { words: 0, chars: pageTitle.length, blocks: 0 };
-    }
     let words = 0;
     let chars = 0;
     const countWords = (text: string) => {
@@ -1455,8 +1452,13 @@ export function PageEditor({
         }
       }
     };
-    if (pageTitle.length > 0) {
-      countWords(pageTitle);
+    const trimmedTitle = pageTitle.trim();
+    if (trimmedTitle.length > 0) {
+      chars += trimmedTitle.length;
+      countWords(trimmedTitle);
+    }
+    if (!editor || editor.isDestroyed) {
+      return { words, chars, blocks: 0 };
     }
     editor.state.doc.descendants((node) => {
       if (node.isText && node.text) {
@@ -3132,7 +3134,7 @@ export function PageEditor({
           onSetCommentThreadStatus && (
             <PageDiscussionsSection
               threads={commentThreads}
-              currentUserId={currentUser?.id ?? 'person-alex'}
+              currentUserId={currentUser?.id ?? 'local-user'}
               canComment={canComment}
               people={people}
               enterAddsNewline={enterAddsNewline}

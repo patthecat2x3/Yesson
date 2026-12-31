@@ -1,3 +1,4 @@
+import { Button, Dialog, Select } from '@yesson/ui';
 import { PenLine, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { WorkspacePageRecord } from '../types/page';
@@ -29,13 +30,7 @@ export function QuickCaptureModal({
     setTitle(initialTitle);
     setBody(initialBody);
     setParentId('');
-    const timer = window.setTimeout(() => {
-      titleRef.current?.focus();
-    }, 20);
-    return () => window.clearTimeout(timer);
   }, [open, initialTitle, initialBody]);
-
-  if (!open) return null;
 
   const activePages = pages.filter((p) => p.deletedAt === null);
 
@@ -50,35 +45,27 @@ export function QuickCaptureModal({
   };
 
   return (
-    <div
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+      title="Quick Capture"
+      initialFocusRef={titleRef}
       data-testid="quick-capture-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Quick Capture"
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center bg-black/45 pt-[12vh] px-4"
-      onClick={onClose}
+      className="w-full max-w-lg p-4"
     >
       <div
-        className="w-full max-w-lg rounded-[12px] border p-4 shadow-2xl"
-        style={{
-          backgroundColor: 'var(--yesson-bg)',
-          borderColor: 'var(--yesson-border)',
-          color: 'var(--yesson-text)',
-        }}
-        onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
-          } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
             handleSubmit();
           }
         }}
       >
         <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[13.5px] font-semibold">
-            <PenLine size={15} className="text-[#2383e2]" />
+          <div className="flex items-center gap-2 text-[14px] font-semibold">
+            <PenLine size={15} style={{ color: 'var(--yesson-accent)' }} />
             <span>Quick Capture</span>
           </div>
           <button
@@ -91,28 +78,36 @@ export function QuickCaptureModal({
           </button>
         </div>
 
-        <input
-          ref={titleRef}
-          data-testid="quick-capture-title"
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Page title..."
-          className="mb-2.5 w-full rounded-[7px] border bg-transparent px-3 py-2 text-[14px] font-medium outline-none focus:border-[#2383e2]"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        />
+        <div
+          className="yesson-input-shell mb-2.5 flex items-center rounded-[7px] border px-3 py-2"
+          style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}
+        >
+          <input
+            ref={titleRef}
+            data-testid="quick-capture-title"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Page title..."
+            className="w-full bg-transparent text-[14px] font-medium outline-none placeholder:opacity-45"
+          />
+        </div>
 
-        <textarea
-          data-testid="quick-capture-body"
-          rows={5}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder="Write a note, task, or link..."
-          className="mb-3 w-full resize-none rounded-[7px] border bg-transparent px-3 py-2 text-[13px] outline-none focus:border-[#2383e2]"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        />
+        <div
+          className="yesson-input-shell mb-3 rounded-[7px] border px-3 py-2"
+          style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}
+        >
+          <textarea
+            data-testid="quick-capture-body"
+            rows={5}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="Write a note, task, or link..."
+            className="w-full resize-none bg-transparent text-[13px] outline-none placeholder:opacity-45"
+          />
+        </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <label
               htmlFor="quick-capture-destination"
@@ -121,41 +116,38 @@ export function QuickCaptureModal({
             >
               Save to:
             </label>
-            <select
+            <Select
               id="quick-capture-destination"
+              ariaLabel="Save destination"
               value={parentId}
-              onChange={(e) => setParentId(e.target.value)}
-              className="h-8 max-w-[200px] rounded-[6px] border bg-transparent px-2 text-[12px] outline-none"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                color: 'var(--yesson-text)',
-                backgroundColor: 'var(--yesson-bg)',
-              }}
-            >
-              <option value="">Private (root)</option>
-              {activePages.slice(0, 50).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title || 'New page'}
-                </option>
-              ))}
-            </select>
+              onValueChange={setParentId}
+              className="h-8 min-w-[160px] max-w-[220px] text-[12px]"
+              options={[
+                { value: '', label: 'Private (root)' },
+                ...activePages.slice(0, 50).map((p) => ({
+                  value: p.id,
+                  label: p.title || 'New page',
+                })),
+              ]}
+            />
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
               Ctrl+Enter
             </span>
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               data-testid="quick-capture-submit"
               onClick={handleSubmit}
-              className="rounded-[7px] bg-[#2383e2] px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:bg-[#1a73cc] cursor-pointer"
             >
               Capture
-            </button>
+            </Button>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

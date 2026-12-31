@@ -5,7 +5,7 @@ import type {
   SearchResultItem,
   SearchSort,
 } from '@yesson/contracts';
-import { type PeekMode, pushEscapeHandler, Select, useFocusTrap } from '@yesson/ui';
+import { type PeekMode, pushEscapeHandler, Select, Tooltip, useFocusTrap } from '@yesson/ui';
 import {
   ArrowDownUp,
   Calendar,
@@ -254,6 +254,7 @@ export function QuickSearchModal({
   const filterBarId = `quick-search-filters-${escapeId}`;
   const [query, setQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  const [showPreview, setShowPreview] = useState(true);
   const [titleOnly, setTitleOnly] = useState(false);
   const [blockTypeFilter, setBlockTypeFilter] = useState<BlockTypeFilter>('all');
   const [createdBy, setCreatedBy] = useState<string>('');
@@ -1141,12 +1142,14 @@ export function QuickSearchModal({
     );
   };
 
+  const selectedEntry = flatItems[selectedIndex] ?? flatItems[0] ?? null;
+
   let runningIdx = 0;
 
   return (
     <div
       data-testid="quick-search-modal"
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center bg-black/45 pt-16 p-4"
+      className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center bg-black/45 pt-[10vh] p-4"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >
@@ -1156,11 +1159,12 @@ export function QuickSearchModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-2xl overflow-hidden rounded-xl border outline-none"
+        className="yesson-animate-dialog-in flex w-full max-w-[780px] flex-col overflow-hidden rounded-[12px] border outline-none"
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
           boxShadow: 'var(--yesson-shadow-modal)',
+          maxHeight: 'min(580px, 82vh)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -1169,10 +1173,10 @@ export function QuickSearchModal({
         </h2>
         {/* Search Input Header (Zero AI Q&A — R1) */}
         <div
-          className="flex items-center gap-2 border-b px-3.5 py-2.5"
-          style={{ borderColor: 'var(--yesson-border)' }}
+          className="flex shrink-0 items-center gap-2.5 border-b px-4 py-3"
+          style={{ borderColor: 'var(--yesson-border-subtle)' }}
         >
-          <Search size={16} className="shrink-0 opacity-60" aria-hidden="true" />
+          <Search size={17} className="shrink-0 opacity-60" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -1189,24 +1193,40 @@ export function QuickSearchModal({
               setSelectedIndex(0);
             }}
             placeholder="Search pages, database rows, or actions…"
-            className="flex-1 bg-transparent text-sm outline-none"
+            className="flex-1 bg-transparent text-[15px] outline-none placeholder:opacity-45"
           />
           {query && (
             <button
               type="button"
               aria-label="Clear query"
-              className="rounded p-1 opacity-60 yesson-hover hover:opacity-100 cursor-pointer"
+              className="flex h-6 w-6 items-center justify-center rounded-md opacity-60 yesson-hover hover:opacity-100 cursor-pointer"
               onClick={() => setQuery('')}
             >
-              <X size={13} />
+              <X size={13.5} />
             </button>
           )}
+          <Tooltip content={showPreview ? 'Hide preview pane' : 'Show preview pane'} asChild>
+            <button
+              type="button"
+              data-testid="quick-search-toggle-preview"
+              aria-label={showPreview ? 'Hide preview pane' : 'Show preview pane'}
+              aria-pressed={showPreview}
+              onClick={() => setShowPreview((v) => !v)}
+              className="hidden sm:flex h-7 w-7 items-center justify-center rounded-[6px] yesson-hover cursor-pointer transition-colors"
+              style={{
+                backgroundColor: showPreview ? 'var(--yesson-accent-subtle)' : 'transparent',
+                color: showPreview ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+              }}
+            >
+              <PanelRight size={15} />
+            </button>
+          </Tooltip>
           <button
             type="button"
             data-testid="quick-search-toggle-filters"
             aria-expanded={showFilters}
             aria-controls={showFilters ? filterBarId : undefined}
-            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer ${
+            className={`flex h-7 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium cursor-pointer transition-colors ${
               showFilters || activeFilterCount > 0 ? '' : 'yesson-hover'
             }`}
             style={
@@ -1214,23 +1234,24 @@ export function QuickSearchModal({
                 ? {
                     backgroundColor: 'var(--yesson-accent-subtle)',
                     color: 'var(--yesson-accent)',
-                    borderColor: 'var(--yesson-accent)',
                   }
-                : { borderColor: 'var(--yesson-border)' }
+                : { color: 'var(--yesson-text-muted)' }
             }
             onClick={() => setShowFilters((v) => !v)}
           >
-            <SlidersHorizontal size={12} />
-            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            <SlidersHorizontal size={12.5} />
+            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
-          <button
-            type="button"
-            aria-label="Close search"
-            className="rounded p-1 yesson-hover cursor-pointer"
-            onClick={onClose}
-          >
-            <X size={14} />
-          </button>
+          <Tooltip content="Close (Esc)" asChild>
+            <button
+              type="button"
+              aria-label="Close search"
+              className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-65 hover:opacity-100 yesson-hover cursor-pointer"
+              onClick={onClose}
+            >
+              <X size={14.5} />
+            </button>
+          </Tooltip>
         </div>
 
         {/* Collapsible Notion-Style Facet Filter Bar (Teamspace, Author, Date, Title only, Type) */}
@@ -1238,9 +1259,9 @@ export function QuickSearchModal({
           <div
             id={filterBarId}
             data-testid="quick-search-filter-bar"
-            className="flex flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-[11px]"
+            className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-[11px]"
             style={{
-              borderColor: 'var(--yesson-border)',
+              borderColor: 'var(--yesson-border-subtle)',
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
@@ -1384,109 +1405,185 @@ export function QuickSearchModal({
           </div>
         )}
 
-        {/* Grouped Results List: Today / Older / Load More / Actions */}
-        <div
-          id={resultsId}
-          data-testid="quick-search-results"
-          role="listbox"
-          aria-label="Search results"
-          className="max-h-96 overflow-y-auto p-2 space-y-2 text-xs"
-        >
-          {flatItems.length === 0 ? (
-            <div
-              role="option"
-              aria-disabled="true"
-              aria-selected={false}
-              data-testid="quick-search-empty"
-              className="py-10 text-center"
-              style={{ color: 'var(--yesson-text-muted)' }}
+        {/* Two-Pane Body: Grouped Results List + Toggleable Live Preview Card (Notion 2026 parity) */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div
+            id={resultsId}
+            data-testid="quick-search-results"
+            role="listbox"
+            aria-label="Search results"
+            className="min-h-0 flex-1 overflow-y-auto p-2 space-y-2 text-xs"
+          >
+            {flatItems.length === 0 ? (
+              <div
+                role="option"
+                aria-disabled="true"
+                aria-selected={false}
+                data-testid="quick-search-empty"
+                className="py-10 text-center"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                {serverLoading ? 'Searching…' : 'No matching pages or database rows found.'}
+              </div>
+            ) : (
+              <>
+                {todayItems.length > 0 && (
+                  <div
+                    role="group"
+                    aria-labelledby={`${resultsId}-group-today`}
+                    className="space-y-0.5"
+                  >
+                    <div
+                      id={`${resultsId}-group-today`}
+                      role="presentation"
+                      className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <Clock size={11} aria-hidden="true" />
+                      Today
+                    </div>
+                    {todayItems.map((item) => {
+                      const idx = runningIdx++;
+                      return renderResultRow(item, idx);
+                    })}
+                  </div>
+                )}
+
+                {olderItems.length > 0 && (
+                  <div
+                    role="group"
+                    aria-labelledby={`${resultsId}-group-older`}
+                    className="space-y-0.5"
+                  >
+                    <div
+                      id={`${resultsId}-group-older`}
+                      role="presentation"
+                      className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      Older
+                    </div>
+                    {olderItems.map((item) => {
+                      const idx = runningIdx++;
+                      return renderResultRow(item, idx);
+                    })}
+                  </div>
+                )}
+
+                {hasMoreResults && (
+                  <div className="px-2 py-1">
+                    <button
+                      type="button"
+                      data-testid="quick-search-load-more"
+                      disabled={serverLoadingMore}
+                      onClick={handleLoadMore}
+                      className="w-full rounded-md border px-3 py-1.5 text-center text-[11px] font-medium yesson-hover cursor-pointer disabled:opacity-50"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        color: 'var(--yesson-text)',
+                      }}
+                    >
+                      {serverLoadingMore ? 'Loading more…' : 'Load more'}
+                    </button>
+                  </div>
+                )}
+
+                {actionItems.length > 0 && (
+                  <div
+                    role="group"
+                    aria-labelledby={`${resultsId}-group-actions`}
+                    className="space-y-0.5"
+                  >
+                    <div
+                      id={`${resultsId}-group-actions`}
+                      role="presentation"
+                      className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      Actions
+                    </div>
+                    {actionItems.map((item) => {
+                      const idx = runningIdx++;
+                      return renderResultRow(item, idx);
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {showPreview && selectedEntry && (
+            <aside
+              aria-label="Result preview"
+              data-testid="quick-search-preview-pane"
+              className="hidden sm:flex w-[275px] shrink-0 flex-col border-l p-3"
+              style={{ borderColor: 'var(--yesson-border-subtle)' }}
             >
-              {serverLoading ? 'Searching…' : 'No matching pages or database rows found.'}
-            </div>
-          ) : (
-            <>
-              {todayItems.length > 0 && (
+              <div
+                className="flex flex-1 flex-col overflow-hidden rounded-[10px] border"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border-subtle)',
+                }}
+              >
                 <div
-                  role="group"
-                  aria-labelledby={`${resultsId}-group-today`}
-                  className="space-y-0.5"
+                  className="flex h-16 items-end px-4 pb-2.5"
+                  style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
                 >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md">
+                    {selectedEntry.kind === 'page' ? (
+                      <PageIconDisplay icon={selectedEntry.page.icon} size="md" />
+                    ) : selectedEntry.kind === 'server_item' ? (
+                      <PageIconDisplay
+                        icon={iconCoverToPageIcon(selectedEntry.item.icon_cover)}
+                        size="md"
+                      />
+                    ) : selectedEntry.kind === 'database_row' ? (
+                      <Database size={18} className="opacity-75" />
+                    ) : (
+                      selectedEntry.icon
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-1 flex-col gap-1.5 overflow-hidden p-4">
                   <div
-                    id={`${resultsId}-group-today`}
-                    role="presentation"
-                    className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                    className="truncate text-[11px]"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    <Clock size={11} aria-hidden="true" />
-                    Today
+                    {selectedEntry.kind === 'page'
+                      ? getBreadcrumb(selectedEntry.page.id) || 'Workspace'
+                      : selectedEntry.kind === 'server_item'
+                        ? selectedEntry.item.breadcrumb_titles?.join(' / ') || 'Workspace'
+                        : selectedEntry.kind === 'database_row'
+                          ? `${selectedEntry.collectionIcon} ${selectedEntry.collectionTitle}`
+                          : 'Action'}
                   </div>
-                  {todayItems.map((item) => {
-                    const idx = runningIdx++;
-                    return renderResultRow(item, idx);
-                  })}
-                </div>
-              )}
-
-              {olderItems.length > 0 && (
-                <div
-                  role="group"
-                  aria-labelledby={`${resultsId}-group-older`}
-                  className="space-y-0.5"
-                >
-                  <div
-                    id={`${resultsId}-group-older`}
-                    role="presentation"
-                    className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                  <div className="text-[15px] font-semibold leading-snug">
+                    {selectedEntry.kind === 'page'
+                      ? selectedEntry.page.title || 'New page'
+                      : selectedEntry.kind === 'server_item'
+                        ? selectedEntry.item.title || 'New page'
+                        : selectedEntry.kind === 'database_row'
+                          ? selectedEntry.rowTitle
+                          : selectedEntry.label}
+                  </div>
+                  <p
+                    className="mt-1 line-clamp-6 text-[12px] leading-relaxed"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Older
-                  </div>
-                  {olderItems.map((item) => {
-                    const idx = runningIdx++;
-                    return renderResultRow(item, idx);
-                  })}
+                    {selectedEntry.kind === 'page'
+                      ? getPagePlainText(selectedEntry.page.id).slice(0, 420) ||
+                        'Press Enter to open this page.'
+                      : selectedEntry.kind === 'server_item'
+                        ? selectedEntry.item.snippet?.replace(/<[^>]+>/g, '') ||
+                          'Press Enter to open this result.'
+                        : selectedEntry.kind === 'database_row'
+                          ? selectedEntry.snippet || 'Press Enter to open this database row.'
+                          : selectedEntry.subtitle}
+                  </p>
                 </div>
-              )}
-
-              {hasMoreResults && (
-                <div className="px-2 py-1">
-                  <button
-                    type="button"
-                    data-testid="quick-search-load-more"
-                    disabled={serverLoadingMore}
-                    onClick={handleLoadMore}
-                    className="w-full rounded-md border px-3 py-1.5 text-center text-[11px] font-medium yesson-hover cursor-pointer disabled:opacity-50"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      color: 'var(--yesson-text)',
-                    }}
-                  >
-                    {serverLoadingMore ? 'Loading more…' : 'Load more'}
-                  </button>
-                </div>
-              )}
-
-              {actionItems.length > 0 && (
-                <div
-                  role="group"
-                  aria-labelledby={`${resultsId}-group-actions`}
-                  className="space-y-0.5"
-                >
-                  <div
-                    id={`${resultsId}-group-actions`}
-                    role="presentation"
-                    className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    Actions
-                  </div>
-                  {actionItems.map((item) => {
-                    const idx = runningIdx++;
-                    return renderResultRow(item, idx);
-                  })}
-                </div>
-              )}
-            </>
+              </div>
+            </aside>
           )}
         </div>
 

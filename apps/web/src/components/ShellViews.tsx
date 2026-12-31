@@ -69,11 +69,11 @@ export function TemplatesModal({
       role="dialog"
       aria-modal="true"
       aria-label="Template Gallery"
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
+      className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className={`flex overflow-hidden rounded-xl border ${
+        className={`yesson-animate-dialog-in flex overflow-hidden rounded-xl border ${
           isStacked
             ? 'h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col'
             : 'h-[620px] max-h-[86vh] w-full max-w-[min(896px,94vw)] flex-row'
@@ -124,7 +124,7 @@ export function TemplatesModal({
             </div>
 
             <div
-              className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+              className="yesson-input-shell flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
               style={{
                 borderColor: 'var(--yesson-border)',
                 backgroundColor: 'var(--yesson-bg)',

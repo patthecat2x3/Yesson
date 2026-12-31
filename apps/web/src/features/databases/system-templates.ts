@@ -66,7 +66,7 @@ export const CLIENT_SYSTEM_TEMPLATES: readonly SystemTemplateCatalogItem[] = [
     icon: '🏃',
     category: 'engineering',
     description:
-      'Notion-style task-cycle workspace with Sprints cycle database, Sprint Tasks board, story points rollup, sub-items, and Home My Tasks binding.',
+      'Structured task-cycle workspace with Sprints cycle database, Sprint Tasks board, story points rollup, sub-items, and Home My Tasks binding.',
     highlights: ['Sprint Cycles', '2-Way Relations', 'Sub-items', 'My Tasks'],
     creates_tasks_database: true,
     is_free: true,

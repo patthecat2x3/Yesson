@@ -197,22 +197,16 @@ export function InboxView({
             </div>
           </div>
 
-          {/* Filter Tabs */}
-          <div
-            className="flex items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden rounded-lg border p-0.5 text-[11px]"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg)',
-            }}
-          >
+          {/* Clean Borderless Filter Strip (eliminates boxed dead-space container) */}
+          <div className="flex items-center gap-1 overflow-x-auto yesson-scrollbar-hidden text-[12px]">
             {INBOX_TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 data-testid={`inbox-filter-${tab.id}`}
                 aria-pressed={filter === tab.id}
-                className={`shrink-0 rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
-                  filter === tab.id ? 'yesson-active font-semibold' : 'yesson-hover'
+                className={`shrink-0 rounded-[6px] px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                  filter === tab.id ? 'font-semibold' : 'yesson-hover'
                 }`}
                 style={
                   filter === tab.id
