@@ -202,7 +202,7 @@ export function FormulaEditorPopover({
       onClick={(e) => e.stopPropagation()}
       className={
         pos.anchored
-          ? 'fixed z-50 w-[480px] max-w-[92vw] rounded-[12px] border p-4'
+          ? 'fixed z-[var(--yesson-z-popover,65)] w-[480px] max-w-[92vw] rounded-[12px] border p-4'
           : 'w-full max-w-xl rounded-[12px] border p-4'
       }
       style={{
@@ -399,8 +399,11 @@ export function FormulaEditorPopover({
             onSave(expression.trim());
             onClose();
           }}
-          className="rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-          style={{ backgroundColor: 'var(--yesson-accent)' }}
+          className="rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          style={{
+            backgroundColor: 'var(--yesson-accent-bg)',
+            color: 'var(--yesson-accent-fg)',
+          }}
         >
           Done
         </button>
@@ -415,7 +418,7 @@ export function FormulaEditorPopover({
       content
     ) : (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4"
+        className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/35 p-4"
         onClick={onClose}
       >
         {content}

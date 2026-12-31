@@ -141,7 +141,7 @@ export function AppUpdateBanner({
               className="h-full rounded-full"
               style={{
                 width: `${progressPercent ?? 25}%`,
-                backgroundColor: 'var(--yesson-accent)',
+                backgroundColor: 'var(--yesson-accent-bg)',
               }}
             />
           </div>

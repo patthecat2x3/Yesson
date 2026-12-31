@@ -780,8 +780,11 @@ export function FormView({
               type="button"
               data-testid="form-open-share-url-btn"
               onClick={() => onOpenFormUrl(cfg.shareSlug)}
-              className="inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              className="inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>Open form URL</span>

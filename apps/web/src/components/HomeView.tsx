@@ -433,8 +433,11 @@ export function HomeView({
           <button
             type="button"
             data-testid="home-create-page-btn"
-            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--yesson-accent)' }}
+            className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer"
+            style={{
+              backgroundColor: 'var(--yesson-accent-bg)',
+              color: 'var(--yesson-accent-fg)',
+            }}
             onClick={onCreatePage}
           >
             <Plus size={14} />
@@ -778,8 +781,11 @@ export function HomeView({
                       type="submit"
                       data-testid="home-my-tasks-quick-add-submit"
                       disabled={!quickTaskTitle.trim()}
-                      className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
-                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                      className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--yesson-accent-bg)',
+                        color: 'var(--yesson-accent-fg)',
+                      }}
                     >
                       <Plus size={12} />
                       Add
@@ -794,11 +800,14 @@ export function HomeView({
                         data-testid="my-tasks-scope-assigned"
                         onClick={() => setTaskScope('assigned')}
                         className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                          taskScope === 'assigned' ? 'text-white' : 'yesson-hover opacity-70'
+                          taskScope === 'assigned' ? '' : 'yesson-hover opacity-70'
                         }`}
                         style={
                           taskScope === 'assigned'
-                            ? { backgroundColor: 'var(--yesson-accent)' }
+                            ? {
+                                backgroundColor: 'var(--yesson-accent-bg)',
+                                color: 'var(--yesson-accent-fg)',
+                              }
                             : undefined
                         }
                       >
@@ -809,11 +818,14 @@ export function HomeView({
                         data-testid="my-tasks-scope-all"
                         onClick={() => setTaskScope('all')}
                         className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                          taskScope === 'all' ? 'text-white' : 'yesson-hover opacity-70'
+                          taskScope === 'all' ? '' : 'yesson-hover opacity-70'
                         }`}
                         style={
                           taskScope === 'all'
-                            ? { backgroundColor: 'var(--yesson-accent)' }
+                            ? {
+                                backgroundColor: 'var(--yesson-accent-bg)',
+                                color: 'var(--yesson-accent-fg)',
+                              }
                             : undefined
                         }
                       >

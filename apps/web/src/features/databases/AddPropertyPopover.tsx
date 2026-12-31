@@ -120,14 +120,20 @@ export function AddPropertyPopover({
           value={customName}
           onChange={(e) => setCustomName(e.target.value)}
           placeholder="Property name (optional)"
-          className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+          className="yesson-input-shell h-7 w-full rounded-[6px] border px-2 text-xs outline-none"
           style={{
             backgroundColor: 'var(--yesson-bg)',
             borderColor: 'var(--yesson-border-strong)',
             color: 'var(--yesson-text)',
           }}
         />
-        <div className="relative">
+        <div
+          className="yesson-input-shell relative flex items-center rounded-[6px] border"
+          style={{
+            backgroundColor: 'var(--yesson-bg)',
+            borderColor: 'var(--yesson-border)',
+          }}
+        >
           <Search
             className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
             style={{ color: 'var(--yesson-text-muted)' }}
@@ -137,10 +143,8 @@ export function AddPropertyPopover({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search property type…"
-            className="h-7 w-full rounded-[6px] border pl-7 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
+            className="h-7 w-full bg-transparent pl-7 pr-2 text-xs outline-none"
             style={{
-              backgroundColor: 'var(--yesson-bg)',
-              borderColor: 'var(--yesson-border)',
               color: 'var(--yesson-text)',
             }}
           />

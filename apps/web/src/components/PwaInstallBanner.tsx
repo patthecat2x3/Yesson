@@ -61,8 +61,11 @@ export function PwaInstallBanner({
             type="button"
             data-testid="pwa-install-btn"
             onClick={onInstall}
-            className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--yesson-accent)' }}
+            className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2.5 text-xs font-medium cursor-pointer"
+            style={{
+              backgroundColor: 'var(--yesson-accent-bg)',
+              color: 'var(--yesson-accent-fg)',
+            }}
           >
             <Download size={12} />
             <span>Install</span>

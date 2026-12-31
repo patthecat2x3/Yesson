@@ -96,7 +96,10 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
           <ArrowUpRight size={13} />
           <span data-testid="backlinks-count">{countLabel}</span>
         </div>
-        <div className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
+        <div
+          className="divide-y divide-[var(--yesson-border)]"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
           {backlinks.map(renderBacklinkRow)}
         </div>
       </section>

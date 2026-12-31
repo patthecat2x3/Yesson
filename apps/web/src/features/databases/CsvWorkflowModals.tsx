@@ -86,7 +86,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
   return (
     <div
       data-testid="csv-import-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
     >
       <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
         <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
@@ -173,7 +173,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                       <th className="px-2.5 py-1.5">Sample values</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  <tbody className="divide-y divide-[var(--yesson-border)]">
                     {inferred.map((col) => {
                       const eff = effectiveColumns[col.source_index]!;
                       return (
@@ -386,7 +386,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
   return (
     <div
       data-testid="csv-merge-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
     >
       <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
         <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
@@ -458,7 +458,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                       <th className="px-2.5 py-1.5">Sample</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  <tbody className="divide-y divide-[var(--yesson-border)]">
                     {autoPlan.map((col) => {
                       const eff = effectiveMappings[col.source_index]!;
                       return (

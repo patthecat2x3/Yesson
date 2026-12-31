@@ -51,7 +51,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts reference"
-      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-4"
       onClick={onClose}
     >
       <div
@@ -83,8 +83,11 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         </div>
 
         <div className="border-b px-4 py-2.5" style={{ borderColor: 'var(--yesson-border)' }}>
-          <div className="relative">
-            <Search size={14} className="absolute left-2.5 top-2.5 opacity-50" />
+          <div
+            className="yesson-input-shell relative rounded-md border"
+            style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg)' }}
+          >
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-2 opacity-50" />
             <input
               type="text"
               data-testid="shortcuts-search-input"
@@ -92,8 +95,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter shortcuts (e.g. Heading, Duplicate, Move, Theme)…"
               autoFocus
-              className="w-full rounded-md border bg-transparent py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-500"
-              style={{ borderColor: 'var(--yesson-border)' }}
+              className="w-full bg-transparent py-1.5 pl-8 pr-3 text-xs outline-none"
             />
           </div>
         </div>
@@ -111,7 +113,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                   {category}
                 </h3>
                 <div
-                  className="divide-y rounded-lg border"
+                  className="divide-y divide-[var(--yesson-border)] rounded-lg border"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   {items.map((item) => (

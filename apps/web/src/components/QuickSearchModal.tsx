@@ -1146,7 +1146,7 @@ export function QuickSearchModal({
   return (
     <div
       data-testid="quick-search-modal"
-      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-start justify-center bg-black/45 pt-16 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center bg-black/45 pt-16 p-4"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >

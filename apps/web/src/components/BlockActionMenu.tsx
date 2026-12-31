@@ -172,7 +172,7 @@ function BlockActionFlyoutPortal({
       <div
         data-yesson-portal-id={flyoutId}
         data-testid={testId}
-        className="fixed z-[var(--yesson-z-popover,55)] rounded-[10px] border p-1.5 text-xs"
+        className="fixed z-[var(--yesson-z-popover,65)] rounded-[10px] border p-1.5 text-xs"
         style={{
           top,
           left,
@@ -330,7 +330,7 @@ export function BlockActionMenu({
           {/* Top Search Actions Input */}
           <div className="border-b p-2" style={{ borderColor: 'var(--yesson-border-subtle)' }}>
             <div
-              className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
+              className="yesson-input-shell flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
                 borderColor: 'var(--yesson-border)',
@@ -639,7 +639,7 @@ export function BlockActionMenu({
             {submenu === 'moveTo' && (
               <div className="flex flex-col gap-1.5">
                 <div
-                  className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
+                  className="yesson-input-shell flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
                     borderColor: 'var(--yesson-border)',

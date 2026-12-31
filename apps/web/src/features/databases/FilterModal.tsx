@@ -378,7 +378,7 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
   return (
     <div
       data-testid="advanced-filter-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/35 p-4"
       onClick={onClose}
     >
       <div

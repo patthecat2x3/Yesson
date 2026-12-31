@@ -62,7 +62,21 @@ export {
   type DropdownMenuSubProps,
 } from './dropdown-menu.js';
 
-export { Dialog, type DialogProps } from './dialog.js';
+export {
+  clampDialogSize,
+  computeResizedDialogSize,
+  Dialog,
+  DIALOG_VIEWPORT_PADDING,
+  type DialogProps,
+  type DialogResizeBounds,
+  type DialogResizeContextValue,
+  type DialogResizeDirection,
+  type DialogSize,
+  readStoredDialogSize,
+  resolveDialogResizeBounds,
+  useDialogResize,
+  writeStoredDialogSize,
+} from './dialog.js';
 
 export { Select, type SelectOption, type SelectProps } from './select.js';
 

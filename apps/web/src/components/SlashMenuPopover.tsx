@@ -464,7 +464,7 @@ export function SlashMenuPopover({
         data-testid="slash-menu-popover"
         role="listbox"
         aria-label="Insert block"
-        className="fixed z-[var(--yesson-z-popover,55)] flex flex-col overflow-y-auto rounded-[10px] border text-xs outline-none"
+        className="fixed z-[var(--yesson-z-popover,65)] flex flex-col overflow-y-auto rounded-[10px] border text-xs outline-none"
         style={{
           top: menuPos.top,
           left: menuPos.left,
@@ -571,7 +571,7 @@ export function SlashMenuPopover({
         <div
           ref={previewRef}
           data-testid="slash-preview-card"
-          className="fixed z-[var(--yesson-z-popover,55)] rounded-[10px] border p-2.5 text-xs pointer-events-none select-none"
+          className="fixed z-[var(--yesson-z-popover,65)] rounded-[10px] border p-2.5 text-xs pointer-events-none select-none"
           style={{
             top: menuPos.top,
             left: previewLeft,

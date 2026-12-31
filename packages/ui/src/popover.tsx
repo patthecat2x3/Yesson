@@ -222,6 +222,7 @@ function PopoverContent({
         onClick={(e) => e.stopPropagation()}
         className={cn(
           'fixed z-[var(--yesson-z-popover,65)] rounded-[10px] border text-xs outline-none',
+          coords.ready && 'yesson-animate-popover-in',
           className,
         )}
         style={{

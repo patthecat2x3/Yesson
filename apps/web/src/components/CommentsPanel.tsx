@@ -566,8 +566,11 @@ function ThreadCard({
                       type="button"
                       data-testid={`comment-edit-save-${msg.id}`}
                       disabled={!editingBody.trim()}
-                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-white disabled:opacity-40 cursor-pointer"
-                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--yesson-accent-bg)',
+                        color: 'var(--yesson-accent-fg)',
+                      }}
                       onClick={() => {
                         const trimmed = editingBody.trim();
                         if (trimmed && onEditMessage) {
@@ -704,8 +707,11 @@ function ThreadCard({
               data-testid={`comment-reply-submit-${thread.id}`}
               disabled={replyText.trim().length === 0}
               onClick={submitReply}
-              className="rounded p-1.5 text-white disabled:opacity-40 cursor-pointer"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              className="rounded p-1.5 disabled:opacity-40 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
               title="Send reply"
             >
               <Send size={11} />
@@ -921,8 +927,11 @@ export function PageDiscussionsSection({
                   data-testid="page-comment-submit"
                   disabled={body.trim().length === 0}
                   onClick={handleSubmit}
-                  className="rounded px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="rounded px-2.5 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   Post
                 </button>
@@ -1230,8 +1239,11 @@ export function CommentsSidebarPanel({
                 data-testid="comment-draft-submit"
                 disabled={draftBody.trim().length === 0}
                 onClick={submitDraft}
-                className="rounded px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
-                style={{ backgroundColor: 'var(--yesson-accent)' }}
+                className="rounded px-2.5 py-1 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Comment
               </button>

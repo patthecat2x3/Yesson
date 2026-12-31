@@ -142,13 +142,14 @@ export function Select<T extends string = string>({
         onKeyDown={handleTriggerKeyDown}
         onClick={() => !disabled && setOpen((v) => !v)}
         className={cn(
-          'inline-flex h-7 items-center justify-between gap-2 rounded-[6px] border px-2.5 text-xs transition-colors yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
+          'inline-flex h-7 items-center justify-between gap-2 rounded-[6px] border px-2.5 text-xs transition-[background-color,border-color,color] duration-120 yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
           className,
         )}
         style={{
           backgroundColor: 'var(--yesson-bg)',
-          borderColor:
-            'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
+          borderColor: open
+            ? 'var(--yesson-border-strong, var(--yesson-border))'
+            : 'var(--yesson-control-border, var(--yesson-border))',
           color: 'var(--yesson-text)',
         }}
       >

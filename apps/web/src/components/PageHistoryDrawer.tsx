@@ -276,8 +276,11 @@ export function PageHistoryDrawer({
                   data-testid="history-restore-btn"
                   disabled={isLocked}
                   title={isLocked ? 'Unlock page to restore a snapshot' : 'Restore this version'}
-                  className="flex shrink-0 items-center gap-1 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 cursor-pointer"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="flex shrink-0 items-center gap-1 rounded px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                   onClick={() => onRestoreSnapshot(selectedSnapshot)}
                 >
                   <RotateCcw size={13} />

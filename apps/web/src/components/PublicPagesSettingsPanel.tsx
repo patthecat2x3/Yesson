@@ -64,7 +64,10 @@ export function PublicPagesSettingsPanel({
           publish it to the web.
         </div>
       ) : (
-        <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--yesson-border)' }}>
+        <div
+          className="divide-y divide-[var(--yesson-border)] rounded-lg border"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
           {wsPublished.map((item) => (
             <div
               key={item.block_id}

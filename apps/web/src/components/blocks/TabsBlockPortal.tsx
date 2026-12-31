@@ -95,7 +95,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                   e.preventDefault();
                   setMenuTabId(tab.tabId);
                 }}
-                className="group/tab inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+                className={`group/tab inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${isRenaming ? 'yesson-input-shell' : ''}`}
                 style={
                   isActive
                     ? {

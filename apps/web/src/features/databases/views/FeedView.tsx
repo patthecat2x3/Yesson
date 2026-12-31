@@ -379,8 +379,11 @@ export function FeedView({
               data-testid="feed-quick-create-submit"
               disabled={!draftTitle.trim()}
               onClick={handleQuickCreate}
-              className="inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer disabled:opacity-40"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              className="inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               <Send className="h-3.5 w-3.5" />
               <span>Post to feed</span>

@@ -42,8 +42,7 @@ export function Button({
     },
     secondary: {
       backgroundColor: 'var(--yesson-bg-elevated)',
-      borderColor:
-        'var(--yesson-control-border, var(--yesson-border-strong, var(--yesson-border)))',
+      borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
       color: 'var(--yesson-text)',
     },
     subtle: {
@@ -62,7 +61,7 @@ export function Button({
   return (
     <Comp
       className={cn(
-        'inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
+        'inline-flex shrink-0 whitespace-nowrap items-center justify-center transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
         sizeClasses[size],
         variantClasses[variant],
         className,

@@ -1751,8 +1751,11 @@ function PropertyEditorInteractive({
                     });
                     setEmbedUrlDraft('');
                   }}
-                  className="h-7 rounded-[6px] px-2.5 text-xs font-medium text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="h-7 rounded-[6px] px-2.5 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   Embed
                 </button>
@@ -1971,8 +1974,11 @@ function PropertyEditorInteractive({
                   savePlace();
                   setPopoverOpen(false);
                 }}
-                className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--yesson-accent)' }}
+                className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Save
               </button>
@@ -2087,8 +2093,11 @@ function PropertyEditorInteractive({
                   setButtonConfirm(null);
                   void executeRun();
                 }}
-                className="rounded-[6px] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--yesson-accent)' }}
+                className="rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Confirm
               </button>

@@ -888,7 +888,7 @@ export function ViewSettingsPopover({
             value={propSearch}
             onChange={(e) => setPropSearch(e.target.value)}
             placeholder="Search properties…"
-            className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none"
+            className="yesson-input-shell h-7 w-full rounded-[6px] border px-2 text-xs outline-none"
             style={{
               backgroundColor: 'var(--yesson-bg)',
               borderColor: 'var(--yesson-border)',

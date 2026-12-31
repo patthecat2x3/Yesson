@@ -217,8 +217,8 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                         style={
                           viewMode === mode
                             ? {
-                                backgroundColor: 'var(--yesson-accent-soft)',
-                                color: '#2383e2',
+                                backgroundColor: 'var(--yesson-accent-subtle)',
+                                color: 'var(--yesson-accent)',
                                 fontWeight: 600,
                               }
                             : { color: 'var(--yesson-text-muted)' }
@@ -267,7 +267,11 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
 
               {/* Content area: Preview / Code / Split */}
               <div
-                className={viewMode === 'split' ? 'grid grid-cols-2 divide-x' : 'block'}
+                className={
+                  viewMode === 'split'
+                    ? 'grid grid-cols-2 divide-x divide-[var(--yesson-border)]'
+                    : 'block'
+                }
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 {(viewMode === 'code' || viewMode === 'split') && (
@@ -393,8 +397,10 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
               }}
               className="flex flex-col items-center justify-center gap-2 rounded-[8px] border-2 border-dashed px-6 py-10 text-center transition-colors"
               style={{
-                borderColor: isDraggingFile ? '#2383e2' : 'var(--yesson-border)',
-                backgroundColor: isDraggingFile ? 'var(--yesson-accent-soft)' : 'var(--yesson-bg)',
+                borderColor: isDraggingFile ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                backgroundColor: isDraggingFile
+                  ? 'var(--yesson-accent-subtle)'
+                  : 'var(--yesson-bg)',
               }}
             >
               <Upload className="h-6 w-6 opacity-60" />
@@ -465,9 +471,9 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                       style={
                         draftPreset === p.id
                           ? {
-                              borderColor: '#2383e2',
-                              backgroundColor: 'var(--yesson-accent-soft)',
-                              color: '#2383e2',
+                              borderColor: 'var(--yesson-accent)',
+                              backgroundColor: 'var(--yesson-accent-subtle)',
+                              color: 'var(--yesson-accent)',
                             }
                           : {
                               borderColor: 'var(--yesson-border)',

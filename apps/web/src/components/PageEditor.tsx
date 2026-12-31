@@ -3053,7 +3053,7 @@ export function PageEditor({
         {dragGhost && (
           <div
             data-testid="block-drag-ghost"
-            className="pointer-events-none fixed z-50 max-w-[260px] truncate rounded-[8px] border px-2.5 py-1.5 text-xs font-medium opacity-90"
+            className="pointer-events-none fixed z-[var(--yesson-z-tooltip,75)] max-w-[260px] truncate rounded-[8px] border px-2.5 py-1.5 text-xs font-medium opacity-90"
             style={{
               top: dragGhost.y,
               left: dragGhost.x,

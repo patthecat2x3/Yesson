@@ -86,7 +86,7 @@ export function LinkToPagePickerPopover({
       data-testid="link-to-page-picker"
       role="dialog"
       aria-label="Link to page"
-      className="fixed z-[var(--yesson-z-popover,55)] w-[288px] rounded-[10px] border p-2 text-xs space-y-2"
+      className="fixed z-[var(--yesson-z-popover,65)] w-[288px] rounded-[10px] border p-2 text-xs space-y-2"
       style={{
         top: pos.top,
         left: pos.left,

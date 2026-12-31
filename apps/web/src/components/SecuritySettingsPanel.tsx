@@ -1195,7 +1195,7 @@ export function SecuritySettingsPanel({
 
                 {visibleControls.length > 0 && (
                   <div
-                    className="divide-y rounded-lg border"
+                    className="divide-y divide-[var(--yesson-border)] rounded-lg border"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     {visibleControls.map((ctrl) => renderControlRow(ctrl))}
@@ -1260,7 +1260,7 @@ export function SecuritySettingsPanel({
                           </div>
                         ) : (
                           <div
-                            className="divide-y rounded-md border"
+                            className="divide-y divide-[var(--yesson-border)] rounded-md border"
                             style={{ borderColor: 'var(--yesson-border)' }}
                           >
                             {policy.allowed_email_domains.map((d) => (
@@ -1715,7 +1715,7 @@ export function SecuritySettingsPanel({
 
                         {scimTokens.length > 0 && (
                           <div
-                            className="divide-y rounded-md border"
+                            className="divide-y divide-[var(--yesson-border)] rounded-md border"
                             style={{ borderColor: 'var(--yesson-border)' }}
                           >
                             {scimTokens.map((tok) => (

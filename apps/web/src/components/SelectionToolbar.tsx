@@ -286,7 +286,7 @@ export function SelectionToolbar({
       data-testid="selection-toolbar"
       role="toolbar"
       aria-label="Text formatting toolbar"
-      className="fixed z-[var(--yesson-z-popover,55)] flex flex-col gap-1.5"
+      className="fixed z-[var(--yesson-z-popover,65)] flex flex-col gap-1.5"
       style={{
         top: pos.top,
         left: pos.left,

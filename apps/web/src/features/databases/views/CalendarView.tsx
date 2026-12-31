@@ -619,11 +619,14 @@ export function CalendarView({
           </div>
 
           {/* Calendar Week Rows */}
-          <div className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
+          <div
+            className="divide-y divide-[var(--yesson-border)]"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
             {weeks.map((week, wIdx) => (
               <div
                 key={`week-${wIdx}`}
-                className={`grid divide-x ${showWeekends ? 'grid-cols-7' : 'grid-cols-5'}`}
+                className={`grid divide-x divide-[var(--yesson-border)] ${showWeekends ? 'grid-cols-7' : 'grid-cols-5'}`}
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 {visibleWeekdayIndices.map(({ i: colIdx }) => {

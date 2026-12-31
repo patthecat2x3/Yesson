@@ -81,8 +81,11 @@ export function MobileBottomNav({
           {inboxUnreadCount > 0 && (
             <span
               data-testid="mobile-nav-inbox-badge"
-              className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold text-white"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               {inboxUnreadCount > 99 ? '99+' : inboxUnreadCount}
             </span>

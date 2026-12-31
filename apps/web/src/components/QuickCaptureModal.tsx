@@ -55,7 +55,7 @@ export function QuickCaptureModal({
       role="dialog"
       aria-modal="true"
       aria-label="Quick Capture"
-      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-start justify-center bg-black/45 pt-[12vh] px-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center bg-black/45 pt-[12vh] px-4"
       onClick={onClose}
     >
       <div

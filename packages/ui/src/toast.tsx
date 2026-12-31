@@ -106,10 +106,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <div
                 key={toast.id}
                 data-testid="global-toast"
-                className="pointer-events-auto flex items-center gap-3 rounded-[8px] px-3.5 py-2 text-[13px] font-medium shadow-xl"
+                className="yesson-animate-toast-in pointer-events-auto flex items-center gap-3 rounded-[8px] px-3.5 py-2 text-[13px] font-medium shadow-xl"
                 style={{
-                  backgroundColor: '#252525',
-                  color: '#f1f1ef',
+                  backgroundColor: 'var(--yesson-tooltip-bg, #252525)',
+                  color: 'var(--yesson-tooltip-fg, #f1f1ef)',
                   boxShadow: '0 8px 28px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.08)',
                 }}
               >

@@ -477,7 +477,10 @@ export function GalleryView({
                         setRepositioningRowId(null);
                       }}
                       className="rounded px-1.5 py-0.5 font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                      style={{
+                        backgroundColor: 'var(--yesson-accent-bg)',
+                        color: 'var(--yesson-accent-fg)',
+                      }}
                       title="Save position"
                     >
                       <Check className="h-3 w-3" />

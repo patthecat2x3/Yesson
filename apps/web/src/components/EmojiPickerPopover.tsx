@@ -74,7 +74,7 @@ export function EmojiPickerPopover({
       data-testid="emoji-picker-popover"
       role="listbox"
       aria-label="Emoji picker"
-      className="fixed z-[var(--yesson-z-popover,55)] w-[232px] overflow-y-auto rounded-[10px] border p-1"
+      className="fixed z-[var(--yesson-z-popover,65)] w-[232px] overflow-y-auto rounded-[10px] border p-1"
       style={{
         top: pos.top,
         left: pos.left,

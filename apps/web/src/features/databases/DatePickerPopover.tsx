@@ -340,13 +340,13 @@ export function DatePickerPopover({
                 style={{
                   backgroundColor:
                     isStart || isEnd
-                      ? 'var(--yesson-accent)'
+                      ? 'var(--yesson-accent-bg)'
                       : inRange
                         ? 'var(--yesson-accent-subtle)'
                         : undefined,
                   color:
                     isStart || isEnd
-                      ? '#ffffff'
+                      ? 'var(--yesson-accent-fg)'
                       : !cell.inMonth
                         ? 'var(--yesson-text-faint)'
                         : isToday

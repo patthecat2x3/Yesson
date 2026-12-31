@@ -333,7 +333,7 @@ export function ShareMenu({
       className={
         embedded
           ? 'w-[min(440px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[min(80vh,580px)] overflow-y-auto overflow-x-hidden text-xs select-text'
-          : 'absolute right-0 top-8 z-50 w-[min(440px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[min(80vh,580px)] overflow-y-auto overflow-x-hidden rounded-xl border text-xs select-text'
+          : 'absolute right-0 top-8 z-[var(--yesson-z-popover,65)] w-[min(440px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[min(80vh,580px)] overflow-y-auto overflow-x-hidden rounded-xl border text-xs select-text'
       }
       style={
         embedded
@@ -837,7 +837,7 @@ export function ShareMenu({
                     data-testid="share-invite-suggestions"
                     role="listbox"
                     aria-label="Invite suggestions"
-                    className="absolute left-0 right-0 top-full mt-1 z-50 max-h-44 overflow-y-auto rounded-lg border py-1"
+                    className="absolute left-0 right-0 top-full mt-1 z-[var(--yesson-z-popover,65)] max-h-44 overflow-y-auto rounded-lg border py-1"
                     style={{
                       backgroundColor: 'var(--yesson-bg-elevated)',
                       borderColor: 'var(--yesson-border)',

@@ -300,8 +300,11 @@ export function MobileEditorToolbar({
         data-testid="mobile-fmt-done"
         aria-label="Done editing"
         title="Done"
-        className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-[7px] px-2.5 text-xs font-medium text-white cursor-pointer"
-        style={{ backgroundColor: 'var(--yesson-accent)' }}
+        className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-[7px] px-2.5 text-xs font-medium cursor-pointer"
+        style={{
+          backgroundColor: 'var(--yesson-accent-bg)',
+          color: 'var(--yesson-accent-fg)',
+        }}
         onClick={() => {
           editor.commands.blur();
           onDismiss();

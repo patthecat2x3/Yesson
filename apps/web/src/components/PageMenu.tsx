@@ -247,7 +247,7 @@ export function PageMenu({
           {/* Top Search Actions Input */}
           <div className="px-1 pb-1.5 pt-0.5">
             <div
-              className="flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
+              className="yesson-input-shell flex items-center gap-1.5 rounded-[6px] border px-2 py-1"
               style={{
                 borderColor: 'var(--yesson-border-strong, var(--yesson-border))',
                 backgroundColor: 'var(--yesson-bg)',

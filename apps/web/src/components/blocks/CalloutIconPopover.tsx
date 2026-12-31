@@ -200,7 +200,7 @@ export function CalloutIconPopover({
                     className="flex h-8 w-8 items-center justify-center rounded-[6px] text-base yesson-hover cursor-pointer"
                     style={
                       currentIcon === item.emoji
-                        ? { backgroundColor: 'var(--yesson-accent-soft)' }
+                        ? { backgroundColor: 'var(--yesson-accent-subtle)' }
                         : undefined
                     }
                   >
@@ -233,7 +233,7 @@ export function CalloutIconPopover({
                     className="flex h-8 w-8 items-center justify-center rounded-[6px] text-base yesson-hover cursor-pointer"
                     style={
                       currentIcon === item.emoji
-                        ? { backgroundColor: 'var(--yesson-accent-soft)' }
+                        ? { backgroundColor: 'var(--yesson-accent-subtle)' }
                         : undefined
                     }
                   >

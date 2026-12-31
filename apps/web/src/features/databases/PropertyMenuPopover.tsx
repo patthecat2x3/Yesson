@@ -855,8 +855,11 @@ export function PropertyMenuPopover({
                     onAddSelectOption(newOptionDraft.trim(), 'blue');
                     setNewOptionDraft('');
                   }}
-                  className="flex h-7 w-7 items-center justify-center rounded-[6px] text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="flex h-7 w-7 items-center justify-center rounded-[6px] cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>

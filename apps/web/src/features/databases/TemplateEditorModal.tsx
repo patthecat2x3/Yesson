@@ -298,9 +298,9 @@ export function TemplateEditorModal({
                           className="rounded px-1.5 py-0.5 text-[11px] font-medium cursor-pointer"
                           style={{
                             backgroundColor: active
-                              ? 'var(--yesson-accent)'
+                              ? 'var(--yesson-accent-bg)'
                               : 'var(--yesson-bg-subtle)',
-                            color: active ? '#ffffff' : 'var(--yesson-text)',
+                            color: active ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
                           }}
                         >
                           {lbl}
@@ -395,8 +395,11 @@ export function TemplateEditorModal({
             type="button"
             data-testid="template-save-btn"
             onClick={handleSave}
-            className="rounded-[6px] px-3 py-1 text-xs font-medium text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--yesson-accent)' }}
+            className="rounded-[6px] px-3 py-1 text-xs font-medium cursor-pointer"
+            style={{
+              backgroundColor: 'var(--yesson-accent-bg)',
+              color: 'var(--yesson-accent-fg)',
+            }}
           >
             Save template
           </button>

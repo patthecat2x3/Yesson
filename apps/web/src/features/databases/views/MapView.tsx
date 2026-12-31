@@ -498,8 +498,11 @@ export function MapView({
               type="button"
               data-testid="map-pin-preview-open"
               onClick={() => onOpenRow(selectedPin.rowId)}
-              className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--yesson-accent)' }}
+              className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               Open page
             </button>

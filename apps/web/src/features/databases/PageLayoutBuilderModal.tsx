@@ -197,7 +197,7 @@ export function PageLayoutBuilderModal({
   return (
     <div
       data-testid="page-layout-builder-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
       <div

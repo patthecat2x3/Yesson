@@ -1,19 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
+  Button,
+  clampDialogSize,
   clampPeekWidth,
   clampSidebarWidth,
   computeAnchoredPosition,
+  computeResizedDialogSize,
   computeRovingIndex,
   computeTruncatedBreadcrumbs,
+  DIALOG_VIEWPORT_PADDING,
   hasActiveOverlay,
   PEEK_WIDTH_DEFAULT,
   PEEK_WIDTH_MAX,
   PEEK_WIDTH_MIN,
   pushEscapeHandler,
+  readStoredDialogSize,
+  resolveDialogResizeBounds,
   resolveTheme,
+  Select,
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
+  Tooltip,
+  writeStoredDialogSize,
 } from './index.js';
 
 describe('@yesson/ui shell helpers', () => {
@@ -118,5 +129,94 @@ describe('@yesson/ui shell helpers', () => {
     expect(computeRovingIndex(0, 3, 'ArrowDown', 'horizontal')).toBeNull();
 
     expect(computeRovingIndex(0, 0, 'ArrowDown', 'vertical')).toBeNull();
+  });
+});
+
+describe('@yesson/ui P-M21-01 primitives & resizable Dialog', () => {
+  afterEach(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.clear();
+    }
+  });
+
+  it('renders Button with whitespace-nowrap and shrink-0 so labels never wrap or clip', () => {
+    const html = renderToStaticMarkup(
+      createElement(Button, { variant: 'secondary', size: 'sm' }, 'Export workspace'),
+    );
+    expect(html).toContain('whitespace-nowrap');
+    expect(html).toContain('shrink-0');
+    expect(html).toContain('Export workspace');
+  });
+
+  it('renders Select trigger and Tooltip asChild cleanly without extra wrapper elements', () => {
+    const selectHtml = renderToStaticMarkup(
+      createElement(Select, {
+        value: 'a',
+        onValueChange: () => {},
+        options: [{ value: 'a', label: 'Option A' }],
+      }),
+    );
+    expect(selectHtml).toContain('Option A');
+
+    const tooltipHtml = renderToStaticMarkup(
+      createElement(Tooltip, {
+        content: 'Helpful hint',
+        asChild: true,
+        children: createElement('button', { type: 'button', 'data-testid': 'tt-btn' }, 'Hover me'),
+      }),
+    );
+    expect(tooltipHtml).toContain('data-testid="tt-btn"');
+    expect(tooltipHtml).not.toContain('inline-flex');
+  });
+
+  it('resolves, clamps, resizes, and persists Dialog dimensions safely', () => {
+    const bounds = resolveDialogResizeBounds({
+      minWidth: 680,
+      minHeight: 480,
+      viewportWidth: 1440,
+      viewportHeight: 900,
+    });
+    expect(bounds.minWidth).toBe(680);
+    expect(bounds.minHeight).toBe(480);
+    expect(bounds.maxWidth).toBe(1440 - DIALOG_VIEWPORT_PADDING);
+    expect(bounds.maxHeight).toBe(900 - DIALOG_VIEWPORT_PADDING);
+
+    expect(clampDialogSize({ width: 200, height: 100 }, bounds)).toEqual({
+      width: 680,
+      height: 480,
+    });
+    expect(clampDialogSize({ width: 5000, height: 5000 }, bounds)).toEqual({
+      width: bounds.maxWidth,
+      height: bounds.maxHeight,
+    });
+
+    expect(
+      computeResizedDialogSize({
+        startSize: { width: 900, height: 600 },
+        direction: 'se',
+        deltaX: 50,
+        deltaY: 40,
+        bounds,
+      }),
+    ).toEqual({ width: 1000, height: 680 });
+
+    expect(
+      computeResizedDialogSize({
+        startSize: { width: 900, height: 600 },
+        direction: 'nw',
+        deltaX: -40,
+        deltaY: -25,
+        bounds,
+      }),
+    ).toEqual({ width: 980, height: 650 });
+
+    // SSR/Node without window.localStorage safely returns null and no-ops writes
+    writeStoredDialogSize('yesson:test-dialog-size', { width: 960, height: 640 });
+    const stored = readStoredDialogSize('yesson:test-dialog-size', bounds);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      expect(stored).toEqual({ width: 960, height: 640 });
+    } else {
+      expect(stored).toBeNull();
+    }
   });
 });

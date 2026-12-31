@@ -411,7 +411,10 @@ function SingleMediaBlockView({
                         className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
                         style={
                           alignment === al
-                            ? { backgroundColor: 'var(--yesson-accent-soft)', color: '#2383e2' }
+                            ? {
+                                backgroundColor: 'var(--yesson-accent-subtle)',
+                                color: 'var(--yesson-accent)',
+                              }
                             : undefined
                         }
                       >
@@ -778,7 +781,10 @@ function SingleMediaBlockView({
               className="inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium cursor-pointer"
               style={
                 sourceTab === 'upload'
-                  ? { backgroundColor: 'var(--yesson-accent-soft)', color: '#2383e2' }
+                  ? {
+                      backgroundColor: 'var(--yesson-accent-subtle)',
+                      color: 'var(--yesson-accent)',
+                    }
                   : { color: 'var(--yesson-text-muted)' }
               }
             >
@@ -793,7 +799,7 @@ function SingleMediaBlockView({
             className="inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={
               sourceTab === 'embed'
-                ? { backgroundColor: 'var(--yesson-accent-soft)', color: '#2383e2' }
+                ? { backgroundColor: 'var(--yesson-accent-subtle)', color: 'var(--yesson-accent)' }
                 : { color: 'var(--yesson-text-muted)' }
             }
           >

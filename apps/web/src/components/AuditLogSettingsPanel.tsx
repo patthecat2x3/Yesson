@@ -278,7 +278,10 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
               <th className="px-3 py-2 font-medium">Summary</th>
             </tr>
           </thead>
-          <tbody className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
+          <tbody
+            className="divide-y divide-[var(--yesson-border)]"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
             {events.length === 0 ? (
               <tr>
                 <td

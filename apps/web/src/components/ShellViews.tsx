@@ -69,7 +69,7 @@ export function TemplatesModal({
       role="dialog"
       aria-modal="true"
       aria-label="Template Gallery"
-      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -149,10 +149,15 @@ export function TemplatesModal({
                   data-testid={`templates-category-${tab.id}`}
                   onClick={() => setCategory(tab.id)}
                   className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors ${
-                    category === tab.id ? 'text-white' : 'yesson-hover opacity-75'
+                    category === tab.id ? '' : 'yesson-hover opacity-75'
                   }`}
                   style={
-                    category === tab.id ? { backgroundColor: 'var(--yesson-accent)' } : undefined
+                    category === tab.id
+                      ? {
+                          backgroundColor: 'var(--yesson-accent-bg)',
+                          color: 'var(--yesson-accent-fg)',
+                        }
+                      : undefined
                   }
                 >
                   {tab.label}
@@ -212,12 +217,15 @@ export function TemplatesModal({
                       type="button"
                       data-testid={`template-item-${tpl.id}`}
                       title={`Get ${tpl.name}`}
-                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-white transition-opacity cursor-pointer ${
+                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium transition-opacity cursor-pointer ${
                         isStacked
                           ? 'opacity-100'
                           : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                       }`}
-                      style={{ backgroundColor: 'var(--yesson-accent)' }}
+                      style={{
+                        backgroundColor: 'var(--yesson-accent-bg)',
+                        color: 'var(--yesson-accent-fg)',
+                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         onInstallTemplate(tpl.id);
@@ -312,8 +320,11 @@ export function TemplatesModal({
                 <button
                   type="button"
                   data-testid="template-preview-install-btn"
-                  className="shrink-0 rounded-lg px-4 py-2 text-xs font-medium text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="shrink-0 rounded-lg px-4 py-2 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                   onClick={() => {
                     onInstallTemplate(activeTemplate.id);
                     onClose();

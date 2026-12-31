@@ -1180,7 +1180,7 @@ export function DatabaseToolbar({
                     </button>
                     {templateActionsId === tpl.id && (
                       <div
-                        className="absolute right-1 top-full z-50 mt-1 w-44 rounded-[8px] border p-1 shadow-lg"
+                        className="absolute right-1 top-full z-[var(--yesson-z-popover,65)] mt-1 w-44 rounded-[8px] border p-1 shadow-lg"
                         style={{
                           backgroundColor: 'var(--yesson-bg-elevated)',
                           borderColor: 'var(--yesson-border)',

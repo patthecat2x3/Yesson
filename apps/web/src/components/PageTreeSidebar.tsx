@@ -1377,7 +1377,7 @@ export function PageTreeSidebar({
       {isMobile && mobileDrawerOpen && (
         <div
           data-testid="mobile-sidebar-backdrop"
-          className="fixed inset-0 z-50 flex bg-black/40 backdrop-blur-[1px] transition-opacity"
+          className="fixed inset-0 z-[var(--yesson-z-drawer,40)] flex bg-black/40 backdrop-blur-[1px] transition-opacity"
           onClick={() => onMobileDrawerOpenChange?.(false)}
         >
           <aside
@@ -1959,7 +1959,7 @@ export function PageTreeSidebar({
               aria-labelledby={trashTitleId}
               data-yesson-portal-id={trashPopoverId}
               data-testid="trash-modal"
-              className="fixed bottom-3 left-3 z-50 flex h-[361px] w-[414px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-64px)] flex-col overflow-hidden rounded-[var(--yesson-radius-popover)] border outline-none"
+              className="yesson-animate-popover-in fixed bottom-3 left-3 z-[var(--yesson-z-popover,65)] flex h-[361px] w-[414px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-64px)] flex-col overflow-hidden rounded-[var(--yesson-radius-popover)] border outline-none"
               style={{
                 backgroundColor: 'var(--yesson-bg-elevated)',
                 borderColor: 'var(--yesson-border)',
@@ -1975,7 +1975,13 @@ export function PageTreeSidebar({
                 className="flex shrink-0 items-center gap-1.5 border-b px-2.5 py-2"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
-                <div className="relative flex-1">
+                <div
+                  className="yesson-input-shell relative flex-1 rounded-[6px] border"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                  }}
+                >
                   <Search
                     size={13}
                     className="pointer-events-none absolute left-2 top-1.5 opacity-60"
@@ -1989,8 +1995,7 @@ export function PageTreeSidebar({
                     onChange={(e) => setTrashQuery(e.target.value)}
                     placeholder="Search pages in Trash"
                     autoFocus
-                    className="w-full rounded-[6px] border bg-transparent py-1 pl-7 pr-2.5 text-xs outline-none focus:border-[#2383e2]"
-                    style={{ borderColor: 'var(--yesson-border)' }}
+                    className="w-full bg-transparent py-1 pl-7 pr-2.5 text-xs outline-none"
                   />
                 </div>
                 <IconButton

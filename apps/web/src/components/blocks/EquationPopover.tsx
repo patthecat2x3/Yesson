@@ -105,7 +105,7 @@ export function EquationPopover({
               }}
               data-testid="equation-latex-input"
               placeholder="e.g. \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}"
-              className="flex-1 resize-none rounded-[6px] border px-2.5 py-1.5 font-mono text-xs outline-none focus:border-[#2383e2]"
+              className="yesson-input-shell flex-1 resize-none rounded-[6px] border px-2.5 py-1.5 font-mono text-xs outline-none"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
                 borderColor: 'var(--yesson-border)',

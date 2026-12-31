@@ -543,7 +543,7 @@ export function SettingsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={headingId}
-      className="fixed inset-0 z-[var(--yesson-z-modal,65)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -587,7 +587,7 @@ export function SettingsModal({
             </div>
             <div className="px-3 pb-2">
               <div
-                className="flex items-center gap-1.5 rounded-md border px-2 py-1"
+                className="yesson-input-shell flex items-center gap-1.5 rounded-md border px-2 py-1"
                 style={{
                   borderColor: 'var(--yesson-border)',
                   backgroundColor: 'var(--yesson-bg)',
@@ -685,7 +685,7 @@ export function SettingsModal({
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <div
-                className="flex items-center gap-1.5 rounded-md border px-2 py-1"
+                className="yesson-input-shell flex items-center gap-1.5 rounded-md border px-2 py-1"
                 style={{
                   borderColor: 'var(--yesson-border)',
                   backgroundColor: 'var(--yesson-bg)',
@@ -1011,7 +1011,7 @@ export function SettingsModal({
                   Choose which workspace events appear in your Inbox.
                 </p>
                 <div
-                  className="divide-y rounded-lg border"
+                  className="divide-y divide-[var(--yesson-border)] rounded-lg border"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
@@ -1253,7 +1253,7 @@ export function SettingsModal({
                   Members and guests in {activeWorkspace.name}.
                 </p>
                 <div
-                  className="divide-y rounded-lg border"
+                  className="divide-y divide-[var(--yesson-border)] rounded-lg border"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   {people.map((person) => (
@@ -1492,7 +1492,7 @@ export function SettingsModal({
                   </div>
                 ) : (
                   <div
-                    className="divide-y rounded-lg border"
+                    className="divide-y divide-[var(--yesson-border)] rounded-lg border"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     {teamspaces.map((ts) => {
@@ -1976,7 +1976,7 @@ export function SettingsModal({
 
                 {/* Tray & Notifications */}
                 <div
-                  className="divide-y rounded-[10px] border"
+                  className="divide-y divide-[var(--yesson-border)] rounded-[10px] border"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   <div className="flex items-center justify-between gap-4 p-4">
@@ -2216,7 +2216,7 @@ export function SettingsModal({
                                   className="h-full rounded-full"
                                   style={{
                                     width: `${appUpdateProgress?.percent ?? 25}%`,
-                                    backgroundColor: 'var(--yesson-accent)',
+                                    backgroundColor: 'var(--yesson-accent-bg)',
                                   }}
                                 />
                               </div>

@@ -11,7 +11,7 @@
   --yesson-border: rgba(15, 15, 15, 0.1);
   --yesson-border-strong: rgba(15, 15, 15, 0.18);
   --yesson-border-subtle: rgba(15, 15, 15, 0.06);
-  --yesson-control-border: #767571;
+  --yesson-control-border: rgba(15, 15, 15, 0.14);
   --yesson-switch-off-bg: #8c8b87;
   --yesson-text: #37352f;
   --yesson-text-muted: #63625e;
@@ -25,9 +25,13 @@
   --yesson-danger: #c93737;
   --yesson-danger-bg: rgba(201, 55, 55, 0.1);
   --yesson-topbar-height: 44px;
+  --yesson-tabbar-height: 0px;
   --yesson-radius-popover: 10px;
   --yesson-shadow-popover: 0 8px 24px rgba(15, 15, 15, 0.1), 0 0 0 1px rgba(15, 15, 15, 0.08);
   --yesson-shadow-modal: 0 20px 52px rgba(15, 15, 15, 0.18), 0 0 0 1px rgba(15, 15, 15, 0.09);
+  --yesson-tooltip-bg: #1f1f1f;
+  --yesson-tooltip-fg: #f1f1ef;
+  --yesson-tooltip-border: rgba(255, 255, 255, 0.08);
   --yesson-scrollbar-thumb: rgba(55, 53, 47, 0.16);
   --yesson-scrollbar-thumb-hover: rgba(55, 53, 47, 0.3);
 
@@ -39,6 +43,7 @@
   --yesson-z-peek: 45;
   --yesson-z-modal: 55;
   --yesson-z-popover: 65;
+  --yesson-z-tooltip: 75;
   --yesson-z-toast: 80;
   --yesson-z-skip-link: 100;
   color-scheme: light;
@@ -87,16 +92,20 @@
   --yesson-status-row-bg: rgba(255, 255, 255, 0.78);
 }
 
+[data-desktop-shell='true'] {
+  --yesson-tabbar-height: 38px;
+}
+
 [data-theme='dark'] {
   --yesson-bg: #191919;
   --yesson-bg-subtle: #202020;
   --yesson-bg-elevated: #252525;
-  --yesson-bg-hover: rgba(255, 255, 255, 0.055);
-  --yesson-bg-active: rgba(255, 255, 255, 0.09);
+  --yesson-bg-hover: rgba(255, 255, 255, 0.075);
+  --yesson-bg-active: rgba(255, 255, 255, 0.11);
   --yesson-border: rgba(255, 255, 255, 0.11);
   --yesson-border-strong: rgba(255, 255, 255, 0.19);
   --yesson-border-subtle: rgba(255, 255, 255, 0.06);
-  --yesson-control-border: #828280;
+  --yesson-control-border: rgba(255, 255, 255, 0.14);
   --yesson-switch-off-bg: #6e6e6c;
   --yesson-text: #e6e6e4;
   --yesson-text-muted: #a3a3a0;
@@ -111,6 +120,9 @@
   --yesson-danger-bg: rgba(248, 113, 113, 0.16);
   --yesson-shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.09);
   --yesson-shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --yesson-tooltip-bg: #2c2c2c;
+  --yesson-tooltip-fg: #f1f1ef;
+  --yesson-tooltip-border: rgba(255, 255, 255, 0.12);
   --yesson-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --yesson-scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
   color-scheme: dark;
@@ -198,31 +210,155 @@
   --yesson-danger: #ff8f8f;
 }
 
-/* Consistent visible WCAG 2.1 AA focus-visible rings across Light, Dark & High-Contrast */
-:where(
-  button,
-  a[href],
-  input,
-  select,
-  textarea,
-  summary,
-  [role='button'],
-  [role='tab'],
-  [role='menuitem'],
-  [role='option'],
-  [role='switch'],
-  [role='combobox'],
-  [role='separator'][tabindex='0'],
-  [tabindex]:not([tabindex='-1'])
-):focus-visible {
-  outline: 2px solid var(--yesson-focus-ring);
-  outline-offset: 2px;
+@layer base {
+  /* Consistent visible WCAG 2.1 AA focus-visible rings across Light, Dark & High-Contrast.
+   * Layered in @layer base so Tailwind v4 @layer utilities `outline-none` works cleanly on embedded inputs. */
+  :where(
+    button,
+    a[href],
+    input,
+    select,
+    textarea,
+    summary,
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='option'],
+    [role='switch'],
+    [role='combobox'],
+    [role='separator'][tabindex='0'],
+    [tabindex]:not([tabindex='-1'])
+  ):focus-visible {
+    outline: 2px solid var(--yesson-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Keep ProseMirror rich-text canvas and title textarea clean while preserving keyboard accessibility */
+  .yesson-editor .ProseMirror:focus-visible,
+  [data-testid='page-title-input']:focus-visible {
+    outline: none;
+  }
 }
 
-/* Keep ProseMirror rich-text canvas and title textarea clean while preserving keyboard accessibility */
-.yesson-editor .ProseMirror:focus-visible,
-[data-testid='page-title-input']:focus-visible {
+/* Composite input shells (search/filter bars): single clean rounded focus ring around the wrapper */
+.yesson-input-shell {
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.yesson-input-shell:has(:focus-visible),
+.yesson-input-shell:focus-visible {
   outline: none;
+  box-shadow: 0 0 0 2px var(--yesson-focus-ring);
+}
+
+.yesson-input-shell :where(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+/* Calm Notion-calibrated motion keyframes & utility classes */
+@keyframes yesson-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes yesson-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes yesson-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes yesson-drawer-right-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes yesson-drawer-left-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes yesson-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes yesson-tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.yesson-animate-fade-in {
+  animation: yesson-fade-in 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yesson-animate-popover-in {
+  animation: yesson-popover-in 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yesson-animate-dialog-in {
+  animation: yesson-dialog-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yesson-animate-drawer-right-in {
+  animation: yesson-drawer-right-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yesson-animate-drawer-left-in {
+  animation: yesson-drawer-left-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yesson-animate-toast-in {
+  animation: yesson-toast-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yesson-animate-tooltip-in {
+  animation: yesson-tooltip-in 100ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Skip-to-main-content WCAG 2.4.1 bypass link */
@@ -289,15 +425,25 @@ body,
     sans-serif;
 }
 
-/* Subtle thin custom scrollbars (2026 Notion calm chrome) */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--yesson-scrollbar-thumb) transparent;
+/* Subtle thin custom scrollbars (2026 Notion calm chrome)
+ * Scope standard scrollbar-width inside @supports not selector(::-webkit-scrollbar) so
+ * Chromium 121+/WebView2 renders arrowless ::-webkit-scrollbar thumbs without native Windows arrows. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--yesson-scrollbar-thumb) transparent;
+  }
 }
 
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 *::-webkit-scrollbar-track {
@@ -506,7 +652,7 @@ body,
 
 .yesson-editor .ProseMirror details[data-type='toggle'] > .yesson-toggle-caret:hover,
 .yesson-editor .ProseMirror details[data-type='toggle-heading'] > .yesson-toggle-caret:hover {
-  background-color: var(--yesson-hover);
+  background-color: var(--yesson-bg-hover);
   color: var(--yesson-text);
 }
 
@@ -576,7 +722,7 @@ body,
 }
 
 .yesson-editor .ProseMirror details[data-empty-body='true'] > .yesson-toggle-empty:hover {
-  background-color: var(--yesson-hover);
+  background-color: var(--yesson-bg-hover);
   color: var(--yesson-text-muted);
 }
 
@@ -684,7 +830,7 @@ body,
 }
 
 .yesson-editor .ProseMirror div[data-type='callout'] > .yesson-callout-icon-btn:hover {
-  background-color: var(--yesson-hover);
+  background-color: var(--yesson-bg-hover);
 }
 
 .yesson-editor .ProseMirror div[data-type='callout'] > .yesson-callout-body {
@@ -796,7 +942,7 @@ body,
 
 .yesson-editor .ProseMirror div[data-type='child-page']:hover,
 .yesson-editor .ProseMirror div[data-type='link-to-page']:hover {
-  background-color: var(--yesson-hover);
+  background-color: var(--yesson-bg-hover);
 }
 
 .yesson-editor .ProseMirror .yesson-page-block-title {
@@ -1095,7 +1241,7 @@ body,
 
 .yesson-editor .ProseMirror .yesson-table-add-row-bar:hover,
 .yesson-editor .ProseMirror .yesson-table-add-col-bar:hover {
-  background-color: var(--yesson-hover);
+  background-color: var(--yesson-bg-hover);
   color: var(--yesson-text);
 }
 

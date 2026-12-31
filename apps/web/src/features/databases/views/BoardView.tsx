@@ -643,8 +643,11 @@ export function BoardView({
                     setNewGroupName('');
                     setAddingGroup(false);
                   }}
-                  className="rounded px-2 py-1 text-xs font-medium text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--yesson-accent)' }}
+                  className="rounded px-2 py-1 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   Add
                 </button>
@@ -673,7 +676,10 @@ export function BoardView({
   return (
     <div data-testid="db-board-view" className="min-h-[260px]">
       {swimlanes ? (
-        <div className="divide-y" style={{ borderColor: 'var(--yesson-border)' }}>
+        <div
+          className="divide-y divide-[var(--yesson-border)]"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
           {swimlanes.map((lane) => {
             const collapsed = Boolean(collapsedSwimlanes[lane.key]);
             const laneColor = OPTION_COLOR_CLASSES[lane.color];

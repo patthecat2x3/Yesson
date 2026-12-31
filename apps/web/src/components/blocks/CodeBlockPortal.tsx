@@ -210,7 +210,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               className="w-[210px] p-1.5"
             >
               <div
-                className="mb-1.5 flex items-center gap-1.5 rounded-[5px] border px-2 py-1"
+                className="yesson-input-shell mb-1.5 flex items-center gap-1.5 rounded-[5px] border px-2 py-1"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
                   borderColor: 'var(--yesson-border)',
@@ -301,8 +301,8 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                     style={
                       mermaidMode === mode
                         ? {
-                            backgroundColor: 'var(--yesson-accent-soft)',
-                            color: '#2383e2',
+                            backgroundColor: 'var(--yesson-accent-subtle)',
+                            color: 'var(--yesson-accent)',
                             fontWeight: 600,
                           }
                         : { color: 'var(--yesson-text-muted)' }
@@ -353,8 +353,8 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               }}
               className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
               style={{
-                color: wrap ? '#2383e2' : 'var(--yesson-text-muted)',
-                backgroundColor: wrap ? 'var(--yesson-accent-soft)' : undefined,
+                color: wrap ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+                backgroundColor: wrap ? 'var(--yesson-accent-subtle)' : undefined,
               }}
               title="Wrap code lines"
             >
