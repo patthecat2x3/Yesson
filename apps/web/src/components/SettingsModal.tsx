@@ -1,4 +1,5 @@
 import { APP_VERSION } from '../lib/app-version';
+import { areTestHooksEnabled } from '../lib/test-hooks';
 import type {
   HealthResponse,
   MetaResponse,
@@ -10,12 +11,12 @@ import type {
 import {
   Button,
   computeRovingIndex,
+  Dialog,
   Kbd,
-  pushEscapeHandler,
   Select,
   Switch,
   type ThemePreference,
-  useFocusTrap,
+  Tooltip,
 } from '@yesson/ui';
 import {
   BarChart3,
@@ -34,6 +35,8 @@ import {
   Info,
   Layers,
   Link2,
+  Maximize2,
+  Minimize2,
   Monitor,
   Moon,
   Palette,
@@ -158,6 +161,8 @@ export interface SettingsModalProps {
   onDownloadUpdateApk?: ((url: string) => void) | undefined;
   authenticatedUser?: AuthUser | null;
   serverOnline?: boolean;
+  isLocalOnlyMode?: boolean;
+  onConnectServer?: (() => void) | undefined;
   onSessionRevoked?: (() => void) | undefined;
   onRequestSignIn?: (() => void) | undefined;
 }
@@ -239,13 +244,14 @@ export function SettingsModal({
   onDownloadUpdateApk,
   authenticatedUser = null,
   serverOnline = false,
+  isLocalOnlyMode = false,
+  onConnectServer,
   onSessionRevoked,
   onRequestSignIn,
 }: SettingsModalProps) {
   const escapeId = useId();
   const headingId = `settings-modal-heading-${escapeId}`;
   const panelId = `settings-modal-panel-${escapeId}`;
-  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
   const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const viewport = useResponsiveViewport();
   const isStackedNav = viewport.isMobile; // <= 768px: top horizontal pill nav
@@ -253,12 +259,26 @@ export function SettingsModal({
   const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
     initialTab === 'status' ? 'workspace' : initialTab,
   );
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [showServerTabsInLocal, setShowServerTabsInLocal] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(initialTab === 'status');
   const [searchQuery, setSearchQuery] = useState('');
   const [wsNameDraft, setWsNameDraft] = useState(activeWorkspace.name);
-  const [notifyMentions, setNotifyMentions] = useState(true);
-  const [notifyReplies, setNotifyReplies] = useState(true);
-  const [notifyReminders, setNotifyReminders] = useState(true);
+  const notifyMentions = prefs.notifications?.mentions ?? true;
+  const notifyReplies = prefs.notifications?.replies ?? true;
+  const notifyReminders = prefs.notifications?.reminders ?? true;
+  const updateNotificationPref = (
+    patch: Partial<{ mentions: boolean; replies: boolean; reminders: boolean }>,
+  ) => {
+    onUpdatePrefs({
+      notifications: {
+        mentions: notifyMentions,
+        replies: notifyReplies,
+        reminders: notifyReminders,
+        ...patch,
+      },
+    });
+  };
   const [quickSearchKeyDraft, setQuickSearchKeyDraft] = useState(
     desktopConfig?.quickSearchShortcut ?? 'CmdOrControl+Shift+Space',
   );
@@ -277,20 +297,10 @@ export function SettingsModal({
     setQuickCaptureKeyDraft(desktopConfig.quickCaptureShortcut);
   }, [desktopConfig]);
 
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const onRefreshStatusRef = useRef(onRefreshStatus);
   onRefreshStatusRef.current = onRefreshStatus;
   const workspaceNameRef = useRef(activeWorkspace.name);
   workspaceNameRef.current = activeWorkspace.name;
-
-  useFocusTrap({
-    active: open,
-    containerRef: dialogPanelRef,
-    trapTab: true,
-    autoFocus: true,
-    returnFocus: true,
-  });
 
   useEffect(() => {
     if (!open) return;
@@ -302,8 +312,7 @@ export function SettingsModal({
       setTab(initialTab);
     }
     setWsNameDraft(workspaceNameRef.current);
-    return pushEscapeHandler(`settings-modal-${escapeId}`, () => onCloseRef.current());
-  }, [open, initialTab, escapeId]);
+  }, [open, initialTab]);
 
   const navEntries = useMemo<NavEntry[]>(() => {
     const entries: NavEntry[] = [
@@ -422,7 +431,7 @@ export function SettingsModal({
       testId: 'settings-tab-about',
     });
 
-    if (currentUser && onChangeActorAndPermission) {
+    if (areTestHooksEnabled() && currentUser && onChangeActorAndPermission) {
       entries.push({
         id: 'developer',
         label: 'Developer',
@@ -477,16 +486,38 @@ export function SettingsModal({
     });
     entries.push({
       id: 'search_rag',
-      label: 'Search & RAG',
+      label: 'Search & Indexing',
       group: 'Admin',
       icon: <Database size={14} />,
       keywords:
-        'admin search rag retrieval pgvector qdrant vector embeddings rerank backfill egress teamspace opt-out',
+        'admin search indexing rag retrieval pgvector qdrant vector embeddings rerank backfill egress teamspace opt-out',
       testId: 'settings-tab-search-rag',
     });
 
+    const SERVER_ONLY_TABS = new Set<Exclude<SettingsTab, 'status'>>([
+      'people',
+      'connections',
+      'mcp',
+      'public_pages',
+      'security',
+      'audit_log',
+      'analytics',
+      'retention',
+      'search_rag',
+    ]);
+    if (isLocalOnlyMode && !showServerTabsInLocal) {
+      return entries.filter((entry) => !SERVER_ONLY_TABS.has(entry.id) || entry.id === tab);
+    }
+
     return entries;
-  }, [currentUser, desktopConfig, onChangeActorAndPermission]);
+  }, [
+    currentUser,
+    desktopConfig,
+    isLocalOnlyMode,
+    onChangeActorAndPermission,
+    showServerTabsInLocal,
+    tab,
+  ]);
 
   const filteredNavEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -538,29 +569,35 @@ export function SettingsModal({
   };
 
   return (
-    <div
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+      ariaLabelledBy={headingId}
       data-testid="settings-modal"
-      data-settings-layout={isStackedNav ? 'stacked' : isCompactForm ? 'compact' : 'wide'}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={headingId}
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
-      onClick={onClose}
+      resizable={!isStackedNav}
+      defaultWidth={1020}
+      defaultHeight={680}
+      minWidth={680}
+      minHeight={480}
+      maximized={isMaximized}
+      onMaximizedChange={setIsMaximized}
+      storageKey="yesson:settings-dialog-size:v1"
+      className={
+        isStackedNav
+          ? 'flex h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col overflow-hidden p-0'
+          : 'flex flex-row overflow-hidden p-0'
+      }
+      style={{
+        backgroundColor: 'var(--yesson-bg-elevated)',
+      }}
     >
       <div
-        ref={dialogPanelRef}
-        tabIndex={-1}
-        className={`flex overflow-hidden rounded-xl border outline-none ${
-          isStackedNav
-            ? 'h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col'
-            : 'h-[622px] max-h-[88vh] w-full max-w-[min(776px,94vw)] flex-row'
+        data-settings-layout={isStackedNav ? 'stacked' : isCompactForm ? 'compact' : 'wide'}
+        className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
+          isStackedNav ? 'flex-col' : 'flex-row'
         }`}
-        style={{
-          backgroundColor: 'var(--yesson-bg-elevated)',
-          borderColor: 'var(--yesson-border)',
-          boxShadow: 'var(--yesson-shadow-modal)',
-        }}
-        onClick={(e) => e.stopPropagation()}
       >
         {/* Navigation: Top Horizontal Strip (<= 768px) or Left Sidebar (> 768px) */}
         {isStackedNav ? (
@@ -674,25 +711,22 @@ export function SettingsModal({
           <aside
             aria-label="Settings categories"
             className={`flex shrink-0 flex-col border-r text-xs ${
-              isCompactForm ? 'w-[188px]' : 'w-[220px]'
+              isCompactForm ? 'w-[196px]' : 'w-[228px]'
             }`}
             style={{
-              borderColor: 'var(--yesson-border)',
+              borderColor: 'var(--yesson-border-subtle)',
               backgroundColor: 'var(--yesson-bg-subtle)',
             }}
           >
-            <div
-              className="shrink-0 p-2.5 border-b"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
+            <div className="flex h-12 shrink-0 items-center px-3">
               <div
-                className="yesson-input-shell flex items-center gap-1.5 rounded-md border px-2 py-1"
+                className="yesson-input-shell flex h-8 w-full items-center gap-1.5 rounded-[7px] border px-2.5"
                 style={{
                   borderColor: 'var(--yesson-border)',
                   backgroundColor: 'var(--yesson-bg)',
                 }}
               >
-                <Search size={12} className="shrink-0 opacity-65" aria-hidden="true" />
+                <Search size={13} className="shrink-0 opacity-60" aria-hidden="true" />
                 <input
                   type="text"
                   aria-label="Search settings"
@@ -700,7 +734,7 @@ export function SettingsModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search settings"
-                  className="w-full min-w-0 bg-transparent text-xs outline-none"
+                  className="w-full min-w-0 bg-transparent text-[12.5px] outline-none placeholder:opacity-50"
                 />
                 {searchQuery && (
                   <button
@@ -778,6 +812,38 @@ export function SettingsModal({
                 })
               )}
             </nav>
+
+            {isLocalOnlyMode && (
+              <div
+                data-testid="settings-local-only-footer"
+                className="shrink-0 border-t px-3 py-2.5 space-y-1.5"
+                style={{ borderColor: 'var(--yesson-border-subtle)' }}
+              >
+                {onConnectServer && (
+                  <button
+                    type="button"
+                    data-testid="settings-local-connect-server-btn"
+                    onClick={() => {
+                      onClose();
+                      onConnectServer();
+                    }}
+                    className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left text-[11.5px] font-medium yesson-hover cursor-pointer transition-colors"
+                    style={{ color: 'var(--yesson-accent)' }}
+                  >
+                    <span>Connect server for team &amp; admin settings</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="settings-toggle-server-tabs-btn"
+                  onClick={() => setShowServerTabsInLocal((v) => !v)}
+                  className="px-2 py-0.5 text-[11px] hover:underline cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {showServerTabsInLocal ? 'Hide server-only tabs' : 'Show server-only tabs'}
+                </button>
+              </div>
+            )}
           </aside>
         )}
 
@@ -789,21 +855,36 @@ export function SettingsModal({
         >
           {!isStackedNav && (
             <div
-              className="flex shrink-0 items-center justify-between border-b px-5 lg:px-6 py-3.5"
-              style={{ borderColor: 'var(--yesson-border)' }}
+              className="flex h-12 shrink-0 items-center justify-between border-b px-6"
+              style={{ borderColor: 'var(--yesson-border-subtle)' }}
             >
-              <h2 id={headingId} className="text-sm font-semibold truncate">
+              <h2 id={headingId} className="text-[15px] font-semibold truncate">
                 {activeNavLabel}
               </h2>
-              <button
-                type="button"
-                data-testid="close-settings-modal"
-                aria-label="Close settings"
-                className="rounded p-1 yesson-hover cursor-pointer"
-                onClick={onClose}
-              >
-                <X size={15} />
-              </button>
+              <div className="flex items-center gap-1">
+                <Tooltip content={isMaximized ? 'Restore size' : 'Maximize settings'} asChild>
+                  <button
+                    type="button"
+                    data-testid="settings-maximize-btn"
+                    aria-label={isMaximized ? 'Restore settings size' : 'Maximize settings'}
+                    className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                    onClick={() => setIsMaximized((v) => !v)}
+                  >
+                    {isMaximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                  </button>
+                </Tooltip>
+                <Tooltip content="Close (Esc)" asChild>
+                  <button
+                    type="button"
+                    data-testid="close-settings-modal"
+                    aria-label="Close settings"
+                    className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                    onClick={onClose}
+                  >
+                    <X size={15} />
+                  </button>
+                </Tooltip>
+              </div>
             </div>
           )}
 
@@ -1007,50 +1088,50 @@ export function SettingsModal({
 
             {/* ACCOUNT -> NOTIFICATIONS */}
             {tab === 'notifications' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
+              <section className="space-y-4">
+                <p className="text-[13px]" style={{ color: 'var(--yesson-text-muted)' }}>
                   Choose which workspace events appear in your Inbox.
                 </p>
-                <div
-                  className="divide-y divide-[var(--yesson-border)] rounded-lg border"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <div>
-                      <div className="font-medium">@Mentions</div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                <div className="divide-y divide-[var(--yesson-border-subtle)]">
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div className="space-y-0.5">
+                      <div className="text-[13.5px] font-medium">@Mentions</div>
+                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
                         Notify when someone mentions you in a page or comment.
                       </div>
                     </div>
                     <Switch
+                      data-testid="settings-notify-mentions-switch"
                       checked={notifyMentions}
-                      onCheckedChange={setNotifyMentions}
+                      onCheckedChange={(checked) => updateNotificationPref({ mentions: checked })}
                       ariaLabel="Toggle mention notifications"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <div>
-                      <div className="font-medium">Comment replies</div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div className="space-y-0.5">
+                      <div className="text-[13.5px] font-medium">Comment replies</div>
+                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
                         Notify when someone replies to a thread you participate in.
                       </div>
                     </div>
                     <Switch
+                      data-testid="settings-notify-replies-switch"
                       checked={notifyReplies}
-                      onCheckedChange={setNotifyReplies}
+                      onCheckedChange={(checked) => updateNotificationPref({ replies: checked })}
                       ariaLabel="Toggle comment reply notifications"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <div>
-                      <div className="font-medium">Due reminders</div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div className="space-y-0.5">
+                      <div className="text-[13.5px] font-medium">Due reminders</div>
+                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
                         Surface scheduled @remind notifications when they become due.
                       </div>
                     </div>
                     <Switch
+                      data-testid="settings-notify-reminders-switch"
                       checked={notifyReminders}
-                      onCheckedChange={setNotifyReminders}
+                      onCheckedChange={(checked) => updateNotificationPref({ reminders: checked })}
                       ariaLabel="Toggle reminder notifications"
                     />
                   </div>
@@ -1090,20 +1171,21 @@ export function SettingsModal({
                 {/* Export All Workspace Content (Markdown & CSV, HTML, Bulk PDF ZIP) */}
                 <div
                   data-testid="settings-workspace-export-section"
-                  className="rounded-lg border p-3.5 space-y-2.5"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+                  className="border-t pt-5 space-y-2.5"
+                  style={{ borderColor: 'var(--yesson-border-subtle)' }}
                 >
-                  <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
-                    <div className="space-y-0.5">
-                      <div className="font-medium">Export all workspace content</div>
-                      <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Download an async ZIP archive of all readable pages, databases, and assets
-                        in Markdown &amp; CSV, HTML, or print-fidelity PDF format.
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[13.5px] font-medium">Export all workspace content</div>
+                      <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        Download a ZIP archive of all readable pages, databases, and assets in
+                        Markdown &amp; CSV, HTML, or PDF format.
                       </p>
                     </div>
                     <Button
                       data-testid="settings-workspace-export-btn"
                       variant="secondary"
+                      size="md"
                       disabled={Boolean(workspaceSecurityPolicy?.disable_export)}
                       title={
                         workspaceSecurityPolicy?.disable_export
@@ -1112,8 +1194,8 @@ export function SettingsModal({
                       }
                       onClick={() => onOpenWorkspaceExport?.()}
                     >
-                      <Download size={13} className="mr-1.5" />
-                      Export workspace
+                      <Download size={13.5} />
+                      <span>Export workspace</span>
                     </Button>
                   </div>
                   {workspaceSecurityPolicy?.disable_export && (
@@ -1529,22 +1611,23 @@ export function SettingsModal({
                             </div>
                             <div className="flex items-center gap-2">
                               {onUpdateTeamspaceGovernance ? (
-                                <select
+                                <Select
                                   data-testid={`teamspace-${ts.id}-visibility`}
+                                  ariaLabel={`${ts.name} visibility`}
                                   value={ts.visibility}
-                                  onChange={(e) =>
+                                  onValueChange={(val) =>
                                     onUpdateTeamspaceGovernance(ts.id, {
-                                      visibility: e.target.value as 'open' | 'closed' | 'private',
-                                      ...(e.target.value === 'private' ? { isDefault: false } : {}),
+                                      visibility: val as 'open' | 'closed' | 'private',
+                                      ...(val === 'private' ? { isDefault: false } : {}),
                                     })
                                   }
-                                  className="rounded border bg-transparent px-1.5 py-0.5 text-[11px] capitalize outline-none"
-                                  style={{ borderColor: 'var(--yesson-border)' }}
-                                >
-                                  <option value="open">Open</option>
-                                  <option value="closed">Closed</option>
-                                  <option value="private">Private</option>
-                                </select>
+                                  className="h-7 min-w-[96px] text-[11.5px]"
+                                  options={[
+                                    { value: 'open', label: 'Open' },
+                                    { value: 'closed', label: 'Closed' },
+                                    { value: 'private', label: 'Private' },
+                                  ]}
+                                />
                               ) : (
                                 <span
                                   className="rounded px-2 py-0.5 text-[10px] capitalize"
@@ -1605,12 +1688,12 @@ export function SettingsModal({
                                     )
                                   </span>
                                   {people.length > 0 && (
-                                    <select
-                                      aria-label={`Add member to ${ts.name}`}
+                                    <Select
+                                      ariaLabel={`Add member to ${ts.name}`}
                                       data-testid={`teamspace-${ts.id}-add-member`}
-                                      defaultValue=""
-                                      onChange={(e) => {
-                                        const uid = e.target.value;
+                                      value=""
+                                      placeholder="+ Add member..."
+                                      onValueChange={(uid) => {
                                         if (!uid) return;
                                         const person = people.find((p) => p.id === uid);
                                         if (!person) return;
@@ -1625,10 +1708,7 @@ export function SettingsModal({
                                                 },
                                               ]
                                             : []);
-                                        if (currentList.some((m) => m.userId === uid)) {
-                                          e.target.value = '';
-                                          return;
-                                        }
+                                        if (currentList.some((m) => m.userId === uid)) return;
                                         onUpdateTeamspaceGovernance(ts.id, {
                                           members: [
                                             ...currentList,
@@ -1639,18 +1719,13 @@ export function SettingsModal({
                                             },
                                           ],
                                         });
-                                        e.target.value = '';
                                       }}
-                                      className="rounded border bg-transparent px-1.5 py-0.5 text-[10.5px] outline-none"
-                                      style={{ borderColor: 'var(--yesson-border)' }}
-                                    >
-                                      <option value="">+ Add member...</option>
-                                      {people.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                          {p.name}
-                                        </option>
-                                      ))}
-                                    </select>
+                                      className="h-7 min-w-[136px] text-[11px]"
+                                      options={people.map((p) => ({
+                                        value: p.id,
+                                        label: p.name,
+                                      }))}
+                                    />
                                   )}
                                 </div>
                                 <div className="space-y-1">
@@ -1678,12 +1753,12 @@ export function SettingsModal({
                                       >
                                         <span className="truncate">{member.name}</span>
                                         <div className="flex items-center gap-1.5">
-                                          <select
-                                            aria-label={`Role for ${member.name}`}
+                                          <Select
+                                            ariaLabel={`Role for ${member.name}`}
                                             value={member.role}
                                             disabled={isLastOwner}
-                                            onChange={(e) => {
-                                              const nextRole = e.target.value as 'owner' | 'member';
+                                            onValueChange={(val) => {
+                                              const nextRole = val as 'owner' | 'member';
                                               onUpdateTeamspaceGovernance(ts.id, {
                                                 members: list.map((m) =>
                                                   m.userId === member.userId
@@ -1692,12 +1767,12 @@ export function SettingsModal({
                                                 ),
                                               });
                                             }}
-                                            className="rounded border bg-transparent px-1 py-0.5 text-[10px] outline-none disabled:opacity-60"
-                                            style={{ borderColor: 'var(--yesson-border)' }}
-                                          >
-                                            <option value="owner">Owner</option>
-                                            <option value="member">Member</option>
-                                          </select>
+                                            className="h-6 min-w-[84px] text-[10.5px]"
+                                            options={[
+                                              { value: 'owner', label: 'Owner' },
+                                              { value: 'member', label: 'Member' },
+                                            ]}
+                                          />
                                           <button
                                             type="button"
                                             disabled={isLastOwner}
@@ -2271,6 +2346,6 @@ export function SettingsModal({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

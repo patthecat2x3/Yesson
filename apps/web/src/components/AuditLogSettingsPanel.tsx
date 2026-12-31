@@ -1,5 +1,5 @@
 import { isUuidV7, type AuditEvent, type AuditEventCategory } from '@yesson/contracts';
-import { Button } from '@yesson/ui';
+import { Button, Select } from '@yesson/ui';
 import { Download, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { buildAuditLogExportUrl, queryAuditLog } from '../lib/governance';
@@ -176,19 +176,17 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
           />
         </div>
 
-        <select
+        <Select
           data-testid="audit-filter-category"
+          ariaLabel="Audit event category"
           value={category}
-          onChange={(e) => setCategory(e.target.value as '' | AuditEventCategory)}
-          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
-          {AUDIT_CATEGORIES.map((c) => (
-            <option key={c.id || 'all'} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(val) => setCategory(val as '' | AuditEventCategory)}
+          className="h-8 min-w-[160px] text-xs"
+          options={AUDIT_CATEGORIES.map((c) => ({
+            value: c.id,
+            label: c.label,
+          }))}
+        />
 
         <input
           type="text"

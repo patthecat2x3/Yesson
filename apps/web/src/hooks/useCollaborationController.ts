@@ -30,7 +30,7 @@ import {
   type WorkspacePerson,
 } from '../types/inbox';
 import type { WorkspacePageRecord } from '../types/page';
-import type { ShellPrimaryView } from '../types/workspace';
+import type { NotificationPreferences, ShellPrimaryView } from '../types/workspace';
 
 export interface UseCollaborationControllerOptions {
   adapterRef: React.RefObject<WorkspaceDataAdapter>;
@@ -44,6 +44,7 @@ export interface UseCollaborationControllerOptions {
   activePages: readonly WorkspacePageRecord[];
   currentUser: WorkspacePerson;
   setCurrentUser: React.Dispatch<React.SetStateAction<WorkspacePerson>>;
+  notificationPrefs?: NotificationPreferences | undefined;
 }
 
 export function useCollaborationController({
@@ -58,6 +59,7 @@ export function useCollaborationController({
   activePages,
   currentUser,
   setCurrentUser,
+  notificationPrefs,
 }: UseCollaborationControllerOptions) {
   const [permissionLevel, setPermissionLevel] = useState<ClientPermissionLevel>('full_access');
   const [suggestingMode, setSuggestingMode] = useState(false);
@@ -905,8 +907,17 @@ export function useCollaborationController({
   );
 
   const workspaceNotifications = useMemo(
-    () => notifications.filter((n) => n.workspaceId === activeWorkspaceId),
-    [notifications, activeWorkspaceId],
+    () =>
+      notifications.filter((n) => {
+        if (n.workspaceId !== activeWorkspaceId) return false;
+        if (notificationPrefs) {
+          if (n.kind === 'mention' && !notificationPrefs.mentions) return false;
+          if (n.kind === 'comment_reply' && !notificationPrefs.replies) return false;
+          if (n.kind === 'reminder' && !notificationPrefs.reminders) return false;
+        }
+        return true;
+      }),
+    [notifications, activeWorkspaceId, notificationPrefs],
   );
 
   const inboxUnreadCount = useMemo(

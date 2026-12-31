@@ -20,7 +20,7 @@ import {
   type UpdateWorkspaceSecurityPolicyRequest,
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   AlertCircle,
   AlertTriangle,
@@ -729,26 +729,23 @@ export function SecuritySettingsPanel({
               ariaLabel={ctrl.label}
             />
           ) : enumOptions ? (
-            <select
+            <Select
               data-testid={testId}
-              aria-label={ctrl.label}
+              ariaLabel={ctrl.label}
               value={String(ctrl.effectiveValue)}
               disabled={ctrl.lockedByHigherLayer || isSaving}
-              onChange={(e) => void handleUpdateControlValue(ctrl, e.target.value)}
-              className="rounded-md border bg-transparent px-2 py-1 text-[11px] outline-none disabled:opacity-60 disabled:cursor-not-allowed"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            >
-              {enumOptions.map((opt) => {
+              onValueChange={(val) => void handleUpdateControlValue(ctrl, val)}
+              className="h-7 min-w-[130px] text-[11px]"
+              options={enumOptions.map((opt) => {
                 const isLooserThanPreset =
                   compareClientControlStrictness(ctrl.key, opt.value, ctrl.presetValue) < 0;
-                return (
-                  <option key={opt.value} value={opt.value} disabled={isLooserThanPreset}>
-                    {opt.label}
-                    {isLooserThanPreset ? ' (below preset)' : ''}
-                  </option>
-                );
+                return {
+                  value: opt.value,
+                  label: `${opt.label}${isLooserThanPreset ? ' (below preset)' : ''}`,
+                  disabled: isLooserThanPreset,
+                };
               })}
-            </select>
+            />
           ) : (
             <div className="flex items-center gap-1.5">
               <input
@@ -1362,25 +1359,23 @@ export function SecuritySettingsPanel({
                               Generic OIDC
                             </button>
                             {protocol === 'oidc' && (
-                              <select
+                              <Select
                                 data-testid="sso-oidc-preset"
+                                ariaLabel="OIDC provider preset"
                                 value={ssoPreset}
-                                onChange={(e) => {
-                                  const nextPreset = e.target.value as SsoPreset;
+                                onValueChange={(val) => {
+                                  const nextPreset = val as SsoPreset;
                                   setSsoPreset(nextPreset);
                                   if (nextPreset === 'google_workspace' && !oidcIssuerUrl) {
                                     setOidcIssuerUrl('https://accounts.google.com');
                                   }
                                 }}
-                                className="rounded-md border bg-transparent px-2 py-1 text-[11px]"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              >
-                                {Object.entries(OIDC_PRESET_LABELS).map(([k, label]) => (
-                                  <option key={k} value={k}>
-                                    {label}
-                                  </option>
-                                ))}
-                              </select>
+                                className="h-7 min-w-[160px] text-[11px]"
+                                options={Object.entries(OIDC_PRESET_LABELS).map(([k, label]) => ({
+                                  value: k,
+                                  label,
+                                }))}
+                              />
                             )}
                           </div>
 

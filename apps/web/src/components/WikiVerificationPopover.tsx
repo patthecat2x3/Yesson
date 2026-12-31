@@ -1,5 +1,5 @@
 import type { PageVerification, VerificationPreset } from '@yesson/contracts';
-import { Button, Popover } from '@yesson/ui';
+import { Button, Popover, Select } from '@yesson/ui';
 import { BadgeCheck, CalendarClock, ShieldAlert, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../types/inbox';
@@ -180,20 +180,17 @@ export function WikiVerificationPopover({
           >
             Verification owner
           </label>
-          <select
+          <Select
             data-testid="wiki-verify-owner-select"
+            ariaLabel="Verification owner"
             disabled={!canEdit}
             value={ownerId}
-            onChange={(e) => setOwnerId(e.target.value)}
-            className="w-full rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
-            style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
-          >
-            {people.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={setOwnerId}
+            options={people.map((person) => ({
+              value: person.id,
+              label: person.name,
+            }))}
+          />
         </div>
 
         <div className="space-y-1">

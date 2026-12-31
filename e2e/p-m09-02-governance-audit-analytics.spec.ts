@@ -56,7 +56,8 @@ test.describe('P-M09-02: Teamspaces Governance, Wiki Verification, Audit Log, An
     await expect(page.getByTestId('audit-filter-target')).toBeVisible();
     await expect(page.getByTestId('audit-export-csv')).toBeVisible();
     await expect(page.getByTestId('audit-export-json')).toBeVisible();
-    await page.getByTestId('audit-filter-category').selectOption('permissions');
+    await page.getByTestId('audit-filter-category').click();
+    await page.getByRole('option', { name: /Permissions & Sharing/i }).click();
 
     // Workspace Content Analytics tab
     await page.getByTestId('settings-tab-analytics').click();

@@ -6,7 +6,7 @@ import {
   type IntegrationKind,
   type UserInfoCapability,
 } from '@yesson/contracts';
-import { Button } from '@yesson/ui';
+import { Button, Select } from '@yesson/ui';
 import {
   Check,
   Copy,
@@ -325,22 +325,23 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
             </label>
             <label className="space-y-1">
               <span className="block text-[11px] font-medium">Type</span>
-              <select
+              <Select
                 data-testid="connections-kind-select"
+                ariaLabel="Integration type"
                 value={kind}
-                onChange={(e) => {
-                  const nextKind = e.target.value as IntegrationKind;
+                onValueChange={(val) => {
+                  const nextKind = val as IntegrationKind;
                   setKind(nextKind);
                   setCapabilities(defaultCapabilitiesForKind(nextKind));
                 }}
-                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <option value="internal">Internal integration (Bearer token)</option>
-                <option value="public_oauth">
-                  Public OAuth 2.1 app (PKCE S256 · read-only default)
-                </option>
-              </select>
+                options={[
+                  { value: 'internal', label: 'Internal integration (Bearer token)' },
+                  {
+                    value: 'public_oauth',
+                    label: 'Public OAuth 2.1 app (PKCE S256 · read-only default)',
+                  },
+                ]}
+              />
             </label>
           </div>
 
@@ -425,21 +426,22 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
             </div>
             <div className="pt-1">
               <span className="block text-[11px] font-medium mb-1">User information</span>
-              <select
+              <Select
+                ariaLabel="User information access"
                 value={capabilities.read_user_info}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   setCapabilities((prev) => ({
                     ...prev,
-                    read_user_info: e.target.value as UserInfoCapability,
+                    read_user_info: val as UserInfoCapability,
                   }))
                 }
-                className="rounded-md border bg-transparent px-2 py-1 text-[11px] outline-none"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              >
-                <option value="none">No user information</option>
-                <option value="no_email">Read user info without email</option>
-                <option value="with_email">Read user info including email</option>
-              </select>
+                className="h-7 text-[11px]"
+                options={[
+                  { value: 'none', label: 'No user information' },
+                  { value: 'no_email', label: 'Read user info without email' },
+                  { value: 'with_email', label: 'Read user info including email' },
+                ]}
+              />
             </div>
           </div>
 

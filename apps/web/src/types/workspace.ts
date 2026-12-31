@@ -40,11 +40,18 @@ export interface HomeWidgetsPreferences {
   myTasks: boolean;
 }
 
+export interface NotificationPreferences {
+  mentions: boolean;
+  replies: boolean;
+  reminders: boolean;
+}
+
 export interface UserPreferences {
   theme: ThemePreference;
   highContrast: boolean;
   enterAddsNewline: boolean;
   homeWidgets: HomeWidgetsPreferences;
+  notifications?: NotificationPreferences;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
   peekWidth: number;

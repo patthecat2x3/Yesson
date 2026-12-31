@@ -83,6 +83,7 @@ export function App() {
     activePages: workspace.activePages,
     currentUser,
     setCurrentUser,
+    notificationPrefs: prefs.notifications,
   });
 
   const pagesCtrl = usePagesController({

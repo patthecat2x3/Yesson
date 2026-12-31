@@ -8,7 +8,7 @@ import {
   type RagVectorStoreKind,
   type UpdateRagProviderConfigRequestInput,
 } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   Check,
@@ -492,12 +492,12 @@ export function SearchRagAdminPanel({
           <label htmlFor="rag-embedding-mode" className="block text-[11.5px] font-medium">
             Embedding Provider
           </label>
-          <select
+          <Select
             id="rag-embedding-mode"
             data-testid="rag-embedding-mode-select"
             value={embeddingMode}
-            onChange={(e) => {
-              const nextMode = e.target.value as RagEmbeddingProviderMode;
+            onValueChange={(val) => {
+              const nextMode = val as RagEmbeddingProviderMode;
               setEmbeddingMode(nextMode);
               if (nextMode === 'disabled') {
                 setEnabled(false);
@@ -505,21 +505,18 @@ export function SearchRagAdminPanel({
                 setEnabled(true);
               }
             }}
-            className="h-8 w-full rounded-[6px] border px-2.5 text-xs outline-none focus:border-[#2383e2]"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg)',
-              color: 'var(--yesson-text)',
-            }}
-          >
-            <option value="disabled">Disabled (Lexical search only — 0 outbound calls)</option>
-            <option value="local_openai_compatible">
-              Local / Self-Hosted OpenAI-Compatible (Ollama, llama.cpp, TEI, vLLM)
-            </option>
-            <option value="byo_external">
-              Allowlisted BYO External API (OpenAI, Voyage, Cohere, Azure)
-            </option>
-          </select>
+            options={[
+              { value: 'disabled', label: 'Disabled (Lexical search only — 0 outbound calls)' },
+              {
+                value: 'local_openai_compatible',
+                label: 'Local / Self-Hosted OpenAI-Compatible (Ollama, llama.cpp, TEI, vLLM)',
+              },
+              {
+                value: 'byo_external',
+                label: 'Allowlisted BYO External API (OpenAI, Voyage, Cohere, Azure)',
+              },
+            ]}
+          />
 
           {embeddingMode !== 'disabled' && (
             <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
@@ -642,24 +639,20 @@ export function SearchRagAdminPanel({
         <label htmlFor="rag-rerank-mode" className="block text-[11px] font-medium">
           Post-RRF Reranker
         </label>
-        <select
+        <Select
           id="rag-rerank-mode"
           data-testid="rag-rerank-mode-select"
           value={rerankMode}
-          onChange={(e) => setRerankMode(e.target.value as RagRerankProviderMode)}
-          className="h-8 w-full rounded-[6px] border px-2.5 text-xs outline-none focus:border-[#2383e2]"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg)',
-            color: 'var(--yesson-text)',
-          }}
-        >
-          <option value="disabled">Disabled (RRF fusion order only)</option>
-          <option value="local_openai_compatible">
-            Local / Self-Hosted Reranker (TEI, vLLM, Infinity)
-          </option>
-          <option value="byo_external">Allowlisted BYO External Rerank API</option>
-        </select>
+          onValueChange={(val) => setRerankMode(val as RagRerankProviderMode)}
+          options={[
+            { value: 'disabled', label: 'Disabled (RRF fusion order only)' },
+            {
+              value: 'local_openai_compatible',
+              label: 'Local / Self-Hosted Reranker (TEI, vLLM, Infinity)',
+            },
+            { value: 'byo_external', label: 'Allowlisted BYO External Rerank API' },
+          ]}
+        />
 
         {rerankMode !== 'disabled' && (
           <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
@@ -878,25 +871,24 @@ export function SearchRagAdminPanel({
         <label htmlFor="rag-vector-store-kind" className="block text-[11px] font-medium">
           Storage Engine
         </label>
-        <select
+        <Select
           id="rag-vector-store-kind"
           data-testid="rag-vector-store-kind-select"
           value={vectorStoreKind}
-          onChange={(e) => setVectorStoreKind(e.target.value as RagVectorStoreKind)}
-          className="h-8 w-full rounded-[6px] border px-2.5 text-xs outline-none focus:border-[#2383e2]"
-          style={{
-            borderColor: 'var(--yesson-border)',
-            backgroundColor: 'var(--yesson-bg)',
-            color: 'var(--yesson-text)',
-          }}
-        >
-          <option value="pgvector">
-            Built-in PostgreSQL pgvector (Transactional ACL pre-filter, zero extra containers)
-          </option>
-          <option value="qdrant">
-            External Qdrant (Apache-2.0 REST + mandatory Postgres ACL verification guard)
-          </option>
-        </select>
+          onValueChange={(val) => setVectorStoreKind(val as RagVectorStoreKind)}
+          options={[
+            {
+              value: 'pgvector',
+              label:
+                'Built-in PostgreSQL pgvector (Transactional ACL pre-filter, zero extra containers)',
+            },
+            {
+              value: 'qdrant',
+              label:
+                'External Qdrant (Apache-2.0 REST + mandatory Postgres ACL verification guard)',
+            },
+          ]}
+        />
 
         {vectorStoreKind === 'qdrant' && (
           <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
@@ -1043,23 +1035,18 @@ export function SearchRagAdminPanel({
             <label htmlFor="rag-backfill-trigger" className="mb-1 block text-[11px] font-medium">
               Trigger Reason
             </label>
-            <select
+            <Select
               id="rag-backfill-trigger"
               data-testid="rag-backfill-trigger-select"
               value={backfillTrigger}
-              onChange={(e) => setBackfillTrigger(e.target.value as RagBackfillTrigger)}
-              className="h-8 w-full rounded-[6px] border px-2 text-xs outline-none"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg)',
-                color: 'var(--yesson-text)',
-              }}
-            >
-              <option value="manual">Manual backfill</option>
-              <option value="reindex_workspace">Full workspace reindex</option>
-              <option value="provider_change">Provider change</option>
-              <option value="dimension_change">Dimension change</option>
-            </select>
+              onValueChange={(val) => setBackfillTrigger(val as RagBackfillTrigger)}
+              options={[
+                { value: 'manual', label: 'Manual backfill' },
+                { value: 'reindex_workspace', label: 'Full workspace reindex' },
+                { value: 'provider_change', label: 'Provider change' },
+                { value: 'dimension_change', label: 'Dimension change' },
+              ]}
+            />
           </div>
 
           <div>

@@ -342,6 +342,11 @@ export function AppShellModals({
           onDownloadUpdateApk={desktop.isNativeApp ? desktop.handleDownloadUpdateApk : undefined}
           authenticatedUser={auth.authenticatedUser}
           serverOnline={auth.serverOnline}
+          isLocalOnlyMode={
+            workspace.adapterMode === 'local-offline' &&
+            (auth.localOnlyOptIn || desktop.isNativeApp || Boolean(import.meta.env.PROD))
+          }
+          onConnectServer={auth.openStartupModePicker}
           onSessionRevoked={() => {
             overlay.setSettingsOpen(false);
             auth.handleSessionInvalidated();

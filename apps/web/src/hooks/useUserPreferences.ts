@@ -30,6 +30,11 @@ export function getDefaultPreferences(): UserPreferences {
       reminders: true,
       myTasks: true,
     },
+    notifications: {
+      mentions: true,
+      replies: true,
+      reminders: true,
+    },
     sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
     sidebarCollapsed: false,
     peekWidth: PEEK_WIDTH_DEFAULT,
@@ -70,6 +75,20 @@ function loadStoredPreferences(): UserPreferences {
           typeof parsed.homeWidgets?.myTasks === 'boolean'
             ? parsed.homeWidgets.myTasks
             : defaults.homeWidgets.myTasks,
+      },
+      notifications: {
+        mentions:
+          typeof parsed.notifications?.mentions === 'boolean'
+            ? parsed.notifications.mentions
+            : (defaults.notifications?.mentions ?? true),
+        replies:
+          typeof parsed.notifications?.replies === 'boolean'
+            ? parsed.notifications.replies
+            : (defaults.notifications?.replies ?? true),
+        reminders:
+          typeof parsed.notifications?.reminders === 'boolean'
+            ? parsed.notifications.reminders
+            : (defaults.notifications?.reminders ?? true),
       },
       sidebarWidth:
         typeof parsed.sidebarWidth === 'number'

@@ -211,7 +211,8 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
       await expect(panel).not.toContainText(/Ask AI|Notion AI|AI Writer|AI Chat|Generate with AI/i);
 
       // 2. Configure Local OpenAI-Compatible embedding provider + per-teamspace opt-out + save
-      await page.getByTestId('rag-embedding-mode-select').selectOption('local_openai_compatible');
+      await page.getByTestId('rag-embedding-mode-select').click();
+      await page.getByRole('option', { name: /Local \/ Self-Hosted/i }).click();
       await page.getByTestId('rag-embedding-base-url').fill(`http://127.0.0.1:${mockEmbedPort}/v1`);
       await page.getByTestId('rag-embedding-model').fill('nomic-embed-text');
       await page.getByTestId('rag-embedding-dimensions').fill('4');
@@ -222,10 +223,12 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
       await expect(legalToggle).toHaveAttribute('aria-checked', 'true');
 
       // Check Qdrant vector store fields render cleanly, then return to built-in pgvector for live backfill
-      await page.getByTestId('rag-vector-store-kind-select').selectOption('qdrant');
+      await page.getByTestId('rag-vector-store-kind-select').click();
+      await page.getByRole('option', { name: /External Qdrant/i }).click();
       await expect(page.getByTestId('rag-vector-store-url')).toBeVisible();
       await page.getByTestId('rag-vector-store-url').fill('http://127.0.0.1:6333');
-      await page.getByTestId('rag-vector-store-kind-select').selectOption('pgvector');
+      await page.getByTestId('rag-vector-store-kind-select').click();
+      await page.getByRole('option', { name: /Built-in PostgreSQL pgvector/i }).click();
 
       await page.getByTestId('rag-save-config-btn').click();
       await expect(page.getByTestId('rag-config-status')).toContainText('local_openai_compatible', {
