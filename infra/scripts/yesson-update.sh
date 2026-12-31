@@ -92,7 +92,7 @@ set_env_var() {
   mv "${tmp_file}" "${ENV_FILE}"
 }
 
-PREVIOUS_VERSION="$(read_env_var YESSON_VERSION v2.1.1)"
+PREVIOUS_VERSION="$(read_env_var YESSON_VERSION v2.1.2)"
 INSTALL_MODE="$(read_env_var YESSON_INSTALL_MODE domain)"
 POSTGRES_USER="$(read_env_var POSTGRES_USER yesson)"
 POSTGRES_DB="$(read_env_var POSTGRES_DB yesson)"

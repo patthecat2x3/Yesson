@@ -75,7 +75,9 @@ jobs:
         run: pnpm db:migrate
 
       - name: Unit & Integration Tests (Vitest)
-        run: pnpm test
+        run: |
+          pnpm test -- apps/ packages/contracts packages/formula packages/sdk packages/storage packages/ui infra/
+          pnpm test -- --maxWorkers=1 --fileParallelism=false packages/editor
 
       - name: Build JS/TS workspace packages
         run: pnpm turbo run build --filter=!@yesson/desktop

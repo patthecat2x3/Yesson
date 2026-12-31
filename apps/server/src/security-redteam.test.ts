@@ -1639,6 +1639,7 @@ describe('TC-M15 Automated Adversarial Red-Team Suite (Server, ACL, Auth, SAML, 
         requireAuth: true,
       },
       rateLimit: {
+        keyPrefix: `yesson:redteam-rl:${createUuidV7()}`,
         rules: {
           auth: { maxRequests: 25, windowMs: 60_000 },
           search: { maxRequests: 2, windowMs: 60_000 },
@@ -1762,7 +1763,11 @@ describe('TC-M15 Automated Adversarial Red-Team Suite (Server, ACL, Auth, SAML, 
       sessionAbsoluteTtlMs: 120_000,
       sessionSweepIntervalMs: 60_000,
       now: () => clockMs,
-      rateLimit: { maxRequests: 15, windowMs: 60_000 },
+      rateLimit: {
+        keyPrefix: `yesson:redteam-mcp:${createUuidV7()}`,
+        maxRequests: 15,
+        windowMs: 60_000,
+      },
       fetchImpl: async (input) => {
         if (String(input).endsWith('/v1/users/me')) {
           return new Response(

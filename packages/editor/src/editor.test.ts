@@ -170,6 +170,12 @@ describe('@yesson/editor — Tiptap + Yjs (y-prosemirror) prototype', () => {
     const snapshot = Y.encodeStateAsUpdate(seedYDoc);
     seedYDoc.destroy();
 
+    // Warm V8 JIT once before timing the warm-open budget
+    const warmupYDoc = new Y.Doc();
+    Y.applyUpdate(warmupYDoc, snapshot);
+    readProseMirrorDocFromYDoc(warmupYDoc, schema);
+    warmupYDoc.destroy();
+
     const start = performance.now();
     const warmYDoc = new Y.Doc();
     Y.applyUpdate(warmYDoc, snapshot);

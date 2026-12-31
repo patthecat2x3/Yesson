@@ -19,6 +19,7 @@ describe('@yesson/server HTTP routes', () => {
       config: {
         nodeEnv: 'test',
         version: '0.1.0-test',
+        databaseUrl: undefined,
         storageDriver: 'local-fs',
         requireAuth: false,
       },
