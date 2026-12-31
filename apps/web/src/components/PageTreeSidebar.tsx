@@ -1479,7 +1479,7 @@ export function PageTreeSidebar({
         <>
           <div
             data-testid="sidebar-hover-zone"
-            className="fixed left-0 top-11 bottom-0 z-30 w-3"
+            className="fixed left-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 z-30 w-3"
             onMouseEnter={() => {
               cancelHoverClose();
               onHoverPeekChange(true);
@@ -1489,7 +1489,7 @@ export function PageTreeSidebar({
           {hoverPeekOpen && (
             <div
               data-testid="sidebar-hover-peek"
-              className="fixed left-2 top-12 bottom-3 z-40 overflow-hidden rounded-[12px] border"
+              className="yesson-animate-drawer-left-in fixed left-2 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height)+4px)] bottom-3 z-40 overflow-hidden rounded-[12px] border"
               style={{
                 width: sidebarWidth,
                 backgroundColor: 'var(--yesson-bg-subtle)',

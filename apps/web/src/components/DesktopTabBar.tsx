@@ -1,6 +1,29 @@
-import { FileText, Home, Inbox, Network, Plus, Server, X } from 'lucide-react';
-import { useState } from 'react';
+import { Tooltip } from '@yesson/ui';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileText,
+  Home,
+  Inbox,
+  Minus,
+  Network,
+  PanelLeft,
+  Plus,
+  Search,
+  Square,
+  SquarePen,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DesktopTab } from '../hooks/useDesktopTabs';
+import {
+  desktopWindowClose,
+  desktopWindowIsMaximized,
+  desktopWindowMinimize,
+  desktopWindowToggleMaximize,
+  listenDesktopWindowResized,
+} from '../lib/desktop-bridge';
 import { formatServerDisplayLabel } from '../lib/server-config';
 
 export interface DesktopTabBarProps {
@@ -13,22 +36,46 @@ export interface DesktopTabBarProps {
   serverOrigin: string | null;
   serverConnected: boolean;
   onOpenServerPicker: () => void;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
+  onOpenInbox?: () => void;
+  inboxUnreadCount?: number;
+  onQuickCreatePage?: () => void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
 }
 
+interface PointerDragState {
+  tabId: string;
+  fromIndex: number;
+  currentTargetIndex: number;
+  startX: number;
+  deltaX: number;
+  tabWidth: number;
+  active: boolean;
+}
+
+const DRAG_THRESHOLD_PX = 5;
+
 function TabLeadingIcon({ tab }: { tab: DesktopTab }) {
+  if (tab.location.view === 'new_tab') {
+    return <Search size={12.5} className="shrink-0 opacity-65" />;
+  }
   if (tab.location.view === 'home') {
-    return <Home size={13} className="shrink-0 opacity-70" />;
+    return <Home size={12.5} className="shrink-0 opacity-70" />;
   }
   if (tab.location.view === 'inbox') {
-    return <Inbox size={13} className="shrink-0 opacity-70" />;
+    return <Inbox size={12.5} className="shrink-0 opacity-70" />;
   }
   if (tab.location.view === 'graph') {
-    return <Network size={13} className="shrink-0 opacity-70" />;
+    return <Network size={12.5} className="shrink-0 opacity-70" />;
   }
   if (tab.icon && tab.icon.trim().length > 0) {
     return <span className="shrink-0 text-[13px] leading-none">{tab.icon}</span>;
   }
-  return <FileText size={13} className="shrink-0 opacity-65" />;
+  return <FileText size={12.5} className="shrink-0 opacity-65" />;
 }
 
 export function DesktopTabBar({
@@ -41,61 +88,282 @@ export function DesktopTabBar({
   serverOrigin,
   serverConnected,
   onOpenServerPicker,
+  sidebarCollapsed,
+  onToggleSidebar,
+  onOpenInbox,
+  inboxUnreadCount = 0,
+  onQuickCreatePage,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
 }: DesktopTabBarProps) {
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [dragState, setDragState] = useState<PointerDragState | null>(null);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const dragStateRef = useRef<PointerDragState | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  dragStateRef.current = dragState;
+
+  useEffect(() => {
+    let mounted = true;
+    void desktopWindowIsMaximized().then((max) => {
+      if (mounted) setIsMaximized(max);
+    });
+    let unlisten: (() => void) | null = null;
+    void listenDesktopWindowResized((max) => {
+      if (mounted) setIsMaximized(max);
+    }).then((fn) => {
+      if (mounted) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+    return () => {
+      mounted = false;
+      unlisten?.();
+    };
+  }, []);
+
+  const handleTabPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, tab: DesktopTab, idx: number) => {
+      // Only initiate drag on primary button and never on the close button
+      if (e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button')) return;
+
+      const el = tabRefs.current.get(tab.id);
+      const rect = el?.getBoundingClientRect();
+      const tabWidth = rect?.width ?? 160;
+
+      const initial: PointerDragState = {
+        tabId: tab.id,
+        fromIndex: idx,
+        currentTargetIndex: idx,
+        startX: e.clientX,
+        deltaX: 0,
+        tabWidth,
+        active: false,
+      };
+      dragStateRef.current = initial;
+
+      const onPointerMove = (moveEv: PointerEvent) => {
+        const cur = dragStateRef.current;
+        if (!cur) return;
+        const deltaX = moveEv.clientX - cur.startX;
+        const isActive = cur.active || Math.abs(deltaX) >= DRAG_THRESHOLD_PX;
+        if (!isActive) return;
+
+        // Compute target index based on dragged center vs sibling tab centers
+        const shiftSlots = Math.round(deltaX / Math.max(88, cur.tabWidth));
+        const nextTarget = Math.max(0, Math.min(tabs.length - 1, cur.fromIndex + shiftSlots));
+        const nextState: PointerDragState = {
+          ...cur,
+          deltaX,
+          active: true,
+          currentTargetIndex: nextTarget,
+        };
+        dragStateRef.current = nextState;
+        setDragState(nextState);
+      };
+
+      const finishDrag = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finishDrag);
+        window.removeEventListener('pointercancel', finishDrag);
+        const final = dragStateRef.current;
+        dragStateRef.current = null;
+        setDragState(null);
+        if (final?.active) {
+          suppressNextClickRef.current = true;
+          window.setTimeout(() => {
+            suppressNextClickRef.current = false;
+          }, 0);
+          if (final.fromIndex !== final.currentTargetIndex) {
+            onReorderTab(final.fromIndex, final.currentTargetIndex);
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', finishDrag);
+      window.addEventListener('pointercancel', finishDrag);
+    },
+    [onReorderTab, tabs.length],
+  );
 
   const serverLabel = formatServerDisplayLabel(serverOrigin);
+  const serverTooltip = serverOrigin
+    ? `${serverConnected ? 'Connected' : 'Reconnecting'}: ${serverOrigin} (click to switch)`
+    : 'Local-Only mode (click to connect a self-hosted server)';
 
   return (
     <div
       data-testid="desktop-tab-bar"
       role="tablist"
       aria-label="Open tabs"
-      className="flex h-9 shrink-0 items-center gap-1 overflow-hidden border-b px-1.5 sm:px-2 select-none"
+      className="flex h-[38px] shrink-0 items-center select-none overflow-hidden border-b pl-2"
       style={{
         backgroundColor: 'var(--yesson-bg-subtle)',
-        borderColor: 'var(--yesson-border)',
+        borderColor: 'var(--yesson-border-subtle)',
         color: 'var(--yesson-text)',
       }}
+      onDoubleClick={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, [role="tab"]')) return;
+        void desktopWindowToggleMaximize().then(setIsMaximized);
+      }}
     >
-      {/* Scrollable Tab Strip */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto yesson-scrollbar-hidden">
+      {/* Left Desktop Utility Cluster (Notion 2026 Desktop parity, original Yesson monogram) */}
+      <div className="flex shrink-0 items-center gap-0.5 pr-1.5">
+        <span
+          aria-hidden="true"
+          data-tauri-drag-region
+          className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[11px] font-bold tracking-tight"
+          style={{
+            backgroundColor: 'var(--yesson-bg-active)',
+            color: 'var(--yesson-text)',
+          }}
+        >
+          Y
+        </span>
+
+        {onToggleSidebar && (
+          <Tooltip
+            content={sidebarCollapsed ? 'Open sidebar (Ctrl+\\)' : 'Close sidebar (Ctrl+\\)'}
+            asChild
+          >
+            <button
+              type="button"
+              data-testid="desktop-titlebar-sidebar-toggle"
+              aria-label={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
+              onClick={onToggleSidebar}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+            >
+              <PanelLeft size={14.5} />
+            </button>
+          </Tooltip>
+        )}
+
+        {onOpenInbox && (
+          <Tooltip content="Inbox" asChild>
+            <button
+              type="button"
+              data-testid="desktop-titlebar-inbox-btn"
+              aria-label="Open Inbox"
+              onClick={onOpenInbox}
+              className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+            >
+              <Inbox size={14.5} />
+              {inboxUnreadCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--yesson-accent-bg)' }}
+                />
+              )}
+            </button>
+          </Tooltip>
+        )}
+
+        {onQuickCreatePage && (
+          <Tooltip content="New page (Ctrl+N)" asChild>
+            <button
+              type="button"
+              data-testid="desktop-titlebar-new-page-btn"
+              aria-label="Create new page"
+              onClick={onQuickCreatePage}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+            >
+              <SquarePen size={14} />
+            </button>
+          </Tooltip>
+        )}
+
+        {onGoBack && onGoForward && (
+          <div className="ml-0.5 flex items-center gap-0.5">
+            <Tooltip content="Back (Ctrl+[)" asChild>
+              <button
+                type="button"
+                data-testid="desktop-titlebar-back-btn"
+                aria-label="Go back"
+                disabled={!canGoBack}
+                onClick={onGoBack}
+                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
+              >
+                <ChevronLeft size={15} />
+              </button>
+            </Tooltip>
+            <Tooltip content="Forward (Ctrl+])" asChild>
+              <button
+                type="button"
+                data-testid="desktop-titlebar-forward-btn"
+                aria-label="Go forward"
+                disabled={!canGoForward}
+                onClick={onGoForward}
+                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </Tooltip>
+          </div>
+        )}
+      </div>
+
+      {/* Scrollable Pointer-Reorderable Tab Strip */}
+      <div
+        data-tauri-drag-region
+        className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden pr-2"
+      >
         {tabs.map((tab, idx) => {
           const isActive = tab.id === activeTabId;
-          const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
+          const isDraggingThis = Boolean(dragState?.active && dragState.tabId === tab.id);
+
+          let translateX = 0;
+          if (dragState?.active) {
+            if (isDraggingThis) {
+              translateX = dragState.deltaX;
+            } else if (
+              dragState.fromIndex < dragState.currentTargetIndex &&
+              idx > dragState.fromIndex &&
+              idx <= dragState.currentTargetIndex
+            ) {
+              translateX = -dragState.tabWidth;
+            } else if (
+              dragState.fromIndex > dragState.currentTargetIndex &&
+              idx < dragState.fromIndex &&
+              idx >= dragState.currentTargetIndex
+            ) {
+              translateX = dragState.tabWidth;
+            }
+          }
+
+          const nextTab = tabs[idx + 1];
+          const showTrailingDivider =
+            !isActive && Boolean(nextTab && nextTab.id !== activeTabId) && !dragState?.active;
+
           return (
             <div
               key={tab.id}
+              ref={(el) => {
+                if (el) {
+                  tabRefs.current.set(tab.id, el);
+                } else {
+                  tabRefs.current.delete(tab.id);
+                }
+              }}
               role="tab"
               aria-selected={isActive}
               data-testid={`desktop-tab-${idx}`}
               data-active={isActive ? 'true' : 'false'}
-              draggable
-              onDragStart={(e) => {
-                setDragIndex(idx);
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/plain', String(idx));
+              data-dragging={isDraggingThis ? 'true' : 'false'}
+              onPointerDown={(e) => handleTabPointerDown(e, tab, idx)}
+              onClick={() => {
+                if (suppressNextClickRef.current) return;
+                onActivateTab(tab.id);
               }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (dragIndex !== null && dragIndex !== idx) {
-                  setOverIndex(idx);
-                }
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragIndex !== null && dragIndex !== idx) {
-                  onReorderTab(dragIndex, idx);
-                }
-                setDragIndex(null);
-                setOverIndex(null);
-              }}
-              onDragEnd={() => {
-                setDragIndex(null);
-                setOverIndex(null);
-              }}
-              onClick={() => onActivateTab(tab.id)}
               onMouseDown={(e) => {
                 if (e.button === 1) {
                   e.preventDefault();
@@ -107,17 +375,24 @@ export function DesktopTabBar({
                   onCloseTab(tab.id);
                 }
               }}
-              title={`${tab.title || 'New page'} (Middle-click or Ctrl+W to close)`}
-              className={`group flex h-7 min-w-[84px] sm:min-w-[110px] max-w-[160px] md:max-w-[210px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[12px] sm:text-[12.5px] transition-colors cursor-pointer ${
-                isActive ? 'font-medium shadow-xs' : 'opacity-75 hover:opacity-100 yesson-hover'
-              } ${isDropTarget ? 'ring-2 ring-[#2383e2]' : ''}`}
+              className={`group relative flex h-[30px] min-w-[96px] sm:min-w-[120px] max-w-[210px] shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] cursor-pointer ${
+                isActive ? 'font-medium' : 'opacity-75 hover:opacity-100 yesson-hover'
+              }`}
               style={{
                 backgroundColor: isActive ? 'var(--yesson-bg)' : 'transparent',
-                border: isActive ? '1px solid var(--yesson-border)' : '1px solid transparent',
+                boxShadow: isActive
+                  ? '0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--yesson-border)'
+                  : undefined,
+                transform: translateX !== 0 ? `translate3d(${translateX}px, 0, 0)` : undefined,
+                transition: isDraggingThis
+                  ? 'none'
+                  : 'transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms ease, opacity 120ms ease',
+                zIndex: isDraggingThis ? 20 : isActive ? 5 : 1,
+                touchAction: 'none',
               }}
             >
               <TabLeadingIcon tab={tab} />
-              <span className="min-w-0 flex-1 truncate">{tab.title || 'New page'}</span>
+              <span className="min-w-0 flex-1 truncate">{tab.title || 'New tab'}</span>
               <button
                 type="button"
                 data-testid={`desktop-tab-close-${idx}`}
@@ -128,53 +403,94 @@ export function DesktopTabBar({
                 }}
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] yesson-hover transition-opacity cursor-pointer ${
                   isActive
-                    ? 'opacity-65 hover:opacity-100'
-                    : 'opacity-0 group-hover:opacity-65 hover:opacity-100'
+                    ? 'opacity-55 hover:opacity-100'
+                    : 'opacity-0 group-hover:opacity-55 hover:!opacity-100'
                 }`}
               >
                 <X size={11} />
               </button>
+              {showTrailingDivider && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-[-2px] top-1/2 h-3.5 w-px -translate-y-1/2 group-hover:opacity-0 transition-opacity"
+                  style={{ backgroundColor: 'var(--yesson-border)' }}
+                />
+              )}
             </div>
           );
         })}
 
-        <button
-          type="button"
-          data-testid="desktop-new-tab-btn"
-          aria-label="New tab"
-          title="New tab (Ctrl+T)"
-          onClick={onNewTab}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
-        >
-          <Plus size={14} />
-        </button>
+        <Tooltip content="New tab (Ctrl+T)" asChild>
+          <button
+            type="button"
+            data-testid="desktop-new-tab-btn"
+            aria-label="New tab"
+            onClick={onNewTab}
+            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-65 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+          >
+            <Plus size={15} />
+          </button>
+        </Tooltip>
+
+        {/* Flexible drag spacer to grab & move the frameless window */}
+        <div data-tauri-drag-region className="h-full min-w-[24px] flex-1" />
       </div>
 
-      {/* Right-Aligned Self-Hosted Server Switcher Pill */}
-      <button
-        type="button"
-        data-testid="desktop-server-pill"
-        onClick={onOpenServerPicker}
-        title={
-          serverOrigin
-            ? `Connected server: ${serverOrigin} (click to switch)`
-            : 'Running in local mode (click to connect a self-hosted server)'
-        }
-        className="flex h-7 max-w-[110px] sm:max-w-[180px] md:max-w-[220px] shrink-0 items-center gap-1.5 rounded-[6px] border px-1.5 sm:px-2 text-[11.5px] font-medium yesson-hover cursor-pointer"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          color: 'var(--yesson-text-muted)',
-        }}
-      >
-        <span
-          className="h-2 w-2 shrink-0 rounded-full"
-          style={{
-            backgroundColor: serverOrigin ? (serverConnected ? '#22c55e' : '#f59e0b') : '#9ca3af',
-          }}
-        />
-        <Server size={12} className="shrink-0 opacity-75" />
-        <span className="hidden sm:inline truncate">{serverLabel}</span>
-      </button>
+      {/* Right Cluster: Quiet Server Status Indicator + Native-Style Frameless Window Controls */}
+      <div className="flex h-full shrink-0 items-center">
+        <Tooltip content={serverTooltip} asChild>
+          <button
+            type="button"
+            data-testid="desktop-server-pill"
+            aria-label={serverTooltip}
+            onClick={onOpenServerPicker}
+            className="mr-1 flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[11.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{
+                backgroundColor: serverOrigin
+                  ? serverConnected
+                    ? '#22c55e'
+                    : '#f59e0b'
+                  : 'var(--yesson-text-faint)',
+              }}
+            />
+            <span className="hidden md:inline truncate">{serverLabel}</span>
+          </button>
+        </Tooltip>
+
+        <div className="flex h-full shrink-0 items-center">
+          <button
+            type="button"
+            data-testid="desktop-window-minimize"
+            aria-label="Minimize window"
+            onClick={() => void desktopWindowMinimize()}
+            className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+          >
+            <Minus size={13} />
+          </button>
+          <button
+            type="button"
+            data-testid="desktop-window-maximize"
+            aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+            onClick={() => void desktopWindowToggleMaximize().then(setIsMaximized)}
+            className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+          >
+            {isMaximized ? <Copy size={11.5} /> : <Square size={11.5} />}
+          </button>
+          <button
+            type="button"
+            data-testid="desktop-window-close"
+            aria-label="Close window"
+            onClick={() => void desktopWindowClose()}
+            className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 hover:bg-[#e81123] hover:text-white cursor-pointer transition-colors"
+          >
+            <X size={13.5} />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

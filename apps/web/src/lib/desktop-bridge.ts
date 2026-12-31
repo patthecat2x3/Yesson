@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { type ServerProfile, setConfiguredServerOrigin } from './server-config';
 
 export interface DesktopConfig {
@@ -601,4 +602,69 @@ export async function hostClearLogs(): Promise<void> {
 
 export async function hostGetLanStatus(): Promise<DesktopHostLanStatusSummary | null> {
   return invokeDesktopOnly<DesktopHostLanStatusSummary>('host_get_lan_status');
+}
+
+export async function desktopWindowMinimize(): Promise<void> {
+  if (!isDesktopTauri()) return;
+  try {
+    await getCurrentWindow().minimize();
+  } catch {
+    // Ignore when running outside a desktop window
+  }
+}
+
+export async function desktopWindowToggleMaximize(): Promise<boolean> {
+  if (!isDesktopTauri()) return false;
+  try {
+    const win = getCurrentWindow();
+    await win.toggleMaximize();
+    return await win.isMaximized();
+  } catch {
+    return false;
+  }
+}
+
+export async function desktopWindowClose(): Promise<void> {
+  if (!isDesktopTauri()) return;
+  try {
+    await getCurrentWindow().close();
+  } catch {
+    // Ignore when running outside a desktop window
+  }
+}
+
+export async function desktopWindowIsMaximized(): Promise<boolean> {
+  if (!isDesktopTauri()) return false;
+  try {
+    return await getCurrentWindow().isMaximized();
+  } catch {
+    return false;
+  }
+}
+
+export async function desktopWindowStartDragging(): Promise<void> {
+  if (!isDesktopTauri()) return;
+  try {
+    await getCurrentWindow().startDragging();
+  } catch {
+    // Ignore when running outside a desktop window
+  }
+}
+
+export async function listenDesktopWindowResized(
+  handler: (isMaximized: boolean) => void,
+): Promise<() => void> {
+  if (!isDesktopTauri()) return () => {};
+  try {
+    const win = getCurrentWindow();
+    const unlisten = await win.onResized(() => {
+      void win
+        .isMaximized()
+        .then(handler)
+        .catch(() => {});
+    });
+    return unlisten;
+  } catch {
+    return () => {};
+  }
 }

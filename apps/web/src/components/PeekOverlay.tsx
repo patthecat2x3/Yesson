@@ -118,10 +118,10 @@ export function PeekOverlay({
       data-panel-layout={isCenter ? 'overlay' : layoutMode}
       className={
         isCenter
-          ? 'fixed inset-0 z-[var(--yesson-z-peek,45)] flex items-center justify-center bg-black/35 p-0 sm:p-6 dark:bg-black/55'
+          ? 'yesson-animate-fade-in fixed inset-x-0 top-[var(--yesson-tabbar-height)] bottom-0 z-[var(--yesson-z-peek,45)] flex items-center justify-center bg-black/35 p-0 sm:p-6 dark:bg-black/55'
           : isSideOverlay
-            ? 'fixed inset-0 z-[var(--yesson-z-peek,45)] flex justify-end bg-black/20 dark:bg-black/35'
-            : 'fixed inset-y-0 right-0 z-[var(--yesson-z-peek,45)] flex max-w-full pointer-events-none'
+            ? 'yesson-animate-fade-in fixed inset-x-0 top-[var(--yesson-tabbar-height)] bottom-0 z-[var(--yesson-z-peek,45)] flex justify-end bg-black/20 dark:bg-black/35'
+            : 'fixed top-[var(--yesson-tabbar-height)] bottom-0 right-0 z-[var(--yesson-z-peek,45)] flex max-w-full pointer-events-none'
       }
       onClick={isCenter || isSideOverlay ? onClose : undefined}
     >

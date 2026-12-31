@@ -459,12 +459,17 @@ describe('desktopTabsReducer (multi-tab state machine)', () => {
     peekMode: 'full',
   });
 
-  const makeTab = (id: string, pageId: string, title: string): DesktopTab => ({
-    id,
-    title,
-    icon: null,
-    location: loc(pageId),
-  });
+  const makeTab = (id: string, pageId: string, title: string): DesktopTab => {
+    const location = loc(pageId);
+    return {
+      id,
+      title,
+      icon: null,
+      location,
+      history: [location],
+      historyIndex: 0,
+    };
+  };
 
   it('opens foreground and background tabs, cycles wrap-around, closes, and reopens LIFO', () => {
     let state = createInitialDesktopTabsState(loc('page-1'), 'Page 1', null);

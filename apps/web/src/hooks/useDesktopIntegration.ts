@@ -34,7 +34,7 @@ import {
 import type { LocalInboxNotification, LocalNotificationKind } from '../types/inbox';
 import { iconToShortString, type PageSection, type WorkspacePageRecord } from '../types/page';
 import type { NavLocation, ShellPrimaryView } from '../types/workspace';
-import { useDesktopTabs } from './useDesktopTabs';
+import { sameNavLocation, useDesktopTabs } from './useDesktopTabs';
 
 const DESKTOP_YESSON_SCHEMA = createYessonSchema();
 const APP_UPDATE_DISMISSED_STORAGE_KEY = 'yesson.appUpdate.dismissedVersion';
@@ -144,6 +144,7 @@ export function useDesktopIntegration({
   );
 
   const currentTabTitle = useMemo(() => {
+    if (activeView === 'new_tab') return 'New tab';
     if (activeView === 'home') return 'Home';
     if (activeView === 'inbox') return 'Inbox';
     if (activeView === 'graph') return 'Graph';
@@ -159,6 +160,8 @@ export function useDesktopIntegration({
     tabs: desktopTabList,
     activeTabId: desktopActiveTabId,
     activeTab: desktopActiveTab,
+    canGoBack: desktopCanGoBack,
+    canGoForward: desktopCanGoForward,
     openTab: openDesktopTab,
     closeTab: closeDesktopTab,
     activateTab: activateDesktopTab,
@@ -166,6 +169,8 @@ export function useDesktopIntegration({
     activateTabIndex: activateDesktopTabIndex,
     reopenClosedTab: reopenClosedDesktopTab,
     updateActiveLocation: updateDesktopTabLocation,
+    goBackActiveTab: goBackDesktopTab,
+    goForwardActiveTab: goForwardDesktopTab,
     syncTabMeta: syncDesktopTabMeta,
     reorderTab: reorderDesktopTab,
   } = useDesktopTabs({
@@ -175,30 +180,91 @@ export function useDesktopIntegration({
     initialIcon: currentTabIcon,
   });
 
-  const prevDesktopTabIdRef = useRef<string>(desktopActiveTabId);
-
-  // Sync active tab switch -> nav location
+  // Expose desktop shell attribute on <html> so --yesson-tabbar-height resolves to 38px on Desktop
   useEffect(() => {
-    if (!isDesktop) return;
-    if (prevDesktopTabIdRef.current !== desktopActiveTabId) {
-      prevDesktopTabIdRef.current = desktopActiveTabId;
-      onNavigate(desktopActiveTab.location, { replace: true });
+    if (typeof document === 'undefined') return;
+    if (isDesktop) {
+      document.documentElement.dataset.desktopShell = 'true';
+    } else {
+      delete document.documentElement.dataset.desktopShell;
     }
-  }, [isDesktop, desktopActiveTabId, desktopActiveTab.location, onNavigate]);
+    return () => {
+      delete document.documentElement.dataset.desktopShell;
+    };
+  }, [isDesktop]);
 
-  // Sync normal nav changes -> active tab entry
+  // Atomic tab <-> nav synchronization (eliminates Effect 1 -> Effect 2 stale-location clobber race).
+  const prevTabSyncKeyRef = useRef<string>(
+    `${desktopActiveTabId}:${desktopActiveTab.historyIndex}`,
+  );
+  const pendingTabSyncLocationRef = useRef<NavLocation | null>(null);
+  const desktopActiveTabLocationRef = useRef<NavLocation>(desktopActiveTab.location);
+  desktopActiveTabLocationRef.current = desktopActiveTab.location;
+
+  // Effect 1: Active tab switched OR per-tab Back/Forward stepped -> drive navCurrent
   useEffect(() => {
     if (!isDesktop) return;
-    if (prevDesktopTabIdRef.current !== desktopActiveTabId) return;
+    const syncKey = `${desktopActiveTabId}:${desktopActiveTab.historyIndex}`;
+    if (prevTabSyncKeyRef.current !== syncKey) {
+      prevTabSyncKeyRef.current = syncKey;
+      const targetLoc = desktopActiveTab.location;
+      if (!sameNavLocation(navCurrent, targetLoc)) {
+        pendingTabSyncLocationRef.current = targetLoc;
+        onNavigate(targetLoc, { replace: true });
+      } else {
+        pendingTabSyncLocationRef.current = null;
+      }
+    }
+  }, [
+    isDesktop,
+    desktopActiveTabId,
+    desktopActiveTab.historyIndex,
+    desktopActiveTab.location,
+    navCurrent,
+    onNavigate,
+  ]);
+
+  // Effect 2: User-initiated navCurrent changes -> update ONLY the active tab's per-tab history
+  useEffect(() => {
+    if (!isDesktop) return;
+    const pending = pendingTabSyncLocationRef.current;
+    if (pending) {
+      if (sameNavLocation(navCurrent, pending)) {
+        pendingTabSyncLocationRef.current = null;
+      }
+      return;
+    }
+    const syncKey = `${desktopActiveTabId}:${desktopActiveTab.historyIndex}`;
+    if (prevTabSyncKeyRef.current !== syncKey) {
+      return;
+    }
     updateDesktopTabLocation(navCurrent, currentTabTitle, currentTabIcon);
   }, [
     isDesktop,
     desktopActiveTabId,
+    desktopActiveTab.historyIndex,
     updateDesktopTabLocation,
     navCurrent,
     currentTabTitle,
     currentTabIcon,
   ]);
+
+  const openDesktopNewTab = useCallback(() => {
+    return openDesktopTab(
+      { view: 'new_tab', pageId: activePage.id, peekPageId: null, peekMode: 'full' },
+      { title: 'New tab', icon: null },
+    );
+  }, [activePage.id, openDesktopTab]);
+
+  const openTabPageIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const tab of desktopTabList) {
+      if (tab.location.view === 'page' && tab.location.pageId) {
+        ids.push(tab.location.pageId);
+      }
+    }
+    return ids;
+  }, [desktopTabList]);
 
   // Keep open tab titles/icons synced with page renames/icon updates
   useEffect(() => {
@@ -568,10 +634,7 @@ export function useDesktopIntegration({
 
       if (lower === 't' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        openDesktopTab(
-          { view: 'home', pageId: activePage.id, peekPageId: null, peekMode: 'full' },
-          { title: 'Home', icon: null },
-        );
+        openDesktopNewTab();
         return;
       }
       if (lower === 't' && e.shiftKey && !e.altKey) {
@@ -602,10 +665,9 @@ export function useDesktopIntegration({
     return () => window.removeEventListener('keydown', onDesktopTabKeyDown, true);
   }, [
     isDesktop,
-    activePage.id,
     desktopActiveTabId,
     desktopTabList.length,
-    openDesktopTab,
+    openDesktopNewTab,
     reopenClosedDesktopTab,
     closeDesktopTab,
     cycleDesktopTab,
@@ -783,9 +845,15 @@ export function useDesktopIntegration({
     quickCaptureDraft,
     desktopTabList,
     desktopActiveTabId,
+    desktopCanGoBack,
+    desktopCanGoForward,
+    openTabPageIds,
     openDesktopTab,
+    openDesktopNewTab,
     closeDesktopTab,
     activateDesktopTab,
+    goBackDesktopTab,
+    goForwardDesktopTab,
     reorderDesktopTab,
     handleOpenPageInBackgroundTab,
     handleApplyDesktopConfig,

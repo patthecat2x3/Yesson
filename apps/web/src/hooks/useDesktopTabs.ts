@@ -6,6 +6,8 @@ export interface DesktopTab {
   title: string;
   icon: string | null;
   location: NavLocation;
+  history: NavLocation[];
+  historyIndex: number;
 }
 
 export interface DesktopTabsState {
@@ -45,6 +47,13 @@ export type DesktopTabsAction =
       location: NavLocation;
       title: string;
       icon: string | null;
+      replace?: boolean;
+    }
+  | {
+      type: 'GO_BACK_ACTIVE_TAB';
+    }
+  | {
+      type: 'GO_FORWARD_ACTIVE_TAB';
     }
   | {
       type: 'SYNC_TAB_META';
@@ -57,6 +66,7 @@ export type DesktopTabsAction =
     };
 
 const MAX_CLOSED_STACK = 20;
+const MAX_TAB_HISTORY = 50;
 const SESSION_STORAGE_KEY = 'yesson.desktop.tabs.v1';
 
 let tabCounter = 1;
@@ -74,17 +84,46 @@ export function sameNavLocation(a: NavLocation, b: NavLocation): boolean {
   );
 }
 
+export function normalizeDesktopTab(
+  raw: Partial<DesktopTab> & { location: NavLocation },
+): DesktopTab {
+  const history =
+    Array.isArray(raw.history) && raw.history.length > 0 ? raw.history : [raw.location];
+  const rawIdx = typeof raw.historyIndex === 'number' ? raw.historyIndex : history.length - 1;
+  const historyIndex = Math.max(0, Math.min(rawIdx, history.length - 1));
+  return {
+    id: typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : createDesktopTabId(),
+    title: raw.title || (raw.location.view === 'new_tab' ? 'New tab' : 'New page'),
+    icon: raw.icon ?? null,
+    location: history[historyIndex] ?? raw.location,
+    history,
+    historyIndex,
+  };
+}
+
+export function createDesktopTab(
+  location: NavLocation,
+  meta: { title: string; icon?: string | null },
+): DesktopTab {
+  return {
+    id: createDesktopTabId(),
+    title: meta.title || (location.view === 'new_tab' ? 'New tab' : 'New page'),
+    icon: meta.icon ?? null,
+    location,
+    history: [location],
+    historyIndex: 0,
+  };
+}
+
 export function createInitialDesktopTabsState(
   initialLocation: NavLocation,
   initialTitle: string,
   initialIcon: string | null,
 ): DesktopTabsState {
-  const firstTab: DesktopTab = {
-    id: createDesktopTabId(),
+  const firstTab = createDesktopTab(initialLocation, {
     title: initialTitle || 'New page',
     icon: initialIcon,
-    location: initialLocation,
-  };
+  });
   return {
     tabs: [firstTab],
     activeTabId: firstTab.id,
@@ -98,11 +137,12 @@ export function desktopTabsReducer(
 ): DesktopTabsState {
   switch (action.type) {
     case 'OPEN_TAB': {
-      const nextTabs = [...state.tabs, action.tab];
+      const normalized = normalizeDesktopTab(action.tab);
+      const nextTabs = [...state.tabs, normalized];
       return {
         ...state,
         tabs: nextTabs,
-        activeTabId: action.background ? state.activeTabId : action.tab.id,
+        activeTabId: action.background ? state.activeTabId : normalized.id,
       };
     }
 
@@ -114,17 +154,16 @@ export function desktopTabsReducer(
 
       // Always keep at least one tab open so the workspace never goes blank
       if (state.tabs.length <= 1) {
-        const replacement: DesktopTab = {
-          id: createDesktopTabId(),
-          title: 'Home',
-          icon: null,
-          location: action.fallbackLocation ?? {
-            view: 'home',
-            pageId: closing.location.pageId,
-            peekPageId: null,
-            peekMode: 'full',
-          },
+        const fallbackLoc: NavLocation = action.fallbackLocation ?? {
+          view: 'new_tab',
+          pageId: closing.location.pageId,
+          peekPageId: null,
+          peekMode: 'full',
         };
+        const replacement = createDesktopTab(fallbackLoc, {
+          title: fallbackLoc.view === 'new_tab' ? 'New tab' : 'Home',
+          icon: null,
+        });
         return {
           tabs: [replacement],
           activeTabId: replacement.id,
@@ -173,10 +212,10 @@ export function desktopTabsReducer(
     case 'REOPEN_CLOSED_TAB': {
       const [restored, ...rest] = state.closedStack;
       if (!restored) return state;
-      const reopened: DesktopTab = {
+      const reopened = normalizeDesktopTab({
         ...restored,
         id: state.tabs.some((t) => t.id === restored.id) ? createDesktopTabId() : restored.id,
-      };
+      });
       return {
         tabs: [...state.tabs, reopened],
         activeTabId: reopened.id,
@@ -188,20 +227,103 @@ export function desktopTabsReducer(
       let changed = false;
       const nextTabs = state.tabs.map((tab) => {
         if (tab.id !== state.activeTabId) return tab;
-        const nextTitle = action.title || 'New page';
-        if (
-          sameNavLocation(tab.location, action.location) &&
-          tab.title === nextTitle &&
-          tab.icon === action.icon
-        ) {
+        const nextTitle =
+          action.title || (action.location.view === 'new_tab' ? 'New tab' : 'New page');
+        const locSame = sameNavLocation(tab.location, action.location);
+        if (locSame && tab.title === nextTitle && tab.icon === action.icon) {
           return tab;
         }
         changed = true;
+        if (locSame) {
+          return {
+            ...tab,
+            title: nextTitle,
+            icon: action.icon,
+          };
+        }
+        const safeHistory = tab.history.length > 0 ? tab.history : [tab.location];
+        const safeIdx = Math.max(0, Math.min(tab.historyIndex, safeHistory.length - 1));
+        if (action.replace || tab.location.view === 'new_tab') {
+          const nextHistory = safeHistory.slice();
+          nextHistory[safeIdx] = action.location;
+          return {
+            ...tab,
+            title: nextTitle,
+            icon: action.icon,
+            location: action.location,
+            history: nextHistory,
+            historyIndex: safeIdx,
+          };
+        }
+        const truncated = safeHistory.slice(0, safeIdx + 1);
+        truncated.push(action.location);
+        const bounded =
+          truncated.length > MAX_TAB_HISTORY
+            ? truncated.slice(truncated.length - MAX_TAB_HISTORY)
+            : truncated;
         return {
           ...tab,
           title: nextTitle,
           icon: action.icon,
           location: action.location,
+          history: bounded,
+          historyIndex: bounded.length - 1,
+        };
+      });
+      return changed ? { ...state, tabs: nextTabs } : state;
+    }
+
+    case 'GO_BACK_ACTIVE_TAB': {
+      let changed = false;
+      const nextTabs = state.tabs.map((tab) => {
+        if (tab.id !== state.activeTabId) return tab;
+        if (tab.historyIndex <= 0) return tab;
+        const nextIdx = tab.historyIndex - 1;
+        const nextLoc = tab.history[nextIdx];
+        if (!nextLoc) return tab;
+        changed = true;
+        return {
+          ...tab,
+          location: nextLoc,
+          historyIndex: nextIdx,
+          title:
+            nextLoc.view === 'home'
+              ? 'Home'
+              : nextLoc.view === 'inbox'
+                ? 'Inbox'
+                : nextLoc.view === 'graph'
+                  ? 'Graph'
+                  : nextLoc.view === 'new_tab'
+                    ? 'New tab'
+                    : tab.title,
+        };
+      });
+      return changed ? { ...state, tabs: nextTabs } : state;
+    }
+
+    case 'GO_FORWARD_ACTIVE_TAB': {
+      let changed = false;
+      const nextTabs = state.tabs.map((tab) => {
+        if (tab.id !== state.activeTabId) return tab;
+        if (tab.historyIndex >= tab.history.length - 1) return tab;
+        const nextIdx = tab.historyIndex + 1;
+        const nextLoc = tab.history[nextIdx];
+        if (!nextLoc) return tab;
+        changed = true;
+        return {
+          ...tab,
+          location: nextLoc,
+          historyIndex: nextIdx,
+          title:
+            nextLoc.view === 'home'
+              ? 'Home'
+              : nextLoc.view === 'inbox'
+                ? 'Inbox'
+                : nextLoc.view === 'graph'
+                  ? 'Graph'
+                  : nextLoc.view === 'new_tab'
+                    ? 'New tab'
+                    : tab.title,
         };
       });
       return changed ? { ...state, tabs: nextTabs } : state;
@@ -263,13 +385,23 @@ function loadPersistedTabs(
       parsed.tabs.length > 0 &&
       typeof parsed.activeTabId === 'string'
     ) {
-      const activeExists = parsed.tabs.some((t) => t.id === parsed.activeTabId);
+      const tabs = parsed.tabs
+        .filter((t): t is DesktopTab => Boolean(t && t.location))
+        .map((t) => normalizeDesktopTab(t));
+      if (tabs.length === 0) {
+        return createInitialDesktopTabsState(fallbackLocation, fallbackTitle, fallbackIcon);
+      }
+      const activeExists = tabs.some((t) => t.id === parsed.activeTabId);
+      const closedStack = Array.isArray(parsed.closedStack)
+        ? parsed.closedStack
+            .filter((t): t is DesktopTab => Boolean(t && t.location))
+            .slice(0, MAX_CLOSED_STACK)
+            .map((t) => normalizeDesktopTab(t))
+        : [];
       return {
-        tabs: parsed.tabs,
-        activeTabId: activeExists ? parsed.activeTabId : parsed.tabs[0]!.id,
-        closedStack: Array.isArray(parsed.closedStack)
-          ? parsed.closedStack.slice(0, MAX_CLOSED_STACK)
-          : [],
+        tabs,
+        activeTabId: activeExists ? parsed.activeTabId : tabs[0]!.id,
+        closedStack,
       };
     }
   } catch {
@@ -302,6 +434,8 @@ export function useDesktopTabs(options: {
   }, [enabled, state]);
 
   const activeTab = state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0]!;
+  const canGoBack = activeTab.historyIndex > 0;
+  const canGoForward = activeTab.historyIndex < activeTab.history.length - 1;
 
   const openTab = useCallback(
     (
@@ -309,12 +443,7 @@ export function useDesktopTabs(options: {
       meta: { title: string; icon?: string | null },
       opts?: { background?: boolean },
     ) => {
-      const tab: DesktopTab = {
-        id: createDesktopTabId(),
-        title: meta.title || 'New page',
-        icon: meta.icon ?? null,
-        location,
-      };
+      const tab = createDesktopTab(location, meta);
       dispatch({
         type: 'OPEN_TAB',
         tab,
@@ -350,11 +479,25 @@ export function useDesktopTabs(options: {
   }, []);
 
   const updateActiveLocation = useCallback(
-    (location: NavLocation, title: string, icon: string | null) => {
-      dispatch({ type: 'UPDATE_ACTIVE_LOCATION', location, title, icon });
+    (location: NavLocation, title: string, icon: string | null, replace?: boolean) => {
+      dispatch({
+        type: 'UPDATE_ACTIVE_LOCATION',
+        location,
+        title,
+        icon,
+        ...(replace !== undefined ? { replace } : {}),
+      });
     },
     [],
   );
+
+  const goBackActiveTab = useCallback(() => {
+    dispatch({ type: 'GO_BACK_ACTIVE_TAB' });
+  }, []);
+
+  const goForwardActiveTab = useCallback(() => {
+    dispatch({ type: 'GO_FORWARD_ACTIVE_TAB' });
+  }, []);
 
   const syncTabMeta = useCallback(
     (pageTitles: Record<string, { title: string; icon: string | null }>) => {
@@ -371,6 +514,8 @@ export function useDesktopTabs(options: {
     tabs: state.tabs,
     activeTabId: state.activeTabId,
     activeTab,
+    canGoBack,
+    canGoForward,
     canReopenClosedTab: state.closedStack.length > 0,
     openTab,
     closeTab,
@@ -379,6 +524,8 @@ export function useDesktopTabs(options: {
     activateTabIndex,
     reopenClosedTab,
     updateActiveLocation,
+    goBackActiveTab,
+    goForwardActiveTab,
     syncTabMeta,
     reorderTab,
   };

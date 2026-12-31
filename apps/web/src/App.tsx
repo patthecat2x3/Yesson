@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShellModals } from './components/AppShellModals';
 import { AuthGateView, FirstRunBootstrapView } from './components/auth';
 import { DesktopTabBar } from './components/DesktopTabBar';
@@ -137,6 +137,10 @@ export function App() {
     setStatusError: workspace.setStatusError,
     pushToast: overlay.pushToast,
   });
+
+  useEffect(() => {
+    pagesCtrl.setProtectedTabPageIds(desktop.openTabPageIds);
+  }, [desktop.openTabPageIds, pagesCtrl]);
 
   useGlobalShortcuts(overlay, {
     activePageId: pagesCtrl.activePage.id,
@@ -316,18 +320,22 @@ export function App() {
           activeTabId={desktop.desktopActiveTabId}
           onActivateTab={desktop.activateDesktopTab}
           onCloseTab={(tabId) => desktop.closeDesktopTab(tabId)}
-          onNewTab={() =>
-            desktop.openDesktopTab(
-              { view: 'home', pageId: activePage.id, peekPageId: null, peekMode: 'full' },
-              { title: 'Home', icon: null },
-            )
-          }
+          onNewTab={() => desktop.openDesktopNewTab()}
           onReorderTab={desktop.reorderDesktopTab}
           serverOrigin={desktop.desktopConfig.activeServerUrl}
           serverConnected={Boolean(
             desktop.desktopConfig.activeServerUrl && workspace.health && !workspace.statusError,
           )}
           onOpenServerPicker={() => desktop.setServerPickerOpen(true)}
+          sidebarCollapsed={prefs.sidebarCollapsed}
+          onToggleSidebar={overlay.handleToggleSidebarCollapsed}
+          onOpenInbox={() => overlay.nav.navigate({ view: 'inbox' })}
+          inboxUnreadCount={collab.inboxUnreadCount}
+          onQuickCreatePage={() => pagesCtrl.handleCreatePage(null)}
+          canGoBack={desktop.desktopCanGoBack}
+          canGoForward={desktop.desktopCanGoForward}
+          onGoBack={desktop.goBackDesktopTab}
+          onGoForward={desktop.goForwardDesktopTab}
         />
       )}
 
@@ -396,10 +404,12 @@ export function App() {
             sidebarCollapsed={prefs.sidebarCollapsed}
             onExpandSidebar={overlay.handleExpandSidebarFromTopBar}
             onHoverSidebarTrigger={overlay.setHoverPeekOpen}
-            canGoBack={overlay.nav.canGoBack}
-            canGoForward={overlay.nav.canGoForward}
-            onGoBack={overlay.nav.goBack}
-            onGoForward={overlay.nav.goForward}
+            canGoBack={desktop.isDesktop ? desktop.desktopCanGoBack : overlay.nav.canGoBack}
+            canGoForward={
+              desktop.isDesktop ? desktop.desktopCanGoForward : overlay.nav.canGoForward
+            }
+            onGoBack={desktop.isDesktop ? desktop.goBackDesktopTab : overlay.nav.goBack}
+            onGoForward={desktop.isDesktop ? desktop.goForwardDesktopTab : overlay.nav.goForward}
             activeView={overlay.activeView}
             breadcrumbs={pagesCtrl.activeBreadcrumbs}
             onNavigateBreadcrumb={(id) => overlay.nav.navigate({ view: 'page', pageId: id })}
@@ -531,6 +541,9 @@ export function App() {
             onToggleTheme={toggleThemeQuick}
             workspaceTeamspaces={workspaceTeamspaces}
             initialGraphStressPreset={initialGraphStressPreset}
+            onOpenPageInBackgroundTab={
+              desktop.isDesktop ? desktop.handleOpenPageInBackgroundTab : undefined
+            }
           />
         </div>
 

@@ -6,6 +6,7 @@ import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
 import { GraphView } from './GraphView';
 import { HomeView } from './HomeView';
 import { InboxView } from './InboxView';
+import { NewTabView } from './NewTabView';
 import { PageEditorHost } from './PageEditorHost';
 
 export interface WorkspaceCanvasProps {
@@ -20,6 +21,7 @@ export interface WorkspaceCanvasProps {
   onToggleTheme: () => void;
   workspaceTeamspaces: readonly TeamspaceRecord[];
   initialGraphStressPreset: '10k' | null;
+  onOpenPageInBackgroundTab?: ((pageId: string) => void) | undefined;
 }
 
 export function WorkspaceCanvas({
@@ -34,6 +36,7 @@ export function WorkspaceCanvas({
   onToggleTheme,
   workspaceTeamspaces,
   initialGraphStressPreset,
+  onOpenPageInBackgroundTab,
 }: WorkspaceCanvasProps) {
   const activePage = pagesCtrl.activePage;
   const editorHostShared = {
@@ -58,7 +61,27 @@ export function WorkspaceCanvas({
         overlay.updatesOpen && !overlay.updatesAutoOverlay ? 'pr-[380px]' : ''
       } ${overlay.historyOpen && !overlay.historyAutoOverlay ? 'pr-[576px]' : ''}`}
     >
-      {overlay.activeView === 'home' ? (
+      {overlay.activeView === 'new_tab' ? (
+        <NewTabView
+          pages={workspace.activePages}
+          teamspaces={workspaceTeamspaces}
+          getPagePlainText={pagesCtrl.getPagePlainText}
+          onSelectPage={(pageId) => overlay.nav.navigate({ view: 'page', pageId })}
+          onOpenPageInNewTab={onOpenPageInBackgroundTab}
+          onCreatePage={(title) => {
+            const createdId = pagesCtrl.handleCreatePage(null);
+            if (title && createdId) {
+              pagesCtrl.handleRenamePage(createdId, title);
+            }
+          }}
+          onOpenTemplates={() => overlay.setTemplatesOpen(true)}
+          onCopyPageLink={(pageId) => {
+            const url = `${window.location.origin}${window.location.pathname}?p=${encodeURIComponent(pageId)}`;
+            void navigator.clipboard?.writeText(url).catch(() => {});
+            overlay.pushToast({ message: 'Link copied to clipboard' });
+          }}
+        />
+      ) : overlay.activeView === 'home' ? (
         <HomeView
           pages={workspace.activePages}
           recentVisits={collab.recentVisits}
@@ -182,7 +205,7 @@ export function WorkspaceCanvas({
             data-panel-layout={overlay.localGraphAutoOverlay ? 'overlay' : 'docked'}
             className={
               overlay.localGraphAutoOverlay
-                ? 'fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 z-[var(--yesson-z-drawer,40)] w-[min(360px,100vw)] max-w-full shadow-2xl'
+                ? 'fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 z-[var(--yesson-z-drawer,40)] w-[min(360px,100vw)] max-w-full shadow-2xl'
                 : 'w-[360px] shrink-0 h-full'
             }
           >

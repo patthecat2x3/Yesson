@@ -3,7 +3,7 @@ import type { TurnIntoTarget } from '@yesson/editor';
 import type { PeekMode, ThemePreference } from '@yesson/ui';
 
 export type StartOfWeek = 'monday' | 'sunday';
-export type ShellPrimaryView = 'page' | 'home' | 'inbox' | 'graph';
+export type ShellPrimaryView = 'page' | 'home' | 'inbox' | 'graph' | 'new_tab';
 export type TeamspaceVisibility = 'open' | 'closed' | 'private';
 
 export interface WorkspaceRecord {

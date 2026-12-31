@@ -347,12 +347,20 @@ export function usePagesController({
     [attachPageYDoc, getOrInitYDocForRender],
   );
 
+  const protectedTabPageIdsRef = useRef<readonly string[]>([]);
+  const setProtectedTabPageIds = useCallback((ids: readonly string[]) => {
+    protectedTabPageIdsRef.current = ids;
+  }, []);
+
   // Evict least-recently-used inactive page Y.Docs, OfflineYjsManager IndexedDB bindings,
   // plain-text caches, and 0-subscriber synced-block docs whenever navigation changes (PERF-004).
   useEffect(() => {
     const protectedIds = new Set<string>([activePageId]);
     if (peekPageId) protectedIds.add(peekPageId);
     if (secondaryPageId) protectedIds.add(secondaryPageId);
+    for (const tabPageId of protectedTabPageIdsRef.current) {
+      protectedIds.add(tabPageId);
+    }
     evictInactivePageDocs(protectedIds);
   }, [activePageId, activeWorkspaceId, evictInactivePageDocs, peekPageId, secondaryPageId]);
 
@@ -2249,6 +2257,7 @@ export function usePagesController({
     getYDocForPage,
     getOrInitYDocForRender,
     attachPageYDoc,
+    setProtectedTabPageIds,
     getPagePlainText,
     getPageDatabaseHtml,
     updatePageRecord,

@@ -906,4 +906,37 @@ mod tests {
         assert!(validate_shortcut_pair("NotAModifier+FooBarKey", "").is_err());
         assert!(validate_shortcut_pair("", "").is_ok());
     }
+
+    #[test]
+    fn tauri_conf_enables_frameless_window_and_disables_ole_drag_drop_interception() {
+        let conf_raw = include_str!("../tauri.conf.json");
+        let conf: serde_json::Value = serde_json::from_str(conf_raw).unwrap();
+        let main_win = &conf["app"]["windows"][0];
+        assert_eq!(main_win["decorations"], serde_json::Value::Bool(false));
+        assert_eq!(main_win["shadow"], serde_json::Value::Bool(true));
+        assert_eq!(main_win["dragDropEnabled"], serde_json::Value::Bool(false));
+
+        let desktop_cap_raw = include_str!("../capabilities/desktop.json");
+        let desktop_cap: serde_json::Value = serde_json::from_str(desktop_cap_raw).unwrap();
+        let perms = desktop_cap["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect::<Vec<_>>();
+        for required in [
+            "core:window:allow-start-dragging",
+            "core:window:allow-minimize",
+            "core:window:allow-maximize",
+            "core:window:allow-unmaximize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-close",
+            "core:window:allow-is-maximized",
+        ] {
+            assert!(
+                perms.contains(&required),
+                "capabilities/desktop.json missing required frameless permission: {required}"
+            );
+        }
+    }
 }

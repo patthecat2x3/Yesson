@@ -275,13 +275,15 @@ export function TopBar({
   const { head, overflow, tail } = computeTruncatedBreadcrumbs(breadcrumbs, isMobile ? 2 : 3);
 
   const viewTitle =
-    activeView === 'home'
-      ? 'Home'
-      : activeView === 'inbox'
-        ? 'Inbox'
-        : activeView === 'graph'
-          ? 'Graph'
-          : activePageTitle || 'New page';
+    activeView === 'new_tab'
+      ? 'New tab'
+      : activeView === 'home'
+        ? 'Home'
+        : activeView === 'inbox'
+          ? 'Inbox'
+          : activeView === 'graph'
+            ? 'Graph'
+            : activePageTitle || 'New page';
 
   const accessSummary = (() => {
     if (!shareState) return { label: 'Private', icon: Lock };

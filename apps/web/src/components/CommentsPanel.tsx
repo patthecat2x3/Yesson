@@ -1069,7 +1069,7 @@ export function CommentsSidebarPanel({
     <aside
       data-testid="comments-sidebar-panel"
       data-panel-layout={layoutMode}
-      className={`fixed right-0 top-[var(--yesson-topbar-height)] bottom-0 flex w-[min(360px,100vw)] max-w-full flex-col border-l ${
+      className={`yesson-animate-drawer-right-in fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 flex w-[min(360px,100vw)] max-w-full flex-col border-l ${
         isOverlay
           ? 'z-[var(--yesson-z-drawer,40)] shadow-2xl'
           : 'z-[var(--yesson-z-sidebar,30)] shadow-lg'

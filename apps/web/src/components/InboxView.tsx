@@ -134,7 +134,7 @@ export function InboxView({
   return (
     <main
       data-testid="view-inbox"
-      className="flex h-[calc(100vh-var(--yesson-topbar-height))] min-h-0 overflow-hidden"
+      className="flex h-[calc(100vh-var(--yesson-tabbar-height)-var(--yesson-topbar-height))] min-h-0 overflow-hidden"
     >
       {/* Left Pane: Master Notification List */}
       <section
