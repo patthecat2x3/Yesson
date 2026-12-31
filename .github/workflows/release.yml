@@ -171,8 +171,8 @@ jobs:
 
       - name: Full Vitest Suite (incl. security-route-inventory & security-redteam)
         run: |
-          pnpm test -- apps/ packages/contracts packages/formula packages/sdk packages/storage packages/ui infra/ --exclude "**/node_modules/**" --exclude "**/dist/**" --exclude "**/e2e/**" --exclude "apps/server/src/p-m20-03.rag-benchmark.test.ts"
-          pnpm test -- --maxWorkers=1 --fileParallelism=false packages/editor apps/server/src/p-m20-03.rag-benchmark.test.ts
+          pnpm test apps/ packages/contracts packages/formula packages/sdk packages/storage packages/ui infra/ --exclude "**/node_modules/**" --exclude "**/dist/**" --exclude "**/e2e/**" --exclude "apps/server/src/p-m20-03.rag-benchmark.test.ts"
+          pnpm test --maxWorkers=1 --fileParallelism=false packages/editor apps/server/src/p-m20-03.rag-benchmark.test.ts
 
       - name: Rust Desktop Compile & Unit Tests (cargo test --locked)
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
