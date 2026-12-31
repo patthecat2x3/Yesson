@@ -28,7 +28,7 @@
 
 ### `R4` — Mandatory Post-Run Hygiene & Automated Git Gate (Zero Routine Subagents)
 
-Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://github.com/HoThanhKhoi/Yesson.git`):
+Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://github.com/patthecat2x3/Yesson.git`):
 
 1. **Pre-Flight Start Gate (Step 0 — BEFORE editing any file):**
    - Run `pnpm git:start -- -PromptId <P-MXX-YY>` (executes `infra/scripts/git-run.ps1 -Phase Start`).
@@ -37,9 +37,9 @@ Every prompt MUST follow the trunk-based Git gate (`ADR-0006`, remote `https://g
    - Sub-milestone prompts (`P-MXX-01..N-1`): update **ONLY** `D:\DEV\yesson-vault\03_Milestones\Active_Milestone_Tracker.md`.
    - Milestone closeouts: sync all closeout vault documents per `AI_Operations_and_Hygiene.md`.
 3. **Stale & Placeholder Cleanup:** Leave no broken files, stray temp artifacts, or unreferenced stubs.
-4. **Closeout Finish Gate (Final Step — Auto-Verifies, Commits & Pushes BOTH `main` and `vault`):**
+4. **Closeout Finish Gate (Final Step — Auto-Verifies, Commits & Pushes `main` + Private Vault):**
    - Run `pnpm git:finish -- -PromptId <P-MXX-YY> -Message "<type>(ms-XX): <summary>"` (add `-MilestoneTag ms-XX` on milestone closeouts).
-   - Runs `pnpm typecheck`, `pnpm lint`, `pnpm test`, secret scan, asserts 0 unmerged branches, commits & pushes `origin/main`, syncs & pushes `D:\DEV\yesson-vault` to orphan branch `origin/vault`, and removes the temporary checkpoint ref.
+   - Enforces canonical remote (`patthecat2x3/Yesson`) and author identity (`patthecat2x3` + `@users.noreply.github.com`), runs `pnpm typecheck`, `pnpm lint`, `pnpm test`, secret scan, asserts 0 unmerged branches, commits & pushes `origin/main`, syncs `D:\DEV\yesson-vault` to the separate private vault remote (`-VaultRemoteUrl`, default `https://github.com/patthecat2x3/yesson-vault.git`), and removes the temporary checkpoint ref.
    - Local Git hooks (`.githooks/pre-commit`, `.githooks/pre-push`) are active via `core.hooksPath = .githooks`. Never bypass hooks with `--no-verify`.
 
 ## Monorepo Layout

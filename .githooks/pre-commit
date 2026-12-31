@@ -8,15 +8,37 @@ if [ -z "$branch" ]; then
   exit 1
 fi
 
-# 2. Block staging secret files (.env, *.pem, *.key, *.p12, *.pfx, *.keystore, *.jks)
-bad_files="$(git diff --cached --name-only | grep -E '(^|/)\.env($|\.(?!example$))|\.(pem|key|p12|pfx|keystore|jks)$' || true)"
+# 2. Enforce canonical repository remote (patthecat2x3/Yesson)
+origin_url="$(git remote get-url origin 2>/dev/null || true)"
+if ! printf '%s\n' "$origin_url" | grep -qiE '^(https://github\.com/|git@github\.com:)patthecat2x3/Yesson(\.git)?$'; then
+  echo "[yesson pre-commit] BLOCKED: Remote 'origin' must point to 'patthecat2x3/Yesson' (found: ${origin_url:-<unset>})." >&2
+  echo "Run: git remote set-url origin https://github.com/patthecat2x3/Yesson.git" >&2
+  exit 1
+fi
+
+# 3. Enforce canonical public author identity (patthecat2x3 + GitHub noreply email)
+git_user_name="$(git config user.name 2>/dev/null || true)"
+git_user_email="$(git config user.email 2>/dev/null || true)"
+if [ "$git_user_name" != "patthecat2x3" ]; then
+  echo "[yesson pre-commit] BLOCKED: git user.name must be 'patthecat2x3' (found: '${git_user_name:-<unset>}')." >&2
+  echo "Run: git config user.name \"patthecat2x3\"" >&2
+  exit 1
+fi
+if ! printf '%s\n' "$git_user_email" | grep -qE '^[^@[:space:]]+@users\.noreply\.github\.com$'; then
+  echo "[yesson pre-commit] BLOCKED: git user.email must use '@users.noreply.github.com' (found: '${git_user_email:-<unset>}')." >&2
+  echo "Run: git config user.email \"119509750+patthecat2x3@users.noreply.github.com\"" >&2
+  exit 1
+fi
+
+# 4. Block staging secret files (.env, *.pem, *.key, *.p12, *.pfx, *.keystore, *.jks)
+bad_files="$(git diff --cached --name-only | grep -E '(^|/)\.env($|\.)|\.(pem|key|p12|pfx|keystore|jks)$' | grep -vE '(^|/)\.env\.example$' || true)"
 if [ -n "$bad_files" ]; then
   echo "[yesson pre-commit] BLOCKED: Sensitive file(s) staged:" >&2
   echo "$bad_files" >&2
   exit 1
 fi
 
-# 3. Block private keys or raw Notion API tokens in staged diff (excluding the scanner scripts themselves)
+# 5. Block private keys or raw Notion API tokens in staged diff (excluding the scanner scripts themselves)
 if git diff --cached -U0 -- ':!.githooks/*' ':!infra/scripts/git-run.ps1' | grep -qE -e '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|^\+.*(ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{20,})'; then
   echo "[yesson pre-commit] BLOCKED: Potential private key or Notion secret token detected in staged diff." >&2
   exit 1

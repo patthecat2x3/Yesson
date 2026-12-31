@@ -244,10 +244,10 @@ describe('P-M17-01: Cloud VPS, Persistent-Volume PaaS & Zero-Port-Forward Tunnel
 
   it('pins GHCR stable images, enables AUTO_MIGRATE & ALLOW_NATIVE_CLIENTS, and exposes 1-command Easy Installers (P-M20B-02)', () => {
     const base = createDefaultDockerVpsConfig();
-    expect(base.appVersion).toBe('2.1.0');
+    expect(base.appVersion).toBe('2.1.1');
     const generated = generateDockerVpsPreset(base);
     expect(generated.dockerComposeYml).toContain(
-      `${DEFAULT_GHCR_SERVER_REPO}:\${YESSON_VERSION:-v2.1.0}`,
+      `${DEFAULT_GHCR_SERVER_REPO}:\${YESSON_VERSION:-v2.1.1}`,
     );
     expect(generated.dockerComposeYml).toContain('AUTO_MIGRATE: ${AUTO_MIGRATE:-true}');
     expect(generated.dockerComposeYml).toContain(

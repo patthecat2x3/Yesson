@@ -92,7 +92,7 @@ set_env_var() {
   mv "${tmp_file}" "${ENV_FILE}"
 }
 
-PREVIOUS_VERSION="$(read_env_var YESSON_VERSION v2.1.0)"
+PREVIOUS_VERSION="$(read_env_var YESSON_VERSION v2.1.1)"
 INSTALL_MODE="$(read_env_var YESSON_INSTALL_MODE domain)"
 POSTGRES_USER="$(read_env_var POSTGRES_USER yesson)"
 POSTGRES_DB="$(read_env_var POSTGRES_DB yesson)"
@@ -101,7 +101,7 @@ if [[ -z "${TARGET_VERSION}" ]]; then
   echo "==> Resolving latest stable Yesson release tag from GitHub Releases..."
   TARGET_VERSION="$(
     curl -fsSL -H "Accept: application/vnd.github+json" \
-      "https://api.github.com/repos/HoThanhKhoi/Yesson/releases/latest" \
+      "https://api.github.com/repos/patthecat2x3/Yesson/releases/latest" \
       | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
       | head -n 1
   )"

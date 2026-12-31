@@ -14,12 +14,12 @@ Deploy a hardened, auto-migrating Yesson stack (PostgreSQL 17 + automatic HTTPS 
 
 ```bash
 # Linux (Oracle Cloud ARM64, Ubuntu/Debian VPS, Home Mini-PC / NAS)
-curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash
 ```
 
 ```powershell
 # Windows Home PC (Docker Desktop + WSL2 + Tailscale / Cloudflare Tunnel)
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.ps1" -OutFile "$env:TEMP\install-server.ps1"
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.ps1" -OutFile "$env:TEMP\install-server.ps1"
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-server.ps1"
 ```
 

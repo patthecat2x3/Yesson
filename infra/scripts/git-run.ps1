@@ -34,8 +34,10 @@ param(
     [switch]$DryRun,
     [string]$RepoPath = "D:\DEV\yesson",
     [string]$VaultPath = "D:\DEV\yesson-vault",
-    [string]$RemoteUrl = "https://github.com/HoThanhKhoi/Yesson.git",
-    [string]$VaultBranch = "vault"
+    [string]$RemoteUrl = "https://github.com/patthecat2x3/Yesson.git",
+    [string]$VaultRemoteUrl = "https://github.com/patthecat2x3/yesson-vault.git",
+    [string]$VaultBranch = "vault",
+    [switch]$SkipVaultSync
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,6 +69,32 @@ function Get-GitOutput {
     }
     finally {
         Pop-Location
+    }
+}
+
+function Assert-GitIdentityAndRemote {
+    param(
+        [string]$Dir,
+        [string]$ExpectedRemotePattern = '(?i)^(?:https://github\.com/|git@github\.com:)patthecat2x3/Yesson(?:\.git)?$',
+        [string]$ExpectedRemoteLabel = 'patthecat2x3/Yesson',
+        [switch]$SkipRemoteCheck
+    )
+
+    if (-not $SkipRemoteCheck) {
+        $originUrl = (Get-GitOutput $Dir @("remote", "get-url", "origin")).Text
+        if ($originUrl -notmatch $ExpectedRemotePattern) {
+            throw "[$Dir] Remote 'origin' must point to '$ExpectedRemoteLabel' (found: '$originUrl'). Run: git remote set-url origin $RemoteUrl"
+        }
+    }
+
+    $userName = (Get-GitOutput $Dir @("config", "user.name")).Text
+    if ($userName -ne "patthecat2x3") {
+        throw "[$Dir] git user.name must be 'patthecat2x3' (found: '$userName'). Run: git config user.name `"patthecat2x3`""
+    }
+
+    $userEmail = (Get-GitOutput $Dir @("config", "user.email")).Text
+    if ($userEmail -notmatch '^[^@\s]+@users\.noreply\.github\.com$') {
+        throw "[$Dir] git user.email must use '@users.noreply.github.com' (found: '$userEmail'). Run: git config user.email `"119509750+patthecat2x3@users.noreply.github.com`""
     }
 }
 
@@ -120,17 +148,41 @@ function Test-NoStagedSecrets {
 function Sync-VaultBranch {
     param([string]$CommitMsg)
 
+    if ($SkipVaultSync) {
+        Write-Host "[Vault] Vault remote sync disabled (-SkipVaultSync)." -ForegroundColor Yellow
+        return
+    }
+
     if (-not (Test-Path (Join-Path $VaultPath ".git"))) {
         Write-Host "[Vault] Not a Git repository at $VaultPath — skipping vault sync." -ForegroundColor Yellow
         return
     }
 
-    Write-Host "=== Syncing Obsidian Vault ($VaultPath -> origin/$VaultBranch) ===" -ForegroundColor Cyan
+    Write-Host "=== Syncing Obsidian Vault ($VaultPath -> $VaultRemoteUrl [$VaultBranch]) ===" -ForegroundColor Cyan
+    $vaultOrigin = (Get-GitOutput $VaultPath @("remote", "get-url", "origin")).Text
+    if ($vaultOrigin -match '(?i)^(?:https://github\.com/|git@github\.com:)patthecat2x3/Yesson(?:\.git)?$') {
+        throw "[$VaultPath] BLOCKED: Docs Vault 'origin' still points to public code repo '$vaultOrigin'. Move it to your private vault repo: git -C $VaultPath remote set-url origin $VaultRemoteUrl"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($VaultRemoteUrl)) {
+        Assert-GitIdentityAndRemote -Dir $VaultPath -ExpectedRemotePattern ("(?i)^" + [regex]::Escape($VaultRemoteUrl) + "$") -ExpectedRemoteLabel $VaultRemoteUrl
+    }
+    else {
+        Assert-GitIdentityAndRemote -Dir $VaultPath -SkipRemoteCheck
+    }
     Assert-TrunkCleanAndNoUnmerged -Dir $VaultPath -ExpectedBranch $VaultBranch
 
-    # Pull if remote vault branch exists and is ahead
-    $remoteCheck = Get-GitOutput $VaultPath @("ls-remote", "--heads", "origin", $VaultBranch)
-    if (-not [string]::IsNullOrWhiteSpace($remoteCheck.Text)) {
+    # Check if the separate private vault remote exists & is reachable
+    $prevPrompt = $env:GIT_TERMINAL_PROMPT
+    $env:GIT_TERMINAL_PROMPT = "0"
+    try {
+        $remotePing = Get-GitOutput $VaultPath @("ls-remote", "--heads", "origin", $VaultBranch)
+    }
+    finally {
+        $env:GIT_TERMINAL_PROMPT = $prevPrompt
+    }
+
+    $remoteReachable = ($remotePing.Code -eq 0)
+    if ($remoteReachable -and -not [string]::IsNullOrWhiteSpace($remotePing.Text)) {
         Invoke-GitStrict $VaultPath @("fetch", "origin", $VaultBranch)
         $statusNow = Get-GitOutput $VaultPath @("status", "--porcelain")
         $behindCount = (Get-GitOutput $VaultPath @("rev-list", "--count", "HEAD..origin/$VaultBranch")).Text
@@ -160,8 +212,13 @@ function Sync-VaultBranch {
     }
 
     if (-not $DryRun) {
-        Invoke-GitStrict $VaultPath @("push", "-u", "origin", $VaultBranch)
-        Write-Host "[Vault] Synced cleanly to origin/$VaultBranch." -ForegroundColor Green
+        if ($remoteReachable) {
+            Invoke-GitStrict $VaultPath @("push", "-u", "origin", $VaultBranch)
+            Write-Host "[Vault] Synced cleanly to $VaultRemoteUrl ($VaultBranch)." -ForegroundColor Green
+        }
+        else {
+            Write-Host "[Vault] Committed locally on '$VaultBranch'. Separate private remote '$VaultRemoteUrl' is not created/reachable yet — create it as a Private repo on GitHub and run 'pnpm git:sync-vault' to push." -ForegroundColor Yellow
+        }
     }
 }
 
@@ -183,9 +240,12 @@ switch ($Phase) {
             $head = (Get-GitOutput $item.Dir @("log", "-1", "--oneline")).Text
             $hooks = (Get-GitOutput $item.Dir @("config", "core.hooksPath")).Text
             $origin = (Get-GitOutput $item.Dir @("remote", "get-url", "origin")).Text
+            $uName = (Get-GitOutput $item.Dir @("config", "user.name")).Text
+            $uEmail = (Get-GitOutput $item.Dir @("config", "user.email")).Text
             $sb = (Get-GitOutput $item.Dir @("status", "-sb")).Text -split "`r?`n" | Select-Object -First 1
 
             Write-Host "  Origin:   $origin"
+            Write-Host "  Identity: $uName <$uEmail>"
             Write-Host "  Status:   $sb (current: $cur, expected: $($item.Branch))"
             Write-Host "  HEAD:     $head"
             Write-Host "  Hooks:    $(if ($hooks) { $hooks } else { '(default)' })"
@@ -203,6 +263,7 @@ switch ($Phase) {
         }
 
         Write-Host "=== Pre-Flight Start Gate for $PromptId ===" -ForegroundColor Cyan
+        Assert-GitIdentityAndRemote -Dir $RepoPath
         Assert-TrunkCleanAndNoUnmerged -Dir $RepoPath -ExpectedBranch "main" -RequireCleanTree
 
         # Ensure hooks are active
@@ -218,10 +279,17 @@ switch ($Phase) {
         }
 
         Write-Host "[2/3] Checking Obsidian Vault ($VaultPath)..."
-        if (Test-Path (Join-Path $VaultPath ".git")) {
+        if (-not $SkipVaultSync -and (Test-Path (Join-Path $VaultPath ".git"))) {
             Assert-TrunkCleanAndNoUnmerged -Dir $VaultPath -ExpectedBranch $VaultBranch
-            $remoteVault = Get-GitOutput $VaultPath @("ls-remote", "--heads", "origin", $VaultBranch)
-            if (-not [string]::IsNullOrWhiteSpace($remoteVault.Text) -and -not $DryRun) {
+            $prevPrompt = $env:GIT_TERMINAL_PROMPT
+            $env:GIT_TERMINAL_PROMPT = "0"
+            try {
+                $remoteVault = Get-GitOutput $VaultPath @("ls-remote", "--heads", "origin", $VaultBranch)
+            }
+            finally {
+                $env:GIT_TERMINAL_PROMPT = $prevPrompt
+            }
+            if ($remoteVault.Code -eq 0 -and -not [string]::IsNullOrWhiteSpace($remoteVault.Text) -and -not $DryRun) {
                 Invoke-GitStrict $VaultPath @("fetch", "origin", $VaultBranch)
                 $vDirty = (Get-GitOutput $VaultPath @("status", "--porcelain")).Text
                 if ([string]::IsNullOrWhiteSpace($vDirty)) {
@@ -248,6 +316,7 @@ switch ($Phase) {
         }
 
         Write-Host "=== Closeout Finish Gate for $PromptId ===" -ForegroundColor Cyan
+        Assert-GitIdentityAndRemote -Dir $RepoPath
         Assert-TrunkCleanAndNoUnmerged -Dir $RepoPath -ExpectedBranch "main"
 
         if (-not $SkipVerify) {

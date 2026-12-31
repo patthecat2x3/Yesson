@@ -345,7 +345,7 @@ describe('P-M20B-02: Fail-Closed Pre-Migration Backup AUTO_MIGRATE & /host-admin
       return new Response(
         JSON.stringify({
           tag_name: mockLatestTag,
-          html_url: `https://github.com/HoThanhKhoi/Yesson/releases/tag/${mockLatestTag}`,
+          html_url: `https://github.com/patthecat2x3/Yesson/releases/tag/${mockLatestTag}`,
           body: 'Multi-arch Docker & Easy Installer release',
           published_at: '2026-12-30T12:00:00Z',
           draft: false,
@@ -427,7 +427,7 @@ describe('P-M20B-02: Fail-Closed Pre-Migration Backup AUTO_MIGRATE & /host-admin
       expect(parsedUpdate.latest_tag).toBe('v2.2.0');
       expect(parsedUpdate.update_available).toBe(true);
       expect(parsedUpdate.release_url).toBe(
-        'https://github.com/HoThanhKhoi/Yesson/releases/tag/v2.2.0',
+        'https://github.com/patthecat2x3/Yesson/releases/tag/v2.2.0',
       );
       expect(updatesFetchSpy).toHaveBeenCalledTimes(1);
 

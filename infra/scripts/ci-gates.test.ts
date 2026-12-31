@@ -421,7 +421,7 @@ describe('CI Gate: Version-Sync CLI (infra/scripts/bump-version.mjs)', () => {
       );
       write(
         'infra/docker-compose.prod.yml',
-        'services:\n  yesson-server:\n    image: ghcr.io/hothanhkhoi/yesson-server:${YESSON_VERSION:-v0.1.0}\n    environment:\n      APP_VERSION: ${APP_VERSION:-${YESSON_VERSION:-v0.1.0}}\n',
+        'services:\n  yesson-server:\n    image: ghcr.io/patthecat2x3/yesson-server:${YESSON_VERSION:-v0.1.0}\n    environment:\n      APP_VERSION: ${APP_VERSION:-${YESSON_VERSION:-v0.1.0}}\n',
       );
       write('infra/docker/Dockerfile.server', 'FROM node:22-alpine\nARG APP_VERSION=0.1.0\n');
 
@@ -444,7 +444,7 @@ describe('CI Gate: Version-Sync CLI (infra/scripts/bump-version.mjs)', () => {
       // Introduce drift in docker-compose.prod.yml and verify --check catches it
       write(
         'infra/docker-compose.prod.yml',
-        'services:\n  yesson-server:\n    image: ghcr.io/hothanhkhoi/yesson-server:${YESSON_VERSION:-v2.0.0}\n',
+        'services:\n  yesson-server:\n    image: ghcr.io/patthecat2x3/yesson-server:${YESSON_VERSION:-v2.0.0}\n',
       );
       const drifted = checkVersions(tmpDir);
       expect(drifted.ok).toBe(false);

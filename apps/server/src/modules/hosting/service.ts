@@ -171,7 +171,7 @@ export interface HostingControlPlaneServiceOptions {
 }
 
 const DEFAULT_GITHUB_LATEST_RELEASE_URL =
-  'https://api.github.com/repos/HoThanhKhoi/Yesson/releases/latest';
+  'https://api.github.com/repos/patthecat2x3/Yesson/releases/latest';
 
 function parseSemverTriplet(raw: string): [number, number, number] | null {
   const cleaned = raw.trim().replace(/^v/i, '');

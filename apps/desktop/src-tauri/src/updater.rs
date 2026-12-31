@@ -15,7 +15,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 pub const RELEASE_MANIFEST_URL: &str =
-    "https://github.com/HoThanhKhoi/Yesson/releases/latest/download/release-manifest.json";
+    "https://github.com/patthecat2x3/Yesson/releases/latest/download/release-manifest.json";
 pub const LOCAL_ONLY_UPDATE_SUPPRESSED_REASON: &str =
     "Update checks are disabled in Local-only mode.";
 
@@ -604,11 +604,11 @@ mod tests {
             "releaseNotes": "Cross-device sync improvements and 1-click updates.",
             "platforms": {
                 "windows-x86_64": {
-                    "url": "https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe",
+                    "url": "https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe",
                     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 },
                 "android-aarch64": {
-                    "url": "https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk",
+                    "url": "https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk",
                     "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
                 }
             }
@@ -620,7 +620,7 @@ mod tests {
         assert_eq!(win.latest_version.as_deref(), Some("2.1.0"));
         assert_eq!(
             win.download_url.as_deref(),
-            Some("https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe")
+            Some("https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe")
         );
         assert_eq!(
             win.sha256.as_deref(),
@@ -632,7 +632,7 @@ mod tests {
         assert!(android.update_available);
         assert_eq!(
             android.download_url.as_deref(),
-            Some("https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk")
+            Some("https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk")
         );
         assert_eq!(
             android.sha256.as_deref(),
@@ -659,7 +659,7 @@ mod tests {
         assert!(!is_safe_release_download_url("javascript:alert(1)"));
         assert!(!is_safe_release_download_url("https://evil.example/file.apk"));
         assert!(is_safe_release_download_url(
-            "https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson.apk"
+            "https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/yesson.apk"
         ));
     }
 

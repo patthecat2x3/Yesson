@@ -6,7 +6,7 @@ This plain-English guide gets your always-on Yesson workspace running across **W
 
 ## 1. Choose & Deploy an Always-On Server (1 Command)
 
-Yesson publishes multi-architecture container images (`linux/amd64` + `linux/arm64`) to GitHub Container Registry (`ghcr.io/hothanhkhoi/yesson-server`) strictly on stable SemVer tags (`vX.Y.Z`). Your daily data stays completely isolated from ongoing development on `main`.
+Yesson publishes multi-architecture container images (`linux/amd64` + `linux/arm64`) to GitHub Container Registry (`ghcr.io/patthecat2x3/yesson-server`) strictly on stable SemVer tags (`vX.Y.Z`). Your daily data stays completely isolated from ongoing development on `main`.
 
 | Option                                                                  | Monthly Cost | Best For                                                    | Router Port-Forwarding Needed?                    |
 | ----------------------------------------------------------------------- | ------------ | ----------------------------------------------------------- | ------------------------------------------------- |
@@ -22,7 +22,7 @@ Yesson publishes multi-architecture container images (`linux/amd64` + `linux/arm
 4. SSH into the VM and run the 1-command Easy Installer (automatically installs Docker, unlocks OCI's built-in `iptables` rules for 80/443, generates random `.env` secrets, starts PostgreSQL 17 + Caddy HTTPS, and installs `yesson-update`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode domain --domain notes.example.com --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode domain --domain notes.example.com --email you@example.com
 ```
 
 ### Option B — Home PC / Mini-PC / NAS + Tailscale or Cloudflare Tunnel (`$0/mo`, Zero Port Forwarding)
@@ -32,13 +32,13 @@ Use this option when your server sits behind a home router or CGNAT. The install
 **Linux Mini-PC / Raspberry Pi / NAS (Tailscale Private Tailnet HTTPS):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode tailscale
+curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode tailscale
 ```
 
 **Linux Mini-PC / NAS (Cloudflare Zero Trust Tunnel):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode cloudflare --domain notes.example.com --tunnel-token "<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"
+curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode cloudflare --domain notes.example.com --tunnel-token "<YOUR_CLOUDFLARE_TUNNEL_TOKEN>"
 ```
 
 **Windows Home PC (Docker Desktop + WSL2 + Tailscale or Cloudflare Tunnel):**
@@ -46,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scrip
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.ps1" -OutFile "$env:TEMP\install-server.ps1"
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.ps1" -OutFile "$env:TEMP\install-server.ps1"
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-server.ps1" -Mode tailscale
 ```
 
@@ -58,7 +58,7 @@ _(Pass `-Mode cloudflare -Domain notes.example.com -TunnelToken "<TOKEN>"` for C
 2. SSH into the VPS and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode domain --domain notes.example.com --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash -s -- --mode domain --domain notes.example.com --email you@example.com
 ```
 
 When the installer finishes, it prints your live URL (`https://<your-domain>`), your Hosting Portal URL (`https://<your-domain>/hosting`), and the path to `.env` (`chmod 600`), where `HOST_ADMIN_TOKEN` is stored.
@@ -75,7 +75,7 @@ On first launch, Yesson displays the **Startup Mode Picker** so you never accide
 
 ### Windows Desktop App (1-Click Auto-Updating)
 
-1. Download **`Yesson_<version>_x64-setup.exe`** (recommended per-user NSIS installer — no Windows UAC admin prompt required) or the `.msi` installer from [GitHub Releases](https://github.com/HoThanhKhoi/Yesson/releases/latest).
+1. Download **`Yesson_<version>_x64-setup.exe`** (recommended per-user NSIS installer — no Windows UAC admin prompt required) or the `.msi` installer from [GitHub Releases](https://github.com/patthecat2x3/Yesson/releases/latest).
 2. Optional checksum verification in PowerShell against `SHA256SUMS.txt`:
    ```powershell
    Get-FileHash .\Yesson_2.1.0_x64-setup.exe -Algorithm SHA256
@@ -96,7 +96,7 @@ Recommended if your server uses standard HTTPS (Caddy Let's Encrypt, Tailscale H
 
 #### Option 2: Native Signed Android `.apk` (GitHub Releases)
 
-1. On your Android phone, open [GitHub Releases](https://github.com/HoThanhKhoi/Yesson/releases/latest) and download **`yesson-<version>-android.apk`**.
+1. On your Android phone, open [GitHub Releases](https://github.com/patthecat2x3/Yesson/releases/latest) and download **`yesson-<version>-android.apk`**.
 2. Tap the downloaded `.apk` to install (grant **Install unknown apps** for your browser once when prompted by Android).
 3. Launch Yesson, choose **Connect to Always-On Server**, enter `https://<your-domain>`, and sign in.
 4. **Updating Android `.apk`:** Open **Settings → About & Updates** (or tap the subtle update banner) → tap **Download Update APK**. Because releases are signed with one consistent Android keystore, installing the new `.apk` updates in place while preserving your local session and settings.
@@ -168,7 +168,7 @@ Configuring signing keys once lets `.github/workflows/release.yml` automatically
    ```json
    "updater": {
      "pubkey": "<contents of yesson-updater.key.pub>",
-     "endpoints": ["https://github.com/HoThanhKhoi/Yesson/releases/latest/download/latest.json"]
+     "endpoints": ["https://github.com/patthecat2x3/Yesson/releases/latest/download/latest.json"]
    }
    ```
 3. Copy the **private key** contents (`Get-Content -Raw "$keyDir\yesson-updater.key"`) into GitHub Secret **`TAURI_SIGNING_PRIVATE_KEY`**, and its password (if set) into **`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`**.

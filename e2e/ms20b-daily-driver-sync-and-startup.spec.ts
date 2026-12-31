@@ -201,7 +201,7 @@ async function installMockTauriInternals(
         latestVersion: '2.2.0',
         releaseNotes: 'Verified stable release update.',
         downloadUrl:
-          'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.2.0/Yesson_2.2.0_x64-setup.exe',
+          'https://github.com/patthecat2x3/Yesson/releases/download/v2.2.0/Yesson_2.2.0_x64-setup.exe',
         sha256: 'a'.repeat(64),
       };
 

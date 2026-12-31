@@ -50,9 +50,9 @@ function clampPort(raw: number, fallback: number): number {
   return Number.isInteger(raw) && raw >= 1 && raw <= 65535 ? raw : fallback;
 }
 
-export const DEFAULT_STABLE_VERSION = '2.1.0';
-export const DEFAULT_GHCR_SERVER_REPO = 'ghcr.io/hothanhkhoi/yesson-server';
-export const DEFAULT_GHCR_MCP_REPO = 'ghcr.io/hothanhkhoi/yesson-mcp';
+export const DEFAULT_STABLE_VERSION = '2.1.1';
+export const DEFAULT_GHCR_SERVER_REPO = 'ghcr.io/patthecat2x3/yesson-server';
+export const DEFAULT_GHCR_MCP_REPO = 'ghcr.io/patthecat2x3/yesson-mcp';
 
 function normalizeReleaseTag(rawVersion: string): string {
   const cleaned = rawVersion.trim() || DEFAULT_STABLE_VERSION;
@@ -69,9 +69,9 @@ export function getAlwaysOnEasyInstallCommands(version = DEFAULT_STABLE_VERSION)
   return {
     tag,
     linuxOneLiner:
-      'curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash',
+      'curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash',
     windowsOneLiner:
-      'irm https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.ps1 | iex',
+      'irm https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.ps1 | iex',
     updateCommandLinux: 'sudo yesson-update',
   };
 }

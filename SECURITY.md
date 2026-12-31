@@ -23,7 +23,7 @@ Security patches and advisories are actively maintained for the following versio
 Use our private reporting channel:
 
 - **Primary Channel — GitHub Private Vulnerability Reporting:**
-  Submit a confidential report at [https://github.com/HoThanhKhoi/Yesson/security/advisories/new](https://github.com/HoThanhKhoi/Yesson/security/advisories/new).
+  Submit a confidential report at [https://github.com/patthecat2x3/Yesson/security/advisories/new](https://github.com/patthecat2x3/Yesson/security/advisories/new).
 
 ### What to Include in Your Report
 

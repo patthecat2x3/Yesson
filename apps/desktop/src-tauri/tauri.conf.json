@@ -1,6 +1,6 @@
 {
   "productName": "Yesson",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "identifier": "dev.yesson.desktop",
   "build": {
     "beforeDevCommand": "pnpm --filter @yesson/web dev",
@@ -52,7 +52,7 @@
     },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhBQkFEQUFDNDk2QzFDRTgKUldUb0hHeEpyTnE2aXBTNEtkbjVWZ0wrV3U0YW9jUk41aHNrZHlKdy9pVVFaTEM1UGlHdy9WQ2wK",
-      "endpoints": ["https://github.com/HoThanhKhoi/Yesson/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/patthecat2x3/Yesson/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }

@@ -312,7 +312,7 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
     expect(tauriConf.bundle?.createUpdaterArtifacts).toBe(true);
     expect(tauriConf.bundle?.windows?.nsis?.installMode).toBe('currentUser');
     expect(tauriConf.plugins?.updater?.endpoints).toContain(
-      'https://github.com/HoThanhKhoi/Yesson/releases/latest/download/latest.json',
+      'https://github.com/patthecat2x3/Yesson/releases/latest/download/latest.json',
     );
     expect(typeof tauriConf.plugins?.updater?.pubkey).toBe('string');
 
@@ -337,10 +337,10 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
     // 3. Safe GitHub Release download URL validation
     expect(
       isSafeReleaseDownloadUrl(
-        'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk',
+        'https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk',
       ),
     ).toBe(true);
-    expect(isSafeReleaseDownloadUrl('http://github.com/HoThanhKhoi/Yesson/file.apk')).toBe(false);
+    expect(isSafeReleaseDownloadUrl('http://github.com/patthecat2x3/Yesson/file.apk')).toBe(false);
     expect(isSafeReleaseDownloadUrl('https://evil.example/yesson.apk')).toBe(false);
     expect(isSafeReleaseDownloadUrl('javascript:alert(1)')).toBe(false);
 
@@ -379,7 +379,7 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
         latestVersion: '2.1.0',
         releaseNotes: 'Auto-update ready',
         downloadUrl:
-          'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe',
+          'https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/Yesson_2.1.0_x64-setup.exe',
         sha256: null,
       })
       .mockResolvedValueOnce(true);
@@ -432,7 +432,7 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
       latestVersion: '2.1.0',
       releaseNotes: 'Android APK update',
       downloadUrl:
-        'https://github.com/HoThanhKhoi/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk',
+        'https://github.com/patthecat2x3/Yesson/releases/download/v2.1.0/yesson-2.1.0-android.apk',
       sha256: 'abcd1234',
     });
 

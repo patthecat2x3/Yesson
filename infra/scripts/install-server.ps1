@@ -20,7 +20,7 @@ param(
     [string]$Email = "",
     [switch]$TailscaleFunnel,
     [string]$TunnelToken = "",
-    [string]$Version = "v2.1.0",
+    [string]$Version = "v2.1.1",
     [string]$InstallDir = "$env:LOCALAPPDATA\Yesson-Server",
     [ValidateSet("low", "medium", "high", "extreme")]
     [string]$SecurityPreset = "medium",
@@ -29,7 +29,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoRawBase = if ($env:YESSON_RAW_BASE) { $env:YESSON_RAW_BASE } else { "https://raw.githubusercontent.com/HoThanhKhoi/Yesson" }
+$RepoRawBase = if ($env:YESSON_RAW_BASE) { $env:YESSON_RAW_BASE } else { "https://raw.githubusercontent.com/patthecat2x3/Yesson" }
 
 function New-RandomHex {
     param([int]$ByteLength = 32)
@@ -241,13 +241,13 @@ function Set-EnvVal([string]$Key, [string]$Val) {
     [System.IO.File]::WriteAllText($envPath, (($out -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 }
 
-$prevVersion = Get-EnvVal "YESSON_VERSION" "v2.1.0"
+$prevVersion = Get-EnvVal "YESSON_VERSION" "v2.1.1"
 $mode = Get-EnvVal "YESSON_INSTALL_MODE" "tailscale"
 $pgUser = Get-EnvVal "POSTGRES_USER" "yesson"
 $pgDb = Get-EnvVal "POSTGRES_DB" "yesson"
 
 if ([string]::IsNullOrWhiteSpace($TargetVersion)) {
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/HoThanhKhoi/Yesson/releases/latest" -Headers @{ Accept = "application/vnd.github+json" }
+    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/patthecat2x3/Yesson/releases/latest" -Headers @{ Accept = "application/vnd.github+json" }
     $TargetVersion = "$($rel.tag_name)".Trim()
 }
 if ($TargetVersion -notmatch '^v\d+\.\d+\.\d+$') {

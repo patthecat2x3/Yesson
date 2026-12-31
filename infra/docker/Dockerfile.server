@@ -56,12 +56,12 @@ RUN pnpm --filter @yesson/server... build \
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS runtime
 
-ARG APP_VERSION=2.1.0
+ARG APP_VERSION=2.1.1
 
 LABEL org.opencontainers.image.title="yesson-server" \
       org.opencontainers.image.description="Yesson self-hosted server (hardened least-privilege runtime)" \
       org.opencontainers.image.version="${APP_VERSION}" \
-      org.opencontainers.image.source="https://github.com/HoThanhKhoi/Yesson" \
+      org.opencontainers.image.source="https://github.com/patthecat2x3/Yesson" \
       org.opencontainers.image.licenses="MIT"
 
 # Install OSI-licensed PostgreSQL 17 client (pg_dump/pg_restore) + rclone (MIT) for

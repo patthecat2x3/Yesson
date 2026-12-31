@@ -7,12 +7,12 @@
 #   - Home Mini-PC / Linux NAS behind CGNAT (Zero-Port-Forward Tailscale or Cloudflare Tunnel)
 #
 # Quick start:
-#   curl -fsSL https://raw.githubusercontent.com/HoThanhKhoi/Yesson/main/infra/scripts/install-server.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash
 
 set -euo pipefail
 
-REPO_RAW_BASE="${YESSON_RAW_BASE:-https://raw.githubusercontent.com/HoThanhKhoi/Yesson}"
-YESSON_VERSION="${YESSON_VERSION:-v2.1.0}"
+REPO_RAW_BASE="${YESSON_RAW_BASE:-https://raw.githubusercontent.com/patthecat2x3/Yesson}"
+YESSON_VERSION="${YESSON_VERSION:-v2.1.1}"
 INSTALL_DIR="${YESSON_INSTALL_DIR:-/opt/yesson}"
 MODE=""
 DOMAIN=""
@@ -35,7 +35,7 @@ Options:
   --email <email>                       Let's Encrypt ACME email (required for --mode domain)
   --tailscale-funnel                    Use public Tailscale Funnel instead of private Tailscale Serve
   --tunnel-token <token>                Cloudflare Zero Trust Tunnel token (for --mode cloudflare)
-  --version <vX.Y.Z>                    Pinned GHCR stable release tag (default: v2.1.0)
+  --version <vX.Y.Z>                    Pinned GHCR stable release tag (default: v2.1.1)
   --dir <path>                          Install directory (default: /opt/yesson)
   --preset <low|medium|high|extreme>    Security preset (default: medium)
   --non-interactive                     Fail instead of prompting if required inputs are missing
