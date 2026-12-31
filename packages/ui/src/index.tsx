@@ -78,7 +78,40 @@ export {
   writeStoredDialogSize,
 } from './dialog.js';
 
-export { Select, type SelectOption, type SelectProps } from './select.js';
+export { Select, type SelectOption, type SelectProps, type SelectSize } from './select.js';
+
+export { Input, type InputProps, type InputSize, Textarea, type TextareaProps } from './input.js';
+
+export {
+  Checkbox,
+  type CheckboxProps,
+  RadioGroup,
+  type RadioGroupOption,
+  type RadioGroupProps,
+} from './checkbox.js';
+
+export {
+  SettingRow,
+  type SettingRowProps,
+  SettingSection,
+  type SettingSectionProps,
+} from './settings-layout.js';
+
+export {
+  Badge,
+  type BadgeProps,
+  type BadgeVariant,
+  Callout,
+  type CalloutProps,
+  type CalloutVariant,
+  CodeBlock,
+  type CodeBlockProps,
+  EmptyState,
+  type EmptyStateProps,
+  type TabOption,
+  Tabs,
+  type TabsProps,
+} from './feedback.js';
 
 export { Switch, type SwitchProps } from './switch.js';
 

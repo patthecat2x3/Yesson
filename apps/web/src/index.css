@@ -26,6 +26,11 @@
   --yesson-danger-bg: rgba(201, 55, 55, 0.1);
   --yesson-topbar-height: 44px;
   --yesson-tabbar-height: 0px;
+  --yesson-radius-xs: 4px;
+  --yesson-radius-sm: 6px;
+  --yesson-radius-md: 8px;
+  --yesson-radius-lg: 10px;
+  --yesson-radius-xl: 12px;
   --yesson-radius-popover: 10px;
   --yesson-shadow-popover: 0 8px 24px rgba(15, 15, 15, 0.1), 0 0 0 1px rgba(15, 15, 15, 0.08);
   --yesson-shadow-modal: 0 20px 52px rgba(15, 15, 15, 0.18), 0 0 0 1px rgba(15, 15, 15, 0.09);
@@ -80,15 +85,26 @@
   --yesson-badge-teamspace-bg: rgba(13, 148, 136, 0.12);
   --yesson-badge-teamspace-fg: #0f625c;
   --yesson-badge-teamspace-border: rgba(13, 148, 136, 0.35);
+  --yesson-status-ok-bg: rgba(47, 112, 78, 0.1);
+  --yesson-status-ok-fg: #1f5c3d;
+  --yesson-status-ok-border: rgba(47, 112, 78, 0.35);
+  --yesson-status-ok-dot: #22c55e;
   --yesson-status-warn-bg: rgba(217, 119, 6, 0.1);
   --yesson-status-warn-fg: #854d0e;
   --yesson-status-warn-border: rgba(217, 119, 6, 0.5);
+  --yesson-status-warn-dot: #f59e0b;
   --yesson-status-critical-bg: rgba(220, 38, 38, 0.08);
   --yesson-status-critical-fg: #991b1b;
   --yesson-status-critical-border: #dc2626;
+  --yesson-status-critical-dot: #ef4444;
   --yesson-status-info-bg: rgba(37, 99, 235, 0.08);
   --yesson-status-info-fg: #1e40af;
   --yesson-status-info-border: #2563eb;
+  --yesson-status-info-dot: #3b82f6;
+  --yesson-status-neutral-bg: rgba(55, 53, 47, 0.06);
+  --yesson-status-neutral-fg: #63625e;
+  --yesson-status-neutral-border: rgba(15, 15, 15, 0.12);
+  --yesson-status-neutral-dot: #9b9a97;
   --yesson-status-row-bg: rgba(255, 255, 255, 0.78);
 }
 
@@ -159,15 +175,26 @@
   --yesson-badge-teamspace-bg: rgba(45, 212, 191, 0.15);
   --yesson-badge-teamspace-fg: #5eead4;
   --yesson-badge-teamspace-border: rgba(45, 212, 191, 0.45);
+  --yesson-status-ok-bg: rgba(99, 185, 134, 0.14);
+  --yesson-status-ok-fg: #86efac;
+  --yesson-status-ok-border: rgba(99, 185, 134, 0.45);
+  --yesson-status-ok-dot: #4ade80;
   --yesson-status-warn-bg: rgba(251, 191, 36, 0.14);
   --yesson-status-warn-fg: #fcd34d;
   --yesson-status-warn-border: rgba(251, 191, 36, 0.5);
+  --yesson-status-warn-dot: #fbbf24;
   --yesson-status-critical-bg: rgba(248, 113, 113, 0.14);
   --yesson-status-critical-fg: #fca5a5;
   --yesson-status-critical-border: rgba(248, 113, 113, 0.55);
+  --yesson-status-critical-dot: #f87171;
   --yesson-status-info-bg: rgba(96, 165, 250, 0.14);
   --yesson-status-info-fg: #93c5fd;
   --yesson-status-info-border: rgba(96, 165, 250, 0.55);
+  --yesson-status-info-dot: #60a5fa;
+  --yesson-status-neutral-bg: rgba(255, 255, 255, 0.06);
+  --yesson-status-neutral-fg: #a3a3a0;
+  --yesson-status-neutral-border: rgba(255, 255, 255, 0.14);
+  --yesson-status-neutral-dot: #8c8c89;
   --yesson-status-row-bg: rgba(0, 0, 0, 0.28);
 }
 

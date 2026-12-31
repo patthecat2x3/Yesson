@@ -3,12 +3,13 @@ import type { ComponentPropsWithRef, CSSProperties, HTMLAttributes } from 'react
 import { cn } from './utils.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'ghost' | 'destructive';
-export type ButtonSize = 'xs' | 'sm' | 'md';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ComponentPropsWithRef<'button'> {
   asChild?: boolean | undefined;
   variant?: ButtonVariant | undefined;
   size?: ButtonSize | undefined;
+  'data-testid'?: string | undefined;
 }
 
 export function Button({
@@ -22,9 +23,10 @@ export function Button({
   const Comp = asChild ? Slot : 'button';
 
   const sizeClasses: Record<ButtonSize, string> = {
-    xs: 'h-6 px-2 text-[11px] rounded-[5px] gap-1',
-    sm: 'h-7 px-2.5 text-xs rounded-[6px] gap-1.5',
-    md: 'h-8 px-3 text-[13px] rounded-[6px] gap-1.5',
+    xs: 'h-6 px-2 text-[11px] rounded-[var(--yesson-radius-xs,4px)] gap-1',
+    sm: 'h-7 px-2.5 text-xs rounded-[var(--yesson-radius-sm,6px)] gap-1.5',
+    md: 'h-8 px-3 text-[13px] rounded-[var(--yesson-radius-sm,6px)] gap-1.5',
+    lg: 'h-9 px-3.5 text-sm rounded-[var(--yesson-radius-sm,6px)] gap-2',
   };
 
   const variantClasses: Record<ButtonVariant, string> = {
@@ -61,7 +63,7 @@ export function Button({
   return (
     <Comp
       className={cn(
-        'inline-flex shrink-0 whitespace-nowrap items-center justify-center transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
+        'inline-flex min-w-0 max-w-full shrink-0 overflow-hidden whitespace-nowrap items-center justify-center transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
         sizeClasses[size],
         variantClasses[variant],
         className,

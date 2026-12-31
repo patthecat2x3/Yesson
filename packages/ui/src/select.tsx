@@ -11,12 +11,16 @@ export interface SelectOption<T extends string = string> {
   disabled?: boolean | undefined;
 }
 
+export type SelectSize = 'sm' | 'md' | 'lg';
+
 export interface SelectProps<T extends string = string> {
   value: T;
   onValueChange: (value: T) => void;
   options: readonly SelectOption<T>[];
   placeholder?: string | undefined;
   disabled?: boolean | undefined;
+  size?: SelectSize | undefined;
+  fullWidth?: boolean | undefined;
   className?: string | undefined;
   contentClassName?: string | undefined;
   'data-testid'?: string | undefined;
@@ -25,12 +29,20 @@ export interface SelectProps<T extends string = string> {
   id?: string | undefined;
 }
 
+const SELECT_SIZE_CLASSES: Record<SelectSize, string> = {
+  sm: 'h-7 px-2.5 text-xs',
+  md: 'h-8 px-2.5 text-[13px]',
+  lg: 'h-9 px-3 text-sm',
+};
+
 export function Select<T extends string = string>({
   value,
   onValueChange,
   options,
   placeholder = 'Select…',
   disabled = false,
+  size = 'sm',
+  fullWidth = false,
   className,
   contentClassName,
   'data-testid': testId,
@@ -142,7 +154,9 @@ export function Select<T extends string = string>({
         onKeyDown={handleTriggerKeyDown}
         onClick={() => !disabled && setOpen((v) => !v)}
         className={cn(
-          'inline-flex h-7 items-center justify-between gap-2 rounded-[6px] border px-2.5 text-xs transition-[background-color,border-color,color] duration-120 yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
+          'inline-flex min-w-0 items-center justify-between gap-2 rounded-[var(--yesson-radius-sm,6px)] border transition-[background-color,border-color,color] duration-120 yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
+          SELECT_SIZE_CLASSES[size],
+          fullWidth && 'w-full',
           className,
         )}
         style={{
