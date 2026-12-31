@@ -3,6 +3,7 @@ import type {
   AutomationValueSpec,
   ButtonAction,
 } from '@yesson/contracts';
+import { Select } from '@yesson/ui';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { ClientCollection } from './types';
 
@@ -130,32 +131,30 @@ export function ButtonActionEditor({
         <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
           Steps ({actions.length})
         </span>
-        <select
+        <Select
           aria-label="Add button step"
           data-testid="button-action-add-select"
           disabled={disabled}
           value=""
-          onChange={(e) => {
-            const nextType = e.target.value as SupportedButtonActionType;
+          placeholder="+ Add step…"
+          onValueChange={(nextType) => {
             if (!nextType) return;
-            onChange([...actions, createDefaultButtonAction(nextType, collection)]);
+            onChange([
+              ...actions,
+              createDefaultButtonAction(nextType as SupportedButtonActionType, collection),
+            ]);
           }}
-          className="h-7 rounded-[6px] border px-2 text-[11px] focus:outline-none"
-          style={{
-            backgroundColor: 'var(--yesson-bg)',
-            borderColor: 'var(--yesson-border-strong)',
-            color: 'var(--yesson-text)',
-          }}
-        >
-          <option value="">+ Add step…</option>
-          <option value="edit_property">Edit property</option>
-          <option value="add_page">Add page to database</option>
-          <option value="edit_pages">Edit pages in database</option>
-          <option value="send_notification">Send notification</option>
-          <option value="send_webhook">Send webhook</option>
-          <option value="show_confirmation">Show confirmation</option>
-          <option value="open_page">Open page</option>
-        </select>
+          options={[
+            { value: 'edit_property', label: 'Edit property' },
+            { value: 'add_page', label: 'Add page to database' },
+            { value: 'edit_pages', label: 'Edit pages in database' },
+            { value: 'send_notification', label: 'Send notification' },
+            { value: 'send_webhook', label: 'Send webhook' },
+            { value: 'show_confirmation', label: 'Show confirmation' },
+            { value: 'open_page', label: 'Open page' },
+          ]}
+          className="h-7 min-w-[140px] text-[11px]"
+        />
       </div>
 
       {actions.length === 0 && (
@@ -233,32 +232,22 @@ export function ButtonActionEditor({
                   return (
                     <div key={aIdx} className="space-y-1">
                       <div className="flex items-center gap-1">
-                        <select
+                        <Select
                           aria-label="Target property"
                           data-testid={`button-action-edit-prop-${idx}-${aIdx}`}
                           disabled={disabled}
                           value={asgn.property}
-                          onChange={(e) => patchAssignment({ property: e.target.value })}
-                          className="h-6 min-w-0 flex-1 rounded border px-1.5 text-[11px]"
-                          style={{
-                            backgroundColor: 'var(--yesson-bg)',
-                            borderColor: 'var(--yesson-border-strong)',
-                            color: 'var(--yesson-text)',
-                          }}
-                        >
-                          {editableProps.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
-                        <select
+                          onValueChange={(val) => patchAssignment({ property: val })}
+                          options={editableProps.map((p) => ({ value: p.id, label: p.name }))}
+                          className="h-6 min-w-0 flex-1 text-[11px]"
+                        />
+                        <Select
                           aria-label="Value mode"
                           data-testid={`button-action-edit-mode-${idx}-${aIdx}`}
                           disabled={disabled}
                           value={asgn.value.mode}
-                          onChange={(e) => {
-                            const mode = e.target.value as AutomationValueSpec['mode'];
+                          onValueChange={(rawMode) => {
+                            const mode = rawMode as AutomationValueSpec['mode'];
                             const nextSpec: AutomationValueSpec =
                               mode === 'dynamic'
                                 ? { mode: 'dynamic', token: 'today' }
@@ -267,17 +256,13 @@ export function ButtonActionEditor({
                                   : { mode: 'static', value: '' };
                             patchAssignment({ value: nextSpec });
                           }}
-                          className="h-6 rounded border px-1 text-[11px]"
-                          style={{
-                            backgroundColor: 'var(--yesson-bg)',
-                            borderColor: 'var(--yesson-border-strong)',
-                            color: 'var(--yesson-text)',
-                          }}
-                        >
-                          <option value="static">Static</option>
-                          <option value="dynamic">Dynamic</option>
-                          <option value="formula">Formula</option>
-                        </select>
+                          options={[
+                            { value: 'static', label: 'Static' },
+                            { value: 'dynamic', label: 'Dynamic' },
+                            { value: 'formula', label: 'Formula' },
+                          ]}
+                          className="h-6 min-w-[82px] text-[11px]"
+                        />
                         <button
                           type="button"
                           aria-label="Remove assignment"
@@ -295,31 +280,26 @@ export function ButtonActionEditor({
                         </button>
                       </div>
                       {asgn.value.mode === 'dynamic' ? (
-                        <select
+                        <Select
                           aria-label="Dynamic token"
                           disabled={disabled}
                           value={asgn.value.token}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             patchAssignment({
                               value: {
                                 mode: 'dynamic',
-                                token: e.target.value as
-                                  'now' | 'today' | 'trigger_actor' | 'trigger_page',
+                                token: val as 'now' | 'today' | 'trigger_actor' | 'trigger_page',
                               },
                             })
                           }
-                          className="h-6 w-full rounded border px-1.5 text-[11px]"
-                          style={{
-                            backgroundColor: 'var(--yesson-bg)',
-                            borderColor: 'var(--yesson-border-strong)',
-                            color: 'var(--yesson-text)',
-                          }}
-                        >
-                          <option value="now">@now</option>
-                          <option value="today">@today</option>
-                          <option value="trigger_actor">@trigger_actor</option>
-                          <option value="trigger_page">@trigger_page</option>
-                        </select>
+                          options={[
+                            { value: 'now', label: '@now' },
+                            { value: 'today', label: '@today' },
+                            { value: 'trigger_actor', label: '@trigger_actor' },
+                            { value: 'trigger_page', label: '@trigger_page' },
+                          ]}
+                          className="h-6 w-full text-[11px]"
+                        />
                       ) : asgn.value.mode === 'formula' ? (
                         <input
                           data-testid={`button-action-edit-val-${idx}-${aIdx}`}
@@ -387,26 +367,17 @@ export function ButtonActionEditor({
 
             {action.type === 'add_page' && (
               <div className="space-y-1.5">
-                <select
+                <Select
                   aria-label="Target database"
                   disabled={disabled}
                   value={action.target_collection_id ?? collection.id}
-                  onChange={(e) =>
-                    updateAt(idx, { ...action, target_collection_id: e.target.value })
-                  }
-                  className="h-6 w-full rounded border px-1.5 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-border-strong)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  {allCollections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title || 'Untitled Database'}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(val) => updateAt(idx, { ...action, target_collection_id: val })}
+                  options={allCollections.map((c) => ({
+                    value: c.id,
+                    label: c.title || 'Untitled Database',
+                  }))}
+                  className="h-6 w-full text-[11px]"
+                />
                 <input
                   data-testid={`button-action-add-page-title-${idx}`}
                   disabled={disabled}
@@ -434,13 +405,13 @@ export function ButtonActionEditor({
                 );
                 return (
                   <div className="space-y-1.5">
-                    <select
+                    <Select
                       aria-label="Target database"
                       disabled={disabled}
                       value={action.target_collection_id ?? collection.id}
-                      onChange={(e) => {
+                      onValueChange={(nextColId) => {
                         const nextCol =
-                          allCollections.find((c) => c.id === e.target.value) ?? collection;
+                          allCollections.find((c) => c.id === nextColId) ?? collection;
                         const first =
                           nextCol.properties.find(
                             (p) =>
@@ -451,7 +422,7 @@ export function ButtonActionEditor({
                           ) ?? nextCol.properties[0];
                         updateAt(idx, {
                           ...action,
-                          target_collection_id: e.target.value,
+                          target_collection_id: nextColId,
                           assignments: [
                             {
                               property: first?.id ?? 'Name',
@@ -460,46 +431,29 @@ export function ButtonActionEditor({
                           ],
                         });
                       }}
-                      className="h-6 w-full rounded border px-1.5 text-[11px]"
-                      style={{
-                        backgroundColor: 'var(--yesson-bg)',
-                        borderColor: 'var(--yesson-border-strong)',
-                        color: 'var(--yesson-text)',
-                      }}
-                    >
-                      {allCollections.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title || 'Untitled Database'}
-                        </option>
-                      ))}
-                    </select>
+                      options={allCollections.map((c) => ({
+                        value: c.id,
+                        label: c.title || 'Untitled Database',
+                      }))}
+                      className="h-6 w-full text-[11px]"
+                    />
                     {action.assignments.map((asgn, aIdx) => (
                       <div key={aIdx} className="flex items-center gap-1">
-                        <select
+                        <Select
                           aria-label="Target property"
                           disabled={disabled}
                           value={asgn.property}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             updateAt(idx, {
                               ...action,
                               assignments: action.assignments.map((item, j) =>
-                                j === aIdx ? { ...item, property: e.target.value } : item,
+                                j === aIdx ? { ...item, property: val } : item,
                               ),
                             })
                           }
-                          className="h-6 min-w-0 flex-1 rounded border px-1 text-[11px]"
-                          style={{
-                            backgroundColor: 'var(--yesson-bg)',
-                            borderColor: 'var(--yesson-border-strong)',
-                            color: 'var(--yesson-text)',
-                          }}
-                        >
-                          {targetEditable.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </select>
+                          options={targetEditable.map((p) => ({ value: p.id, label: p.name }))}
+                          className="h-6 min-w-0 flex-1 text-[11px]"
+                        />
                         <input
                           disabled={disabled}
                           value={String(
@@ -620,55 +574,42 @@ export function ButtonActionEditor({
             {action.type === 'open_page' && (
               <div className="space-y-1">
                 <div className="grid grid-cols-2 gap-1">
-                  <select
+                  <Select
                     aria-label="Open page target"
                     data-testid={`button-action-open-target-${idx}`}
                     disabled={disabled}
                     value={action.target === 'new_page' ? '__new_page__' : (action.page_id ?? '')}
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    onValueChange={(val) => {
                       if (val === '__new_page__') {
                         updateAt(idx, { ...action, target: 'new_page', page_id: null });
                       } else {
                         updateAt(idx, { ...action, target: 'specific', page_id: val || null });
                       }
                     }}
-                    className="h-6 rounded border px-1 text-[11px]"
-                    style={{
-                      backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-border-strong)',
-                      color: 'var(--yesson-text)',
-                    }}
-                  >
-                    <option value="__new_page__">New page created above</option>
-                    {allRowOptions.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
+                    options={[
+                      { value: '__new_page__', label: 'New page created above' },
+                      ...allRowOptions.map((opt) => ({ value: opt.id, label: opt.label })),
+                    ]}
+                    className="h-6 w-full text-[11px]"
+                  />
+                  <Select
                     aria-label="Open page mode"
                     data-testid={`button-action-open-peek-${idx}`}
                     disabled={disabled}
                     value={action.peek ?? 'side'}
-                    onChange={(e) =>
+                    onValueChange={(val) =>
                       updateAt(idx, {
                         ...action,
-                        peek: e.target.value as 'side' | 'center' | 'full',
+                        peek: val as 'side' | 'center' | 'full',
                       })
                     }
-                    className="h-6 rounded border px-1 text-[11px]"
-                    style={{
-                      backgroundColor: 'var(--yesson-bg)',
-                      borderColor: 'var(--yesson-border-strong)',
-                      color: 'var(--yesson-text)',
-                    }}
-                  >
-                    <option value="side">Side peek</option>
-                    <option value="center">Center peek</option>
-                    <option value="full">Full page</option>
-                  </select>
+                    options={[
+                      { value: 'side', label: 'Side peek' },
+                      { value: 'center', label: 'Center peek' },
+                      { value: 'full', label: 'Full page' },
+                    ]}
+                    className="h-6 w-full text-[11px]"
+                  />
                 </div>
               </div>
             )}

@@ -1,7 +1,7 @@
 import type { DatabaseFilter, FilterCondition, FilterOperator } from '@yesson/contracts';
-import { pushEscapeHandler } from '@yesson/ui';
+import { Button, Dialog, Select } from '@yesson/ui';
 import { FolderPlus, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   type ClientPropertyDef,
   FILTER_OPERATOR_LABELS,
@@ -138,33 +138,41 @@ function FilterGroupEditor({
   return (
     <div
       data-testid={`filter-group-${pathPrefix}`}
-      className={`space-y-2 rounded-lg border p-3 ${
+      className="space-y-2 rounded-lg border p-3"
+      style={
         depth === 0
-          ? 'border-neutral-200 bg-neutral-50/50 dark:border-neutral-700 dark:bg-neutral-900/50'
-          : 'border-blue-300/60 bg-blue-50/30 dark:border-blue-700/60 dark:bg-blue-950/20'
-      }`}
+          ? {
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }
+          : {
+              borderColor: 'var(--yesson-accent)',
+              backgroundColor: 'var(--yesson-accent-subtle)',
+            }
+      }
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-neutral-500">Match</span>
-          <select
+          <span style={{ color: 'var(--yesson-text-muted)' }}>Match</span>
+          <Select
+            aria-label="Filter group combinator"
             data-testid={`filter-combinator-${pathPrefix}`}
             value={group.combinator}
-            onChange={(e) =>
-              onChange({ ...group, combinator: e.target.value === 'or' ? 'or' : 'and' })
-            }
-            className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-xs font-semibold uppercase dark:border-neutral-600 dark:bg-neutral-800"
-          >
-            <option value="and">AND</option>
-            <option value="or">OR</option>
-          </select>
-          <span className="text-neutral-500">of the following rules:</span>
+            onValueChange={(v) => onChange({ ...group, combinator: v === 'or' ? 'or' : 'and' })}
+            options={[
+              { value: 'and', label: 'AND' },
+              { value: 'or', label: 'OR' },
+            ]}
+            className="h-7 min-w-[76px] text-xs font-semibold uppercase"
+          />
+          <span style={{ color: 'var(--yesson-text-muted)' }}>of the following rules:</span>
         </div>
         {onRemoveSelf && (
           <button
             type="button"
             onClick={onRemoveSelf}
-            className="rounded p-1 text-neutral-400 hover:bg-red-500/10 hover:text-red-500"
+            className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+            style={{ color: 'var(--yesson-text-muted)' }}
             title="Remove group"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -201,100 +209,94 @@ function FilterGroupEditor({
             <div
               key={childPath}
               data-testid={`filter-rule-${childPath}`}
-              className="flex flex-wrap items-center gap-2 rounded-md border border-neutral-200 bg-white p-2 dark:border-neutral-700 dark:bg-neutral-900"
+              className="flex flex-wrap items-center gap-2 rounded-md border p-2"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg)',
+              }}
             >
-              <span className="w-10 text-center text-[11px] font-medium uppercase text-neutral-400">
+              <span
+                className="w-10 text-center text-[11px] font-medium uppercase"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
                 {idx === 0 ? 'Where' : group.combinator}
               </span>
 
-              <select
+              <Select
+                aria-label="Filter property"
                 data-testid={`filter-prop-${childPath}`}
                 value={child.property_id}
-                onChange={(e) => {
-                  const nextProp = properties.find((p) => p.id === e.target.value);
+                onValueChange={(nextPropId) => {
+                  const nextProp = properties.find((p) => p.id === nextPropId);
                   const nextOps = nextProp
                     ? getOperatorsForPropertyType(nextProp.type)
                     : ['equals'];
                   updateChild(idx, {
-                    property_id: e.target.value,
+                    property_id: nextPropId,
                     operator: nextOps[0] as FilterOperator,
                     value: nextProp?.type === 'checkbox' ? true : '',
                   });
                 }}
-                className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-              >
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={properties.map((p) => ({ value: p.id, label: p.name }))}
+                className="h-7 min-w-[116px] text-xs"
+              />
 
-              <select
+              <Select
+                aria-label="Filter operator"
                 data-testid={`filter-op-${childPath}`}
                 value={child.operator}
-                onChange={(e) =>
+                onValueChange={(op) =>
                   updateChild(idx, {
                     ...child,
-                    operator: e.target.value as FilterOperator,
+                    operator: op as FilterOperator,
                   })
                 }
-                className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-              >
-                {operators.map((op) => (
-                  <option key={op} value={op}>
-                    {FILTER_OPERATOR_LABELS[op]}
-                  </option>
-                ))}
-              </select>
+                options={operators.map((op) => ({
+                  value: op,
+                  label: FILTER_OPERATOR_LABELS[op],
+                }))}
+                className="h-7 min-w-[120px] text-xs"
+              />
 
               {needsValue && prop && (
                 <>
                   {prop.type === 'checkbox' ? (
-                    <select
+                    <Select
+                      aria-label="Filter checkbox value"
                       data-testid={`filter-val-${childPath}`}
                       value={String(child.value ?? 'true')}
-                      onChange={(e) =>
-                        updateChild(idx, { ...child, value: e.target.value === 'true' })
-                      }
-                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                    >
-                      <option value="true">Checked</option>
-                      <option value="false">Unchecked</option>
-                    </select>
+                      onValueChange={(v) => updateChild(idx, { ...child, value: v === 'true' })}
+                      options={[
+                        { value: 'true', label: 'Checked' },
+                        { value: 'false', label: 'Unchecked' },
+                      ]}
+                      className="h-7 min-w-[110px] text-xs"
+                    />
                   ) : (child.operator === 'status_group_equals' ||
                       child.operator === 'status_group_does_not_equal') &&
                     statusCfg ? (
-                    <select
+                    <Select
+                      aria-label="Filter status group"
                       data-testid={`filter-val-${childPath}`}
                       value={String(child.value ?? '')}
-                      onChange={(e) => updateChild(idx, { ...child, value: e.target.value })}
-                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                    >
-                      <option value="">Choose group...</option>
-                      {statusCfg.groups.map((g) => (
-                        <option key={g.key} value={g.key}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(v) => updateChild(idx, { ...child, value: v })}
+                      placeholder="Choose group..."
+                      options={statusCfg.groups.map((g) => ({ value: g.key, label: g.name }))}
+                      className="h-7 min-w-[130px] text-xs"
+                    />
                   ) : (prop.type === 'select' ||
                       prop.type === 'status' ||
                       prop.type === 'multi_select') &&
                     selectOpts.length > 0 ? (
-                    <select
+                    <Select
+                      aria-label="Filter option value"
                       data-testid={`filter-val-${childPath}`}
                       value={String(child.value ?? '')}
-                      onChange={(e) => updateChild(idx, { ...child, value: e.target.value })}
-                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
-                    >
-                      <option value="">Choose option...</option>
-                      {selectOpts.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.name}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(v) => updateChild(idx, { ...child, value: v })}
+                      placeholder="Choose option..."
+                      options={selectOpts.map((opt) => ({ value: opt.id, label: opt.name }))}
+                      className="h-7 min-w-[130px] text-xs"
+                    />
                   ) : (
                     <input
                       data-testid={`filter-val-${childPath}`}
@@ -312,7 +314,12 @@ function FilterGroupEditor({
                         })
                       }
                       placeholder="Value..."
-                      className="min-w-[120px] flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-600 dark:bg-neutral-800"
+                      className="yesson-input-shell h-7 min-w-[120px] flex-1 rounded-[6px] border px-2 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--yesson-control-border)',
+                        backgroundColor: 'var(--yesson-bg)',
+                        color: 'var(--yesson-text)',
+                      }}
                     />
                   )}
                 </>
@@ -321,7 +328,8 @@ function FilterGroupEditor({
               <button
                 type="button"
                 onClick={() => removeChild(idx)}
-                className="ml-auto rounded p-1 text-neutral-400 hover:bg-red-500/10 hover:text-red-500"
+                className="ml-auto rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
                 title="Remove rule"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -336,7 +344,8 @@ function FilterGroupEditor({
           type="button"
           data-testid={`filter-add-rule-${pathPrefix}`}
           onClick={addRule}
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium yesson-hover cursor-pointer"
+          style={{ color: 'var(--yesson-text-muted)' }}
         >
           <Plus className="h-3.5 w-3.5" />
           Add filter rule
@@ -346,7 +355,8 @@ function FilterGroupEditor({
             type="button"
             data-testid={`filter-add-group-${pathPrefix}`}
             onClick={addNestedGroup}
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium yesson-hover cursor-pointer"
+            style={{ color: 'var(--yesson-accent)' }}
           >
             <FolderPlus className="h-3.5 w-3.5" />
             Add filter group
@@ -365,85 +375,77 @@ export interface FilterModalProps {
 }
 
 export function FilterModal({ filter, properties, onApply, onClose }: FilterModalProps) {
-  const escapeId = useId();
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(
-    () => pushEscapeHandler(`filter-modal-${escapeId}`, () => onCloseRef.current()),
-    [escapeId],
-  );
   const defaultPropId = properties[0]?.id ?? '';
   const [root, setRoot] = useState<FilterGroupNode>(() => normalizeToGroup(filter, defaultPropId));
 
   return (
-    <div
+    <Dialog
+      open={true}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title="Advanced Filter Groups"
       data-testid="advanced-filter-modal"
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/35 p-4"
-      onClick={onClose}
+      className="max-h-[85vh] w-full max-w-2xl overflow-auto p-4"
     >
-      <div
-        className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-xl border border-neutral-200 bg-white p-4 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold">Advanced Filter Groups</h3>
-            <p className="text-xs text-neutral-500">
-              Combine rules with nested AND / OR logic groups.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            aria-label="Close filter modal"
-          >
-            <X className="h-4 w-4" />
-          </button>
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-semibold">Advanced Filter Groups</h3>
+          <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+            Combine rules with nested AND / OR logic groups.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded p-1 yesson-hover cursor-pointer"
+          style={{ color: 'var(--yesson-text-muted)' }}
+          aria-label="Close filter modal"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-        <FilterGroupEditor
-          group={root}
-          properties={properties}
-          depth={0}
-          pathPrefix="root"
-          onChange={setRoot}
-        />
+      <FilterGroupEditor
+        group={root}
+        properties={properties}
+        depth={0}
+        pathPrefix="root"
+        onChange={setRoot}
+      />
 
-        <div className="mt-4 flex items-center justify-between">
-          <button
+      <div className="mt-4 flex items-center justify-between">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="filter-clear-all-btn"
+          className="text-red-500 hover:bg-red-500/10"
+          onClick={() => {
+            onApply(null);
+            onClose();
+          }}
+        >
+          Clear all filters
+        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
             type="button"
-            data-testid="filter-clear-all-btn"
+            variant="primary"
+            size="sm"
+            data-testid="filter-apply-btn"
             onClick={() => {
-              onApply(null);
+              onApply(serializeGroup(root));
               onClose();
             }}
-            className="rounded-md px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-500/10"
           >
-            Clear all filters
-          </button>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              data-testid="filter-apply-btn"
-              onClick={() => {
-                onApply(serializeGroup(root));
-                onClose();
-              }}
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-            >
-              Apply filters
-            </button>
-          </div>
+            Apply filters
+          </Button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

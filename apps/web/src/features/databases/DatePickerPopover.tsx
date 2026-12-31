@@ -42,7 +42,8 @@ export function DatePickerPopover({
   onChange,
   'data-testid': testId = 'date-picker-popover',
 }: DatePickerPopoverProps) {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const nowLocal = new Date();
+  const todayIso = toIsoDate(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
   const parsedStart = splitIso(value?.start);
   const parsedEnd = splitIso(value?.end);
 
@@ -166,11 +167,13 @@ export function DatePickerPopover({
       emit({ startDate: iso });
       return;
     }
-    if (!startDate || (startDate && endDate && iso < startDate)) {
+    // If no range yet, or a multi-day range is already chosen, or user clicks before startDate:
+    // begin a fresh range anchored at the newly clicked date.
+    if (!startDate || (endDate && endDate !== startDate) || iso < startDate) {
       setStartDate(iso);
       setEndDate(iso);
       emit({ startDate: iso, endDate: iso });
-    } else if (iso >= startDate) {
+    } else {
       setEndDate(iso);
       emit({ endDate: iso });
     }

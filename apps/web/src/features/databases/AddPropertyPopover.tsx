@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckSquare,
   ChevronDownCircle,
+  CircleDot,
   Clock,
   Hash,
   KeyRound,
@@ -17,11 +18,10 @@ import {
   Phone,
   Search,
   Sigma,
-  Sparkles,
   User,
   Zap,
 } from 'lucide-react';
-import { type ReactNode, type RefObject, useMemo, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useState } from 'react';
 import { PROPERTY_TYPE_LABELS } from './types';
 
 export interface AddPropertyPopoverProps {
@@ -43,7 +43,7 @@ const PROPERTY_GROUPS: Array<{
       { type: 'number', icon: <Hash className="h-3.5 w-3.5" /> },
       { type: 'select', icon: <ChevronDownCircle className="h-3.5 w-3.5" /> },
       { type: 'multi_select', icon: <ListChecks className="h-3.5 w-3.5" /> },
-      { type: 'status', icon: <Sparkles className="h-3.5 w-3.5" /> },
+      { type: 'status', icon: <CircleDot className="h-3.5 w-3.5" /> },
       { type: 'date', icon: <Calendar className="h-3.5 w-3.5" /> },
       { type: 'person', icon: <User className="h-3.5 w-3.5" /> },
       { type: 'files', icon: <Paperclip className="h-3.5 w-3.5" /> },
@@ -79,6 +79,7 @@ export function AddPropertyPopover({
 }: AddPropertyPopoverProps) {
   const [search, setSearch] = useState('');
   const [customName, setCustomName] = useState('');
+  const [activeIdx, setActiveIdx] = useState(0);
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -92,6 +93,35 @@ export function AddPropertyPopover({
       ),
     })).filter((g) => g.items.length > 0);
   }, [search]);
+
+  const flatItems = useMemo(() => filteredGroups.flatMap((g) => g.items), [filteredGroups]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [search, open]);
+
+  const commitSelection = (type: PropertyType) => {
+    onSelectType(type, customName.trim() || PROPERTY_TYPE_LABELS[type]);
+    setSearch('');
+    setCustomName('');
+    setActiveIdx(0);
+    onOpenChange(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (flatItems.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIdx((prev) => (prev + 1) % flatItems.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIdx((prev) => (prev - 1 + flatItems.length) % flatItems.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = flatItems[activeIdx] ?? flatItems[0];
+      if (target) commitSelection(target.type);
+    }
+  };
 
   return (
     <Popover
@@ -111,6 +141,7 @@ export function AddPropertyPopover({
       className="w-[260px] p-1.5 overflow-y-auto"
     >
       <div
+        onKeyDown={handleKeyDown}
         className="space-y-1.5 px-1 pb-1.5 border-b"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
@@ -152,36 +183,42 @@ export function AddPropertyPopover({
       </div>
 
       <div className="mt-1 max-h-[300px] overflow-y-auto space-y-2">
-        {filteredGroups.map((grp) => (
-          <div key={grp.label}>
-            <div
-              className="px-2 py-0.5 text-[11px] font-medium"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              {grp.label}
+        {(() => {
+          let runningIdx = 0;
+          return filteredGroups.map((grp) => (
+            <div key={grp.label}>
+              <div
+                className="px-2 py-0.5 text-[11px] font-medium"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                {grp.label}
+              </div>
+              <div className="space-y-0.5">
+                {grp.items.map((item) => {
+                  const idx = runningIdx++;
+                  const isHighlighted = idx === activeIdx;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      data-testid={`add-property-type-${item.type}`}
+                      onMouseEnter={() => setActiveIdx(idx)}
+                      onClick={() => commitSelection(item.type)}
+                      className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
+                      style={{
+                        color: 'var(--yesson-text)',
+                        backgroundColor: isHighlighted ? 'var(--yesson-bg-hover)' : undefined,
+                      }}
+                    >
+                      <span style={{ color: 'var(--yesson-text-muted)' }}>{item.icon}</span>
+                      <span className="truncate">{PROPERTY_TYPE_LABELS[item.type]}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-0.5">
-              {grp.items.map((item) => (
-                <button
-                  key={item.type}
-                  type="button"
-                  data-testid={`add-property-type-${item.type}`}
-                  onClick={() => {
-                    onSelectType(item.type, customName.trim() || PROPERTY_TYPE_LABELS[item.type]);
-                    setSearch('');
-                    setCustomName('');
-                    onOpenChange(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] yesson-hover cursor-pointer"
-                  style={{ color: 'var(--yesson-text)' }}
-                >
-                  <span style={{ color: 'var(--yesson-text-muted)' }}>{item.icon}</span>
-                  <span className="truncate">{PROPERTY_TYPE_LABELS[item.type]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+          ));
+        })()}
         {filteredGroups.length === 0 && (
           <div
             className="px-2 py-4 text-center text-xs"

@@ -250,8 +250,31 @@ export function DatabaseToolbar({
   isOffline = false,
 }: DatabaseToolbarProps) {
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const viewTabsScrollRef = useRef<HTMLDivElement | null>(null);
+  const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
   const [compactTabs, setCompactTabs] = useState(false);
   const [stackedToolbar, setStackedToolbar] = useState(false);
+  const [tabsOverflowing, setTabsOverflowing] = useState(false);
+  const [overflowPopoverOpen, setOverflowPopoverOpen] = useState(false);
+
+  useEffect(() => {
+    const el = viewTabsScrollRef.current;
+    if (!el || compactTabs) {
+      setTabsOverflowing(false);
+      return;
+    }
+    const updateOverflow = () => {
+      setTabsOverflowing(el.scrollWidth - el.clientWidth > 6);
+    };
+    updateOverflow();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateOverflow) : null;
+    ro?.observe(el);
+    el.addEventListener('scroll', updateOverflow, { passive: true });
+    return () => {
+      ro?.disconnect();
+      el.removeEventListener('scroll', updateOverflow);
+    };
+  }, [compactTabs, views.length]);
 
   const [compactSwitcherOpen, setCompactSwitcherOpen] = useState(false);
   const [addViewOpen, setAddViewOpen] = useState(false);
@@ -507,103 +530,170 @@ export function DatabaseToolbar({
             </>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-0.5">
-              <div
-                data-testid="db-view-tabs"
-                className="flex min-w-0 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden"
-              >
-                {views.map((v, idx) => {
-                  const isActive = v.id === activeView.id;
-                  const isRenaming = renamingViewId === v.id;
-                  return (
-                    <div
-                      key={v.id}
-                      ref={(el) => {
-                        viewTabRefs.current[v.id] = el;
-                      }}
-                      draggable={!collection.isLocked}
-                      onDragStart={() => setDragTabIdx(idx)}
-                      onDragOver={(e) => {
-                        if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
-                      }}
-                      onDrop={() => {
-                        if (dragTabIdx !== null && dragTabIdx !== idx) {
-                          onReorderViews(dragTabIdx, idx);
-                        }
-                        setDragTabIdx(null);
-                      }}
-                      onDragEnd={() => setDragTabIdx(null)}
-                      className="relative flex shrink-0 items-center"
-                      style={{
-                        borderBottom: isActive
-                          ? '2px solid var(--yesson-text)'
-                          : '2px solid transparent',
-                      }}
-                    >
-                      {isRenaming ? (
-                        <input
-                          autoFocus
-                          aria-label="Rename view"
-                          value={renameDraft}
-                          onChange={(e) => setRenameDraft(e.target.value)}
-                          onBlur={() => {
-                            if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
-                            setRenamingViewId(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <div
+                  ref={viewTabsScrollRef}
+                  data-testid="db-view-tabs"
+                  className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden pr-4"
+                >
+                  {views.map((v, idx) => {
+                    const isActive = v.id === activeView.id;
+                    const isRenaming = renamingViewId === v.id;
+                    return (
+                      <div
+                        key={v.id}
+                        ref={(el) => {
+                          viewTabRefs.current[v.id] = el;
+                        }}
+                        draggable={!collection.isLocked}
+                        onDragStart={() => setDragTabIdx(idx)}
+                        onDragOver={(e) => {
+                          if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
+                        }}
+                        onDrop={() => {
+                          if (dragTabIdx !== null && dragTabIdx !== idx) {
+                            onReorderViews(dragTabIdx, idx);
+                          }
+                          setDragTabIdx(null);
+                        }}
+                        onDragEnd={() => setDragTabIdx(null)}
+                        className="relative flex shrink-0 items-center"
+                        style={{
+                          borderBottom: isActive
+                            ? '2px solid var(--yesson-text)'
+                            : '2px solid transparent',
+                        }}
+                      >
+                        {isRenaming ? (
+                          <input
+                            autoFocus
+                            aria-label="Rename view"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => {
                               if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
                               setRenamingViewId(null);
-                            } else if (e.key === 'Escape') {
-                              setRenamingViewId(null);
-                            }
-                          }}
-                          className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
-                          style={{
-                            backgroundColor: 'var(--yesson-bg)',
-                            borderColor: 'var(--yesson-accent)',
-                            color: 'var(--yesson-text)',
-                          }}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`db-view-tab-${v.type}`}
-                          onClick={() => {
-                            if (isActive) {
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
+                                setRenamingViewId(null);
+                              } else if (e.key === 'Escape') {
+                                setRenamingViewId(null);
+                              }
+                            }}
+                            className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
+                            style={{
+                              backgroundColor: 'var(--yesson-bg)',
+                              borderColor: 'var(--yesson-accent)',
+                              color: 'var(--yesson-text)',
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`db-view-tab-${v.type}`}
+                            onClick={() => {
+                              if (isActive) {
+                                setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
+                              } else {
+                                onSelectView(v.id);
+                              }
+                            }}
+                            className="flex items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+                            style={{
+                              color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                              fontWeight: isActive ? 500 : 400,
+                            }}
+                          >
+                            {getViewIcon(v.type)}
+                            <span className="max-w-[140px] truncate">{v.name}</span>
+                          </button>
+                        )}
+                        {isActive && !isRenaming && (
+                          <button
+                            type="button"
+                            data-testid="db-view-tab-menu-btn"
+                            aria-label="View options"
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
-                            } else {
-                              onSelectView(v.id);
-                            }
+                            }}
+                            className="rounded p-0.5 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            <ChevronDown className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {tabsOverflowing && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0 top-0 bottom-0 w-7"
+                    style={{
+                      background: 'linear-gradient(to right, transparent, var(--yesson-bg) 85%)',
+                    }}
+                  />
+                )}
+              </div>
+
+              {tabsOverflowing && (
+                <>
+                  <button
+                    ref={overflowBtnRef}
+                    type="button"
+                    data-testid="db-view-tabs-overflow-btn"
+                    aria-label="All views"
+                    title="All views"
+                    onClick={() => setOverflowPopoverOpen((v) => !v)}
+                    className="mb-0.5 flex h-6 items-center gap-0.5 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer shrink-0"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    <MoreHorizontal className="h-3.5 w-3.5" />
+                  </button>
+                  <Popover
+                    open={overflowPopoverOpen}
+                    onOpenChange={setOverflowPopoverOpen}
+                    anchorRef={overflowBtnRef}
+                    side="bottom"
+                    align="end"
+                    data-testid="db-view-overflow-popover"
+                    ariaLabel="All database views"
+                    className="w-[210px] p-1"
+                  >
+                    <div className="space-y-0.5">
+                      {views.map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectView(v.id);
+                            setOverflowPopoverOpen(false);
+                            viewTabRefs.current[v.id]?.scrollIntoView?.({
+                              behavior: 'smooth',
+                              inline: 'nearest',
+                              block: 'nearest',
+                            });
                           }}
-                          className="flex items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+                          className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer"
                           style={{
-                            color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-                            fontWeight: isActive ? 500 : 400,
+                            backgroundColor:
+                              v.id === activeView.id ? 'var(--yesson-bg-active)' : undefined,
+                            fontWeight: v.id === activeView.id ? 600 : 400,
+                            color: 'var(--yesson-text)',
                           }}
                         >
                           {getViewIcon(v.type)}
-                          <span className="max-w-[140px] truncate">{v.name}</span>
+                          <span className="truncate flex-1 text-left">{v.name}</span>
                         </button>
-                      )}
-                      {isActive && !isRenaming && (
-                        <button
-                          type="button"
-                          data-testid="db-view-tab-menu-btn"
-                          aria-label="View options"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
-                          }}
-                          className="rounded p-0.5 yesson-hover cursor-pointer"
-                          style={{ color: 'var(--yesson-text-muted)' }}
-                        >
-                          <ChevronDown className="h-3 w-3" />
-                        </button>
-                      )}
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
+                  </Popover>
+                </>
+              )}
 
               {/* Hover-revealed + Add View button pinned outside scroll strip so it never clips/overlaps */}
               <button

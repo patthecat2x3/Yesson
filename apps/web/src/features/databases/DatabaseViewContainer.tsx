@@ -308,13 +308,18 @@ export function DatabaseViewContainer({
     return (
       <div
         data-testid="linked-db-source-picker"
-        className="my-3 rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-4 dark:border-neutral-700 dark:bg-neutral-900/50"
+        className="my-3 rounded-xl border border-dashed p-4"
+        style={{
+          borderColor: 'var(--yesson-border-strong)',
+          backgroundColor: 'var(--yesson-bg-subtle)',
+          color: 'var(--yesson-text)',
+        }}
       >
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-          <Link2 className="h-4 w-4 text-blue-500" />
+          <Link2 className="h-4 w-4" style={{ color: 'var(--yesson-accent)' }} />
           <span>Select data source for linked view</span>
         </div>
-        <p className="mb-3 text-xs text-neutral-500">
+        <p className="mb-3 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
           Choose an existing database to embed a live, independently filtered view here.
         </p>
         <div className="grid gap-1.5 sm:grid-cols-2">
@@ -324,11 +329,18 @@ export function DatabaseViewContainer({
               type="button"
               data-testid={`pick-linked-source-${col.id}`}
               onClick={() => onSelectLinkedSource?.(col.id, col.title)}
-              className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-left text-xs font-medium hover:border-blue-500 hover:bg-blue-50/40 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-blue-500"
+              className="flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium yesson-hover cursor-pointer transition-colors"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg)',
+                color: 'var(--yesson-text)',
+              }}
             >
-              <Database className="h-3.5 w-3.5 text-neutral-500" />
+              <Database className="h-3.5 w-3.5 opacity-70" />
               <span className="truncate">{col.title}</span>
-              <span className="ml-auto text-[11px] text-neutral-400">{col.rows.length} rows</span>
+              <span className="ml-auto text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                {col.rows.length} rows
+              </span>
             </button>
           ))}
         </div>
@@ -444,7 +456,12 @@ export function DatabaseViewContainer({
         <div
           data-testid="db-offline-readonly-banner"
           role="status"
-          className="mb-2 flex items-center justify-between gap-2 rounded-[7px] border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+          className="mb-2 flex items-center justify-between gap-2 rounded-[7px] border px-3 py-1.5 text-xs"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-yellow)',
+            color: 'var(--yesson-color-yellow)',
+          }}
         >
           <span className="flex items-center gap-2">
             <WifiOff className="h-3.5 w-3.5 shrink-0" />

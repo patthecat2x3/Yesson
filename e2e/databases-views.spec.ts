@@ -185,35 +185,28 @@ test.describe('P-M03-04 — Table, Board & List Views + Inline & Linked Database
     const modal = page.getByTestId('advanced-filter-modal');
     await expect(modal).toBeVisible();
 
+    const pickSelectOption = async (testId: string, label: string) => {
+      await page.getByTestId(testId).click();
+      await page.getByRole('option', { name: label, exact: true }).click();
+    };
+
     // Set root combinator to OR:
     // Rule 0: Done == true (matches "Formula 2.0 integration")
     // Nested Group 1 (AND): Priority == High AND Points >= 8 (matches "Virtualized table engine")
-    await page.getByTestId('filter-combinator-root').selectOption('or');
-    const propSelect0 = page.getByTestId('filter-prop-root-0');
-    const doneVal = await propSelect0.locator('option', { hasText: 'Done' }).getAttribute('value');
-    await propSelect0.selectOption(doneVal!);
-    await page.getByTestId('filter-val-root-0').selectOption('true');
+    await pickSelectOption('filter-combinator-root', 'OR');
+    await pickSelectOption('filter-prop-root-0', 'Done');
+    await pickSelectOption('filter-val-root-0', 'Checked');
 
     // Add nested group
     await page.getByTestId('filter-add-group-root').click();
-    await page.getByTestId('filter-combinator-root-1').selectOption('and');
+    await pickSelectOption('filter-combinator-root-1', 'AND');
 
-    const nestedProp0 = page.getByTestId('filter-prop-root-1-0');
-    const prioVal = await nestedProp0
-      .locator('option', { hasText: 'Priority' })
-      .getAttribute('value');
-    await nestedProp0.selectOption(prioVal!);
-    const highOptVal = await page
-      .getByTestId('filter-val-root-1-0')
-      .locator('option', { hasText: 'High' })
-      .getAttribute('value');
-    await page.getByTestId('filter-val-root-1-0').selectOption(highOptVal!);
+    await pickSelectOption('filter-prop-root-1-0', 'Priority');
+    await pickSelectOption('filter-val-root-1-0', 'High');
 
     await page.getByTestId('filter-add-rule-root-1').click();
-    const nestedProp1 = page.getByTestId('filter-prop-root-1-1');
-    const ptsVal = await nestedProp1.locator('option', { hasText: 'Points' }).getAttribute('value');
-    await nestedProp1.selectOption(ptsVal!);
-    await page.getByTestId('filter-op-root-1-1').selectOption('greater_than_or_equal_to');
+    await pickSelectOption('filter-prop-root-1-1', 'Points');
+    await pickSelectOption('filter-op-root-1-1', '>=');
     await page.getByTestId('filter-val-root-1-1').fill('8');
 
     await page.getByTestId('filter-apply-btn').click();

@@ -247,13 +247,18 @@ test.describe('BUG-026 & BUG-027: Full-Stack Automations Persistence, DB Button 
       // Configure label
       await page.getByTestId('button-prop-label-input').fill('Promote & Open');
 
+      const pickSelectOption = async (testId: string, label: string) => {
+        await page.getByTestId(testId).click();
+        await page.getByRole('option', { name: label, exact: true }).click();
+      };
+
       // Step 1: edit_property -> Notes = "Promoted via Server"
-      await page.getByTestId('button-action-add-select').selectOption('edit_property');
-      await page.getByTestId('button-action-edit-prop-0-0').selectOption(notesPropId);
+      await pickSelectOption('button-action-add-select', 'Edit property');
+      await pickSelectOption('button-action-edit-prop-0-0', 'Notes');
       await page.getByTestId('button-action-edit-val-0-0').fill('Promoted via Server');
 
       // Step 2: add_page -> "Follow-up Page"
-      await page.getByTestId('button-action-add-select').selectOption('add_page');
+      await pickSelectOption('button-action-add-select', 'Add page to database');
       await page.getByTestId('button-action-add-page-title-1').fill('Follow-up Page');
 
       // Step 3: open_page -> new_page in side peek
@@ -263,7 +268,7 @@ test.describe('BUG-026 & BUG-027: Full-Stack Automations Persistence, DB Button 
           res.request().method() === 'PATCH',
         { timeout: 10_000 },
       );
-      await page.getByTestId('button-action-add-select').selectOption('open_page');
+      await pickSelectOption('button-action-add-select', 'Open page');
       const finalPatchResp = await finalPatchPromise.catch((err) => {
         throw new Error(`finalPatch failed: ${String(err)}\nAPI log:\n${apiLog.join('\n')}`);
       });

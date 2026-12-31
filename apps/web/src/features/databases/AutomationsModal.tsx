@@ -7,7 +7,7 @@ import type {
   AutomationTrigger,
   AutomationValueSpec,
 } from '@yesson/contracts';
-import { pushEscapeHandler } from '@yesson/ui';
+import { Button, Dialog, Select } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -22,7 +22,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ClientCollection } from './types';
 
 export interface AutomationsModalProps {
@@ -154,15 +154,8 @@ export function AutomationsModal({
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const escapeId = useId();
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
-
-  useEffect(() => {
-    return pushEscapeHandler(`automations-modal-${escapeId}`, () => onCloseRef.current());
-  }, [escapeId]);
 
   useEffect(() => {
     void Promise.resolve(onRefreshRef.current?.()).catch(() => undefined);
@@ -295,365 +288,688 @@ export function AutomationsModal({
   const statusProps = collection.properties.filter((p) => p.type === 'status');
 
   return (
-    <div
+    <Dialog
+      open={true}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title={`Automations — ${collection.title}`}
       data-testid="automations-modal"
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
-      onClick={onClose}
+      className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden p-0"
     >
+      {/* Header */}
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
-        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-between border-b px-5 py-3.5"
+        style={{ borderColor: 'var(--yesson-border)' }}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-3.5 dark:border-neutral-800">
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-amber-500" />
-            <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-              Automations — {collection.title}
-            </h2>
-          </div>
+        <div className="flex items-center gap-2">
+          <Zap className="h-4 w-4 text-amber-500" />
+          <h2 className="text-sm font-semibold">Automations — {collection.title}</h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded p-1 yesson-hover cursor-pointer"
+          style={{ color: 'var(--yesson-text-muted)' }}
+          aria-label="Close automations"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div
+        className="flex items-center justify-between border-b px-5"
+        style={{ borderColor: 'var(--yesson-border)' }}
+      >
+        <div className="flex items-center gap-4">
           <button
             type="button"
-            onClick={onClose}
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
-            aria-label="Close automations"
+            data-testid="automations-tab-rules"
+            onClick={() => setTab('rules')}
+            className="border-b-2 py-2.5 text-xs font-medium transition-colors cursor-pointer"
+            style={
+              tab === 'rules'
+                ? { borderColor: 'var(--yesson-accent)', color: 'var(--yesson-accent)' }
+                : { borderColor: 'transparent', color: 'var(--yesson-text-muted)' }
+            }
           >
-            <X className="h-4 w-4" />
+            Automations ({rules.length})
+          </button>
+          <button
+            type="button"
+            data-testid="automations-tab-logs"
+            onClick={() => {
+              setTab('logs');
+              void Promise.resolve(onRefresh?.()).catch(() => undefined);
+            }}
+            className="border-b-2 py-2.5 text-xs font-medium transition-colors cursor-pointer"
+            style={
+              tab === 'logs'
+                ? { borderColor: 'var(--yesson-accent)', color: 'var(--yesson-accent)' }
+                : { borderColor: 'transparent', color: 'var(--yesson-text-muted)' }
+            }
+          >
+            Run Logs ({runLogs.length})
           </button>
         </div>
-
-        {/* Tabs */}
-        <div className="flex items-center justify-between border-b border-neutral-200 px-5 dark:border-neutral-800">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              data-testid="automations-tab-rules"
-              onClick={() => setTab('rules')}
-              className={`border-b-2 py-2.5 text-xs font-medium transition ${
-                tab === 'rules'
-                  ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-                  : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              Automations ({rules.length})
-            </button>
-            <button
-              type="button"
-              data-testid="automations-tab-logs"
-              onClick={() => {
-                setTab('logs');
-                void Promise.resolve(onRefresh?.()).catch(() => undefined);
-              }}
-              className={`border-b-2 py-2.5 text-xs font-medium transition ${
-                tab === 'logs'
-                  ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-                  : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              Run Logs ({runLogs.length})
-            </button>
-          </div>
-          {tab === 'rules' && !editingRuleId && !collection.isLocked && (
-            <button
-              type="button"
-              data-testid="automations-new-btn"
-              onClick={startNewRule}
-              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New automation
-            </button>
-          )}
-        </div>
-
-        {collection.isLocked && (
-          <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-            <Lock className="h-3.5 w-3.5 shrink-0" />
-            Database is locked. Unlock it to create, edit, or toggle automations.
-          </div>
-        )}
-
-        {errorMessage && (
-          <div
-            data-testid="automations-error-banner"
-            className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-5 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+        {tab === 'rules' && !editingRuleId && !collection.isLocked && (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            data-testid="automations-new-btn"
+            onClick={startNewRule}
           >
-            <span>{errorMessage}</span>
-            <button
-              type="button"
-              onClick={() => setErrorMessage(null)}
-              className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900/40"
-              aria-label="Dismiss error"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+            <Plus className="h-3.5 w-3.5" />
+            New automation
+          </Button>
         )}
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
-          {tab === 'rules' ? (
-            editingRuleId ? (
-              <div className="space-y-4" data-testid="automation-rule-editor">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                    Automation name
-                  </label>
-                  <input
-                    data-testid="automation-name-input"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Mark completed date when Done"
-                    className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                  />
+      {collection.isLocked && (
+        <div
+          className="flex items-center gap-2 border-b px-5 py-2 text-xs"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-yellow)',
+            color: 'var(--yesson-color-yellow)',
+          }}
+        >
+          <Lock className="h-3.5 w-3.5 shrink-0" />
+          Database is locked. Unlock it to create, edit, or toggle automations.
+        </div>
+      )}
+
+      {errorMessage && (
+        <div
+          data-testid="automations-error-banner"
+          className="flex items-center justify-between gap-2 border-b px-5 py-2 text-xs"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-red)',
+            color: 'var(--yesson-color-red)',
+          }}
+        >
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="rounded p-0.5 yesson-hover cursor-pointer"
+            aria-label="Dismiss error"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-5">
+        {tab === 'rules' ? (
+          editingRuleId ? (
+            <div className="space-y-4" data-testid="automation-rule-editor">
+              <div>
+                <label
+                  className="mb-1 block text-xs font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Automation name
+                </label>
+                <input
+                  data-testid="automation-name-input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Mark completed date when Done"
+                  className="yesson-input-shell w-full rounded-md border px-2.5 py-1.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--yesson-control-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                    color: 'var(--yesson-text)',
+                  }}
+                />
+              </div>
+
+              {/* Trigger section */}
+              <div
+                className="rounded-lg border p-3"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                }}
+              >
+                <div
+                  className="mb-2 text-[11px] font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  When (Trigger)
                 </div>
-
-                {/* Trigger section */}
-                <div className="rounded-lg border border-neutral-200 bg-neutral-50/60 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                    When (Trigger)
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <select
-                      data-testid="automation-trigger-type"
-                      value={triggerType}
-                      onChange={(e) => setTriggerType(e.target.value as AutomationTrigger['type'])}
-                      className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                    >
-                      <option value="page_added">Page added</option>
-                      <option value="property_edited">Property edited</option>
-                      <option value="status_changed">Status changed</option>
-                    </select>
-
-                    {triggerType === 'property_edited' && (
-                      <select
-                        value={triggerPropId}
-                        onChange={(e) => setTriggerPropId(e.target.value)}
-                        className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                      >
-                        <option value="">Any property</option>
-                        {collection.properties.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-
-                    {triggerType === 'status_changed' && (
-                      <select
-                        value={triggerPropId}
-                        onChange={(e) => setTriggerPropId(e.target.value)}
-                        className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                      >
-                        <option value="">Any status property</option>
-                        {statusProps.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Select
+                    aria-label="Trigger type"
+                    data-testid="automation-trigger-type"
+                    value={triggerType}
+                    onValueChange={(v) => setTriggerType(v as AutomationTrigger['type'])}
+                    options={[
+                      { value: 'page_added', label: 'Page added' },
+                      { value: 'property_edited', label: 'Property edited' },
+                      { value: 'status_changed', label: 'Status changed' },
+                    ]}
+                    className="h-8 w-full text-xs"
+                  />
 
                   {triggerType === 'property_edited' && (
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <select
-                        value={triggerCondOp}
-                        onChange={(e) =>
-                          setTriggerCondOp(e.target.value as AutomationConditionOperator)
-                        }
-                        className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                      >
-                        <option value="any">Any change</option>
-                        <option value="equals">Equals</option>
-                        <option value="not_equals">Does not equal</option>
-                        <option value="contains">Contains</option>
-                        <option value="is_empty">Is empty</option>
-                        <option value="is_not_empty">Is not empty</option>
-                        <option value="gt">&gt; Greater than</option>
-                        <option value="lt">&lt; Less than</option>
-                      </select>
-                      {triggerCondOp !== 'any' &&
-                        triggerCondOp !== 'is_empty' &&
-                        triggerCondOp !== 'is_not_empty' && (
-                          <input
-                            value={triggerCondVal}
-                            onChange={(e) => setTriggerCondVal(e.target.value)}
-                            placeholder="Condition value"
-                            className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                          />
-                        )}
-                    </div>
+                    <Select
+                      aria-label="Trigger property"
+                      value={triggerPropId || '__any__'}
+                      onValueChange={(v) => setTriggerPropId(v === '__any__' ? '' : v)}
+                      options={[
+                        { value: '__any__', label: 'Any property' },
+                        ...collection.properties.map((p) => ({ value: p.id, label: p.name })),
+                      ]}
+                      className="h-8 w-full text-xs"
+                    />
                   )}
 
                   {triggerType === 'status_changed' && (
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <input
-                        value={statusToValue}
-                        onChange={(e) => setStatusToValue(e.target.value)}
-                        placeholder="To status name (optional, e.g. Done)"
-                        className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                      />
-                      <select
-                        value={statusToGroup}
-                        onChange={(e) =>
-                          setStatusToGroup(
-                            e.target.value as '' | 'to_do' | 'in_progress' | 'complete',
-                          )
-                        }
-                        className="rounded border border-neutral-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                      >
-                        <option value="">Any status group</option>
-                        <option value="to_do">To-do</option>
-                        <option value="in_progress">In progress</option>
-                        <option value="complete">Complete</option>
-                      </select>
-                    </div>
+                    <Select
+                      aria-label="Status property"
+                      value={triggerPropId || '__any__'}
+                      onValueChange={(v) => setTriggerPropId(v === '__any__' ? '' : v)}
+                      options={[
+                        { value: '__any__', label: 'Any status property' },
+                        ...statusProps.map((p) => ({ value: p.id, label: p.name })),
+                      ]}
+                      className="h-8 w-full text-xs"
+                    />
                   )}
                 </div>
 
-                {/* Actions section */}
-                <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50/60 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-                      Do (Ordered Actions)
-                    </span>
-                    <select
-                      aria-label="Add action"
-                      value=""
-                      onChange={(e) => {
-                        const t = e.target.value as AutomationAction['type'];
-                        if (t) {
-                          setActions((prev) => [...prev, createDefaultAction(t, collection)]);
-                        }
-                      }}
-                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] dark:border-neutral-700 dark:bg-neutral-900"
-                    >
-                      <option value="">+ Add action...</option>
-                      <option value="edit_property">Edit property</option>
-                      <option value="add_page">Add page to database</option>
-                      <option value="edit_pages">Edit pages in database</option>
-                      <option value="send_notification">Send notification</option>
-                      <option value="send_webhook">Send webhook</option>
-                    </select>
+                {triggerType === 'property_edited' && (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Select
+                      aria-label="Trigger condition"
+                      value={triggerCondOp}
+                      onValueChange={(v) => setTriggerCondOp(v as AutomationConditionOperator)}
+                      options={[
+                        { value: 'any', label: 'Any change' },
+                        { value: 'equals', label: 'Equals' },
+                        { value: 'not_equals', label: 'Does not equal' },
+                        { value: 'contains', label: 'Contains' },
+                        { value: 'is_empty', label: 'Is empty' },
+                        { value: 'is_not_empty', label: 'Is not empty' },
+                        { value: 'gt', label: '> Greater than' },
+                        { value: 'lt', label: '< Less than' },
+                      ]}
+                      className="h-8 w-full text-xs"
+                    />
+                    {triggerCondOp !== 'any' &&
+                      triggerCondOp !== 'is_empty' &&
+                      triggerCondOp !== 'is_not_empty' && (
+                        <input
+                          value={triggerCondVal}
+                          onChange={(e) => setTriggerCondVal(e.target.value)}
+                          placeholder="Condition value"
+                          className="yesson-input-shell h-8 rounded-md border px-2 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--yesson-control-border)',
+                            backgroundColor: 'var(--yesson-bg)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                      )}
                   </div>
+                )}
 
-                  {actions.map((action, idx) => (
-                    <div
-                      key={idx}
-                      className="space-y-2 rounded-md border border-neutral-200 bg-white p-2.5 text-xs dark:border-neutral-700 dark:bg-neutral-900"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium text-neutral-800 dark:text-neutral-200">
-                          {idx + 1}. {action.type.replace('_', ' ')}
-                        </span>
+                {triggerType === 'status_changed' && (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <input
+                      value={statusToValue}
+                      onChange={(e) => setStatusToValue(e.target.value)}
+                      placeholder="To status name (optional, e.g. Done)"
+                      className="yesson-input-shell h-8 rounded-md border px-2 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--yesson-control-border)',
+                        backgroundColor: 'var(--yesson-bg)',
+                        color: 'var(--yesson-text)',
+                      }}
+                    />
+                    <Select
+                      aria-label="Target status group"
+                      value={statusToGroup || '__any__'}
+                      onValueChange={(v) =>
+                        setStatusToGroup(
+                          (v === '__any__' ? '' : v) as '' | 'to_do' | 'in_progress' | 'complete',
+                        )
+                      }
+                      options={[
+                        { value: '__any__', label: 'Any status group' },
+                        { value: 'to_do', label: 'To-do' },
+                        { value: 'in_progress', label: 'In progress' },
+                        { value: 'complete', label: 'Complete' },
+                      ]}
+                      className="h-8 w-full text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Actions section */}
+              <div
+                className="space-y-2 rounded-lg border p-3"
+                style={{
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    Do (Ordered Actions)
+                  </span>
+                  <Select
+                    aria-label="Add action"
+                    value=""
+                    placeholder="+ Add action..."
+                    onValueChange={(v) => {
+                      const t = v as AutomationAction['type'];
+                      if (t) {
+                        setActions((prev) => [...prev, createDefaultAction(t, collection)]);
+                      }
+                    }}
+                    options={[
+                      { value: 'edit_property', label: 'Edit property' },
+                      { value: 'add_page', label: 'Add page to database' },
+                      { value: 'edit_pages', label: 'Edit pages in database' },
+                      { value: 'send_notification', label: 'Send notification' },
+                      { value: 'send_webhook', label: 'Send webhook' },
+                    ]}
+                    className="h-7 min-w-[150px] text-[11px]"
+                  />
+                </div>
+
+                {actions.map((action, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-md border p-2.5 text-xs"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">
+                        {idx + 1}. {action.type.replace('_', ' ')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeActionAt(idx)}
+                        className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                        title="Remove action"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {action.type === 'edit_property' && (
+                      <div className="space-y-2">
+                        {action.assignments.map((asgn, aIdx) => {
+                          const patchAssignment = (
+                            patch: Partial<AutomationPropertyAssignment>,
+                          ) => {
+                            updateActionAt(idx, {
+                              ...action,
+                              assignments: action.assignments.map((item, j) =>
+                                j === aIdx ? { ...item, ...patch } : item,
+                              ),
+                            });
+                          };
+                          return (
+                            <div
+                              key={aIdx}
+                              data-testid={`automation-edit-prop-row-${idx}-${aIdx}`}
+                              className="flex flex-wrap sm:flex-nowrap items-center gap-1.5"
+                            >
+                              <Select
+                                aria-label="Target property"
+                                value={asgn.property}
+                                onValueChange={(v) => patchAssignment({ property: v })}
+                                options={editableProps.map((p) => ({ value: p.id, label: p.name }))}
+                                className="h-7 min-w-[110px] flex-1 text-xs"
+                              />
+                              <Select
+                                aria-label="Value mode"
+                                value={asgn.value.mode}
+                                onValueChange={(rawMode) => {
+                                  const mode = rawMode as AutomationValueSpec['mode'];
+                                  const nextSpec: AutomationValueSpec =
+                                    mode === 'dynamic'
+                                      ? { mode: 'dynamic', token: 'now' }
+                                      : mode === 'formula'
+                                        ? { mode: 'formula', expression: 'prop("Points") * 2' }
+                                        : { mode: 'static', value: '' };
+                                  patchAssignment({ value: nextSpec });
+                                }}
+                                options={[
+                                  { value: 'static', label: 'Static value' },
+                                  { value: 'dynamic', label: 'Dynamic token' },
+                                  { value: 'formula', label: 'Formula 2.0' },
+                                ]}
+                                className="h-7 min-w-[118px] text-xs"
+                              />
+                              {asgn.value.mode === 'dynamic' ? (
+                                <Select
+                                  aria-label="Dynamic token"
+                                  value={asgn.value.token}
+                                  onValueChange={(v) =>
+                                    patchAssignment({
+                                      value: {
+                                        mode: 'dynamic',
+                                        token: v as
+                                          'now' | 'today' | 'trigger_actor' | 'trigger_page',
+                                      },
+                                    })
+                                  }
+                                  options={[
+                                    { value: 'now', label: '@now' },
+                                    { value: 'today', label: '@today' },
+                                    { value: 'trigger_actor', label: '@trigger_actor' },
+                                    { value: 'trigger_page', label: '@trigger_page' },
+                                  ]}
+                                  className="h-7 flex-1 text-xs"
+                                />
+                              ) : asgn.value.mode === 'formula' ? (
+                                <input
+                                  value={asgn.value.expression}
+                                  onChange={(e) =>
+                                    patchAssignment({
+                                      value: { mode: 'formula', expression: e.target.value },
+                                    })
+                                  }
+                                  placeholder='prop("Points") * 2'
+                                  className="yesson-input-shell h-7 flex-1 rounded-md border px-2 font-mono text-xs outline-none"
+                                  style={{
+                                    borderColor: 'var(--yesson-control-border)',
+                                    backgroundColor: 'var(--yesson-bg)',
+                                    color: 'var(--yesson-text)',
+                                  }}
+                                />
+                              ) : (
+                                <input
+                                  value={String(asgn.value.value ?? '')}
+                                  onChange={(e) =>
+                                    patchAssignment({
+                                      value: { mode: 'static', value: e.target.value },
+                                    })
+                                  }
+                                  placeholder="Value"
+                                  className="yesson-input-shell h-7 flex-1 rounded-md border px-2 text-xs outline-none"
+                                  style={{
+                                    borderColor: 'var(--yesson-control-border)',
+                                    backgroundColor: 'var(--yesson-bg)',
+                                    color: 'var(--yesson-text)',
+                                  }}
+                                />
+                              )}
+                              <button
+                                type="button"
+                                aria-label="Remove property assignment"
+                                disabled={action.assignments.length <= 1}
+                                onClick={() =>
+                                  updateActionAt(idx, {
+                                    ...action,
+                                    assignments: action.assignments.filter((_, j) => j !== aIdx),
+                                  })
+                                }
+                                className="rounded p-1 yesson-hover hover:text-red-500 disabled:opacity-30 cursor-pointer"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
                         <button
                           type="button"
-                          onClick={() => removeActionAt(idx)}
-                          className="rounded p-1 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
-                          title="Remove action"
+                          data-testid={`automation-add-assignment-${idx}`}
+                          onClick={() => {
+                            const used = new Set(action.assignments.map((a) => a.property));
+                            const nextProp =
+                              editableProps.find((p) => !used.has(p.id)) ?? editableProps[0];
+                            updateActionAt(idx, {
+                              ...action,
+                              assignments: [
+                                ...action.assignments,
+                                {
+                                  property: nextProp?.id ?? 'Name',
+                                  value: { mode: 'static', value: '' },
+                                },
+                              ],
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-accent)' }}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Plus className="h-3 w-3" />
+                          Add property
                         </button>
                       </div>
+                    )}
 
-                      {action.type === 'edit_property' && (
-                        <div className="space-y-2">
-                          {action.assignments.map((asgn, aIdx) => {
-                            const patchAssignment = (
-                              patch: Partial<AutomationPropertyAssignment>,
-                            ) => {
-                              updateActionAt(idx, {
-                                ...action,
-                                assignments: action.assignments.map((item, j) =>
-                                  j === aIdx ? { ...item, ...patch } : item,
-                                ),
-                              });
-                            };
-                            return (
-                              <div
-                                key={aIdx}
-                                data-testid={`automation-edit-prop-row-${idx}-${aIdx}`}
-                                className="flex flex-wrap sm:flex-nowrap items-center gap-1.5"
-                              >
-                                <select
-                                  aria-label="Target property"
-                                  value={asgn.property}
-                                  onChange={(e) => patchAssignment({ property: e.target.value })}
-                                  className="min-w-[110px] flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                >
-                                  {editableProps.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.name}
-                                    </option>
-                                  ))}
-                                </select>
-                                <select
-                                  aria-label="Value mode"
-                                  value={asgn.value.mode}
-                                  onChange={(e) => {
-                                    const mode = e.target.value as AutomationValueSpec['mode'];
-                                    const nextSpec: AutomationValueSpec =
-                                      mode === 'dynamic'
-                                        ? { mode: 'dynamic', token: 'now' }
-                                        : mode === 'formula'
-                                          ? { mode: 'formula', expression: 'prop("Points") * 2' }
-                                          : { mode: 'static', value: '' };
-                                    patchAssignment({ value: nextSpec });
-                                  }}
-                                  className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                >
-                                  <option value="static">Static value</option>
-                                  <option value="dynamic">Dynamic token</option>
-                                  <option value="formula">Formula 2.0</option>
-                                </select>
-                                {asgn.value.mode === 'dynamic' ? (
-                                  <select
-                                    aria-label="Dynamic token"
-                                    value={asgn.value.token}
+                    {action.type === 'add_page' && (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <Select
+                          aria-label="Target database"
+                          value={action.target_collection_id ?? collection.id}
+                          onValueChange={(v) =>
+                            updateActionAt(idx, {
+                              ...action,
+                              target_collection_id: v,
+                            })
+                          }
+                          options={allCollections.map((c) => ({ value: c.id, label: c.title }))}
+                          className="h-7 w-full text-xs"
+                        />
+                        <input
+                          value={action.title ?? ''}
+                          onChange={(e) =>
+                            updateActionAt(idx, { ...action, title: e.target.value })
+                          }
+                          placeholder="Page title (supports @today / @now)"
+                          className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--yesson-control-border)',
+                            backgroundColor: 'var(--yesson-bg)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {action.type === 'edit_pages' &&
+                      (() => {
+                        const targetCol =
+                          allCollections.find(
+                            (c) => c.id === (action.target_collection_id ?? collection.id),
+                          ) ?? collection;
+                        const targetEditable = targetCol.properties.filter(
+                          (p) => p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button',
+                        );
+                        const activeFilter = (action.filter ?? null) as {
+                          property?: string;
+                          operator?: string;
+                          value?: unknown;
+                        } | null;
+                        const filterProp =
+                          typeof activeFilter?.property === 'string' ? activeFilter.property : '';
+                        const filterOp =
+                          typeof activeFilter?.operator === 'string'
+                            ? activeFilter.operator
+                            : 'equals';
+                        const filterVal =
+                          activeFilter?.value !== undefined ? String(activeFilter.value) : '';
+
+                        return (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              <Select
+                                aria-label="Target database"
+                                value={action.target_collection_id ?? collection.id}
+                                onValueChange={(nextColId) => {
+                                  const nextCol =
+                                    allCollections.find((c) => c.id === nextColId) ?? collection;
+                                  const nextFirst =
+                                    nextCol.properties.find(
+                                      (p) =>
+                                        !p.isPrimary &&
+                                        p.type !== 'formula' &&
+                                        p.type !== 'rollup' &&
+                                        p.type !== 'button',
+                                    ) ?? nextCol.properties[0];
+                                  updateActionAt(idx, {
+                                    ...action,
+                                    target_collection_id: nextColId,
+                                    filter: null,
+                                    assignments: [
+                                      {
+                                        property: nextFirst?.id ?? 'Name',
+                                        value: { mode: 'static', value: '' },
+                                      },
+                                    ],
+                                  });
+                                }}
+                                options={allCollections.map((c) => ({
+                                  value: c.id,
+                                  label: c.title,
+                                }))}
+                                className="h-7 w-full text-xs"
+                              />
+
+                              <Select
+                                aria-label="Filter target pages by property"
+                                data-testid={`automation-edit-pages-filter-prop-${idx}`}
+                                value={filterProp || '__all__'}
+                                onValueChange={(v) => {
+                                  const prop = v === '__all__' ? '' : v;
+                                  updateActionAt(idx, {
+                                    ...action,
+                                    filter: prop
+                                      ? { property: prop, operator: filterOp, value: filterVal }
+                                      : null,
+                                  });
+                                }}
+                                options={[
+                                  { value: '__all__', label: 'Filter: All pages in database' },
+                                  ...targetCol.properties.map((p) => ({
+                                    value: p.id,
+                                    label: `Filter by: ${p.name}`,
+                                  })),
+                                ]}
+                                className="h-7 w-full text-xs"
+                              />
+                            </div>
+
+                            {filterProp && (
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <Select
+                                  aria-label="Target filter operator"
+                                  data-testid={`automation-edit-pages-filter-op-${idx}`}
+                                  value={filterOp}
+                                  onValueChange={(v) =>
+                                    updateActionAt(idx, {
+                                      ...action,
+                                      filter: {
+                                        property: filterProp,
+                                        operator: v,
+                                        value: filterVal,
+                                      },
+                                    })
+                                  }
+                                  options={[
+                                    { value: 'equals', label: 'Equals' },
+                                    { value: 'not_equals', label: 'Does not equal' },
+                                    { value: 'contains', label: 'Contains' },
+                                    { value: 'is_empty', label: 'Is empty' },
+                                    { value: 'is_not_empty', label: 'Is not empty' },
+                                  ]}
+                                  className="h-7 w-full text-xs"
+                                />
+                                {filterOp !== 'is_empty' && filterOp !== 'is_not_empty' && (
+                                  <input
+                                    data-testid={`automation-edit-pages-filter-val-${idx}`}
+                                    value={filterVal}
                                     onChange={(e) =>
-                                      patchAssignment({
-                                        value: {
-                                          mode: 'dynamic',
-                                          token: e.target.value as
-                                            'now' | 'today' | 'trigger_actor' | 'trigger_page',
+                                      updateActionAt(idx, {
+                                        ...action,
+                                        filter: {
+                                          property: filterProp,
+                                          operator: filterOp,
+                                          value: e.target.value,
                                         },
                                       })
                                     }
-                                    className="flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                  >
-                                    <option value="now">@now</option>
-                                    <option value="today">@today</option>
-                                    <option value="trigger_actor">@trigger_actor</option>
-                                    <option value="trigger_page">@trigger_page</option>
-                                  </select>
-                                ) : asgn.value.mode === 'formula' ? (
-                                  <input
-                                    value={asgn.value.expression}
-                                    onChange={(e) =>
-                                      patchAssignment({
-                                        value: { mode: 'formula', expression: e.target.value },
-                                      })
-                                    }
-                                    placeholder='prop("Points") * 2'
-                                    className="flex-1 rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                  />
-                                ) : (
-                                  <input
-                                    value={String(asgn.value.value ?? '')}
-                                    onChange={(e) =>
-                                      patchAssignment({
-                                        value: { mode: 'static', value: e.target.value },
-                                      })
-                                    }
-                                    placeholder="Value"
-                                    className="flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
+                                    placeholder="Filter match value"
+                                    className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
+                                    style={{
+                                      borderColor: 'var(--yesson-control-border)',
+                                      backgroundColor: 'var(--yesson-bg)',
+                                      color: 'var(--yesson-text)',
+                                    }}
                                   />
                                 )}
+                              </div>
+                            )}
+
+                            {action.assignments.map((asgn, aIdx) => (
+                              <div key={aIdx} className="flex items-center gap-1.5">
+                                <Select
+                                  aria-label="Target page property"
+                                  data-testid={`automation-edit-pages-prop-${idx}-${aIdx}`}
+                                  value={asgn.property}
+                                  onValueChange={(v) =>
+                                    updateActionAt(idx, {
+                                      ...action,
+                                      assignments: action.assignments.map((item, j) =>
+                                        j === aIdx ? { ...item, property: v } : item,
+                                      ),
+                                    })
+                                  }
+                                  options={targetEditable.map((p) => ({
+                                    value: p.id,
+                                    label: p.name,
+                                  }))}
+                                  className="h-7 min-w-[110px] flex-1 text-xs"
+                                />
+                                <input
+                                  value={String(
+                                    asgn.value.mode === 'static' ? (asgn.value.value ?? '') : '',
+                                  )}
+                                  onChange={(e) =>
+                                    updateActionAt(idx, {
+                                      ...action,
+                                      assignments: action.assignments.map((item, j) =>
+                                        j === aIdx
+                                          ? {
+                                              ...item,
+                                              value: { mode: 'static', value: e.target.value },
+                                            }
+                                          : item,
+                                      ),
+                                    })
+                                  }
+                                  placeholder="New value for matched pages"
+                                  className="yesson-input-shell h-7 flex-1 rounded-md border px-2 text-xs outline-none"
+                                  style={{
+                                    borderColor: 'var(--yesson-control-border)',
+                                    backgroundColor: 'var(--yesson-bg)',
+                                    color: 'var(--yesson-text)',
+                                  }}
+                                />
                                 <button
                                   type="button"
-                                  aria-label="Remove property assignment"
+                                  aria-label="Remove target property assignment"
                                   disabled={action.assignments.length <= 1}
                                   onClick={() =>
                                     updateActionAt(idx, {
@@ -661,573 +977,393 @@ export function AutomationsModal({
                                       assignments: action.assignments.filter((_, j) => j !== aIdx),
                                     })
                                   }
-                                  className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-500 disabled:opacity-30 dark:hover:bg-neutral-800 cursor-pointer"
+                                  className="rounded p-1 yesson-hover hover:text-red-500 disabled:opacity-30 cursor-pointer"
+                                  style={{ color: 'var(--yesson-text-muted)' }}
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
                               </div>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            data-testid={`automation-add-assignment-${idx}`}
-                            onClick={() => {
-                              const used = new Set(action.assignments.map((a) => a.property));
-                              const nextProp =
-                                editableProps.find((p) => !used.has(p.id)) ?? editableProps[0];
-                              updateActionAt(idx, {
-                                ...action,
-                                assignments: [
-                                  ...action.assignments,
-                                  {
-                                    property: nextProp?.id ?? 'Name',
-                                    value: { mode: 'static', value: '' },
-                                  },
-                                ],
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400 cursor-pointer"
-                          >
-                            <Plus className="h-3 w-3" />
-                            Add property
-                          </button>
-                        </div>
-                      )}
-
-                      {action.type === 'add_page' && (
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <select
-                            value={action.target_collection_id ?? collection.id}
-                            onChange={(e) =>
-                              updateActionAt(idx, {
-                                ...action,
-                                target_collection_id: e.target.value,
-                              })
-                            }
-                            className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                          >
-                            {allCollections.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.title}
-                              </option>
                             ))}
-                          </select>
-                          <input
-                            value={action.title ?? ''}
-                            onChange={(e) =>
-                              updateActionAt(idx, { ...action, title: e.target.value })
-                            }
-                            placeholder="Page title (supports @today / @now)"
-                            className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                          />
-                        </div>
-                      )}
+                            <button
+                              type="button"
+                              data-testid={`automation-edit-pages-add-prop-${idx}`}
+                              onClick={() => {
+                                const used = new Set(action.assignments.map((a) => a.property));
+                                const nextProp =
+                                  targetEditable.find((p) => !used.has(p.id)) ?? targetEditable[0];
+                                updateActionAt(idx, {
+                                  ...action,
+                                  assignments: [
+                                    ...action.assignments,
+                                    {
+                                      property: nextProp?.id ?? 'Name',
+                                      value: { mode: 'static', value: '' },
+                                    },
+                                  ],
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+                              style={{ color: 'var(--yesson-accent)' }}
+                            >
+                              <Plus className="h-3 w-3" />
+                              Add property
+                            </button>
+                          </div>
+                        );
+                      })()}
 
-                      {action.type === 'edit_pages' &&
-                        (() => {
-                          const targetCol =
-                            allCollections.find(
-                              (c) => c.id === (action.target_collection_id ?? collection.id),
-                            ) ?? collection;
-                          const targetEditable = targetCol.properties.filter(
-                            (p) =>
-                              p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button',
-                          );
-                          const activeFilter = (action.filter ?? null) as {
-                            property?: string;
-                            operator?: string;
-                            value?: unknown;
-                          } | null;
-                          const filterProp =
-                            typeof activeFilter?.property === 'string' ? activeFilter.property : '';
-                          const filterOp =
-                            typeof activeFilter?.operator === 'string'
-                              ? activeFilter.operator
-                              : 'equals';
-                          const filterVal =
-                            activeFilter?.value !== undefined ? String(activeFilter.value) : '';
-
-                          return (
-                            <div className="space-y-2">
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <select
-                                  aria-label="Target database"
-                                  value={action.target_collection_id ?? collection.id}
-                                  onChange={(e) => {
-                                    const nextCol =
-                                      allCollections.find((c) => c.id === e.target.value) ??
-                                      collection;
-                                    const nextFirst =
-                                      nextCol.properties.find(
-                                        (p) =>
-                                          !p.isPrimary &&
-                                          p.type !== 'formula' &&
-                                          p.type !== 'rollup' &&
-                                          p.type !== 'button',
-                                      ) ?? nextCol.properties[0];
-                                    updateActionAt(idx, {
-                                      ...action,
-                                      target_collection_id: e.target.value,
-                                      filter: null,
-                                      assignments: [
-                                        {
-                                          property: nextFirst?.id ?? 'Name',
-                                          value: { mode: 'static', value: '' },
-                                        },
-                                      ],
-                                    });
-                                  }}
-                                  className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                >
-                                  {allCollections.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.title}
-                                    </option>
-                                  ))}
-                                </select>
-
-                                {/* Target filter property selector */}
-                                <select
-                                  aria-label="Filter target pages by property"
-                                  data-testid={`automation-edit-pages-filter-prop-${idx}`}
-                                  value={filterProp}
-                                  onChange={(e) => {
-                                    const prop = e.target.value;
-                                    updateActionAt(idx, {
-                                      ...action,
-                                      filter: prop
-                                        ? { property: prop, operator: filterOp, value: filterVal }
-                                        : null,
-                                    });
-                                  }}
-                                  className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                >
-                                  <option value="">Filter: All pages in database</option>
-                                  {targetCol.properties.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      Filter by: {p.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              {filterProp && (
-                                <div className="grid grid-cols-2 gap-1.5">
-                                  <select
-                                    aria-label="Target filter operator"
-                                    data-testid={`automation-edit-pages-filter-op-${idx}`}
-                                    value={filterOp}
-                                    onChange={(e) =>
-                                      updateActionAt(idx, {
-                                        ...action,
-                                        filter: {
-                                          property: filterProp,
-                                          operator: e.target.value,
-                                          value: filterVal,
-                                        },
-                                      })
-                                    }
-                                    className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                  >
-                                    <option value="equals">Equals</option>
-                                    <option value="not_equals">Does not equal</option>
-                                    <option value="contains">Contains</option>
-                                    <option value="is_empty">Is empty</option>
-                                    <option value="is_not_empty">Is not empty</option>
-                                  </select>
-                                  {filterOp !== 'is_empty' && filterOp !== 'is_not_empty' && (
-                                    <input
-                                      data-testid={`automation-edit-pages-filter-val-${idx}`}
-                                      value={filterVal}
-                                      onChange={(e) =>
-                                        updateActionAt(idx, {
-                                          ...action,
-                                          filter: {
-                                            property: filterProp,
-                                            operator: filterOp,
-                                            value: e.target.value,
-                                          },
-                                        })
-                                      }
-                                      placeholder="Filter match value"
-                                      className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                    />
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Target property assignments */}
-                              {action.assignments.map((asgn, aIdx) => (
-                                <div key={aIdx} className="flex items-center gap-1.5">
-                                  <select
-                                    aria-label="Target page property"
-                                    data-testid={`automation-edit-pages-prop-${idx}-${aIdx}`}
-                                    value={asgn.property}
-                                    onChange={(e) =>
-                                      updateActionAt(idx, {
-                                        ...action,
-                                        assignments: action.assignments.map((item, j) =>
-                                          j === aIdx ? { ...item, property: e.target.value } : item,
-                                        ),
-                                      })
-                                    }
-                                    className="min-w-[110px] flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                  >
-                                    {targetEditable.map((p) => (
-                                      <option key={p.id} value={p.id}>
-                                        {p.name}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <input
-                                    value={String(
-                                      asgn.value.mode === 'static' ? (asgn.value.value ?? '') : '',
-                                    )}
-                                    onChange={(e) =>
-                                      updateActionAt(idx, {
-                                        ...action,
-                                        assignments: action.assignments.map((item, j) =>
-                                          j === aIdx
-                                            ? {
-                                                ...item,
-                                                value: { mode: 'static', value: e.target.value },
-                                              }
-                                            : item,
-                                        ),
-                                      })
-                                    }
-                                    placeholder="New value for matched pages"
-                                    className="flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                                  />
-                                  <button
-                                    type="button"
-                                    aria-label="Remove target property assignment"
-                                    disabled={action.assignments.length <= 1}
-                                    onClick={() =>
-                                      updateActionAt(idx, {
-                                        ...action,
-                                        assignments: action.assignments.filter(
-                                          (_, j) => j !== aIdx,
-                                        ),
-                                      })
-                                    }
-                                    className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-500 disabled:opacity-30 dark:hover:bg-neutral-800 cursor-pointer"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              ))}
-                              <button
-                                type="button"
-                                data-testid={`automation-edit-pages-add-prop-${idx}`}
-                                onClick={() => {
-                                  const used = new Set(action.assignments.map((a) => a.property));
-                                  const nextProp =
-                                    targetEditable.find((p) => !used.has(p.id)) ??
-                                    targetEditable[0];
-                                  updateActionAt(idx, {
-                                    ...action,
-                                    assignments: [
-                                      ...action.assignments,
-                                      {
-                                        property: nextProp?.id ?? 'Name',
-                                        value: { mode: 'static', value: '' },
-                                      },
-                                    ],
-                                  });
-                                }}
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-blue-600 hover:bg-blue-500/10 dark:text-blue-400 cursor-pointer"
-                              >
-                                <Plus className="h-3 w-3" />
-                                Add property
-                              </button>
-                            </div>
-                          );
-                        })()}
-
-                      {action.type === 'send_notification' && (
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <input
-                            value={action.title}
-                            onChange={(e) =>
-                              updateActionAt(idx, { ...action, title: e.target.value })
-                            }
-                            placeholder="Notification title"
-                            className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                          />
-                          <input
-                            value={action.message ?? ''}
-                            onChange={(e) =>
-                              updateActionAt(idx, { ...action, message: e.target.value })
-                            }
-                            placeholder="Message (supports {{prop:Name}})"
-                            className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                          />
-                        </div>
-                      )}
-
-                      {action.type === 'send_webhook' && (
-                        <div className="space-y-1.5">
-                          <input
-                            value={action.url}
-                            onChange={(e) =>
-                              updateActionAt(idx, { ...action, url: e.target.value })
-                            }
-                            placeholder="https://example.com/webhook"
-                            className="w-full rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                          />
-                          {action.has_secret && (
-                            <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                              Encrypted secret stored
-                              {action.secret_prefix ? ` (${action.secret_prefix}…)` : ''}. Leave
-                              blank to keep existing secret.
-                            </div>
-                          )}
-                          <input
-                            type="password"
-                            value={action.secret ?? ''}
-                            onChange={(e) =>
-                              updateActionAt(idx, {
-                                ...action,
-                                secret:
-                                  e.target.value === '' && action.has_secret
-                                    ? undefined
-                                    : e.target.value,
-                              })
-                            }
-                            placeholder={
-                              action.has_secret
-                                ? 'Enter new secret to rotate (leave blank to keep)'
-                                : 'HMAC-SHA256 signing secret (optional)'
-                            }
-                            className="w-full rounded border border-neutral-300 bg-white px-2 py-1 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-800"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingRuleId(null)}
-                    className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="automation-save-btn"
-                    onClick={() => void handleSaveRule()}
-                    disabled={actions.length === 0 || saving}
-                    className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40"
-                  >
-                    {saving ? 'Saving…' : 'Save automation'}
-                  </button>
-                </div>
-              </div>
-            ) : rules.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 text-center">
-                <Zap className="mb-2 h-8 w-8 text-amber-400" />
-                <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200">
-                  No automations yet
-                </div>
-                <p className="mt-1 max-w-sm text-xs text-neutral-500">
-                  Automate property updates (with Formula 2.0), create pages, send notifications, or
-                  send signed webhooks when pages are added or edited.
-                </p>
-                {!collection.isLocked && (
-                  <button
-                    type="button"
-                    onClick={startNewRule}
-                    className="mt-4 inline-flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Create first automation
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {rules.map((rule) => (
-                  <div
-                    key={rule.id}
-                    data-testid={`automation-rule-${rule.id}`}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                          {rule.name}
-                        </span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
-                            rule.enabled
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400'
-                          }`}
-                        >
-                          {rule.enabled ? 'Active' : 'Paused'}
-                        </span>
+                    {action.type === 'send_notification' && (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          value={action.title}
+                          onChange={(e) =>
+                            updateActionAt(idx, { ...action, title: e.target.value })
+                          }
+                          placeholder="Notification title"
+                          className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--yesson-control-border)',
+                            backgroundColor: 'var(--yesson-bg)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                        <input
+                          value={action.message ?? ''}
+                          onChange={(e) =>
+                            updateActionAt(idx, { ...action, message: e.target.value })
+                          }
+                          placeholder="Message (supports {{prop:Name}})"
+                          className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--yesson-control-border)',
+                            backgroundColor: 'var(--yesson-bg)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
                       </div>
-                      <div className="mt-1 text-[11px] text-neutral-500">
-                        {summarizeTrigger(rule.trigger, collection)}
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {rule.actions.map((a, i) => (
-                          <span
-                            key={i}
-                            className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                    )}
+
+                    {action.type === 'send_webhook' && (
+                      <div className="space-y-1.5">
+                        <input
+                          value={action.url}
+                          onChange={(e) => updateActionAt(idx, { ...action, url: e.target.value })}
+                          placeholder="https://example.com/webhook"
+                          className="yesson-input-shell h-7 w-full rounded-md border px-2 font-mono text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--yesson-control-border)',
+                            backgroundColor: 'var(--yesson-bg)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                        {action.has_secret && (
+                          <div
+                            className="text-[11px]"
+                            style={{ color: 'var(--yesson-color-green)' }}
                           >
-                            {summarizeAction(a)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={collection.isLocked}
-                        onClick={() => {
-                          setErrorMessage(null);
-                          void Promise.resolve(
-                            onUpdateRule(rule.id, { enabled: !rule.enabled }),
-                          ).catch((err) =>
-                            setErrorMessage(
-                              err instanceof Error ? err.message : 'Failed to toggle automation',
-                            ),
-                          );
-                        }}
-                        className={`rounded px-2 py-1 text-[11px] font-medium transition disabled:opacity-40 ${
-                          rule.enabled
-                            ? 'bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300'
-                            : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'
-                        }`}
-                      >
-                        {rule.enabled ? 'On' : 'Off'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={collection.isLocked}
-                        onClick={() => startEditRule(rule)}
-                        className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-40 dark:hover:bg-neutral-800"
-                        title="Edit rule"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={collection.isLocked}
-                        onClick={() => {
-                          setErrorMessage(null);
-                          void Promise.resolve(onDeleteRule(rule.id)).catch((err) =>
-                            setErrorMessage(
-                              err instanceof Error ? err.message : 'Failed to delete automation',
-                            ),
-                          );
-                        }}
-                        className="rounded p-1 text-neutral-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
-                        title="Delete rule"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )
-          ) : runLogs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-center">
-              <Clock className="mb-2 h-8 w-8 text-neutral-400" />
-              <div className="text-sm font-medium text-neutral-800 dark:text-neutral-200">
-                No execution runs recorded yet
-              </div>
-              <p className="mt-1 max-w-sm text-xs text-neutral-500">
-                When an automation rule or database button runs, step-by-step results, timings, and
-                any cycle warnings will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2" data-testid="automation-run-logs">
-              {runLogs.map((log) => {
-                const expanded = expandedRunId === log.id;
-                const matchedRule = rules.find((r) => r.id === log.rule_id);
-                return (
-                  <div
-                    key={log.id}
-                    className="rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setExpandedRunId(expanded ? null : log.id)}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {expanded ? (
-                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
-                        )}
-                        {log.status === 'succeeded' ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                        ) : log.status === 'cycle_stopped' ? (
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                        ) : (
-                          <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
-                        )}
-                        <span className="truncate font-medium text-neutral-800 dark:text-neutral-200">
-                          {matchedRule?.name ??
-                            (log.source === 'button_property'
-                              ? 'Button property'
-                              : log.source === 'button_block'
-                                ? 'Button block'
-                                : 'Automation run')}
-                        </span>
-                        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
-                          depth {log.chain_depth}
-                        </span>
-                      </div>
-                      <span className="shrink-0 text-[10px] text-neutral-400">
-                        {new Date(log.started_at).toLocaleTimeString()}
-                      </span>
-                    </button>
-                    {expanded && (
-                      <div className="border-t border-neutral-200 px-3 py-2 text-[11px] dark:border-neutral-800">
-                        {log.error_message && (
-                          <div className="mb-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                            {log.error_message}
+                            Encrypted secret stored
+                            {action.secret_prefix ? ` (${action.secret_prefix}…)` : ''}. Leave blank
+                            to keep existing secret.
                           </div>
                         )}
-                        {log.steps.length === 0 ? (
-                          <div className="text-neutral-500">No steps executed.</div>
-                        ) : (
-                          <div className="space-y-1">
-                            {log.steps.map((step) => (
-                              <div
-                                key={step.index}
-                                className="flex items-center justify-between gap-2 rounded bg-neutral-50 px-2 py-1 dark:bg-neutral-800/60"
-                              >
-                                <span className="text-neutral-700 dark:text-neutral-300">
-                                  {step.index + 1}. <strong>{step.action_type}</strong> —{' '}
-                                  {step.summary}
-                                </span>
-                                <span className="shrink-0 text-[10px] text-neutral-400">
-                                  {step.status} · {step.duration_ms}ms
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                        <input
+                          type="password"
+                          value={action.secret ?? ''}
+                          onChange={(e) =>
+                            updateActionAt(idx, {
+                              ...action,
+                              secret:
+                                e.target.value === '' && action.has_secret
+                                  ? undefined
+                                  : e.target.value,
+                            })
+                          }
+                          placeholder={
+                            action.has_secret
+                              ? 'Enter new secret to rotate (leave blank to keep)'
+                              : 'HMAC-SHA256 signing secret (optional)'
+                          }
+                          className="yesson-input-shell h-7 w-full rounded-md border px-2 font-mono text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--yesson-control-border)',
+                            backgroundColor: 'var(--yesson-bg)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
                       </div>
                     )}
                   </div>
-                );
-              })}
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setEditingRuleId(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="automation-save-btn"
+                  onClick={() => void handleSaveRule()}
+                  disabled={actions.length === 0 || saving}
+                >
+                  {saving ? 'Saving…' : 'Save automation'}
+                </Button>
+              </div>
             </div>
-          )}
-        </div>
+          ) : rules.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-center">
+              <Zap className="mb-2 h-8 w-8 text-amber-400" />
+              <div className="text-sm font-medium">No automations yet</div>
+              <p className="mt-1 max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                Automate property updates (with Formula 2.0), create pages, send notifications, or
+                send signed webhooks when pages are added or edited.
+              </p>
+              {!collection.isLocked && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={startNewRule}
+                  className="mt-4"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Create first automation
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {rules.map((rule) => (
+                <div
+                  key={rule.id}
+                  data-testid={`automation-rule-${rule.id}`}
+                  className="flex items-start justify-between gap-3 rounded-lg border p-3"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-xs font-semibold">{rule.name}</span>
+                      <span
+                        className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                        style={
+                          rule.enabled
+                            ? {
+                                backgroundColor: 'var(--yesson-bg-green)',
+                                color: 'var(--yesson-color-green)',
+                              }
+                            : {
+                                backgroundColor: 'var(--yesson-bg-subtle)',
+                                color: 'var(--yesson-text-muted)',
+                              }
+                        }
+                      >
+                        {rule.enabled ? 'Active' : 'Paused'}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      {summarizeTrigger(rule.trigger, collection)}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {rule.actions.map((a, i) => (
+                        <span
+                          key={i}
+                          className="rounded px-1.5 py-0.5 text-[10px]"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg-subtle)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        >
+                          {summarizeAction(a)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={collection.isLocked}
+                      onClick={() => {
+                        setErrorMessage(null);
+                        void Promise.resolve(
+                          onUpdateRule(rule.id, { enabled: !rule.enabled }),
+                        ).catch((err) =>
+                          setErrorMessage(
+                            err instanceof Error ? err.message : 'Failed to toggle automation',
+                          ),
+                        );
+                      }}
+                      className="rounded px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 cursor-pointer yesson-hover"
+                      style={
+                        rule.enabled
+                          ? {
+                              backgroundColor: 'var(--yesson-bg-green)',
+                              color: 'var(--yesson-color-green)',
+                            }
+                          : {
+                              backgroundColor: 'var(--yesson-bg-subtle)',
+                              color: 'var(--yesson-text-muted)',
+                            }
+                      }
+                    >
+                      {rule.enabled ? 'On' : 'Off'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={collection.isLocked}
+                      onClick={() => startEditRule(rule)}
+                      className="rounded p-1 yesson-hover disabled:opacity-40 cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                      title="Edit rule"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={collection.isLocked}
+                      onClick={() => {
+                        setErrorMessage(null);
+                        void Promise.resolve(onDeleteRule(rule.id)).catch((err) =>
+                          setErrorMessage(
+                            err instanceof Error ? err.message : 'Failed to delete automation',
+                          ),
+                        );
+                      }}
+                      className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40 cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                      title="Delete rule"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : runLogs.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <Clock className="mb-2 h-8 w-8 opacity-45" />
+            <div className="text-sm font-medium">No execution runs recorded yet</div>
+            <p className="mt-1 max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+              When an automation rule or database button runs, step-by-step results, timings, and
+              any cycle warnings will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2" data-testid="automation-run-logs">
+            {runLogs.map((log) => {
+              const expanded = expandedRunId === log.id;
+              const matchedRule = rules.find((r) => r.id === log.rule_id);
+              return (
+                <div
+                  key={log.id}
+                  className="rounded-lg border"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedRunId(expanded ? null : log.id)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs yesson-hover cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {expanded ? (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                      )}
+                      {log.status === 'succeeded' ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      ) : log.status === 'cycle_stopped' ? (
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                      ) : (
+                        <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                      )}
+                      <span className="truncate font-medium">
+                        {matchedRule?.name ??
+                          (log.source === 'button_property'
+                            ? 'Button property'
+                            : log.source === 'button_block'
+                              ? 'Button block'
+                              : 'Automation run')}
+                      </span>
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[10px]"
+                        style={{
+                          backgroundColor: 'var(--yesson-bg-subtle)',
+                          color: 'var(--yesson-text-muted)',
+                        }}
+                      >
+                        depth {log.chain_depth}
+                      </span>
+                    </div>
+                    <span
+                      className="shrink-0 text-[10px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {new Date(log.started_at).toLocaleTimeString()}
+                    </span>
+                  </button>
+                  {expanded && (
+                    <div
+                      className="border-t px-3 py-2 text-[11px]"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      {log.error_message && (
+                        <div
+                          className="mb-2 rounded border px-2 py-1"
+                          style={{
+                            borderColor: 'var(--yesson-border)',
+                            backgroundColor: 'var(--yesson-bg-yellow)',
+                            color: 'var(--yesson-color-yellow)',
+                          }}
+                        >
+                          {log.error_message}
+                        </div>
+                      )}
+                      {log.steps.length === 0 ? (
+                        <div style={{ color: 'var(--yesson-text-muted)' }}>No steps executed.</div>
+                      ) : (
+                        <div className="space-y-1">
+                          {log.steps.map((step) => (
+                            <div
+                              key={step.index}
+                              className="flex items-center justify-between gap-2 rounded px-2 py-1"
+                              style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+                            >
+                              <span>
+                                {step.index + 1}. <strong>{step.action_type}</strong> —{' '}
+                                {step.summary}
+                              </span>
+                              <span
+                                className="shrink-0 text-[10px]"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                {step.status} · {step.duration_ms}ms
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
-    </div>
+    </Dialog>
   );
 }
