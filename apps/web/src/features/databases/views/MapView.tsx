@@ -315,7 +315,7 @@ export function MapView({
       >
         <MapPin className="h-8 w-8 text-rose-500" />
         <div className="text-sm font-semibold">No Place property yet</div>
-        <p className="max-w-sm text-xs text-neutral-500">
+        <p className="max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
           Add a Place property with coordinates to plot your database rows on an OpenStreetMap /
           MapLibre GL map.
         </p>
@@ -423,7 +423,13 @@ export function MapView({
       </div>
 
       {/* Map Viewport */}
-      <div className="relative h-[400px] w-full overflow-hidden rounded-xl border border-neutral-200 bg-sky-50 dark:border-neutral-800 dark:bg-slate-900">
+      <div
+        className="relative h-[400px] w-full overflow-hidden rounded-xl border"
+        style={{
+          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg-subtle)',
+        }}
+      >
         {!webglFallback ? (
           <div ref={mapContainerRef} data-testid="maplibre-canvas" className="h-full w-full" />
         ) : (
@@ -465,7 +471,13 @@ export function MapView({
                 </button>
               );
             })}
-            <div className="absolute bottom-2 right-2 rounded bg-white/85 px-2 py-0.5 text-[10px] text-neutral-500 dark:bg-neutral-900/85">
+            <div
+              className="absolute bottom-2 right-2 rounded px-2 py-0.5 text-[10px]"
+              style={{
+                backgroundColor: 'var(--yesson-bg-elevated)',
+                color: 'var(--yesson-text-muted)',
+              }}
+            >
               © OpenStreetMap · MapLibre GL
             </div>
           </div>

@@ -73,12 +73,10 @@ test.describe('P-M07-05 — Dashboard View & Sandboxed Custom View with ACL-Scop
     const filterPop = page.getByTestId('dashboard-filter-popover');
     await expect(filterPop).toBeVisible();
     // Filter by Priority = High (matches 2 seeded rows)
-    const propSelect = filterPop.getByTestId('dashboard-filter-property-select');
-    const priorityOpt = propSelect.locator('option', { hasText: 'Priority' }).first();
-    const priorityVal = await priorityOpt.getAttribute('value');
-    expect(priorityVal).toBeTruthy();
-    await propSelect.selectOption(priorityVal!);
-    await filterPop.getByTestId('dashboard-filter-value-input').selectOption('High');
+    await filterPop.getByTestId('dashboard-filter-property-select').click();
+    await page.getByRole('option', { name: 'Priority', exact: true }).click();
+    await filterPop.getByTestId('dashboard-filter-value-input').click();
+    await page.getByRole('option', { name: 'High', exact: true }).click();
     await filterPop.getByTestId('dashboard-filter-apply-btn').click();
 
     // Shared filter cascades live into KPI card (4 -> 2) and embedded table

@@ -4,7 +4,7 @@ import {
   type CustomViewEditorMode,
   type CustomViewTemplateId,
 } from '@yesson/contracts';
-import { Switch } from '@yesson/ui';
+import { Select, Switch } from '@yesson/ui';
 import { Code2, Columns2, Eye, Lock, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canEditWithLevel, type ClientPermissionLevel } from '../../../types/collaboration';
@@ -378,25 +378,18 @@ export function CustomView({
           </div>
 
           {/* Built-in Non-AI Starter Templates */}
-          <select
+          <Select
             data-testid="custom-view-template-select"
             disabled={!canEditSchema}
             value={cfg.templateId ?? 'status_matrix'}
-            onChange={(e) => handleSelectTemplate(e.target.value as CustomViewTemplateId)}
+            onValueChange={(val) => handleSelectTemplate(val as CustomViewTemplateId)}
             aria-label="Starter template"
-            className="rounded-[6px] border px-2 py-1 text-xs disabled:opacity-50"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg)',
-              color: 'var(--yesson-text)',
-            }}
-          >
-            {CUSTOM_VIEW_STARTER_TEMPLATES.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                Template: {tpl.label}
-              </option>
-            ))}
-          </select>
+            options={CUSTOM_VIEW_STARTER_TEMPLATES.map((tpl) => ({
+              value: tpl.id,
+              label: `Template: ${tpl.label}`,
+            }))}
+            className="h-7 min-w-[160px] text-xs"
+          />
         </div>
 
         {/* Security & ACL Status + Allow Writes Switch */}
@@ -407,7 +400,7 @@ export function CustomView({
             style={{ color: 'var(--yesson-text-muted)' }}
             title="Strictly sandboxed iframe without allow-same-origin; communicates via window.yesson postMessage bridge"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--yesson-color-green)' }} />
             <span>Sandboxed · bridge v{CUSTOM_VIEW_BRIDGE_VERSION}</span>
           </span>
 
@@ -507,7 +500,10 @@ export function CustomView({
                 }}
                 title="Drag to resize height"
               >
-                <span className="h-0.5 w-10 rounded-full bg-neutral-400/60" />
+                <span
+                  className="h-0.5 w-10 rounded-full"
+                  style={{ backgroundColor: 'var(--yesson-border-strong)' }}
+                />
               </div>
             )}
           </div>

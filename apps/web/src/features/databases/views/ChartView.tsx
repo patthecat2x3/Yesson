@@ -429,7 +429,13 @@ export function ChartView({
     >
       {/* Chart Header & Quick Type Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-800 dark:bg-neutral-900">
+        <div
+          className="flex items-center gap-1 rounded-lg border p-0.5"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+          }}
+        >
           {(
             [
               { type: 'vertical_bar', label: 'Vertical Bar', icon: BarChart3 },
@@ -446,11 +452,16 @@ export function ChartView({
                 type="button"
                 data-testid={`chart-type-${item.type}`}
                 onClick={() => updateChart({ chartType: item.type })}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer yesson-hover"
+                style={
                   active
-                    ? 'bg-white text-blue-600 shadow-xs dark:bg-neutral-800 dark:text-blue-400'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
-                }`}
+                    ? {
+                        backgroundColor: 'var(--yesson-bg-elevated)',
+                        color: 'var(--yesson-accent)',
+                        boxShadow: 'var(--yesson-shadow-sm)',
+                      }
+                    : { color: 'var(--yesson-text-muted)' }
+                }
               >
                 <Icon className="h-3.5 w-3.5" />
                 <span>{item.label}</span>

@@ -184,9 +184,12 @@ test.describe('P-M06-01 — Chart, Feed, Map & Form Database Views', () => {
     const formInputs = page.locator('[data-testid^="form-input-"]');
     await formInputs.first().fill('Crash on offline reconnect');
 
-    const selectEl = page.locator('select[data-testid^="form-input-"]').first();
-    if ((await selectEl.count()) > 0) {
-      await selectEl.selectOption({ index: 1 });
+    const selectTrigger = page
+      .locator('button[role="combobox"][data-testid^="form-input-"]')
+      .first();
+    if ((await selectTrigger.count()) > 0) {
+      await selectTrigger.click();
+      await page.getByRole('option').first().click();
     }
     const checkboxEl = page.locator('input[type="checkbox"][data-testid^="form-input-"]').first();
     if ((await checkboxEl.count()) > 0) {

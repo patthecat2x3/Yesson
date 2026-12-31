@@ -12,7 +12,7 @@ import {
   type PropertyOptionColor,
   type PropertyType,
 } from '@yesson/contracts';
-import { Popover } from '@yesson/ui';
+import { Popover, Select } from '@yesson/ui';
 import {
   BarChart3,
   Filter,
@@ -653,53 +653,38 @@ export function DashboardView({
           >
             <div className="flex flex-col gap-2">
               <div className="text-xs font-semibold">Filter across all dashboard widgets</div>
-              <select
+              <Select
+                aria-label="Dashboard filter property"
                 data-testid="dashboard-filter-property-select"
                 value={activeDraftProp?.id ?? ''}
-                onChange={(e) => {
-                  setDraftFilterPropId(e.target.value);
-                  const nextProp = filterableProps.find((p) => p.id === e.target.value);
+                onValueChange={(nextId) => {
+                  setDraftFilterPropId(nextId);
+                  const nextProp = filterableProps.find((p) => p.id === nextId);
                   const ops: FilterOperator[] = nextProp
                     ? getOperatorsForPropertyType(nextProp.type)
                     : ['equals'];
                   setDraftFilterOp(ops[0] ?? 'equals');
                   setDraftFilterVal('');
                 }}
-                className="rounded-[6px] border px-2 py-1.5 text-xs"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  backgroundColor: 'var(--yesson-bg)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                {filterableProps.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={filterableProps.map((p) => ({ value: p.id, label: p.name }))}
+                className="h-8 w-full text-xs"
+              />
 
-              <select
+              <Select
+                aria-label="Dashboard filter operator"
                 data-testid="dashboard-filter-operator-select"
                 value={
                   availableOps.includes(draftFilterOp)
                     ? draftFilterOp
                     : (availableOps[0] ?? 'equals')
                 }
-                onChange={(e) => setDraftFilterOp(e.target.value as FilterOperator)}
-                className="rounded-[6px] border px-2 py-1.5 text-xs"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  backgroundColor: 'var(--yesson-bg)',
-                  color: 'var(--yesson-text)',
-                }}
-              >
-                {availableOps.map((op) => (
-                  <option key={op} value={op}>
-                    {FILTER_OPERATOR_LABELS[op] ?? op}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(v) => setDraftFilterOp(v as FilterOperator)}
+                options={availableOps.map((op) => ({
+                  value: op,
+                  label: FILTER_OPERATOR_LABELS[op] ?? op,
+                }))}
+                className="h-8 w-full text-xs"
+              />
 
               {draftFilterOp !== 'is_empty' &&
                 draftFilterOp !== 'is_not_empty' &&
@@ -707,39 +692,30 @@ export function DashboardView({
                 (activeDraftProp.type === 'status' ||
                   activeDraftProp.type === 'select' ||
                   activeDraftProp.type === 'multi_select') ? (
-                  <select
+                  <Select
+                    aria-label="Dashboard filter value"
                     data-testid="dashboard-filter-value-input"
                     value={draftFilterVal}
-                    onChange={(e) => setDraftFilterVal(e.target.value)}
-                    className="rounded-[6px] border px-2 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      backgroundColor: 'var(--yesson-bg)',
-                      color: 'var(--yesson-text)',
-                    }}
-                  >
-                    <option value="">Select value...</option>
-                    {getSelectOptions(activeDraftProp).map((opt) => (
-                      <option key={opt.id} value={opt.name}>
-                        {opt.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setDraftFilterVal}
+                    placeholder="Select value..."
+                    options={getSelectOptions(activeDraftProp).map((opt) => ({
+                      value: opt.name,
+                      label: opt.name,
+                    }))}
+                    className="h-8 w-full text-xs"
+                  />
                 ) : activeDraftProp?.type === 'checkbox' ? (
-                  <select
+                  <Select
+                    aria-label="Dashboard filter checkbox value"
                     data-testid="dashboard-filter-value-input"
                     value={draftFilterVal || 'true'}
-                    onChange={(e) => setDraftFilterVal(e.target.value)}
-                    className="rounded-[6px] border px-2 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      backgroundColor: 'var(--yesson-bg)',
-                      color: 'var(--yesson-text)',
-                    }}
-                  >
-                    <option value="true">Checked</option>
-                    <option value="false">Unchecked</option>
-                  </select>
+                    onValueChange={setDraftFilterVal}
+                    options={[
+                      { value: 'true', label: 'Checked' },
+                      { value: 'false', label: 'Unchecked' },
+                    ]}
+                    className="h-8 w-full text-xs"
+                  />
                 ) : (
                   <input
                     data-testid="dashboard-filter-value-input"
@@ -747,9 +723,9 @@ export function DashboardView({
                     value={draftFilterVal}
                     onChange={(e) => setDraftFilterVal(e.target.value)}
                     placeholder="Filter value..."
-                    className="rounded-[6px] border px-2 py-1.5 text-xs"
+                    className="yesson-input-shell h-8 rounded-[6px] border px-2 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--yesson-border)',
+                      borderColor: 'var(--yesson-control-border)',
                       backgroundColor: 'var(--yesson-bg)',
                       color: 'var(--yesson-text)',
                     }}
@@ -925,7 +901,8 @@ export function DashboardView({
                     {!collection.isLocked && (
                       <span
                         data-testid={`dashboard-widget-drag-${widget.id}`}
-                        className="cursor-grab text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                        className="cursor-grab opacity-55 hover:opacity-100 transition-opacity"
+                        style={{ color: 'var(--yesson-text-muted)' }}
                         title="Drag to reorder widget"
                       >
                         <GripVertical className="h-3.5 w-3.5" />
@@ -1014,10 +991,11 @@ export function DashboardView({
 
                     {widget.kind === 'kpi' && (
                       <>
-                        <select
+                        <Select
+                          aria-label="KPI aggregation"
                           data-testid={`dashboard-kpi-agg-${widget.id}`}
                           value={widget.kpi.aggregation}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             handleUpdateWidget(widget.id, (prev) =>
                               prev.kind !== 'kpi'
                                 ? prev
@@ -1025,30 +1003,22 @@ export function DashboardView({
                                     ...prev,
                                     kpi: {
                                       ...prev.kpi,
-                                      aggregation: e.target.value as DashboardKpiAggregation,
+                                      aggregation: val as DashboardKpiAggregation,
                                     },
                                   },
                             )
                           }
-                          className="rounded border px-2 py-1 text-xs"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            backgroundColor: 'var(--yesson-bg)',
-                          }}
-                        >
-                          {(Object.keys(KPI_AGGREGATION_LABELS) as DashboardKpiAggregation[]).map(
-                            (agg) => (
-                              <option key={agg} value={agg}>
-                                {KPI_AGGREGATION_LABELS[agg]}
-                              </option>
-                            ),
-                          )}
-                        </select>
+                          options={(
+                            Object.keys(KPI_AGGREGATION_LABELS) as DashboardKpiAggregation[]
+                          ).map((agg) => ({ value: agg, label: KPI_AGGREGATION_LABELS[agg] }))}
+                          className="h-7 min-w-[110px] text-xs"
+                        />
 
                         {widget.kpi.aggregation !== 'count' && (
-                          <select
-                            value={widget.kpi.property_id ?? ''}
-                            onChange={(e) =>
+                          <Select
+                            aria-label="KPI property"
+                            value={widget.kpi.property_id ?? '__auto__'}
+                            onValueChange={(val) =>
                               handleUpdateWidget(widget.id, (prev) =>
                                 prev.kind !== 'kpi'
                                   ? prev
@@ -1056,29 +1026,23 @@ export function DashboardView({
                                       ...prev,
                                       kpi: {
                                         ...prev.kpi,
-                                        property_id: e.target.value || null,
+                                        property_id: val === '__auto__' ? null : val,
                                       },
                                     },
                               )
                             }
-                            className="rounded border px-2 py-1 text-xs"
-                            style={{
-                              borderColor: 'var(--yesson-border)',
-                              backgroundColor: 'var(--yesson-bg)',
-                            }}
-                          >
-                            <option value="">Auto property</option>
-                            {collection.properties.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: '__auto__', label: 'Auto property' },
+                              ...collection.properties.map((p) => ({ value: p.id, label: p.name })),
+                            ]}
+                            className="h-7 min-w-[110px] text-xs"
+                          />
                         )}
 
-                        <select
+                        <Select
+                          aria-label="KPI accent color"
                           value={widget.kpi.accent_color ?? 'default'}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             handleUpdateWidget(widget.id, (prev) =>
                               prev.kind !== 'kpi'
                                 ? prev
@@ -1086,30 +1050,25 @@ export function DashboardView({
                                     ...prev,
                                     kpi: {
                                       ...prev.kpi,
-                                      accent_color: e.target.value as PropertyOptionColor,
+                                      accent_color: val as PropertyOptionColor,
                                     },
                                   },
                             )
                           }
-                          className="rounded border px-2 py-1 text-xs"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            backgroundColor: 'var(--yesson-bg)',
-                          }}
-                        >
-                          {NOTION_ACCENT_COLORS.map((c) => (
-                            <option key={c} value={c}>
-                              Accent: {c}
-                            </option>
-                          ))}
-                        </select>
+                          options={NOTION_ACCENT_COLORS.map((c) => ({
+                            value: c,
+                            label: `Accent: ${c}`,
+                          }))}
+                          className="h-7 min-w-[110px] text-xs"
+                        />
                       </>
                     )}
 
                     {widget.kind === 'chart' && (
-                      <select
+                      <Select
+                        aria-label="Chart widget type"
                         value={widget.chart.chart_type}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           handleUpdateWidget(widget.id, (prev) =>
                             prev.kind !== 'chart'
                               ? prev
@@ -1117,29 +1076,27 @@ export function DashboardView({
                                   ...prev,
                                   chart: {
                                     ...prev.chart,
-                                    chart_type: e.target.value as ChartType,
+                                    chart_type: val as ChartType,
                                   },
                                 },
                           )
                         }
-                        className="rounded border px-2 py-1 text-xs"
-                        style={{
-                          borderColor: 'var(--yesson-border)',
-                          backgroundColor: 'var(--yesson-bg)',
-                        }}
-                      >
-                        <option value="vertical_bar">Vertical Bar</option>
-                        <option value="horizontal_bar">Horizontal Bar</option>
-                        <option value="line">Line</option>
-                        <option value="donut">Donut</option>
-                      </select>
+                        options={[
+                          { value: 'vertical_bar', label: 'Vertical Bar' },
+                          { value: 'horizontal_bar', label: 'Horizontal Bar' },
+                          { value: 'line', label: 'Line' },
+                          { value: 'donut', label: 'Donut' },
+                        ]}
+                        className="h-7 min-w-[120px] text-xs"
+                      />
                     )}
 
                     {widget.kind === 'linked_view' && (
                       <>
-                        <select
-                          value={widget.linked_view.source_collection_id ?? ''}
-                          onChange={(e) =>
+                        <Select
+                          aria-label="Embedded view source database"
+                          value={widget.linked_view.source_collection_id ?? '__current__'}
+                          onValueChange={(val) =>
                             handleUpdateWidget(widget.id, (prev) =>
                               prev.kind !== 'linked_view'
                                 ? prev
@@ -1147,31 +1104,28 @@ export function DashboardView({
                                     ...prev,
                                     linked_view: {
                                       ...prev.linked_view,
-                                      source_collection_id: e.target.value || null,
+                                      source_collection_id: val === '__current__' ? null : val,
                                     },
                                   },
                             )
                           }
-                          className="rounded border px-2 py-1 text-xs"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            backgroundColor: 'var(--yesson-bg)',
-                          }}
-                        >
-                          <option value="">Current database ({collection.title})</option>
-                          {availableCollections
-                            .filter((c) => c.id !== collection.id)
-                            .map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.title}
-                              </option>
-                            ))}
-                        </select>
+                          options={[
+                            {
+                              value: '__current__',
+                              label: `Current database (${collection.title})`,
+                            },
+                            ...availableCollections
+                              .filter((c) => c.id !== collection.id)
+                              .map((c) => ({ value: c.id, label: c.title })),
+                          ]}
+                          className="h-7 min-w-[140px] text-xs"
+                        />
 
-                        <select
+                        <Select
+                          aria-label="Embedded view layout"
                           data-testid={`dashboard-linked-view-type-${widget.id}`}
                           value={widget.linked_view.view_type}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             handleUpdateWidget(widget.id, (prev) =>
                               prev.kind !== 'linked_view'
                                 ? prev
@@ -1179,22 +1133,19 @@ export function DashboardView({
                                     ...prev,
                                     linked_view: {
                                       ...prev.linked_view,
-                                      view_type: e.target.value as DashboardEmbeddedViewType,
+                                      view_type: val as DashboardEmbeddedViewType,
                                     },
                                   },
                             )
                           }
-                          className="rounded border px-2 py-1 text-xs"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            backgroundColor: 'var(--yesson-bg)',
-                          }}
-                        >
-                          <option value="table">Table</option>
-                          <option value="board">Board</option>
-                          <option value="list">List</option>
-                          <option value="calendar">Calendar</option>
-                        </select>
+                          options={[
+                            { value: 'table', label: 'Table' },
+                            { value: 'board', label: 'Board' },
+                            { value: 'list', label: 'List' },
+                            { value: 'calendar', label: 'Calendar' },
+                          ]}
+                          className="h-7 min-w-[100px] text-xs"
+                        />
                       </>
                     )}
                   </div>

@@ -192,11 +192,16 @@ export function FormSubmissionRunner({
     return (
       <div
         data-testid="form-closed-banner"
-        className="mx-auto max-w-xl rounded-xl border border-neutral-200 bg-white p-8 text-center shadow-xs dark:border-neutral-800 dark:bg-neutral-950"
+        className="mx-auto max-w-xl rounded-xl border p-8 text-center"
+        style={{
+          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg-elevated)',
+          color: 'var(--yesson-text)',
+        }}
       >
-        <Lock className="mx-auto mb-2 h-6 w-6 text-neutral-400" />
+        <Lock className="mx-auto mb-2 h-6 w-6 opacity-55" />
         <h2 className="text-lg font-semibold">{form.title}</h2>
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="mt-1 text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
           This form is currently closed and no longer accepting responses.
         </p>
       </div>
@@ -207,15 +212,19 @@ export function FormSubmissionRunner({
     return (
       <div
         data-testid="form-confirmation-view"
-        className="mx-auto max-w-xl rounded-xl border border-emerald-200 bg-white p-8 text-center shadow-xs dark:border-emerald-900/60 dark:bg-neutral-950"
+        className="mx-auto max-w-xl rounded-xl border p-8 text-center"
+        style={{
+          borderColor: 'var(--yesson-border)',
+          backgroundColor: 'var(--yesson-bg-elevated)',
+          color: 'var(--yesson-text)',
+        }}
       >
         <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-500" />
-        <h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
-          Response submitted
-        </h2>
+        <h2 className="text-lg font-semibold">Response submitted</h2>
         <p
           data-testid="form-confirmation-message"
-          className="mt-2 text-sm text-neutral-600 dark:text-neutral-300"
+          className="mt-2 text-sm"
+          style={{ color: 'var(--yesson-text-muted)' }}
         >
           {form.confirmationMessage || 'Thanks! Your response has been recorded.'}
         </p>
@@ -223,7 +232,8 @@ export function FormSubmissionRunner({
           type="button"
           data-testid="form-submit-another"
           onClick={() => setSubmitted(false)}
-          className="mt-5 rounded-lg border border-neutral-200 px-4 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          className="mt-5 rounded-lg border px-4 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
+          style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
         >
           Submit another response
         </button>
@@ -294,12 +304,14 @@ export function FormSubmissionRunner({
 
         return (
           <div key={q.id} data-testid={`form-field-${prop.id}`} className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-neutral-800 dark:text-neutral-200">
+            <label className="text-sm font-medium" style={{ color: 'var(--yesson-text)' }}>
               <span>{q.label}</span>
               {q.required && <span className="ml-1 text-red-500">*</span>}
             </label>
             {q.help_text && (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">{q.help_text}</p>
+              <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                {q.help_text}
+              </p>
             )}
 
             {prop.type === 'select' || prop.type === 'status' ? (
@@ -323,24 +335,15 @@ export function FormSubmissionRunner({
                   ))}
                 </div>
               ) : (
-                <select
+                <Select
+                  aria-label={q.label}
                   data-testid={`form-input-${prop.id}`}
                   value={typeof val === 'string' ? val : ''}
-                  onChange={(e) => setAnswer(prop.id, e.target.value || null)}
-                  className="rounded-lg border px-3 py-2 text-sm focus:border-[#2383e2] focus:outline-none"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-border-strong)',
-                    color: 'var(--yesson-text)',
-                  }}
-                >
-                  <option value="">Select an option...</option>
-                  {options.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.name}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(nextVal) => setAnswer(prop.id, nextVal || null)}
+                  placeholder="Select an option..."
+                  options={options.map((opt) => ({ value: opt.id, label: opt.name }))}
+                  className="h-9 w-full text-sm"
+                />
               )
             ) : prop.type === 'multi_select' ? (
               <div className="flex flex-wrap gap-2">
@@ -358,11 +361,20 @@ export function FormSubmissionRunner({
                           : [...prevArr, opt.id];
                         setAnswer(prop.id, nextArr);
                       }}
-                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                      className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+                      style={
                         selected
-                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                          : 'border-neutral-200 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300'
-                      }`}
+                          ? {
+                              borderColor: 'var(--yesson-accent)',
+                              backgroundColor: 'var(--yesson-accent-subtle)',
+                              color: 'var(--yesson-accent)',
+                            }
+                          : {
+                              borderColor: 'var(--yesson-border)',
+                              backgroundColor: 'var(--yesson-bg)',
+                              color: 'var(--yesson-text-muted)',
+                            }
+                      }
                     >
                       {opt.name}
                     </button>
@@ -370,13 +382,16 @@ export function FormSubmissionRunner({
                 })}
               </div>
             ) : prop.type === 'checkbox' ? (
-              <label className="inline-flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-200">
+              <label
+                className="inline-flex items-center gap-2 text-sm"
+                style={{ color: 'var(--yesson-text)' }}
+              >
                 <input
                   type="checkbox"
                   data-testid={`form-input-${prop.id}`}
                   checked={Boolean(val)}
                   onChange={(e) => setAnswer(prop.id, e.target.checked)}
-                  className="h-4 w-4 rounded border-neutral-300"
+                  className="h-4 w-4 rounded accent-[#2383e2]"
                 />
                 <span>Yes</span>
               </label>
@@ -386,7 +401,12 @@ export function FormSubmissionRunner({
                 data-testid={`form-input-${prop.id}`}
                 value={typeof val === 'string' ? val : ''}
                 onChange={(e) => setAnswer(prop.id, e.target.value)}
-                className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
+                className="yesson-input-shell rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-control-border)',
+                  color: 'var(--yesson-text)',
+                }}
               />
             ) : prop.type === 'number' ? (
               <input
@@ -396,7 +416,12 @@ export function FormSubmissionRunner({
                 value={val === undefined || val === null ? '' : String(val)}
                 onChange={(e) => setAnswer(prop.id, e.target.value)}
                 placeholder="Enter a number..."
-                className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
+                className="yesson-input-shell rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-control-border)',
+                  color: 'var(--yesson-text)',
+                }}
               />
             ) : prop.type === 'files' ? (
               <div className="flex flex-col gap-2">
@@ -465,7 +490,12 @@ export function FormSubmissionRunner({
                   setAnswer(prop.id, e.target.value.trim() ? { name: e.target.value } : null)
                 }
                 placeholder="Location name..."
-                className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
+                className="yesson-input-shell rounded-lg border px-3 py-2 text-sm outline-none"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-control-border)',
+                  color: 'var(--yesson-text)',
+                }}
               />
             ) : form.questionDisplay?.[q.id] === 'long_text' &&
               (prop.type === 'text' || prop.type === 'title') ? (
@@ -670,11 +700,12 @@ export function FormView({
             type="button"
             data-testid="form-mode-build"
             onClick={() => setMode('build')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+            className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+            style={
               mode === 'build'
-                ? 'bg-blue-600 text-white'
-                : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300'
-            }`}
+                ? { backgroundColor: 'var(--yesson-accent-bg)', color: 'var(--yesson-accent-fg)' }
+                : { color: 'var(--yesson-text-muted)' }
+            }
           >
             Build
           </button>
@@ -682,11 +713,12 @@ export function FormView({
             type="button"
             data-testid="form-mode-preview"
             onClick={() => setMode('preview')}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${
+            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+            style={
               mode === 'preview'
-                ? 'bg-blue-600 text-white'
-                : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300'
-            }`}
+                ? { backgroundColor: 'var(--yesson-accent-bg)', color: 'var(--yesson-accent-fg)' }
+                : { color: 'var(--yesson-text-muted)' }
+            }
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Preview</span>
@@ -915,7 +947,8 @@ export function FormView({
                 >
                   <div className="flex items-start gap-2">
                     <div
-                      className="mt-1 cursor-grab text-neutral-400 hover:text-neutral-600"
+                      className="mt-1 cursor-grab opacity-55 hover:opacity-100"
+                      style={{ color: 'var(--yesson-text-muted)' }}
                       title="Drag to reorder question"
                     >
                       <GripVertical className="h-4 w-4" />
@@ -927,9 +960,16 @@ export function FormView({
                           data-testid={`form-question-label-${prop.id}`}
                           value={q.label}
                           onChange={(e) => updateQuestion(q.id, { label: e.target.value })}
-                          className="flex-1 rounded border border-transparent px-1.5 py-0.5 text-sm font-medium hover:border-neutral-200 focus:border-blue-500 focus:outline-none dark:bg-transparent dark:hover:border-neutral-700"
+                          className="yesson-input-shell flex-1 rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-medium outline-none"
+                          style={{ color: 'var(--yesson-text)' }}
                         />
-                        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300">
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg-subtle)',
+                            color: 'var(--yesson-text-muted)',
+                          }}
+                        >
                           {PROPERTY_TYPE_LABELS[prop.type]}
                         </span>
                       </div>
@@ -939,7 +979,12 @@ export function FormView({
                         value={q.help_text}
                         onChange={(e) => updateQuestion(q.id, { help_text: e.target.value })}
                         placeholder="Add optional help text..."
-                        className="w-full rounded border border-neutral-200/70 bg-neutral-50/50 px-2 py-1 text-xs text-neutral-600 focus:border-blue-500 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
+                        className="yesson-input-shell w-full rounded border px-2 py-1 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--yesson-border)',
+                          backgroundColor: 'var(--yesson-bg-subtle)',
+                          color: 'var(--yesson-text-muted)',
+                        }}
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                         <div className="flex items-center gap-3">
@@ -1002,7 +1047,8 @@ export function FormView({
                             disabled={idx === 0}
                             onClick={() => reorderQuestion(idx, idx - 1)}
                             title="Move up"
-                            className="rounded p-1 text-neutral-400 hover:bg-neutral-100 disabled:opacity-30 dark:hover:bg-neutral-800"
+                            className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </button>
@@ -1011,7 +1057,8 @@ export function FormView({
                             disabled={idx === orderedQuestions.length - 1}
                             onClick={() => reorderQuestion(idx, idx + 1)}
                             title="Move down"
-                            className="rounded p-1 text-neutral-400 hover:bg-neutral-100 disabled:opacity-30 dark:hover:bg-neutral-800"
+                            className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
@@ -1020,7 +1067,8 @@ export function FormView({
                             data-testid={`form-question-remove-${prop.id}`}
                             onClick={() => removeQuestion(q.id)}
                             title="Remove question"
-                            className="rounded p-1 text-neutral-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40"
+                            className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1034,10 +1082,19 @@ export function FormView({
           </div>
 
           {/* Add Question to Form */}
-          <div className="flex flex-col gap-2 rounded-xl border border-dashed border-neutral-300 bg-neutral-50/60 p-3 text-xs dark:border-neutral-700 dark:bg-neutral-900/40">
+          <div
+            className="flex flex-col gap-2 rounded-xl border border-dashed p-3 text-xs"
+            style={{
+              borderColor: 'var(--yesson-border-strong)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
             {unmappedEditableProps.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-neutral-500">
+                <span
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
                   Add existing property:
                 </span>
                 {unmappedEditableProps.map((prop) => (
@@ -1046,7 +1103,12 @@ export function FormView({
                     type="button"
                     data-testid={`form-add-existing-prop-${prop.id}`}
                     onClick={() => addQuestionForProperty(prop)}
-                    className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-[11px] font-medium hover:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
+                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg)',
+                      color: 'var(--yesson-text)',
+                    }}
                   >
                     <Plus className="h-3 w-3" />
                     <span>{prop.name}</span>
@@ -1062,7 +1124,12 @@ export function FormView({
                 value={addPropName}
                 onChange={(e) => setAddPropName(e.target.value)}
                 placeholder="New question / property name..."
-                className="flex-1 rounded border border-neutral-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950"
+                className="yesson-input-shell flex-1 rounded border px-2 py-1 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--yesson-control-border)',
+                  backgroundColor: 'var(--yesson-bg)',
+                  color: 'var(--yesson-text)',
+                }}
               />
               <Select
                 data-testid="form-new-prop-type"
@@ -1083,7 +1150,11 @@ export function FormView({
                   if (created) addQuestionForProperty(created);
                   setAddPropName('');
                 }}
-                className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add question</span>
@@ -1092,8 +1163,17 @@ export function FormView({
           </div>
 
           {/* Confirmation Message */}
-          <div className="rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-950">
-            <label className="mb-1 block text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+          <div
+            className="rounded-xl border p-3"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-elevated)',
+            }}
+          >
+            <label
+              className="mb-1 block text-xs font-semibold"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
               Submission confirmation message
             </label>
             <input
@@ -1102,7 +1182,12 @@ export function FormView({
               value={cfg.confirmationMessage}
               onChange={(e) => updateForm({ confirmationMessage: e.target.value })}
               placeholder="Thanks! Your response has been recorded."
-              className="w-full rounded border border-neutral-200 bg-white px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900"
+              className="yesson-input-shell w-full rounded border px-2.5 py-1.5 text-xs outline-none"
+              style={{
+                borderColor: 'var(--yesson-control-border)',
+                backgroundColor: 'var(--yesson-bg)',
+                color: 'var(--yesson-text)',
+              }}
             />
           </div>
         </div>
