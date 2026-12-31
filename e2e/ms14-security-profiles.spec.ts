@@ -374,7 +374,7 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
       );
       await expect(page.getByTestId('security-reset-preset-btn')).toBeEnabled();
 
-      // WCAG 2.1 AA audit on upgraded Security Settings Panel (zero severe violations)
+      // WCAG 2.1 AA audit on upgraded Security Settings Panel in Light Mode (zero severe violations)
       const axeResults = await new AxeBuilder({ page })
         .include('[data-testid="security-settings-panel"]')
         .withTags(WCAG_21_AA_TAGS)
@@ -382,7 +382,41 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
       const severeViolations = axeResults.violations.filter(
         (v) => v.impact === 'critical' || v.impact === 'serious',
       );
-      expect(severeViolations, 'WCAG 2.1 AA violations on SecuritySettingsPanel').toEqual([]);
+      expect(severeViolations, 'WCAG 2.1 AA violations on SecuritySettingsPanel (Light)').toEqual(
+        [],
+      );
+
+      // WCAG 2.1 AA audit in Dark Mode (verifying badges, override pills, and exposure warnings contrast)
+      await page.getByTestId('settings-tab-preferences').click();
+      await page.getByTestId('theme-option-dark').click();
+      await page.getByTestId('settings-tab-security').click();
+      await expect(page.getByTestId('security-settings-panel')).toBeVisible({ timeout: 10_000 });
+      const darkAxeResults = await new AxeBuilder({ page })
+        .include('[data-testid="security-settings-panel"]')
+        .withTags(WCAG_21_AA_TAGS)
+        .analyze();
+      const darkSevereViolations = darkAxeResults.violations.filter(
+        (v) => v.impact === 'critical' || v.impact === 'serious',
+      );
+      expect(
+        darkSevereViolations,
+        'WCAG 2.1 AA violations on SecuritySettingsPanel (Dark)',
+      ).toEqual([]);
+
+      // Verify quick navigation pointers to Account -> Profile and Admin -> Teamspaces
+      await page.getByTestId('security-goto-profile-btn').click();
+      await expect(page.getByTestId('settings-tab-profile')).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await page.getByTestId('settings-tab-security').click();
+      await page.getByTestId('security-goto-teamspaces-btn').click();
+      await expect(page.getByTestId('settings-tab-teamspaces')).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await page.getByTestId('settings-tab-security').click();
+      await expect(page.getByTestId('security-settings-panel')).toBeVisible({ timeout: 10_000 });
 
       // 1-click Reset-to-Preset clears override badge, reverts toggle, and persists across reload
       await page.getByTestId('security-reset-preset-btn').click();

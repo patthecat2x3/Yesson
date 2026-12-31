@@ -16,7 +16,7 @@ No terminal or server required to get started:
 
 1. Open the **[Latest Release](https://github.com/patthecat2x3/Yesson/releases/latest)**.
 2. **Windows:** Download **`Yesson_<version>_x64-setup.exe`**, double-click to install, and launch Yesson.
-3. Choose **Use Local-Only on This Device** — your notes are stored privately on your PC, work offline, and the desktop app checks for updates automatically.
+3. Choose **Use Local-Only on This Device** — your notes are stored privately on your PC, work offline, and the desktop app checks for updates automatically (you can turn off update checks anytime in **Settings → About & Updates** for strict air-gapped use).
 4. **Android:** Download **`yesson-<version>-android.apk`** on your phone and tap to install (enable _Install unknown apps_ if prompted).
 
 ## Sync Across Devices (Optional)

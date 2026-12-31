@@ -64,6 +64,27 @@
   --yesson-bg-purple: #f4f0f7;
   --yesson-bg-pink: #f9f0f5;
   --yesson-bg-red: #fdebec;
+
+  /* Theme-aware semantic badges & status banners (light mode — WCAG 2.1 AA) */
+  --yesson-badge-host-bg: rgba(124, 58, 237, 0.12);
+  --yesson-badge-host-fg: #5b21b6;
+  --yesson-badge-host-border: rgba(124, 58, 237, 0.35);
+  --yesson-badge-workspace-bg: rgba(24, 104, 183, 0.12);
+  --yesson-badge-workspace-fg: #164e87;
+  --yesson-badge-workspace-border: rgba(24, 104, 183, 0.35);
+  --yesson-badge-teamspace-bg: rgba(13, 148, 136, 0.12);
+  --yesson-badge-teamspace-fg: #0f625c;
+  --yesson-badge-teamspace-border: rgba(13, 148, 136, 0.35);
+  --yesson-status-warn-bg: rgba(217, 119, 6, 0.1);
+  --yesson-status-warn-fg: #854d0e;
+  --yesson-status-warn-border: rgba(217, 119, 6, 0.5);
+  --yesson-status-critical-bg: rgba(220, 38, 38, 0.08);
+  --yesson-status-critical-fg: #991b1b;
+  --yesson-status-critical-border: #dc2626;
+  --yesson-status-info-bg: rgba(37, 99, 235, 0.08);
+  --yesson-status-info-fg: #1e40af;
+  --yesson-status-info-border: #2563eb;
+  --yesson-status-row-bg: rgba(255, 255, 255, 0.78);
 }
 
 [data-theme='dark'] {
@@ -115,6 +136,27 @@
   --yesson-bg-purple: #3c2d49;
   --yesson-bg-pink: #4e2c3c;
   --yesson-bg-red: #522e2a;
+
+  /* Theme-aware semantic badges & status banners (dark mode — WCAG 2.1 AA) */
+  --yesson-badge-host-bg: rgba(167, 139, 250, 0.16);
+  --yesson-badge-host-fg: #d8b4fe;
+  --yesson-badge-host-border: rgba(192, 132, 252, 0.45);
+  --yesson-badge-workspace-bg: rgba(96, 165, 250, 0.16);
+  --yesson-badge-workspace-fg: #93c5fd;
+  --yesson-badge-workspace-border: rgba(96, 165, 250, 0.45);
+  --yesson-badge-teamspace-bg: rgba(45, 212, 191, 0.15);
+  --yesson-badge-teamspace-fg: #5eead4;
+  --yesson-badge-teamspace-border: rgba(45, 212, 191, 0.45);
+  --yesson-status-warn-bg: rgba(251, 191, 36, 0.14);
+  --yesson-status-warn-fg: #fcd34d;
+  --yesson-status-warn-border: rgba(251, 191, 36, 0.5);
+  --yesson-status-critical-bg: rgba(248, 113, 113, 0.14);
+  --yesson-status-critical-fg: #fca5a5;
+  --yesson-status-critical-border: rgba(248, 113, 113, 0.55);
+  --yesson-status-info-bg: rgba(96, 165, 250, 0.14);
+  --yesson-status-info-fg: #93c5fd;
+  --yesson-status-info-border: rgba(96, 165, 250, 0.55);
+  --yesson-status-row-bg: rgba(0, 0, 0, 0.28);
 }
 
 [data-high-contrast='true'] {

@@ -329,6 +329,10 @@ export function AppShellModals({
           appUpdateProgress={desktop.updateProgress}
           appUpdateError={desktop.updateError}
           isLocalOnlyUpdatesSuppressed={desktop.isLocalOnlyUpdatesSuppressed}
+          autoCheckUpdates={desktop.desktopConfig.autoCheckUpdates}
+          onToggleAutoCheckUpdates={
+            desktop.isNativeApp ? desktop.handleToggleAutoCheckUpdates : undefined
+          }
           onCheckForUpdates={
             desktop.isNativeApp ? () => desktop.handleCheckForUpdates() : undefined
           }

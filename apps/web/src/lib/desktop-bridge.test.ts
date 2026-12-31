@@ -222,6 +222,7 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
 
     expect(isDesktopApp()).toBe(false);
     expect(DEFAULT_DESKTOP_CONFIG.activeServerUrl).toBeNull();
+    expect(DEFAULT_DESKTOP_CONFIG.autoCheckUpdates).toBe(true);
 
     // Legacy window.__TAURI__ alone must NOT enable desktop mode once migrated to @tauri-apps/api
     (globalThis as Record<string, unknown>)['window'] = {
@@ -386,11 +387,12 @@ describe('desktop-bridge runtime detection & @tauri-apps/api IPC (BUG-037)', () 
 
     const winInfo = await appGetPlatformInfo();
     expect(winInfo).toEqual({ platform: 'windows', version: '2.0.0', canAutoUpdate: true });
-    const winUpdate = await desktopCheckUpdate({ localOnly: false });
+    const winUpdate = await desktopCheckUpdate();
     expect(winUpdate.updateAvailable).toBe(true);
     expect(winUpdate.latestVersion).toBe('2.1.0');
-    expect(await desktopInstallUpdate({ localOnly: false })).toBe(true);
-    expect(tauriMocks.invoke).toHaveBeenCalledWith('desktop_install_update', { localOnly: false });
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('desktop_check_update', {});
+    expect(await desktopInstallUpdate()).toBe(true);
+    expect(tauriMocks.invoke).toHaveBeenCalledWith('desktop_install_update', {});
 
     const progressSpy = vi.fn();
     const unsubProgress = vi.fn();

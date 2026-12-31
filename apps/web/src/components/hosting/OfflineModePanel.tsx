@@ -216,8 +216,8 @@ export function OfflineModePanel({
             </div>
             <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
               Single-device persistence with zero external servers, zero open LAN ports, and
-              architecture-enforced loopback isolation (`127.0.0.1` only; public API, remote MCP,
-              and Publish-to-Web disabled per `MS-14`).
+              architecture-enforced loopback isolation (<code>127.0.0.1</code> only; public API,
+              remote MCP, and Publish-to-Web disabled).
             </p>
           </div>
 
@@ -447,7 +447,7 @@ export function OfflineModePanel({
               <h3 className="text-sm font-semibold">Obsidian-Compatible Export Mirror</h3>
               <p className="mt-1 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
                 Atomic Markdown + YAML frontmatter + <code>[[wikilinks]]</code> + database CSV
-                escape hatch (`ADR-0004`). Open directly in Obsidian anytime.
+                escape hatch. Open directly in Obsidian anytime.
               </p>
             </div>
             <Switch

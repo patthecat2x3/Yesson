@@ -16,6 +16,20 @@ export function buildYessonServiceWorkerSource(
 const SHELL_CACHE = 'yesson-shell-${revision}';
 const ASSET_CACHE = 'yesson-static-${revision}';
 const LEGACY_CACHES = new Set(['yesson-app-assets', 'yesson-api-read-cache']);
+const IS_NATIVE_TAURI_ORIGIN = (() => {
+  try {
+    const loc = self.location;
+    const protocol = loc.protocol || (loc.origin ? new URL(loc.origin).protocol : '');
+    const hostname = loc.hostname || (loc.origin ? new URL(loc.origin).hostname : '');
+    return (
+      protocol === 'tauri:' ||
+      hostname === 'tauri.localhost' ||
+      hostname.endsWith('.tauri.localhost')
+    );
+  } catch {
+    return false;
+  }
+})();
 const PRECACHE_URLS = ${JSON.stringify(uniquePrecache, null, 2)};
 const NETWORK_ONLY_PATHS = [
   /^\\/internal(?:\\/|$)/,
@@ -31,6 +45,10 @@ const NETWORK_ONLY_PATHS = [
 const NAV_DENYLIST = [...NETWORK_ONLY_PATHS, /^\\/docs(?:\\/|$)/];
 
 self.addEventListener('install', (event) => {
+  if (IS_NATIVE_TAURI_ORIGIN) {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
@@ -54,6 +72,18 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  if (IS_NATIVE_TAURI_ORIGIN) {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(keys.filter((k) => k.startsWith('yesson-')).map((k) => caches.delete(k))),
+        )
+        .then(() => self.registration?.unregister?.())
+        .catch(() => {}),
+    );
+    return;
+  }
   event.waitUntil(
     caches
       .keys()
@@ -74,6 +104,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  if (IS_NATIVE_TAURI_ORIGIN) return;
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);

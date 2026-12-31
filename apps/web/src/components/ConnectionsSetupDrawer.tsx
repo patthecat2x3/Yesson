@@ -119,7 +119,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
             {
               id: 'local_bridge',
               label: 'Local / LAN Bridge',
-              sub: 'yesson mcp stdio + MS-17 Tunnel',
+              sub: 'yesson mcp stdio + Secure Tunnel',
               icon: Laptop,
             },
           ] as const
@@ -157,8 +157,9 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
         <div data-testid="connectivity-panel-remote-mcp" className="space-y-2.5 text-[11px]">
           <p style={{ color: 'var(--yesson-text-muted)' }}>
             For <strong>Claude Web</strong>, <strong>ChatGPT Custom Connectors</strong>, and
-            supported remote MCP web clients. Requires a public HTTPS origin (VPS + Caddy, PaaS, or{' '}
-            <code>MS-17</code> tunnel). Automatically disabled in <code>local_only</code> mode.
+            supported remote MCP web clients. Requires a public HTTPS origin (VPS + Caddy, PaaS, or
+            a Cloudflare / Tailscale tunnel). Automatically disabled in <code>local_only</code>{' '}
+            mode.
           </p>
 
           <div className="space-y-1.5">
@@ -330,8 +331,8 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
             }}
           >
             <div>
-              <strong>Optional MS-17 Home PC Tunnel:</strong> To reach a local/LAN Yesson server
-              from Claude Web or ChatGPT without opening router ports, generate a{' '}
+              <strong>Optional Home PC Tunnel:</strong> To reach a local/LAN Yesson server from
+              Claude Web or ChatGPT without opening router ports, generate a{' '}
               <strong>Cloudflare Tunnel</strong> or <strong>Tailscale Funnel</strong> config in the{' '}
               <a href="/hosting" className="underline">
                 Hosting Portal (<code>/hosting</code>)

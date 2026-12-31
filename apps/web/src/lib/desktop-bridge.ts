@@ -11,6 +11,7 @@ export interface DesktopConfig {
   closeToTray: boolean;
   nativeNotifications: boolean;
   onboardingCompleted: boolean;
+  autoCheckUpdates: boolean;
 }
 
 export interface ServerProbeResult {
@@ -31,6 +32,7 @@ export const DEFAULT_DESKTOP_CONFIG: DesktopConfig = {
   closeToTray: true,
   nativeNotifications: true,
   onboardingCompleted: false,
+  autoCheckUpdates: true,
 };
 
 /**
@@ -141,13 +143,31 @@ export function resetNativeConfigHydrationCache(): void {
 }
 
 export async function desktopGetConfig(): Promise<DesktopConfig> {
-  const cfg = await invokeDesktop<DesktopConfig>('desktop_get_config');
-  return cfg ?? { ...DEFAULT_DESKTOP_CONFIG };
+  const cfg = await invokeDesktop<Partial<DesktopConfig>>('desktop_get_config');
+  if (!cfg) return { ...DEFAULT_DESKTOP_CONFIG };
+  return {
+    ...DEFAULT_DESKTOP_CONFIG,
+    ...cfg,
+    autoCheckUpdates: cfg.autoCheckUpdates ?? true,
+  };
 }
 
 export async function desktopSaveConfig(config: DesktopConfig): Promise<DesktopConfig> {
-  const saved = await invokeDesktop<DesktopConfig>('desktop_save_config', { config });
-  const resolved = saved ?? config;
+  const normalized: DesktopConfig = {
+    ...DEFAULT_DESKTOP_CONFIG,
+    ...config,
+    autoCheckUpdates: config.autoCheckUpdates ?? true,
+  };
+  const saved = await invokeDesktop<Partial<DesktopConfig>>('desktop_save_config', {
+    config: normalized,
+  });
+  const resolved: DesktopConfig = saved
+    ? {
+        ...DEFAULT_DESKTOP_CONFIG,
+        ...saved,
+        autoCheckUpdates: saved.autoCheckUpdates ?? normalized.autoCheckUpdates,
+      }
+    : normalized;
   nativeConfigHydrationPromise = Promise.resolve(resolved);
   return resolved;
 }
@@ -247,7 +267,7 @@ export async function desktopShowMainWindow(): Promise<void> {
 // ---------------------------------------------------------------------------
 // Cross-Platform In-App Updater Bridge (ADR-0016 §5 / MS-20B)
 // Windows Desktop 1-click updater + Android signed GitHub Release APK check.
-// Strictly suppressed in Local-only mode (zero outbound network calls).
+// Enabled by default (including Local-only mode) with explicit Settings opt-out for air-gapped use.
 // ---------------------------------------------------------------------------
 
 export type AppPlatform = 'windows' | 'macos' | 'linux' | 'android' | 'web';
@@ -280,7 +300,8 @@ export interface DesktopUpdateProgress {
   message: string | null;
 }
 
-export const LOCAL_ONLY_UPDATE_DISABLED_REASON = 'Update checks are disabled in Local-only mode.';
+export const LOCAL_ONLY_UPDATE_DISABLED_REASON =
+  'Update checks are disabled in Settings (About & Updates).';
 
 const ALLOWED_RELEASE_DOWNLOAD_HOSTS = new Set([
   'github.com',
@@ -325,9 +346,8 @@ export async function appCheckReleaseUpdate(options?: {
       disabledReason: LOCAL_ONLY_UPDATE_DISABLED_REASON,
     };
   }
-  const res = await invokeDesktop<AppReleaseUpdateInfo>('app_check_release_update', {
-    localOnly: false,
-  });
+  const ipcArgs = options?.localOnly !== undefined ? { localOnly: options.localOnly } : {};
+  const res = await invokeDesktop<AppReleaseUpdateInfo>('app_check_release_update', ipcArgs);
   return (
     res ?? {
       updateAvailable: false,
@@ -357,9 +377,8 @@ export async function desktopCheckUpdate(options?: {
       disabledReason: LOCAL_ONLY_UPDATE_DISABLED_REASON,
     };
   }
-  const res = await invokeDesktopOnly<AppReleaseUpdateInfo>('desktop_check_update', {
-    localOnly: false,
-  });
+  const ipcArgs = options?.localOnly !== undefined ? { localOnly: options.localOnly } : {};
+  const res = await invokeDesktopOnly<AppReleaseUpdateInfo>('desktop_check_update', ipcArgs);
   return (
     res ?? {
       updateAvailable: false,
@@ -377,9 +396,8 @@ export async function desktopInstallUpdate(options?: { localOnly?: boolean }): P
   if (options?.localOnly) {
     throw new Error(LOCAL_ONLY_UPDATE_DISABLED_REASON);
   }
-  const installed = await invokeDesktopOnly<boolean>('desktop_install_update', {
-    localOnly: false,
-  });
+  const ipcArgs = options?.localOnly !== undefined ? { localOnly: options.localOnly } : {};
+  const installed = await invokeDesktopOnly<boolean>('desktop_install_update', ipcArgs);
   return Boolean(installed);
 }
 

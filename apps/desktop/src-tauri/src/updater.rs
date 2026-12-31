@@ -17,7 +17,7 @@ use tauri_plugin_updater::UpdaterExt;
 pub const RELEASE_MANIFEST_URL: &str =
     "https://github.com/patthecat2x3/Yesson/releases/latest/download/release-manifest.json";
 pub const LOCAL_ONLY_UPDATE_SUPPRESSED_REASON: &str =
-    "Update checks are disabled in Local-only mode.";
+    "Update checks are disabled in Settings (About & Updates).";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -332,15 +332,20 @@ pub async fn check_release_manifest_with_url(
     parse_release_manifest_for_platform(&body, current_version, platform)
 }
 
+pub fn should_suppress_update_checks(
+    auto_check_updates: bool,
+    explicit_local_only: Option<bool>,
+) -> bool {
+    !auto_check_updates || explicit_local_only.unwrap_or(false)
+}
+
 fn is_local_only_effective(state: &State<'_, DesktopState>, explicit_local_only: Option<bool>) -> bool {
-    if let Some(flag) = explicit_local_only {
-        return flag;
-    }
-    state
+    let auto_check_updates = state
         .config
         .lock()
-        .map(|cfg| cfg.active_server_url.is_none())
-        .unwrap_or(true)
+        .map(|cfg| cfg.auto_check_updates)
+        .unwrap_or(true);
+    should_suppress_update_checks(auto_check_updates, explicit_local_only)
 }
 
 #[tauri::command]
@@ -665,7 +670,7 @@ mod tests {
 
     #[test]
     fn local_only_mode_suppresses_outbound_update_checks_without_network() {
-        // Even with an unreachable URL, local_only=true must return immediately with zero network calls.
+        // Even with an unreachable URL, explicit suppress (local_only=true) must return immediately with zero network calls.
         let res = tauri::async_runtime::block_on(check_release_manifest_with_url(
             "2.1.0",
             "android",
@@ -681,5 +686,18 @@ mod tests {
             res.disabled_reason.as_deref(),
             Some(LOCAL_ONLY_UPDATE_SUPPRESSED_REASON)
         );
+    }
+
+    #[test]
+    fn option_a_update_policy_allows_local_only_by_default_and_respects_opt_out() {
+        // Option A: Local-only allows updates when auto_check_updates=true (default)
+        assert!(!should_suppress_update_checks(true, None));
+        assert!(!should_suppress_update_checks(true, Some(false)));
+        // Opt-out in Settings ALWAYS suppresses update checks (even when connected to a LAN server with local_only=false)
+        assert!(should_suppress_update_checks(false, None));
+        assert!(should_suppress_update_checks(false, Some(false)));
+        // Explicit caller suppression override still honored
+        assert!(should_suppress_update_checks(true, Some(true)));
+        assert!(should_suppress_update_checks(false, Some(true)));
     }
 }

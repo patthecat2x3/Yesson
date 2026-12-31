@@ -24,11 +24,13 @@ import { Button, Switch } from '@yesson/ui';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   Check,
   Copy,
   Globe,
   Info,
   KeyRound,
+  Layers,
   Lock,
   Plus,
   RefreshCw,
@@ -38,6 +40,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  User,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -74,6 +77,7 @@ export interface SecuritySettingsPanelProps {
   actorId?: string | undefined;
   initialPolicy?: WorkspaceSecurityPolicy | undefined;
   onPolicyUpdated?: ((policy: WorkspaceSecurityPolicy) => void) | undefined;
+  onNavigateTab?: ((tab: 'profile' | 'teamspaces') => void) | undefined;
 }
 
 const OIDC_PRESET_LABELS: Record<SsoPreset, string> = {
@@ -129,21 +133,21 @@ function getSourceBadgeStyles(tone: PolicySourceBadge['tone']): {
   switch (tone) {
     case 'host':
       return {
-        backgroundColor: 'rgba(124, 58, 237, 0.12)',
-        color: '#5b21b6',
-        borderColor: 'rgba(124, 58, 237, 0.35)',
+        backgroundColor: 'var(--yesson-badge-host-bg)',
+        color: 'var(--yesson-badge-host-fg)',
+        borderColor: 'var(--yesson-badge-host-border)',
       };
     case 'workspace':
       return {
-        backgroundColor: 'rgba(35, 131, 226, 0.12)',
-        color: '#1d4ed8',
-        borderColor: 'rgba(35, 131, 226, 0.35)',
+        backgroundColor: 'var(--yesson-badge-workspace-bg)',
+        color: 'var(--yesson-badge-workspace-fg)',
+        borderColor: 'var(--yesson-badge-workspace-border)',
       };
     case 'teamspace':
       return {
-        backgroundColor: 'rgba(13, 148, 136, 0.12)',
-        color: '#0f766e',
-        borderColor: 'rgba(13, 148, 136, 0.35)',
+        backgroundColor: 'var(--yesson-badge-teamspace-bg)',
+        color: 'var(--yesson-badge-teamspace-fg)',
+        borderColor: 'var(--yesson-badge-teamspace-border)',
       };
     case 'preset':
     default:
@@ -171,22 +175,22 @@ function getWarningContainerStyles(severity: SecurityExposureWarningSeverity): {
   switch (severity) {
     case 'critical':
       return {
-        borderColor: '#dc2626',
-        backgroundColor: 'rgba(220, 38, 38, 0.08)',
-        color: '#991b1b',
+        borderColor: 'var(--yesson-status-critical-border)',
+        backgroundColor: 'var(--yesson-status-critical-bg)',
+        color: 'var(--yesson-status-critical-fg)',
       };
     case 'warning':
       return {
-        borderColor: '#d97706',
-        backgroundColor: 'rgba(217, 119, 6, 0.08)',
-        color: '#92400e',
+        borderColor: 'var(--yesson-status-warn-border)',
+        backgroundColor: 'var(--yesson-status-warn-bg)',
+        color: 'var(--yesson-status-warn-fg)',
       };
     case 'info':
     default:
       return {
-        borderColor: '#2563eb',
-        backgroundColor: 'rgba(37, 99, 235, 0.08)',
-        color: '#1e40af',
+        borderColor: 'var(--yesson-status-info-border)',
+        backgroundColor: 'var(--yesson-status-info-bg)',
+        color: 'var(--yesson-status-info-fg)',
       };
   }
 }
@@ -196,6 +200,7 @@ export function SecuritySettingsPanel({
   actorId,
   initialPolicy,
   onPolicyUpdated,
+  onNavigateTab,
 }: SecuritySettingsPanelProps) {
   const [policy, setPolicy] = useState<WorkspaceSecurityPolicy>(
     () => initialPolicy ?? createDefaultWorkspaceSecurityPolicy(workspaceId),
@@ -667,9 +672,9 @@ export function SecuritySettingsPanel({
                 data-testid={`security-control-override-${ctrl.key}`}
                 className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium"
                 style={{
-                  borderColor: 'rgba(217, 119, 6, 0.45)',
-                  backgroundColor: 'rgba(217, 119, 6, 0.1)',
-                  color: '#92400e',
+                  borderColor: 'var(--yesson-status-warn-border)',
+                  backgroundColor: 'var(--yesson-status-warn-bg)',
+                  color: 'var(--yesson-status-warn-fg)',
                 }}
               >
                 Custom override
@@ -804,14 +809,82 @@ export function SecuritySettingsPanel({
       <div className="flex items-start justify-between gap-2">
         <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
           Manage 5-tier security presets, tightening-only workspace policies, SAML 2.0 &amp; OIDC
-          Single Sign-On, SCIM 2.0 provisioning, and host-enforced network controls. All security
-          controls are unlocked with zero plan gates.
+          Single Sign-On, SCIM 2.0 provisioning, and host-enforced network controls.
         </p>
         <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={loading}>
           <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
           Refresh
         </Button>
       </div>
+
+      {/* Quick pointers to Personal Account Security & Per-Teamspace Overrides */}
+      {onNavigateTab && (
+        <div data-testid="security-related-links" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="security-goto-profile-btn"
+            onClick={() => onNavigateTab('profile')}
+            className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <User size={13} className="shrink-0 opacity-80" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-[11.5px] font-medium truncate">
+                  Personal MFA, Passkeys &amp; Sessions
+                </div>
+                <div
+                  className="text-[10.5px] truncate"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Account → Profile
+                </div>
+              </div>
+            </div>
+            <ArrowRight
+              size={12}
+              className="shrink-0"
+              style={{ color: 'var(--yesson-text-muted)' }}
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            data-testid="security-goto-teamspaces-btn"
+            onClick={() => onNavigateTab('teamspaces')}
+            className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors yesson-hover cursor-pointer"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Layers size={13} className="shrink-0 opacity-80" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-[11.5px] font-medium truncate">
+                  Per-Teamspace Security Overrides
+                </div>
+                <div
+                  className="text-[10.5px] truncate"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  Admin → Teamspaces
+                </div>
+              </div>
+            </div>
+            <ArrowRight
+              size={12}
+              className="shrink-0"
+              style={{ color: 'var(--yesson-text-muted)' }}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      )}
 
       {/* Live Error Banner */}
       {error && (
@@ -860,7 +933,7 @@ export function SecuritySettingsPanel({
                   className="flex flex-wrap items-start justify-between gap-2 rounded-md border px-2.5 py-2 text-[11px]"
                   style={{
                     borderColor: 'currentColor',
-                    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+                    backgroundColor: 'var(--yesson-status-row-bg)',
                   }}
                 >
                   <div className="flex items-start gap-2 min-w-0 flex-1">
@@ -917,9 +990,9 @@ export function SecuritySettingsPanel({
                 data-testid="security-custom-overrides-badge"
                 className="inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold"
                 style={{
-                  borderColor: 'rgba(217, 119, 6, 0.5)',
-                  backgroundColor: 'rgba(217, 119, 6, 0.12)',
-                  color: '#92400e',
+                  borderColor: 'var(--yesson-status-warn-border)',
+                  backgroundColor: 'var(--yesson-status-warn-bg)',
+                  color: 'var(--yesson-status-warn-fg)',
                 }}
               >
                 Custom ({profile.custom_override_count}{' '}
@@ -960,14 +1033,14 @@ export function SecuritySettingsPanel({
                   isDisabled ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer yesson-hover'
                 }`}
                 style={{
-                  borderColor: isActive ? '#2383e2' : 'var(--yesson-border)',
-                  backgroundColor: isActive ? 'rgba(35, 131, 226, 0.08)' : 'transparent',
+                  borderColor: isActive ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                  backgroundColor: isActive ? 'var(--yesson-accent-subtle)' : 'transparent',
                 }}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-semibold text-[12px]">{meta.label}</span>
                   {isActive ? (
-                    <Check size={13} style={{ color: '#2383e2' }} />
+                    <Check size={13} style={{ color: 'var(--yesson-accent)' }} />
                   ) : !availability.enabled ? (
                     <Lock size={12} style={{ color: 'var(--yesson-text-muted)' }} />
                   ) : null}
@@ -986,7 +1059,7 @@ export function SecuritySettingsPanel({
                         : `security-preset-disabled-reason-${presetId}`
                     }
                     className="text-[10px] font-medium pt-1"
-                    style={{ color: '#92400e' }}
+                    style={{ color: 'var(--yesson-status-warn-fg)' }}
                   >
                     {availability.reason}
                   </p>
@@ -1036,9 +1109,11 @@ export function SecuritySettingsPanel({
             onClick={() => setActiveCategory('all')}
             className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
             style={{
-              borderColor: activeCategory === 'all' ? '#2383e2' : 'var(--yesson-border)',
-              backgroundColor: activeCategory === 'all' ? 'rgba(35, 131, 226, 0.1)' : 'transparent',
-              color: activeCategory === 'all' ? '#1d4ed8' : 'inherit',
+              borderColor:
+                activeCategory === 'all' ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+              backgroundColor:
+                activeCategory === 'all' ? 'var(--yesson-accent-subtle)' : 'transparent',
+              color: activeCategory === 'all' ? 'var(--yesson-accent)' : 'inherit',
             }}
           >
             All ({categoryMatchCounts.all})
@@ -1054,9 +1129,9 @@ export function SecuritySettingsPanel({
                 onClick={() => setActiveCategory(cat.id)}
                 className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
                 style={{
-                  borderColor: isSelected ? '#2383e2' : 'var(--yesson-border)',
-                  backgroundColor: isSelected ? 'rgba(35, 131, 226, 0.1)' : 'transparent',
-                  color: isSelected ? '#1d4ed8' : 'inherit',
+                  borderColor: isSelected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                  backgroundColor: isSelected ? 'var(--yesson-accent-subtle)' : 'transparent',
+                  color: isSelected ? 'var(--yesson-accent)' : 'inherit',
                 }}
               >
                 {cat.shortLabel} ({categoryMatchCounts[cat.id]})
@@ -1252,13 +1327,15 @@ export function SecuritySettingsPanel({
                             <button
                               type="button"
                               data-testid="sso-protocol-saml"
-                              className={`rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                                protocol === 'saml' ? 'border-[#2383e2] text-[#2383e2]' : ''
-                              }`}
+                              className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
                               style={
-                                protocol !== 'saml'
-                                  ? { borderColor: 'var(--yesson-border)' }
-                                  : undefined
+                                protocol === 'saml'
+                                  ? {
+                                      borderColor: 'var(--yesson-accent)',
+                                      backgroundColor: 'var(--yesson-accent-subtle)',
+                                      color: 'var(--yesson-accent)',
+                                    }
+                                  : { borderColor: 'var(--yesson-border)' }
                               }
                               onClick={() => {
                                 setProtocol('saml');
@@ -1270,13 +1347,15 @@ export function SecuritySettingsPanel({
                             <button
                               type="button"
                               data-testid="sso-protocol-oidc"
-                              className={`rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                                protocol === 'oidc' ? 'border-[#2383e2] text-[#2383e2]' : ''
-                              }`}
+                              className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
                               style={
-                                protocol !== 'oidc'
-                                  ? { borderColor: 'var(--yesson-border)' }
-                                  : undefined
+                                protocol === 'oidc'
+                                  ? {
+                                      borderColor: 'var(--yesson-accent)',
+                                      backgroundColor: 'var(--yesson-accent-subtle)',
+                                      color: 'var(--yesson-accent)',
+                                    }
+                                  : { borderColor: 'var(--yesson-border)' }
                               }
                               onClick={() => setProtocol('oidc')}
                             >

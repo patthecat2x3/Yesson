@@ -90,9 +90,11 @@ The script installs Docker if needed, configures automatic HTTPS via Caddy, gene
 
 ### Updating Desktop & Android Apps
 
-- **Windows Desktop:** When a new release is available, Yesson shows an update prompt with a **Update & Restart** button (also accessible in **Settings → About & Updates**).
-- **Android APK:** Open **Settings → About & Updates** and tap **Download Update APK** to install the new version in place without losing your data.
+- **Windows Desktop:** Checks for updates automatically on startup (including in Local-Only mode) and shows an **Update & Restart** prompt when a new release is available — also accessible anytime in **Settings → About & Updates**. Strict air-gapped users can turn off **Allow app update checks** in **Settings → About & Updates**.
+- **Android APK:** Checks for updates in Local-Only and connected modes (with the same opt-out toggle in **Settings → About & Updates**). Tap **Download Update APK** to install the new version in place without losing your data.
 - **Android / Web PWA:** Updates automatically on reload whenever your server updates.
+
+> **Upgrading from an older cached `v1.0.0` desktop install:** If your desktop app was previously served by an older cached Service Worker and does not display **Settings → About & Updates**, install **v2.1.7** (or later) once from **[GitHub Releases](https://github.com/patthecat2x3/Yesson/releases/latest)**. Launching `v2.1.7` automatically clears the legacy Service Worker cache while preserving all local notes and preferences.
 
 ### Updating Your Server (1 Command, Automatic Rollback)
 

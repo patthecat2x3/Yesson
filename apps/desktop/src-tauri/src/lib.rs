@@ -30,6 +30,84 @@ const DEFAULT_QUICK_SEARCH_SHORTCUT: &str = "CmdOrControl+Shift+Space";
 const DEFAULT_QUICK_CAPTURE_SHORTCUT: &str = "CmdOrControl+Shift+K";
 const DEEP_LINK_DEDUP_WINDOW: Duration = Duration::from_millis(500);
 
+/// Document-start WebView init script that evicts any legacy PWA Service Worker
+/// (e.g. cached v1.0.0 bundles) and purges `yesson-*` Cache Storage entries before
+/// stale `<script>` tags execute. Strictly preserves IndexedDB and Local Storage.
+pub const LEGACY_SW_CLEANUP_INIT_SCRIPT: &str = r#"(function () {
+  try {
+    if (window.top !== window) return;
+    var GUARD_KEY = '__yesson_sw_evicted_v1__';
+    var sw = navigator && navigator.serviceWorker;
+    var hadController = Boolean(sw && sw.controller);
+    var hadRegistration = false;
+    var tasks = [];
+
+    if (sw && typeof sw.getRegistrations === 'function') {
+      tasks.push(
+        sw
+          .getRegistrations()
+          .then(function (regs) {
+            if (regs && regs.length > 0) {
+              hadRegistration = true;
+              return Promise.all(
+                regs.map(function (reg) {
+                  return reg.unregister().catch(function () {
+                    return false;
+                  });
+                })
+              );
+            }
+          })
+          .catch(function () {})
+      );
+    }
+
+    if (typeof caches !== 'undefined' && caches && typeof caches.keys === 'function') {
+      tasks.push(
+        caches
+          .keys()
+          .then(function (keys) {
+            var yessonKeys = (keys || []).filter(function (k) {
+              return typeof k === 'string' && k.indexOf('yesson-') === 0;
+            });
+            return Promise.all(
+              yessonKeys.map(function (k) {
+                return caches.delete(k).catch(function () {
+                  return false;
+                });
+              })
+            );
+          })
+          .catch(function () {})
+      );
+    }
+
+    if (tasks.length > 0) {
+      Promise.all(tasks)
+        .then(function () {
+          if (!hadController && !hadRegistration) return;
+          var alreadyReloaded = false;
+          try {
+            alreadyReloaded = sessionStorage.getItem(GUARD_KEY) === '1';
+          } catch (_) {
+            alreadyReloaded = true;
+          }
+          if (!alreadyReloaded) {
+            try {
+              sessionStorage.setItem(GUARD_KEY, '1');
+            } catch (_) {}
+            window.location.reload();
+          }
+        })
+        .catch(function () {});
+    }
+  } catch (_) {}
+})();"#;
+
+fn default_auto_check_updates() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerProfile {
@@ -51,6 +129,8 @@ pub struct DesktopConfig {
     pub close_to_tray: bool,
     pub native_notifications: bool,
     pub onboarding_completed: bool,
+    #[serde(default = "default_auto_check_updates")]
+    pub auto_check_updates: bool,
 }
 
 impl Default for DesktopConfig {
@@ -64,6 +144,7 @@ impl Default for DesktopConfig {
             close_to_tray: true,
             native_notifications: true,
             onboarding_completed: false,
+            auto_check_updates: true,
         }
     }
 }
@@ -527,6 +608,11 @@ pub fn run() {
     }
 
     builder = builder
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("yesson-sw-cleanup")
+                .js_init_script(LEGACY_SW_CLEANUP_INIT_SCRIPT)
+                .build(),
+        )
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -755,6 +841,38 @@ mod tests {
         assert!(!cfg.onboarding_completed);
         assert!(cfg.close_to_tray);
         assert!(cfg.native_notifications);
+        assert!(cfg.auto_check_updates);
+    }
+
+    #[test]
+    fn legacy_desktop_config_json_without_auto_check_updates_defaults_true() {
+        let legacy_json = r#"{
+            "activeServerUrl": "https://notes.example.com",
+            "activeWsUrl": null,
+            "profiles": [],
+            "quickSearchShortcut": "CmdOrControl+Shift+Space",
+            "quickCaptureShortcut": "CmdOrControl+Shift+K",
+            "closeToTray": true,
+            "nativeNotifications": true,
+            "onboardingCompleted": true
+        }"#;
+        let parsed: DesktopConfig = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(
+            parsed.active_server_url.as_deref(),
+            Some("https://notes.example.com")
+        );
+        assert!(parsed.onboarding_completed);
+        assert!(parsed.auto_check_updates);
+    }
+
+    #[test]
+    fn legacy_sw_cleanup_init_script_is_data_safe() {
+        assert!(LEGACY_SW_CLEANUP_INIT_SCRIPT.contains("getRegistrations"));
+        assert!(LEGACY_SW_CLEANUP_INIT_SCRIPT.contains("unregister"));
+        assert!(LEGACY_SW_CLEANUP_INIT_SCRIPT.contains("yesson-"));
+        assert!(LEGACY_SW_CLEANUP_INIT_SCRIPT.contains("__yesson_sw_evicted_v1__"));
+        assert!(!LEGACY_SW_CLEANUP_INIT_SCRIPT.contains("indexedDB"));
+        assert!(!LEGACY_SW_CLEANUP_INIT_SCRIPT.contains("localStorage"));
     }
 
     #[test]

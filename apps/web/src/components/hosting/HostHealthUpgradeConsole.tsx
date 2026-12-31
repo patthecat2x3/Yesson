@@ -511,7 +511,7 @@ export function HostHealthUpgradeConsole({
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <ArrowUpCircle size={16} aria-hidden="true" />
-              Safe Upgrade &amp; 1-Click Rollback Pipeline (`ADR-0009`)
+              Safe Upgrade &amp; 1-Click Rollback Pipeline
             </h3>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               Mandatory pre-upgrade snapshot is enforced before any upgrade can proceed. Rollback
@@ -630,7 +630,9 @@ export function HostHealthUpgradeConsole({
               borderColor: 'var(--yesson-border)',
             }}
           >
-            <div className="text-xs font-semibold">3. Live `/health` Verification</div>
+            <div className="text-xs font-semibold">
+              3. Live <code>/health</code> Verification
+            </div>
             <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
               Confirm HTTP 200 OK, PostgreSQL, and BlobStore health before retiring the rollback
               snapshot.

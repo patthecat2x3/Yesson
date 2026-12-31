@@ -133,6 +133,7 @@ export function useDesktopIntegration({
     version: '0.1.0',
     canAutoUpdate: isDesktop,
   }));
+  const [nativeHydrated, setNativeHydrated] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<AppReleaseUpdateInfo | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateInstalling, setUpdateInstalling] = useState(false);
@@ -254,7 +255,32 @@ export function useDesktopIntegration({
     [],
   );
 
-  const isLocalOnlyUpdatesSuppressed = isNativeApp && !desktopConfig.activeServerUrl;
+  const isLocalOnlyUpdatesSuppressed = isNativeApp && desktopConfig.autoCheckUpdates === false;
+  const startupUpdateCheckedRef = useRef(false);
+
+  const handleToggleAutoCheckUpdates = useCallback(
+    async (enabled: boolean) => {
+      const next: DesktopConfig = {
+        ...desktopConfig,
+        autoCheckUpdates: enabled,
+      };
+      try {
+        const saved = await desktopSaveConfig(next);
+        setDesktopConfig(saved);
+        if (!enabled) {
+          setUpdateInfo(null);
+          setUpdateError(null);
+        } else {
+          setUpdateError(null);
+        }
+      } catch (err) {
+        setUpdateError(
+          err instanceof Error ? err.message : 'Unable to save update check preference.',
+        );
+      }
+    },
+    [desktopConfig],
+  );
 
   const handleCheckForUpdates = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -274,6 +300,7 @@ export function useDesktopIntegration({
         return suppressed;
       }
 
+      startupUpdateCheckedRef.current = true;
       setUpdateChecking(true);
       if (!options?.silent) {
         setUpdateError(null);
@@ -281,11 +308,9 @@ export function useDesktopIntegration({
       try {
         const res = isDesktop
           ? await desktopCheckUpdate({
-              localOnly: false,
               currentVersion: platformInfo.version,
             })
           : await appCheckReleaseUpdate({
-              localOnly: false,
               currentVersion: platformInfo.version,
             });
         setUpdateInfo(res);
@@ -324,7 +349,7 @@ export function useDesktopIntegration({
       message: 'Verifying signed release...',
     });
     try {
-      const started = await desktopInstallUpdate({ localOnly: false });
+      const started = await desktopInstallUpdate();
       if (!started) {
         setUpdateInstalling(false);
         setUpdateInfo((prev) => (prev ? { ...prev, updateAvailable: false } : prev));
@@ -480,13 +505,14 @@ export function useDesktopIntegration({
     void (async () => {
       const cfg = await ensureNativeConfigHydrated();
       if (cancelled) return;
+      const info = await appGetPlatformInfo().catch(() => null);
+      if (cancelled) return;
       setDesktopConfig(cfg);
       setConfiguredServerOrigin(cfg.activeServerUrl, cfg.activeWsUrl);
-
-      const info = await appGetPlatformInfo().catch(() => null);
-      if (!cancelled && info) {
+      if (info) {
         setPlatformInfo(info);
       }
+      setNativeHydrated(true);
 
       const pendingLink = await desktopTakePendingDeepLink();
       if (!cancelled && pendingLink) {
@@ -709,17 +735,19 @@ export function useDesktopIntegration({
     [activePages, handleOpenPageInBackgroundTab, isDesktop],
   );
 
-  // Quiet startup update check for connected native apps (suppressed strictly in Local-only mode)
-  const startupUpdateCheckedOriginRef = useRef<string | null>(null);
+  // Quiet startup update check for native apps once config & platform version finish hydrating
+  // (enabled in Local-Only mode by default; skipped when user disables update checks in Settings).
+  const handleCheckForUpdatesRef = useRef(handleCheckForUpdates);
+  handleCheckForUpdatesRef.current = handleCheckForUpdates;
   useEffect(() => {
-    if (!isNativeApp || !desktopConfig.activeServerUrl) return;
-    if (startupUpdateCheckedOriginRef.current === desktopConfig.activeServerUrl) return;
-    startupUpdateCheckedOriginRef.current = desktopConfig.activeServerUrl;
+    if (!isNativeApp || !nativeHydrated || isLocalOnlyUpdatesSuppressed) return;
+    if (startupUpdateCheckedRef.current) return;
     const timer = window.setTimeout(() => {
-      void handleCheckForUpdates({ silent: true });
+      startupUpdateCheckedRef.current = true;
+      void handleCheckForUpdatesRef.current({ silent: true });
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [desktopConfig.activeServerUrl, handleCheckForUpdates, isNativeApp]);
+  }, [isLocalOnlyUpdatesSuppressed, isNativeApp, nativeHydrated]);
 
   const showUpdateBanner =
     isNativeApp &&
@@ -744,6 +772,7 @@ export function useDesktopIntegration({
     isLocalOnlyUpdatesSuppressed,
     showUpdateBanner,
     handleCheckForUpdates,
+    handleToggleAutoCheckUpdates,
     handleInstallDesktopUpdate,
     handleDownloadUpdateApk,
     handleDismissUpdateBanner,

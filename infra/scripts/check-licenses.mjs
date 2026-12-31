@@ -305,9 +305,17 @@ export function checkRustLicenses(rootDir, manifestRelPath = 'apps/desktop/src-t
   const raw = runCommand('cargo', args, rootDir);
   const metadata = JSON.parse(raw);
   const packages = Array.isArray(metadata.packages) ? metadata.packages : [];
+  const workspaceMemberIds = new Set(
+    Array.isArray(metadata.workspace_members) ? metadata.workspace_members : [],
+  );
   const violations = [];
+  let checkedCount = 0;
 
   for (const pkg of packages) {
+    if (workspaceMemberIds.has(pkg.id)) {
+      continue;
+    }
+    checkedCount += 1;
     const name = String(pkg.name ?? 'unknown');
     const version = String(pkg.version ?? '');
     const license = pkg.license ? String(pkg.license) : '';
@@ -333,7 +341,7 @@ export function checkRustLicenses(rootDir, manifestRelPath = 'apps/desktop/src-t
     }
   }
 
-  return { totalCrates: packages.length, violations };
+  return { totalCrates: checkedCount, violations };
 }
 
 function main() {

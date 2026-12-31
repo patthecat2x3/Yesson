@@ -20,7 +20,7 @@ param(
     [string]$Email = "",
     [switch]$TailscaleFunnel,
     [string]$TunnelToken = "",
-    [string]$Version = "v2.1.6",
+    [string]$Version = "v2.1.7",
     [string]$InstallDir = "$env:LOCALAPPDATA\Yesson-Server",
     [ValidateSet("low", "medium", "high", "extreme")]
     [string]$SecurityPreset = "medium",
@@ -241,7 +241,7 @@ function Set-EnvVal([string]$Key, [string]$Val) {
     [System.IO.File]::WriteAllText($envPath, (($out -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 }
 
-$prevVersion = Get-EnvVal "YESSON_VERSION" "v2.1.6"
+$prevVersion = Get-EnvVal "YESSON_VERSION" "v2.1.7"
 $mode = Get-EnvVal "YESSON_INSTALL_MODE" "tailscale"
 $pgUser = Get-EnvVal "POSTGRES_USER" "yesson"
 $pgDb = Get-EnvVal "POSTGRES_DB" "yesson"

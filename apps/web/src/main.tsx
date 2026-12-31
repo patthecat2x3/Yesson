@@ -27,11 +27,50 @@ createRoot(rootEl).render(
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   if (isNativeTauriApp()) {
-    // Native Tauri WebViews load bundled assets directly; never register a PWA Service Worker.
-    void navigator.serviceWorker
-      .getRegistrations?.()
-      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
-      .catch(() => {});
+    // Native Tauri WebViews load bundled assets directly; evict any legacy PWA Service Worker
+    // and yesson-* Cache Storage entries while strictly preserving IndexedDB & Local Storage.
+    const SW_EVICT_GUARD_KEY = '__yesson_sw_evicted_v1__';
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    void (async () => {
+      let hadRegistration = false;
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations?.();
+        if (regs && regs.length > 0) {
+          hadRegistration = true;
+          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+        }
+      } catch {
+        // ignore SW unregister failures
+      }
+      try {
+        if ('caches' in window && typeof window.caches?.keys === 'function') {
+          const keys = await window.caches.keys();
+          await Promise.all(
+            keys
+              .filter((k) => k.startsWith('yesson-'))
+              .map((k) => window.caches.delete(k).catch(() => false)),
+          );
+        }
+      } catch {
+        // ignore Cache Storage failures
+      }
+      if (hadController || hadRegistration) {
+        let alreadyReloaded = false;
+        try {
+          alreadyReloaded = window.sessionStorage.getItem(SW_EVICT_GUARD_KEY) === '1';
+        } catch {
+          alreadyReloaded = true;
+        }
+        if (!alreadyReloaded) {
+          try {
+            window.sessionStorage.setItem(SW_EVICT_GUARD_KEY, '1');
+          } catch {
+            // ignore storage errors
+          }
+          window.location.reload();
+        }
+      }
+    })();
   } else {
     const registerSw = () => {
       void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {

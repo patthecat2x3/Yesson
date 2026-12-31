@@ -150,6 +150,8 @@ export interface SettingsModalProps {
   appUpdateProgress?: DesktopUpdateProgress | null | undefined;
   appUpdateError?: string | null | undefined;
   isLocalOnlyUpdatesSuppressed?: boolean | undefined;
+  autoCheckUpdates?: boolean | undefined;
+  onToggleAutoCheckUpdates?: ((enabled: boolean) => Promise<void> | void) | undefined;
   onCheckForUpdates?: (() => Promise<unknown> | void) | undefined;
   onInstallDesktopUpdate?: (() => Promise<void> | void) | undefined;
   onDownloadUpdateApk?: ((url: string) => void) | undefined;
@@ -229,6 +231,8 @@ export function SettingsModal({
   appUpdateProgress = null,
   appUpdateError = null,
   isLocalOnlyUpdatesSuppressed = false,
+  autoCheckUpdates = true,
+  onToggleAutoCheckUpdates,
   onCheckForUpdates,
   onInstallDesktopUpdate,
   onDownloadUpdateApk,
@@ -1328,7 +1332,7 @@ export function SettingsModal({
                   Protocol (MCP).
                 </p>
                 <div
-                  className="rounded-lg border p-3.5 space-y-1.5"
+                  className="rounded-lg border p-3.5 space-y-2.5"
                   style={{
                     borderColor: 'var(--yesson-border)',
                     backgroundColor: 'var(--yesson-bg-subtle)',
@@ -1336,9 +1340,20 @@ export function SettingsModal({
                 >
                   <div className="font-medium">First-party MCP Server</div>
                   <p style={{ color: 'var(--yesson-text-muted)' }}>
-                    Scoped read/write MCP tokens and local stdio/HTTP server endpoints ship in{' '}
-                    <strong>MS-08</strong>.
+                    Connect external clients over local stdio (<code>yesson mcp stdio</code>) or
+                    Streamable HTTP MCP endpoints using scoped read/write tokens and OAuth 2.1 with
+                    page-level access control.
                   </p>
+                  <div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-testid="mcp-goto-connections-btn"
+                      onClick={() => setTab('connections')}
+                    >
+                      Open Connections &amp; Setup
+                    </Button>
+                  </div>
                 </div>
               </section>
             )}
@@ -1768,6 +1783,7 @@ export function SettingsModal({
                   actorId={currentUser?.id}
                   initialPolicy={workspaceSecurityPolicy}
                   onPolicyUpdated={onWorkspaceSecurityPolicyChange}
+                  onNavigateTab={(nextTab) => setTab(nextTab)}
                 />
               </section>
             )}
@@ -2042,7 +2058,14 @@ export function SettingsModal({
                         size="sm"
                         variant="secondary"
                         data-testid="settings-check-updates-btn"
-                        disabled={appUpdateChecking || appUpdateInstalling}
+                        disabled={
+                          appUpdateChecking || appUpdateInstalling || isLocalOnlyUpdatesSuppressed
+                        }
+                        title={
+                          isLocalOnlyUpdatesSuppressed
+                            ? LOCAL_ONLY_UPDATE_DISABLED_REASON
+                            : undefined
+                        }
                         onClick={() => {
                           void onCheckForUpdates();
                         }}
@@ -2055,6 +2078,35 @@ export function SettingsModal({
                       </Button>
                     )}
                   </div>
+
+                  {appPlatformInfo &&
+                    appPlatformInfo.platform !== 'web' &&
+                    onToggleAutoCheckUpdates && (
+                      <div
+                        className="flex items-center justify-between gap-4 rounded-[8px] border px-3 py-2.5"
+                        style={{ borderColor: 'var(--yesson-border)' }}
+                      >
+                        <div>
+                          <div className="text-[12.5px] font-medium">Allow app update checks</div>
+                          <div
+                            className="text-[11.5px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            Check GitHub Releases automatically on startup and allow manual update
+                            checks (works in Local-Only mode; turn off for strict air-gapped use).
+                          </div>
+                        </div>
+                        <Switch
+                          data-testid="settings-auto-check-updates-toggle"
+                          checked={autoCheckUpdates}
+                          disabled={appUpdateInstalling}
+                          ariaLabel="Allow app update checks"
+                          onCheckedChange={(checked) => {
+                            void onToggleAutoCheckUpdates(checked);
+                          }}
+                        />
+                      </div>
+                    )}
 
                   {(!appPlatformInfo || appPlatformInfo.platform === 'web') && (
                     <div
@@ -2080,8 +2132,9 @@ export function SettingsModal({
                         color: 'var(--yesson-text-muted)',
                       }}
                     >
-                      {LOCAL_ONLY_UPDATE_DISABLED_REASON} Connect to a self-hosted server to enable
-                      remote release checks.
+                      {LOCAL_ONLY_UPDATE_DISABLED_REASON} Turn on{' '}
+                      <strong>Allow app update checks</strong> above to check GitHub Releases for
+                      updates.
                     </div>
                   )}
 

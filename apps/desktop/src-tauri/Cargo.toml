@@ -1,9 +1,9 @@
 [package]
 name = "yesson-desktop"
-version = "2.1.6"
-description = "Yesson — Self-Hosted Notion-Parity Desktop App (Tauri v2)"
+version = "2.1.7"
+description = "Yesson — Self-Hosted Offline-First Workspace Desktop App (Tauri v2)"
 authors = ["Yesson Contributors"]
-license = "MIT"
+license = "AGPL-3.0-only"
 edition = "2021"
 
 [lib]

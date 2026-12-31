@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildYessonServiceWorkerSource } from './pwa-sw-template';
@@ -180,6 +182,228 @@ describe('P-M20B-01: Production PWA Service Worker Network-Only Bypass & Cache P
     const res = await staticRespPromise!;
     expect(res.ok).toBe(true);
     expect(openedCaches.get('yesson-static-abc123def456')?.has('/assets/index.js')).toBe(true);
+  });
+
+  it('self-destructs without caching on native Tauri origins (tauri.localhost and tauri:)', async () => {
+    const swSource = buildYessonServiceWorkerSource('abc123def456', ['/assets/index.js']);
+
+    for (const origin of [
+      'http://tauri.localhost',
+      'https://tauri.localhost',
+      'tauri://localhost',
+    ]) {
+      const listeners = new Map<string, Array<(ev: unknown) => void>>();
+      const deletedCaches: string[] = [];
+      const openCache = vi.fn();
+      const unregister = vi.fn(async () => true);
+      const skipWaiting = vi.fn(async () => {});
+      const fakeFetch = vi.fn();
+
+      const fakeCaches = {
+        keys: async () => [
+          'yesson-shell-v1',
+          'yesson-app-assets',
+          'yesson-api-read-cache',
+          'unrelated-cache',
+        ],
+        delete: async (key: string) => {
+          deletedCaches.push(key);
+          return true;
+        },
+        open: openCache,
+        match: async () => undefined,
+      };
+
+      const parsed = new URL(origin);
+      const fakeSelf = {
+        location: {
+          origin: parsed.origin,
+          protocol: parsed.protocol,
+          hostname: parsed.hostname,
+        },
+        registration: { unregister },
+        addEventListener: (type: string, cb: (ev: unknown) => void) => {
+          const list = listeners.get(type) ?? [];
+          list.push(cb);
+          listeners.set(type, list);
+        },
+        skipWaiting,
+        clients: { claim: async () => {} },
+      };
+
+      vm.runInNewContext(swSource, {
+        self: fakeSelf,
+        caches: fakeCaches,
+        fetch: fakeFetch,
+        URL,
+        Response,
+        Promise,
+        Set,
+      });
+
+      let installDone: Promise<unknown> = Promise.resolve();
+      listeners.get('install')![0]!({
+        waitUntil: (p: Promise<unknown>) => {
+          installDone = p;
+        },
+      });
+      await installDone;
+      expect(skipWaiting).toHaveBeenCalledTimes(1);
+      expect(openCache).not.toHaveBeenCalled();
+      expect(fakeFetch).not.toHaveBeenCalled();
+
+      let activateDone: Promise<unknown> = Promise.resolve();
+      listeners.get('activate')![0]!({
+        waitUntil: (p: Promise<unknown>) => {
+          activateDone = p;
+        },
+      });
+      await activateDone;
+      expect(deletedCaches).toEqual([
+        'yesson-shell-v1',
+        'yesson-app-assets',
+        'yesson-api-read-cache',
+      ]);
+      expect(unregister).toHaveBeenCalledTimes(1);
+
+      const respondWith = vi.fn();
+      listeners.get('fetch')![0]!({
+        request: { method: 'GET', mode: 'navigate', url: `${origin}/` },
+        respondWith,
+      });
+      expect(respondWith).not.toHaveBeenCalled();
+    }
+  });
+
+  it('executes Rust LEGACY_SW_CLEANUP_INIT_SCRIPT to evict trapped v1.0.0 SWs & yesson-* caches once while preserving IndexedDB/localStorage', async () => {
+    const libRsPath = path.resolve(import.meta.dirname, '../../../desktop/src-tauri/src/lib.rs');
+    const libRs = fs.readFileSync(libRsPath, 'utf8');
+    const match = libRs.match(/pub const LEGACY_SW_CLEANUP_INIT_SCRIPT: &str = r#"([\s\S]*?)"#;/);
+    expect(match?.[1]).toBeTruthy();
+    const initScript = match![1]!;
+
+    const runInitScript = async (opts: {
+      isIframe?: boolean;
+      hasController?: boolean;
+      registrationsCount?: number;
+      cacheKeys?: string[];
+      initialSessionStorage?: Record<string, string>;
+    }) => {
+      const unregistered: number[] = [];
+      const deletedCaches: string[] = [];
+      const reload = vi.fn();
+      const sessionMap = new Map<string, string>(Object.entries(opts.initialSessionStorage ?? {}));
+      const localStorageMap = new Map<string, string>([['yesson.notes.backup', 'keep-me']]);
+      const indexedDbDeleteSpy = vi.fn();
+
+      const regs = Array.from({ length: opts.registrationsCount ?? 0 }, (_, idx) => ({
+        unregister: vi.fn(async () => {
+          unregistered.push(idx);
+          return true;
+        }),
+      }));
+
+      const fakeWindow: Record<string, unknown> = {
+        location: { reload },
+      };
+      fakeWindow['top'] = opts.isIframe ? {} : fakeWindow;
+
+      const fakeSessionStorage = {
+        getItem: (k: string) => sessionMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          sessionMap.set(k, v);
+        },
+      };
+
+      const fakeLocalStorage = {
+        getItem: (k: string) => localStorageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          localStorageMap.set(k, v);
+        },
+        clear: vi.fn(),
+        removeItem: vi.fn(),
+      };
+
+      vm.runInNewContext(initScript, {
+        window: fakeWindow,
+        navigator: {
+          serviceWorker: {
+            controller: opts.hasController ? { scriptURL: 'http://tauri.localhost/sw.js' } : null,
+            getRegistrations: async () => regs,
+          },
+        },
+        caches: {
+          keys: async () => opts.cacheKeys ?? [],
+          delete: async (k: string) => {
+            deletedCaches.push(k);
+            return true;
+          },
+        },
+        sessionStorage: fakeSessionStorage,
+        localStorage: fakeLocalStorage,
+        indexedDB: { deleteDatabase: indexedDbDeleteSpy },
+        Promise,
+      });
+
+      // Flush Promise.all microtasks
+      await new Promise((r) => setTimeout(r, 0));
+
+      return {
+        unregistered,
+        deletedCaches,
+        reload,
+        sessionMap,
+        localStorageMap,
+        fakeLocalStorage,
+        indexedDbDeleteSpy,
+      };
+    };
+
+    // 1. Trapped v1.0.0 SW profile -> unregisters SW, deletes ONLY yesson-* caches, reloads ONCE, preserves localStorage & IndexedDB
+    const trapped = await runInitScript({
+      hasController: true,
+      registrationsCount: 1,
+      cacheKeys: ['yesson-shell-v100', 'yesson-app-assets', 'yesson-api-read-cache', 'other-cache'],
+    });
+    expect(trapped.unregistered).toEqual([0]);
+    expect(trapped.deletedCaches).toEqual([
+      'yesson-shell-v100',
+      'yesson-app-assets',
+      'yesson-api-read-cache',
+    ]);
+    expect(trapped.reload).toHaveBeenCalledTimes(1);
+    expect(trapped.sessionMap.get('__yesson_sw_evicted_v1__')).toBe('1');
+    expect(trapped.localStorageMap.get('yesson.notes.backup')).toBe('keep-me');
+    expect(trapped.fakeLocalStorage.clear).not.toHaveBeenCalled();
+    expect(trapped.indexedDbDeleteSpy).not.toHaveBeenCalled();
+
+    // 2. Second run in same session (guard already set) -> never loops reload
+    const guarded = await runInitScript({
+      hasController: true,
+      registrationsCount: 1,
+      cacheKeys: ['yesson-shell-v100'],
+      initialSessionStorage: { __yesson_sw_evicted_v1__: '1' },
+    });
+    expect(guarded.reload).not.toHaveBeenCalled();
+
+    // 3. Clean boot (no SW controller or registration) -> no reload
+    const clean = await runInitScript({
+      hasController: false,
+      registrationsCount: 0,
+      cacheKeys: [],
+    });
+    expect(clean.reload).not.toHaveBeenCalled();
+
+    // 4. Iframe context -> exits immediately without touching SW/caches/reload
+    const iframe = await runInitScript({
+      isIframe: true,
+      hasController: true,
+      registrationsCount: 1,
+      cacheKeys: ['yesson-shell-v100'],
+    });
+    expect(iframe.unregistered).toEqual([]);
+    expect(iframe.deletedCaches).toEqual([]);
+    expect(iframe.reload).not.toHaveBeenCalled();
   });
 });
 

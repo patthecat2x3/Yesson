@@ -168,7 +168,7 @@ export function LocalLanHostPanel({
         } else if (action === 'stop') {
           setWebSimRunning(false);
           setLifecycleNotice(
-            'LAN exposure paused in local host view. Use Tauri Desktop or `docker compose stop` on remote servers to halt the process.',
+            'LAN exposure paused in local host view. Use Tauri Desktop or "docker compose stop" on remote servers to halt the process.',
           );
         } else {
           setWebSimRunning(true);
@@ -239,8 +239,7 @@ export function LocalLanHostPanel({
             </div>
             <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
               Share Yesson from this machine to phones, tablets, and laptops on your home or office
-              LAN. Enforces <code>REQUIRE_AUTH=true</code> whenever binding beyond loopback
-              (`MS-14`).
+              LAN. Enforces <code>REQUIRE_AUTH=true</code> whenever binding beyond loopback.
             </p>
           </div>
 
@@ -526,7 +525,7 @@ export function LocalLanHostPanel({
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold">Guided HTTPS-on-LAN Setup (`ADR-0009`)</h3>
+            <h3 className="text-sm font-semibold">Guided HTTPS-on-LAN Setup</h3>
             <p className="mt-1 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
               Mobile PWAs (Service Worker offline boot), WebAuthn Passkeys, and Secure cookies
               require an HTTPS origin on LAN devices. Choose one of the three supported paths:
@@ -584,7 +583,7 @@ export function LocalLanHostPanel({
             <>
               <div>
                 <label htmlFor={`${idPrefix}-cert-path`} className="mb-1 block text-xs font-medium">
-                  TLS Certificate Path (`.crt` / `.pem`)
+                  TLS Certificate Path (<code>.crt</code> / <code>.pem</code>)
                 </label>
                 <input
                   id={`${idPrefix}-cert-path`}
@@ -602,7 +601,7 @@ export function LocalLanHostPanel({
               </div>
               <div>
                 <label htmlFor={`${idPrefix}-key-path`} className="mb-1 block text-xs font-medium">
-                  TLS Private Key Path (`.key`)
+                  TLS Private Key Path (<code>.key</code>)
                 </label>
                 <input
                   id={`${idPrefix}-key-path`}

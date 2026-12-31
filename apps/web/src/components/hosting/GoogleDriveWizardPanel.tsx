@@ -298,7 +298,7 @@ export function GoogleDriveWizardPanel({
 
         <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
           Keep live PostgreSQL 17 on your local SSD, NAS, or VPS disk (never inside a Google Drive
-          sync folder — ADR-0004), while storing content-addressed Tier-2 attachments in{' '}
+          sync folder), while storing content-addressed Tier-2 attachments in{' '}
           <code className="font-mono">GDriveBlobStore</code> or{' '}
           <code className="font-mono">rclone serve s3 gdrive:</code> and syncing encrypted Tier-3
           nightly dumps + Obsidian Markdown mirrors via{' '}
@@ -313,10 +313,10 @@ export function GoogleDriveWizardPanel({
           }}
         >
           <span>
-            <strong>ADR-0010 Status:</strong> Option A (Tier-2 Blobs + Tier-3 Encrypted Backups &
-            Obsidian Mirror) is Production GA. Serverless CRDT Drive-sync (Option B) was empirically
-            evaluated and rejected due to Google OAuth 7-day unverified token expiry & PostgreSQL
-            relational parity constraints.
+            <strong>Architecture Note:</strong> Google Drive stores attachments (Tier-2 blobs) and
+            encrypted nightly backups &amp; Obsidian mirrors (Tier-3), while live workspace state
+            remains on local or server PostgreSQL for reliable relational queries and real-time
+            sync.
           </span>
           {canCallHostAdmin && (
             <Button
@@ -382,7 +382,7 @@ export function GoogleDriveWizardPanel({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">
-                Path A: BYO Google OAuth (`GDriveBlobStore`)
+                Path A: BYO Google OAuth (<code className="font-mono">GDriveBlobStore</code>)
               </span>
               <span className="rounded-full border px-2 py-0.5 text-[10px] font-medium">
                 Native
@@ -412,7 +412,7 @@ export function GoogleDriveWizardPanel({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">
-                Path B: `rclone serve s3 gdrive:` Bridge
+                Path B: <code className="font-mono">rclone serve s3 gdrive:</code> Bridge
               </span>
               <span className="rounded-full border px-2 py-0.5 text-[10px] font-medium">
                 Zero OAuth in App
@@ -502,7 +502,10 @@ export function GoogleDriveWizardPanel({
                 checked={tier3Enabled}
                 onChange={(e) => setTier3Enabled(e.target.checked)}
               />
-              <span>Enable Tier-3 Encrypted `rclone` Backups & Mirror</span>
+              <span>
+                Enable Tier-3 Encrypted <code className="font-mono">rclone</code> Backups &amp;
+                Mirror
+              </span>
             </label>
           </div>
 
@@ -728,7 +731,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-s3-endpoint`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  `rclone serve s3` Endpoint URL
+                  <code className="font-mono">rclone serve s3</code> Endpoint URL
                 </label>
                 <input
                   id={`${idPrefix}-s3-endpoint`}
@@ -771,7 +774,7 @@ export function GoogleDriveWizardPanel({
 
               <div>
                 <label htmlFor={`${idPrefix}-s3-ak`} className="mb-1 block text-[11px] font-medium">
-                  Bridge Access Key ID (`--auth-key`, Encrypted)
+                  Bridge Access Key ID (<code className="font-mono">--auth-key</code>, Encrypted)
                 </label>
                 <input
                   id={`${idPrefix}-s3-ak`}
@@ -796,7 +799,8 @@ export function GoogleDriveWizardPanel({
 
               <div>
                 <label htmlFor={`${idPrefix}-s3-sk`} className="mb-1 block text-[11px] font-medium">
-                  Bridge Secret Access Key (`--auth-key`, Encrypted)
+                  Bridge Secret Access Key (<code className="font-mono">--auth-key</code>,
+                  Encrypted)
                 </label>
                 <input
                   id={`${idPrefix}-s3-sk`}
@@ -831,11 +835,12 @@ export function GoogleDriveWizardPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-semibold">
-                2. Tier-3 Encrypted `rclone` Backups & Obsidian Mirror
+                2. Tier-3 Encrypted <code className="font-mono">rclone</code> Backups &amp; Obsidian
+                Mirror
               </h4>
               <span className="inline-flex items-center gap-1 text-[11px]">
                 <Lock size={11} aria-hidden="true" />
-                Client-side `rclone crypt` + AES-256-GCM Keyring
+                Client-side <code className="font-mono">rclone crypt</code> + AES-256-GCM Keyring
               </span>
             </div>
 
@@ -889,7 +894,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-crypt-pw`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  `rclone crypt` Passphrase (Write-Only)
+                  <code className="font-mono">rclone crypt</code> Passphrase (Write-Only)
                 </label>
                 <input
                   id={`${idPrefix}-crypt-pw`}
@@ -922,7 +927,10 @@ export function GoogleDriveWizardPanel({
                     checked={encryptWithCrypt}
                     onChange={(e) => setEncryptWithCrypt(e.target.checked)}
                   />
-                  <span>Encrypt Drive backup & mirror payloads with `rclone crypt`</span>
+                  <span>
+                    Encrypt Drive backup &amp; mirror payloads with{' '}
+                    <code className="font-mono">rclone crypt</code>
+                  </span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -1171,17 +1179,17 @@ export function GoogleDriveWizardPanel({
             [
               {
                 id: 'env',
-                title: 'Yesson `.env` Tier-2 BlobStore Config',
+                title: 'Yesson .env Tier-2 BlobStore Config',
                 text: previewSnippets.env_snippet_redacted,
               },
               {
                 id: 'rclone-s3',
-                title: '`rclone serve s3 gdrive:` Bridge Command',
+                title: 'rclone serve s3 gdrive: Bridge Command',
                 text: previewSnippets.rclone_serve_s3_command,
               },
               {
                 id: 'rclone-conf',
-                title: 'Tier-3 `rclone.conf` (`gdrive` + `rclone crypt`)',
+                title: 'Tier-3 rclone.conf (gdrive + rclone crypt)',
                 text: previewSnippets.rclone_crypt_config_redacted,
               },
               {
@@ -1239,7 +1247,8 @@ export function GoogleDriveWizardPanel({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold">
-              SHA-256 Verified Migration (`local-fs` → Google Drive)
+              SHA-256 Verified Migration (<code className="font-mono">local-fs</code> → Google
+              Drive)
             </span>
             <button
               type="button"
