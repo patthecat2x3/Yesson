@@ -1011,7 +1011,7 @@ export function SecuritySettingsPanel({
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {SECURITY_PRESET_LIST.map((presetId) => {
             const meta = SECURITY_PRESET_METADATA[presetId];
             const isActive = profile.active_preset === presetId;

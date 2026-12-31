@@ -4,7 +4,7 @@ import {
   type WebhookEventType,
   type WebhookSubscription,
 } from '@yesson/contracts';
-import { Button } from '@yesson/ui';
+import { Button, Checkbox } from '@yesson/ui';
 import {
   ChevronDown,
   ChevronRight,
@@ -295,16 +295,14 @@ export function IntegrationWebhooksSection({
 
           <div className="space-y-1">
             <div className="text-[11px] font-medium">Subscribed events</div>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 gap-2">
               {WEBHOOK_EVENT_TYPES.map((ev) => (
-                <label key={ev} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selectedEvents.includes(ev)}
-                    onChange={() => handleToggleEvent(ev)}
-                  />
-                  <span>{EVENT_LABELS[ev]}</span>
-                </label>
+                <Checkbox
+                  key={ev}
+                  checked={selectedEvents.includes(ev)}
+                  onCheckedChange={() => handleToggleEvent(ev)}
+                  label={<span className="text-xs">{EVENT_LABELS[ev]}</span>}
+                />
               ))}
             </div>
           </div>

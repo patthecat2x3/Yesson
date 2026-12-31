@@ -1,5 +1,5 @@
 import type { ImportJob } from '@yesson/contracts';
-import { Button } from '@yesson/ui';
+import { Button, Checkbox } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -434,14 +434,11 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
             />
           </label>
 
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={includeComments}
-              onChange={(e) => setIncludeComments(e.target.checked)}
-            />
-            <span>Import page comments (requires Read Comments capability)</span>
-          </label>
+          <Checkbox
+            checked={includeComments}
+            onCheckedChange={setIncludeComments}
+            label="Import page comments (requires Read Comments capability)"
+          />
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <Button
@@ -609,7 +606,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
             />
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center">
+          <div className="grid grid-cols-2 gap-2.5 text-center">
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
               <div className="font-mono text-sm font-semibold">
                 {activeJob.stats.pages_imported}

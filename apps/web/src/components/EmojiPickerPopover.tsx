@@ -1,7 +1,15 @@
 import type { Editor, EmojiPickerState } from '@yesson/editor';
 import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useCustomEmojis } from '../lib/custom-emoji';
+import { useResolvedMediaUrl } from '../lib/local-blob-store';
+
+function CustomEmojiOptionThumb({ url, alt }: { url: string; alt: string }) {
+  const resolved = useResolvedMediaUrl(url);
+  if (!resolved) return <span className="inline-block h-4 w-4 rounded bg-current opacity-15" />;
+  return <img src={resolved} alt={alt} className="h-4 w-4 rounded-[3px] object-contain" />;
+}
 
 interface EmojiPickerPopoverProps {
   editor: Editor;
@@ -20,9 +28,19 @@ export function EmojiPickerPopover({
 }: EmojiPickerPopoverProps) {
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const customEmojis = useCustomEmojis();
+
+  const matchingCustomEmojis = useMemo(() => {
+    const q = pickerState.query.trim().toLowerCase();
+    return customEmojis
+      .filter((item) => !q || item.shortcode.toLowerCase().includes(q))
+      .slice(0, 6);
+  }, [customEmojis, pickerState.query]);
+
+  const hasAnyMatches = pickerState.items.length > 0 || matchingCustomEmojis.length > 0;
 
   useEffect(() => {
-    if (!pickerState.active || pickerState.items.length === 0) return;
+    if (!pickerState.active || !hasAnyMatches) return;
 
     const unregisterEscape = pushEscapeHandler(`emoji-${portalId}`, () => {
       editor.commands.dismissEmojiPicker();
@@ -39,7 +57,7 @@ export function EmojiPickerPopover({
       unregisterEscape();
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [editor, pickerState.active, pickerState.items.length, portalId]);
+  }, [editor, pickerState.active, hasAnyMatches, portalId]);
 
   useEffect(() => {
     if (!pickerState.active) return;
@@ -47,7 +65,7 @@ export function EmojiPickerPopover({
     selectedEl?.scrollIntoView?.({ block: 'nearest' });
   }, [pickerState.active, selectedIndex]);
 
-  if (!pickerState.active || pickerState.items.length === 0 || typeof document === 'undefined') {
+  if (!pickerState.active || !hasAnyMatches || typeof document === 'undefined') {
     return null;
   }
 
@@ -92,6 +110,20 @@ export function EmojiPickerPopover({
       >
         Emoji matching “:{pickerState.query}”
       </div>
+      {matchingCustomEmojis.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="option"
+          aria-selected={false}
+          data-testid={`custom-emoji-option-${item.shortcode}`}
+          className="flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left text-xs yesson-hover cursor-pointer transition-colors"
+          onClick={() => editor.chain().focus().insertEmoji(`:${item.shortcode}:`).run()}
+        >
+          <CustomEmojiOptionThumb url={item.url} alt={`:${item.shortcode}:`} />
+          <span className="truncate font-mono text-[12px]">:{item.shortcode}:</span>
+        </button>
+      ))}
       {pickerState.items.slice(0, 10).map((item, idx) => (
         <button
           key={item.shortcode}

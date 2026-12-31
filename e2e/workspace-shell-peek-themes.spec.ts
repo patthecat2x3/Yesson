@@ -205,7 +205,7 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await page.getByTestId('pref-timezone').click();
     await page.getByTestId('pref-timezone-option-Asia/Tokyo').click();
     await page.getByTestId('pref-start-of-week').click();
-    await page.getByTestId('pref-start-of-week-option-sunday').click();
+    await expect(page.getByTestId('pref-start-of-week')).toHaveAttribute('aria-checked', 'false');
     await page.getByTestId('close-settings-modal').click();
 
     // Reload and verify all preferences persisted
@@ -216,6 +216,6 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await page.getByTestId('open-settings-btn').click();
     await expect(page.getByTestId('pref-language')).toHaveAttribute('data-value', 'vi-VN');
     await expect(page.getByTestId('pref-timezone')).toHaveAttribute('data-value', 'Asia/Tokyo');
-    await expect(page.getByTestId('pref-start-of-week')).toHaveAttribute('data-value', 'sunday');
+    await expect(page.getByTestId('pref-start-of-week')).toHaveAttribute('aria-checked', 'false');
   });
 });

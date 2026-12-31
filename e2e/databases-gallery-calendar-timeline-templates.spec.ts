@@ -120,7 +120,7 @@ test.describe('P-M03-05 — Gallery, Calendar & Timeline Views + Row Pages & Tem
     await page.getByTestId('sidebar-more-btn').click();
     await page.getByTestId('open-settings-btn').click();
     await page.getByTestId('pref-start-of-week').click();
-    await page.getByTestId('pref-start-of-week-option-sunday').click();
+    await expect(page.getByTestId('pref-start-of-week')).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
     await expect(calendar).toHaveAttribute('data-start-of-week', 'sunday');
     await expect(

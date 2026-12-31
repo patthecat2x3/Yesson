@@ -1,4 +1,4 @@
-import { Button, Popover } from '@yesson/ui';
+import { Button, Popover, Tooltip } from '@yesson/ui';
 import {
   Image as ImageIcon,
   MessageSquare,
@@ -10,9 +10,43 @@ import {
   Upload,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { useCustomEmojis } from '../lib/custom-emoji';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 import type { PageCover, PageIcon } from '../types/page';
 import { LUCIDE_ICON_CATALOG, PageIconDisplay } from './PageIconDisplay';
+
+function CustomWorkspaceEmojiButton({
+  url,
+  shortcode,
+  onPick,
+}: {
+  url: string;
+  shortcode: string;
+  onPick: () => void;
+}) {
+  const resolved = useResolvedMediaUrl(url);
+  return (
+    <Tooltip content={`:${shortcode}:`} asChild>
+      <button
+        type="button"
+        data-testid={`icon-custom-emoji-${shortcode}`}
+        aria-label={`Select custom emoji ${shortcode}`}
+        className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+        onClick={onPick}
+      >
+        {resolved ? (
+          <img
+            src={resolved}
+            alt={`:${shortcode}:`}
+            className="h-5 w-5 rounded-[3px] object-contain"
+          />
+        ) : (
+          <span className="h-4 w-4 rounded bg-current opacity-15" />
+        )}
+      </button>
+    </Tooltip>
+  );
+}
 
 interface EmojiEntry {
   char: string;
@@ -283,6 +317,7 @@ export function PageChrome({
 }: PageChromeProps) {
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [iconTab, setIconTab] = useState<'emoji' | 'lucide' | 'upload'>('emoji');
+  const customEmojis = useCustomEmojis();
   const [emojiQuery, setEmojiQuery] = useState('');
   const [skinTone, setSkinTone] = useState<string>('');
   const [iconQuery, setIconQuery] = useState('');
@@ -668,6 +703,38 @@ export function PageChrome({
                   ))}
                 </div>
               </div>
+
+              {customEmojis.length > 0 &&
+                (() => {
+                  const q = emojiQuery.trim().toLowerCase();
+                  const matched = customEmojis.filter(
+                    (e) => !q || e.shortcode.toLowerCase().includes(q),
+                  );
+                  if (matched.length === 0) return null;
+                  return (
+                    <div className="space-y-1">
+                      <div
+                        className="text-[11px] font-medium"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        Custom
+                      </div>
+                      <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
+                        {matched.map((item) => (
+                          <CustomWorkspaceEmojiButton
+                            key={item.id}
+                            url={item.url}
+                            shortcode={item.shortcode}
+                            onPick={() => {
+                              onChangeIcon({ type: 'url', value: item.url });
+                              setIconPickerOpen(false);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
               {!emojiQuery.trim() && (
                 <div className="space-y-1">

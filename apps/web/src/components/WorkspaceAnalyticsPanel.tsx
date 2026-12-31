@@ -1,5 +1,6 @@
 import { isUuidV7, type WorkspaceAnalyticsResponse } from '@yesson/contracts';
-import { BadgeCheck, BarChart3, Clock, Eye, FileText, Users } from 'lucide-react';
+import { Tabs } from '@yesson/ui';
+import { BadgeCheck, Clock, Eye, FileText, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getWorkspaceAnalytics } from '../lib/governance';
@@ -92,43 +93,28 @@ export function WorkspaceAnalyticsPanel({
   );
 
   return (
-    <div data-testid="workspace-analytics-panel" className="space-y-4 text-xs">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-1.5 font-semibold text-sm">
-            <BarChart3 size={15} className="text-[#2383e2]" />
-            <span>Workspace Content Analytics</span>
-          </div>
-          <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Privacy-respecting content engagement, wiki verification coverage, and stale page
-            detection across your workspace.
-          </p>
-        </div>
+    <div data-testid="workspace-analytics-panel" className="space-y-5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+          Content engagement, wiki verification coverage, and stale page detection across your
+          workspace.
+        </p>
 
-        <div
-          className="inline-flex rounded-[6px] border p-0.5 text-[11px]"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        >
-          {([7, 30, 90] as const).map((windowDays) => (
-            <button
-              key={windowDays}
-              type="button"
-              data-testid={`workspace-analytics-range-${windowDays}d`}
-              onClick={() => setDays(windowDays)}
-              className={`rounded px-2 py-0.5 cursor-pointer ${
-                days === windowDays
-                  ? 'bg-[#2383e2] text-white font-semibold'
-                  : 'opacity-75 hover:opacity-100'
-              }`}
-            >
-              {windowDays}d
-            </button>
-          ))}
-        </div>
+        <Tabs
+          variant="segmented"
+          ariaLabel="Analytics time range"
+          value={String(days)}
+          onValueChange={(val) => setDays(Number(val) as 7 | 30 | 90)}
+          options={([7, 30, 90] as const).map((windowDays) => ({
+            value: String(windowDays),
+            label: `${windowDays}d`,
+            'data-testid': `workspace-analytics-range-${windowDays}d`,
+          }))}
+        />
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      {/* KPI Grid (2-col spacious layout inside Settings) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div
           className="rounded-lg border p-3"
           style={{

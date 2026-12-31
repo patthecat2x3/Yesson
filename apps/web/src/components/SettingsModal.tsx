@@ -9,11 +9,18 @@ import type {
   WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import {
+  Badge,
   Button,
+  Callout,
   computeRovingIndex,
   Dialog,
+  EmptyState,
+  IconButton,
+  Input,
   Kbd,
   Select,
+  SettingRow,
+  SettingSection,
   Switch,
   type ThemePreference,
   Tooltip,
@@ -55,12 +62,8 @@ import {
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ClientPermissionLevel, PERMISSION_LEVEL_LABELS } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
-import type {
-  StartOfWeek,
-  TeamspaceRecord,
-  UserPreferences,
-  WorkspaceRecord,
-} from '../types/workspace';
+import type { TeamspaceRecord, UserPreferences, WorkspaceRecord } from '../types/workspace';
+import { readLocalUserProfile, writeLocalUserProfile } from '../lib/local-profile';
 import { NotionImportPanel } from './NotionImportPanel';
 import { ConnectionsSettingsPanel } from './ConnectionsSettingsPanel';
 import { SecuritySettingsPanel } from './SecuritySettingsPanel';
@@ -69,6 +72,7 @@ import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
 import { SearchRagAdminPanel } from './SearchRagAdminPanel';
+import { WorkspaceEmojiSettingsPanel } from './WorkspaceEmojiSettingsPanel';
 import { AccountSecuritySection } from './auth/AccountSecuritySection';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 import {
@@ -264,6 +268,9 @@ export function SettingsModal({
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(initialTab === 'status');
   const [searchQuery, setSearchQuery] = useState('');
   const [wsNameDraft, setWsNameDraft] = useState(activeWorkspace.name);
+  const [localNameDraft, setLocalNameDraft] = useState(() => readLocalUserProfile().name);
+  const [localAvatarDraft, setLocalAvatarDraft] = useState(() => readLocalUserProfile().avatar);
+  const [profileSaved, setProfileSaved] = useState(false);
   const notifyMentions = prefs.notifications?.mentions ?? true;
   const notifyReplies = prefs.notifications?.replies ?? true;
   const notifyReminders = prefs.notifications?.reminders ?? true;
@@ -586,7 +593,7 @@ export function SettingsModal({
       storageKey="yesson:settings-dialog-size:v1"
       className={
         isStackedNav
-          ? 'flex h-[min(640px,92vh)] w-full max-w-[calc(100vw-16px)] flex-col overflow-hidden p-0'
+          ? 'fixed inset-0 flex h-[100dvh] w-screen max-w-none flex-col overflow-hidden rounded-none border-0 p-0'
           : 'flex flex-row overflow-hidden p-0'
       }
       style={{
@@ -749,7 +756,10 @@ export function SettingsModal({
               </div>
             </div>
 
-            <nav className="flex-1 overflow-y-auto p-2 space-y-3" aria-label="Settings navigation">
+            <nav
+              className="flex-1 overflow-y-auto px-2 pt-1 pb-4 space-y-3"
+              aria-label="Settings navigation"
+            >
               {filteredNavEntries.length === 0 ? (
                 <p
                   data-testid="settings-search-empty"
@@ -816,7 +826,7 @@ export function SettingsModal({
             {isLocalOnlyMode && (
               <div
                 data-testid="settings-local-only-footer"
-                className="shrink-0 border-t px-3 py-2.5 space-y-1.5"
+                className="shrink-0 border-t px-2.5 py-2 space-y-1"
                 style={{ borderColor: 'var(--yesson-border-subtle)' }}
               >
                 {onConnectServer && (
@@ -827,20 +837,22 @@ export function SettingsModal({
                       onClose();
                       onConnectServer();
                     }}
-                    className="flex w-full items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left text-[11.5px] font-medium yesson-hover cursor-pointer transition-colors"
+                    className="flex h-7 w-full items-center rounded-[var(--yesson-radius-sm,6px)] px-2 text-left text-xs font-medium yesson-hover cursor-pointer transition-colors"
                     style={{ color: 'var(--yesson-accent)' }}
                   >
-                    <span>Connect server for team &amp; admin settings</span>
+                    <span className="truncate">Connect server…</span>
                   </button>
                 )}
                 <button
                   type="button"
                   data-testid="settings-toggle-server-tabs-btn"
                   onClick={() => setShowServerTabsInLocal((v) => !v)}
-                  className="px-2 py-0.5 text-[11px] hover:underline cursor-pointer"
+                  className="flex h-7 w-full items-center rounded-[var(--yesson-radius-sm,6px)] px-2 text-left text-[11px] yesson-hover cursor-pointer transition-colors"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {showServerTabsInLocal ? 'Hide server-only tabs' : 'Show server-only tabs'}
+                  <span className="truncate">
+                    {showServerTabsInLocal ? 'Hide server-only tabs' : 'Show server-only tabs'}
+                  </span>
                 </button>
               </div>
             )}
@@ -896,38 +908,84 @@ export function SettingsModal({
             {/* ACCOUNT -> PROFILE */}
             {tab === 'profile' && (
               <div className="space-y-6">
-                <section className="space-y-4">
-                  <div className="flex items-center gap-3.5">
+                <SettingSection
+                  title="Profile"
+                  description={`Your name and avatar appear in comments, @mentions, and page activity across ${activeWorkspace.name}.`}
+                >
+                  <div className="flex items-center gap-3.5 py-3">
                     <div
-                      className="flex h-12 w-12 items-center justify-center rounded-full border text-xl"
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-lg font-medium"
                       style={{
                         borderColor: 'var(--yesson-border)',
                         backgroundColor: 'var(--yesson-bg-subtle)',
                       }}
                     >
-                      {currentUser?.avatar ?? '👤'}
+                      {authenticatedUser
+                        ? (authenticatedUser.name?.slice(0, 1).toUpperCase() ?? 'U')
+                        : localAvatarDraft || currentUser?.avatar || 'L'}
                     </div>
-                    <div className="space-y-0.5">
-                      <div className="text-sm font-semibold">
-                        {authenticatedUser?.name ?? currentUser?.name ?? 'Workspace Member'}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="truncate text-sm font-semibold">
+                        {authenticatedUser?.name ?? currentUser?.name ?? 'Local User'}
                       </div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
-                        {authenticatedUser?.email ?? `@${currentUser?.handle ?? 'member'}`} ·{' '}
+                      <div
+                        className="truncate text-xs"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        {authenticatedUser?.email ?? `@${currentUser?.handle ?? 'local'}`} ·{' '}
                         {PERMISSION_LEVEL_LABELS[permissionLevel]}
                       </div>
                     </div>
                   </div>
-                  <div
-                    className="rounded-lg border p-3.5 space-y-1.5"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                  >
-                    <div className="font-medium">Account identity</div>
-                    <p style={{ color: 'var(--yesson-text-muted)' }}>
-                      Your display name and avatar appear in comments, @mentions, page activity, and
-                      collaborator presence across {activeWorkspace.name}.
-                    </p>
-                  </div>
-                </section>
+
+                  {!authenticatedUser && (
+                    <SettingRow
+                      title="Display name"
+                      description="Shown on pages, comments, and teamspaces on this device."
+                      align="start"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          inputSize="md"
+                          data-testid="profile-local-name-input"
+                          value={localNameDraft}
+                          onChange={(e) => {
+                            setLocalNameDraft(e.target.value);
+                            setProfileSaved(false);
+                          }}
+                          placeholder="Your name"
+                          className="max-w-[260px]"
+                        />
+                        <Input
+                          inputSize="md"
+                          data-testid="profile-local-avatar-input"
+                          value={localAvatarDraft}
+                          onChange={(e) => {
+                            setLocalAvatarDraft(e.target.value.slice(0, 4));
+                            setProfileSaved(false);
+                          }}
+                          placeholder="L"
+                          aria-label="Avatar letter or emoji"
+                          className="w-14 text-center"
+                        />
+                        <Button
+                          size="md"
+                          variant="secondary"
+                          data-testid="profile-local-save-btn"
+                          onClick={() => {
+                            writeLocalUserProfile({
+                              name: localNameDraft,
+                              avatar: localAvatarDraft,
+                            });
+                            setProfileSaved(true);
+                          }}
+                        >
+                          {profileSaved ? 'Saved' : 'Save'}
+                        </Button>
+                      </div>
+                    </SettingRow>
+                  )}
+                </SettingSection>
 
                 <AccountSecuritySection
                   authenticatedUser={authenticatedUser}
@@ -940,150 +998,128 @@ export function SettingsModal({
 
             {/* ACCOUNT -> PREFERENCES */}
             {tab === 'preferences' && (
-              <>
-                <section className="space-y-3">
-                  <div>
-                    <h3 className="text-sm font-medium">Appearance</h3>
-                    <p className="mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
+              <div className="space-y-6">
+                <SettingSection
+                  title="Appearance"
+                  description={
+                    <>
                       Customize how Yesson looks on this device. Quick toggle with{' '}
                       <Kbd>Ctrl+Shift+L</Kbd>.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {themeOptions.map((opt) => {
-                      const active = prefs.theme === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          data-testid={`theme-option-${opt.id}`}
-                          aria-pressed={active}
-                          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium transition-colors cursor-pointer ${
-                            active ? '' : 'yesson-hover'
-                          }`}
-                          style={
-                            active
-                              ? {
-                                  borderColor: 'var(--yesson-accent)',
-                                  backgroundColor: 'var(--yesson-accent-subtle)',
-                                  color: 'var(--yesson-accent)',
-                                }
-                              : { borderColor: 'var(--yesson-border)' }
-                          }
-                          onClick={() => onUpdatePrefs({ theme: opt.id })}
-                        >
-                          {opt.icon}
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* High Contrast Toggle */}
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                  >
-                    <div>
-                      <div className="font-medium">High contrast</div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
-                        Increase border and muted text contrast in Light and Dark themes.
-                      </div>
-                    </div>
-                    <Switch
-                      checked={prefs.highContrast}
-                      onCheckedChange={(checked) => onUpdatePrefs({ highContrast: checked })}
-                      data-testid="pref-high-contrast"
-                      ariaLabel="Toggle high contrast"
-                    />
-                  </div>
-
-                  {/* Enter adds newline Toggle */}
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                  >
-                    <div>
-                      <div className="font-medium">Enter adds newline in comments</div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
-                        When enabled, press Enter for a new line and Ctrl/Cmd+Enter to post.
-                      </div>
-                    </div>
-                    <Switch
-                      checked={prefs.enterAddsNewline}
-                      onCheckedChange={(checked) => onUpdatePrefs({ enterAddsNewline: checked })}
-                      data-testid="pref-enter-adds-newline"
-                      ariaLabel="Toggle Enter adds newline"
-                    />
-                  </div>
-                </section>
-
-                {/* Language & Timezone */}
-                <section
-                  className="space-y-4 border-t pt-5"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+                    </>
+                  }
                 >
-                  <div className="flex items-center gap-2">
-                    <Globe size={14} className="opacity-70" />
-                    <h3 className="text-sm font-medium">Language &amp; Time</h3>
-                  </div>
-
-                  <div className={`grid gap-4 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                    <div className="space-y-1.5">
-                      <span className="font-medium block">Language</span>
-                      <Select
-                        ariaLabel="Language"
-                        data-testid="pref-language"
-                        value={prefs.language}
-                        onValueChange={(val) => onUpdatePrefs({ language: val })}
-                        className="h-8 w-full text-xs"
-                        options={LANGUAGES.map((lang) => ({
-                          value: lang.code,
-                          label: lang.label,
-                        }))}
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <span className="font-medium block">Time zone</span>
-                      <Select
-                        ariaLabel="Time zone"
-                        data-testid="pref-timezone"
-                        value={prefs.timezone}
-                        onValueChange={(val) => onUpdatePrefs({ timezone: val })}
-                        className="h-8 w-full text-xs"
-                        options={timezoneOptions.map((tz) => ({
-                          value: tz,
-                          label: tz,
-                        }))}
-                      />
+                  <div className="py-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      {themeOptions.map((opt) => {
+                        const active = prefs.theme === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-testid={`theme-option-${opt.id}`}
+                            aria-pressed={active}
+                            className={`flex h-9 items-center justify-center gap-2 rounded-[var(--yesson-radius-sm,6px)] border px-3 text-[13px] font-medium transition-colors cursor-pointer ${
+                              active ? '' : 'yesson-hover'
+                            }`}
+                            style={
+                              active
+                                ? {
+                                    borderColor: 'var(--yesson-accent)',
+                                    backgroundColor: 'var(--yesson-accent-subtle)',
+                                    color: 'var(--yesson-accent)',
+                                  }
+                                : { borderColor: 'var(--yesson-border)' }
+                            }
+                            onClick={() => onUpdatePrefs({ theme: opt.id })}
+                          >
+                            {opt.icon}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                  >
-                    <div>
-                      <div className="font-medium">Start week on Monday</div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>
-                        Applies to calendars, date pickers, and reminders.
+                  <SettingRow
+                    title="High contrast"
+                    description="Increase border and muted text contrast in Light and Dark themes."
+                    control={
+                      <Switch
+                        checked={prefs.highContrast}
+                        onCheckedChange={(checked) => onUpdatePrefs({ highContrast: checked })}
+                        data-testid="pref-high-contrast"
+                        ariaLabel="Toggle high contrast"
+                      />
+                    }
+                  />
+
+                  <SettingRow
+                    title="Enter adds newline in comments"
+                    description="When enabled, press Enter for a new line and Ctrl/Cmd+Enter to post."
+                    control={
+                      <Switch
+                        checked={prefs.enterAddsNewline}
+                        onCheckedChange={(checked) => onUpdatePrefs({ enterAddsNewline: checked })}
+                        data-testid="pref-enter-adds-newline"
+                        ariaLabel="Toggle Enter adds newline"
+                      />
+                    }
+                  />
+                </SettingSection>
+
+                <SettingSection title="Language & Time">
+                  <div className="py-3">
+                    <div className={`grid gap-4 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-medium">Language</span>
+                        <Select
+                          size="md"
+                          fullWidth
+                          ariaLabel="Language"
+                          data-testid="pref-language"
+                          value={prefs.language}
+                          onValueChange={(val) => onUpdatePrefs({ language: val })}
+                          options={LANGUAGES.map((lang) => ({
+                            value: lang.code,
+                            label: lang.label,
+                          }))}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-medium">Time zone</span>
+                        <Select
+                          size="md"
+                          fullWidth
+                          ariaLabel="Time zone"
+                          data-testid="pref-timezone"
+                          value={prefs.timezone}
+                          onValueChange={(val) => onUpdatePrefs({ timezone: val })}
+                          options={timezoneOptions.map((tz) => ({
+                            value: tz,
+                            label: tz,
+                          }))}
+                        />
                       </div>
                     </div>
-                    <Select
-                      ariaLabel="Start of week"
-                      data-testid="pref-start-of-week"
-                      value={prefs.startOfWeek}
-                      onValueChange={(val) => onUpdatePrefs({ startOfWeek: val as StartOfWeek })}
-                      className="h-7 text-xs"
-                      options={[
-                        { value: 'monday', label: 'Monday' },
-                        { value: 'sunday', label: 'Sunday' },
-                      ]}
-                    />
                   </div>
-                </section>
-              </>
+
+                  <SettingRow
+                    title="Start week on Monday"
+                    description="Applies to calendars, date pickers, and reminders."
+                    control={
+                      <Switch
+                        data-testid="pref-start-of-week"
+                        checked={prefs.startOfWeek === 'monday'}
+                        onCheckedChange={(checked) =>
+                          onUpdatePrefs({ startOfWeek: checked ? 'monday' : 'sunday' })
+                        }
+                        ariaLabel="Start week on Monday"
+                      />
+                    }
+                  />
+                </SettingSection>
+              </div>
             )}
 
             {/* ACCOUNT -> NOTIFICATIONS */}
@@ -1141,77 +1177,70 @@ export function SettingsModal({
 
             {/* WORKSPACE -> GENERAL (+ Collapsible System Diagnostics) */}
             {tab === 'workspace' && (
-              <section className="space-y-5">
-                <div className="space-y-1.5">
-                  <label htmlFor="ws-name-input" className="font-medium block">
-                    Workspace name
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="ws-name-input"
-                      data-testid="workspace-rename-input"
-                      type="text"
-                      value={wsNameDraft}
-                      onChange={(e) => setWsNameDraft(e.target.value)}
-                      className="flex-1 rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
-                      style={{ borderColor: 'var(--yesson-border)' }}
-                    />
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        const trimmed = wsNameDraft.trim();
-                        if (trimmed) onRenameWorkspace(activeWorkspace.id, trimmed);
-                      }}
-                    >
-                      Save
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Export All Workspace Content (Markdown & CSV, HTML, Bulk PDF ZIP) */}
-                <div
-                  data-testid="settings-workspace-export-section"
-                  className="border-t pt-5 space-y-2.5"
-                  style={{ borderColor: 'var(--yesson-border-subtle)' }}
-                >
-                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-[13.5px] font-medium">Export all workspace content</div>
-                      <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Download a ZIP archive of all readable pages, databases, and assets in
-                        Markdown &amp; CSV, HTML, or PDF format.
-                      </p>
+              <div className="space-y-6">
+                <SettingSection title="General">
+                  <SettingRow title="Workspace name" align="start">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="ws-name-input"
+                        inputSize="md"
+                        data-testid="workspace-rename-input"
+                        type="text"
+                        value={wsNameDraft}
+                        onChange={(e) => setWsNameDraft(e.target.value)}
+                      />
+                      <Button
+                        size="md"
+                        variant="primary"
+                        onClick={() => {
+                          const trimmed = wsNameDraft.trim();
+                          if (trimmed) onRenameWorkspace(activeWorkspace.id, trimmed);
+                        }}
+                      >
+                        Save
+                      </Button>
                     </div>
-                    <Button
-                      data-testid="settings-workspace-export-btn"
-                      variant="secondary"
-                      size="md"
-                      disabled={Boolean(workspaceSecurityPolicy?.disable_export)}
-                      title={
-                        workspaceSecurityPolicy?.disable_export
-                          ? 'Export is disabled by workspace security policy'
-                          : undefined
-                      }
-                      onClick={() => onOpenWorkspaceExport?.()}
-                    >
-                      <Download size={13.5} />
-                      <span>Export workspace</span>
-                    </Button>
-                  </div>
-                  {workspaceSecurityPolicy?.disable_export && (
-                    <p
-                      data-testid="settings-workspace-export-disabled-note"
-                      className="text-[11px] text-amber-600 dark:text-amber-400"
-                    >
-                      Workspace export is disabled by Security &amp; SSO policy.
-                    </p>
-                  )}
-                </div>
+                  </SettingRow>
 
-                {/* Collapsible System Diagnostics (replaces raw Server Status top-level tab) */}
+                  <SettingRow
+                    data-testid="settings-workspace-export-section"
+                    title="Export all workspace content"
+                    description="Download a ZIP archive of all readable pages, databases, and assets in Markdown & CSV, HTML, or PDF format."
+                    control={
+                      <Tooltip
+                        content="Export is disabled by workspace security policy"
+                        disabled={!workspaceSecurityPolicy?.disable_export}
+                        asChild
+                      >
+                        <Button
+                          data-testid="settings-workspace-export-btn"
+                          variant="secondary"
+                          size="md"
+                          disabled={Boolean(workspaceSecurityPolicy?.disable_export)}
+                          onClick={() => onOpenWorkspaceExport?.()}
+                        >
+                          <Download size={13.5} />
+                          <span>Export workspace</span>
+                        </Button>
+                      </Tooltip>
+                    }
+                  >
+                    {workspaceSecurityPolicy?.disable_export && (
+                      <p
+                        data-testid="settings-workspace-export-disabled-note"
+                        className="text-xs"
+                        style={{ color: 'var(--yesson-status-warn-fg)' }}
+                      >
+                        Workspace export is disabled by Security &amp; SSO policy.
+                      </p>
+                    )}
+                  </SettingRow>
+                </SettingSection>
+
+                {/* Collapsible System Diagnostics */}
                 <div
                   data-testid="settings-system-diagnostics"
-                  className="rounded-lg border overflow-hidden"
+                  className="rounded-[var(--yesson-radius-md,8px)] border overflow-hidden"
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   <button
@@ -1223,7 +1252,7 @@ export function SettingsModal({
                       setDiagnosticsOpen(next);
                       if (next && !health) onRefreshStatus();
                     }}
-                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-left font-medium yesson-hover cursor-pointer"
+                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[13px] font-medium yesson-hover cursor-pointer"
                     style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
                   >
                     <span className="flex items-center gap-1.5">
@@ -1248,6 +1277,7 @@ export function SettingsModal({
                           Instance health and storage connectivity
                         </span>
                         <Button
+                          size="sm"
                           variant="secondary"
                           onClick={onRefreshStatus}
                           disabled={statusLoading}
@@ -1256,21 +1286,13 @@ export function SettingsModal({
                         </Button>
                       </div>
 
-                      {statusError && (
-                        <p
-                          className="rounded-md bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400"
-                          role="alert"
-                        >
-                          {statusError}
-                        </p>
-                      )}
+                      {statusError && <Callout variant="critical">{statusError}</Callout>}
 
                       {health && (
                         <dl
-                          className={`grid gap-3 rounded-lg border p-3 ${
+                          className={`grid gap-3 pt-1 ${
                             isStackedNav ? 'grid-cols-1' : 'grid-cols-2'
                           }`}
-                          style={{ borderColor: 'var(--yesson-border)' }}
                         >
                           <div>
                             <dt style={{ color: 'var(--yesson-text-muted)' }}>Status</dt>
@@ -1307,12 +1329,12 @@ export function SettingsModal({
                                   className="font-mono"
                                   title={meta.capabilities.pdf_export_reason ?? undefined}
                                 >
-                                  {meta.capabilities.pdf_export ? 'enabled' : 'degraded (503)'}
+                                  {meta.capabilities.pdf_export ? 'enabled' : 'unavailable'}
                                 </dd>
                               </div>
                               <div>
                                 <dt style={{ color: 'var(--yesson-text-muted)' }}>
-                                  Host Memory / Valkey
+                                  Host Memory / Cache
                                 </dt>
                                 <dd className="font-mono">
                                   {meta.capabilities.memory_limit_mb} MiB ·{' '}
@@ -1326,74 +1348,59 @@ export function SettingsModal({
                     </div>
                   )}
                 </div>
-              </section>
+              </div>
             )}
 
             {/* WORKSPACE -> PEOPLE */}
             {tab === 'people' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Members and guests in {activeWorkspace.name}.
-                </p>
-                <div
-                  className="divide-y divide-[var(--yesson-border)] rounded-lg border"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  {people.map((person) => (
-                    <div
-                      key={person.id}
-                      className="flex items-center justify-between gap-2 px-3.5 py-2.5"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-base">{person.avatar}</span>
-                        <div className="min-w-0">
-                          <div className="font-medium truncate">{person.name}</div>
-                          <div
-                            className="text-[11px]"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            @{person.handle}
-                          </div>
+              <SettingSection
+                title="Members"
+                description={`Members and guests in ${activeWorkspace.name}.`}
+              >
+                {people.map((person) => (
+                  <div key={person.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-medium"
+                        style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+                      >
+                        {person.avatar}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium truncate">{person.name}</div>
+                        <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                          @{person.handle}
                         </div>
                       </div>
-                      <span
-                        className="rounded px-2 py-0.5 text-[11px]"
-                        style={{
-                          backgroundColor: 'var(--yesson-bg-subtle)',
-                          color: 'var(--yesson-text-muted)',
-                        }}
-                      >
-                        Member
-                      </span>
                     </div>
-                  ))}
-                </div>
-              </section>
+                    <Badge variant="neutral">Member</Badge>
+                  </div>
+                ))}
+              </SettingSection>
             )}
 
             {/* WORKSPACE -> SIDEBAR */}
             {tab === 'sidebar' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Configure sidebar visibility and default navigation state.
-                </p>
-                <div
-                  className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <div>
-                    <div className="font-medium">Collapsed sidebar</div>
-                    <div style={{ color: 'var(--yesson-text-muted)' }}>
-                      Toggle with <Kbd>Ctrl+\</Kbd> at any time.
-                    </div>
-                  </div>
-                  <Switch
-                    checked={prefs.sidebarCollapsed}
-                    onCheckedChange={(checked) => onUpdatePrefs({ sidebarCollapsed: checked })}
-                    ariaLabel="Toggle collapsed sidebar"
-                  />
-                </div>
-              </section>
+              <SettingSection
+                title="Navigation"
+                description="Configure sidebar visibility and default navigation state."
+              >
+                <SettingRow
+                  title="Collapsed sidebar"
+                  description={
+                    <>
+                      Hide the left sidebar by default. Toggle anytime with <Kbd>Ctrl+\</Kbd>.
+                    </>
+                  }
+                  control={
+                    <Switch
+                      checked={prefs.sidebarCollapsed}
+                      onCheckedChange={(checked) => onUpdatePrefs({ sidebarCollapsed: checked })}
+                      ariaLabel="Toggle collapsed sidebar"
+                    />
+                  }
+                />
+              </SettingSection>
             )}
 
             {/* WORKSPACE -> IMPORT */}
@@ -1457,29 +1464,10 @@ export function SettingsModal({
 
             {/* FEATURES -> EMOJI */}
             {tab === 'emoji' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Workspace emoji are available in page icons, callouts, reactions, and inline{' '}
-                  <code>:emoji:</code> pickers.
-                </p>
-                <div
-                  className="flex flex-wrap gap-2 rounded-lg border p-3.5 text-lg"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  {['📄', '🚀', '✅', '🔥', '📌', '💡', '📊', '🎯', '🗂️', '🧩'].map((e) => (
-                    <span
-                      key={e}
-                      className="flex h-8 w-8 items-center justify-center rounded-md border"
-                      style={{
-                        borderColor: 'var(--yesson-border)',
-                        backgroundColor: 'var(--yesson-bg-subtle)',
-                      }}
-                    >
-                      {e}
-                    </span>
-                  ))}
-                </div>
-              </section>
+              <WorkspaceEmojiSettingsPanel
+                workspaceId={activeWorkspace.id}
+                currentUserName={authenticatedUser?.name ?? currentUser?.name ?? 'Local User'}
+              />
             )}
 
             {/* FEATURES -> DEVELOPER (Actor / Permission Simulator moved cleanly out of TopBar) */}
@@ -1557,27 +1545,19 @@ export function SettingsModal({
               </section>
             )}
 
-            {/* ADMIN -> TEAMSPACES */}
+            {/* ADMIN -> TEAMSPACES (Flat Notion Hairline Grammar — zero nested card soup) */}
             {tab === 'teamspaces' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
+              <div className="space-y-6">
+                <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
                   Manage open, closed, and private teamspaces across {activeWorkspace.name}.
                 </p>
                 {teamspaces.length === 0 ? (
-                  <div
-                    className="rounded-lg border border-dashed p-6 text-center"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      color: 'var(--yesson-text-muted)',
-                    }}
-                  >
-                    No teamspaces created yet. Use the sidebar Teamspaces section to create one.
-                  </div>
+                  <EmptyState
+                    title="No teamspaces yet"
+                    description="Create a teamspace from the sidebar to organize shared pages and policies."
+                  />
                 ) : (
-                  <div
-                    className="divide-y divide-[var(--yesson-border)] rounded-lg border"
-                    style={{ borderColor: 'var(--yesson-border)' }}
-                  >
+                  <div className="space-y-8">
                     {teamspaces.map((ts) => {
                       const tsToggleRows: ReadonlyArray<{ key: SecurityToggleKey; label: string }> =
                         [
@@ -1592,241 +1572,191 @@ export function SettingsModal({
                             label: 'Disable duplicate to other workspaces',
                           },
                         ];
+                      const effectiveMembers =
+                        ts.members ??
+                        (currentUser
+                          ? [
+                              {
+                                userId: currentUser.id,
+                                name: currentUser.name,
+                                role: 'owner' as const,
+                              },
+                            ]
+                          : []);
                       return (
-                        <div key={ts.id} className="px-3.5 py-2.5 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                        <SettingSection
+                          key={ts.id}
+                          title={
+                            <span className="inline-flex items-center gap-2">
                               <span>{ts.icon}</span>
-                              <div className="min-w-0">
-                                <div className="font-medium truncate">{ts.name}</div>
-                                {ts.description && (
-                                  <div
-                                    className="truncate text-[11px]"
-                                    style={{ color: 'var(--yesson-text-muted)' }}
-                                  >
-                                    {ts.description}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {onUpdateTeamspaceGovernance ? (
-                                <Select
-                                  data-testid={`teamspace-${ts.id}-visibility`}
-                                  ariaLabel={`${ts.name} visibility`}
-                                  value={ts.visibility}
-                                  onValueChange={(val) =>
-                                    onUpdateTeamspaceGovernance(ts.id, {
-                                      visibility: val as 'open' | 'closed' | 'private',
-                                      ...(val === 'private' ? { isDefault: false } : {}),
-                                    })
+                              <span>{ts.name}</span>
+                            </span>
+                          }
+                          description={ts.description || undefined}
+                          action={
+                            onUpdateTeamspaceGovernance ? (
+                              <Select
+                                size="sm"
+                                data-testid={`teamspace-${ts.id}-visibility`}
+                                ariaLabel={`${ts.name} visibility`}
+                                value={ts.visibility}
+                                onValueChange={(val) =>
+                                  onUpdateTeamspaceGovernance(ts.id, {
+                                    visibility: val as 'open' | 'closed' | 'private',
+                                    ...(val === 'private' ? { isDefault: false } : {}),
+                                  })
+                                }
+                                className="min-w-[104px]"
+                                options={[
+                                  { value: 'open', label: 'Open' },
+                                  { value: 'closed', label: 'Closed' },
+                                  { value: 'private', label: 'Private' },
+                                ]}
+                              />
+                            ) : (
+                              <Badge variant="neutral">{ts.visibility}</Badge>
+                            )
+                          }
+                        >
+                          {onUpdateTeamspaceGovernance && ts.visibility !== 'private' && (
+                            <SettingRow
+                              title="Default for new workspace members"
+                              description="Automatically add everyone who joins this workspace."
+                              control={
+                                <Switch
+                                  data-testid={`teamspace-${ts.id}-default-toggle`}
+                                  checked={Boolean(ts.isDefault)}
+                                  ariaLabel={`${ts.name}: Default for new workspace members`}
+                                  onCheckedChange={(checked) =>
+                                    onUpdateTeamspaceGovernance(ts.id, { isDefault: checked })
                                   }
-                                  className="h-7 min-w-[96px] text-[11.5px]"
-                                  options={[
-                                    { value: 'open', label: 'Open' },
-                                    { value: 'closed', label: 'Closed' },
-                                    { value: 'private', label: 'Private' },
-                                  ]}
                                 />
-                              ) : (
-                                <span
-                                  className="rounded px-2 py-0.5 text-[10px] capitalize"
-                                  style={{
-                                    backgroundColor: 'var(--yesson-bg-subtle)',
-                                    color: 'var(--yesson-text-muted)',
-                                  }}
-                                >
-                                  {ts.visibility}
-                                </span>
-                              )}
-                            </div>
-                          </div>
+                              }
+                            />
+                          )}
 
                           {onUpdateTeamspaceGovernance && (
                             <div
-                              className="space-y-2 rounded-md border p-2.5 text-[11px]"
-                              style={{ borderColor: 'var(--yesson-border)' }}
+                              data-testid={`teamspace-${ts.id}-members`}
+                              className="py-3 space-y-2.5"
                             >
-                              {ts.visibility !== 'private' && (
-                                <div className="flex items-center justify-between gap-2">
-                                  <span>Default for new workspace members</span>
-                                  <Switch
-                                    data-testid={`teamspace-${ts.id}-default-toggle`}
-                                    checked={Boolean(ts.isDefault)}
-                                    ariaLabel={`${ts.name}: Default for new workspace members`}
-                                    onCheckedChange={(checked) =>
-                                      onUpdateTeamspaceGovernance(ts.id, { isDefault: checked })
-                                    }
-                                  />
-                                </div>
-                              )}
-                              <div
-                                data-testid={`teamspace-${ts.id}-members`}
-                                className="space-y-1.5 pt-1 border-t"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span
-                                    className="font-medium"
-                                    style={{ color: 'var(--yesson-text-muted)' }}
-                                  >
-                                    Owners &amp; members (
-                                    {
-                                      (
-                                        ts.members ??
-                                        (currentUser
-                                          ? [
-                                              {
-                                                userId: currentUser.id,
-                                                name: currentUser.name,
-                                                role: 'owner' as const,
-                                              },
-                                            ]
-                                          : [])
-                                      ).length
-                                    }
-                                    )
-                                  </span>
-                                  {people.length > 0 && (
-                                    <Select
-                                      ariaLabel={`Add member to ${ts.name}`}
-                                      data-testid={`teamspace-${ts.id}-add-member`}
-                                      value=""
-                                      placeholder="+ Add member..."
-                                      onValueChange={(uid) => {
-                                        if (!uid) return;
-                                        const person = people.find((p) => p.id === uid);
-                                        if (!person) return;
-                                        const currentList =
-                                          ts.members ??
-                                          (currentUser
-                                            ? [
-                                                {
-                                                  userId: currentUser.id,
-                                                  name: currentUser.name,
-                                                  role: 'owner' as const,
-                                                },
-                                              ]
-                                            : []);
-                                        if (currentList.some((m) => m.userId === uid)) return;
-                                        onUpdateTeamspaceGovernance(ts.id, {
-                                          members: [
-                                            ...currentList,
-                                            {
-                                              userId: person.id,
-                                              name: person.name,
-                                              role: 'member',
-                                            },
-                                          ],
-                                        });
-                                      }}
-                                      className="h-7 min-w-[136px] text-[11px]"
-                                      options={people.map((p) => ({
-                                        value: p.id,
-                                        label: p.name,
-                                      }))}
-                                    />
-                                  )}
-                                </div>
-                                <div className="space-y-1">
-                                  {(
-                                    ts.members ??
-                                    (currentUser
-                                      ? [
+                              <div className="flex items-center justify-between gap-3">
+                                <span
+                                  className="text-xs font-medium"
+                                  style={{ color: 'var(--yesson-text-muted)' }}
+                                >
+                                  Owners &amp; members ({effectiveMembers.length})
+                                </span>
+                                {people.length > 0 && (
+                                  <Select
+                                    size="sm"
+                                    ariaLabel={`Add member to ${ts.name}`}
+                                    data-testid={`teamspace-${ts.id}-add-member`}
+                                    value=""
+                                    placeholder="+ Add member…"
+                                    onValueChange={(uid) => {
+                                      if (!uid) return;
+                                      const person = people.find((p) => p.id === uid);
+                                      if (!person) return;
+                                      if (effectiveMembers.some((m) => m.userId === uid)) return;
+                                      onUpdateTeamspaceGovernance(ts.id, {
+                                        members: [
+                                          ...effectiveMembers,
                                           {
-                                            userId: currentUser.id,
-                                            name: currentUser.name,
-                                            role: 'owner' as const,
+                                            userId: person.id,
+                                            name: person.name,
+                                            role: 'member',
                                           },
-                                        ]
-                                      : [])
-                                  ).map((member, _idx, list) => {
-                                    const ownerCount = list.filter(
-                                      (m) => m.role === 'owner',
-                                    ).length;
-                                    const isLastOwner = member.role === 'owner' && ownerCount <= 1;
-                                    return (
-                                      <div
-                                        key={member.userId}
-                                        className="flex items-center justify-between gap-2 rounded px-1.5 py-1"
-                                        style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
-                                      >
-                                        <span className="truncate">{member.name}</span>
-                                        <div className="flex items-center gap-1.5">
-                                          <Select
-                                            ariaLabel={`Role for ${member.name}`}
-                                            value={member.role}
+                                        ],
+                                      });
+                                    }}
+                                    className="min-w-[144px]"
+                                    options={people.map((p) => ({
+                                      value: p.id,
+                                      label: p.name,
+                                    }))}
+                                  />
+                                )}
+                              </div>
+
+                              <div className="divide-y divide-[var(--yesson-border-subtle)]">
+                                {effectiveMembers.map((member) => {
+                                  const ownerCount = effectiveMembers.filter(
+                                    (m) => m.role === 'owner',
+                                  ).length;
+                                  const isLastOwner = member.role === 'owner' && ownerCount <= 1;
+                                  return (
+                                    <div
+                                      key={member.userId}
+                                      className="flex items-center justify-between gap-3 py-2"
+                                    >
+                                      <span className="truncate text-[13px]">{member.name}</span>
+                                      <div className="flex shrink-0 items-center gap-2">
+                                        <Select
+                                          size="sm"
+                                          ariaLabel={`Role for ${member.name}`}
+                                          value={member.role}
+                                          disabled={isLastOwner}
+                                          onValueChange={(val) => {
+                                            const nextRole = val as 'owner' | 'member';
+                                            onUpdateTeamspaceGovernance(ts.id, {
+                                              members: effectiveMembers.map((m) =>
+                                                m.userId === member.userId
+                                                  ? { ...m, role: nextRole }
+                                                  : m,
+                                              ),
+                                            });
+                                          }}
+                                          className="min-w-[92px]"
+                                          options={[
+                                            { value: 'owner', label: 'Owner' },
+                                            { value: 'member', label: 'Member' },
+                                          ]}
+                                        />
+                                        <Tooltip
+                                          content={
+                                            isLastOwner
+                                              ? 'Assign another owner before removing'
+                                              : `Remove ${member.name}`
+                                          }
+                                          asChild
+                                        >
+                                          <IconButton
+                                            size="md"
+                                            variant="ghost"
                                             disabled={isLastOwner}
-                                            onValueChange={(val) => {
-                                              const nextRole = val as 'owner' | 'member';
-                                              onUpdateTeamspaceGovernance(ts.id, {
-                                                members: list.map((m) =>
-                                                  m.userId === member.userId
-                                                    ? { ...m, role: nextRole }
-                                                    : m,
-                                                ),
-                                              });
-                                            }}
-                                            className="h-6 min-w-[84px] text-[10.5px]"
-                                            options={[
-                                              { value: 'owner', label: 'Owner' },
-                                              { value: 'member', label: 'Member' },
-                                            ]}
-                                          />
-                                          <button
-                                            type="button"
-                                            disabled={isLastOwner}
-                                            title={
-                                              isLastOwner
-                                                ? 'Assign another owner before removing'
-                                                : `Remove ${member.name}`
-                                            }
+                                            aria-label={`Remove ${member.name}`}
                                             onClick={() =>
                                               onUpdateTeamspaceGovernance(ts.id, {
-                                                members: list.filter(
+                                                members: effectiveMembers.filter(
                                                   (m) => m.userId !== member.userId,
                                                 ),
                                               })
                                             }
-                                            className="rounded p-0.5 opacity-60 hover:opacity-100 disabled:opacity-30 cursor-pointer"
                                           >
-                                            <Trash2 size={11} />
-                                          </button>
-                                        </div>
+                                            <Trash2 size={14} className="opacity-70" />
+                                          </IconButton>
+                                        </Tooltip>
                                       </div>
-                                    );
-                                  })}
-                                </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
-                          {onUpdateTeamspaceSecurityPolicy && (
-                            <div
-                              className="grid grid-cols-1 gap-1.5 rounded-md border p-2.5 text-[11px]"
-                              style={{
-                                borderColor: 'var(--yesson-border)',
-                                backgroundColor: 'var(--yesson-bg-subtle)',
-                              }}
-                            >
-                              {tsToggleRows.map((row) => {
-                                const wsLocked = Boolean(workspaceSecurityPolicy?.[row.key]);
-                                const tsEnabled = Boolean(ts.securityPolicy?.[row.key]);
-                                return (
-                                  <div
-                                    key={row.key}
-                                    className="flex items-center justify-between gap-2"
-                                  >
-                                    <span className="truncate">
-                                      {row.label}
-                                      {wsLocked && (
-                                        <span
-                                          className="ml-1.5 text-[10px]"
-                                          style={{ color: 'var(--yesson-text-muted)' }}
-                                        >
-                                          (Enforced by workspace)
-                                        </span>
-                                      )}
-                                    </span>
+
+                          {onUpdateTeamspaceSecurityPolicy &&
+                            tsToggleRows.map((row) => {
+                              const wsLocked = Boolean(workspaceSecurityPolicy?.[row.key]);
+                              const tsEnabled = Boolean(ts.securityPolicy?.[row.key]);
+                              return (
+                                <SettingRow
+                                  key={row.key}
+                                  title={row.label}
+                                  description={
+                                    wsLocked ? 'Enforced by workspace policy' : undefined
+                                  }
+                                  control={
                                     <Switch
                                       data-testid={`teamspace-${ts.id}-toggle-${row.key}`}
                                       checked={wsLocked || tsEnabled}
@@ -1838,17 +1768,16 @@ export function SettingsModal({
                                         })
                                       }
                                     />
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
+                                  }
+                                />
+                              );
+                            })}
+                        </SettingSection>
                       );
                     })}
                   </div>
                 )}
-              </section>
+              </div>
             )}
 
             {/* ADMIN -> SECURITY & SSO */}
@@ -1906,442 +1835,374 @@ export function SettingsModal({
 
             {/* ACCOUNT -> DESKTOP APP */}
             {tab === 'desktop' && desktopConfig && (
-              <section data-testid="settings-panel-desktop" className="space-y-5">
-                <div>
-                  <h3 className="text-[15px] font-semibold">Desktop App</h3>
-                  <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Configure your self-hosted Yesson server, global shortcuts, system tray, and
-                    native OS notifications.
-                  </p>
-                </div>
-
-                {/* Self-Hosted Server Card */}
-                <div
-                  className="rounded-[10px] border p-4"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+              <div data-testid="settings-panel-desktop" className="space-y-6">
+                <SettingSection
+                  title="Server connection"
+                  description="Choose whether this desktop app syncs with a self-hosted server or stays local."
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-medium">Connected Yesson Server</div>
-                      <div
-                        className="mt-0.5 truncate text-[12px]"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        {desktopConfig.activeServerUrl ??
-                          'Local standalone mode (no remote server)'}
+                  <SettingRow
+                    title="Connected server"
+                    description={
+                      desktopConfig.activeServerUrl ?? 'Local standalone mode (no remote server)'
+                    }
+                    control={
+                      onOpenServerPicker && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          data-testid="settings-desktop-switch-server"
+                          onClick={() => {
+                            onClose();
+                            onOpenServerPicker();
+                          }}
+                        >
+                          Switch server…
+                        </Button>
+                      )
+                    }
+                  />
+                </SettingSection>
+
+                <SettingSection
+                  title="Global shortcuts"
+                  description={
+                    <>
+                      Trigger Yesson from anywhere on your desktop (for example{' '}
+                      <code className="font-mono text-[11px]">CmdOrControl+Shift+Space</code>).
+                    </>
+                  }
+                >
+                  <div className="py-3 space-y-3">
+                    <div className={`grid gap-3 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="desktop-quick-search-shortcut"
+                          className="block text-xs font-medium"
+                        >
+                          Quick Search
+                        </label>
+                        <Input
+                          id="desktop-quick-search-shortcut"
+                          data-testid="desktop-quick-search-shortcut-input"
+                          inputSize="md"
+                          type="text"
+                          value={quickSearchKeyDraft}
+                          onChange={(e) => {
+                            setQuickSearchKeyDraft(e.target.value);
+                            setShortcutFeedback(null);
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="desktop-quick-capture-shortcut"
+                          className="block text-xs font-medium"
+                        >
+                          Quick Capture
+                        </label>
+                        <Input
+                          id="desktop-quick-capture-shortcut"
+                          data-testid="desktop-quick-capture-shortcut-input"
+                          inputSize="md"
+                          type="text"
+                          value={quickCaptureKeyDraft}
+                          onChange={(e) => {
+                            setQuickCaptureKeyDraft(e.target.value);
+                            setShortcutFeedback(null);
+                          }}
+                        />
                       </div>
                     </div>
-                    {onOpenServerPicker && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        data-testid="settings-desktop-switch-server"
-                        onClick={() => {
-                          onClose();
-                          onOpenServerPicker();
-                        }}
-                      >
-                        Switch Server…
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Global Shortcuts */}
-                <div
-                  className="space-y-3 rounded-[10px] border p-4"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <div>
-                    <div className="text-[13px] font-medium">Global Shortcuts</div>
-                    <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      Trigger Yesson from anywhere on your desktop (e.g.{' '}
-                      <code>CmdOrControl+Shift+Space</code>).
-                    </p>
-                  </div>
-                  <div className={`grid gap-3 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                    <div>
-                      <label
-                        htmlFor="desktop-quick-search-shortcut"
-                        className="mb-1 block text-[12px] font-medium"
-                      >
-                        Quick Search
-                      </label>
-                      <input
-                        id="desktop-quick-search-shortcut"
-                        data-testid="desktop-quick-search-shortcut-input"
-                        type="text"
-                        value={quickSearchKeyDraft}
-                        onChange={(e) => {
-                          setQuickSearchKeyDraft(e.target.value);
-                          setShortcutFeedback(null);
-                        }}
-                        className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-[12.5px] outline-none focus:border-[#2383e2]"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="desktop-quick-capture-shortcut"
-                        className="mb-1 block text-[12px] font-medium"
-                      >
-                        Quick Capture
-                      </label>
-                      <input
-                        id="desktop-quick-capture-shortcut"
-                        data-testid="desktop-quick-capture-shortcut-input"
-                        type="text"
-                        value={quickCaptureKeyDraft}
-                        onChange={(e) => {
-                          setQuickCaptureKeyDraft(e.target.value);
-                          setShortcutFeedback(null);
-                        }}
-                        className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-[12.5px] outline-none focus:border-[#2383e2]"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-[12px]">
-                      {shortcutFeedback && (
-                        <span
-                          className={
-                            shortcutFeedback.ok
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-red-500'
-                          }
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs">
+                        {shortcutFeedback && (
+                          <span
+                            style={{
+                              color: shortcutFeedback.ok
+                                ? 'var(--yesson-status-ok-fg)'
+                                : 'var(--yesson-danger)',
+                            }}
+                          >
+                            {shortcutFeedback.message}
+                          </span>
+                        )}
+                      </div>
+                      {onUpdateDesktopShortcuts && (
+                        <Button
+                          size="sm"
+                          disabled={savingShortcuts}
+                          onClick={async () => {
+                            setSavingShortcuts(true);
+                            setShortcutFeedback(null);
+                            try {
+                              await onUpdateDesktopShortcuts(
+                                quickSearchKeyDraft,
+                                quickCaptureKeyDraft,
+                              );
+                              setShortcutFeedback({
+                                ok: true,
+                                message: 'Global shortcuts updated.',
+                              });
+                            } catch (err) {
+                              setShortcutFeedback({
+                                ok: false,
+                                message:
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Could not register global shortcuts.',
+                              });
+                            } finally {
+                              setSavingShortcuts(false);
+                            }
+                          }}
                         >
-                          {shortcutFeedback.message}
-                        </span>
+                          Apply shortcuts
+                        </Button>
                       )}
                     </div>
-                    {onUpdateDesktopShortcuts && (
-                      <Button
-                        size="sm"
-                        disabled={savingShortcuts}
-                        onClick={async () => {
-                          setSavingShortcuts(true);
-                          setShortcutFeedback(null);
-                          try {
-                            await onUpdateDesktopShortcuts(
-                              quickSearchKeyDraft,
-                              quickCaptureKeyDraft,
-                            );
-                            setShortcutFeedback({
-                              ok: true,
-                              message: 'Global shortcuts updated.',
-                            });
-                          } catch (err) {
-                            setShortcutFeedback({
-                              ok: false,
-                              message:
-                                err instanceof Error
-                                  ? err.message
-                                  : 'Could not register global shortcuts.',
-                            });
-                          } finally {
-                            setSavingShortcuts(false);
-                          }
-                        }}
-                      >
-                        Apply Shortcuts
-                      </Button>
-                    )}
                   </div>
-                </div>
+                </SettingSection>
 
-                {/* Tray & Notifications */}
-                <div
-                  className="divide-y divide-[var(--yesson-border)] rounded-[10px] border"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <div className="flex items-center justify-between gap-4 p-4">
-                    <div>
-                      <div className="text-[13px] font-medium">Close window to system tray</div>
-                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Keep Yesson running in the tray for instant global shortcuts and deep links.
-                      </div>
-                    </div>
-                    <Switch
-                      checked={desktopConfig.closeToTray}
-                      onCheckedChange={(checked) => {
-                        void onSaveDesktopConfig?.({ ...desktopConfig, closeToTray: checked });
-                      }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-4 p-4">
-                    <div>
-                      <div className="text-[13px] font-medium">
-                        Native OS notifications from Inbox
-                      </div>
-                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Forward new mentions, comments, and reminders to system notifications.
-                      </div>
-                    </div>
-                    <Switch
-                      checked={desktopConfig.nativeNotifications}
-                      onCheckedChange={(checked) => {
-                        void onSaveDesktopConfig?.({
-                          ...desktopConfig,
-                          nativeNotifications: checked,
-                        });
-                      }}
-                    />
-                  </div>
-                </div>
-              </section>
+                <SettingSection title="System tray & notifications">
+                  <SettingRow
+                    title="Close window to system tray"
+                    description="Keep Yesson running in the tray for instant global shortcuts and deep links."
+                    control={
+                      <Switch
+                        checked={desktopConfig.closeToTray}
+                        onCheckedChange={(checked) => {
+                          void onSaveDesktopConfig?.({ ...desktopConfig, closeToTray: checked });
+                        }}
+                        ariaLabel="Close window to system tray"
+                      />
+                    }
+                  />
+                  <SettingRow
+                    title="Native OS notifications from Inbox"
+                    description="Forward new mentions, comments, and reminders to system notifications."
+                    control={
+                      <Switch
+                        checked={desktopConfig.nativeNotifications}
+                        onCheckedChange={(checked) => {
+                          void onSaveDesktopConfig?.({
+                            ...desktopConfig,
+                            nativeNotifications: checked,
+                          });
+                        }}
+                        ariaLabel="Native OS notifications from Inbox"
+                      />
+                    }
+                  />
+                </SettingSection>
+              </div>
             )}
 
             {/* ACCOUNT -> ABOUT & UPDATES */}
             {tab === 'about' && (
-              <section data-testid="settings-panel-about" className="space-y-5">
-                <div>
-                  <h3 className="text-[15px] font-semibold">About &amp; Updates</h3>
-                  <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Check your installed Yesson app version and apply verified stable updates.
-                  </p>
-                </div>
-
-                <div
-                  className="space-y-4 rounded-[10px] border p-4"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+              <div data-testid="settings-panel-about" className="space-y-6">
+                <SettingSection
+                  title="Installed version"
+                  description="Check your installed Yesson app version and apply verified stable updates."
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="text-[13px] font-medium">
-                        Yesson v
-                        {(appPlatformInfo?.version ?? meta?.version ?? APP_VERSION).replace(
-                          /^v/i,
-                          '',
-                        )}
-                      </div>
-                      <div
-                        className="mt-0.5 text-[12px]"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        Platform:{' '}
-                        {appPlatformInfo?.platform === 'windows'
-                          ? 'Windows Desktop'
-                          : appPlatformInfo?.platform === 'macos'
-                            ? 'macOS Desktop'
-                            : appPlatformInfo?.platform === 'linux'
-                              ? 'Linux Desktop'
-                              : appPlatformInfo?.platform === 'android'
-                                ? 'Android App (APK)'
-                                : 'Web / PWA'}
-                      </div>
-                    </div>
-
-                    {appPlatformInfo && appPlatformInfo.platform !== 'web' && onCheckForUpdates && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        data-testid="settings-check-updates-btn"
-                        disabled={
-                          appUpdateChecking || appUpdateInstalling || isLocalOnlyUpdatesSuppressed
-                        }
-                        title={
-                          isLocalOnlyUpdatesSuppressed
-                            ? LOCAL_ONLY_UPDATE_DISABLED_REASON
-                            : undefined
-                        }
-                        onClick={() => {
-                          void onCheckForUpdates();
-                        }}
-                      >
-                        <RefreshCw
-                          size={12}
-                          className={appUpdateChecking ? 'mr-1.5 animate-spin' : 'mr-1.5'}
-                        />
-                        {appUpdateChecking ? 'Checking…' : 'Check for Updates'}
-                      </Button>
-                    )}
-                  </div>
+                  <SettingRow
+                    title={`Yesson v${(appPlatformInfo?.version ?? meta?.version ?? APP_VERSION).replace(/^v/i, '')}`}
+                    description={`Platform: ${
+                      appPlatformInfo?.platform === 'windows'
+                        ? 'Windows Desktop'
+                        : appPlatformInfo?.platform === 'macos'
+                          ? 'macOS Desktop'
+                          : appPlatformInfo?.platform === 'linux'
+                            ? 'Linux Desktop'
+                            : appPlatformInfo?.platform === 'android'
+                              ? 'Android App (APK)'
+                              : 'Web / PWA'
+                    }`}
+                    control={
+                      appPlatformInfo &&
+                      appPlatformInfo.platform !== 'web' &&
+                      onCheckForUpdates && (
+                        <Tooltip
+                          content={LOCAL_ONLY_UPDATE_DISABLED_REASON}
+                          disabled={!isLocalOnlyUpdatesSuppressed}
+                          asChild
+                        >
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            data-testid="settings-check-updates-btn"
+                            disabled={
+                              appUpdateChecking ||
+                              appUpdateInstalling ||
+                              isLocalOnlyUpdatesSuppressed
+                            }
+                            onClick={() => {
+                              void onCheckForUpdates();
+                            }}
+                          >
+                            <RefreshCw
+                              size={12}
+                              className={appUpdateChecking ? 'animate-spin' : ''}
+                            />
+                            <span>{appUpdateChecking ? 'Checking…' : 'Check for updates'}</span>
+                          </Button>
+                        </Tooltip>
+                      )
+                    }
+                  />
 
                   {appPlatformInfo &&
                     appPlatformInfo.platform !== 'web' &&
                     onToggleAutoCheckUpdates && (
-                      <div
-                        className="flex items-center justify-between gap-4 rounded-[8px] border px-3 py-2.5"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                      >
-                        <div>
-                          <div className="text-[12.5px] font-medium">Allow app update checks</div>
-                          <div
-                            className="text-[11.5px]"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            Check GitHub Releases automatically on startup and allow manual update
-                            checks (works in Local-Only mode; turn off for strict air-gapped use).
-                          </div>
-                        </div>
-                        <Switch
-                          data-testid="settings-auto-check-updates-toggle"
-                          checked={autoCheckUpdates}
-                          disabled={appUpdateInstalling}
-                          ariaLabel="Allow app update checks"
-                          onCheckedChange={(checked) => {
-                            void onToggleAutoCheckUpdates(checked);
-                          }}
-                        />
-                      </div>
+                      <SettingRow
+                        title="Allow app update checks"
+                        description="Check GitHub Releases automatically on startup and allow manual checks (turn off for air-gapped use)."
+                        control={
+                          <Switch
+                            data-testid="settings-auto-check-updates-toggle"
+                            checked={autoCheckUpdates}
+                            disabled={appUpdateInstalling}
+                            ariaLabel="Allow app update checks"
+                            onCheckedChange={(checked) => {
+                              void onToggleAutoCheckUpdates(checked);
+                            }}
+                          />
+                        }
+                      />
                     )}
+                </SettingSection>
 
-                  {(!appPlatformInfo || appPlatformInfo.platform === 'web') && (
-                    <div
-                      className="rounded-[8px] border px-3 py-2.5 text-[12px]"
-                      style={{
-                        borderColor: 'var(--yesson-border)',
-                        backgroundColor: 'var(--yesson-bg-subtle)',
-                        color: 'var(--yesson-text-muted)',
-                      }}
-                    >
-                      Web and installed PWA clients automatically receive updates from your
-                      self-hosted Yesson server whenever you reload.
-                    </div>
-                  )}
+                {(!appPlatformInfo || appPlatformInfo.platform === 'web') && (
+                  <Callout variant="neutral">
+                    Web and installed PWA clients automatically receive updates from your
+                    self-hosted Yesson server whenever you reload.
+                  </Callout>
+                )}
 
-                  {isLocalOnlyUpdatesSuppressed && (
-                    <div
-                      data-testid="settings-updates-local-only-notice"
-                      className="rounded-[8px] border px-3 py-2.5 text-[12px]"
-                      style={{
-                        borderColor: 'var(--yesson-border)',
-                        backgroundColor: 'var(--yesson-bg-subtle)',
-                        color: 'var(--yesson-text-muted)',
-                      }}
-                    >
-                      {LOCAL_ONLY_UPDATE_DISABLED_REASON} Turn on{' '}
-                      <strong>Allow app update checks</strong> above to check GitHub Releases for
-                      updates.
-                    </div>
-                  )}
+                {isLocalOnlyUpdatesSuppressed && (
+                  <Callout variant="neutral" data-testid="settings-updates-local-only-notice">
+                    {LOCAL_ONLY_UPDATE_DISABLED_REASON} Turn on{' '}
+                    <strong>Allow app update checks</strong> above to check GitHub Releases for
+                    updates.
+                  </Callout>
+                )}
 
-                  {appUpdateError && (
-                    <div
-                      data-testid="settings-updates-error"
-                      className="rounded-[8px] border px-3 py-2 text-[12px] text-red-600 dark:text-red-400"
-                      style={{ borderColor: 'var(--yesson-border)' }}
-                    >
-                      {appUpdateError}
-                    </div>
-                  )}
+                {appUpdateError && (
+                  <Callout variant="critical" data-testid="settings-updates-error">
+                    {appUpdateError}
+                  </Callout>
+                )}
 
-                  {appUpdateInfo && !isLocalOnlyUpdatesSuppressed && (
-                    <div
-                      data-testid="settings-updates-status"
-                      className="space-y-3 rounded-[8px] border p-3"
-                      style={{
-                        borderColor: 'var(--yesson-border)',
-                        backgroundColor: 'var(--yesson-bg-subtle)',
-                      }}
-                    >
-                      {appUpdateInfo.updateAvailable ? (
-                        <>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <div className="text-[12.5px] font-semibold">
-                                Yesson v{(appUpdateInfo.latestVersion ?? '').replace(/^v/i, '')} is
-                                available
-                              </div>
-                              <div
-                                className="text-[11.5px]"
-                                style={{ color: 'var(--yesson-text-muted)' }}
-                              >
-                                Installed: v{appUpdateInfo.currentVersion.replace(/^v/i, '')}
-                              </div>
+                {appUpdateInfo && !isLocalOnlyUpdatesSuppressed && (
+                  <div
+                    data-testid="settings-updates-status"
+                    className="space-y-3 rounded-[var(--yesson-radius-md,8px)] border p-3.5"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                    }}
+                  >
+                    {appUpdateInfo.updateAvailable ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[13px] font-semibold">
+                              Yesson v{(appUpdateInfo.latestVersion ?? '').replace(/^v/i, '')} is
+                              available
                             </div>
+                            <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                              Installed: v{appUpdateInfo.currentVersion.replace(/^v/i, '')}
+                            </div>
+                          </div>
 
-                            {appPlatformInfo?.canAutoUpdate && onInstallDesktopUpdate ? (
+                          {appPlatformInfo?.canAutoUpdate && onInstallDesktopUpdate ? (
+                            <Button
+                              size="sm"
+                              data-testid="settings-update-install-btn"
+                              disabled={appUpdateInstalling}
+                              onClick={() => {
+                                void onInstallDesktopUpdate();
+                              }}
+                            >
+                              <Download size={12} />
+                              <span>{appUpdateInstalling ? 'Updating…' : 'Update & restart'}</span>
+                            </Button>
+                          ) : (
+                            appUpdateInfo.downloadUrl &&
+                            isSafeReleaseDownloadUrl(appUpdateInfo.downloadUrl) &&
+                            onDownloadUpdateApk && (
                               <Button
                                 size="sm"
-                                data-testid="settings-update-install-btn"
-                                disabled={appUpdateInstalling}
-                                onClick={() => {
-                                  void onInstallDesktopUpdate();
-                                }}
+                                data-testid="settings-update-download-apk-btn"
+                                onClick={() => onDownloadUpdateApk(appUpdateInfo.downloadUrl!)}
                               >
-                                <Download size={12} className="mr-1.5" />
-                                {appUpdateInstalling ? 'Updating…' : 'Update & Restart'}
+                                <ExternalLink size={12} />
+                                <span>Download update APK</span>
                               </Button>
-                            ) : (
-                              appUpdateInfo.downloadUrl &&
-                              isSafeReleaseDownloadUrl(appUpdateInfo.downloadUrl) &&
-                              onDownloadUpdateApk && (
-                                <Button
-                                  size="sm"
-                                  data-testid="settings-update-download-apk-btn"
-                                  onClick={() => onDownloadUpdateApk(appUpdateInfo.downloadUrl!)}
-                                >
-                                  <ExternalLink size={12} className="mr-1.5" />
-                                  Download Update APK
-                                </Button>
-                              )
-                            )}
-                          </div>
-
-                          {appUpdateInstalling && (
-                            <div className="space-y-1">
-                              <div
-                                role="progressbar"
-                                aria-label="Update download progress"
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={appUpdateProgress?.percent ?? 0}
-                                className="h-1.5 w-full overflow-hidden rounded-full"
-                                style={{ backgroundColor: 'var(--yesson-bg)' }}
-                              >
-                                <div
-                                  className="h-full rounded-full"
-                                  style={{
-                                    width: `${appUpdateProgress?.percent ?? 25}%`,
-                                    backgroundColor: 'var(--yesson-accent-bg)',
-                                  }}
-                                />
-                              </div>
-                              <div
-                                className="text-[11px]"
-                                style={{ color: 'var(--yesson-text-muted)' }}
-                              >
-                                {appUpdateProgress?.message ??
-                                  (typeof appUpdateProgress?.percent === 'number'
-                                    ? `Downloading update (${appUpdateProgress.percent}%)…`
-                                    : 'Downloading verified update…')}
-                              </div>
-                            </div>
+                            )
                           )}
-
-                          {appUpdateInfo.releaseNotes && (
-                            <p
-                              className="whitespace-pre-line text-[11.5px]"
-                              style={{ color: 'var(--yesson-text-muted)' }}
-                            >
-                              {appUpdateInfo.releaseNotes}
-                            </p>
-                          )}
-
-                          {appUpdateInfo.sha256 && (
-                            <div
-                              className="truncate font-mono text-[10.5px]"
-                              style={{ color: 'var(--yesson-text-muted)' }}
-                            >
-                              SHA-256: {appUpdateInfo.sha256}
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div className="flex items-center gap-2 text-[12px]">
-                          <Check size={14} className="text-emerald-600 dark:text-emerald-400" />
-                          <span>
-                            {appUpdateInfo.disabledReason ??
-                              `You are up to date (v${appUpdateInfo.currentVersion.replace(/^v/i, '')}).`}
-                          </span>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </section>
+
+                        {appUpdateInstalling && (
+                          <div className="space-y-1">
+                            <div
+                              role="progressbar"
+                              aria-label="Update download progress"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={appUpdateProgress?.percent ?? 0}
+                              className="h-1.5 w-full overflow-hidden rounded-full"
+                              style={{ backgroundColor: 'var(--yesson-bg)' }}
+                            >
+                              <div
+                                className="h-full rounded-full"
+                                style={{
+                                  width: `${appUpdateProgress?.percent ?? 25}%`,
+                                  backgroundColor: 'var(--yesson-accent-bg)',
+                                }}
+                              />
+                            </div>
+                            <div
+                              className="text-[11px]"
+                              style={{ color: 'var(--yesson-text-muted)' }}
+                            >
+                              {appUpdateProgress?.message ??
+                                (typeof appUpdateProgress?.percent === 'number'
+                                  ? `Downloading update (${appUpdateProgress.percent}%)…`
+                                  : 'Downloading verified update…')}
+                            </div>
+                          </div>
+                        )}
+
+                        {appUpdateInfo.releaseNotes && (
+                          <p
+                            className="whitespace-pre-line text-xs"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            {appUpdateInfo.releaseNotes}
+                          </p>
+                        )}
+
+                        {appUpdateInfo.sha256 && (
+                          <div
+                            className="truncate font-mono text-[11px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            SHA-256: {appUpdateInfo.sha256}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs">
+                        <Check size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
+                        <span>
+                          {appUpdateInfo.disabledReason ??
+                            `You are up to date (v${appUpdateInfo.currentVersion.replace(/^v/i, '')}).`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

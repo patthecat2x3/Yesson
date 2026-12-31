@@ -720,7 +720,7 @@ export function AccountSecuritySection({
             </p>
             <div
               data-testid="recovery-codes-list"
-              className="grid grid-cols-2 sm:grid-cols-5 gap-1.5"
+              className="grid grid-cols-2 sm:grid-cols-3 gap-2"
             >
               {revealedRecoveryCodes.map((code) => (
                 <code

@@ -6,7 +6,7 @@ import {
   type IntegrationKind,
   type UserInfoCapability,
 } from '@yesson/contracts';
-import { Button, Select } from '@yesson/ui';
+import { Button, Checkbox, Select } from '@yesson/ui';
 import {
   Check,
   Copy,
@@ -397,7 +397,7 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {(
                 [
                   ['read_content', 'Read content'],
@@ -408,20 +408,15 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                   ['insert_comments', 'Insert comments (write)'],
                 ] as const
               ).map(([capKey, label]) => (
-                <label
+                <Checkbox
                   key={capKey}
-                  className="flex items-center gap-1.5 text-[11px] cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    data-testid={`connections-cap-${capKey}`}
-                    checked={capabilities[capKey]}
-                    onChange={(e) =>
-                      setCapabilities((prev) => ({ ...prev, [capKey]: e.target.checked }))
-                    }
-                  />
-                  {label}
-                </label>
+                  data-testid={`connections-cap-${capKey}`}
+                  checked={capabilities[capKey]}
+                  onCheckedChange={(checked) =>
+                    setCapabilities((prev) => ({ ...prev, [capKey]: checked }))
+                  }
+                  label={<span className="text-xs">{label}</span>}
+                />
               ))}
             </div>
             <div className="pt-1">
