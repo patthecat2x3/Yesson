@@ -1,42 +1,54 @@
 # Yesson
 
-Self-hosted, 100% OSI-licensed workspace platform with Notion-parity block editing, relational databases, Formula 2.0, real-time Yjs collaboration, Obsidian-style Graph View, Hosting Control Plane, and native Windows/Android clients.
+A free, open-source, self-hostable workspace for notes, docs, relational databases, and interactive knowledge graphs — with native Windows and Android apps, real-time collaboration, and full offline support.
 
-## Quick Links
+## Highlights
 
-- **Daily-Driver Always-On Setup, Updates & Release Signing Guide:** [docs/DAILY_DRIVER_SETUP.md](docs/DAILY_DRIVER_SETUP.md)
-- **Security Policy & Vulnerability Reporting:** [SECURITY.md](SECURITY.md)
-- **Engineering Guardrails & Architecture:** [AGENTS.md](AGENTS.md)
+- **Rich block editor** — headings, checklists, toggles, callouts, tables, code blocks, math equations, diagrams, embeds, and multi-column layouts.
+- **Relational databases** — Table, Board, List, Gallery, Calendar, Timeline, Chart, Feed, Map, Form, and Dashboard views with relations, rollups, and formulas.
+- **Knowledge graph & backlinks** — explore links between pages visually across your workspace.
+- **Offline-first or live sync** — use Yesson completely offline on one device, or connect to your own always-on server to sync Windows, Android, and browsers in real time.
+- **Your data stays yours** — full Markdown, CSV, and HTML import/export with zero paywalls, zero subscriptions, and zero telemetry.
 
-## 1-Command Always-On Server Install
+## Quick Start (Download & Use)
 
-Deploy a hardened, auto-migrating Yesson stack (PostgreSQL 17 + automatic HTTPS + fail-closed pre-migration backups) on **Oracle Cloud Always-Free ARM64 (`$0/mo`)**, **Home PC / Mini-PC / NAS + Tailscale or Cloudflare Tunnel (`$0/mo`)**, or any **Linux VPS**:
+No terminal or server required to get started:
 
-```bash
-# Linux (Oracle Cloud ARM64, Ubuntu/Debian VPS, Home Mini-PC / NAS)
-curl -fsSL https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.sh | sudo bash
-```
+1. Open the **[Latest Release](https://github.com/patthecat2x3/Yesson/releases/latest)**.
+2. **Windows:** Download **`Yesson_<version>_x64-setup.exe`**, double-click to install, and launch Yesson.
+3. Choose **Use Local-Only on This Device** — your notes are stored privately on your PC, work offline, and the desktop app checks for updates automatically.
+4. **Android:** Download **`yesson-<version>-android.apk`** on your phone and tap to install (enable _Install unknown apps_ if prompted).
 
-```powershell
-# Windows Home PC (Docker Desktop + WSL2 + Tailscale / Cloudflare Tunnel)
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/patthecat2x3/Yesson/main/infra/scripts/install-server.ps1" -OutFile "$env:TEMP\install-server.ps1"
-powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-server.ps1"
-```
+## Sync Across Devices (Optional)
 
-See [docs/DAILY_DRIVER_SETUP.md](docs/DAILY_DRIVER_SETUP.md) for full walkthroughs covering Windows Desktop auto-updates, Android HTTPS PWA & signed `.apk` installation, 1-command rollback-safe upgrades (`yesson-update`), and one-time `$0` GitHub Actions signing key setup.
+Want your Windows PC, Android phone, and web browser to stay synced automatically? Run your own always-on Yesson server on a home PC, free cloud VM, or Linux VPS.
 
-## Local Development Commands
+See the step-by-step **[Installation & Sync Guide](docs/DAILY_DRIVER_SETUP.md)**.
+
+## Building from Source
+
+Requires **Node.js 22+**, **pnpm**, and **Docker** (for local PostgreSQL and Valkey).
 
 ```bash
 pnpm install
-pnpm infra:up          # Start local Postgres 17 + Valkey 8
-pnpm db:migrate        # Run Kysely database migrations
-pnpm dev               # Start web, server, and MCP workspaces
-pnpm test              # Run full Vitest suite
-pnpm typecheck         # TypeScript check across all workspaces
-pnpm lint              # ESLint check
-pnpm format:check      # Prettier check
-pnpm check:licenses    # Verify 100% OSI licenses (pnpm + Cargo)
-pnpm check:secrets     # Repository secret scanner
-pnpm release:bump --check  # Verify SemVer sync across all manifests
+pnpm infra:up          # Start local PostgreSQL 17 and Valkey 8
+pnpm db:migrate        # Run database migrations
+pnpm dev               # Start web, API server, and MCP server
 ```
+
+Useful commands:
+
+```bash
+pnpm typecheck         # Type-check all packages
+pnpm lint              # Lint codebase
+pnpm test              # Run unit and integration tests
+pnpm build             # Build all packages and apps
+```
+
+## Security
+
+To report a security issue privately, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Yesson is licensed under the **[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)**.

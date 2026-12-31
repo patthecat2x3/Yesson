@@ -1,0 +1,8 @@
+name: 'Yesson CodeQL Configuration'
+
+paths-ignore:
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+  - '**/*.spec.ts'
+  - 'e2e/**'
+  - 'benchmarks/**'

@@ -52,7 +52,6 @@ const SKIP_CONTENT_TAGS = new Set(['script', 'style', 'noscript', 'template', 's
 export function decodeHtmlEntities(input: string): string {
   return input
     .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
@@ -68,7 +67,8 @@ export function decodeHtmlEntities(input: string): string {
       return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
         ? String.fromCodePoint(code)
         : '';
-    });
+    })
+    .replace(/&amp;/gi, '&');
 }
 
 function parseAttributes(rawAttrStr: string): Record<string, string> {
@@ -90,7 +90,12 @@ function parseAttributes(rawAttrStr: string): Record<string, string> {
  * Lightweight, zero-dependency HTML5 tree parser for standalone HTML imports.
  */
 export function parseHtmlTree(html: string): HtmlNode {
-  const cleaned = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
+  let cleaned = html;
+  let prev: string;
+  do {
+    prev = cleaned;
+    cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
+  } while (cleaned !== prev);
 
   const root: HtmlNode = { kind: 'element', tag: 'document', attrs: {}, children: [] };
   const stack: HtmlNode[] = [root];

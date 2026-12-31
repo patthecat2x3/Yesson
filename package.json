@@ -1,6 +1,7 @@
 {
   "name": "yesson",
   "version": "2.1.6",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",

@@ -8,11 +8,13 @@ import process from 'node:process';
 const extraArgs = process.argv.slice(2);
 const hasSigningKey = Boolean(process.env['TAURI_SIGNING_PRIVATE_KEY']?.trim());
 
+let tempOverrideDir = null;
 let tempOverridePath = null;
 const tauriArgs = ['build', ...extraArgs];
 
 if (!hasSigningKey && !extraArgs.includes('--config') && !extraArgs.includes('-c')) {
-  tempOverridePath = path.join(os.tmpdir(), `yesson-tauri-build-override-${process.pid}.json`);
+  tempOverrideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yesson-tauri-build-'));
+  tempOverridePath = path.join(tempOverrideDir, 'tauri-override.json');
   fs.writeFileSync(
     tempOverridePath,
     JSON.stringify({ bundle: { createUpdaterArtifacts: false } }, null, 2),
@@ -31,7 +33,7 @@ try {
   });
   process.exitCode = result.status ?? 1;
 } finally {
-  if (tempOverridePath) {
-    fs.rmSync(tempOverridePath, { force: true });
+  if (tempOverrideDir) {
+    fs.rmSync(tempOverrideDir, { recursive: true, force: true });
   }
 }

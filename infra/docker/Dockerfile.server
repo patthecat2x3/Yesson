@@ -62,7 +62,7 @@ LABEL org.opencontainers.image.title="yesson-server" \
       org.opencontainers.image.description="Yesson self-hosted server (hardened least-privilege runtime)" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://github.com/patthecat2x3/Yesson" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 
 # Install OSI-licensed PostgreSQL 17 client (pg_dump/pg_restore) + rclone (MIT) for
 # fail-closed pre-migration backups & DR, then strip Node package managers from runtime layer.

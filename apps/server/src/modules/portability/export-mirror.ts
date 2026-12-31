@@ -330,7 +330,9 @@ function serializeXmlBlock(el: Y.XmlElement, ctx: ExportContext): string {
         for (let c = 0; c < tr.length; c += 1) {
           const cell = tr.get(c);
           if (!(cell instanceof Y.XmlElement)) continue;
-          const cellText = serializeInlineChildren(cell, ctx).replace(/\|/g, '\\|');
+          const cellText = serializeInlineChildren(cell, ctx)
+            .replace(/\\/g, '\\\\')
+            .replace(/\|/g, '\\|');
           cells.push(cellText);
         }
         rows.push(cells);

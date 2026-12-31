@@ -42,7 +42,7 @@ export function formatParityReportMarkdown(report: ParityReport): string {
     for (const fc of report.formula_checks) {
       const status = fc.matched ? 'PASS' : `FAIL${fc.error ? ` (${fc.error})` : ''}`;
       const esc = (v: string | null) =>
-        (v ?? '*(empty)*').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+        (v ?? '*(empty)*').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
       lines.push(
         `| ${esc(fc.collection_title)} | ${esc(fc.property_name)} | ${esc(fc.row_title)} | \`${esc(fc.expression)}\` | ${esc(fc.notion_value)} | ${esc(fc.yesson_value)} | ${status} |`,
       );
@@ -55,8 +55,9 @@ export function formatParityReportMarkdown(report: ParityReport): string {
     lines.push('| Page | Notion Block ID | Block Type | Reason |');
     lines.push('| --- | --- | --- | --- |');
     for (const sk of report.skipped_ai_blocks) {
+      const escCell = (v: string) => v.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
       lines.push(
-        `| ${sk.page_title.replace(/\|/g, '\\|')} | \`${sk.external_block_id}\` | \`${sk.notion_type}\` | ${sk.reason.replace(/\|/g, '\\|')} |`,
+        `| ${escCell(sk.page_title)} | \`${sk.external_block_id}\` | \`${sk.notion_type}\` | ${escCell(sk.reason)} |`,
       );
     }
     lines.push('');
@@ -77,8 +78,9 @@ export function formatParityReportMarkdown(report: ParityReport): string {
     lines.push('| Kind | Title | Yesson ID | Blocks | Files | Comments | Skipped AI |');
     lines.push('| --- | --- | --- | ---: | ---: | ---: | ---: |');
     for (const p of report.pages) {
+      const title = p.title.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
       lines.push(
-        `| ${p.kind} | ${p.title.replace(/\|/g, '\\|')} | \`${p.yesson_id}\` | ${p.blocks_imported} | ${p.files_rehosted} | ${p.comments_imported} | ${p.skipped_ai_blocks} |`,
+        `| ${p.kind} | ${title} | \`${p.yesson_id}\` | ${p.blocks_imported} | ${p.files_rehosted} | ${p.comments_imported} | ${p.skipped_ai_blocks} |`,
       );
     }
     lines.push('');

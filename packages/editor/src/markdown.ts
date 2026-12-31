@@ -583,7 +583,9 @@ function serializeBlock(node: JSONContent, includeBlockIds: boolean): string {
       if (rows.length === 0) return '';
       const serializedRows = rows.map((row) =>
         (row.content ?? []).map((cell) => {
-          const text = serializeInline(cell.content?.[0]?.content).replace(/\|/g, '\\|');
+          const text = serializeInline(cell.content?.[0]?.content)
+            .replace(/\\/g, '\\\\')
+            .replace(/\|/g, '\\|');
           return text;
         }),
       );
@@ -1283,7 +1285,10 @@ function parseBlocks(lines: string[]): JSONContent[] {
         const cells: string[] = [];
         let cur = '';
         for (let c = 0; c < trimmed.length; c += 1) {
-          if (trimmed[c] === '\\' && trimmed[c + 1] === '|') {
+          if (trimmed[c] === '\\' && trimmed[c + 1] === '\\') {
+            cur += '\\';
+            c += 1;
+          } else if (trimmed[c] === '\\' && trimmed[c + 1] === '|') {
             cur += '|';
             c += 1;
           } else if (trimmed[c] === '|') {

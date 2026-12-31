@@ -23,13 +23,13 @@ const MAX_HTML_PREVIEW_BYTES = 512 * 1024;
 
 function decodeHtmlEntities(input: string): string {
   return input
-    .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
     .replace(/&#x27;/gi, "'")
     .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
     .trim();
 }
 

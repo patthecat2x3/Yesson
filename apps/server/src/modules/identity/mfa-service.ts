@@ -145,10 +145,9 @@ function normalizeRecoveryCode(raw: string): string {
 }
 
 function generatePlainRecoveryCode(): string {
-  const bytes = crypto.randomBytes(8);
   let chars = '';
   for (let i = 0; i < 8; i += 1) {
-    chars += RECOVERY_CODE_ALPHABET[bytes[i]! % RECOVERY_CODE_ALPHABET.length]!;
+    chars += RECOVERY_CODE_ALPHABET[crypto.randomInt(0, RECOVERY_CODE_ALPHABET.length)]!;
   }
   return `${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
 }

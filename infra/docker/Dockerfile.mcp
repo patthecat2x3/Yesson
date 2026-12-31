@@ -53,7 +53,7 @@ LABEL org.opencontainers.image.title="yesson-mcp" \
       org.opencontainers.image.description="Yesson MCP Streamable HTTP server (hardened least-privilege runtime)" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://github.com/patthecat2x3/Yesson" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 
 # Strip package managers from runtime layer to minimize attack surface
 RUN rm -rf \
