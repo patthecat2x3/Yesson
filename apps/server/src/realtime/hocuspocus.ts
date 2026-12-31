@@ -681,16 +681,57 @@ export function createPostgresPersistenceExtension(
  */
 export function createValkeyRedisExtension(
   valkeyUrl: string,
-  options: { prefix?: string; identifier?: string } = {},
+  options: { prefix?: string; identifier?: string; disconnectDelay?: number } = {},
 ): HocuspocusRedisExtension {
   const conn = parseValkeyUrl(valkeyUrl);
-  return new HocuspocusRedisExtension({
+  const ext = new HocuspocusRedisExtension({
     host: conn.host,
     port: conn.port,
     options: conn.options,
     prefix: options.prefix ?? 'yesson:hp',
     identifier: options.identifier ?? createUuidV7(),
+    ...(options.disconnectDelay !== undefined ? { disconnectDelay: options.disconnectDelay } : {}),
   });
+
+  // Upstream @hocuspocus/extension-redis does not clear pendingDisconnects or
+  // pendingAfterStoreDocumentResolves timers in onDestroy(), allowing delayed
+  // lock.unlock() / pub calls to fire after redlock.quit() closes Redis.
+  const origOnDestroy = ext.onDestroy.bind(ext);
+  ext.onDestroy = async () => {
+    const internal = ext as unknown as {
+      pendingDisconnects?: Map<string, ReturnType<typeof setTimeout>>;
+      pendingAfterStoreDocumentResolves?: Map<
+        string,
+        { timeout: ReturnType<typeof setTimeout>; resolve: () => void }
+      >;
+      locks?: Map<string, { unlock: () => Promise<unknown> }>;
+    };
+    if (internal.pendingDisconnects) {
+      for (const timer of internal.pendingDisconnects.values()) {
+        clearTimeout(timer);
+      }
+      internal.pendingDisconnects.clear();
+    }
+    if (internal.pendingAfterStoreDocumentResolves) {
+      for (const entry of internal.pendingAfterStoreDocumentResolves.values()) {
+        clearTimeout(entry.timeout);
+        entry.resolve();
+      }
+      internal.pendingAfterStoreDocumentResolves.clear();
+    }
+    if (internal.locks && internal.locks.size > 0) {
+      const locks = Array.from(internal.locks.values());
+      internal.locks.clear();
+      await Promise.allSettled(locks.map((l) => Promise.resolve(l.unlock()).catch(() => {})));
+    }
+    try {
+      await origOnDestroy();
+    } catch {
+      // Ignore transient "Connection is closed." errors during shutdown
+    }
+  };
+
+  return ext;
 }
 
 interface ValkeyDatabaseEventEnvelope {

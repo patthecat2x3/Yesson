@@ -179,6 +179,14 @@ describe('P-M04-04 / TC-M04 / ISS-02 — 50 Simultaneous Yjs Co-Editors 30-Secon
   }, 40_000);
 
   afterAll(async () => {
+    if (bundleA && bundleB) {
+      await waitForCondition(
+        () => bundleA.server.documents.size === 0 && bundleB.server.documents.size === 0,
+        5_000,
+        50,
+        'Hocuspocus replicas to unload document before Redis shutdown',
+      ).catch(() => {});
+    }
     await bundleA?.close();
     await bundleB?.close();
     await new Promise((r) => setTimeout(r, 200));

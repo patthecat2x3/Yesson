@@ -1,6 +1,6 @@
 {
   "productName": "Yesson",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "identifier": "dev.yesson.desktop",
   "build": {
     "beforeDevCommand": "pnpm --filter @yesson/web dev",
