@@ -7,6 +7,7 @@ import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
+import { getConfiguredServerOrigin } from '../lib/server-config';
 import { canCommentWithLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
@@ -212,6 +213,8 @@ export function AppShellModals({
           currentUserId={collab.currentUser.id}
           canComment={canCommentWithLevel(collab.permissionLevel)}
           people={workspace.workspacePeople}
+          workspaceId={workspace.activeWorkspaceId}
+          apiBaseUrl={getConfiguredServerOrigin() ?? ''}
           enterAddsNewline={prefs.enterAddsNewline}
           layoutMode={overlay.commentsAutoOverlay ? 'overlay' : 'docked'}
           onClose={() => {

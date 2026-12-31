@@ -1,4 +1,4 @@
-import { apiFetch } from '../../lib/api-fetch';
+import { uploadWorkspaceMedia } from '../../lib/local-blob-store';
 import type { WorkspacePerson } from '../../types/inbox';
 import { formatFormulaDisplayValue, getEffectivePropertyValue } from './query-client';
 import {
@@ -22,44 +22,13 @@ export async function uploadDatabaseBlobFile(
   workspaceId?: string,
   apiBaseUrl = '',
 ): Promise<UploadedDatabaseFile> {
-  if (workspaceId) {
-    try {
-      const endpoint = `${apiBaseUrl}/internal/blobs?workspace_id=${encodeURIComponent(workspaceId)}&filename=${encodeURIComponent(file.name || 'upload.bin')}`;
-      const res = await apiFetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-          'x-workspace-id': workspaceId,
-          'x-filename': encodeURIComponent(file.name || 'upload.bin'),
-        },
-        body: file,
-      });
-      if (res.ok) {
-        const asset = (await res.json()) as {
-          id: string;
-          url: string;
-          original_filename: string;
-          mime_type: string;
-          byte_size: number;
-        };
-        return {
-          id: asset.id,
-          name: asset.original_filename || file.name,
-          url: `${apiBaseUrl}${asset.url}`,
-          mimeType: asset.mime_type || file.type || 'application/octet-stream',
-          byteSize: asset.byte_size ?? file.size,
-        };
-      }
-    } catch {
-      // Offline / standalone fallback below
-    }
-  }
+  const uploaded = await uploadWorkspaceMedia(file, { workspaceId, apiBaseUrl });
   return {
-    id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    name: file.name || 'upload.bin',
-    url: URL.createObjectURL(file),
-    mimeType: file.type || 'application/octet-stream',
-    byteSize: file.size || 0,
+    id: uploaded.id,
+    name: uploaded.filename || file.name || 'upload.bin',
+    url: uploaded.url,
+    mimeType: uploaded.mimeType || file.type || 'application/octet-stream',
+    byteSize: uploaded.byteSize ?? file.size ?? 0,
   };
 }
 
@@ -106,7 +75,8 @@ export function formatDateValueForDisplay(raw: unknown): string {
         formatted = `${d}/${m}/${y}`;
         break;
       case 'relative': {
-        const today = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         if (datePart === today) formatted = 'Today';
         else formatted = `${m}/${d}/${y}`;
         break;

@@ -40,6 +40,7 @@ import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-rea
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_PAGE_TITLE_LENGTH } from '../hooks/usePagesController';
 import { apiFetch } from '../lib/api-fetch';
+import { uploadWorkspaceMedia } from '../lib/local-blob-store';
 import { areTestHooksEnabled } from '../lib/test-hooks';
 import type { ClientBacklinkItem } from '../lib/link-graph';
 import { loadLastUsedColor, saveLastUsedColor } from '../lib/shortcuts';
@@ -858,53 +859,7 @@ export function PageEditor({
 
   const uploadMediaFile = useCallback(
     async (file: File): Promise<UploadedMediaAsset> => {
-      if (workspaceId) {
-        try {
-          const endpoint = `${apiBaseUrl}/internal/blobs?workspace_id=${encodeURIComponent(workspaceId)}&filename=${encodeURIComponent(file.name || 'upload.bin')}`;
-          const res = await apiFetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': file.type || 'application/octet-stream',
-              'x-workspace-id': workspaceId,
-              'x-filename': encodeURIComponent(file.name || 'upload.bin'),
-            },
-            body: file,
-          });
-          if (res.ok) {
-            const asset = (await res.json()) as {
-              id: string;
-              url: string;
-              original_filename: string;
-              mime_type: string;
-              byte_size: number;
-            };
-            return {
-              id: asset.id,
-              url: `${apiBaseUrl}${asset.url}`,
-              filename: asset.original_filename,
-              mimeType: asset.mime_type,
-              byteSize: asset.byte_size,
-            };
-          }
-        } catch {
-          // Fall back to local object URL in standalone/offline mode
-        }
-      }
-      const objectUrl = URL.createObjectURL(file);
-      const currentPid = pageIdRef.current;
-      let pageUrls = createdObjectUrlsByPageRef.current.get(currentPid);
-      if (!pageUrls) {
-        pageUrls = new Set<string>();
-        createdObjectUrlsByPageRef.current.set(currentPid, pageUrls);
-      }
-      pageUrls.add(objectUrl);
-      return {
-        id: `local-${Date.now()}`,
-        url: objectUrl,
-        filename: file.name || 'upload.bin',
-        mimeType: file.type || 'application/octet-stream',
-        byteSize: file.size || 0,
-      };
+      return uploadWorkspaceMedia(file, { workspaceId, apiBaseUrl });
     },
     [apiBaseUrl, workspaceId],
   );
@@ -3137,6 +3092,8 @@ export function PageEditor({
               currentUserId={currentUser?.id ?? 'local-user'}
               canComment={canComment}
               people={people}
+              workspaceId={workspaceId}
+              apiBaseUrl={apiBaseUrl}
               enterAddsNewline={enterAddsNewline}
               forceVisible={discussionsRevealed || Boolean(pageSettings.showPageDiscussions)}
               autoFocusComposer={discussionsRevealed}

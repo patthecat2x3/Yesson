@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { uploadWorkspaceMedia, useResolvedMediaUrl } from '../../lib/local-blob-store';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
 
 export interface UnfurlResult {
@@ -148,16 +149,19 @@ function SingleMediaBlockView({
   }, [outerEl]);
 
   const loc = findBlockPosById(editor, kind, blockId);
-  if (!loc) return null;
-
-  const attrs = loc.node.attrs;
+  const attrs = loc?.node.attrs ?? {};
   const meta = MEDIA_PLACEHOLDER_META[kind];
   const caption = String(attrs['caption'] ?? '');
   const primarySrc =
     kind === 'bookmarkBlock' || kind === 'embedBlock'
       ? sanitizeMediaUrl(String(attrs['url'] ?? ''))
       : sanitizeMediaUrl(String(attrs['src'] ?? ''));
+  const resolvedPrimarySrc = useResolvedMediaUrl(primarySrc);
+  const resolvedPosterSrc = useResolvedMediaUrl(sanitizeMediaUrl(String(attrs['poster'] ?? '')));
+  const effectiveSrc = resolvedPrimarySrc || primarySrc;
   const hasSource = primarySrc.length > 0;
+
+  if (!loc) return null;
 
   const getLatestPos = () => findBlockPosById(editor, kind, blockId)?.pos ?? null;
 
@@ -179,7 +183,12 @@ function SingleMediaBlockView({
         mimeType = uploaded.mimeType || mimeType;
         byteSize = uploaded.byteSize || byteSize;
       } else {
-        url = URL.createObjectURL(file);
+        const uploaded = await uploadWorkspaceMedia(file);
+        url = uploaded.url;
+        assetId = uploaded.id;
+        filename = uploaded.filename || file.name;
+        mimeType = uploaded.mimeType || mimeType;
+        byteSize = uploaded.byteSize || byteSize;
       }
 
       const pos = getLatestPos();
@@ -426,7 +435,7 @@ function SingleMediaBlockView({
                     type="button"
                     title="Full screen"
                     data-testid="media-fullscreen-btn"
-                    onClick={() => onOpenLightbox(primarySrc, caption)}
+                    onClick={() => onOpenLightbox(effectiveSrc, caption)}
                     className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
                   >
                     <Maximize2 className="h-3 w-3" />
@@ -435,7 +444,7 @@ function SingleMediaBlockView({
               )}
 
               <a
-                href={primarySrc}
+                href={effectiveSrc}
                 target="_blank"
                 rel="noopener noreferrer"
                 download={kind === 'imageBlock' || kind === 'fileBlock' ? true : undefined}
@@ -519,10 +528,10 @@ function SingleMediaBlockView({
             {kind === 'imageBlock' && (
               <div className="relative max-w-full" style={{ width: `${widthPct}%` }}>
                 <img
-                  src={primarySrc}
+                  src={effectiveSrc}
                   alt={String(attrs['alt'] ?? '')}
                   className="yesson-image-media w-full rounded-[6px] cursor-zoom-in"
-                  onDoubleClick={() => onOpenLightbox(primarySrc, caption)}
+                  onDoubleClick={() => onOpenLightbox(effectiveSrc, caption)}
                 />
                 {/* Hover-only left & right pill drag resize handles */}
                 <div
@@ -543,10 +552,10 @@ function SingleMediaBlockView({
             {kind === 'videoBlock' && (
               <div className="relative max-w-full" style={{ width: `${widthPct}%` }}>
                 <video
-                  src={primarySrc}
+                  src={effectiveSrc}
                   controls
                   preload="metadata"
-                  poster={sanitizeMediaUrl(String(attrs['poster'] ?? '')) || undefined}
+                  poster={resolvedPosterSrc || undefined}
                   className="yesson-video-media w-full rounded-[6px]"
                 />
                 <div
@@ -573,7 +582,7 @@ function SingleMediaBlockView({
                 {Boolean(attrs['title']) && (
                   <div className="mb-1.5 text-xs font-medium">{String(attrs['title'])}</div>
                 )}
-                <audio src={primarySrc} controls preload="metadata" className="w-full" />
+                <audio src={effectiveSrc} controls preload="metadata" className="w-full" />
               </div>
             )}
 
@@ -587,7 +596,7 @@ function SingleMediaBlockView({
                   {formatByteSize(Number(attrs['byteSize'] ?? 0))}
                 </span>
                 <a
-                  href={primarySrc}
+                  href={effectiveSrc}
                   download={String(attrs['filename'] ?? 'file')}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -600,7 +609,7 @@ function SingleMediaBlockView({
 
             {kind === 'pdfBlock' &&
               (() => {
-                const safePdfSrc = sanitizeMediaUrl(primarySrc);
+                const safePdfSrc = sanitizeMediaUrl(effectiveSrc);
                 return (
                   <div
                     className="w-full overflow-hidden rounded-[6px] border"

@@ -27,7 +27,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http: https: ws: wss:; img-src 'self' data: blob: http: https:; media-src 'self' blob: http: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob: data: http: https:;"
+      "csp": "default-src 'self'; connect-src 'self' http: https: ws: wss: yesson-blob:; img-src 'self' data: blob: http: https: yesson-blob:; media-src 'self' blob: http: https: yesson-blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob: data: http: https: yesson-blob:;"
     }
   },
   "bundle": {

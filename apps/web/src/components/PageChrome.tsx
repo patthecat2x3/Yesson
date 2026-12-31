@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { useResolvedMediaUrl } from '../lib/local-blob-store';
 import type { PageCover, PageIcon } from '../types/page';
 import { LUCIDE_ICON_CATALOG, PageIconDisplay } from './PageIconDisplay';
 
@@ -381,6 +382,7 @@ export function PageChrome({
   };
 
   const effectivePosition = repositioning ? draftPos : (cover?.position ?? 50);
+  const resolvedCoverUrl = useResolvedMediaUrl(cover?.type === 'url' ? cover.value : '');
 
   const columnClass = compact
     ? 'mx-auto w-full max-w-full px-4 sm:px-12'
@@ -403,7 +405,7 @@ export function PageChrome({
         >
           {cover.type === 'url' || cover.type === 'gallery' ? (
             <img
-              src={cover.value}
+              src={cover.type === 'url' ? resolvedCoverUrl || cover.value : cover.value}
               alt="Page cover"
               draggable={false}
               className="h-full w-full object-cover"

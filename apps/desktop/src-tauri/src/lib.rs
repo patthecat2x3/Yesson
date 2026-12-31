@@ -1,5 +1,6 @@
 #[cfg(desktop)]
 mod host_manager;
+mod local_blobs;
 mod updater;
 
 #[cfg(desktop)]
@@ -608,6 +609,10 @@ pub fn run() {
     }
 
     builder = builder
+        .register_asynchronous_uri_scheme_protocol(
+            "yesson-blob",
+            local_blobs::handle_uri_scheme_protocol,
+        )
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("yesson-sw-cleanup")
                 .js_init_script(LEGACY_SW_CLEANUP_INIT_SCRIPT)
@@ -806,6 +811,8 @@ pub fn run() {
             host_get_logs,
             host_clear_logs,
             host_get_lan_status,
+            local_blobs::local_blob_put,
+            local_blobs::local_blob_delete,
         ]);
     }
 
@@ -820,6 +827,8 @@ pub fn run() {
             desktop_show_main_window,
             updater::app_get_platform_info,
             updater::app_check_release_update,
+            local_blobs::local_blob_put,
+            local_blobs::local_blob_delete,
         ]);
     }
 

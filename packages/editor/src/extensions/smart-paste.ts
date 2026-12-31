@@ -1026,6 +1026,7 @@ function updateMediaBlockByBlockId(
   blockId: string,
   patch: Record<string, unknown>,
 ): void {
+  if ((view as unknown as { isDestroyed?: boolean }).isDestroyed) return;
   let targetPos: number | null = null;
   let targetNode: ProseMirrorNode | null = null;
   view.state.doc.descendants((node, pos) => {
@@ -1144,6 +1145,20 @@ function handleFileUploadInsertion(
               : {}),
             ...(blockJson.type === 'pdfBlock' ? { filename: uploaded.filename } : {}),
           });
+          if (
+            previewUrl &&
+            previewUrl.startsWith('blob:') &&
+            uploaded.url &&
+            uploaded.url !== previewUrl &&
+            typeof URL !== 'undefined' &&
+            typeof URL.revokeObjectURL === 'function'
+          ) {
+            try {
+              URL.revokeObjectURL(previewUrl);
+            } catch {
+              // ignore already-revoked preview URLs
+            }
+          }
         })
         .catch(() => {
           // Retain local preview URL if server upload fails in offline/standalone mode

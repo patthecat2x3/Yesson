@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useResolvedMediaUrl } from '../../lib/local-blob-store';
 import type { WorkspacePerson } from '../../types/inbox';
 import { formatDateValueForDisplay, isImageFile, uploadDatabaseBlobFile } from './blob-upload';
 import { DatePickerPopover } from './DatePickerPopover';
@@ -37,6 +38,74 @@ import {
   getStatusConfig,
   OPTION_COLOR_CLASSES,
 } from './types';
+
+function DatabaseFileChip({
+  file,
+}: {
+  file: { id?: string; name?: string; url?: string; mimeType?: string };
+}) {
+  const resolvedUrl = useResolvedMediaUrl(file.url);
+  const src = resolvedUrl || file.url;
+  const isImg = isImageFile(file.name, file.url, file.mimeType);
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
+      style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text)' }}
+    >
+      {isImg && src ? (
+        <img src={src} alt={file.name ?? 'Attachment'} className="h-4 w-4 rounded object-cover" />
+      ) : (
+        <FileText className="h-3 w-3 shrink-0 opacity-70" />
+      )}
+      <span className="max-w-[110px] truncate">{file.name ?? file.url ?? 'File'}</span>
+    </span>
+  );
+}
+
+function DatabaseFilePopoverRow({
+  file,
+  onRemove,
+}: {
+  file: { id?: string; name?: string; url?: string; mimeType?: string };
+  onRemove: () => void;
+}) {
+  const resolvedUrl = useResolvedMediaUrl(file.url);
+  const src = resolvedUrl || file.url;
+  const isImg = isImageFile(file.name, file.url, file.mimeType);
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-[6px] px-1.5 py-1 yesson-hover">
+      <a
+        href={src || '#'}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="flex min-w-0 flex-1 items-center gap-2 text-xs hover:underline"
+        style={{ color: 'var(--yesson-text)' }}
+      >
+        {isImg && src ? (
+          <img
+            src={src}
+            alt={file.name ?? 'Preview'}
+            className="h-7 w-7 shrink-0 rounded object-cover border"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          />
+        ) : (
+          <FileText className="h-4 w-4 shrink-0 opacity-70" />
+        )}
+        <span className="truncate">{file.name ?? file.url ?? 'Attachment'}</span>
+      </a>
+      <button
+        type="button"
+        aria-label={`Remove ${file.name ?? 'file'}`}
+        onClick={onRemove}
+        className="rounded p-1 yesson-hover cursor-pointer"
+        style={{ color: 'var(--yesson-text-muted)' }}
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
 
 const ALL_HUES: PropertyOptionColor[] = [
   'default',
@@ -1576,27 +1645,9 @@ function PropertyEditorInteractive({
           }}
           className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
         >
-          {files.map((f, i) => {
-            const isImg = isImageFile(f.name, f.url, f.mimeType);
-            return (
-              <span
-                key={f.id ?? i}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px]"
-                style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text)' }}
-              >
-                {isImg && f.url ? (
-                  <img
-                    src={f.url}
-                    alt={f.name ?? 'Attachment'}
-                    className="h-4 w-4 rounded object-cover"
-                  />
-                ) : (
-                  <FileText className="h-3 w-3 shrink-0 opacity-70" />
-                )}
-                <span className="max-w-[110px] truncate">{f.name ?? f.url ?? 'File'}</span>
-              </span>
-            );
-          })}
+          {files.map((f, i) => (
+            <DatabaseFileChip key={f.id ?? i} file={f} />
+          ))}
           {files.length === 0 && !compact && (
             <span className="text-xs" style={{ color: 'var(--yesson-text-faint)' }}>
               —
@@ -1620,48 +1671,16 @@ function PropertyEditorInteractive({
                 className="mb-2 space-y-1 border-b pb-2"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
-                {files.map((f, idx) => {
-                  const isImg = isImageFile(f.name, f.url, f.mimeType);
-                  return (
-                    <div
-                      key={f.id ?? idx}
-                      className="flex items-center justify-between gap-2 rounded-[6px] px-1.5 py-1 yesson-hover"
-                    >
-                      <a
-                        href={f.url || '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-xs hover:underline"
-                        style={{ color: 'var(--yesson-text)' }}
-                      >
-                        {isImg && f.url ? (
-                          <img
-                            src={f.url}
-                            alt={f.name ?? 'Preview'}
-                            className="h-7 w-7 shrink-0 rounded object-cover border"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                          />
-                        ) : (
-                          <FileText className="h-4 w-4 shrink-0 opacity-70" />
-                        )}
-                        <span className="truncate">{f.name ?? f.url ?? 'Attachment'}</span>
-                      </a>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${f.name ?? 'file'}`}
-                        onClick={() => {
-                          const next = files.filter((_, i) => i !== idx);
-                          onUpdateRow({ properties: { [property.id]: next } });
-                        }}
-                        className="rounded p-1 yesson-hover cursor-pointer"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  );
-                })}
+                {files.map((f, idx) => (
+                  <DatabaseFilePopoverRow
+                    key={f.id ?? idx}
+                    file={f}
+                    onRemove={() => {
+                      const next = files.filter((_, i) => i !== idx);
+                      onUpdateRow({ properties: { [property.id]: next } });
+                    }}
+                  />
+                ))}
               </div>
             )}
 

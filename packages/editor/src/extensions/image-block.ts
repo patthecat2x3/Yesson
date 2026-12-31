@@ -142,6 +142,12 @@ export function sanitizeMediaUrl(raw: string): string {
   if (trimmed.startsWith('/') || trimmed.startsWith('blob:')) {
     return trimmed;
   }
+  if (/^local-blob:\/\/[0-9a-f]{64}$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^yesson-blob:\/\/localhost\/[0-9a-f]{64}$/.test(trimmed)) {
+    return trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

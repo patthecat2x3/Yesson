@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { uploadWorkspaceMedia, useResolvedMediaUrl } from '../lib/local-blob-store';
 import {
   type ClientCommentAttachment,
   type ClientCommentThread,
@@ -320,11 +321,30 @@ function ReactionPickerButton({
   );
 }
 
+function CommentAttachmentLink({ att }: { att: ClientCommentAttachment }) {
+  const resolvedUrl = useResolvedMediaUrl(att.url);
+  return (
+    <a
+      href={resolvedUrl || att.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid={`comment-attachment-${att.name}`}
+      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] hover:underline"
+      style={{ borderColor: 'var(--yesson-border)' }}
+    >
+      <Paperclip size={10} />
+      <span className="max-w-[140px] truncate">{att.name}</span>
+    </a>
+  );
+}
+
 interface ThreadCardProps {
   thread: ClientCommentThread;
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  workspaceId?: string | undefined;
+  apiBaseUrl?: string | undefined;
   enterAddsNewline?: boolean;
   isActive: boolean;
   onSelect?: () => void;
@@ -345,6 +365,8 @@ function ThreadCard({
   currentUserId,
   canComment,
   people,
+  workspaceId,
+  apiBaseUrl,
   enterAddsNewline = false,
   isActive,
   onSelect,
@@ -370,17 +392,21 @@ function ThreadCard({
 
   const handleAttachFile = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const next: ClientCommentAttachment[] = [];
-    for (const f of Array.from(files)) {
-      next.push({
-        id: createUuidV7(),
-        name: f.name,
-        mimeType: f.type || 'application/octet-stream',
-        sizeBytes: f.size,
-        url: URL.createObjectURL(f),
-      });
-    }
-    setReplyAttachments((prev) => [...prev, ...next]);
+    const list = Array.from(files);
+    void Promise.all(
+      list.map(async (f) => {
+        const uploaded = await uploadWorkspaceMedia(f, { workspaceId, apiBaseUrl });
+        return {
+          id: uploaded.id || createUuidV7(),
+          name: uploaded.filename || f.name,
+          mimeType: uploaded.mimeType || f.type || 'application/octet-stream',
+          sizeBytes: uploaded.byteSize ?? f.size,
+          url: uploaded.url,
+        } satisfies ClientCommentAttachment;
+      }),
+    ).then((next) => {
+      setReplyAttachments((prev) => [...prev, ...next]);
+    });
   };
 
   const removeReplyAttachment = (att: ClientCommentAttachment) => {
@@ -592,18 +618,7 @@ function ThreadCard({
               {msg.attachments.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {msg.attachments.map((att) => (
-                    <a
-                      key={att.id}
-                      href={att.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid={`comment-attachment-${att.name}`}
-                      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] hover:underline"
-                      style={{ borderColor: 'var(--yesson-border)' }}
-                    >
-                      <Paperclip size={10} />
-                      <span className="max-w-[140px] truncate">{att.name}</span>
-                    </a>
+                    <CommentAttachmentLink key={att.id} att={att} />
                   ))}
                 </div>
               )}
@@ -728,6 +743,8 @@ export interface PageDiscussionsSectionProps {
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  workspaceId?: string | undefined;
+  apiBaseUrl?: string | undefined;
   enterAddsNewline?: boolean;
   /** Revealed only when page has comments OR user explicitly clicked "Add comment" / enabled Page discussions. */
   forceVisible?: boolean;
@@ -754,6 +771,8 @@ export function PageDiscussionsSection({
   currentUserId,
   canComment,
   people,
+  workspaceId,
+  apiBaseUrl,
   enterAddsNewline = false,
   forceVisible = false,
   autoFocusComposer = false,
@@ -787,14 +806,21 @@ export function PageDiscussionsSection({
 
   const handleAttach = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const next: ClientCommentAttachment[] = Array.from(files).map((f) => ({
-      id: createUuidV7(),
-      name: f.name,
-      mimeType: f.type || 'application/octet-stream',
-      sizeBytes: f.size,
-      url: URL.createObjectURL(f),
-    }));
-    setAttachments((prev) => [...prev, ...next]);
+    const list = Array.from(files);
+    void Promise.all(
+      list.map(async (f) => {
+        const uploaded = await uploadWorkspaceMedia(f, { workspaceId, apiBaseUrl });
+        return {
+          id: uploaded.id || createUuidV7(),
+          name: uploaded.filename || f.name,
+          mimeType: uploaded.mimeType || f.type || 'application/octet-stream',
+          sizeBytes: uploaded.byteSize ?? f.size,
+          url: uploaded.url,
+        } satisfies ClientCommentAttachment;
+      }),
+    ).then((next) => {
+      setAttachments((prev) => [...prev, ...next]);
+    });
   };
 
   const removeAttachment = (att: ClientCommentAttachment) => {
@@ -860,6 +886,8 @@ export function PageDiscussionsSection({
               currentUserId={currentUserId}
               canComment={canComment}
               people={people}
+              workspaceId={workspaceId}
+              apiBaseUrl={apiBaseUrl}
               enterAddsNewline={enterAddsNewline}
               isActive={false}
               onReply={onReply}
@@ -951,6 +979,8 @@ export interface CommentsSidebarPanelProps {
   currentUserId: string;
   canComment: boolean;
   people: readonly WorkspacePerson[];
+  workspaceId?: string | undefined;
+  apiBaseUrl?: string | undefined;
   enterAddsNewline?: boolean;
   /** `'docked'` reserves main-canvas width; `'overlay'` floats above editor without flex-squeezing. */
   layoutMode?: 'docked' | 'overlay';
@@ -982,6 +1012,8 @@ export function CommentsSidebarPanel({
   currentUserId,
   canComment,
   people,
+  workspaceId,
+  apiBaseUrl,
   enterAddsNewline = false,
   layoutMode = 'docked',
   onClose,
@@ -1022,14 +1054,21 @@ export function CommentsSidebarPanel({
 
   const handleDraftAttach = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const next: ClientCommentAttachment[] = Array.from(files).map((f) => ({
-      id: createUuidV7(),
-      name: f.name,
-      mimeType: f.type || 'application/octet-stream',
-      sizeBytes: f.size,
-      url: URL.createObjectURL(f),
-    }));
-    setDraftAttachments((prev) => [...prev, ...next]);
+    const list = Array.from(files);
+    void Promise.all(
+      list.map(async (f) => {
+        const uploaded = await uploadWorkspaceMedia(f, { workspaceId, apiBaseUrl });
+        return {
+          id: uploaded.id || createUuidV7(),
+          name: uploaded.filename || f.name,
+          mimeType: uploaded.mimeType || f.type || 'application/octet-stream',
+          sizeBytes: uploaded.byteSize ?? f.size,
+          url: uploaded.url,
+        } satisfies ClientCommentAttachment;
+      }),
+    ).then((next) => {
+      setDraftAttachments((prev) => [...prev, ...next]);
+    });
   };
 
   const removeDraftAttachment = (att: ClientCommentAttachment) => {
@@ -1272,6 +1311,8 @@ export function CommentsSidebarPanel({
               currentUserId={currentUserId}
               canComment={canComment}
               people={people}
+              workspaceId={workspaceId}
+              apiBaseUrl={apiBaseUrl}
               enterAddsNewline={enterAddsNewline}
               isActive={activeThreadId === t.id}
               onSelect={() => onSelectThread(t.id)}

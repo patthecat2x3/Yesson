@@ -47,6 +47,7 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
+import { useResolvedMediaUrl } from '../lib/local-blob-store';
 import type { PageIcon } from '../types/page';
 
 export interface LucideIconEntry {
@@ -116,6 +117,7 @@ export interface PageIconDisplayProps {
 
 export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplayProps) {
   const px = size === 'xl' ? 60 : size === 'lg' ? 44 : size === 'md' ? 18 : 15;
+  const resolvedIconUrl = useResolvedMediaUrl(icon?.type === 'url' ? icon.value : '');
 
   if (!icon) {
     if (fallback) {
@@ -177,7 +179,7 @@ export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplay
   return (
     <img
       data-icon-type="url"
-      src={icon.value}
+      src={resolvedIconUrl || icon.value}
       alt="Page icon"
       style={{ width: size === 'xl' ? 72 : px, height: size === 'xl' ? 72 : px }}
       className={
