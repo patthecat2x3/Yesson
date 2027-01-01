@@ -282,6 +282,11 @@ test.describe('TC-M15 Browser Adversarial Red-Team Suite (XSS, Sandboxes, CORS/C
       // Probe B: `/html` Block Sandbox Escape Probe
       // -----------------------------------------------------------------------
       await victimPage.getByTestId('sidebar-new-page-btn').click();
+      // Give Probe B's page a title so Probe C's subsequent New Page click never
+      // hits the BUG-041 untitled rapid-click deduplication window on fast runners.
+      const htmlTitleInput = victimPage.getByTestId('page-title-input');
+      await htmlTitleInput.fill('RedTeam Probe B HTML');
+      await htmlTitleInput.blur();
       const htmlEditor = victimPage.locator('[data-testid="yesson-editor"] .ProseMirror');
       await htmlEditor.click();
       await victimPage.keyboard.type('/html');
