@@ -13,9 +13,11 @@ import {
   getControlsForUiCategory,
   getLocalOnlyAvailability,
   getPresetAvailability,
+  getSecurityPresetMeasures,
   LEGACY_TOGGLE_TEST_IDS,
   resolveClientEffectiveSecurityPolicy,
   resolveClientSecurityProfile,
+  SECURITY_PRESET_MEASURES,
   SECURITY_UI_CATEGORIES,
 } from '../lib/security';
 
@@ -253,5 +255,17 @@ describe('Consolidated Security Settings UI Helpers (P-M14-03)', () => {
       control_overrides: {},
     });
     expect(resetProfile.custom_override_count).toBe(0);
+  });
+
+  it('provides plain-English measures and dropdown labels for all 5 security presets (P-M23C-02)', () => {
+    const presets = ['local_only', 'low', 'medium', 'high', 'extreme'] as const;
+    for (const preset of presets) {
+      const info = getSecurityPresetMeasures(preset);
+      expect(info).toBe(SECURITY_PRESET_MEASURES[preset]);
+      expect(info.label.length).toBeGreaterThan(0);
+      expect(info.tagline.length).toBeGreaterThan(0);
+      expect(info.measures.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(getSecurityPresetMeasures('medium').dropdownLabel).toContain('Recommended');
   });
 });

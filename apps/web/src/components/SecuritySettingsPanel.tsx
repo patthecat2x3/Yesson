@@ -1,6 +1,7 @@
 import {
   isUuidV7,
   SECURITY_CONTROL_DEFINITIONS,
+  SECURITY_CONTROL_KEYS,
   SECURITY_PRESET_BASELINES,
   SECURITY_PRESET_LIST,
   SECURITY_PRESET_METADATA,
@@ -20,7 +21,19 @@ import {
   type UpdateWorkspaceSecurityPolicyRequest,
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
-import { Button, Select, Switch } from '@yesson/ui';
+import {
+  AdvancedDisclosure,
+  Badge,
+  Button,
+  Callout,
+  HelpTip,
+  Input,
+  Popover,
+  Select,
+  SettingRow,
+  SettingSection,
+  Switch,
+} from '@yesson/ui';
 import {
   AlertCircle,
   AlertTriangle,
@@ -28,6 +41,7 @@ import {
   Check,
   Copy,
   Globe,
+  HelpCircle,
   Info,
   KeyRound,
   Layers,
@@ -38,12 +52,11 @@ import {
   Search,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   User,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   compareClientControlStrictness,
   createDefaultWorkspaceSecurityPolicy,
@@ -55,6 +68,7 @@ import {
   getControlsForUiCategory,
   getInstanceSecurityConfig,
   getPresetAvailability,
+  getSecurityPresetMeasures,
   getSecurityProfile,
   getWorkspaceSecurityPolicy,
   LEGACY_TOGGLE_TEST_IDS,
@@ -78,6 +92,8 @@ export interface SecuritySettingsPanelProps {
   initialPolicy?: WorkspaceSecurityPolicy | undefined;
   onPolicyUpdated?: ((policy: WorkspaceSecurityPolicy) => void) | undefined;
   onNavigateTab?: ((tab: 'profile' | 'teamspaces') => void) | undefined;
+  isLocalOnlyMode?: boolean | undefined;
+  onConnectServer?: (() => void) | undefined;
 }
 
 const OIDC_PRESET_LABELS: Record<SsoPreset, string> = {
@@ -96,15 +112,25 @@ const ENUM_CONTROL_OPTIONS: Readonly<
     { value: 'all', label: 'All users' },
   ],
   egress_policy_mode: [
-    { value: 'ssrf_blocklist', label: 'SSRF blocklist' },
-    { value: 'domain_allowlist', label: 'Domain allowlist' },
-    { value: 'deny_all', label: 'Deny all outbound' },
+    { value: 'ssrf_blocklist', label: 'Block unsafe private addresses' },
+    { value: 'domain_allowlist', label: 'Approved domains only' },
+    { value: 'deny_all', label: 'Block all outbound requests' },
   ],
 };
 
 const LEGACY_BOOLEAN_COLUMNS = new Set<SecurityControlKey>([
   'enforce_sso',
   'owner_break_glass_enabled',
+  'disable_public_page_sharing',
+  'disable_guest_invites',
+  'disable_export',
+  'disable_duplicate_to_other_workspaces',
+]);
+
+/** Keys surfaced directly in the calm simple layer so everyday admins don't need to dig. */
+const SIMPLE_LAYER_KEYS = new Set<SecurityControlKey>([
+  'mfa_enforcement',
+  'enforce_sso',
   'disable_public_page_sharing',
   'disable_guest_invites',
   'disable_export',
@@ -201,6 +227,8 @@ export function SecuritySettingsPanel({
   initialPolicy,
   onPolicyUpdated,
   onNavigateTab,
+  isLocalOnlyMode = false,
+  onConnectServer,
 }: SecuritySettingsPanelProps) {
   const [policy, setPolicy] = useState<WorkspaceSecurityPolicy>(
     () => initialPolicy ?? createDefaultWorkspaceSecurityPolicy(workspaceId),
@@ -216,7 +244,14 @@ export function SecuritySettingsPanel({
   const [error, setError] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
-  // Search & category filter state (default 'all' so all 5 categories are immediately visible)
+  // Preset `?` popup state
+  const [presetHelpOpen, setPresetHelpOpen] = useState(false);
+  const [showCompareLevels, setShowCompareLevels] = useState(false);
+  const presetHelpAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const presetHelpPopoverId = useId();
+
+  // Collapsible Advanced 31-control matrix state
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<SecurityUiCategoryId | 'all'>('all');
   const [numericDrafts, setNumericDrafts] = useState<Partial<Record<SecurityControlKey, string>>>(
@@ -254,13 +289,20 @@ export function SecuritySettingsPanel({
     typeof window !== 'undefined' ? `${window.location.origin}/scim/v2` : '/scim/v2';
 
   const isLiveWorkspace = isUuidV7(workspaceId);
+  const isReadOnlyLocalMode = isLocalOnlyMode && !isLiveWorkspace;
 
   const profile: ResolvedSecurityProfile = useMemo(() => {
+    if (isReadOnlyLocalMode) {
+      return resolveClientSecurityProfile({
+        ...createDefaultWorkspaceSecurityPolicy(workspaceId),
+        security_preset: 'local_only',
+      });
+    }
     if (isLiveWorkspace && serverProfile) {
       return serverProfile;
     }
     return resolveClientSecurityProfile(policy);
-  }, [isLiveWorkspace, serverProfile, policy]);
+  }, [isReadOnlyLocalMode, isLiveWorkspace, serverProfile, policy, workspaceId]);
 
   const copyValue = (label: string, text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -302,6 +344,7 @@ export function SecuritySettingsPanel({
   }, [refresh]);
 
   const applyPolicyPatch = async (patch: UpdateWorkspaceSecurityPolicyRequest) => {
+    if (isReadOnlyLocalMode) return;
     setError(null);
     const nextOverrides: SecurityControlOverrides = patch.reset_overrides
       ? { ...(patch.control_overrides ?? {}) }
@@ -354,7 +397,7 @@ export function SecuritySettingsPanel({
   };
 
   const handleSelectPreset = async (nextPreset: SecurityPreset) => {
-    if (switchingPreset || profile.active_preset === nextPreset) return;
+    if (isReadOnlyLocalMode || switchingPreset || profile.active_preset === nextPreset) return;
     const avail = getPresetAvailability(nextPreset, profile, instanceConfig);
     if (!avail.enabled) return;
 
@@ -390,14 +433,14 @@ export function SecuritySettingsPanel({
       setServerProfile(freshProfile);
       setInstanceConfig(freshInst);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to switch security preset');
+      setError(err instanceof Error ? err.message : 'Failed to switch protection level');
     } finally {
       setSwitchingPreset(false);
     }
   };
 
   const handleResetToPreset = async () => {
-    if (resettingPreset || profile.custom_override_count === 0) return;
+    if (isReadOnlyLocalMode || resettingPreset || profile.custom_override_count === 0) return;
     setResettingPreset(true);
     setError(null);
     try {
@@ -434,7 +477,7 @@ export function SecuritySettingsPanel({
     ctrl: ResolvedSecurityControl,
     nextValue: SecurityControlValue,
   ) => {
-    if (ctrl.lockedByHigherLayer) return;
+    if (isReadOnlyLocalMode || ctrl.lockedByHigherLayer) return;
     const strictnessVsPreset = compareClientControlStrictness(
       ctrl.key,
       nextValue,
@@ -442,7 +485,7 @@ export function SecuritySettingsPanel({
     );
     if (strictnessVsPreset < 0) {
       setError(
-        `Cannot loosen "${ctrl.label}" below the ${SECURITY_PRESET_METADATA[profile.active_preset].label} preset baseline. Switch to a lower preset first.`,
+        `Cannot relax "${ctrl.label}" below the ${SECURITY_PRESET_METADATA[profile.active_preset].label} protection level. Choose a lower level first.`,
       );
       return;
     }
@@ -598,7 +641,24 @@ export function SecuritySettingsPanel({
 
   const hasEnabledProvider = providers.some((p) => p.enabled);
   const activePresetMeta = SECURITY_PRESET_METADATA[profile.active_preset];
+  const activePresetMeasures = getSecurityPresetMeasures(profile.active_preset);
   const presetSourceBadge = formatPolicySourceBadge(profile.preset_source);
+  const localOnlyAvailability = getPresetAvailability('local_only', profile, instanceConfig);
+
+  const presetSelectOptions = useMemo(
+    () =>
+      SECURITY_PRESET_LIST.map((presetId) => {
+        const measures = getSecurityPresetMeasures(presetId);
+        const availability = getPresetAvailability(presetId, profile, instanceConfig);
+        return {
+          value: presetId,
+          label: measures.dropdownLabel,
+          description: availability.enabled ? measures.tagline : (availability.reason ?? undefined),
+          disabled: !availability.enabled || switchingPreset,
+        };
+      }),
+    [profile, instanceConfig, switchingPreset],
+  );
 
   const filteredControls = useMemo(
     () => filterSecurityControls(profile.controls, searchQuery, activeCategory),
@@ -620,32 +680,74 @@ export function SecuritySettingsPanel({
     return counts;
   }, [profile.controls, searchQuery]);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const showAuthSubPanels =
-    (activeCategory === 'all' || activeCategory === 'auth_mfa_sso_scim') &&
-    (normalizedQuery.length === 0 ||
-      'sso saml oidc scim domain email provisioning identity provider'
-        .split(' ')
-        .some((term) => term.includes(normalizedQuery) || normalizedQuery.includes(term)));
-
-  const renderControlRow = (ctrl: ResolvedSecurityControl) => {
+  const isBooleanControlLockedByPreset = (ctrl: ResolvedSecurityControl): boolean => {
     const def = SECURITY_CONTROL_DEFINITIONS[ctrl.key];
-    const badge = formatPolicySourceBadge(ctrl.source);
-    const badgeStyles = getSourceBadgeStyles(badge.tone);
-    const testId = LEGACY_TOGGLE_TEST_IDS[ctrl.key] ?? `security-control-input-${ctrl.key}`;
-    const isSaving = savingControlKey === ctrl.key;
-    const enumOptions = ENUM_CONTROL_OPTIONS[ctrl.key];
-
-    const isBooleanAtStrictestPresetFloor =
+    return (
       typeof ctrl.effectiveValue === 'boolean' &&
       !ctrl.deviatesFromPreset &&
       ((def.tightening === 'true_stricter' && ctrl.presetValue === true) ||
-        (def.tightening === 'false_stricter' && ctrl.presetValue === false));
+        (def.tightening === 'false_stricter' && ctrl.presetValue === false))
+    );
+  };
 
+  const renderSimpleControlSwitch = (
+    key: SecurityControlKey,
+    label: string,
+    description: string,
+  ) => {
+    const ctrl = profile.controls[key];
+    if (!ctrl || typeof ctrl.effectiveValue !== 'boolean') return null;
+    const testId = LEGACY_TOGGLE_TEST_IDS[key] ?? `security-simple-${key}`;
+    const isSaving = savingControlKey === key;
+    const lockedByPreset = isBooleanControlLockedByPreset(ctrl);
+    const missingProvider = key === 'enforce_sso' && !hasEnabledProvider && !ctrl.effectiveValue;
+    const disabled =
+      isReadOnlyLocalMode ||
+      ctrl.lockedByHigherLayer ||
+      isSaving ||
+      lockedByPreset ||
+      missingProvider;
+
+    return (
+      <SettingRow
+        key={key}
+        title={
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span>{label}</span>
+            {ctrl.deviatesFromPreset && <Badge variant="warn">Custom</Badge>}
+            {lockedByPreset && !ctrl.lockedByHigherLayer && (
+              <Badge variant="neutral">Included in {activePresetMeta.label}</Badge>
+            )}
+          </span>
+        }
+        description={description}
+        control={
+          <Switch
+            data-testid={testId}
+            checked={ctrl.effectiveValue}
+            disabled={disabled}
+            onCheckedChange={(checked) => void handleUpdateControlValue(ctrl, checked)}
+            ariaLabel={label}
+          />
+        }
+      />
+    );
+  };
+
+  const renderAdvancedControlRow = (ctrl: ResolvedSecurityControl) => {
+    const badge = formatPolicySourceBadge(ctrl.source);
+    const badgeStyles = getSourceBadgeStyles(badge.tone);
+    const testId = SIMPLE_LAYER_KEYS.has(ctrl.key)
+      ? `security-control-input-${ctrl.key}`
+      : (LEGACY_TOGGLE_TEST_IDS[ctrl.key] ?? `security-control-input-${ctrl.key}`);
+    const isSaving = savingControlKey === ctrl.key;
+    const enumOptions = ENUM_CONTROL_OPTIONS[ctrl.key];
+    const isBooleanAtStrictestPresetFloor = isBooleanControlLockedByPreset(ctrl);
     const isEnforceSsoMissingProvider =
       ctrl.key === 'enforce_sso' && !hasEnabledProvider && !ctrl.effectiveValue;
 
     const isInputDisabled =
+      isReadOnlyLocalMode ||
       ctrl.lockedByHigherLayer ||
       isSaving ||
       isBooleanAtStrictestPresetFloor ||
@@ -689,7 +791,6 @@ export function SecuritySettingsPanel({
                   backgroundColor: 'var(--yesson-bg-subtle)',
                   color: 'var(--yesson-text-muted)',
                 }}
-                title="Managed by host configuration and read-only in workspace settings"
               >
                 <Lock size={10} />
                 Read-only
@@ -702,9 +803,8 @@ export function SecuritySettingsPanel({
                   borderColor: 'var(--yesson-border)',
                   color: 'var(--yesson-text-muted)',
                 }}
-                title={`Enforced by ${activePresetMeta.label} preset floor (tightening-only)`}
               >
-                Preset floor
+                Included in {activePresetMeta.label}
               </span>
             )}
           </div>
@@ -712,7 +812,7 @@ export function SecuritySettingsPanel({
             {ctrl.description}
             {typeof ctrl.effectiveValue === 'number' && (
               <span className="ml-1.5 font-mono text-[10px]">
-                (Effective: {formatControlValueHint(ctrl.key, ctrl.effectiveValue)} · Preset:{' '}
+                (Active: {formatControlValueHint(ctrl.key, ctrl.effectiveValue)} · Default:{' '}
                 {formatControlValueHint(ctrl.key, ctrl.presetValue)})
               </span>
             )}
@@ -733,15 +833,15 @@ export function SecuritySettingsPanel({
               data-testid={testId}
               ariaLabel={ctrl.label}
               value={String(ctrl.effectiveValue)}
-              disabled={ctrl.lockedByHigherLayer || isSaving}
+              disabled={isReadOnlyLocalMode || ctrl.lockedByHigherLayer || isSaving}
               onValueChange={(val) => void handleUpdateControlValue(ctrl, val)}
-              className="h-7 min-w-[130px] text-[11px]"
+              className="h-7 min-w-[140px] text-[11px]"
               options={enumOptions.map((opt) => {
                 const isLooserThanPreset =
                   compareClientControlStrictness(ctrl.key, opt.value, ctrl.presetValue) < 0;
                 return {
                   value: opt.value,
-                  label: `${opt.label}${isLooserThanPreset ? ' (below preset)' : ''}`,
+                  label: `${opt.label}${isLooserThanPreset ? ' (below level)' : ''}`,
                   disabled: isLooserThanPreset,
                 };
               })}
@@ -752,7 +852,7 @@ export function SecuritySettingsPanel({
                 type="number"
                 data-testid={testId}
                 aria-label={ctrl.label}
-                disabled={ctrl.lockedByHigherLayer || isSaving}
+                disabled={isReadOnlyLocalMode || ctrl.lockedByHigherLayer || isSaving}
                 value={numericDrafts[ctrl.key] ?? String(ctrl.effectiveValue)}
                 onChange={(e) =>
                   setNumericDrafts((prev) => ({ ...prev, [ctrl.key]: e.target.value }))
@@ -769,7 +869,8 @@ export function SecuritySettingsPanel({
                 className="w-24 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ borderColor: 'var(--yesson-border)' }}
               />
-              {!ctrl.lockedByHigherLayer &&
+              {!isReadOnlyLocalMode &&
+                !ctrl.lockedByHigherLayer &&
                 numericDrafts[ctrl.key] !== undefined &&
                 numericDrafts[ctrl.key] !== String(ctrl.effectiveValue) && (
                   <Button
@@ -800,22 +901,53 @@ export function SecuritySettingsPanel({
     );
   };
 
+  const mfaCtrl = profile.controls['mfa_enforcement'];
+
   return (
     <div data-testid="security-settings-panel" className="space-y-5">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-          Manage 5-tier security presets, tightening-only workspace policies, SAML 2.0 &amp; OIDC
-          Single Sign-On, SCIM 2.0 provisioning, and host-enforced network controls.
-        </p>
-        <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={loading}>
-          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+            Choose a protection level and manage sign-in, sharing, and access rules.
+          </p>
+          <HelpTip
+            content="Stricter rules set by your server host or workspace always take priority over individual teamspaces."
+            side="bottom"
+            ariaLabel="About security policy priority"
+          />
+        </div>
+        {!isReadOnlyLocalMode && (
+          <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={loading}>
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </Button>
+        )}
       </div>
 
+      {/* Local-Only Mode Notice */}
+      {isReadOnlyLocalMode && (
+        <Callout
+          variant="info"
+          title="Working in Local-only mode"
+          data-testid="security-local-only-notice"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Your notes stay on this device with no remote network access. Workspace security
+              levels, Single Sign-On, and sharing policies apply once connected to a Yesson server.
+            </span>
+            {onConnectServer && (
+              <Button size="sm" variant="secondary" onClick={onConnectServer}>
+                Connect server…
+              </Button>
+            )}
+          </div>
+        </Callout>
+      )}
+
       {/* Quick pointers to Personal Account Security & Per-Teamspace Overrides */}
-      {onNavigateTab && (
+      {onNavigateTab && !isReadOnlyLocalMode && (
         <div data-testid="security-related-links" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"
@@ -831,7 +963,7 @@ export function SecuritySettingsPanel({
               <User size={13} className="shrink-0 opacity-80" aria-hidden="true" />
               <div className="min-w-0">
                 <div className="text-[11.5px] font-medium truncate">
-                  Personal MFA, Passkeys &amp; Sessions
+                  Personal 2FA, passkeys &amp; sessions
                 </div>
                 <div
                   className="text-[10.5px] truncate"
@@ -862,9 +994,7 @@ export function SecuritySettingsPanel({
             <div className="flex items-center gap-2 min-w-0">
               <Layers size={13} className="shrink-0 opacity-80" aria-hidden="true" />
               <div className="min-w-0">
-                <div className="text-[11.5px] font-medium truncate">
-                  Per-Teamspace Security Overrides
-                </div>
+                <div className="text-[11.5px] font-medium truncate">Per-teamspace access rules</div>
                 <div
                   className="text-[10.5px] truncate"
                   style={{ color: 'var(--yesson-text-muted)' }}
@@ -885,21 +1015,190 @@ export function SecuritySettingsPanel({
 
       {/* Live Error Banner */}
       {error && (
-        <div
-          data-testid="security-settings-error"
-          role="alert"
-          className="rounded-lg border px-3 py-2 text-[11px]"
-          style={{
-            borderColor: 'var(--yesson-danger)',
-            color: 'var(--yesson-danger)',
-          }}
-        >
+        <Callout variant="critical" data-testid="security-settings-error">
           {error}
-        </div>
+        </Callout>
+      )}
+
+      {/* Protection Level Dropdown + `?` Measures Popup */}
+      <SettingSection
+        data-testid="security-preset-selector"
+        title={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>Protection level</span>
+            <span
+              data-testid="security-active-preset-badge"
+              className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+              style={getSourceBadgeStyles(isReadOnlyLocalMode ? 'preset' : presetSourceBadge.tone)}
+            >
+              {activePresetMeta.label} ·{' '}
+              {isReadOnlyLocalMode ? 'This device' : presetSourceBadge.label}
+            </span>
+            {profile.custom_override_count > 0 && !isReadOnlyLocalMode && (
+              <span
+                data-testid="security-custom-overrides-badge"
+                className="inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold"
+                style={{
+                  borderColor: 'var(--yesson-status-warn-border)',
+                  backgroundColor: 'var(--yesson-status-warn-bg)',
+                  color: 'var(--yesson-status-warn-fg)',
+                }}
+              >
+                Custom ({profile.custom_override_count}{' '}
+                {profile.custom_override_count === 1 ? 'override' : 'overrides'} from{' '}
+                {activePresetMeta.label})
+              </span>
+            )}
+          </span>
+        }
+        action={
+          !isReadOnlyLocalMode ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="security-reset-preset-btn"
+              disabled={profile.custom_override_count === 0 || resettingPreset}
+              onClick={() => void handleResetToPreset()}
+            >
+              <RotateCcw size={12} className={resettingPreset ? 'animate-spin' : ''} />
+              Reset to {activePresetMeta.label}
+            </Button>
+          ) : undefined
+        }
+      >
+        <SettingRow
+          title="Security preset"
+          description={activePresetMeasures.tagline}
+          control={
+            <div className="flex items-center gap-1.5">
+              <Select
+                data-testid="security-preset-select"
+                ariaLabel="Security protection level"
+                size="md"
+                value={profile.active_preset}
+                disabled={isReadOnlyLocalMode || switchingPreset}
+                onValueChange={(val) => void handleSelectPreset(val as SecurityPreset)}
+                className="min-w-[200px]"
+                options={presetSelectOptions}
+              />
+              <button
+                ref={presetHelpAnchorRef}
+                type="button"
+                data-testid="security-preset-help-btn"
+                aria-label="View included security measures"
+                aria-haspopup="dialog"
+                aria-expanded={presetHelpOpen}
+                aria-controls={presetHelpOpen ? presetHelpPopoverId : undefined}
+                onClick={() => {
+                  setPresetHelpOpen((prev) => !prev);
+                  setShowCompareLevels(false);
+                }}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] border transition-colors yesson-hover cursor-pointer"
+                style={{
+                  borderColor: 'var(--yesson-control-border, var(--yesson-border))',
+                  color: presetHelpOpen ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                  backgroundColor: presetHelpOpen ? 'var(--yesson-bg-hover)' : 'transparent',
+                }}
+              >
+                <HelpCircle size={15} />
+              </button>
+            </div>
+          }
+        >
+          {!isReadOnlyLocalMode &&
+            !localOnlyAvailability.enabled &&
+            localOnlyAvailability.reason && (
+              <p
+                data-testid="security-preset-local-only-reason"
+                className="text-[11px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                Local-only option disabled: {localOnlyAvailability.reason}
+              </p>
+            )}
+        </SettingRow>
+      </SettingSection>
+
+      {/* `?` Popover showing exact included measures for the selected preset (+ optional comparison) */}
+      {presetHelpOpen && (
+        <Popover
+          id={presetHelpPopoverId}
+          open={presetHelpOpen}
+          onOpenChange={setPresetHelpOpen}
+          anchorRef={presetHelpAnchorRef}
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          data-testid="security-preset-help-popover"
+          ariaLabel={`${activePresetMeasures.label} security measures`}
+          className="w-[340px] max-w-[calc(100vw-24px)] p-3.5 space-y-2.5 text-xs overflow-y-auto"
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold">
+                {activePresetMeasures.dropdownLabel}
+              </span>
+              <Badge variant="neutral">Included measures</Badge>
+            </div>
+            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+              Best for: {activePresetMeasures.recommendedFor}
+            </div>
+          </div>
+
+          <ul className="space-y-1.5">
+            {activePresetMeasures.measures.map((item) => (
+              <li key={item} className="flex items-start gap-2 text-[11.5px] leading-snug">
+                <Check
+                  size={12}
+                  className="mt-0.5 shrink-0"
+                  style={{ color: 'var(--yesson-status-ok-fg)' }}
+                />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div
+            className="border-t pt-2"
+            style={{ borderColor: 'var(--yesson-border-subtle, var(--yesson-border))' }}
+          >
+            <button
+              type="button"
+              data-testid="security-preset-compare-btn"
+              onClick={() => setShowCompareLevels((prev) => !prev)}
+              className="text-[11px] font-medium cursor-pointer hover:underline"
+              style={{ color: 'var(--yesson-accent)' }}
+            >
+              {showCompareLevels ? 'Hide level comparison' : 'Compare all 5 levels'}
+            </button>
+
+            {showCompareLevels && (
+              <div
+                data-testid="security-preset-compare-list"
+                className="mt-2 space-y-2 border-t pt-2"
+                style={{ borderColor: 'var(--yesson-border-subtle, var(--yesson-border))' }}
+              >
+                {SECURITY_PRESET_LIST.map((presetId) => {
+                  const m = getSecurityPresetMeasures(presetId);
+                  const isCurrent = presetId === profile.active_preset;
+                  return (
+                    <div key={presetId} className="space-y-0.5 text-[11px]">
+                      <div className="flex items-center gap-1.5 font-semibold">
+                        <span>{m.dropdownLabel}</span>
+                        {isCurrent && <Badge variant="accent">Current</Badge>}
+                      </div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>{m.tagline}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </Popover>
       )}
 
       {/* Live Misconfiguration & Exposure Warning Banner */}
-      {profile.warnings.length > 0 && (
+      {!isReadOnlyLocalMode && profile.warnings.length > 0 && (
         <section
           data-testid="security-exposure-banner"
           role="status"
@@ -912,7 +1211,7 @@ export function SecuritySettingsPanel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[12px] font-semibold">
               <ShieldAlert size={15} />
-              <span>Exposure &amp; Misconfiguration Warnings ({profile.warnings.length})</span>
+              <span>Security notices ({profile.warnings.length})</span>
             </div>
           </div>
           <div className="space-y-2">
@@ -953,6 +1252,7 @@ export function SecuritySettingsPanel({
                       style={{ borderColor: 'currentColor' }}
                       onClick={() => {
                         const targetDef = SECURITY_CONTROL_DEFINITIONS[w.control_key!];
+                        setAdvancedOpen(true);
                         setActiveCategory('all');
                         setSearchQuery(targetDef.label);
                       }}
@@ -967,809 +1267,729 @@ export function SecuritySettingsPanel({
         </section>
       )}
 
-      {/* Top-Level 5-Tier Security Preset Selector */}
-      <section data-testid="security-preset-selector" className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-              <ShieldCheck size={14} />
-              <span>Security Profile Preset</span>
-            </div>
-            <span
-              data-testid="security-active-preset-badge"
-              className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold"
-              style={getSourceBadgeStyles(presetSourceBadge.tone)}
+      {/* Calm Simple Default Layer: Everyday Sharing & Access */}
+      {!isReadOnlyLocalMode && (
+        <SettingSection
+          title="Sharing & access"
+          description="Common workspace rules for two-factor sign-in, web publishing, guests, and exports."
+        >
+          {mfaCtrl && (
+            <SettingRow
+              title={
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Two-factor authentication (2FA)</span>
+                  <HelpTip
+                    content="Requires members to confirm sign-in with an authenticator app or passkey."
+                    ariaLabel="About two-factor authentication"
+                  />
+                </span>
+              }
+              description="Choose who must verify sign-in with a second factor."
+              control={
+                <Select
+                  data-testid="security-simple-mfa"
+                  ariaLabel="Two-factor authentication requirement"
+                  size="md"
+                  value={String(mfaCtrl.effectiveValue)}
+                  disabled={mfaCtrl.lockedByHigherLayer || savingControlKey === 'mfa_enforcement'}
+                  onValueChange={(val) => void handleUpdateControlValue(mfaCtrl, val)}
+                  className="min-w-[155px]"
+                  options={(ENUM_CONTROL_OPTIONS.mfa_enforcement ?? []).map((opt) => {
+                    const isLooser =
+                      compareClientControlStrictness(
+                        'mfa_enforcement',
+                        opt.value,
+                        mfaCtrl.presetValue,
+                      ) < 0;
+                    return {
+                      value: opt.value,
+                      label: `${opt.label}${isLooser ? ' (below level)' : ''}`,
+                      disabled: isLooser,
+                    };
+                  })}
+                />
+              }
+            />
+          )}
+          {renderSimpleControlSwitch(
+            'disable_public_page_sharing',
+            'Disable public web links',
+            'Prevent members from publishing pages to public links.',
+          )}
+          {renderSimpleControlSwitch(
+            'disable_guest_invites',
+            'Disable external guest invites',
+            'Block inviting outside collaborators by email.',
+          )}
+          {renderSimpleControlSwitch(
+            'disable_export',
+            'Disable workspace & page exports',
+            'Prevent downloading Markdown, HTML, CSV, or PDF exports.',
+          )}
+          {renderSimpleControlSwitch(
+            'disable_duplicate_to_other_workspaces',
+            'Disable copying to other workspaces',
+            'Keep pages and databases inside this workspace.',
+          )}
+        </SettingSection>
+      )}
+
+      {/* Sign-in, Domains, SSO & SCIM */}
+      {!isReadOnlyLocalMode && (
+        <SettingSection
+          title="Sign-in & Single Sign-On"
+          description="Connect your team identity provider or restrict sign-ups to company email domains."
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="security-add-sso-btn"
+              onClick={() => setShowAddSso((v) => !v)}
             >
-              {activePresetMeta.label} · {presetSourceBadge.label}
-            </span>
-            {profile.custom_override_count > 0 && (
-              <span
-                data-testid="security-custom-overrides-badge"
-                className="inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold"
+              <Plus size={12} />
+              {showAddSso ? 'Cancel' : 'Add SSO provider'}
+            </Button>
+          }
+        >
+          {renderSimpleControlSwitch(
+            'enforce_sso',
+            'Require Single Sign-On (SSO)',
+            hasEnabledProvider
+              ? 'Members must sign in through an enabled SSO provider.'
+              : 'Add and enable an SSO provider before requiring SSO sign-in.',
+          )}
+
+          {showAddSso && (
+            <div className="py-3">
+              <div
+                data-testid="security-sso-create-form"
+                className="rounded-lg border p-3.5 space-y-3"
                 style={{
-                  borderColor: 'var(--yesson-status-warn-border)',
-                  backgroundColor: 'var(--yesson-status-warn-bg)',
-                  color: 'var(--yesson-status-warn-fg)',
+                  borderColor: 'var(--yesson-border)',
+                  backgroundColor: 'var(--yesson-bg-subtle)',
                 }}
               >
-                Custom ({profile.custom_override_count}{' '}
-                {profile.custom_override_count === 1 ? 'override' : 'overrides'} from{' '}
-                {activePresetMeta.label})
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="sso-protocol-saml"
+                    className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                    style={
+                      protocol === 'saml'
+                        ? {
+                            borderColor: 'var(--yesson-accent)',
+                            backgroundColor: 'var(--yesson-accent-subtle)',
+                            color: 'var(--yesson-accent)',
+                          }
+                        : { borderColor: 'var(--yesson-border)' }
+                    }
+                    onClick={() => {
+                      setProtocol('saml');
+                      setSsoPreset('custom');
+                    }}
+                  >
+                    SAML 2.0
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sso-protocol-oidc"
+                    className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                    style={
+                      protocol === 'oidc'
+                        ? {
+                            borderColor: 'var(--yesson-accent)',
+                            backgroundColor: 'var(--yesson-accent-subtle)',
+                            color: 'var(--yesson-accent)',
+                          }
+                        : { borderColor: 'var(--yesson-border)' }
+                    }
+                    onClick={() => setProtocol('oidc')}
+                  >
+                    OIDC
+                  </button>
+                  {protocol === 'oidc' && (
+                    <Select
+                      data-testid="sso-oidc-preset"
+                      ariaLabel="OIDC provider preset"
+                      value={ssoPreset}
+                      onValueChange={(val) => {
+                        const nextPreset = val as SsoPreset;
+                        setSsoPreset(nextPreset);
+                        if (nextPreset === 'google_workspace' && !oidcIssuerUrl) {
+                          setOidcIssuerUrl('https://accounts.google.com');
+                        }
+                      }}
+                      className="h-7 min-w-[160px] text-[11px]"
+                      options={Object.entries(OIDC_PRESET_LABELS).map(([k, label]) => ({
+                        value: k,
+                        label,
+                      }))}
+                    />
+                  )}
+                </div>
+
+                <Input
+                  type="text"
+                  data-testid="sso-provider-name-input"
+                  value={ssoName}
+                  onChange={(e) => setSsoName(e.target.value)}
+                  placeholder={
+                    protocol === 'saml' ? 'Okta / Authentik SAML' : 'Keycloak / Google OIDC'
+                  }
+                />
+
+                {protocol === 'saml' ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-medium">
+                        Identity provider metadata XML (optional)
+                      </label>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-testid="sso-parse-metadata-btn"
+                        onClick={() => void handleParseSamlXml()}
+                      >
+                        Parse XML
+                      </Button>
+                    </div>
+                    <textarea
+                      rows={3}
+                      data-testid="sso-saml-metadata-input"
+                      value={samlMetadataXml}
+                      onChange={(e) => setSamlMetadataXml(e.target.value)}
+                      placeholder="Paste <EntityDescriptor ...> metadata XML"
+                      className="w-full rounded-md border bg-transparent px-2.5 py-1.5 font-mono text-[11px] outline-none"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    />
+                    <Input
+                      type="text"
+                      data-testid="sso-saml-entity-id-input"
+                      value={samlEntityId}
+                      onChange={(e) => setSamlEntityId(e.target.value)}
+                      placeholder="Entity ID (e.g. https://idp.example.com/metadata)"
+                    />
+                    <Input
+                      type="url"
+                      data-testid="sso-saml-sso-url-input"
+                      value={samlSsoUrl}
+                      onChange={(e) => setSamlSsoUrl(e.target.value)}
+                      placeholder="Single Sign-On URL"
+                    />
+                    <textarea
+                      rows={3}
+                      data-testid="sso-saml-cert-input"
+                      value={samlCertPem}
+                      onChange={(e) => setSamlCertPem(e.target.value)}
+                      placeholder="-----BEGIN CERTIFICATE----- ..."
+                      className="w-full rounded-md border bg-transparent px-2.5 py-1.5 font-mono text-[11px] outline-none"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Input
+                      type="url"
+                      data-testid="sso-oidc-issuer-input"
+                      value={oidcIssuerUrl}
+                      onChange={(e) => setOidcIssuerUrl(e.target.value)}
+                      placeholder="Issuer URL (e.g. https://accounts.google.com)"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <Input
+                        type="text"
+                        data-testid="sso-oidc-client-id-input"
+                        value={oidcClientId}
+                        onChange={(e) => setOidcClientId(e.target.value)}
+                        placeholder="Client ID"
+                      />
+                      <Input
+                        type="password"
+                        data-testid="sso-oidc-client-secret-input"
+                        value={oidcClientSecret}
+                        onChange={(e) => setOidcClientSecret(e.target.value)}
+                        placeholder="Client Secret (optional for PKCE)"
+                      />
+                    </div>
+                    <Input
+                      type="text"
+                      value={oidcScopes}
+                      onChange={(e) => setOidcScopes(e.target.value)}
+                      placeholder="openid email profile"
+                    />
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    data-testid="sso-provider-save-btn"
+                    disabled={submittingSso}
+                    onClick={() => void handleCreateSso()}
+                  >
+                    Save provider
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {providers.length > 0 && (
+            <div className="py-3 space-y-2">
+              {providers.map((prov) => (
+                <div
+                  key={prov.id}
+                  data-testid={`sso-provider-card-${prov.id}`}
+                  className="rounded-lg border p-3 space-y-2 text-[12px]"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold truncate">{prov.name}</span>
+                      <Badge variant="neutral">
+                        {prov.protocol === 'saml' ? 'SAML 2.0' : OIDC_PRESET_LABELS[prov.preset]}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={prov.enabled}
+                        onCheckedChange={async (checked) => {
+                          const updated = await updateSsoProvider(
+                            workspaceId,
+                            prov.id,
+                            { enabled: checked },
+                            actorId,
+                          );
+                          setProviders((prev) => prev.map((p) => (p.id === prov.id ? updated : p)));
+                        }}
+                        ariaLabel={`Enable ${prov.name}`}
+                      />
+                      <button
+                        type="button"
+                        className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
+                        aria-label={`Delete ${prov.name}`}
+                        onClick={async () => {
+                          await deleteSsoProvider(workspaceId, prov.id, actorId);
+                          setProviders((prev) => prev.filter((p) => p.id !== prov.id));
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  <div
+                    className="grid gap-1 text-[11px]"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                  >
+                    {prov.protocol === 'saml' ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono">ACS URL: {prov.sp_acs_url}</span>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
+                            style={{ borderColor: 'var(--yesson-border)' }}
+                            onClick={() => copyValue(`acs-${prov.id}`, prov.sp_acs_url)}
+                          >
+                            {copiedText === `acs-${prov.id}` ? (
+                              <Check size={10} />
+                            ) : (
+                              <Copy size={10} />
+                            )}
+                            Copy
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono">
+                            SP Metadata: {prov.sp_metadata_url}
+                          </span>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
+                            style={{ borderColor: 'var(--yesson-border)' }}
+                            onClick={() => copyValue(`meta-${prov.id}`, prov.sp_metadata_url)}
+                          >
+                            {copiedText === `meta-${prov.id}` ? (
+                              <Check size={10} />
+                            ) : (
+                              <Copy size={10} />
+                            )}
+                            Copy
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono">
+                          Callback URL: {prov.oidc_callback_url}
+                        </span>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
+                          style={{ borderColor: 'var(--yesson-border)' }}
+                          onClick={() => copyValue(`cb-${prov.id}`, prov.oidc_callback_url)}
+                        >
+                          {copiedText === `cb-${prov.id}` ? (
+                            <Check size={10} />
+                          ) : (
+                            <Copy size={10} />
+                          )}
+                          Copy
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Allowed Email Domains */}
+          <SettingRow
+            title={
+              <span className="inline-flex items-center gap-1.5">
+                <Globe size={13} className="opacity-70" />
+                <span>Allowed email domains</span>
               </span>
+            }
+            description="People signing up with a matching email domain can join automatically."
+            align="start"
+          >
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="text"
+                  data-testid="security-domain-input"
+                  value={domainInput}
+                  onChange={(e) => setDomainInput(e.target.value)}
+                  placeholder="acme.com"
+                  className="flex-1 min-w-[160px]"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAddDomain();
+                    }
+                  }}
+                />
+                <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
+                  <Switch
+                    checked={domainAutoJoin}
+                    onCheckedChange={setDomainAutoJoin}
+                    ariaLabel="Enable domain auto-join"
+                  />
+                  Auto-join
+                </label>
+                <Button
+                  size="md"
+                  variant="secondary"
+                  data-testid="security-domain-add-btn"
+                  onClick={() => void handleAddDomain()}
+                >
+                  <Plus size={12} />
+                  Add domain
+                </Button>
+              </div>
+
+              {policy.allowed_email_domains.length > 0 && (
+                <div
+                  className="divide-y divide-[var(--yesson-border)] rounded-md border"
+                  style={{ borderColor: 'var(--yesson-border)' }}
+                >
+                  {policy.allowed_email_domains.map((d) => (
+                    <div
+                      key={d.domain}
+                      data-testid={`security-domain-row-${d.domain}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-[12px]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono font-medium">@{d.domain}</span>
+                        <Badge variant="neutral">
+                          {d.auto_join ? 'Auto-join' : 'Verified domain'}
+                        </Badge>
+                      </div>
+                      <button
+                        type="button"
+                        className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
+                        aria-label={`Remove ${d.domain}`}
+                        onClick={() => void handleRemoveDomain(d.domain)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </SettingRow>
+        </SettingSection>
+      )}
+
+      {/* Collapsible Directory Sync (SCIM) */}
+      {!isReadOnlyLocalMode && (
+        <AdvancedDisclosure
+          label="Directory sync (SCIM)"
+          description="Automated user provisioning from Okta, Entra ID, or Authentik"
+          count={scimTokens.length > 0 ? scimTokens.length : undefined}
+          data-testid="security-scim-disclosure"
+        >
+          <div
+            className="rounded-lg border p-3.5 space-y-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span
+                className="flex items-center gap-1.5 font-mono truncate"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <KeyRound size={12} className="shrink-0" />
+                {scimBaseUrl}
+              </span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer shrink-0"
+                style={{ borderColor: 'var(--yesson-border)' }}
+                onClick={() => copyValue('scim-url', scimBaseUrl)}
+              >
+                {copiedText === 'scim-url' ? <Check size={11} /> : <Copy size={11} />}
+                Copy URL
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                data-testid="scim-token-name-input"
+                value={scimTokenName}
+                onChange={(e) => setScimTokenName(e.target.value)}
+                placeholder="Token label (e.g. Okta SCIM)"
+                className="flex-1"
+              />
+              <Button
+                size="md"
+                variant="primary"
+                data-testid="scim-token-create-btn"
+                disabled={submittingScim}
+                onClick={() => void handleCreateScimToken()}
+              >
+                Generate token
+              </Button>
+            </div>
+
+            {revealedScimToken && (
+              <div
+                data-testid="scim-token-revealed"
+                className="rounded-md border p-2.5 space-y-1.5 text-[11px]"
+                style={{
+                  borderColor: 'var(--yesson-accent)',
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                }}
+              >
+                <div className="font-semibold">Copy your SCIM Bearer token now (shown once):</div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="truncate font-mono">{revealedScimToken}</code>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded border px-2 py-0.5 yesson-hover cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                    onClick={() => copyValue('scim-token', revealedScimToken)}
+                  >
+                    {copiedText === 'scim-token' ? <Check size={11} /> : <Copy size={11} />}
+                    Copy
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {scimTokens.length > 0 && (
+              <div
+                className="divide-y divide-[var(--yesson-border)] rounded-md border"
+                style={{ borderColor: 'var(--yesson-border)' }}
+              >
+                {scimTokens.map((tok) => (
+                  <div
+                    key={tok.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-[12px]"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">
+                        {tok.name}{' '}
+                        <span
+                          className="font-mono text-[11px]"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          ({tok.token_prefix}...)
+                        </span>
+                      </div>
+                      <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        {tok.revoked_at
+                          ? 'Revoked'
+                          : tok.last_used_at
+                            ? `Last used ${new Date(tok.last_used_at).toLocaleString()}`
+                            : 'Never used'}
+                      </div>
+                    </div>
+                    {!tok.revoked_at && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={async () => {
+                          const revoked = await revokeScimToken(workspaceId, tok.id, actorId);
+                          setScimTokens((prev) =>
+                            prev.map((item) => (item.id === tok.id ? revoked : item)),
+                          );
+                        }}
+                      >
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </AdvancedDisclosure>
+      )}
+
+      {/* Collapsible Full 31-Control Granular Security Matrix */}
+      <AdvancedDisclosure
+        label="Advanced security controls"
+        description="Network, TLS, CORS, sessions, rate limits & audit rules"
+        count={SECURITY_CONTROL_KEYS.length}
+        open={advancedOpen}
+        onOpenChange={setAdvancedOpen}
+        data-testid="security-advanced-controls"
+      >
+        {/* Search & Category Filter Toolbar */}
+        <section data-testid="security-controls-toolbar" className="space-y-2.5">
+          <div className="relative flex items-center">
+            <Search
+              size={13}
+              className="absolute left-2.5 pointer-events-none"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            />
+            <input
+              type="text"
+              data-testid="security-controls-search"
+              aria-label="Search security controls"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search controls, 2FA, SSO, TLS, CORS, IP, egress, signed URLs, rate limits..."
+              className="w-full rounded-md border bg-transparent pl-8 pr-8 py-1.5 text-[12px] outline-none focus:border-[#2383e2]"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                data-testid="security-controls-search-clear"
+                aria-label="Clear security search"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 rounded p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X size={13} />
+              </button>
             )}
           </div>
 
-          <Button
-            size="sm"
-            variant="secondary"
-            data-testid="security-reset-preset-btn"
-            disabled={profile.custom_override_count === 0 || resettingPreset}
-            onClick={() => void handleResetToPreset()}
-          >
-            <RotateCcw size={12} className={resettingPreset ? 'animate-spin' : ''} />
-            Reset to {activePresetMeta.label}
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {SECURITY_PRESET_LIST.map((presetId) => {
-            const meta = SECURITY_PRESET_METADATA[presetId];
-            const isActive = profile.active_preset === presetId;
-            const availability = getPresetAvailability(presetId, profile, instanceConfig);
-            const isDisabled = !availability.enabled || switchingPreset;
-
-            return (
-              <button
-                key={presetId}
-                type="button"
-                data-testid={`security-preset-card-${presetId}`}
-                aria-pressed={isActive}
-                disabled={isDisabled}
-                onClick={() => void handleSelectPreset(presetId)}
-                className={`text-left rounded-lg border p-2.5 space-y-1 transition-colors ${
-                  isDisabled ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer yesson-hover'
-                }`}
-                style={{
-                  borderColor: isActive ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-                  backgroundColor: isActive ? 'var(--yesson-accent-subtle)' : 'transparent',
-                }}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-semibold text-[12px]">{meta.label}</span>
-                  {isActive ? (
-                    <Check size={13} style={{ color: 'var(--yesson-accent)' }} />
-                  ) : !availability.enabled ? (
-                    <Lock size={12} style={{ color: 'var(--yesson-text-muted)' }} />
-                  ) : null}
-                </div>
-                <p
-                  className="text-[10px] leading-snug line-clamp-3"
-                  style={{ color: 'var(--yesson-text-muted)' }}
-                >
-                  {meta.description}
-                </p>
-                {!availability.enabled && availability.reason && (
-                  <p
-                    data-testid={
-                      presetId === 'local_only'
-                        ? 'security-preset-local-only-reason'
-                        : `security-preset-disabled-reason-${presetId}`
-                    }
-                    className="text-[10px] font-medium pt-1"
-                    style={{ color: 'var(--yesson-status-warn-fg)' }}
-                  >
-                    {availability.reason}
-                  </p>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Search & Category Filter Toolbar */}
-      <section data-testid="security-controls-toolbar" className="space-y-2.5">
-        <div className="relative flex items-center">
-          <Search
-            size={13}
-            className="absolute left-2.5 pointer-events-none"
-            style={{ color: 'var(--yesson-text-muted)' }}
-          />
-          <input
-            type="text"
-            data-testid="security-controls-search"
-            aria-label="Search security controls"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search controls, MFA, SSO, TLS, CORS, IP, egress, signed URLs, rate limits, audit..."
-            className="w-full rounded-md border bg-transparent pl-8 pr-8 py-1.5 text-[12px] outline-none focus:border-[#2383e2]"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          />
-          {searchQuery.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              data-testid="security-controls-search-clear"
-              aria-label="Clear security search"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 rounded p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+              data-testid="security-category-tab-all"
+              aria-pressed={activeCategory === 'all'}
+              onClick={() => setActiveCategory('all')}
+              className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+              style={{
+                borderColor:
+                  activeCategory === 'all' ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                backgroundColor:
+                  activeCategory === 'all' ? 'var(--yesson-accent-subtle)' : 'transparent',
+                color: activeCategory === 'all' ? 'var(--yesson-accent)' : 'inherit',
+              }}
             >
-              <X size={13} />
+              All ({categoryMatchCounts.all})
             </button>
-          )}
-        </div>
+            {SECURITY_UI_CATEGORIES.map((cat) => {
+              const isSelected = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  data-testid={`security-category-tab-${cat.id}`}
+                  aria-pressed={isSelected}
+                  onClick={() => setActiveCategory(cat.id)}
+                  className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                  style={{
+                    borderColor: isSelected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
+                    backgroundColor: isSelected ? 'var(--yesson-accent-subtle)' : 'transparent',
+                    color: isSelected ? 'var(--yesson-accent)' : 'inherit',
+                  }}
+                >
+                  {cat.shortLabel} ({categoryMatchCounts[cat.id]})
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="security-category-tab-all"
-            aria-pressed={activeCategory === 'all'}
-            onClick={() => setActiveCategory('all')}
-            className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-            style={{
-              borderColor:
-                activeCategory === 'all' ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-              backgroundColor:
-                activeCategory === 'all' ? 'var(--yesson-accent-subtle)' : 'transparent',
-              color: activeCategory === 'all' ? 'var(--yesson-accent)' : 'inherit',
-            }}
+        {/* Categorized Security Controls */}
+        {filteredControls.length === 0 ? (
+          <div
+            data-testid="security-controls-empty"
+            className="rounded-lg border p-6 text-center text-[12px]"
+            style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
           >
-            All ({categoryMatchCounts.all})
-          </button>
-          {SECURITY_UI_CATEGORIES.map((cat) => {
-            const isSelected = activeCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                data-testid={`security-category-tab-${cat.id}`}
-                aria-pressed={isSelected}
-                onClick={() => setActiveCategory(cat.id)}
-                className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                style={{
-                  borderColor: isSelected ? 'var(--yesson-accent)' : 'var(--yesson-border)',
-                  backgroundColor: isSelected ? 'var(--yesson-accent-subtle)' : 'transparent',
-                  color: isSelected ? 'var(--yesson-accent)' : 'inherit',
-                }}
-              >
-                {cat.shortLabel} ({categoryMatchCounts[cat.id]})
-              </button>
-            );
-          })}
-        </div>
-      </section>
+            No security controls match &ldquo;{searchQuery}&rdquo;.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {SECURITY_UI_CATEGORIES.map((cat) => {
+              if (activeCategory !== 'all' && activeCategory !== cat.id) return null;
+              const catKeys = getControlsForUiCategory(cat.id);
+              const visibleControls = catKeys
+                .map((key) => filteredControls.find((c) => c.key === key))
+                .filter((c): c is ResolvedSecurityControl => Boolean(c));
 
-      {/* Categorized Security Controls */}
-      {filteredControls.length === 0 && !showAuthSubPanels ? (
-        <div
-          data-testid="security-controls-empty"
-          className="rounded-lg border p-6 text-center text-[12px]"
-          style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
-        >
-          No security controls match &ldquo;{searchQuery}&rdquo;.
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {SECURITY_UI_CATEGORIES.map((cat) => {
-            if (activeCategory !== 'all' && activeCategory !== cat.id) return null;
-            const catKeys = getControlsForUiCategory(cat.id);
-            const visibleControls = catKeys
-              .map((key) => filteredControls.find((c) => c.key === key))
-              .filter((c): c is ResolvedSecurityControl => Boolean(c));
+              if (visibleControls.length === 0) return null;
 
-            const includeAuthSubPanelsHere = cat.id === 'auth_mfa_sso_scim' && showAuthSubPanels;
-            if (visibleControls.length === 0 && !includeAuthSubPanelsHere) return null;
-
-            return (
-              <section
-                key={cat.id}
-                data-testid={`security-category-section-${cat.id}`}
-                className="space-y-2.5"
-              >
-                <div className="space-y-0.5">
+              return (
+                <section
+                  key={cat.id}
+                  data-testid={`security-category-section-${cat.id}`}
+                  className="space-y-2"
+                >
                   <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                    <Shield size={14} />
+                    <Shield size={13} className="opacity-75" />
                     <span>{cat.label}</span>
+                    <HelpTip content={cat.description} ariaLabel={`About ${cat.label}`} />
                   </div>
-                  <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {cat.description}
-                  </p>
-                </div>
 
-                {cat.hostManagedNote && (
-                  <div
-                    data-testid={`security-category-host-note-${cat.id}`}
-                    className="flex items-center gap-2 rounded-md border px-3 py-2 text-[11px]"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      backgroundColor: 'var(--yesson-bg-subtle)',
-                      color: 'var(--yesson-text-muted)',
-                    }}
-                  >
-                    <Lock size={12} className="shrink-0" />
-                    <span>{cat.hostManagedNote}</span>
-                  </div>
-                )}
+                  {cat.hostManagedNote && (
+                    <div
+                      data-testid={`security-category-host-note-${cat.id}`}
+                      className="flex items-center gap-2 rounded-md border px-3 py-2 text-[11px]"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                        color: 'var(--yesson-text-muted)',
+                      }}
+                    >
+                      <Lock size={12} className="shrink-0" />
+                      <span>{cat.hostManagedNote}</span>
+                    </div>
+                  )}
 
-                {visibleControls.length > 0 && (
                   <div
                     className="divide-y divide-[var(--yesson-border)] rounded-lg border"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
-                    {visibleControls.map((ctrl) => renderControlRow(ctrl))}
+                    {visibleControls.map((ctrl) => renderAdvancedControlRow(ctrl))}
                   </div>
-                )}
-
-                {/* Embedded Auth/SSO/SCIM/Domain management panels inside Auth category */}
-                {includeAuthSubPanelsHere && (
-                  <div className="space-y-4 pt-1">
-                    {/* Allowed Email Domains */}
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                        <Globe size={14} />
-                        <span>Allowed email domains &amp; auto-join</span>
-                      </div>
-                      <div
-                        className="rounded-lg border p-3.5 space-y-3"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="text"
-                            data-testid="security-domain-input"
-                            value={domainInput}
-                            onChange={(e) => setDomainInput(e.target.value)}
-                            placeholder="acme.com"
-                            className="flex-1 min-w-[160px] rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none focus:border-[#2383e2]"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void handleAddDomain();
-                              }
-                            }}
-                          />
-                          <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
-                            <Switch
-                              checked={domainAutoJoin}
-                              onCheckedChange={setDomainAutoJoin}
-                              ariaLabel="Enable domain auto-join"
-                            />
-                            Auto-join
-                          </label>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            data-testid="security-domain-add-btn"
-                            onClick={() => void handleAddDomain()}
-                          >
-                            <Plus size={12} />
-                            Add domain
-                          </Button>
-                        </div>
-
-                        {policy.allowed_email_domains.length === 0 ? (
-                          <div
-                            className="text-[11px]"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            No allowed email domains configured yet. Users signing up with a
-                            matching domain automatically join this workspace as members.
-                          </div>
-                        ) : (
-                          <div
-                            className="divide-y divide-[var(--yesson-border)] rounded-md border"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                          >
-                            {policy.allowed_email_domains.map((d) => (
-                              <div
-                                key={d.domain}
-                                data-testid={`security-domain-row-${d.domain}`}
-                                className="flex items-center justify-between gap-2 px-3 py-2 text-[12px]"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="font-mono font-medium">@{d.domain}</span>
-                                  <span
-                                    className="rounded px-1.5 py-0.5 text-[10px]"
-                                    style={{
-                                      backgroundColor: 'var(--yesson-bg-subtle)',
-                                      color: 'var(--yesson-text-muted)',
-                                    }}
-                                  >
-                                    {d.auto_join ? 'Auto-join enabled' : 'Domain verified'}
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
-                                  aria-label={`Remove ${d.domain}`}
-                                  onClick={() => void handleRemoveDomain(d.domain)}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* SAML 2.0 & Generic OIDC SSO */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                          <Lock size={14} />
-                          <span>Single Sign-On (SAML 2.0 &amp; OIDC)</span>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          data-testid="security-add-sso-btn"
-                          onClick={() => setShowAddSso((v) => !v)}
-                        >
-                          <Plus size={12} />
-                          {showAddSso ? 'Cancel' : 'Add SSO provider'}
-                        </Button>
-                      </div>
-
-                      {showAddSso && (
-                        <div
-                          data-testid="security-sso-create-form"
-                          className="rounded-lg border p-3.5 space-y-3"
-                          style={{
-                            borderColor: 'var(--yesson-border)',
-                            backgroundColor: 'var(--yesson-bg-subtle)',
-                          }}
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              data-testid="sso-protocol-saml"
-                              className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                              style={
-                                protocol === 'saml'
-                                  ? {
-                                      borderColor: 'var(--yesson-accent)',
-                                      backgroundColor: 'var(--yesson-accent-subtle)',
-                                      color: 'var(--yesson-accent)',
-                                    }
-                                  : { borderColor: 'var(--yesson-border)' }
-                              }
-                              onClick={() => {
-                                setProtocol('saml');
-                                setSsoPreset('custom');
-                              }}
-                            >
-                              SAML 2.0
-                            </button>
-                            <button
-                              type="button"
-                              data-testid="sso-protocol-oidc"
-                              className="rounded-md border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                              style={
-                                protocol === 'oidc'
-                                  ? {
-                                      borderColor: 'var(--yesson-accent)',
-                                      backgroundColor: 'var(--yesson-accent-subtle)',
-                                      color: 'var(--yesson-accent)',
-                                    }
-                                  : { borderColor: 'var(--yesson-border)' }
-                              }
-                              onClick={() => setProtocol('oidc')}
-                            >
-                              Generic OIDC
-                            </button>
-                            {protocol === 'oidc' && (
-                              <Select
-                                data-testid="sso-oidc-preset"
-                                ariaLabel="OIDC provider preset"
-                                value={ssoPreset}
-                                onValueChange={(val) => {
-                                  const nextPreset = val as SsoPreset;
-                                  setSsoPreset(nextPreset);
-                                  if (nextPreset === 'google_workspace' && !oidcIssuerUrl) {
-                                    setOidcIssuerUrl('https://accounts.google.com');
-                                  }
-                                }}
-                                className="h-7 min-w-[160px] text-[11px]"
-                                options={Object.entries(OIDC_PRESET_LABELS).map(([k, label]) => ({
-                                  value: k,
-                                  label,
-                                }))}
-                              />
-                            )}
-                          </div>
-
-                          <input
-                            type="text"
-                            data-testid="sso-provider-name-input"
-                            value={ssoName}
-                            onChange={(e) => setSsoName(e.target.value)}
-                            placeholder={
-                              protocol === 'saml'
-                                ? 'Okta / Authentik SAML'
-                                : 'Keycloak / Google OIDC'
-                            }
-                            className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                          />
-
-                          {protocol === 'saml' ? (
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between">
-                                <label className="text-[11px] font-medium">
-                                  IdP Metadata XML (optional)
-                                </label>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  data-testid="sso-parse-metadata-btn"
-                                  onClick={() => void handleParseSamlXml()}
-                                >
-                                  Parse XML
-                                </Button>
-                              </div>
-                              <textarea
-                                rows={3}
-                                data-testid="sso-saml-metadata-input"
-                                value={samlMetadataXml}
-                                onChange={(e) => setSamlMetadataXml(e.target.value)}
-                                placeholder="Paste <EntityDescriptor ...> IdP metadata XML"
-                                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 font-mono text-[11px] outline-none"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              />
-                              <input
-                                type="text"
-                                data-testid="sso-saml-entity-id-input"
-                                value={samlEntityId}
-                                onChange={(e) => setSamlEntityId(e.target.value)}
-                                placeholder="IdP Entity ID (e.g. https://idp.example.com/metadata)"
-                                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              />
-                              <input
-                                type="url"
-                                data-testid="sso-saml-sso-url-input"
-                                value={samlSsoUrl}
-                                onChange={(e) => setSamlSsoUrl(e.target.value)}
-                                placeholder="IdP Single Sign-On URL"
-                                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              />
-                              <textarea
-                                rows={3}
-                                data-testid="sso-saml-cert-input"
-                                value={samlCertPem}
-                                onChange={(e) => setSamlCertPem(e.target.value)}
-                                placeholder="-----BEGIN CERTIFICATE----- ..."
-                                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 font-mono text-[11px] outline-none"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              />
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              <input
-                                type="url"
-                                data-testid="sso-oidc-issuer-input"
-                                value={oidcIssuerUrl}
-                                onChange={(e) => setOidcIssuerUrl(e.target.value)}
-                                placeholder="Issuer URL (e.g. https://accounts.google.com or https://keycloak.example.com/realms/main)"
-                                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              />
-                              <div className="grid grid-cols-2 gap-2">
-                                <input
-                                  type="text"
-                                  data-testid="sso-oidc-client-id-input"
-                                  value={oidcClientId}
-                                  onChange={(e) => setOidcClientId(e.target.value)}
-                                  placeholder="Client ID"
-                                  className="rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                                  style={{ borderColor: 'var(--yesson-border)' }}
-                                />
-                                <input
-                                  type="password"
-                                  data-testid="sso-oidc-client-secret-input"
-                                  value={oidcClientSecret}
-                                  onChange={(e) => setOidcClientSecret(e.target.value)}
-                                  placeholder="Client Secret (optional for PKCE)"
-                                  className="rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                                  style={{ borderColor: 'var(--yesson-border)' }}
-                                />
-                              </div>
-                              <input
-                                type="text"
-                                value={oidcScopes}
-                                onChange={(e) => setOidcScopes(e.target.value)}
-                                placeholder="openid email profile"
-                                className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                              />
-                            </div>
-                          )}
-
-                          <div className="flex justify-end">
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              data-testid="sso-provider-save-btn"
-                              disabled={submittingSso}
-                              onClick={() => void handleCreateSso()}
-                            >
-                              Save provider
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-
-                      {providers.length > 0 && (
-                        <div className="space-y-2">
-                          {providers.map((prov) => (
-                            <div
-                              key={prov.id}
-                              data-testid={`sso-provider-card-${prov.id}`}
-                              className="rounded-lg border p-3 space-y-2 text-[12px]"
-                              style={{ borderColor: 'var(--yesson-border)' }}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="font-semibold truncate">{prov.name}</span>
-                                  <span
-                                    className="rounded px-1.5 py-0.5 text-[10px] uppercase font-medium"
-                                    style={{
-                                      backgroundColor: 'var(--yesson-bg-subtle)',
-                                      color: 'var(--yesson-text-muted)',
-                                    }}
-                                  >
-                                    {prov.protocol === 'saml'
-                                      ? 'SAML 2.0'
-                                      : OIDC_PRESET_LABELS[prov.preset]}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <Switch
-                                    checked={prov.enabled}
-                                    onCheckedChange={async (checked) => {
-                                      const updated = await updateSsoProvider(
-                                        workspaceId,
-                                        prov.id,
-                                        { enabled: checked },
-                                        actorId,
-                                      );
-                                      setProviders((prev) =>
-                                        prev.map((p) => (p.id === prov.id ? updated : p)),
-                                      );
-                                    }}
-                                    ariaLabel={`Enable ${prov.name}`}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
-                                    aria-label={`Delete ${prov.name}`}
-                                    onClick={async () => {
-                                      await deleteSsoProvider(workspaceId, prov.id, actorId);
-                                      setProviders((prev) => prev.filter((p) => p.id !== prov.id));
-                                    }}
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </div>
-                              </div>
-                              <div
-                                className="grid gap-1 text-[11px]"
-                                style={{ color: 'var(--yesson-text-muted)' }}
-                              >
-                                {prov.protocol === 'saml' ? (
-                                  <>
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="truncate font-mono">
-                                        ACS URL: {prov.sp_acs_url}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
-                                        style={{ borderColor: 'var(--yesson-border)' }}
-                                        onClick={() => copyValue(`acs-${prov.id}`, prov.sp_acs_url)}
-                                      >
-                                        {copiedText === `acs-${prov.id}` ? (
-                                          <Check size={10} />
-                                        ) : (
-                                          <Copy size={10} />
-                                        )}
-                                        Copy
-                                      </button>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="truncate font-mono">
-                                        SP Metadata: {prov.sp_metadata_url}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
-                                        style={{ borderColor: 'var(--yesson-border)' }}
-                                        onClick={() =>
-                                          copyValue(`meta-${prov.id}`, prov.sp_metadata_url)
-                                        }
-                                      >
-                                        {copiedText === `meta-${prov.id}` ? (
-                                          <Check size={10} />
-                                        ) : (
-                                          <Copy size={10} />
-                                        )}
-                                        Copy
-                                      </button>
-                                    </div>
-                                  </>
-                                ) : (
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="truncate font-mono">
-                                      Callback URL: {prov.oidc_callback_url}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
-                                      style={{ borderColor: 'var(--yesson-border)' }}
-                                      onClick={() =>
-                                        copyValue(`cb-${prov.id}`, prov.oidc_callback_url)
-                                      }
-                                    >
-                                      {copiedText === `cb-${prov.id}` ? (
-                                        <Check size={10} />
-                                      ) : (
-                                        <Copy size={10} />
-                                      )}
-                                      Copy
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* SCIM 2.0 Provisioning */}
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                        <KeyRound size={14} />
-                        <span>SCIM 2.0 Provisioning</span>
-                      </div>
-                      <div
-                        className="rounded-lg border p-3.5 space-y-3"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span
-                            className="font-mono truncate"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            SCIM 2.0 Base URL: {scimBaseUrl}
-                          </span>
-                          <button
-                            type="button"
-                            className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer shrink-0"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                            onClick={() => copyValue('scim-url', scimBaseUrl)}
-                          >
-                            {copiedText === 'scim-url' ? <Check size={11} /> : <Copy size={11} />}
-                            Copy URL
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            data-testid="scim-token-name-input"
-                            value={scimTokenName}
-                            onChange={(e) => setScimTokenName(e.target.value)}
-                            placeholder="Token label (e.g. Okta / Authentik SCIM)"
-                            className="flex-1 rounded-md border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                          />
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            data-testid="scim-token-create-btn"
-                            disabled={submittingScim}
-                            onClick={() => void handleCreateScimToken()}
-                          >
-                            Generate token
-                          </Button>
-                        </div>
-
-                        {revealedScimToken && (
-                          <div
-                            data-testid="scim-token-revealed"
-                            className="rounded-md border p-2.5 space-y-1.5 text-[11px]"
-                            style={{
-                              borderColor: 'var(--yesson-accent)',
-                              backgroundColor: 'var(--yesson-accent-subtle)',
-                            }}
-                          >
-                            <div className="font-semibold">
-                              Copy your SCIM Bearer token now (shown once):
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <code className="truncate font-mono">{revealedScimToken}</code>
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 rounded border px-2 py-0.5 yesson-hover cursor-pointer shrink-0"
-                                style={{ borderColor: 'var(--yesson-border)' }}
-                                onClick={() => copyValue('scim-token', revealedScimToken)}
-                              >
-                                {copiedText === 'scim-token' ? (
-                                  <Check size={11} />
-                                ) : (
-                                  <Copy size={11} />
-                                )}
-                                Copy
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {scimTokens.length > 0 && (
-                          <div
-                            className="divide-y divide-[var(--yesson-border)] rounded-md border"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                          >
-                            {scimTokens.map((tok) => (
-                              <div
-                                key={tok.id}
-                                className="flex items-center justify-between gap-2 px-3 py-2 text-[12px]"
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-medium truncate">
-                                    {tok.name}{' '}
-                                    <span
-                                      className="font-mono text-[11px]"
-                                      style={{ color: 'var(--yesson-text-muted)' }}
-                                    >
-                                      ({tok.token_prefix}...)
-                                    </span>
-                                  </div>
-                                  <div
-                                    className="text-[10px]"
-                                    style={{ color: 'var(--yesson-text-muted)' }}
-                                  >
-                                    {tok.revoked_at
-                                      ? 'Revoked'
-                                      : tok.last_used_at
-                                        ? `Last used ${new Date(tok.last_used_at).toLocaleString()}`
-                                        : 'Never used'}
-                                  </div>
-                                </div>
-                                {!tok.revoked_at && (
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={async () => {
-                                      const revoked = await revokeScimToken(
-                                        workspaceId,
-                                        tok.id,
-                                        actorId,
-                                      );
-                                      setScimTokens((prev) =>
-                                        prev.map((item) => (item.id === tok.id ? revoked : item)),
-                                      );
-                                    }}
-                                  >
-                                    Revoke
-                                  </Button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </AdvancedDisclosure>
     </div>
   );
 }

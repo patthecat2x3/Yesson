@@ -1850,6 +1850,15 @@ export function SettingsModal({
                   initialPolicy={workspaceSecurityPolicy}
                   onPolicyUpdated={onWorkspaceSecurityPolicyChange}
                   onNavigateTab={(nextTab) => setTab(nextTab)}
+                  isLocalOnlyMode={isLocalOnlyMode}
+                  onConnectServer={
+                    onConnectServer
+                      ? () => {
+                          onClose();
+                          onConnectServer();
+                        }
+                      : undefined
+                  }
                 />
               </section>
             )}

@@ -280,18 +280,27 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
         /Upgrade|Billing|Enterprise Plan|Seat limit|Notion AI/i,
       );
 
-      // All 5 tier preset cards render, Medium active by default on fresh workspace
+      // Protection Level dropdown + `?` measures popup render cleanly; Medium active by default
       await expect(page.getByTestId('security-preset-selector')).toBeVisible();
-      for (const presetId of ['local_only', 'low', 'medium', 'high', 'extreme']) {
-        await expect(page.getByTestId(`security-preset-card-${presetId}`)).toBeVisible();
-      }
-      await expect(page.getByTestId('security-preset-card-medium')).toHaveAttribute(
-        'aria-pressed',
-        'true',
+      await expect(page.getByTestId('security-preset-select')).toBeVisible();
+      await expect(page.getByTestId('security-preset-select')).toContainText(
+        'Medium (Recommended)',
       );
       await expect(page.getByTestId('security-custom-overrides-badge')).toHaveCount(0);
 
-      // All 5 UI categories & all 31 controls render with valid effective source badges
+      // `?` popup shows included measures for active preset + comparison view
+      await page.getByTestId('security-preset-help-btn').click();
+      await expect(page.getByTestId('security-preset-help-popover')).toBeVisible();
+      await expect(page.getByTestId('security-preset-help-popover')).toContainText(
+        'Medium (Recommended)',
+      );
+      await page.getByTestId('security-preset-compare-btn').click();
+      await expect(page.getByTestId('security-preset-compare-list')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('security-preset-help-popover')).toHaveCount(0);
+
+      // Expand Advanced security controls (31) -> all 5 categories & 31 controls render with valid source badges
+      await page.getByTestId('security-advanced-controls-trigger').click();
       for (const catId of [
         'auth_mfa_sso_scim',
         'network_tls_cors_ip_egress',
@@ -323,35 +332,31 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
       await expect(page.locator('[data-testid^="security-control-row-"]')).toHaveCount(31);
 
       // -----------------------------------------------------------------------
-      // Step 3: Preset Switching (Low -> Exposure Warnings, High -> Persist Reload)
+      // Step 3: Preset Switching via Dropdown (Low -> Exposure Warnings, High -> Persist Reload)
       // -----------------------------------------------------------------------
-      await page.getByTestId('security-preset-card-low').click();
-      await expect(page.getByTestId('security-preset-card-low')).toHaveAttribute(
-        'aria-pressed',
-        'true',
-        { timeout: 10_000 },
-      );
+      await page.getByTestId('security-preset-select').click();
+      await page.getByTestId('security-preset-select-option-low').click();
+      await expect(page.getByTestId('security-preset-select')).toContainText('Low', {
+        timeout: 10_000,
+      });
       await expect(page.getByTestId('security-exposure-banner')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId('security-warning-mfa_disabled_for_admins')).toBeVisible();
 
       // Switch to High preset -> verify live warnings & persistence across full page reload
-      await page.getByTestId('security-preset-card-high').click();
-      await expect(page.getByTestId('security-preset-card-high')).toHaveAttribute(
-        'aria-pressed',
-        'true',
-        { timeout: 10_000 },
-      );
+      await page.getByTestId('security-preset-select').click();
+      await page.getByTestId('security-preset-select-option-high').click();
+      await expect(page.getByTestId('security-preset-select')).toContainText('High', {
+        timeout: 10_000,
+      });
       await expect(page.getByTestId('security-exposure-banner')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId('security-warning-missing_usercontent_origin')).toBeVisible();
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
       await openSecuritySettings(page);
-      await expect(page.getByTestId('security-preset-card-high')).toHaveAttribute(
-        'aria-pressed',
-        'true',
-        { timeout: 10_000 },
-      );
+      await expect(page.getByTestId('security-preset-select')).toContainText('High', {
+        timeout: 10_000,
+      });
 
       // -----------------------------------------------------------------------
       // Step 4: Custom Override Tracking & 1-Click Reset-to-Preset
@@ -369,6 +374,7 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
       await expect(page.getByTestId('security-custom-overrides-badge')).toHaveText(
         'Custom (1 override from High)',
       );
+      await page.getByTestId('security-advanced-controls-trigger').click();
       await expect(page.getByTestId('security-control-source-disable_export')).toHaveText(
         'Workspace',
       );
@@ -482,9 +488,11 @@ test.describe('TC-M14: Consolidated Security Settings UI, 5-Tier Presets, Overri
       await expect(remotePage.getByTestId('workspace-topbar')).toBeVisible({ timeout: 15_000 });
 
       await openSecuritySettings(remotePage);
-      await expect(remotePage.getByTestId('security-preset-card-local_only')).toBeDisabled({
-        timeout: 10_000,
-      });
+      await remotePage.getByTestId('security-preset-select').click();
+      await expect(remotePage.getByTestId('security-preset-select-option-local_only')).toBeDisabled(
+        { timeout: 10_000 },
+      );
+      await remotePage.keyboard.press('Escape');
       await expect(remotePage.getByTestId('security-preset-local-only-reason')).toBeVisible();
       await expect(remotePage.getByTestId('security-preset-local-only-reason')).toContainText(
         /remote|loopback/i,

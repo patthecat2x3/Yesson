@@ -53,6 +53,83 @@ export interface SecurityUiCategoryDefinition {
   hostManagedNote?: string;
 }
 
+export interface SecurityPresetMeasures {
+  label: string;
+  dropdownLabel: string;
+  tagline: string;
+  recommendedFor: string;
+  measures: readonly string[];
+}
+
+export const SECURITY_PRESET_MEASURES: Readonly<Record<SecurityPreset, SecurityPresetMeasures>> = {
+  local_only: {
+    label: 'Local-only',
+    dropdownLabel: 'Local-only',
+    tagline: 'Accessible only on this device with no network access.',
+    recommendedFor: 'Personal notes on one computer',
+    measures: [
+      'Stays on this computer — external network connections are blocked',
+      'Public web links and external remote APIs are turned off',
+      'No cloud sync or remote sign-in required',
+    ],
+  },
+  low: {
+    label: 'Low',
+    dropdownLabel: 'Low',
+    tagline: 'Relaxed sign-in and sharing for a trusted private network.',
+    recommendedFor: 'Home network or trusted small group',
+    measures: [
+      'Account sign-in required with long stay-signed-in sessions (14d idle)',
+      'Two-factor authentication (2FA) is optional',
+      'Public page links, external guests, and exports are allowed',
+      'Basic protection against unsafe outbound web requests',
+    ],
+  },
+  medium: {
+    label: 'Medium',
+    dropdownLabel: 'Medium (Recommended)',
+    tagline: 'Balanced everyday security for self-hosted teams.',
+    recommendedFor: 'Most self-hosted teams and personal servers',
+    measures: [
+      'Encrypted HTTPS connections and strict browser request protection',
+      'Two-factor authentication (2FA) required for workspace admins',
+      'Sessions expire after 7 days of inactivity (30 days max)',
+      'Short-lived download links for uploaded files (15 minutes)',
+      'Public links, guests, and exports stay available unless turned off',
+    ],
+  },
+  high: {
+    label: 'High',
+    dropdownLabel: 'High',
+    tagline: 'Strict access controls for sensitive organizations.',
+    recommendedFor: 'Companies and sensitive team workspaces',
+    measures: [
+      'Two-factor authentication (2FA) required for every member',
+      'Shorter sessions (24 hours idle, 7 days max)',
+      'Public web links and external guest invites are disabled',
+      'Outbound connections restricted to approved domains only',
+      'Isolated file hosting, verified email domains, and extended audit history',
+    ],
+  },
+  extreme: {
+    label: 'Extreme',
+    dropdownLabel: 'Extreme',
+    tagline: 'Maximum lockdown for regulated environments.',
+    recommendedFor: 'Regulated or high-security deployments',
+    measures: [
+      'Two-factor authentication (2FA) required for everyone; 4-hour idle timeout',
+      'Public links, guests, exports, and cross-workspace copies are disabled',
+      'All outbound network requests are blocked by default',
+      'External APIs and custom HTML embeds are turned off',
+      'Strictest rate limits and immutable long-term audit logs',
+    ],
+  },
+};
+
+export function getSecurityPresetMeasures(preset: SecurityPreset): SecurityPresetMeasures {
+  return SECURITY_PRESET_MEASURES[preset];
+}
+
 export const SECURITY_UI_CATEGORIES: readonly SecurityUiCategoryDefinition[] = [
   {
     id: 'auth_mfa_sso_scim',
