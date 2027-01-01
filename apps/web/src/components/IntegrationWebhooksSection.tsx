@@ -162,7 +162,7 @@ export function IntegrationWebhooksSection({
       setDescription('');
       setShowCreate(false);
       onSecretRevealed({
-        label: 'Webhook Signing Secret (HMAC-SHA256)',
+        label: 'Webhook signing secret',
         value: res.signing_secret,
         appName,
       });
@@ -194,7 +194,7 @@ export function IntegrationWebhooksSection({
     try {
       const rotated = await rotateWebhookSecret(workspaceId, appId, sub.id, actorId);
       onSecretRevealed({
-        label: 'Rotated Webhook Signing Secret (HMAC-SHA256)',
+        label: 'Rotated webhook signing secret',
         value: rotated.signing_secret,
         appName,
       });

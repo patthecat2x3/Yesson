@@ -1115,7 +1115,9 @@ export function DrAndModeSwitchPanel({
             options={[
               {
                 value: '',
-                label: `Latest verified snapshot (${backups[0]?.id ?? 'none yet'})`,
+                label: backups[0]
+                  ? `Latest verified snapshot (${backups[0].id} · ${backups[0].verified ? 'SHA-256 OK' : 'INVALID'})`
+                  : 'Latest verified snapshot (none yet)',
               },
               ...backups.map((b) => ({
                 value: b.id,

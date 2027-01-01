@@ -312,8 +312,7 @@ export function PageAnalyticsPopover({
                 <BarChart
                   data={chartData}
                   margin={{ top: 8, right: 6, left: 6, bottom: 2 }}
-                  barCategoryGap="22%"
-                  barGap={2}
+                  barCategoryGap={days === 7 ? '28%' : days === 30 ? '14%' : '6%'}
                 >
                   <XAxis
                     dataKey="label"
@@ -323,7 +322,7 @@ export function PageAnalyticsPopover({
                     interval="preserveStartEnd"
                   />
                   <Tooltip
-                    cursor={{ fill: 'var(--yesson-bg-hover)' }}
+                    cursor={{ fill: 'var(--yesson-bg-hover)', stroke: 'none' }}
                     wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
                     allowEscapeViewBox={{ x: false, y: false }}
                     content={<PageAnalyticsTooltip />}
@@ -331,16 +330,20 @@ export function PageAnalyticsPopover({
                   <Bar
                     dataKey="views"
                     name="Views"
+                    stackId="activity"
                     fill="#2383e2"
+                    stroke="none"
                     radius={[3, 3, 0, 0]}
-                    maxBarSize={14}
+                    maxBarSize={18}
                   />
                   <Bar
                     dataKey="edits"
                     name="Edits"
+                    stackId="activity"
                     fill="#10b981"
+                    stroke="none"
                     radius={[3, 3, 0, 0]}
-                    maxBarSize={14}
+                    maxBarSize={18}
                   />
                 </BarChart>
               </ResponsiveContainer>

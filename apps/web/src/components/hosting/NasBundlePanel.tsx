@@ -1,5 +1,5 @@
 import type { SecurityPreset } from '@yesson/contracts';
-import { Button, Input, Select, SettingRow, Switch, Tabs } from '@yesson/ui';
+import { Button, HelpTip, Input, Select, SettingRow, Switch, Tabs } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -80,7 +80,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         garageRpcSecret: generateRandomHex(32),
       },
     }));
-    onNotify('Regenerated fresh 32-byte cryptographic secrets');
+    onNotify('Regenerated fresh security keys');
   };
 
   const handleCopy = async (text: string, label: string) => {
@@ -167,9 +167,13 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             <div>
               <label
                 htmlFor={`${idPrefix}-nas-usercontent-domain`}
-                className="mb-1 block text-xs font-medium"
+                className="mb-1 flex items-center gap-1 text-xs font-medium"
               >
-                Isolated user-content origin
+                <span>File &amp; media domain</span>
+                <HelpTip
+                  content="Serves uploaded files from a separate origin so user attachments stay isolated from workspace cookies."
+                  ariaLabel="About isolated file domain"
+                />
               </label>
               <Input
                 id={`${idPrefix}-nas-usercontent-domain`}
@@ -324,7 +328,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         >
           <SettingRow
             title="Enable Valkey cache"
-            description="Optional for multi-replica realtime sync and distributed rate limits (omit on single-node NAS to save RAM)."
+            description="Optional for multi-server deployments. Leave off on a single NAS to save memory."
             control={
               <Switch
                 checked={config.enableValkey}
@@ -337,8 +341,8 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             }
           />
           <SettingRow
-            title="Enable remote MCP"
-            description="Exposes Streamable HTTP MCP under /mcp with OAuth 2.1 and page-level access control."
+            title="Enable remote AI access (MCP)"
+            description="Lets external AI assistants connect securely with workspace permissions."
             control={
               <Switch
                 checked={config.enableMcp}

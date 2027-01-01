@@ -37,6 +37,7 @@ import {
   RAG_CLOUD_PRESETS,
   RAG_LOCAL_OLLAMA_PRESET,
   type RagCloudPresetId,
+  replaceCloudPresetDomain,
   startRagBackfill,
   updateRagProviderConfig,
   validateRagAdminFormDraft,
@@ -279,6 +280,7 @@ export function SearchRagAdminPanel({
     setEmbeddingBaseUrl(RAG_LOCAL_OLLAMA_PRESET.baseUrl);
     setEmbeddingModel(RAG_LOCAL_OLLAMA_PRESET.model);
     setEmbeddingDimensions(String(RAG_LOCAL_OLLAMA_PRESET.dimensions));
+    setAllowedDomainsText((prev) => replaceCloudPresetDomain(prev, null));
     setStatusMessage(null);
     setErrorMessage(null);
   };
@@ -291,13 +293,7 @@ export function SearchRagAdminPanel({
     setEmbeddingBaseUrl(preset.baseUrl);
     setEmbeddingModel(preset.model);
     setEmbeddingDimensions(String(preset.dimensions));
-    if (preset.allowedDomain) {
-      const existing = parseAllowedDomainsInput(allowedDomainsText);
-      const merged = existing.includes(preset.allowedDomain)
-        ? existing
-        : [...existing, preset.allowedDomain];
-      setAllowedDomainsText(formatAllowedDomainsInput(merged));
-    }
+    setAllowedDomainsText((prev) => replaceCloudPresetDomain(prev, preset.allowedDomain));
     setDisableExternalEmbeddings(false);
     setStatusMessage(null);
     setErrorMessage(null);
@@ -311,6 +307,9 @@ export function SearchRagAdminPanel({
       applyOllamaPreset();
     } else if (!nextEnabled) {
       setEmbeddingMode('disabled');
+      setAllowedDomainsText(formatAllowedDomainsInput(config.egress_policy.allowed_domains));
+      setAllowExternalEgress(config.egress_policy.allow_external_egress);
+      setAdminConsentAcknowledged(config.egress_policy.admin_consent_acknowledged);
     }
   };
 
@@ -535,16 +534,11 @@ export function SearchRagAdminPanel({
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <Badge variant={config.enabled ? 'ok' : 'neutral'} dot data-testid="rag-status-badge">
-              {savedStatusLabel}
+          {isDirty && !isReadOnlyLocalMode && (
+            <Badge variant="warn" data-testid="rag-unsaved-badge">
+              Unsaved changes
             </Badge>
-            {isDirty && !isReadOnlyLocalMode && (
-              <Badge variant="warn" data-testid="rag-unsaved-badge">
-                Unsaved changes
-              </Badge>
-            )}
-          </div>
+          )}
         </div>
 
         <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -605,8 +599,11 @@ export function SearchRagAdminPanel({
       {!isReadOnlyLocalMode && (
         <SettingSection
           title={
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
               <span>Meaning-based search (optional)</span>
+              <Badge variant={config.enabled ? 'ok' : 'neutral'} dot data-testid="rag-status-badge">
+                {savedStatusLabel}
+              </Badge>
               <HelpTip
                 content="Finds related notes by concept even when you don't type the exact words. Off by default with zero external network calls."
                 ariaLabel="About meaning-based search"

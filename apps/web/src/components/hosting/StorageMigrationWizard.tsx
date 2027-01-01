@@ -5,7 +5,7 @@ import type {
   StorageMigrationJob,
   StorageTargetConfig,
 } from '@yesson/contracts';
-import { Button, Select, Switch } from '@yesson/ui';
+import { Button, HelpTip, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -349,7 +349,7 @@ export function StorageMigrationWizard({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Active Redacted URI
+                Active Storage Location
               </div>
               <div className="mt-0.5 truncate font-mono">
                 {activeStorage?.redacted_uri ?? 'Connect to inspect'}
@@ -565,8 +565,15 @@ export function StorageMigrationWizard({
             </div>
 
             <div>
-              <label htmlFor={`${idPrefix}-s3-ak`} className="mb-1 block text-[11px] font-medium">
-                Access Key ID (Encrypted at Rest, Never Logged)
+              <label
+                htmlFor={`${idPrefix}-s3-ak`}
+                className="mb-1 flex items-center gap-1 text-[11px] font-medium"
+              >
+                <span>Access Key ID</span>
+                <HelpTip
+                  content="Stored encrypted at rest and never written to server logs."
+                  ariaLabel="About Access Key ID security"
+                />
               </label>
               <input
                 id={`${idPrefix}-s3-ak`}
@@ -586,8 +593,15 @@ export function StorageMigrationWizard({
             </div>
 
             <div>
-              <label htmlFor={`${idPrefix}-s3-sk`} className="mb-1 block text-[11px] font-medium">
-                Secret Access Key (Encrypted at Rest, Never Logged)
+              <label
+                htmlFor={`${idPrefix}-s3-sk`}
+                className="mb-1 flex items-center gap-1 text-[11px] font-medium"
+              >
+                <span>Secret Access Key</span>
+                <HelpTip
+                  content="Stored encrypted at rest and never written to server logs."
+                  ariaLabel="About Secret Access Key security"
+                />
               </label>
               <input
                 id={`${idPrefix}-s3-sk`}
@@ -635,9 +649,13 @@ export function StorageMigrationWizard({
             <div>
               <label
                 htmlFor={`${idPrefix}-gd-token`}
-                className="mb-1 block text-[11px] font-medium"
+                className="mb-1 flex items-center gap-1 text-[11px] font-medium"
               >
-                OAuth Access Token (Encrypted at Rest, Redacted)
+                <span>OAuth Access Token</span>
+                <HelpTip
+                  content="Stored encrypted at rest and redacted from all logs and responses."
+                  ariaLabel="About OAuth token security"
+                />
               </label>
               <input
                 id={`${idPrefix}-gd-token`}
@@ -688,7 +706,11 @@ export function StorageMigrationWizard({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <ShieldCheck size={13} aria-hidden="true" />
-            SHA-256 readback verified on every live migration
+            <span>Every transferred file is verified automatically</span>
+            <HelpTip
+              content="Checks every file's SHA-256 checksum on readback before unlocking storage cutover."
+              ariaLabel="About transfer verification"
+            />
           </span>
         </div>
       </section>
@@ -1040,7 +1062,7 @@ export function StorageMigrationWizard({
                       {j.source_driver} → {j.destination_driver}
                     </td>
                     <td className="py-1.5 pr-3 text-[11px]">
-                      {j.dry_run ? 'Dry-Run' : 'Live --verify'}
+                      {j.dry_run ? 'Dry-run' : 'Verified live'}
                     </td>
                     <td className="py-1.5 pr-3 font-mono text-[11px]">
                       {j.verified}/{j.total_scanned} · {j.failed} failed

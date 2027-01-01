@@ -1,5 +1,5 @@
 import type { ImportJob } from '@yesson/contracts';
-import { Button, Checkbox } from '@yesson/ui';
+import { Button, Checkbox, HelpTip } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -307,11 +307,15 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   return (
     <div data-testid="notion-import-panel" className="space-y-5">
       <div>
-        <h3 className="text-sm font-medium">Import into your workspace</h3>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-sm font-medium">Import into your workspace</h3>
+          <HelpTip
+            content="Preserves pages, databases, relations, formulas, media, mentions, and comments. Unsupported third-party blocks are skipped cleanly and listed in the import report."
+            ariaLabel="About workspace imports"
+          />
+        </div>
         <p className="mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
-          Import Notion exports, Obsidian Markdown vaults, or HTML files with pages, databases,
-          relations, formulas, media, mentions, and comments preserved. Unsupported third-party
-          blocks are skipped cleanly and logged in the import report.
+          Bring in Notion exports, Obsidian Markdown vaults, or standalone HTML files.
         </p>
       </div>
 

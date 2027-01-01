@@ -316,11 +316,14 @@ export function SettingsModal({
       onRefreshStatusRef.current();
     } else if (initialTab === 'mcp') {
       setTab('connections');
+      if (isLocalOnlyMode) {
+        setShowServerTabsInLocal(true);
+      }
     } else {
       setTab(initialTab);
     }
     setWsNameDraft(workspaceNameRef.current);
-  }, [open, initialTab]);
+  }, [open, initialTab, isLocalOnlyMode]);
 
   const navEntries = useMemo<NavEntry[]>(() => {
     const entries: NavEntry[] = [

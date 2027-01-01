@@ -1,5 +1,5 @@
 import { isUuidV7, type WorkspaceRetentionPolicy } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Button, HelpTip, Switch } from '@yesson/ui';
 import { Check, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -125,11 +125,13 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
         <div className="flex items-center gap-1.5 font-semibold text-sm">
           <Trash2 size={15} />
           <span>Data Retention &amp; Trash Auto-Purge</span>
+          <HelpTip
+            content="By default, deleted pages remain in Trash indefinitely. Enable automatic cleanup only if your organization requires a fixed retention window."
+            ariaLabel="About Trash retention"
+          />
         </div>
         <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-          By default, Yesson preserves all deleted pages in Trash indefinitely with zero artificial
-          retention limits. Enable optional automatic Trash purging below if required by your
-          organization&apos;s compliance policy.
+          Deleted pages stay in Trash until manually removed, unless automatic cleanup is enabled.
         </p>
       </div>
 

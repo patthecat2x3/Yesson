@@ -124,29 +124,28 @@ export interface RagDraftComparisonInput {
 export function isRagDraftDirty(saved: RagProviderConfig, draft: RagDraftComparisonInput): boolean {
   if (draft.enabled !== saved.enabled) return true;
   if (draft.embeddingMode !== saved.embedding_mode) return true;
-  if (draft.embeddingBaseUrl.trim() !== (saved.embedding_base_url ?? '')) return true;
-  if (draft.embeddingModel.trim() !== (saved.embedding_model ?? '')) return true;
-  const savedDims = saved.embedding_dimensions ? String(saved.embedding_dimensions) : '768';
-  if (draft.embeddingMode !== 'disabled' && draft.embeddingDimensions.trim() !== savedDims) {
-    return true;
+  if (draft.embeddingMode !== 'disabled') {
+    if (draft.embeddingBaseUrl.trim() !== (saved.embedding_base_url ?? '')) return true;
+    if (draft.embeddingModel.trim() !== (saved.embedding_model ?? '')) return true;
+    const savedDims = saved.embedding_dimensions ? String(saved.embedding_dimensions) : '768';
+    if (draft.embeddingDimensions.trim() !== savedDims) return true;
+    if (draft.embeddingApiKeyDraft.trim().length > 0 || draft.clearEmbeddingApiKey) return true;
   }
-  if (draft.embeddingApiKeyDraft.trim().length > 0 || draft.clearEmbeddingApiKey) return true;
 
   if (draft.rerankMode !== saved.rerank_mode) return true;
-  if (draft.rerankBaseUrl.trim() !== (saved.rerank_base_url ?? '')) return true;
-  if (draft.rerankModel.trim() !== (saved.rerank_model ?? '')) return true;
-  if (draft.rerankApiKeyDraft.trim().length > 0 || draft.clearRerankApiKey) return true;
+  if (draft.rerankMode !== 'disabled') {
+    if (draft.rerankBaseUrl.trim() !== (saved.rerank_base_url ?? '')) return true;
+    if (draft.rerankModel.trim() !== (saved.rerank_model ?? '')) return true;
+    if (draft.rerankApiKeyDraft.trim().length > 0 || draft.clearRerankApiKey) return true;
+  }
 
   if (draft.vectorStoreKind !== saved.vector_store_kind) return true;
-  if (draft.vectorStoreUrl.trim() !== (saved.vector_store_url ?? '')) return true;
-  const savedCollection = saved.vector_store_collection ?? 'yesson_rag_chunks';
-  if (
-    draft.vectorStoreKind === 'qdrant' &&
-    draft.vectorStoreCollection.trim() !== savedCollection
-  ) {
-    return true;
+  if (draft.vectorStoreKind === 'qdrant') {
+    if (draft.vectorStoreUrl.trim() !== (saved.vector_store_url ?? '')) return true;
+    const savedCollection = saved.vector_store_collection ?? 'yesson_rag_chunks';
+    if (draft.vectorStoreCollection.trim() !== savedCollection) return true;
+    if (draft.vectorStoreApiKeyDraft.trim().length > 0 || draft.clearVectorStoreApiKey) return true;
   }
-  if (draft.vectorStoreApiKeyDraft.trim().length > 0 || draft.clearVectorStoreApiKey) return true;
 
   if (draft.allowExternalEgress !== saved.egress_policy.allow_external_egress) return true;
   if (draft.adminConsentAcknowledged !== saved.egress_policy.admin_consent_acknowledged) {
@@ -164,6 +163,24 @@ export function isRagDraftDirty(saved: RagProviderConfig, draft: RagDraftCompari
   if (draftOptOut !== savedOptOut) return true;
 
   return false;
+}
+
+export function replaceCloudPresetDomain(
+  currentDomainsText: string,
+  nextAllowedDomain: string | null,
+): string {
+  const knownPresetDomains = new Set(
+    Object.values(RAG_CLOUD_PRESETS)
+      .map((p) => p.allowedDomain)
+      .filter((d): d is string => Boolean(d)),
+  );
+  const customOnly = parseAllowedDomainsInput(currentDomainsText).filter(
+    (d) => !knownPresetDomains.has(d),
+  );
+  if (nextAllowedDomain && !customOnly.includes(nextAllowedDomain)) {
+    customOnly.push(nextAllowedDomain);
+  }
+  return formatAllowedDomainsInput(customOnly);
 }
 
 export async function detectLocalOllama(

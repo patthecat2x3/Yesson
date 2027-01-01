@@ -389,9 +389,12 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await expect(page.getByTestId('security-preset-help-popover')).toBeVisible();
     await assertGeometryAndCopyClean(page, 'Interactive Security ? Popup (Dark 1440)');
     await maybeCapture(page, '23-security-interactive-help-dark-1440.png');
+    await page.getByTestId('security-preset-compare-btn').click();
+    await expect(page.getByTestId('security-preset-compare-list')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Interactive Security ? Popup Compare (Dark 1440)');
     await page.keyboard.press('Escape');
 
-    // Interactive Search & Indexing: Simple view (toggle ON -> Ollama / Cloud presets + Unsaved badge) & Advanced view
+    // Interactive Search & Indexing: Simple view (toggle ON -> toggle OFF clears dirty -> Cloud preset + error guard) & Advanced view
     await page.getByTestId('settings-tab-search-rag').click();
     await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Ready');
     await page.getByTestId('rag-enabled-switch').click();
@@ -399,6 +402,20 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await expect(page.getByTestId('rag-preset-ollama')).toBeVisible();
     await assertGeometryAndCopyClean(page, 'Interactive Search & Indexing Simple (Dark 1440)');
     await maybeCapture(page, '25-search-rag-interactive-simple-dark-1440.png');
+
+    // Toggle back OFF -> unsaved badge must clear cleanly
+    await page.getByTestId('rag-enabled-switch').click();
+    await expect(page.getByTestId('rag-unsaved-badge')).toHaveCount(0);
+
+    // Toggle ON -> switch to Cloud provider -> verify validation error when saving without consent
+    await page.getByTestId('rag-enabled-switch').click();
+    await page.getByTestId('rag-preset-cloud').click();
+    await expect(page.getByTestId('rag-cloud-provider-select')).toBeVisible();
+    await expect(page.getByTestId('rag-simple-consent-switch')).toBeVisible();
+    await page.getByTestId('rag-save-config-btn').click();
+    await expect(page.getByTestId('rag-config-error')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Interactive Search & Indexing Cloud (Dark 1440)');
+    await maybeCapture(page, '27-search-rag-interactive-cloud-dark-1440.png');
 
     await page.getByTestId('rag-advanced-settings-trigger').click();
     await expect(page.getByTestId('rag-embedding-base-url')).toBeVisible();

@@ -11,6 +11,7 @@ import {
   parseAllowedDomainsInput,
   RAG_CLOUD_PRESETS,
   RAG_LOCAL_OLLAMA_PRESET,
+  replaceCloudPresetDomain,
   validateRagAdminFormDraft,
 } from './rag';
 
@@ -189,7 +190,23 @@ describe('P-M19-03: Search & RAG Admin UI Helpers & R1 Zero-Embedded-AI Guard', 
       optedOutTeamspaceIds: [],
     };
     expect(isRagDraftDirty(saved, cleanDraft)).toBe(false);
+    // Toggling ON then back OFF must not stay falsely dirty because of stale hidden URL/model fields
+    expect(
+      isRagDraftDirty(saved, {
+        ...cleanDraft,
+        embeddingBaseUrl: 'http://127.0.0.1:11434/v1',
+        embeddingModel: 'nomic-embed-text',
+      }),
+    ).toBe(false);
     expect(isRagDraftDirty(saved, { ...cleanDraft, enabled: true })).toBe(true);
     expect(isRagDraftDirty(saved, { ...cleanDraft, optedOutTeamspaceIds: ['ts-1'] })).toBe(true);
+
+    // Switching cloud presets swaps built-in preset domains without dropping custom user domains
+    const afterOpenAi = replaceCloudPresetDomain('custom.internal.corp', 'api.openai.com');
+    expect(afterOpenAi).toBe('custom.internal.corp, api.openai.com');
+    const afterVoyage = replaceCloudPresetDomain(afterOpenAi, 'api.voyageai.com');
+    expect(afterVoyage).toBe('custom.internal.corp, api.voyageai.com');
+    const afterOllama = replaceCloudPresetDomain(afterVoyage, null);
+    expect(afterOllama).toBe('custom.internal.corp');
   });
 });

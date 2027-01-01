@@ -542,7 +542,7 @@ export function ChartView({
                       : {})}
                   />
                   <Tooltip
-                    cursor={{ fill: 'var(--yesson-bg-hover)' }}
+                    cursor={{ fill: 'var(--yesson-bg-hover)', stroke: 'none' }}
                     contentStyle={{
                       backgroundColor: 'var(--yesson-bg-elevated)',
                       border: '1px solid var(--yesson-border)',
@@ -614,7 +614,7 @@ export function ChartView({
                       : {})}
                   />
                   <Tooltip
-                    cursor={{ fill: 'var(--yesson-bg-hover)' }}
+                    cursor={{ fill: 'var(--yesson-bg-hover)', stroke: 'none' }}
                     contentStyle={{
                       backgroundColor: 'var(--yesson-bg-elevated)',
                       border: '1px solid var(--yesson-border)',

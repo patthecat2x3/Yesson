@@ -1,4 +1,4 @@
-import { Button, HelpTip, Select, Switch, Tabs } from '@yesson/ui';
+import { AdvancedDisclosure, Button, HelpTip, Select, Switch, Tabs } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -556,76 +556,89 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-subtle)',
-                  borderColor: 'var(--yesson-border)',
-                }}
-              >
-                <div>
-                  <p className="text-xs font-semibold">2 GiB Swapfile</p>
-                  <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Prevents OOM spikes on 1–2 GiB VPS
-                  </p>
+            <AdvancedDisclosure
+              label="Advanced server options"
+              description="Swap memory, Valkey cache & remote MCP"
+              count={3}
+              data-testid="vps-advanced-options"
+            >
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div
+                  className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                    borderColor: 'var(--yesson-border)',
+                  }}
+                >
+                  <div>
+                    <div className="flex items-center gap-1">
+                      <p className="text-xs font-semibold">2 GiB swap memory</p>
+                      <HelpTip
+                        content="Adds disk swap space so small 1–2 GiB servers handle peak loads without crashing."
+                        ariaLabel="About swap memory"
+                      />
+                    </div>
+                    <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      Recommended on 1–2 GiB VPS
+                    </p>
+                  </div>
+                  <Switch
+                    checked={vpsConfig.installSwap}
+                    onCheckedChange={(checked) =>
+                      setVpsConfig((prev) => ({ ...prev, installSwap: checked }))
+                    }
+                    ariaLabel="Create 2 GiB swapfile"
+                    data-testid="vps-swap-switch"
+                  />
                 </div>
-                <Switch
-                  checked={vpsConfig.installSwap}
-                  onCheckedChange={(checked) =>
-                    setVpsConfig((prev) => ({ ...prev, installSwap: checked }))
-                  }
-                  ariaLabel="Create 2 GiB swapfile"
-                  data-testid="vps-swap-switch"
-                />
-              </div>
 
-              <div
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-subtle)',
-                  borderColor: 'var(--yesson-border)',
-                }}
-              >
-                <div>
-                  <p className="text-xs font-semibold">Valkey 8 Cache</p>
-                  <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Optional multi-replica sync
-                  </p>
+                <div
+                  className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                    borderColor: 'var(--yesson-border)',
+                  }}
+                >
+                  <div>
+                    <p className="text-xs font-semibold">Valkey cache</p>
+                    <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      Optional for multi-server sync
+                    </p>
+                  </div>
+                  <Switch
+                    checked={vpsConfig.enableValkey}
+                    onCheckedChange={(checked) =>
+                      setVpsConfig((prev) => ({ ...prev, enableValkey: checked }))
+                    }
+                    ariaLabel="Enable Valkey on VPS"
+                    data-testid="vps-valkey-switch"
+                  />
                 </div>
-                <Switch
-                  checked={vpsConfig.enableValkey}
-                  onCheckedChange={(checked) =>
-                    setVpsConfig((prev) => ({ ...prev, enableValkey: checked }))
-                  }
-                  ariaLabel="Enable Valkey on VPS"
-                  data-testid="vps-valkey-switch"
-                />
-              </div>
 
-              <div
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5"
-                style={{
-                  backgroundColor: 'var(--yesson-bg-subtle)',
-                  borderColor: 'var(--yesson-border)',
-                }}
-              >
-                <div>
-                  <p className="text-xs font-semibold">Remote MCP</p>
-                  <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Streamable HTTP + OAuth 2.1
-                  </p>
+                <div
+                  className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                    borderColor: 'var(--yesson-border)',
+                  }}
+                >
+                  <div>
+                    <p className="text-xs font-semibold">Remote AI access (MCP)</p>
+                    <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                      Connect external AI assistants
+                    </p>
+                  </div>
+                  <Switch
+                    checked={vpsConfig.enableMcp}
+                    onCheckedChange={(checked) =>
+                      setVpsConfig((prev) => ({ ...prev, enableMcp: checked }))
+                    }
+                    ariaLabel="Enable MCP on VPS"
+                    data-testid="vps-mcp-switch"
+                  />
                 </div>
-                <Switch
-                  checked={vpsConfig.enableMcp}
-                  onCheckedChange={(checked) =>
-                    setVpsConfig((prev) => ({ ...prev, enableMcp: checked }))
-                  }
-                  ariaLabel="Enable MCP on VPS"
-                  data-testid="vps-mcp-switch"
-                />
               </div>
-            </div>
+            </AdvancedDisclosure>
           </div>
         )}
 
@@ -1026,36 +1039,42 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               )}
             </div>
 
-            <div
-              className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5"
-              style={{
-                backgroundColor: 'var(--yesson-bg-subtle)',
-                borderColor: 'var(--yesson-border)',
-              }}
+            <AdvancedDisclosure
+              label="Advanced host security"
+              description="Restrict host administration to this computer"
+              data-testid="tunnel-advanced-options"
             >
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-semibold">
-                    Keep host administration restricted to this computer
+              <div
+                className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5"
+                style={{
+                  backgroundColor: 'var(--yesson-bg-subtle)',
+                  borderColor: 'var(--yesson-border)',
+                }}
+              >
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-semibold">
+                      Keep host administration restricted to this computer
+                    </p>
+                    <HelpTip
+                      content="Blocks host management routes over the public tunnel so server administration stays local."
+                      ariaLabel="About local-only host administration"
+                    />
+                  </div>
+                  <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Prevents host management actions from being reached through the public tunnel.
                   </p>
-                  <HelpTip
-                    content="Blocks host management routes over the public tunnel so server administration stays local."
-                    ariaLabel="About local-only host administration"
-                  />
                 </div>
-                <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Prevents host management actions from being reached through the public tunnel.
-                </p>
+                <Switch
+                  checked={tunnelConfig.lockHostAdminToLoopback}
+                  onCheckedChange={(checked) =>
+                    setTunnelConfig((prev) => ({ ...prev, lockHostAdminToLoopback: checked }))
+                  }
+                  ariaLabel="Lock host admin to loopback"
+                  data-testid="tunnel-loopback-admin-switch"
+                />
               </div>
-              <Switch
-                checked={tunnelConfig.lockHostAdminToLoopback}
-                onCheckedChange={(checked) =>
-                  setTunnelConfig((prev) => ({ ...prev, lockHostAdminToLoopback: checked }))
-                }
-                ariaLabel="Lock host admin to loopback"
-                data-testid="tunnel-loopback-admin-switch"
-              />
-            </div>
+            </AdvancedDisclosure>
           </div>
         )}
 
