@@ -4,12 +4,14 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AdvancedDisclosure,
   Badge,
   Button,
   Callout,
   Checkbox,
   CodeBlock,
   EmptyState,
+  HelpTip,
   Input,
   RadioGroup,
   Select,
@@ -17,6 +19,8 @@ import {
   SettingSection,
   Tabs,
   Textarea,
+  ToastProvider,
+  useToast,
 } from './index.js';
 
 describe('MS-23B @yesson/ui Notion Design Framework Primitives', () => {
@@ -152,5 +156,84 @@ describe('MS-23B @yesson/ui Notion Design Framework Primitives', () => {
     const secondTab = el.querySelector<HTMLButtonElement>('[data-testid="tab-second"]');
     act(() => secondTab!.click());
     expect(onTab).toHaveBeenCalledWith('second');
+  });
+
+  it('renders HelpTip in popover mode with title & items, and opens/closes on click', () => {
+    const el = mount(
+      createElement(HelpTip, {
+        title: 'Included security measures',
+        content: 'Default protections for this level.',
+        items: ['HTTPS enforced', 'Two-factor required for admins'],
+        'data-testid': 'help-preset',
+      }),
+    );
+
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="help-preset"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.body.querySelector('[data-testid="help-preset-popover"]')).toBeNull();
+
+    act(() => trigger!.click());
+    const popover = document.body.querySelector('[data-testid="help-preset-popover"]');
+    expect(popover).not.toBeNull();
+    expect(popover?.textContent).toContain('Included security measures');
+    expect(popover?.textContent).toContain('HTTPS enforced');
+    expect(popover?.textContent).toContain('Two-factor required for admins');
+
+    act(() => trigger!.click());
+    expect(document.body.querySelector('[data-testid="help-preset-popover"]')).toBeNull();
+  });
+
+  it('renders AdvancedDisclosure collapsed by default with count badge and toggles cleanly', () => {
+    const el = mount(
+      createElement(AdvancedDisclosure, {
+        label: 'Advanced security controls',
+        count: 31,
+        'data-testid': 'adv-sec',
+        children: createElement('div', { 'data-testid': 'adv-inner' }, 'Hidden knobs'),
+      }),
+    );
+
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="adv-sec-trigger"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger?.textContent).toContain('Advanced security controls');
+    expect(trigger?.textContent).toContain('31');
+    expect(el.querySelector('[data-testid="adv-inner"]')).toBeNull();
+
+    act(() => trigger!.click());
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-testid="adv-inner"]')?.textContent).toBe('Hidden knobs');
+  });
+
+  it('renders ToastProvider with centered SVG dismiss icon (no raw Unicode ×) and dismisses on click', () => {
+    function Trigger() {
+      const { pushToast } = useToast();
+      return createElement(
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'fire-toast',
+          onClick: () => pushToast({ message: 'Saved settings.', durationMs: 0 }),
+        },
+        'Fire',
+      );
+    }
+
+    const el = mount(createElement(ToastProvider, { children: createElement(Trigger) }));
+    const btn = el.querySelector<HTMLButtonElement>('[data-testid="fire-toast"]');
+    act(() => btn!.click());
+
+    const toast = document.body.querySelector('[data-testid="global-toast"]');
+    expect(toast).not.toBeNull();
+    expect(toast?.textContent).toContain('Saved settings.');
+    expect(toast?.textContent).not.toContain('×');
+    const dismissBtn = toast?.querySelector<HTMLButtonElement>(
+      '[data-testid="global-toast-dismiss"]',
+    );
+    expect(dismissBtn?.querySelector('svg')).not.toBeNull();
+
+    act(() => dismissBtn!.click());
+    expect(document.body.querySelector('[data-testid="global-toast"]')).toBeNull();
   });
 });

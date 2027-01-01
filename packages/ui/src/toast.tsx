@@ -106,19 +106,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <div
                 key={toast.id}
                 data-testid="global-toast"
-                className="yesson-animate-toast-in pointer-events-auto flex items-center gap-3 rounded-[8px] px-3.5 py-2 text-[13px] font-medium shadow-xl"
+                className="yesson-animate-toast-in pointer-events-auto inline-flex min-h-[36px] items-center gap-2.5 rounded-[8px] py-2 pl-3.5 pr-2.5 text-[13px] font-medium leading-none shadow-xl"
                 style={{
                   backgroundColor: 'var(--yesson-tooltip-bg, #252525)',
                   color: 'var(--yesson-tooltip-fg, #f1f1ef)',
                   boxShadow: '0 8px 28px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.08)',
                 }}
               >
-                <span>{toast.message}</span>
+                <span className="leading-[1.2]">{toast.message}</span>
                 {toast.action && (
                   <button
                     type="button"
                     data-testid="global-toast-action"
-                    className="rounded px-2 py-0.5 text-[12px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+                    className="inline-flex h-6 shrink-0 items-center rounded px-2 text-[12px] font-semibold leading-none transition-opacity hover:opacity-85 cursor-pointer"
                     style={{ color: '#6cb3f8' }}
                     onClick={() => {
                       toast.action?.onClick();
@@ -131,10 +131,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   aria-label="Dismiss notification"
-                  className="ml-0.5 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100 cursor-pointer"
+                  data-testid="global-toast-dismiss"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] opacity-65 transition-opacity hover:opacity-100 cursor-pointer"
                   onClick={() => dismissToast(toast.id)}
                 >
-                  ×
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
                 </button>
               </div>
             ))}

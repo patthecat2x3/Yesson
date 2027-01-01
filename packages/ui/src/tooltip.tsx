@@ -96,7 +96,7 @@ export function Tooltip({
             ref={tipRef}
             role="tooltip"
             className={cn(
-              'pointer-events-none fixed z-[var(--yesson-z-tooltip,75)] flex items-center gap-1.5 rounded-[6px] border px-2 py-1 text-[11px] font-medium shadow-lg',
+              'pointer-events-none fixed z-[var(--yesson-z-tooltip,75)] flex max-w-[280px] items-center gap-1.5 rounded-[6px] border px-2 py-1 text-[11px] font-medium leading-snug shadow-lg',
               coords.ready && 'yesson-animate-tooltip-in',
             )}
             style={{

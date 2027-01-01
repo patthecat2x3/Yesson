@@ -1339,16 +1339,19 @@ export function PageTreeSidebar({
           }}
         >
           <span
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[11px] font-semibold"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border text-[11px] font-semibold leading-none"
             style={{
               backgroundColor: 'var(--yesson-bg-active)',
+              borderColor: 'var(--yesson-border)',
               color: 'var(--yesson-text)',
             }}
           >
-            {activeWorkspace.icon}
+            {activeWorkspace.icon && activeWorkspace.icon !== '✦'
+              ? activeWorkspace.icon
+              : activeWorkspace.name.trim().charAt(0).toUpperCase() || 'Y'}
           </span>
-          <span className="min-w-0 flex-1 truncate">{activeWorkspace.name}</span>
-          <ChevronsUpDown size={12} className="shrink-0 opacity-50" />
+          <span className="min-w-0 flex-1 truncate leading-none">{activeWorkspace.name}</span>
+          <ChevronsUpDown size={12} className="shrink-0 opacity-55" />
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5">
@@ -1562,12 +1565,18 @@ export function PageTreeSidebar({
                 }}
               >
                 <span
-                  className="flex h-5 w-5 items-center justify-center rounded-[4px] text-xs"
-                  style={{ backgroundColor: 'var(--yesson-bg-active)' }}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border text-[11px] font-semibold leading-none"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg-active)',
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text)',
+                  }}
                 >
-                  {ws.icon}
+                  {ws.icon && ws.icon !== '✦'
+                    ? ws.icon
+                    : ws.name.trim().charAt(0).toUpperCase() || 'Y'}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-medium">{ws.name}</span>
+                <span className="min-w-0 flex-1 truncate font-medium leading-none">{ws.name}</span>
                 {ws.id === activeWorkspaceId && (
                   <Check size={13} style={{ color: 'var(--yesson-accent)' }} />
                 )}

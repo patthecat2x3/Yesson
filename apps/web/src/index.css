@@ -269,6 +269,20 @@
   [data-testid='page-title-input']:focus-visible {
     outline: none;
   }
+
+  /* Suppress harsh browser focus box on Recharts SVG/wrappers during mouse clicks while preserving keyboard focus-visible */
+  .recharts-wrapper:focus,
+  .recharts-surface:focus,
+  .recharts-wrapper *:focus {
+    outline: none;
+  }
+
+  .recharts-wrapper:focus-visible,
+  .recharts-surface:focus-visible {
+    outline: 2px solid var(--yesson-focus-ring);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
 }
 
 /* Composite input shells (search/filter bars): single clean rounded focus ring around the wrapper */

@@ -117,6 +117,10 @@ export { Switch, type SwitchProps } from './switch.js';
 
 export { Tooltip, type TooltipProps } from './tooltip.js';
 
+export { HelpTip, type HelpTipProps } from './help-tip.js';
+
+export { AdvancedDisclosure, type AdvancedDisclosureProps } from './advanced-disclosure.js';
+
 export {
   type ToastAction,
   type ToastInput,

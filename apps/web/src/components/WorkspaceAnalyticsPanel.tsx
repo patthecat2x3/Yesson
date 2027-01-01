@@ -206,7 +206,7 @@ export function WorkspaceAnalyticsPanel({
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <div className="font-medium text-[12px]">Views &amp; edits trend ({days} days)</div>
-        <div className="h-[150px] w-full">
+        <div className="h-[150px] w-full select-none overflow-hidden">
           {loading ? (
             <div
               className="flex h-full items-center justify-center"
@@ -231,6 +231,9 @@ export function WorkspaceAnalyticsPanel({
                   allowDecimals={false}
                 />
                 <Tooltip
+                  cursor={{ stroke: 'var(--yesson-border-strong)', strokeWidth: 1 }}
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
                   contentStyle={{
                     fontSize: 11,
                     borderRadius: 6,

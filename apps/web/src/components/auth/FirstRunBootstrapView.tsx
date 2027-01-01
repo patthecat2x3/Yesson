@@ -115,14 +115,15 @@ export function FirstRunBootstrapView({
       <header className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <span
-            className="flex h-6 w-6 items-center justify-center rounded-md text-xs font-bold"
+            className="flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold leading-none"
             style={{
               backgroundColor: 'var(--yesson-bg-active)',
+              borderColor: 'var(--yesson-border)',
               color: 'var(--yesson-text)',
             }}
             aria-hidden="true"
           >
-            ✦
+            Y
           </span>
           <span>Yesson</span>
         </div>

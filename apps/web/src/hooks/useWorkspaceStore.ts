@@ -95,7 +95,7 @@ export function computeInitialWorkspaceBootstrap(): InitialWorkspaceBootstrap {
     return {
       workspaceId: urlWs,
       defaultPageId: targetPageId,
-      workspaces: [{ id: urlWs, name: 'Yesson Workspace', icon: '✦' }],
+      workspaces: [{ id: urlWs, name: 'Yesson Workspace', icon: 'Y' }],
       teamspaces: [
         {
           id: 'ts-general',
@@ -317,6 +317,13 @@ export function useWorkspaceStore({
   onAuthUnauthorizedRef.current = onAuthUnauthorized;
 
   const loadStatus = useCallback(async () => {
+    if (adapterRef.current.mode !== 'server-api') {
+      setHealth(null);
+      setMeta(null);
+      setStatusError(null);
+      setStatusLoading(false);
+      return;
+    }
     setStatusLoading(true);
     setStatusError(null);
     try {
@@ -327,6 +334,13 @@ export function useWorkspaceStore({
       ]);
       if (!healthRes.ok || !metaRes.ok) {
         throw new Error(`Server returned ${healthRes.status} / ${metaRes.status}`);
+      }
+      const healthCt = (healthRes.headers.get('content-type') ?? '').toLowerCase();
+      const metaCt = (metaRes.headers.get('content-type') ?? '').toLowerCase();
+      if (!healthCt.includes('application/json') || !metaCt.includes('application/json')) {
+        throw new Error(
+          'Connected address did not return a JSON server response. Verify your server URL.',
+        );
       }
       setHealth(HealthResponseSchema.parse(await healthRes.json()));
       setMeta(MetaResponseSchema.parse(await metaRes.json()));
@@ -735,7 +749,7 @@ export function useWorkspaceStore({
             const wsRec: WorkspaceRecord = {
               id: ws.id,
               name: ws.name,
-              icon: ws.name.charAt(0).toUpperCase() || '✦',
+              icon: ws.name.trim().charAt(0).toUpperCase() || 'Y',
             };
             const pageRec = blockToWorkspacePageRecord(starter, { sortOrder: 1000 });
             setWorkspaces((prev) => [...prev, wsRec]);

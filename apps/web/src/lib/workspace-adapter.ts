@@ -59,7 +59,7 @@ const STORAGE_KEY_ACTOR_ID = 'yesson.actor.v1';
 const STORAGE_KEY_ACTIVE_WS = 'yesson.activeWorkspaceId.v1';
 
 export const LOCAL_INITIAL_WORKSPACES: WorkspaceRecord[] = [
-  { id: DEFAULT_LOCAL_WORKSPACE_ID, name: 'Yesson Workspace', icon: '✦' },
+  { id: DEFAULT_LOCAL_WORKSPACE_ID, name: 'Yesson Workspace', icon: 'Y' },
 ];
 
 export const LOCAL_INITIAL_TEAMSPACES: TeamspaceRecord[] = [
@@ -260,7 +260,7 @@ export function workspaceDtoToRecord(dto: Workspace): WorkspaceRecord {
   return {
     id: dto.id,
     name: dto.name,
-    icon: '✦',
+    icon: dto.name.trim().charAt(0).toUpperCase() || 'Y',
   };
 }
 
@@ -718,7 +718,7 @@ export class WorkspaceDataAdapter {
         return {
           mode: 'local-offline',
           actorId: null,
-          workspaces: [{ id: wsId, name: 'Yesson Workspace', icon: '✦' }],
+          workspaces: [{ id: wsId, name: 'Yesson Workspace', icon: 'Y' }],
           activeWorkspaceId: wsId,
           teamspaces: [
             {

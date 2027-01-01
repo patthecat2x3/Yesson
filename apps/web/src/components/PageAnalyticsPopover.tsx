@@ -1,9 +1,56 @@
 import { isUuidV7, type PageAnalyticsResponse } from '@yesson/contracts';
-import { IconButton, Popover, Tooltip as UiTooltip } from '@yesson/ui';
+import { HelpTip, IconButton, Popover, Tooltip as UiTooltip } from '@yesson/ui';
 import { BarChart2, Edit3, Eye, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { getPageAnalytics } from '../lib/governance';
+
+interface AnalyticsTooltipEntry {
+  name?: string;
+  value?: number;
+  color?: string;
+}
+
+function PageAnalyticsTooltip({
+  active,
+  label,
+  payload,
+}: {
+  active?: boolean;
+  label?: string;
+  payload?: readonly AnalyticsTooltipEntry[];
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const views = payload.find((p) => p.name === 'Views')?.value ?? 0;
+  const edits = payload.find((p) => p.name === 'Edits')?.value ?? 0;
+  return (
+    <div
+      data-testid="page-analytics-tooltip"
+      className="pointer-events-none rounded-[6px] border px-2 py-1 text-[11px] leading-tight shadow-md"
+      style={{
+        backgroundColor: 'var(--yesson-bg-elevated)',
+        borderColor: 'var(--yesson-border)',
+        color: 'var(--yesson-text)',
+      }}
+    >
+      <div className="font-semibold" style={{ color: 'var(--yesson-text)' }}>
+        {label}
+      </div>
+      <div className="mt-0.5 flex items-center gap-2.5 text-[10.5px]">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#2383e2' }} />
+          <span style={{ color: 'var(--yesson-text-muted)' }}>Views</span>
+          <span className="font-medium tabular-nums">{views}</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#10b981' }} />
+          <span style={{ color: 'var(--yesson-text-muted)' }}>Edits</span>
+          <span className="font-medium tabular-nums">{edits}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export interface PageAnalyticsPopoverProps {
   workspaceId: string;
@@ -149,8 +196,16 @@ export function PageAnalyticsPopover({
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[13px] font-semibold">Page analytics</div>
-              <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Privacy-respecting daily counts (zero user tracking)
+              <div
+                className="flex items-center gap-1 text-[11px]"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <span>Daily views &amp; edits</span>
+                <HelpTip
+                  content="Aggregate counts only — no individual visitor tracking."
+                  side="bottom"
+                  ariaLabel="About page analytics privacy"
+                />
               </div>
             </div>
             <div
@@ -242,7 +297,7 @@ export function PageAnalyticsPopover({
 
           <div
             data-testid="page-analytics-chart"
-            className="h-[112px] w-full rounded-lg border px-2 pt-2"
+            className="h-[136px] w-full select-none overflow-hidden rounded-lg border px-2.5 pt-2.5 pb-1"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
             {loading ? (
@@ -254,25 +309,39 @@ export function PageAnalyticsPopover({
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+                <BarChart
+                  data={chartData}
+                  margin={{ top: 8, right: 6, left: 6, bottom: 2 }}
+                  barCategoryGap="22%"
+                  barGap={2}
+                >
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 9, fill: 'var(--yesson-text-muted)' }}
+                    tick={{ fontSize: 10, fill: 'var(--yesson-text-muted)' }}
                     tickLine={false}
                     axisLine={false}
                     interval="preserveStartEnd"
                   />
                   <Tooltip
-                    contentStyle={{
-                      fontSize: 11,
-                      borderRadius: 6,
-                      border: '1px solid var(--yesson-border)',
-                      backgroundColor: 'var(--yesson-bg-elevated)',
-                      color: 'var(--yesson-text)',
-                    }}
+                    cursor={{ fill: 'var(--yesson-bg-hover)' }}
+                    wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }}
+                    allowEscapeViewBox={{ x: false, y: false }}
+                    content={<PageAnalyticsTooltip />}
                   />
-                  <Bar dataKey="views" name="Views" fill="#2383e2" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="edits" name="Edits" fill="#10b981" radius={[3, 3, 0, 0]} />
+                  <Bar
+                    dataKey="views"
+                    name="Views"
+                    fill="#2383e2"
+                    radius={[3, 3, 0, 0]}
+                    maxBarSize={14}
+                  />
+                  <Bar
+                    dataKey="edits"
+                    name="Edits"
+                    fill="#10b981"
+                    radius={[3, 3, 0, 0]}
+                    maxBarSize={14}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             )}

@@ -492,7 +492,7 @@ export function ChartView({
           data-testid={compact ? 'dashboard-chart-canvas' : 'chart-canvas'}
           data-chart-type={cfg.chartType}
           data-chart-palette={cfg.palette}
-          className={`relative min-w-0 flex-1 rounded-[10px] ${compact ? 'h-[240px] p-2' : 'h-[360px] border p-4'}`}
+          className={`relative min-w-0 flex-1 select-none rounded-[10px] ${compact ? 'h-[240px] p-2' : 'h-[360px] border p-4'}`}
           style={
             compact
               ? { backgroundColor: 'var(--yesson-bg)' }

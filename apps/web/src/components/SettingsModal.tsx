@@ -1237,116 +1237,178 @@ export function SettingsModal({
                 </SettingSection>
 
                 {/* Collapsible System Diagnostics */}
-                <div
-                  data-testid="settings-system-diagnostics"
-                  className="rounded-[var(--yesson-radius-md,8px)] border overflow-hidden"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                >
-                  <button
-                    type="button"
-                    data-testid="settings-diagnostics-toggle"
-                    aria-expanded={diagnosticsOpen}
-                    onClick={() => {
-                      const next = !diagnosticsOpen;
-                      setDiagnosticsOpen(next);
-                      if (next && !health) onRefreshStatus();
-                    }}
-                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[13px] font-medium yesson-hover cursor-pointer"
-                    style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      {diagnosticsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                      System Diagnostics
-                    </span>
-                    <span
-                      className="text-[11px] font-normal"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      {health ? `Status: ${health.status}` : 'Instance health'}
-                    </span>
-                  </button>
-
-                  {diagnosticsOpen && (
+                {(() => {
+                  const isLocalDiagnostics =
+                    isLocalOnlyMode || (!serverOnline && !health && !statusError);
+                  return (
                     <div
-                      className="border-t p-3.5 space-y-3"
+                      data-testid="settings-system-diagnostics"
+                      className="rounded-[var(--yesson-radius-md,8px)] border overflow-hidden"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span style={{ color: 'var(--yesson-text-muted)' }}>
-                          Instance health and storage connectivity
+                      <button
+                        type="button"
+                        data-testid="settings-diagnostics-toggle"
+                        aria-expanded={diagnosticsOpen}
+                        onClick={() => {
+                          const next = !diagnosticsOpen;
+                          setDiagnosticsOpen(next);
+                          if (next && !health && !isLocalDiagnostics) onRefreshStatus();
+                        }}
+                        className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[13px] font-medium yesson-hover cursor-pointer"
+                        style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          {diagnosticsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                          System Diagnostics
                         </span>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={onRefreshStatus}
-                          disabled={statusLoading}
+                        <span
+                          className="text-[11px] font-normal"
+                          style={{ color: 'var(--yesson-text-muted)' }}
                         >
-                          {statusLoading ? 'Checking…' : 'Refresh'}
-                        </Button>
-                      </div>
+                          {health
+                            ? `Status: ${health.status}`
+                            : isLocalDiagnostics
+                              ? 'Local-only'
+                              : 'Server details'}
+                        </span>
+                      </button>
 
-                      {statusError && <Callout variant="critical">{statusError}</Callout>}
-
-                      {health && (
-                        <dl
-                          className={`grid gap-3 pt-1 ${
-                            isStackedNav ? 'grid-cols-1' : 'grid-cols-2'
-                          }`}
+                      {diagnosticsOpen && (
+                        <div
+                          className="border-t p-3.5 space-y-3"
+                          style={{ borderColor: 'var(--yesson-border)' }}
                         >
-                          <div>
-                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Status</dt>
-                            <dd className="font-mono font-medium">{health.status}</dd>
-                          </div>
-                          <div>
-                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Version</dt>
-                            <dd className="font-mono">{health.version}</dd>
-                          </div>
-                          <div>
-                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Database</dt>
-                            <dd className="font-mono">{health.checks.postgres}</dd>
-                          </div>
-                          <div>
-                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Cache</dt>
-                            <dd className="font-mono">{health.checks.valkey}</dd>
-                          </div>
-                          <div>
-                            <dt style={{ color: 'var(--yesson-text-muted)' }}>Storage</dt>
-                            <dd className="font-mono">
-                              {health.checks.storage} ({meta?.storage_driver ?? 'local-fs'})
-                            </dd>
-                          </div>
-                          <div>
-                            <dt style={{ color: 'var(--yesson-text-muted)' }}>API Version</dt>
-                            <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
-                          </div>
-                          {meta && (
+                          {isLocalDiagnostics ? (
                             <>
-                              <div>
-                                <dt style={{ color: 'var(--yesson-text-muted)' }}>PDF Export</dt>
-                                <dd
-                                  data-testid="settings-diag-pdf-capability"
-                                  className="font-mono"
-                                  title={meta.capabilities.pdf_export_reason ?? undefined}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span style={{ color: 'var(--yesson-text-muted)' }}>
+                                  Running locally on this device with no remote server connected.
+                                </span>
+                                {onConnectServer && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    data-testid="settings-diagnostics-connect-btn"
+                                    onClick={() => {
+                                      onClose();
+                                      onConnectServer();
+                                    }}
+                                  >
+                                    Connect server…
+                                  </Button>
+                                )}
+                              </div>
+                              <dl
+                                data-testid="settings-local-diagnostics"
+                                className={`grid gap-3 pt-1 ${
+                                  isStackedNav ? 'grid-cols-1' : 'grid-cols-2'
+                                }`}
+                              >
+                                <div>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>Mode</dt>
+                                  <dd className="font-medium">Local-only (this device)</dd>
+                                </div>
+                                <div>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>Storage</dt>
+                                  <dd className="font-medium">Local IndexedDB</dd>
+                                </div>
+                                <div>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>Sync</dt>
+                                  <dd className="font-medium">Not connected</dd>
+                                </div>
+                                <div>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>App version</dt>
+                                  <dd className="font-mono">{APP_VERSION}</dd>
+                                </div>
+                              </dl>
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <span style={{ color: 'var(--yesson-text-muted)' }}>
+                                  Server connectivity and storage status
+                                </span>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={onRefreshStatus}
+                                  disabled={statusLoading}
                                 >
-                                  {meta.capabilities.pdf_export ? 'enabled' : 'unavailable'}
-                                </dd>
+                                  {statusLoading ? 'Checking…' : 'Refresh'}
+                                </Button>
                               </div>
-                              <div>
-                                <dt style={{ color: 'var(--yesson-text-muted)' }}>
-                                  Host Memory / Cache
-                                </dt>
-                                <dd className="font-mono">
-                                  {meta.capabilities.memory_limit_mb} MiB ·{' '}
-                                  {meta.capabilities.valkey ? 'valkey' : 'single-node'}
-                                </dd>
-                              </div>
+
+                              {statusError && <Callout variant="critical">{statusError}</Callout>}
+
+                              {health && (
+                                <dl
+                                  className={`grid gap-3 pt-1 ${
+                                    isStackedNav ? 'grid-cols-1' : 'grid-cols-2'
+                                  }`}
+                                >
+                                  <div>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Status</dt>
+                                    <dd className="font-mono font-medium">{health.status}</dd>
+                                  </div>
+                                  <div>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Version</dt>
+                                    <dd className="font-mono">{health.version}</dd>
+                                  </div>
+                                  <div>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Database</dt>
+                                    <dd className="font-mono">{health.checks.postgres}</dd>
+                                  </div>
+                                  <div>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Cache</dt>
+                                    <dd className="font-mono">{health.checks.valkey}</dd>
+                                  </div>
+                                  <div>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Storage</dt>
+                                    <dd className="font-mono">
+                                      {health.checks.storage} ({meta?.storage_driver ?? 'local-fs'})
+                                    </dd>
+                                  </div>
+                                  <div>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                      API Version
+                                    </dt>
+                                    <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
+                                  </div>
+                                  {meta && (
+                                    <>
+                                      <div>
+                                        <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                          PDF Export
+                                        </dt>
+                                        <dd
+                                          data-testid="settings-diag-pdf-capability"
+                                          className="font-mono"
+                                          title={meta.capabilities.pdf_export_reason ?? undefined}
+                                        >
+                                          {meta.capabilities.pdf_export ? 'enabled' : 'unavailable'}
+                                        </dd>
+                                      </div>
+                                      <div>
+                                        <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                          Host Memory / Cache
+                                        </dt>
+                                        <dd className="font-mono">
+                                          {meta.capabilities.memory_limit_mb} MiB ·{' '}
+                                          {meta.capabilities.valkey ? 'valkey' : 'single-node'}
+                                        </dd>
+                                      </div>
+                                    </>
+                                  )}
+                                </dl>
+                              )}
                             </>
                           )}
-                        </dl>
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
               </div>
             )}
 
