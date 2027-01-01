@@ -172,8 +172,10 @@ export function PageEditorHost({
         pagesCtrl.updatePageRecord(page.id, (p) => ({ ...p, isLocked: !p.isLocked }))
       }
       snapshots={pagesCtrl.snapshotsByPage[page.id] ?? EMPTY_SNAPSHOTS}
-      onSaveSnapshot={(md) => pagesCtrl.handleSaveSnapshot(page.id, md)}
-      onRestoreSnapshot={(snap) => pagesCtrl.handleRestoreSnapshot(page.id, snap)}
+      onLoadSnapshots={() => void pagesCtrl.loadSnapshotsForPage(page.id)}
+      onLoadSnapshotDetail={(snapshotId) => void pagesCtrl.loadSnapshotDetail(page.id, snapshotId)}
+      onSaveSnapshot={(md, label) => pagesCtrl.handleSaveSnapshot(page.id, md, label)}
+      onRestoreSnapshot={(snap) => void pagesCtrl.handleRestoreSnapshot(page.id, snap)}
       onDuplicatePage={() => pagesCtrl.handleDuplicatePage(page.id)}
       onOpenMoveModal={() => overlay.setMoveModalPageId(page.id)}
       onDeleteToTrash={() => pagesCtrl.handleTrashPage(page.id)}

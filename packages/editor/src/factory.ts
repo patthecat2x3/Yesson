@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { createUuidV7 } from '@yesson/contracts';
 import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from 'y-prosemirror';
 import type { Awareness } from 'y-protocols/awareness';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { AudioBlockNode } from './extensions/audio-block.js';
 import { BlockActionsExtension } from './extensions/block-actions.js';
 import { BlockEquationNode } from './extensions/block-equation.js';
@@ -59,7 +59,11 @@ import { ToggleHeadingNode } from './extensions/toggle-heading.js';
 import { ToggleNode, ToggleSummaryNode } from './extensions/toggle.js';
 import { VideoBlockNode } from './extensions/video-block.js';
 import type { PresenceUser } from './extensions/presence.js';
-import { YjsBindingExtension } from './extensions/yjs-binding.js';
+import {
+  invalidateCachedHydratedProseMirrorDoc,
+  YESSON_YJS_RESTORE_ORIGIN,
+  YjsBindingExtension,
+} from './extensions/yjs-binding.js';
 
 export interface YessonEditorExtensionsOptions {
   ydoc?: Y.Doc | null;
@@ -230,6 +234,51 @@ export function readProseMirrorDocFromYDoc(
 ): ProseMirrorNode {
   const fragment = ydoc.getXmlFragment(field);
   return yXmlFragmentToProseMirrorRootNode(fragment, schema);
+}
+
+/**
+ * Multiplayer-safe forward CRDT restore: decodes historical `targetStateBytes` into an isolated
+ * `Y.Doc`, reads its ProseMirror tree, and replaces `liveDoc`'s `Y.XmlFragment` inside a single
+ * forward transaction with origin `YESSON_YJS_RESTORE_ORIGIN`.
+ *
+ * Because this mutates the live `Y.Doc` with fresh Lamport clocks instead of swapping `Y.Doc`
+ * instances, Hocuspocus peers converge cleanly (never overwriting the restore with newer clocks)
+ * and `Y.UndoManager` captures the restore as a single `Ctrl+Z`-undoable step.
+ */
+export function applyForwardCrdtRestoreToYDoc(
+  liveDoc: Y.Doc,
+  targetStateBytes: Uint8Array,
+  schema: Schema,
+  field = 'prosemirror',
+): ProseMirrorNode {
+  const tempDoc = new Y.Doc();
+  let targetPmNode: ProseMirrorNode;
+  try {
+    if (targetStateBytes.byteLength > 0) {
+      Y.applyUpdate(tempDoc, targetStateBytes);
+    }
+    const targetFrag = tempDoc.getXmlFragment(field);
+    targetPmNode =
+      targetFrag.length > 0
+        ? yXmlFragmentToProseMirrorRootNode(targetFrag, schema)
+        : ProseMirrorNode.fromJSON(schema, {
+            type: 'doc',
+            content: [{ type: 'paragraph' }],
+          });
+  } finally {
+    tempDoc.destroy();
+  }
+
+  const liveFragment = liveDoc.getXmlFragment(field);
+  liveDoc.transact(() => {
+    if (liveFragment.length > 0) {
+      liveFragment.delete(0, liveFragment.length);
+    }
+    prosemirrorToYXmlFragment(targetPmNode, liveFragment);
+  }, YESSON_YJS_RESTORE_ORIGIN);
+  invalidateCachedHydratedProseMirrorDoc(liveDoc);
+
+  return targetPmNode;
 }
 
 /**

@@ -29,6 +29,7 @@ import {
   type PresenceUser,
   seedSyntheticDocument,
   type SlashMenuState,
+  stopYjsUndoCapturing,
   type SuggestionCardData,
   type SyncedBlockRegistry,
   TextSelection,
@@ -105,7 +106,9 @@ export interface PageEditorProps {
   isLocked?: boolean;
   onToggleLock?: () => void;
   snapshots?: readonly PageSnapshotEntry[];
-  onSaveSnapshot?: (markdown: string) => void;
+  onLoadSnapshots?: (() => void) | undefined;
+  onLoadSnapshotDetail?: ((snapshotId: string) => void) | undefined;
+  onSaveSnapshot?: (markdown: string, label?: string | null) => void;
   onRestoreSnapshot?: (snapshot: PageSnapshotEntry) => void;
   onDuplicatePage?: () => void;
   onOpenMoveModal?: () => void;
@@ -365,6 +368,8 @@ export function PageEditor({
   pageSettings: controlledSettings,
   isLocked: controlledLocked,
   snapshots = [],
+  onLoadSnapshots,
+  onLoadSnapshotDetail,
   onSaveSnapshot,
   onRestoreSnapshot,
   ancestors,
@@ -477,6 +482,14 @@ export function PageEditor({
   const dirtySinceAutoSnapshotRef = useRef(false);
   const onSaveSnapshotRef = useRef(onSaveSnapshot);
   onSaveSnapshotRef.current = onSaveSnapshot;
+  const onLoadSnapshotsRef = useRef(onLoadSnapshots);
+  onLoadSnapshotsRef.current = onLoadSnapshots;
+
+  useEffect(() => {
+    if (historyOpen) {
+      onLoadSnapshotsRef.current?.();
+    }
+  }, [historyOpen, pageId]);
 
   useEffect(() => {
     lastAutoSnapshotMdRef.current = snapshots[0]?.markdown ?? null;
@@ -3690,12 +3703,20 @@ export function PageEditor({
           currentMarkdown={editor ? docToMarkdown(editor.getJSON()) : ''}
           isLocked={isLocked}
           layoutMode={historyLayoutMode}
-          onSaveSnapshot={() => {
+          onSelectSnapshot={(snap) => {
+            if (snap.pendingDetail) {
+              onLoadSnapshotDetail?.(snap.id);
+            }
+          }}
+          onSaveSnapshot={(label) => {
             if (!editor) return;
-            onSaveSnapshot?.(docToMarkdown(editor.getJSON()));
-            showToast('Saved page snapshot');
+            onSaveSnapshot?.(docToMarkdown(editor.getJSON()), label);
+            showToast(label ? `Saved checkpoint "${label}"` : 'Saved page snapshot');
           }}
           onRestoreSnapshot={(snap) => {
+            if (editor && !editor.isDestroyed) {
+              stopYjsUndoCapturing(editor.state);
+            }
             onRestoreSnapshot?.(snap);
             setHistoryOpen(false);
             showToast(`Restored snapshot v${snap.version}`);

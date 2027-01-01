@@ -285,10 +285,12 @@ export {
   getCachedHydratedProseMirrorDoc,
   invalidateCachedHydratedProseMirrorDoc,
   setCachedHydratedProseMirrorDoc,
+  stopYjsUndoCapturing,
   targetedYjsPluginKey,
   TargetedYjsSyncController,
   YESSON_YJS_INITIAL_SEED_ORIGIN,
   YESSON_YJS_LOCAL_ORIGIN,
+  YESSON_YJS_RESTORE_ORIGIN,
   YjsBindingExtension,
   yUndoPlugin,
   yUndoPluginKey,
@@ -331,6 +333,7 @@ export type {
 } from './extensions/suggested-edits.js';
 
 export {
+  applyForwardCrdtRestoreToYDoc,
   createYessonExtensions,
   createYessonSchema,
   populateYDocFromJson,

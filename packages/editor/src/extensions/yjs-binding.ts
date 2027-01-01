@@ -33,9 +33,24 @@ import {
 
 export const YESSON_YJS_LOCAL_ORIGIN = 'yesson-local-sync';
 export const YESSON_YJS_INITIAL_SEED_ORIGIN = 'yesson-initial-seed';
+export const YESSON_YJS_RESTORE_ORIGIN = 'yesson-snapshot-restore';
 export const targetedYjsPluginKey = new PluginKey<TargetedYjsSyncController>('yessonTargetedYjs');
 
 export { yCursorPlugin, yCursorPluginKey, yUndoPlugin, yUndoPluginKey };
+
+/**
+ * Seals the active Yjs undo capture group so a subsequent snapshot restore becomes
+ * its own single-step `Ctrl+Z` undo entry without merging into prior typing.
+ */
+export function stopYjsUndoCapturing(state: EditorState): void {
+  const targeted = targetedYjsPluginKey.getState(state);
+  if (targeted?.undoManager) {
+    targeted.undoManager.stopCapturing();
+    return;
+  }
+  const stock = yUndoPluginKey.getState(state) as { undoManager?: Y.UndoManager } | undefined;
+  stock?.undoManager?.stopCapturing();
+}
 
 interface CachedHydratedYDoc {
   field: string;
@@ -425,7 +440,7 @@ export class TargetedYjsSyncController {
     this.fragment = ydoc.getXmlFragment(field);
     this.undoManager = enableUndo
       ? new Y.UndoManager(this.fragment, {
-          trackedOrigins: new Set([YESSON_YJS_LOCAL_ORIGIN]),
+          trackedOrigins: new Set([YESSON_YJS_LOCAL_ORIGIN, YESSON_YJS_RESTORE_ORIGIN]),
           captureTimeout,
         })
       : null;
@@ -894,7 +909,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
       const plugins: Plugin[] = [ySyncPlugin(fragment)];
       if (this.options.enableUndo) {
         const undoManager = new Y.UndoManager(fragment, {
-          trackedOrigins: new Set([ySyncPluginKey]),
+          trackedOrigins: new Set([ySyncPluginKey, YESSON_YJS_RESTORE_ORIGIN]),
           captureTimeout: this.options.undoCaptureTimeout,
         });
         plugins.push(yUndoPlugin({ undoManager }));

@@ -5,6 +5,7 @@ import {
   type WorkspaceSecurityPolicy,
 } from '@yesson/contracts';
 import {
+  applyForwardCrdtRestoreToYDoc,
   type CollaboratorPresence,
   createYessonSchema,
   docToMarkdown,
@@ -22,6 +23,13 @@ import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
 import { seedRowYDocIfEmpty } from '../features/databases/ydoc-seed';
 import { buildWorkspaceLinkIndex, propagatePageRenameToYDocs } from '../lib/link-graph';
+import {
+  base64ToUint8,
+  deleteLocalSnapshotsForPage,
+  loadLocalSnapshots,
+  saveLocalSnapshot,
+  uint8ToBase64,
+} from '../lib/local-snapshots';
 import {
   countPageDescendants,
   type OfflinePagePin,
@@ -72,6 +80,54 @@ export const MAX_PAGE_TITLE_LENGTH = 500;
 export const MAX_CACHED_INACTIVE_PAGE_DOCS = 10;
 export const MAX_PAGE_PLAINTEXT_CACHE_ENTRIES = 32;
 const NEW_PAGE_RAPID_CLICK_WINDOW_MS = 600;
+
+function decodeSnapshotMarkdown(yjsUpdate: Uint8Array): string {
+  if (yjsUpdate.length === 0) return '';
+  const tmp = new Y.Doc();
+  try {
+    Y.applyUpdate(tmp, yjsUpdate);
+    if (tmp.getXmlFragment('prosemirror').length > 0) {
+      const json = readProseMirrorDocFromYDoc(tmp, CACHED_YESSON_SCHEMA).toJSON() as JSONContent;
+      return docToMarkdown(json);
+    }
+    const body = tmp.getText('body').toString();
+    return body;
+  } catch {
+    return '';
+  } finally {
+    tmp.destroy();
+  }
+}
+
+function mergeSnapshotLists(
+  existing: readonly PageSnapshotEntry[],
+  incoming: readonly PageSnapshotEntry[],
+): PageSnapshotEntry[] {
+  const byId = new Map<string, PageSnapshotEntry>();
+  for (const item of existing) {
+    byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    const prev = byId.get(item.id);
+    if (prev && !prev.pendingDetail && prev.yjsUpdate.length > 0 && item.pendingDetail) {
+      const resolvedSource = item.source ?? prev.source;
+      byId.set(item.id, {
+        ...prev,
+        version: item.version,
+        title: item.title,
+        label: item.label ?? prev.label ?? null,
+        createdAt: item.createdAt,
+        ...(resolvedSource ? { source: resolvedSource } : {}),
+      });
+    } else {
+      byId.set(item.id, item);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    if (b.version !== a.version) return b.version - a.version;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
 
 function formatMutationError(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message.trim().length > 0) {
@@ -222,7 +278,9 @@ export function usePagesController({
   const [copiedSyncSourcePageId, setCopiedSyncSourcePageId] = useState<string | null>(null);
   const [linkIndexVersion, setLinkIndexVersion] = useState(0);
   const [snapshotsByPage, setSnapshotsByPage] = useState<Record<string, PageSnapshotEntry[]>>({});
-  const [docRevisionByPage, setDocRevisionByPage] = useState<Record<string, number>>({});
+  const snapshotsByPageRef = useRef(snapshotsByPage);
+  snapshotsByPageRef.current = snapshotsByPage;
+  const [docRevisionByPage] = useState<Record<string, number>>({});
   const [activeDocStats, setActiveDocStats] = useState({ words: 0, chars: 0, blocks: 0 });
   const [isTyping, setIsTyping] = useState(false);
   const [highlightBlock, setHighlightBlock] = useState<{
@@ -1416,6 +1474,7 @@ export function usePagesController({
             ydocsRef.current.delete(id);
           }
           void offlineYjsRef.current.clearAndDetach(wsId, id);
+          void deleteLocalSnapshotsForPage(wsId, id);
           pagePlainTextCacheRef.current.delete(id);
         }
         void saveNavTreeCache(
@@ -1456,70 +1515,242 @@ export function usePagesController({
     [activeWorkspaceIdRef, adapterRef, pushToast, setPages],
   );
 
+  const loadSnapshotDetail = useCallback(
+    async (pageId: string, snapshotId: string): Promise<PageSnapshotEntry | null> => {
+      const existing = (snapshotsByPageRef.current[pageId] ?? []).find((s) => s.id === snapshotId);
+      if (existing && !existing.pendingDetail && existing.yjsUpdate.length > 0) {
+        return existing;
+      }
+      const wsId = activeWorkspaceIdRef.current;
+      if (
+        adapterRef.current.mode !== 'server-api' ||
+        !isUuidV7(wsId) ||
+        !isUuidV7(pageId) ||
+        !isUuidV7(snapshotId)
+      ) {
+        return existing ?? null;
+      }
+      try {
+        const detail = await adapterRef.current.getPageSnapshot(wsId, pageId, snapshotId);
+        const bytes = base64ToUint8(detail.yjs_state_base64);
+        const hydrated: PageSnapshotEntry = {
+          id: detail.id,
+          version: detail.state_vector_version,
+          title: detail.title,
+          label: detail.label ?? null,
+          markdown: decodeSnapshotMarkdown(bytes),
+          yjsUpdate: bytes,
+          createdAt: detail.created_at,
+          pendingDetail: false,
+          source: 'server',
+        };
+        setSnapshotsByPage((prev) => ({
+          ...prev,
+          [pageId]: mergeSnapshotLists(prev[pageId] ?? [], [hydrated]),
+        }));
+        void saveLocalSnapshot(wsId, pageId, hydrated);
+        return hydrated;
+      } catch (err) {
+        if (!isOfflineNetworkFailure(err, isOnlineRef.current)) {
+          pushToast({ message: formatMutationError(err, 'Failed to load snapshot details') });
+        }
+        return existing ?? null;
+      }
+    },
+    [activeWorkspaceIdRef, adapterRef, pushToast],
+  );
+
+  const loadSnapshotsForPage = useCallback(
+    async (pageId: string): Promise<void> => {
+      const wsId = activeWorkspaceIdRef.current;
+      const localList = await loadLocalSnapshots(wsId, pageId);
+      if (localList.length > 0) {
+        setSnapshotsByPage((prev) => ({
+          ...prev,
+          [pageId]: mergeSnapshotLists(prev[pageId] ?? [], localList),
+        }));
+      }
+      if (adapterRef.current.mode !== 'server-api' || !isUuidV7(wsId) || !isUuidV7(pageId)) {
+        return;
+      }
+      const createdOk = await waitPendingPageCreation(pageId);
+      if (!createdOk) return;
+      try {
+        const serverSummaries = await adapterRef.current.listPageSnapshots(wsId, pageId);
+        const mapped: PageSnapshotEntry[] = serverSummaries.map((s) => ({
+          id: s.id,
+          version: s.state_vector_version,
+          title: s.title,
+          label: s.label ?? null,
+          markdown: '',
+          yjsUpdate: new Uint8Array(0),
+          createdAt: s.created_at,
+          pendingDetail: true,
+          source: 'server',
+        }));
+        let mergedTop: PageSnapshotEntry | undefined;
+        setSnapshotsByPage((prev) => {
+          const merged = mergeSnapshotLists(prev[pageId] ?? [], mapped);
+          mergedTop = merged[0];
+          return { ...prev, [pageId]: merged };
+        });
+        if (mergedTop?.pendingDetail) {
+          void loadSnapshotDetail(pageId, mergedTop.id);
+        }
+      } catch (err) {
+        if (!isOfflineNetworkFailure(err, isOnlineRef.current)) {
+          pushToast({ message: formatMutationError(err, 'Failed to load version history') });
+        }
+      }
+    },
+    [activeWorkspaceIdRef, adapterRef, loadSnapshotDetail, pushToast, waitPendingPageCreation],
+  );
+
   const handleSaveSnapshot = useCallback(
-    (pageId: string, markdown: string) => {
-      const page = pages.find((p) => p.id === pageId);
+    (pageId: string, markdown: string, label?: string | null) => {
+      const wsId = activeWorkspaceIdRef.current;
+      const page = pagesRef.current.find((p) => p.id === pageId);
       const ydoc = getYDocForPage(pageId);
       const yjsUpdate = Y.encodeStateAsUpdate(ydoc);
-      setSnapshotsByPage((prev) => {
-        const list = prev[pageId] ?? [];
-        const nextVersion = (list[0]?.version ?? 0) + 1;
-        const entry: PageSnapshotEntry = {
-          id: createUuidV7(),
-          version: nextVersion,
-          title: page?.title ?? 'Untitled',
-          markdown,
-          yjsUpdate,
-          createdAt: new Date().toISOString(),
-        };
-        return { ...prev, [pageId]: [entry, ...list] };
-      });
+      const cleanLabel = label && label.trim().length > 0 ? label.trim().slice(0, 120) : null;
+      const optimisticId = createUuidV7();
+      const existingList = snapshotsByPageRef.current[pageId] ?? [];
+      const nextVersion = (existingList[0]?.version ?? 0) + 1;
+      const title = page?.title ?? 'Untitled';
+      const entry: PageSnapshotEntry = {
+        id: optimisticId,
+        version: nextVersion,
+        title,
+        label: cleanLabel,
+        markdown,
+        yjsUpdate,
+        createdAt: new Date().toISOString(),
+        pendingDetail: false,
+        source: adapterRef.current.mode === 'server-api' ? 'server' : 'local',
+      };
+      setSnapshotsByPage((prev) => ({
+        ...prev,
+        [pageId]: mergeSnapshotLists(prev[pageId] ?? [], [entry]),
+      }));
+      void saveLocalSnapshot(wsId, pageId, entry);
+
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
+        void waitPendingPageCreation(pageId).then((createdOk) => {
+          if (!createdOk) return;
+          return adapterRef.current
+            .createPageSnapshot(wsId, pageId, {
+              title,
+              ...(cleanLabel ? { label: cleanLabel } : {}),
+              yjsStateBase64: uint8ToBase64(yjsUpdate),
+            })
+            .then((created) => {
+              const reconciled: PageSnapshotEntry = {
+                ...entry,
+                id: created.id,
+                version: created.state_vector_version,
+                title: created.title,
+                label: created.label ?? cleanLabel,
+                createdAt: created.created_at,
+                pendingDetail: false,
+                source: 'server',
+              };
+              setSnapshotsByPage((prev) => ({
+                ...prev,
+                [pageId]: mergeSnapshotLists(
+                  (prev[pageId] ?? []).filter((s) => s.id !== optimisticId),
+                  [reconciled],
+                ),
+              }));
+              void saveLocalSnapshot(wsId, pageId, reconciled);
+            })
+            .catch((err: unknown) => {
+              if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+              pushToast({ message: formatMutationError(err, 'Saved locally; server sync failed') });
+            });
+        });
+      }
     },
-    [getYDocForPage, pages],
+    [activeWorkspaceIdRef, adapterRef, getYDocForPage, pushToast, waitPendingPageCreation],
   );
 
   const handleRestoreSnapshot = useCallback(
-    (pageId: string, snapshot: PageSnapshotEntry) => {
-      const page = pages.find((p) => p.id === pageId);
+    async (pageId: string, snapshot: PageSnapshotEntry) => {
+      const wsId = activeWorkspaceIdRef.current;
+      const page = pagesRef.current.find((p) => p.id === pageId);
       if (!page || page.isLocked) return;
 
+      const resolvedSnapshot =
+        snapshot.pendingDetail || snapshot.yjsUpdate.length === 0
+          ? await loadSnapshotDetail(pageId, snapshot.id)
+          : snapshot;
+      if (!resolvedSnapshot) return;
+
       const currentDoc = getYDocForPage(pageId);
-      const schema = createYessonSchema();
       const currentJson =
         currentDoc.getXmlFragment('prosemirror').length > 0
-          ? (readProseMirrorDocFromYDoc(currentDoc, schema).toJSON() as JSONContent)
+          ? (readProseMirrorDocFromYDoc(currentDoc, CACHED_YESSON_SCHEMA).toJSON() as JSONContent)
           : { type: 'doc', content: [] };
       const preRestoreMd = docToMarkdown(currentJson);
       const preRestoreBytes = Y.encodeStateAsUpdate(currentDoc);
 
-      setSnapshotsByPage((prev) => {
-        const list = prev[pageId] ?? [];
-        const nextVersion = (list[0]?.version ?? 0) + 1;
-        const checkpoint: PageSnapshotEntry = {
-          id: createUuidV7(),
-          version: nextVersion,
-          title: page.title,
-          markdown: preRestoreMd,
-          yjsUpdate: preRestoreBytes,
-          createdAt: new Date().toISOString(),
-        };
-        return { ...prev, [pageId]: [checkpoint, ...list] };
-      });
+      const existingList = snapshotsByPageRef.current[pageId] ?? [];
+      const nextVersion = (existingList[0]?.version ?? 0) + 1;
+      const checkpoint: PageSnapshotEntry = {
+        id: createUuidV7(),
+        version: nextVersion,
+        title: page.title,
+        label: 'Before restore',
+        markdown: preRestoreMd,
+        yjsUpdate: preRestoreBytes,
+        createdAt: new Date().toISOString(),
+        pendingDetail: false,
+        source: adapterRef.current.mode === 'server-api' ? 'server' : 'local',
+      };
+      setSnapshotsByPage((prev) => ({
+        ...prev,
+        [pageId]: mergeSnapshotLists(prev[pageId] ?? [], [checkpoint]),
+      }));
+      void saveLocalSnapshot(wsId, pageId, checkpoint);
 
-      const restoredDoc = new Y.Doc();
-      restoredDoc.on('update', () => {
-        pagePlainTextCacheRef.current.delete(pageId);
-      });
-      Y.applyUpdate(restoredDoc, snapshot.yjsUpdate);
-      currentDoc.destroy();
-      ydocsRef.current.set(pageId, restoredDoc);
-      offlineYjsRef.current.replaceDoc(activeWorkspaceIdRef.current, pageId, restoredDoc);
+      // Forward-CRDT restore in-place on the live Y.Doc:
+      // - No Y.Doc destruction or editor remount (`docRevisionByPage` stays unchanged)
+      // - Broadcasts forward CRDT mutations monotonically to multiplayer Hocuspocus peers
+      // - Persists automatically to `y-indexeddb` via OfflineYjsManager
+      // - Recorded as a single-step `Ctrl+Z` undo entry via `YESSON_YJS_RESTORE_ORIGIN`
+      applyForwardCrdtRestoreToYDoc(currentDoc, resolvedSnapshot.yjsUpdate, CACHED_YESSON_SCHEMA);
       pagePlainTextCacheRef.current.delete(pageId);
 
-      updatePageRecord(pageId, (p) => ({ ...p, title: snapshot.title }), { reindexLinks: true });
-      setDocRevisionByPage((prev) => ({ ...prev, [pageId]: (prev[pageId] ?? 0) + 1 }));
+      updatePageRecord(pageId, (p) => ({ ...p, title: resolvedSnapshot.title }), {
+        reindexLinks: true,
+      });
+
+      if (
+        adapterRef.current.mode === 'server-api' &&
+        isUuidV7(wsId) &&
+        isUuidV7(pageId) &&
+        isUuidV7(resolvedSnapshot.id) &&
+        resolvedSnapshot.source === 'server'
+      ) {
+        void adapterRef.current
+          .restorePageSnapshot(wsId, pageId, resolvedSnapshot.id)
+          .then(() => loadSnapshotsForPage(pageId))
+          .catch((err: unknown) => {
+            if (isOfflineNetworkFailure(err, isOnlineRef.current)) return;
+            pushToast({
+              message: formatMutationError(err, 'Restored locally; server history sync failed'),
+            });
+          });
+      }
     },
-    [activeWorkspaceIdRef, getYDocForPage, pages, updatePageRecord],
+    [
+      activeWorkspaceIdRef,
+      adapterRef,
+      getYDocForPage,
+      loadSnapshotDetail,
+      loadSnapshotsForPage,
+      pushToast,
+      updatePageRecord,
+    ],
   );
 
   const handleMoveBlocksToPage = useCallback(
@@ -2273,6 +2504,8 @@ export function usePagesController({
     handleTrashPage,
     handleRestorePage,
     handlePermanentDeletePage,
+    loadSnapshotsForPage,
+    loadSnapshotDetail,
     handleSaveSnapshot,
     handleRestoreSnapshot,
     handleMoveBlocksToPage,

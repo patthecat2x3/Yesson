@@ -9,9 +9,16 @@ import {
   type DatabaseRow,
   type IconCover,
   type PageSettings,
+  type PageSnapshotDetail,
+  PageSnapshotDetailSchema,
+  PageSnapshotListResponseSchema,
+  type PageSnapshotSummary,
+  PageSnapshotSummarySchema,
   type PropertyDef,
   type PropertyType,
   type PublishedPage,
+  type RestoreSnapshotResponse,
+  RestoreSnapshotResponseSchema,
   type SearchQueryInput,
   type SearchResponse,
   SearchResponseSchema,
@@ -1589,5 +1596,72 @@ export class WorkspaceDataAdapter {
       `${getServerRootUrl()}/internal/search?${params.toString()}`,
     );
     return SearchResponseSchema.parse(res);
+  }
+
+  // ---- Page Version History Snapshots -----------------------------------
+
+  async listPageSnapshots(workspaceId: string, pageId: string): Promise<PageSnapshotSummary[]> {
+    const params = new URLSearchParams({ workspace_id: workspaceId });
+    if (this.actorId && isUuidV7(this.actorId)) params.set('actor_id', this.actorId);
+    const res = await this.requestJson<unknown>(
+      `${getServerRootUrl()}/internal/pages/${encodeURIComponent(pageId)}/snapshots?${params.toString()}`,
+    );
+    return PageSnapshotListResponseSchema.parse(res).results;
+  }
+
+  async getPageSnapshot(
+    workspaceId: string,
+    pageId: string,
+    snapshotId: string,
+  ): Promise<PageSnapshotDetail> {
+    const params = new URLSearchParams({ workspace_id: workspaceId });
+    if (this.actorId && isUuidV7(this.actorId)) params.set('actor_id', this.actorId);
+    const res = await this.requestJson<unknown>(
+      `${getServerRootUrl()}/internal/pages/${encodeURIComponent(pageId)}/snapshots/${encodeURIComponent(snapshotId)}?${params.toString()}`,
+    );
+    return PageSnapshotDetailSchema.parse(res);
+  }
+
+  async createPageSnapshot(
+    workspaceId: string,
+    pageId: string,
+    input: {
+      title: string;
+      label?: string | null;
+      yjsStateBase64?: string;
+    },
+  ): Promise<PageSnapshotSummary> {
+    const res = await this.requestJson<unknown>(
+      `${getServerRootUrl()}/internal/pages/${encodeURIComponent(pageId)}/snapshots`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          title: input.title,
+          ...(input.label ? { label: input.label } : {}),
+          ...(input.yjsStateBase64 ? { yjs_state_base64: input.yjsStateBase64 } : {}),
+          ...(this.actorId && isUuidV7(this.actorId) ? { actor_id: this.actorId } : {}),
+        }),
+      },
+    );
+    return PageSnapshotSummarySchema.parse(res);
+  }
+
+  async restorePageSnapshot(
+    workspaceId: string,
+    pageId: string,
+    snapshotId: string,
+  ): Promise<RestoreSnapshotResponse> {
+    const res = await this.requestJson<unknown>(
+      `${getServerRootUrl()}/internal/pages/${encodeURIComponent(pageId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          ...(this.actorId && isUuidV7(this.actorId) ? { actor_id: this.actorId } : {}),
+        }),
+      },
+    );
+    return RestoreSnapshotResponseSchema.parse(res);
   }
 }

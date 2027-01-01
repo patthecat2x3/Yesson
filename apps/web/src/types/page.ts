@@ -30,9 +30,13 @@ export interface PageSnapshotEntry {
   id: string;
   version: number;
   title: string;
+  label?: string | null;
   markdown: string;
   yjsUpdate: Uint8Array;
   createdAt: string;
+  /** True while server snapshot metadata is listed before fetching its binary Yjs payload. */
+  pendingDetail?: boolean;
+  source?: 'local' | 'server';
 }
 
 export type PageSection = 'private' | 'teamspace' | 'shared';

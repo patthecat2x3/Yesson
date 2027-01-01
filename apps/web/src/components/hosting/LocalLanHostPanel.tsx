@@ -488,9 +488,9 @@ export function LocalLanHostPanel({
                     }
                     description={item.description}
                   />
-                  <div className="flex items-center gap-2 pl-6">
+                  <div className="flex items-start gap-2 pl-6">
                     <code
-                      className="block min-w-0 flex-1 overflow-x-auto rounded border px-2 py-1 text-[11px] font-mono"
+                      className="block min-w-0 flex-1 overflow-x-auto break-all rounded border px-2 py-1 text-[11px] font-mono"
                       style={{
                         backgroundColor: 'var(--yesson-bg)',
                         borderColor: 'var(--yesson-border)',
@@ -502,7 +502,7 @@ export function LocalLanHostPanel({
                       type="button"
                       onClick={() => void handleCopy(item.command, `${item.os} firewall rule`)}
                       aria-label={`Copy ${item.os} firewall command`}
-                      className="rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
+                      className="shrink-0 rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       Copy

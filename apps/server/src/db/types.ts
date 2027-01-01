@@ -98,6 +98,7 @@ export interface PageSnapshotTable {
   workspace_id: string;
   block_id: string;
   title: string;
+  label: ColumnType<string | null, string | null | undefined, string | null>;
   yjs_state: Buffer;
   state_vector_version: number;
   actor_id: string | null;

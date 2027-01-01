@@ -8,7 +8,8 @@ export interface PageHistoryDrawerProps {
   snapshots: readonly PageSnapshotEntry[];
   currentMarkdown: string;
   isLocked: boolean;
-  onSaveSnapshot: () => void;
+  onSelectSnapshot?: ((snapshot: PageSnapshotEntry) => void) | undefined;
+  onSaveSnapshot: (label?: string) => void;
   onRestoreSnapshot: (snapshot: PageSnapshotEntry) => void;
   onSwitchToUpdates?: (() => void) | undefined;
   layoutMode?: 'docked' | 'overlay';
@@ -82,6 +83,7 @@ export function PageHistoryDrawer({
   snapshots,
   currentMarkdown,
   isLocked,
+  onSelectSnapshot,
   onSaveSnapshot,
   onRestoreSnapshot,
   onSwitchToUpdates,
@@ -90,9 +92,12 @@ export function PageHistoryDrawer({
 }: PageHistoryDrawerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(snapshots[0]?.id ?? null);
   const [viewMode, setViewMode] = useState<'diff' | 'preview'>('diff');
+  const [checkpointLabel, setCheckpointLabel] = useState('');
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onSelectSnapshotRef = useRef(onSelectSnapshot);
+  onSelectSnapshotRef.current = onSelectSnapshot;
 
   useEffect(() => {
     return pushEscapeHandler(`history-drawer-${escapeId}`, () => onCloseRef.current(), {
@@ -102,8 +107,20 @@ export function PageHistoryDrawer({
 
   const selectedSnapshot = snapshots.find((s) => s.id === selectedId) ?? snapshots[0] ?? null;
 
+  useEffect(() => {
+    if (selectedSnapshot?.pendingDetail) {
+      onSelectSnapshotRef.current?.(selectedSnapshot);
+    }
+  }, [selectedSnapshot]);
+
+  const handleSaveCheckpoint = () => {
+    const trimmed = checkpointLabel.trim();
+    onSaveSnapshot(trimmed.length > 0 ? trimmed : undefined);
+    setCheckpointLabel('');
+  };
+
   const diffLines = useMemo(() => {
-    if (!selectedSnapshot) return [];
+    if (!selectedSnapshot || selectedSnapshot.pendingDetail) return [];
     return computeLineDiff(selectedSnapshot.markdown, currentMarkdown);
   }, [selectedSnapshot, currentMarkdown]);
 
@@ -141,7 +158,8 @@ export function PageHistoryDrawer({
               aria-selected="false"
               data-testid="history-switch-to-updates"
               onClick={onSwitchToUpdates}
-              className="border-b-2 border-transparent pb-2 text-xs font-medium opacity-60 hover:opacity-100 cursor-pointer"
+              className="border-b-2 border-transparent pb-2 text-xs font-medium hover:text-[var(--yesson-text)] cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
             >
               Updates
             </button>
@@ -173,7 +191,7 @@ export function PageHistoryDrawer({
             data-testid="history-save-snapshot-btn"
             className="flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
-            onClick={onSaveSnapshot}
+            onClick={handleSaveCheckpoint}
           >
             <PlusCircle size={12} />
             Save snapshot
@@ -188,6 +206,30 @@ export function PageHistoryDrawer({
             <X size={15} />
           </button>
         </div>
+      </div>
+
+      {/* Optional checkpoint label bar */}
+      <div
+        className="flex items-center gap-2 border-b px-3 py-1.5"
+        style={{ borderColor: 'var(--yesson-border)', backgroundColor: 'var(--yesson-bg-subtle)' }}
+      >
+        <input
+          type="text"
+          value={checkpointLabel}
+          onChange={(e) => setCheckpointLabel(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSaveCheckpoint();
+            }
+          }}
+          data-testid="history-checkpoint-label-input"
+          aria-label="Optional checkpoint label"
+          placeholder="Name this checkpoint (optional)…"
+          maxLength={120}
+          className="h-7 flex-1 rounded border bg-transparent px-2 text-xs outline-none"
+          style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
+        />
       </div>
 
       {/* Body: Left Snapshot Timeline + Right Preview / Diff (stacks vertically on narrow viewports) */}
@@ -214,19 +256,34 @@ export function PageHistoryDrawer({
                   style={
                     active
                       ? {
-                          backgroundColor: 'var(--yesson-accent-subtle)',
-                          color: 'var(--yesson-accent)',
+                          backgroundColor: 'var(--yesson-bg-active)',
+                          color: 'var(--yesson-text)',
                         }
                       : undefined
                   }
-                  onClick={() => setSelectedId(snap.id)}
+                  onClick={() => {
+                    setSelectedId(snap.id);
+                    if (snap.pendingDetail) {
+                      onSelectSnapshot?.(snap);
+                    }
+                  }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono">v{snap.version}</span>
-                    <Clock size={11} className="opacity-55" />
+                    <span className="font-mono font-medium">v{snap.version}</span>
+                    <Clock size={11} style={{ color: 'var(--yesson-text-muted)' }} />
                   </div>
-                  <div className="truncate font-medium mt-0.5">{snap.title || 'Untitled'}</div>
-                  <div className="text-[10px] opacity-65 mt-0.5">
+                  <div className="truncate font-medium mt-0.5">
+                    {snap.label ? snap.label : snap.title || 'Untitled'}
+                  </div>
+                  {snap.label && (
+                    <div
+                      className="truncate text-[11px]"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      {snap.title || 'Untitled'}
+                    </div>
+                  )}
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
                     {new Date(snap.createdAt).toLocaleTimeString()}
                   </div>
                 </button>
@@ -249,10 +306,13 @@ export function PageHistoryDrawer({
                     aria-pressed={viewMode === 'preview'}
                     onClick={() => setViewMode('preview')}
                     className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                      viewMode === 'preview'
-                        ? 'yesson-active font-semibold'
-                        : 'opacity-65 hover:opacity-100'
+                      viewMode === 'preview' ? 'yesson-active font-semibold' : 'yesson-hover'
                     }`}
+                    style={
+                      viewMode === 'preview'
+                        ? { color: 'var(--yesson-text)' }
+                        : { color: 'var(--yesson-text-muted)' }
+                    }
                   >
                     Preview
                   </button>
@@ -262,10 +322,13 @@ export function PageHistoryDrawer({
                     aria-pressed={viewMode === 'diff'}
                     onClick={() => setViewMode('diff')}
                     className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                      viewMode === 'diff'
-                        ? 'yesson-active font-semibold'
-                        : 'opacity-65 hover:opacity-100'
+                      viewMode === 'diff' ? 'yesson-active font-semibold' : 'yesson-hover'
                     }`}
+                    style={
+                      viewMode === 'diff'
+                        ? { color: 'var(--yesson-text)' }
+                        : { color: 'var(--yesson-text-muted)' }
+                    }
                   >
                     Diff
                   </button>
@@ -278,7 +341,7 @@ export function PageHistoryDrawer({
                   <button
                     type="button"
                     data-testid="history-restore-btn"
-                    disabled={isLocked}
+                    disabled={isLocked || Boolean(selectedSnapshot.pendingDetail)}
                     className="flex shrink-0 items-center gap-1 rounded px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
                     style={{
                       backgroundColor: 'var(--yesson-accent-bg)',
@@ -292,7 +355,18 @@ export function PageHistoryDrawer({
                 </Tooltip>
               </div>
 
-              {viewMode === 'preview' ? (
+              {selectedSnapshot.pendingDetail ? (
+                <div
+                  data-testid="history-loading-detail"
+                  className="flex flex-1 items-center justify-center rounded-lg border p-4 text-xs"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                >
+                  Loading snapshot…
+                </div>
+              ) : viewMode === 'preview' ? (
                 <div
                   className="flex-1 overflow-y-auto rounded-lg border p-4"
                   style={{

@@ -277,6 +277,7 @@ export const PageSnapshotSummarySchema = z
     workspace_id: uuidV7Schema,
     block_id: uuidV7Schema,
     title: z.string(),
+    label: z.string().max(200).nullable().optional(),
     state_vector_version: z.number().int().nonnegative(),
     actor_id: uuidV7Schema.nullable(),
     byte_size: z.number().int().nonnegative(),
@@ -305,6 +306,8 @@ export const CreateSnapshotRequestSchema = z
   .object({
     workspace_id: uuidV7Schema,
     title: z.string().max(1000).optional(),
+    label: z.string().max(200).nullable().optional(),
+    yjs_state_base64: z.string().max(14_000_000).optional(),
     actor_id: uuidV7Schema.nullable().optional(),
   })
   .openapi('CreateSnapshotRequest');

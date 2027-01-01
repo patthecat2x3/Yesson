@@ -34,6 +34,101 @@ function toNullableIso(value: Date | string | null): string | null {
   return value === null ? null : toIso(value);
 }
 
+function cloneYXmlNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook): Y.XmlElement | Y.XmlText {
+  if (node instanceof Y.XmlText) {
+    const clonedText = new Y.XmlText();
+    const delta = node.toDelta();
+    if (Array.isArray(delta) && delta.length > 0) {
+      clonedText.applyDelta(delta);
+    }
+    return clonedText;
+  }
+  const clonedEl = new Y.XmlElement(node instanceof Y.XmlElement ? node.nodeName : 'paragraph');
+  if (node instanceof Y.XmlElement) {
+    const attrs = node.getAttributes();
+    for (const [key, val] of Object.entries(attrs)) {
+      if (val !== undefined && val !== null) {
+        clonedEl.setAttribute(key, val as string);
+      }
+    }
+    const children: Array<Y.XmlElement | Y.XmlText> = [];
+    for (const child of node.toArray()) {
+      if (child instanceof Y.XmlElement || child instanceof Y.XmlText) {
+        children.push(cloneYXmlNode(child));
+      }
+    }
+    if (children.length > 0) {
+      clonedEl.insert(0, children);
+    }
+  }
+  return clonedEl;
+}
+
+/**
+ * Builds a forward CRDT restore state on top of `currentStateBytes` so that any live Hocuspocus
+ * peer or client syncing against the restored `yjs_doc` converges monotonically to `targetStateBytes`
+ * (strictly higher Lamport clocks; never silently overwritten by newer peer updates).
+ */
+export function buildForwardCrdtRestoreState(
+  currentStateBytes: Uint8Array | null,
+  targetStateBytes: Uint8Array,
+): Buffer {
+  const liveDoc = new Y.Doc();
+  const targetDoc = new Y.Doc();
+  try {
+    if (currentStateBytes && currentStateBytes.byteLength > 0) {
+      Y.applyUpdate(liveDoc, currentStateBytes);
+    }
+    if (targetStateBytes.byteLength > 0) {
+      Y.applyUpdate(targetDoc, targetStateBytes);
+    }
+
+    const hadTargetPm = targetDoc.share.has('prosemirror');
+    const hadLivePm = liveDoc.share.has('prosemirror');
+    const hadTargetBodyText = targetDoc.share.has('body');
+    const hadLiveBodyText = liveDoc.share.has('body');
+
+    liveDoc.transact(() => {
+      if (hadTargetPm || hadLivePm) {
+        const liveFrag = liveDoc.getXmlFragment('prosemirror');
+        if (liveFrag.length > 0) {
+          liveFrag.delete(0, liveFrag.length);
+        }
+        if (hadTargetPm) {
+          const targetFrag = targetDoc.getXmlFragment('prosemirror');
+          const clonedChildren: Array<Y.XmlElement | Y.XmlText> = [];
+          for (const child of targetFrag.toArray()) {
+            if (child instanceof Y.XmlElement || child instanceof Y.XmlText) {
+              clonedChildren.push(cloneYXmlNode(child));
+            }
+          }
+          if (clonedChildren.length > 0) {
+            liveFrag.insert(0, clonedChildren);
+          }
+        }
+      }
+
+      if (hadTargetBodyText || hadLiveBodyText) {
+        const liveText = liveDoc.getText('body');
+        if (liveText.length > 0) {
+          liveText.delete(0, liveText.length);
+        }
+        if (hadTargetBodyText) {
+          const delta = targetDoc.getText('body').toDelta();
+          if (Array.isArray(delta) && delta.length > 0) {
+            liveText.applyDelta(delta);
+          }
+        }
+      }
+    });
+
+    return Buffer.from(Y.encodeStateAsUpdate(liveDoc));
+  } finally {
+    liveDoc.destroy();
+    targetDoc.destroy();
+  }
+}
+
 export function serializeWorkspace(row: WorkspaceRow): Workspace {
   return {
     id: row.id,
@@ -1033,6 +1128,7 @@ export class BlocksService {
         'workspace_id',
         'block_id',
         'title',
+        'label',
         'state_vector_version',
         'actor_id',
         'yjs_state',
@@ -1049,6 +1145,7 @@ export class BlocksService {
       workspace_id: row.workspace_id,
       block_id: row.block_id,
       title: row.title,
+      label: row.label ?? null,
       state_vector_version: row.state_vector_version,
       actor_id: row.actor_id,
       byte_size: row.yjs_state.byteLength,
@@ -1078,6 +1175,7 @@ export class BlocksService {
       workspace_id: row.workspace_id,
       block_id: row.block_id,
       title: row.title,
+      label: row.label ?? null,
       state_vector_version: row.state_vector_version,
       actor_id: row.actor_id,
       byte_size: row.yjs_state.byteLength,
@@ -1091,10 +1189,11 @@ export class BlocksService {
     input: CreateSnapshotRequest,
   ): Promise<PageSnapshotSummary> {
     const id = createUuidV7();
+    const cleanedLabel = input.label?.trim() ? input.label.trim().slice(0, 200) : null;
     const row = await this.db.transaction().execute(async (trx) => {
       const block = await trx
         .selectFrom('block')
-        .select(['id', 'title'])
+        .select(['id', 'title', 'is_locked'])
         .where('id', '=', blockId)
         .where('workspace_id', '=', input.workspace_id)
         .executeTakeFirst();
@@ -1128,6 +1227,22 @@ export class BlocksService {
           chunks.push(new Uint8Array(u.update_blob));
         }
       }
+      if (input.yjs_state_base64 && input.yjs_state_base64.length > 0) {
+        try {
+          const decoded = Buffer.from(input.yjs_state_base64, 'base64');
+          if (decoded.byteLength > 0) {
+            const probe = new Y.Doc();
+            try {
+              Y.applyUpdate(probe, new Uint8Array(decoded));
+              chunks.push(new Uint8Array(decoded));
+            } finally {
+              probe.destroy();
+            }
+          }
+        } catch {
+          throw new HttpError(400, 'validation_error', 'Invalid yjs_state_base64 payload');
+        }
+      }
 
       const merged =
         chunks.length === 0
@@ -1143,6 +1258,7 @@ export class BlocksService {
           workspace_id: input.workspace_id,
           block_id: blockId,
           title: input.title ?? block.title,
+          label: cleanedLabel,
           yjs_state: merged,
           state_vector_version: docRow?.state_vector_version ?? 0,
           actor_id: input.actor_id ?? null,
@@ -1158,6 +1274,7 @@ export class BlocksService {
       workspace_id: row.workspace_id,
       block_id: row.block_id,
       title: row.title,
+      label: row.label ?? null,
       state_vector_version: row.state_vector_version,
       actor_id: row.actor_id,
       byte_size: row.yjs_state.byteLength,
@@ -1212,9 +1329,34 @@ export class BlocksService {
         .forUpdate()
         .executeTakeFirst();
 
+      const pendingUpdates = await trx
+        .selectFrom('yjs_update')
+        .select(['update_blob'])
+        .where('workspace_id', '=', input.workspace_id)
+        .where('block_id', '=', blockId)
+        .where('compacted', '=', false)
+        .orderBy('id', 'asc')
+        .execute();
+
+      const currentChunks: Uint8Array[] = [];
+      if (currentDoc && currentDoc.snapshot.byteLength > 0) {
+        currentChunks.push(new Uint8Array(currentDoc.snapshot));
+      }
+      for (const u of pendingUpdates) {
+        if (u.update_blob.byteLength > 0) {
+          currentChunks.push(new Uint8Array(u.update_blob));
+        }
+      }
+      const currentMergedBytes =
+        currentChunks.length === 0
+          ? null
+          : currentChunks.length === 1
+            ? currentChunks[0]!
+            : Y.mergeUpdates(currentChunks);
+
       // Create a safety pre-restore checkpoint so restore is itself reversible
       let preRestoreSnapshotId: string | null = null;
-      if (currentDoc) {
+      if (currentDoc && currentMergedBytes) {
         preRestoreSnapshotId = createUuidV7();
         await trx
           .insertInto('page_snapshot')
@@ -1223,13 +1365,18 @@ export class BlocksService {
             workspace_id: input.workspace_id,
             block_id: blockId,
             title: block.title,
-            yjs_state: Buffer.from(currentDoc.snapshot),
+            label: 'Before restore',
+            yjs_state: Buffer.from(currentMergedBytes),
             state_vector_version: currentDoc.state_vector_version,
             actor_id: actorId,
           })
           .execute();
       }
 
+      const forwardRestoredBuffer = buildForwardCrdtRestoreState(
+        currentMergedBytes,
+        new Uint8Array(targetSnap.yjs_state),
+      );
       const nextVersion = (currentDoc?.state_vector_version ?? 0) + 1;
       const now = new Date();
 
@@ -1238,16 +1385,19 @@ export class BlocksService {
         .values({
           block_id: blockId,
           workspace_id: input.workspace_id,
-          snapshot: Buffer.from(targetSnap.yjs_state),
+          snapshot: forwardRestoredBuffer,
           state_vector_version: nextVersion,
           updated_at: now,
         })
         .onConflict((oc) =>
-          oc.column('block_id').doUpdateSet({
-            snapshot: Buffer.from(targetSnap.yjs_state),
-            state_vector_version: nextVersion,
-            updated_at: now,
-          }),
+          oc
+            .column('block_id')
+            .doUpdateSet({
+              snapshot: forwardRestoredBuffer,
+              state_vector_version: nextVersion,
+              updated_at: now,
+            })
+            .where('yjs_doc.workspace_id', '=', input.workspace_id),
         )
         .execute();
 
