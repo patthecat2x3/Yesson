@@ -355,13 +355,17 @@ export function ServerPickerModal({
             className="flex items-start gap-2 rounded-[8px] px-3 py-2 text-[12px]"
             style={{
               backgroundColor: probe.ok
-                ? 'rgba(34, 197, 94, 0.1)'
+                ? 'var(--yesson-status-ok-bg)'
                 : 'var(--yesson-status-critical-bg)',
               color: probe.ok ? undefined : 'var(--yesson-status-critical-fg)',
             }}
           >
             {probe.ok ? (
-              <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-500" />
+              <CheckCircle2
+                size={14}
+                className="mt-0.5 shrink-0"
+                style={{ color: 'var(--yesson-status-ok-fg)' }}
+              />
             ) : (
               <WifiOff size={14} className="mt-0.5 shrink-0" />
             )}

@@ -1,4 +1,5 @@
 import type { Editor } from '@yesson/editor';
+import { Tooltip } from '@yesson/ui';
 import {
   Check,
   CheckSquare,
@@ -125,16 +126,17 @@ export function MobileEditorToolbar({
       }}
     >
       <div className="yesson-scrollbar-hidden flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-        <button
-          type="button"
-          data-testid="mobile-fmt-slash"
-          aria-label="Insert block"
-          title="Insert block (/)"
-          className={btnBase}
-          onClick={() => editor.chain().focus().openSlashMenu().run()}
-        >
-          <Plus size={16} />
-        </button>
+        <Tooltip content="Insert block (/)" side="top">
+          <button
+            type="button"
+            data-testid="mobile-fmt-slash"
+            aria-label="Insert block"
+            className={btnBase}
+            onClick={() => editor.chain().focus().openSlashMenu().run()}
+          >
+            <Plus size={16} />
+          </button>
+        </Tooltip>
 
         <span className="h-5 w-px shrink-0" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
@@ -295,24 +297,25 @@ export function MobileEditorToolbar({
         </button>
       </div>
 
-      <button
-        type="button"
-        data-testid="mobile-fmt-done"
-        aria-label="Done editing"
-        title="Done"
-        className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-[7px] px-2.5 text-xs font-medium cursor-pointer"
-        style={{
-          backgroundColor: 'var(--yesson-accent-bg)',
-          color: 'var(--yesson-accent-fg)',
-        }}
-        onClick={() => {
-          editor.commands.blur();
-          onDismiss();
-        }}
-      >
-        <Check size={14} />
-        <span>Done</span>
-      </button>
+      <Tooltip content="Done" side="top">
+        <button
+          type="button"
+          data-testid="mobile-fmt-done"
+          aria-label="Done editing"
+          className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-[7px] px-2.5 text-xs font-medium cursor-pointer"
+          style={{
+            backgroundColor: 'var(--yesson-accent-bg)',
+            color: 'var(--yesson-accent-fg)',
+          }}
+          onClick={() => {
+            editor.commands.blur();
+            onDismiss();
+          }}
+        >
+          <Check size={14} />
+          <span>Done</span>
+        </button>
+      </Tooltip>
     </div>,
     document.body,
   );

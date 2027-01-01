@@ -5,7 +5,7 @@ import {
   READ_ONLY_PROPERTY_TYPES,
   createUuidV7,
 } from '@yesson/contracts';
-import { Popover, Select, Switch } from '@yesson/ui';
+import { Checkbox, Popover, RadioGroup, Select, Switch, Tooltip } from '@yesson/ui';
 import {
   ArrowDown,
   ArrowUp,
@@ -219,7 +219,10 @@ export function FormSubmissionRunner({
           color: 'var(--yesson-text)',
         }}
       >
-        <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-500" />
+        <CheckCircle2
+          className="mx-auto mb-3 h-10 w-10"
+          style={{ color: 'var(--yesson-status-ok-fg)' }}
+        />
         <h2 className="text-lg font-semibold">Response submitted</h2>
         <p
           data-testid="form-confirmation-message"
@@ -267,12 +270,12 @@ export function FormSubmissionRunner({
           >
             {form.isPublic ? (
               <>
-                <Globe className="h-3 w-3 text-emerald-500" />
+                <Globe className="h-3 w-3" style={{ color: 'var(--yesson-status-ok-fg)' }} />
                 Public Form
               </>
             ) : (
               <>
-                <Lock className="h-3 w-3 text-amber-500" />
+                <Lock className="h-3 w-3" style={{ color: 'var(--yesson-status-warn-fg)' }} />
                 Internal Form
               </>
             )}
@@ -306,7 +309,11 @@ export function FormSubmissionRunner({
           <div key={q.id} data-testid={`form-field-${prop.id}`} className="flex flex-col gap-1.5">
             <label className="text-sm font-medium" style={{ color: 'var(--yesson-text)' }}>
               <span>{q.label}</span>
-              {q.required && <span className="ml-1 text-red-500">*</span>}
+              {q.required && (
+                <span className="ml-1" style={{ color: 'var(--yesson-danger)' }}>
+                  *
+                </span>
+              )}
             </label>
             {q.help_text && (
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -316,24 +323,15 @@ export function FormSubmissionRunner({
 
             {prop.type === 'select' || prop.type === 'status' ? (
               form.questionDisplay?.[q.id] === 'radio' ? (
-                <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={q.label}>
-                  {options.map((opt) => (
-                    <label
-                      key={opt.id}
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-[6px] border px-3 py-1.5 text-sm yesson-hover"
-                      style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
-                    >
-                      <input
-                        type="radio"
-                        name={`form-radio-${prop.id}`}
-                        checked={val === opt.id}
-                        onChange={() => setAnswer(prop.id, opt.id)}
-                        className="accent-[#2383e2]"
-                      />
-                      <span>{opt.name}</span>
-                    </label>
-                  ))}
-                </div>
+                <RadioGroup
+                  ariaLabel={q.label}
+                  value={typeof val === 'string' ? val : ''}
+                  onValueChange={(nextVal) => setAnswer(prop.id, nextVal)}
+                  options={options.map((opt) => ({
+                    value: opt.id,
+                    label: opt.name,
+                  }))}
+                />
               ) : (
                 <Select
                   aria-label={q.label}
@@ -382,19 +380,12 @@ export function FormSubmissionRunner({
                 })}
               </div>
             ) : prop.type === 'checkbox' ? (
-              <label
-                className="inline-flex items-center gap-2 text-sm"
-                style={{ color: 'var(--yesson-text)' }}
-              >
-                <input
-                  type="checkbox"
-                  data-testid={`form-input-${prop.id}`}
-                  checked={Boolean(val)}
-                  onChange={(e) => setAnswer(prop.id, e.target.checked)}
-                  className="h-4 w-4 rounded accent-[#2383e2]"
-                />
-                <span>Yes</span>
-              </label>
+              <Checkbox
+                data-testid={`form-input-${prop.id}`}
+                checked={Boolean(val)}
+                onCheckedChange={(checked) => setAnswer(prop.id, checked)}
+                label="Yes"
+              />
             ) : prop.type === 'date' ? (
               <input
                 type="date"
@@ -531,7 +522,8 @@ export function FormSubmissionRunner({
             {err && (
               <div
                 data-testid={`form-error-${prop.id}`}
-                className="text-xs font-medium text-red-500"
+                className="text-xs font-medium"
+                style={{ color: 'var(--yesson-danger)' }}
               >
                 {err}
               </div>
@@ -544,7 +536,11 @@ export function FormSubmissionRunner({
         <button
           type="submit"
           data-testid="form-submit-btn"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="inline-flex items-center gap-1.5 rounded-lg px-5 py-2 text-sm font-medium hover:brightness-95 cursor-pointer"
+          style={{
+            backgroundColor: 'var(--yesson-accent-bg)',
+            color: 'var(--yesson-accent-fg)',
+          }}
         >
           <Send className="h-4 w-4" />
           <span>Submit</span>
@@ -798,7 +794,7 @@ export function FormView({
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 {copiedUrl ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  <Check className="h-3.5 w-3.5" style={{ color: 'var(--yesson-status-ok-fg)' }} />
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
@@ -852,7 +848,11 @@ export function FormView({
                 <button
                   type="button"
                   onClick={() => updateForm({ cover: null })}
-                  className="absolute right-2 top-2 rounded bg-black/55 px-2 py-0.5 text-[11px] text-white cursor-pointer"
+                  className="absolute right-2 top-2 rounded px-2 py-0.5 text-[11px] cursor-pointer"
+                  style={{
+                    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   Remove cover
                 </button>
@@ -889,14 +889,16 @@ export function FormView({
               </div>
               <div className="flex items-center gap-2">
                 {cfg.icon && (
-                  <button
-                    type="button"
-                    title="Remove icon"
-                    onClick={() => updateForm({ icon: null })}
-                    className="text-2xl leading-none cursor-pointer"
-                  >
-                    {cfg.icon}
-                  </button>
+                  <Tooltip content="Remove icon" side="top">
+                    <button
+                      type="button"
+                      aria-label="Remove icon"
+                      onClick={() => updateForm({ icon: null })}
+                      className="text-2xl leading-none cursor-pointer"
+                    >
+                      {cfg.icon}
+                    </button>
+                  </Tooltip>
                 )}
                 <input
                   type="text"
@@ -1042,36 +1044,42 @@ export function FormView({
                           )}
                         </div>
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => reorderQuestion(idx, idx - 1)}
-                            title="Move up"
-                            className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === orderedQuestions.length - 1}
-                            onClick={() => reorderQuestion(idx, idx + 1)}
-                            title="Move down"
-                            className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`form-question-remove-${prop.id}`}
-                            onClick={() => removeQuestion(q.id)}
-                            title="Remove question"
-                            className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <Tooltip content="Move up" side="top">
+                            <button
+                              type="button"
+                              aria-label="Move up"
+                              disabled={idx === 0}
+                              onClick={() => reorderQuestion(idx, idx - 1)}
+                              className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
+                              style={{ color: 'var(--yesson-text-muted)' }}
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                          </Tooltip>
+                          <Tooltip content="Move down" side="top">
+                            <button
+                              type="button"
+                              aria-label="Move down"
+                              disabled={idx === orderedQuestions.length - 1}
+                              onClick={() => reorderQuestion(idx, idx + 1)}
+                              className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
+                              style={{ color: 'var(--yesson-text-muted)' }}
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </Tooltip>
+                          <Tooltip content="Remove question" side="top">
+                            <button
+                              type="button"
+                              aria-label="Remove question"
+                              data-testid={`form-question-remove-${prop.id}`}
+                              onClick={() => removeQuestion(q.id)}
+                              className="rounded p-1 yesson-hover cursor-pointer"
+                              style={{ color: 'var(--yesson-danger)' }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </Tooltip>
                         </div>
                       </div>
                     </div>

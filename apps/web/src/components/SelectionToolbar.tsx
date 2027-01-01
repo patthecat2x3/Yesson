@@ -4,7 +4,7 @@ import {
   type NotionBackgroundColor,
   type NotionColorHue,
 } from '@yesson/editor';
-import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
+import { computeAnchoredPosition, pushEscapeHandler, Tooltip } from '@yesson/ui';
 import {
   ChevronDown,
   Code,
@@ -323,63 +323,73 @@ export function SelectionToolbar({
             <span className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
             {/* Color A */}
-            <button
-              type="button"
-              data-testid="toolbar-color"
-              title="Text & Background Color"
-              className={`${baseBtnClass} gap-0.5 px-1.5 ${submenu === 'color' ? activeBtnClass : ''}`}
-              onClick={() => toggleSubmenu('color')}
-            >
-              <span className="font-semibold">A</span>
-              <ChevronDown size={11} className="opacity-60" />
-            </button>
+            <Tooltip content="Text & Background Color" side="top">
+              <button
+                type="button"
+                data-testid="toolbar-color"
+                aria-label="Text & Background Color"
+                className={`${baseBtnClass} gap-0.5 px-1.5 ${submenu === 'color' ? activeBtnClass : ''}`}
+                onClick={() => toggleSubmenu('color')}
+              >
+                <span className="font-semibold">A</span>
+                <ChevronDown size={11} className="opacity-60" />
+              </button>
+            </Tooltip>
 
             {/* Bold */}
-            <button
-              type="button"
-              data-testid="toolbar-bold"
-              aria-pressed={editor.isActive('bold')}
-              title="Bold (Ctrl+B)"
-              className={`${baseBtnClass} w-7 px-0 font-bold ${editor.isActive('bold') ? activeBtnClass : ''}`}
-              onClick={() => editor.chain().focus().toggleBold().run()}
-            >
-              B
-            </button>
+            <Tooltip content="Bold (Ctrl+B)" side="top">
+              <button
+                type="button"
+                data-testid="toolbar-bold"
+                aria-label="Bold"
+                aria-pressed={editor.isActive('bold')}
+                className={`${baseBtnClass} w-7 px-0 font-bold ${editor.isActive('bold') ? activeBtnClass : ''}`}
+                onClick={() => editor.chain().focus().toggleBold().run()}
+              >
+                B
+              </button>
+            </Tooltip>
 
             {/* Italic */}
-            <button
-              type="button"
-              data-testid="toolbar-italic"
-              aria-pressed={editor.isActive('italic')}
-              title="Italic (Ctrl+I)"
-              className={`${baseBtnClass} w-7 px-0 italic font-serif ${editor.isActive('italic') ? activeBtnClass : ''}`}
-              onClick={() => editor.chain().focus().toggleItalic().run()}
-            >
-              I
-            </button>
+            <Tooltip content="Italic (Ctrl+I)" side="top">
+              <button
+                type="button"
+                data-testid="toolbar-italic"
+                aria-label="Italic"
+                aria-pressed={editor.isActive('italic')}
+                className={`${baseBtnClass} w-7 px-0 italic font-serif ${editor.isActive('italic') ? activeBtnClass : ''}`}
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+              >
+                I
+              </button>
+            </Tooltip>
 
             {/* Underline */}
-            <button
-              type="button"
-              data-testid="toolbar-underline"
-              aria-pressed={editor.isActive('underline')}
-              title="Underline (Ctrl+U)"
-              className={`${baseBtnClass} w-7 px-0 ${editor.isActive('underline') ? activeBtnClass : ''}`}
-              onClick={() => editor.chain().focus().toggleUnderline().run()}
-            >
-              <Underline size={13} />
-            </button>
+            <Tooltip content="Underline (Ctrl+U)" side="top">
+              <button
+                type="button"
+                data-testid="toolbar-underline"
+                aria-label="Underline"
+                aria-pressed={editor.isActive('underline')}
+                className={`${baseBtnClass} w-7 px-0 ${editor.isActive('underline') ? activeBtnClass : ''}`}
+                onClick={() => editor.chain().focus().toggleUnderline().run()}
+              >
+                <Underline size={13} />
+              </button>
+            </Tooltip>
 
             {/* Clear formatting (Tx) */}
-            <button
-              type="button"
-              data-testid="toolbar-clear-formatting"
-              title="Clear formatting"
-              className={`${baseBtnClass} w-7 px-0`}
-              onClick={handleClearFormatting}
-            >
-              <RemoveFormatting size={13} />
-            </button>
+            <Tooltip content="Clear formatting" side="top">
+              <button
+                type="button"
+                data-testid="toolbar-clear-formatting"
+                aria-label="Clear formatting"
+                className={`${baseBtnClass} w-7 px-0`}
+                onClick={handleClearFormatting}
+              >
+                <RemoveFormatting size={13} />
+              </button>
+            </Tooltip>
           </div>
         )}
 
@@ -391,63 +401,72 @@ export function SelectionToolbar({
           {!readOnlyCanComment && (
             <>
               {/* Link */}
-              <button
-                type="button"
-                data-testid="toolbar-link"
-                aria-pressed={editor.isActive('link')}
-                title="Link (Ctrl+K)"
-                className={`${baseBtnClass} gap-1 px-1.5 ${editor.isActive('link') || submenu === 'link' ? activeBtnClass : ''}`}
-                onClick={() => toggleSubmenu('link')}
-              >
-                <Link2 size={13} />
-                <span>Link</span>
-              </button>
+              <Tooltip content="Link (Ctrl+K)" side="top">
+                <button
+                  type="button"
+                  data-testid="toolbar-link"
+                  aria-pressed={editor.isActive('link')}
+                  className={`${baseBtnClass} gap-1 px-1.5 ${editor.isActive('link') || submenu === 'link' ? activeBtnClass : ''}`}
+                  onClick={() => toggleSubmenu('link')}
+                >
+                  <Link2 size={13} />
+                  <span>Link</span>
+                </button>
+              </Tooltip>
 
               {/* Strike */}
-              <button
-                type="button"
-                data-testid="toolbar-strike"
-                aria-pressed={editor.isActive('strike')}
-                title="Strikethrough (Ctrl+Shift+S)"
-                className={`${baseBtnClass} w-7 px-0 ${editor.isActive('strike') ? activeBtnClass : ''}`}
-                onClick={() => editor.chain().focus().toggleStrike().run()}
-              >
-                <Strikethrough size={13} />
-              </button>
+              <Tooltip content="Strikethrough (Ctrl+Shift+S)" side="top">
+                <button
+                  type="button"
+                  data-testid="toolbar-strike"
+                  aria-label="Strikethrough"
+                  aria-pressed={editor.isActive('strike')}
+                  className={`${baseBtnClass} w-7 px-0 ${editor.isActive('strike') ? activeBtnClass : ''}`}
+                  onClick={() => editor.chain().focus().toggleStrike().run()}
+                >
+                  <Strikethrough size={13} />
+                </button>
+              </Tooltip>
 
               {/* Inline Code */}
-              <button
-                type="button"
-                data-testid="toolbar-code"
-                aria-pressed={editor.isActive('code')}
-                title="Inline code (Ctrl+E)"
-                className={`${baseBtnClass} w-7 px-0 ${editor.isActive('code') ? activeBtnClass : ''}`}
-                onClick={() => editor.chain().focus().toggleCode().run()}
-              >
-                <Code size={13} />
-              </button>
+              <Tooltip content="Inline code (Ctrl+E)" side="top">
+                <button
+                  type="button"
+                  data-testid="toolbar-code"
+                  aria-label="Inline code"
+                  aria-pressed={editor.isActive('code')}
+                  className={`${baseBtnClass} w-7 px-0 ${editor.isActive('code') ? activeBtnClass : ''}`}
+                  onClick={() => editor.chain().focus().toggleCode().run()}
+                >
+                  <Code size={13} />
+                </button>
+              </Tooltip>
 
               {/* Inline Equation */}
-              <button
-                type="button"
-                data-testid="toolbar-equation"
-                title="Inline equation"
-                className={`${baseBtnClass} w-7 px-0 ${submenu === 'equation' ? activeBtnClass : ''}`}
-                onClick={() => toggleSubmenu('equation')}
-              >
-                <Sigma size={13} />
-              </button>
+              <Tooltip content="Inline equation" side="top">
+                <button
+                  type="button"
+                  data-testid="toolbar-equation"
+                  aria-label="Inline equation"
+                  className={`${baseBtnClass} w-7 px-0 ${submenu === 'equation' ? activeBtnClass : ''}`}
+                  onClick={() => toggleSubmenu('equation')}
+                >
+                  <Sigma size={13} />
+                </button>
+              </Tooltip>
 
               {/* More (...) */}
-              <button
-                type="button"
-                data-testid="toolbar-more"
-                title="More actions"
-                className={`${baseBtnClass} w-7 px-0 ${submenu === 'more' ? activeBtnClass : ''}`}
-                onClick={() => toggleSubmenu('more')}
-              >
-                <MoreHorizontal size={13} />
-              </button>
+              <Tooltip content="More actions" side="top">
+                <button
+                  type="button"
+                  data-testid="toolbar-more"
+                  aria-label="More actions"
+                  className={`${baseBtnClass} w-7 px-0 ${submenu === 'more' ? activeBtnClass : ''}`}
+                  onClick={() => toggleSubmenu('more')}
+                >
+                  <MoreHorizontal size={13} />
+                </button>
+              </Tooltip>
 
               {(canComment || onToggleSuggestingMode) && (
                 <span
@@ -460,43 +479,56 @@ export function SelectionToolbar({
 
           {/* Comment */}
           {canComment && onStartInlineComment && (
-            <button
-              type="button"
-              data-testid="selection-comment-btn"
-              title="Add inline comment (Ctrl+Shift+M)"
-              className={`${baseBtnClass} gap-1 px-1.5`}
-              onClick={() => onStartInlineComment()}
-            >
-              <MessageSquare size={13} />
-              <span>Comment</span>
-            </button>
+            <Tooltip content="Add inline comment (Ctrl+Shift+M)" side="top">
+              <button
+                type="button"
+                data-testid="selection-comment-btn"
+                className={`${baseBtnClass} gap-1 px-1.5`}
+                onClick={() => onStartInlineComment()}
+              >
+                <MessageSquare size={13} />
+                <span>Comment</span>
+              </button>
+            </Tooltip>
           )}
 
           {/* Reaction */}
           {canComment && (
-            <button
-              type="button"
-              data-testid="selection-reaction-btn"
-              title="Add reaction"
-              className={`${baseBtnClass} w-7 px-0 ${submenu === 'reaction' ? activeBtnClass : ''}`}
-              onClick={() => toggleSubmenu('reaction')}
-            >
-              <SmilePlus size={13} />
-            </button>
+            <Tooltip content="Add reaction" side="top">
+              <button
+                type="button"
+                data-testid="selection-reaction-btn"
+                aria-label="Add reaction"
+                className={`${baseBtnClass} w-7 px-0 ${submenu === 'reaction' ? activeBtnClass : ''}`}
+                onClick={() => toggleSubmenu('reaction')}
+              >
+                <SmilePlus size={13} />
+              </button>
+            </Tooltip>
           )}
 
           {/* Suggest edits */}
           {canComment && onToggleSuggestingMode && (
-            <button
-              type="button"
-              data-testid="selection-suggest-btn"
-              aria-pressed={suggestingMode}
-              title="Suggest edits"
-              className={`${baseBtnClass} w-7 px-0 ${suggestingMode ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : ''}`}
-              onClick={() => onToggleSuggestingMode()}
-            >
-              <PenLine size={13} />
-            </button>
+            <Tooltip content="Suggest edits" side="top">
+              <button
+                type="button"
+                data-testid="selection-suggest-btn"
+                aria-label="Suggest edits"
+                aria-pressed={suggestingMode}
+                className={`${baseBtnClass} w-7 px-0`}
+                style={
+                  suggestingMode
+                    ? {
+                        backgroundColor: 'var(--yesson-status-ok-bg)',
+                        color: 'var(--yesson-status-ok-fg)',
+                      }
+                    : undefined
+                }
+                onClick={() => onToggleSuggestingMode()}
+              >
+                <PenLine size={13} />
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -574,7 +606,11 @@ export function SelectionToolbar({
             <button
               type="button"
               data-testid="toolbar-link-apply"
-              className="shrink-0 rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+              className="shrink-0 rounded-[6px] px-2.5 py-1 text-xs font-medium hover:brightness-95 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
               onClick={applyExternalLink}
             >
               Apply
@@ -649,7 +685,11 @@ export function SelectionToolbar({
           <button
             type="button"
             data-testid="toolbar-equation-apply"
-            className="rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+            className="rounded-[6px] px-2.5 py-1 text-xs font-medium hover:brightness-95 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--yesson-accent-bg)',
+              color: 'var(--yesson-accent-fg)',
+            }}
             onClick={applyEquation}
           >
             Done ↵
@@ -794,20 +834,26 @@ export function SelectionToolbar({
             </div>
             <div className="grid grid-cols-5 gap-1">
               {NOTION_COLOR_PALETTE.map((entry) => (
-                <button
+                <Tooltip
                   key={`text-${entry.hue}`}
-                  type="button"
-                  data-testid={`text-color-${entry.hue}`}
-                  title={`${entry.label} text`}
-                  className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    color: theme === 'dark' ? entry.darkText : entry.lightText,
-                  }}
-                  onClick={() => applyTextColor(entry.hue as NotionColorHue)}
+                  content={`${entry.label} text`}
+                  side="bottom"
+                  className="w-full"
                 >
-                  A
-                </button>
+                  <button
+                    type="button"
+                    data-testid={`text-color-${entry.hue}`}
+                    aria-label={`${entry.label} text`}
+                    className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: theme === 'dark' ? entry.darkText : entry.lightText,
+                    }}
+                    onClick={() => applyTextColor(entry.hue as NotionColorHue)}
+                  >
+                    A
+                  </button>
+                </Tooltip>
               ))}
             </div>
           </div>
@@ -821,25 +867,31 @@ export function SelectionToolbar({
             </div>
             <div className="grid grid-cols-5 gap-1">
               {NOTION_COLOR_PALETTE.map((entry) => (
-                <button
+                <Tooltip
                   key={`bg-${entry.backgroundKey}`}
-                  type="button"
-                  data-testid={`bg-color-${entry.backgroundKey}`}
-                  title={`${entry.label} background`}
-                  className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
-                  }}
-                  onClick={() =>
-                    applyBgColor(
-                      entry.hue as NotionColorHue,
-                      entry.backgroundKey as NotionBackgroundColor,
-                    )
-                  }
+                  content={`${entry.label} background`}
+                  side="bottom"
+                  className="w-full"
                 >
-                  A
-                </button>
+                  <button
+                    type="button"
+                    data-testid={`bg-color-${entry.backgroundKey}`}
+                    aria-label={`${entry.label} background`}
+                    className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
+                    }}
+                    onClick={() =>
+                      applyBgColor(
+                        entry.hue as NotionColorHue,
+                        entry.backgroundKey as NotionBackgroundColor,
+                      )
+                    }
+                  >
+                    A
+                  </button>
+                </Tooltip>
               ))}
             </div>
           </div>

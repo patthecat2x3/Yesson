@@ -984,7 +984,12 @@ export function SearchRagAdminPanel({
       {statusMessage && (
         <div
           data-testid="rag-config-status"
-          className="flex items-center gap-1.5 rounded-md border border-emerald-600/40 bg-emerald-500/10 px-3 py-2 text-emerald-800 dark:text-emerald-300"
+          className="flex items-center gap-1.5 rounded-md border px-3 py-2"
+          style={{
+            borderColor: 'var(--yesson-status-ok-border)',
+            backgroundColor: 'var(--yesson-status-ok-bg)',
+            color: 'var(--yesson-status-ok-fg)',
+          }}
         >
           <Check size={13} />
           <span>{statusMessage}</span>
@@ -995,7 +1000,12 @@ export function SearchRagAdminPanel({
         <div
           data-testid="rag-config-error"
           role="alert"
-          className="rounded-md border border-red-600/40 bg-red-500/10 px-3 py-2 text-red-700 dark:text-red-300"
+          className="rounded-md border px-3 py-2"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
         >
           {errorMessage}
         </div>
@@ -1205,7 +1215,10 @@ export function SearchRagAdminPanel({
                   </div>
 
                   {job.error_message && (
-                    <div className="text-[11px] text-red-700 dark:text-red-300">
+                    <div
+                      className="text-[11px]"
+                      style={{ color: 'var(--yesson-status-critical-fg)' }}
+                    >
                       Error: {job.error_message}
                     </div>
                   )}

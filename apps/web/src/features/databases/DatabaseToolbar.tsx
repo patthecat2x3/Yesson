@@ -8,7 +8,14 @@ import {
   type PropertyOptionColor,
   type PropertyType,
 } from '@yesson/contracts';
-import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Popover, Select } from '@yesson/ui';
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  Popover,
+  Select,
+  Tooltip,
+} from '@yesson/ui';
 import {
   ArrowDown,
   ArrowUp,
@@ -254,27 +261,61 @@ export function DatabaseToolbar({
   const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
   const [compactTabs, setCompactTabs] = useState(false);
   const [stackedToolbar, setStackedToolbar] = useState(false);
-  const [tabsOverflowing, setTabsOverflowing] = useState(false);
+  const [tabStripWidth, setTabStripWidth] = useState(800);
   const [overflowPopoverOpen, setOverflowPopoverOpen] = useState(false);
 
   useEffect(() => {
     const el = viewTabsScrollRef.current;
-    if (!el || compactTabs) {
-      setTabsOverflowing(false);
-      return;
-    }
-    const updateOverflow = () => {
-      setTabsOverflowing(el.scrollWidth - el.clientWidth > 6);
+    if (!el || compactTabs) return;
+    const updateWidth = () => {
+      const nextWidth = Math.floor(el.clientWidth);
+      if (nextWidth > 0) setTabStripWidth(nextWidth);
     };
-    updateOverflow();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateOverflow) : null;
+    updateWidth();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateWidth) : null;
     ro?.observe(el);
-    el.addEventListener('scroll', updateOverflow, { passive: true });
     return () => {
       ro?.disconnect();
-      el.removeEventListener('scroll', updateOverflow);
     };
-  }, [compactTabs, views.length]);
+  }, [compactTabs, views.length, stackedToolbar]);
+
+  // Dynamic whole-tab collapsing: never slice a tab or icon mid-frame
+  const estimateTabWidth = (v: ClientCollectionView) => {
+    const isActive = v.id === activeView.id;
+    const labelPx = Math.min(136, Math.max(28, v.name.length * 6.8));
+    return Math.ceil(labelPx + 34 + (isActive ? 18 : 0));
+  };
+
+  let visibleViews: ClientCollectionView[] = [...views];
+  const overflowViews: ClientCollectionView[] = [];
+  if (!compactTabs && views.length > 1) {
+    const totalNeeded = views.reduce((acc, v) => acc + estimateTabWidth(v) + 2, 0);
+    if (totalNeeded > tabStripWidth) {
+      const budget = Math.max(120, tabStripWidth - 78); // reserve room for "N more ▾"
+      const kept: ClientCollectionView[] = [];
+      let used = 0;
+      for (const v of views) {
+        const w = estimateTabWidth(v) + 2;
+        if (kept.length === 0 || used + w <= budget) {
+          kept.push(v);
+          used += w;
+        } else {
+          overflowViews.push(v);
+        }
+      }
+      if (!kept.some((v) => v.id === activeView.id)) {
+        const activeIdxInOverflow = overflowViews.findIndex((v) => v.id === activeView.id);
+        if (activeIdxInOverflow >= 0) {
+          const [activeItem] = overflowViews.splice(activeIdxInOverflow, 1);
+          const displaced = kept.pop();
+          if (displaced) overflowViews.unshift(displaced);
+          if (activeItem) kept.push(activeItem);
+        }
+      }
+      visibleViews = kept;
+    }
+  }
+  const tabsOverflowing = overflowViews.length > 0;
 
   const [compactSwitcherOpen, setCompactSwitcherOpen] = useState(false);
   const [addViewOpen, setAddViewOpen] = useState(false);
@@ -312,7 +353,7 @@ export function DatabaseToolbar({
     const ro = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? 1000;
       setCompactTabs(width < 520);
-      setStackedToolbar(width >= 520 && width < 700);
+      setStackedToolbar(width >= 520 && width < 760);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -530,130 +571,122 @@ export function DatabaseToolbar({
             </>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-0.5">
-              <div className="relative flex min-w-0 flex-1 items-center">
-                <div
-                  ref={viewTabsScrollRef}
-                  data-testid="db-view-tabs"
-                  className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden pr-4"
-                >
-                  {views.map((v, idx) => {
-                    const isActive = v.id === activeView.id;
-                    const isRenaming = renamingViewId === v.id;
-                    return (
-                      <div
-                        key={v.id}
-                        ref={(el) => {
-                          viewTabRefs.current[v.id] = el;
-                        }}
-                        draggable={!collection.isLocked}
-                        onDragStart={() => setDragTabIdx(idx)}
-                        onDragOver={(e) => {
-                          if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
-                        }}
-                        onDrop={() => {
-                          if (dragTabIdx !== null && dragTabIdx !== idx) {
-                            onReorderViews(dragTabIdx, idx);
-                          }
-                          setDragTabIdx(null);
-                        }}
-                        onDragEnd={() => setDragTabIdx(null)}
-                        className="relative flex shrink-0 items-center"
-                        style={{
-                          borderBottom: isActive
-                            ? '2px solid var(--yesson-text)'
-                            : '2px solid transparent',
-                        }}
-                      >
-                        {isRenaming ? (
-                          <input
-                            autoFocus
-                            aria-label="Rename view"
-                            value={renameDraft}
-                            onChange={(e) => setRenameDraft(e.target.value)}
-                            onBlur={() => {
+              <div
+                ref={viewTabsScrollRef}
+                data-testid="db-view-tabs"
+                className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden"
+              >
+                {visibleViews.map((v) => {
+                  const idx = views.findIndex((item) => item.id === v.id);
+                  const isActive = v.id === activeView.id;
+                  const isRenaming = renamingViewId === v.id;
+                  return (
+                    <div
+                      key={v.id}
+                      ref={(el) => {
+                        viewTabRefs.current[v.id] = el;
+                      }}
+                      draggable={!collection.isLocked}
+                      onDragStart={() => setDragTabIdx(idx)}
+                      onDragOver={(e) => {
+                        if (dragTabIdx !== null && dragTabIdx !== idx) e.preventDefault();
+                      }}
+                      onDrop={() => {
+                        if (dragTabIdx !== null && dragTabIdx !== idx) {
+                          onReorderViews(dragTabIdx, idx);
+                        }
+                        setDragTabIdx(null);
+                      }}
+                      onDragEnd={() => setDragTabIdx(null)}
+                      className="relative flex shrink-0 items-center"
+                      style={{
+                        borderBottom: isActive
+                          ? '2px solid var(--yesson-text)'
+                          : '2px solid transparent',
+                      }}
+                    >
+                      {isRenaming ? (
+                        <input
+                          autoFocus
+                          aria-label="Rename view"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => {
+                            if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
+                            setRenamingViewId(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
                               if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
                               setRenamingViewId(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                if (renameDraft.trim()) onRenameView(v.id, renameDraft.trim());
-                                setRenamingViewId(null);
-                              } else if (e.key === 'Escape') {
-                                setRenamingViewId(null);
-                              }
-                            }}
-                            className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
-                            style={{
-                              backgroundColor: 'var(--yesson-bg)',
-                              borderColor: 'var(--yesson-accent)',
-                              color: 'var(--yesson-text)',
-                            }}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={`db-view-tab-${v.type}`}
-                            onClick={() => {
-                              if (isActive) {
-                                setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
-                              } else {
-                                onSelectView(v.id);
-                              }
-                            }}
-                            className="flex items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
-                            style={{
-                              color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-                              fontWeight: isActive ? 500 : 400,
-                            }}
-                          >
-                            {getViewIcon(v.type)}
-                            <span className="max-w-[140px] truncate">{v.name}</span>
-                          </button>
-                        )}
-                        {isActive && !isRenaming && (
-                          <button
-                            type="button"
-                            data-testid="db-view-tab-menu-btn"
-                            aria-label="View options"
-                            onClick={(e) => {
-                              e.stopPropagation();
+                            } else if (e.key === 'Escape') {
+                              setRenamingViewId(null);
+                            }
+                          }}
+                          className="my-0.5 h-6 w-28 rounded border px-1.5 text-xs focus:outline-none"
+                          style={{
+                            backgroundColor: 'var(--yesson-bg)',
+                            borderColor: 'var(--yesson-accent)',
+                            color: 'var(--yesson-text)',
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`db-view-tab-${v.type}`}
+                          onClick={() => {
+                            if (isActive) {
                               setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
-                            }}
-                            className="rounded p-0.5 yesson-hover cursor-pointer"
-                            style={{ color: 'var(--yesson-text-muted)' }}
-                          >
-                            <ChevronDown className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {tabsOverflowing && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-0 top-0 bottom-0 w-7"
-                    style={{
-                      background: 'linear-gradient(to right, transparent, var(--yesson-bg) 85%)',
-                    }}
-                  />
-                )}
+                            } else {
+                              onSelectView(v.id);
+                            }
+                          }}
+                          className="flex items-center gap-1 rounded-[5px] px-1.5 py-1.5 text-xs transition-colors yesson-hover cursor-pointer"
+                          style={{
+                            color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                            fontWeight: isActive ? 500 : 400,
+                          }}
+                        >
+                          {getViewIcon(v.type)}
+                          <span className="max-w-[136px] truncate">{v.name}</span>
+                        </button>
+                      )}
+                      {isActive && !isRenaming && (
+                        <button
+                          type="button"
+                          data-testid="db-view-tab-menu-btn"
+                          aria-label="View options"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
+                          }}
+                          className="rounded p-0.5 yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <ChevronDown className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {tabsOverflowing && (
                 <>
-                  <button
-                    ref={overflowBtnRef}
-                    type="button"
-                    data-testid="db-view-tabs-overflow-btn"
-                    aria-label="All views"
-                    title="All views"
-                    onClick={() => setOverflowPopoverOpen((v) => !v)}
-                    className="mb-0.5 flex h-6 items-center gap-0.5 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer shrink-0"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    <MoreHorizontal className="h-3.5 w-3.5" />
-                  </button>
+                  <Tooltip content="All views" side="bottom">
+                    <button
+                      ref={overflowBtnRef}
+                      type="button"
+                      data-testid="db-view-tabs-overflow-btn"
+                      aria-label={`${overflowViews.length} more views`}
+                      onClick={() => setOverflowPopoverOpen((v) => !v)}
+                      className="mb-0.5 flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] font-medium yesson-hover cursor-pointer shrink-0 whitespace-nowrap"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <span>{overflowViews.length} more</span>
+                      <ChevronDown className="h-3 w-3" />
+                    </button>
+                  </Tooltip>
                   <Popover
                     open={overflowPopoverOpen}
                     onOpenChange={setOverflowPopoverOpen}
@@ -672,11 +705,6 @@ export function DatabaseToolbar({
                           onClick={() => {
                             onSelectView(v.id);
                             setOverflowPopoverOpen(false);
-                            viewTabRefs.current[v.id]?.scrollIntoView?.({
-                              behavior: 'smooth',
-                              inline: 'nearest',
-                              block: 'nearest',
-                            });
                           }}
                           className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer"
                           style={{
@@ -695,24 +723,28 @@ export function DatabaseToolbar({
                 </>
               )}
 
-              {/* Hover-revealed + Add View button pinned outside scroll strip so it never clips/overlaps */}
-              <button
-                ref={addViewBtnRef}
-                type="button"
-                data-testid="db-add-view-btn"
-                disabled={collection.isLocked || isOffline}
-                aria-label="Add view"
-                title={isOffline ? 'Adding views requires an online connection' : 'Add a view'}
-                onClick={() => setAddViewOpen((v) => !v)}
-                className={`mb-0.5 ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-opacity yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${
-                  addViewOpen
-                    ? 'opacity-100'
-                    : 'opacity-40 group-hover/toolbar:opacity-100 focus:opacity-100'
-                }`}
-                style={{ color: 'var(--yesson-text-muted)' }}
+              {/* Hover-revealed + Add View button pinned outside tab strip so it never clips/overlaps */}
+              <Tooltip
+                content={isOffline ? 'Adding views requires an online connection' : 'Add a view'}
+                side="bottom"
               >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
+                <button
+                  ref={addViewBtnRef}
+                  type="button"
+                  data-testid="db-add-view-btn"
+                  disabled={collection.isLocked || isOffline}
+                  aria-label="Add view"
+                  onClick={() => setAddViewOpen((v) => !v)}
+                  className={`mb-0.5 ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-opacity yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${
+                    addViewOpen
+                      ? 'opacity-100'
+                      : 'opacity-40 group-hover/toolbar:opacity-100 focus:opacity-100'
+                  }`}
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
             </div>
           )}
 
@@ -845,44 +877,46 @@ export function DatabaseToolbar({
         {/* Right Action Cluster: Filter, Sort, ⚡ Automations, 🔍 Search, ⤢ Expand, ⚙ View settings, Blue New | ⌄ */}
         <div className="mb-1 flex flex-wrap shrink-0 items-center gap-0.5 max-w-full">
           {/* Filter */}
-          <button
-            type="button"
-            data-testid="db-filter-btn"
-            aria-label="Filter database"
-            aria-expanded={filterBarOpen}
-            title="Filter"
-            onClick={() => setFilterBarOpen((v) => !v)}
-            className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
-            style={{
-              color:
-                filterCount > 0 || filterBarOpen
-                  ? 'var(--yesson-accent)'
-                  : 'var(--yesson-text-muted)',
-            }}
-          >
-            <Filter className="h-3.5 w-3.5" />
-            {filterCount > 0 && <span className="font-medium">{filterCount}</span>}
-          </button>
+          <Tooltip content="Filter" side="bottom">
+            <button
+              type="button"
+              data-testid="db-filter-btn"
+              aria-label="Filter database"
+              aria-expanded={filterBarOpen}
+              onClick={() => setFilterBarOpen((v) => !v)}
+              className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
+              style={{
+                color:
+                  filterCount > 0 || filterBarOpen
+                    ? 'var(--yesson-accent)'
+                    : 'var(--yesson-text-muted)',
+              }}
+            >
+              <Filter className="h-3.5 w-3.5" />
+              {filterCount > 0 && <span className="font-medium">{filterCount}</span>}
+            </button>
+          </Tooltip>
 
           {/* Sort */}
-          <button
-            ref={sortBtnRef}
-            type="button"
-            data-testid="db-sort-btn"
-            aria-label="Sort database"
-            aria-haspopup="dialog"
-            aria-expanded={sortOpen}
-            title="Sort"
-            onClick={() => setSortOpen((v) => !v)}
-            className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
-            style={{
-              color:
-                sortCount > 0 || sortOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
-            }}
-          >
-            <ArrowUpDown className="h-3.5 w-3.5" />
-            {sortCount > 0 && <span className="font-medium">{sortCount}</span>}
-          </button>
+          <Tooltip content="Sort" side="bottom">
+            <button
+              ref={sortBtnRef}
+              type="button"
+              data-testid="db-sort-btn"
+              aria-label="Sort database"
+              aria-haspopup="dialog"
+              aria-expanded={sortOpen}
+              onClick={() => setSortOpen((v) => !v)}
+              className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
+              style={{
+                color:
+                  sortCount > 0 || sortOpen ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+              }}
+            >
+              <ArrowUpDown className="h-3.5 w-3.5" />
+              {sortCount > 0 && <span className="font-medium">{sortCount}</span>}
+            </button>
+          </Tooltip>
 
           <Popover
             open={sortOpen}
@@ -987,23 +1021,27 @@ export function DatabaseToolbar({
 
           {/* ⚡ Automations */}
           {onOpenAutomations && (
-            <button
-              type="button"
-              data-testid="db-automations-btn"
-              aria-label="Database automations"
-              disabled={isOffline}
-              title={isOffline ? 'Automations require an online connection' : 'Automations'}
-              onClick={onOpenAutomations}
-              className="inline-flex h-7 items-center gap-0.5 rounded-[5px] px-1.5 text-xs transition-colors yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-40"
-              style={{
-                color: automationCount > 0 ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
-              }}
+            <Tooltip
+              content={isOffline ? 'Automations require an online connection' : 'Automations'}
+              side="bottom"
             >
-              <Zap className="h-3.5 w-3.5" />
-              {automationCount > 0 && (
-                <span className="text-[11px] font-medium">{automationCount}</span>
-              )}
-            </button>
+              <button
+                type="button"
+                data-testid="db-automations-btn"
+                aria-label="Database automations"
+                disabled={isOffline}
+                onClick={onOpenAutomations}
+                className="inline-flex h-7 items-center gap-0.5 rounded-[5px] px-1.5 text-xs transition-colors yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-40"
+                style={{
+                  color: automationCount > 0 ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+                }}
+              >
+                <Zap className="h-3.5 w-3.5" />
+                {automationCount > 0 && (
+                  <span className="text-[11px] font-medium">{automationCount}</span>
+                )}
+              </button>
+            </Tooltip>
           )}
 
           {/* 🔍 Expandable Search (all visible properties, Escape closes) */}
@@ -1052,55 +1090,58 @@ export function DatabaseToolbar({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              data-testid="db-search-btn"
-              aria-label="Search database"
-              title="Search"
-              onClick={() => setSearchOpen(true)}
-              className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content="Search" side="bottom">
+              <button
+                type="button"
+                data-testid="db-search-btn"
+                aria-label="Search database"
+                onClick={() => setSearchOpen(true)}
+                className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Search className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           )}
 
           {/* ⤢ Expand Full-Page (inline/linked only) */}
           {mode !== 'full-page' && onExpandFullPage && (
-            <button
-              type="button"
-              data-testid="db-expand-fullpage-btn"
-              aria-label="Open database as full page"
-              title="Open as full page"
-              onClick={onExpandFullPage}
-              className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content="Open as full page" side="bottom">
+              <button
+                type="button"
+                data-testid="db-expand-fullpage-btn"
+                aria-label="Open database as full page"
+                onClick={onExpandFullPage}
+                className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           )}
 
           {/* ⚙ View settings (290px drill-down popover) */}
-          <button
-            ref={settingsBtnRef}
-            type="button"
-            data-testid="db-settings-btn"
-            aria-label="View settings"
-            aria-haspopup="dialog"
-            aria-expanded={settingsOpen}
-            title="View settings"
-            onClick={() => {
-              setSettingsInitialPane('root');
-              setSettingsOpen((v) => !v);
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
-            style={{
-              color: settingsOpen ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-              backgroundColor: settingsOpen ? 'var(--yesson-bg-active)' : undefined,
-            }}
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip content="View settings" side="bottom">
+            <button
+              ref={settingsBtnRef}
+              type="button"
+              data-testid="db-settings-btn"
+              aria-label="View settings"
+              aria-haspopup="dialog"
+              aria-expanded={settingsOpen}
+              onClick={() => {
+                setSettingsInitialPane('root');
+                setSettingsOpen((v) => !v);
+              }}
+              className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
+              style={{
+                color: settingsOpen ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+                backgroundColor: settingsOpen ? 'var(--yesson-bg-active)' : undefined,
+              }}
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
 
           <ViewSettingsPopover
             open={settingsOpen}
@@ -1141,55 +1182,69 @@ export function DatabaseToolbar({
 
           {/* Read-only offline badge */}
           {isOffline && (
-            <span
-              data-testid="db-toolbar-offline-pill"
-              title="Database views are read-only while offline"
-              className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] bg-amber-500/12 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300"
-            >
-              <WifiOff className="h-3 w-3 shrink-0" />
-              <span>Read-only</span>
-            </span>
+            <Tooltip content="Database views are read-only while offline" side="bottom">
+              <span
+                data-testid="db-toolbar-offline-pill"
+                className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--yesson-status-warn-bg)',
+                  color: 'var(--yesson-status-warn-fg)',
+                }}
+              >
+                <WifiOff className="h-3 w-3 shrink-0" />
+                <span>Read-only</span>
+              </span>
+            </Tooltip>
           )}
 
           {/* Accent Split New | ⌄ Button (WCAG AA contrast) */}
           <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-[6px]">
-            <button
-              type="button"
-              data-testid="db-new-row-btn"
-              disabled={isOffline}
-              title={isOffline ? 'Creating rows is disabled while offline' : 'New row'}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onAddRow();
-              }}
-              className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
-              style={{
-                backgroundColor: 'var(--yesson-accent-bg)',
-                color: 'var(--yesson-accent-fg)',
-              }}
+            <Tooltip
+              content={isOffline ? 'Creating rows is disabled while offline' : 'New row'}
+              side="bottom"
             >
-              New
-            </button>
-            <button
-              ref={templateBtnRef}
-              type="button"
-              data-testid="db-new-template-dropdown-btn"
-              disabled={isOffline}
-              aria-label="New from template"
-              aria-haspopup="dialog"
-              aria-expanded={templatesOpen}
-              title={
+              <button
+                type="button"
+                data-testid="db-new-row-btn"
+                disabled={isOffline}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onAddRow();
+                }}
+                className="flex items-center px-2.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
+              >
+                New
+              </button>
+            </Tooltip>
+            <Tooltip
+              content={
                 isOffline ? 'Database templates require an online connection' : 'New from template'
               }
-              onClick={() => setTemplatesOpen((v) => !v)}
-              className="flex items-center border-l border-white/25 px-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
-              style={{
-                backgroundColor: 'var(--yesson-accent-bg)',
-                color: 'var(--yesson-accent-fg)',
-              }}
+              side="bottom"
             >
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
+              <button
+                ref={templateBtnRef}
+                type="button"
+                data-testid="db-new-template-dropdown-btn"
+                disabled={isOffline}
+                aria-label="New from template"
+                aria-haspopup="dialog"
+                aria-expanded={templatesOpen}
+                onClick={() => setTemplatesOpen((v) => !v)}
+                className="flex items-center border-l px-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                  borderColor: 'rgba(255, 255, 255, 0.25)',
+                }}
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           </div>
 
           <Popover
@@ -1389,7 +1444,7 @@ export function DatabaseToolbar({
                         sorts: prev.sorts.filter((_, i) => i !== idx),
                       }));
                     }}
-                    className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                    className="ml-0.5 rounded-full p-0.5 yesson-hover"
                   >
                     <X className="h-2.5 w-2.5" />
                   </span>
@@ -1492,7 +1547,7 @@ export function DatabaseToolbar({
                         handleRemoveCondition(idx);
                       }
                     }}
-                    className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                    className="ml-0.5 rounded-full p-0.5 yesson-hover"
                   >
                     <X className="h-2.5 w-2.5" />
                   </span>

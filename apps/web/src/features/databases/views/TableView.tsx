@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor, PropertyType, SummaryCalculation } from '@yesson/contracts';
-import { DropdownMenu, DropdownMenuItem, Popover } from '@yesson/ui';
+import { Checkbox, DropdownMenu, DropdownMenuItem, Popover, Tooltip } from '@yesson/ui';
 import {
   ChevronDown,
   ChevronRight,
@@ -113,6 +113,27 @@ function slugify(s: string): string {
 }
 
 const GUTTER_WIDTH = 44;
+const ROW_CHECK_ICON = (
+  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path
+      d="M2.25 6.25L4.75 8.75L9.75 3.25"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+const ROW_CB_ACTIVE_STYLE = {
+  backgroundColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+  borderColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+  color: 'var(--yesson-accent-fg, #ffffff)',
+} as const;
+const ROW_CB_INACTIVE_STYLE = {
+  backgroundColor: 'var(--yesson-bg)',
+  borderColor: 'var(--yesson-control-border, var(--yesson-border-strong))',
+  color: 'var(--yesson-accent-fg, #ffffff)',
+} as const;
 const GRIP_ICON = <GripVertical className="h-3.5 w-3.5" />;
 const MORE_ICON = <MoreHorizontal className="h-3.5 w-3.5" />;
 const CHEVRON_DOWN_SM = <ChevronDown className="h-3 w-3" />;
@@ -231,6 +252,10 @@ const TableDataRow = memo(function TableDataRow({
     [onUpdateRow, rowId],
   );
   const handleOpenThisRow = useCallback(() => onOpenRow(rowId), [onOpenRow, rowId]);
+  const handleToggleSelectThisRow = useCallback(
+    () => onToggleSelectRow(rowId),
+    [onToggleSelectRow, rowId],
+  );
 
   return (
     <div
@@ -282,16 +307,20 @@ const TableDataRow = memo(function TableDataRow({
         >
           {GRIP_ICON}
         </span>
-        <input
-          type="checkbox"
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isSelected}
           data-testid={`table-select-row-${rowId}`}
           aria-label={`Select ${evalRow.row.title || 'row'}`}
-          checked={isSelected}
-          onChange={() => onToggleSelectRow(rowId)}
-          className={`h-3.5 w-3.5 cursor-pointer rounded accent-[#2383e2] transition-opacity ${
+          onClick={handleToggleSelectThisRow}
+          style={isSelected ? ROW_CB_ACTIVE_STYLE : ROW_CB_INACTIVE_STYLE}
+          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border cursor-pointer ${
             isSelected ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 focus:opacity-100'
           }`}
-        />
+        >
+          {isSelected ? ROW_CHECK_ICON : null}
+        </button>
       </div>
 
       {visibleProperties.map((prop, colIdx) => {
@@ -333,8 +362,8 @@ const TableDataRow = memo(function TableDataRow({
                 : {}),
             }}
             className={`flex shrink-0 items-center border-r px-2.5 py-1.5 outline-none ${
-              isFocused ? 'ring-2 ring-inset ring-[#2383e2]/70' : ''
-            }`}
+              !cellWrapped && prop.type === 'multi_select' ? 'overflow-clip' : ''
+            } ${isFocused ? 'ring-2 ring-inset ring-[#2383e2]/70' : ''}`}
           >
             {(prop.isPrimary || colIdx === 0) && subItemsEnabled && (
               <div
@@ -382,19 +411,21 @@ const TableDataRow = memo(function TableDataRow({
               />
             </div>
             {(prop.isPrimary || colIdx === 0) && subItemsEnabled && hasOnAddSubItem && (
-              <button
-                type="button"
-                data-testid={`add-subitem-btn-${rowId}`}
-                title="Add sub-item"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddSubItemClick(rowId);
-                }}
-                className="ml-1 shrink-0 rounded p-0.5 opacity-0 transition yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
-                style={{ color: 'var(--yesson-text-muted)' }}
-              >
-                {PLUS_SM}
-              </button>
+              <Tooltip content="Add sub-item" side="top">
+                <button
+                  type="button"
+                  data-testid={`add-subitem-btn-${rowId}`}
+                  aria-label="Add sub-item"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddSubItemClick(rowId);
+                  }}
+                  className="ml-1 shrink-0 rounded p-0.5 opacity-0 transition yesson-hover group-hover/row:opacity-100 focus:opacity-100 cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  {PLUS_SM}
+                </button>
+              </Tooltip>
             )}
           </div>
         );
@@ -1326,13 +1357,12 @@ export function TableView({
               }}
               className="sticky left-0 z-30 flex shrink-0 items-center justify-center"
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 data-testid="table-select-all"
-                aria-label="Select all rows"
+                ariaLabel="Select all rows"
                 checked={allSelected}
-                onChange={toggleSelectAll}
-                className="h-3.5 w-3.5 cursor-pointer rounded accent-[#2383e2] opacity-60 hover:opacity-100"
+                onCheckedChange={() => toggleSelectAll()}
+                className="opacity-60 hover:opacity-100"
               />
             </div>
 

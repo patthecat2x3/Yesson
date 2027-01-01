@@ -235,7 +235,12 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
       {statusMessage && (
         <div
           data-testid="retention-status-msg"
-          className="flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-emerald-700 dark:text-emerald-400"
+          className="flex items-center gap-1.5 rounded-md border px-3 py-2"
+          style={{
+            borderColor: 'var(--yesson-status-ok-border)',
+            backgroundColor: 'var(--yesson-status-ok-bg)',
+            color: 'var(--yesson-status-ok-fg)',
+          }}
         >
           <Check size={13} />
           <span>{statusMessage}</span>
@@ -243,7 +248,14 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
       )}
 
       {error && (
-        <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400">
+        <div
+          className="rounded-md border px-3 py-2"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
+        >
           {error}
         </div>
       )}

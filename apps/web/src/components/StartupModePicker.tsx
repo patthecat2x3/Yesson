@@ -533,7 +533,8 @@ export function StartupModePicker({
                       ref={videoRef}
                       muted
                       playsInline
-                      className="h-44 w-full rounded-md bg-black object-cover"
+                      className="h-44 w-full rounded-md object-cover"
+                      style={{ backgroundColor: '#000000' }}
                     />
                   )}
                 </div>
@@ -554,7 +555,8 @@ export function StartupModePicker({
                   {probe.ok ? (
                     <CheckCircle2
                       size={14}
-                      className="shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="shrink-0"
+                      style={{ color: 'var(--yesson-status-ok-fg)' }}
                     />
                   ) : (
                     <AlertCircle size={14} className="shrink-0" />

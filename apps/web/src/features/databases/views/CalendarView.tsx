@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Popover, Select } from '@yesson/ui';
+import { Popover, Select, Tooltip } from '@yesson/ui';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Inbox, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../../types/inbox';
@@ -429,15 +429,20 @@ export function CalendarView({
             className="flex items-center rounded-[6px] border"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            <button
-              type="button"
-              data-testid="calendar-prev-btn"
-              onClick={() => handleShiftPeriod(-1)}
-              className="px-1.5 py-1 yesson-hover cursor-pointer"
-              title={calendarMode === 'week' ? 'Previous week' : 'Previous month'}
+            <Tooltip
+              content={calendarMode === 'week' ? 'Previous week' : 'Previous month'}
+              side="top"
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
+              <button
+                type="button"
+                data-testid="calendar-prev-btn"
+                onClick={() => handleShiftPeriod(-1)}
+                className="px-1.5 py-1 yesson-hover cursor-pointer"
+                aria-label={calendarMode === 'week' ? 'Previous week' : 'Previous month'}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
             <button
               type="button"
               data-testid="calendar-today-btn"
@@ -447,15 +452,17 @@ export function CalendarView({
             >
               Today
             </button>
-            <button
-              type="button"
-              data-testid="calendar-next-btn"
-              onClick={() => handleShiftPeriod(1)}
-              className="px-1.5 py-1 yesson-hover cursor-pointer"
-              title={calendarMode === 'week' ? 'Next week' : 'Next month'}
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content={calendarMode === 'week' ? 'Next week' : 'Next month'} side="top">
+              <button
+                type="button"
+                data-testid="calendar-next-btn"
+                onClick={() => handleShiftPeriod(1)}
+                className="px-1.5 py-1 yesson-hover cursor-pointer"
+                aria-label={calendarMode === 'week' ? 'Next week' : 'Next month'}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           </div>
         </div>
 
@@ -673,24 +680,27 @@ export function CalendarView({
                     >
                       {/* Day Number (Red Circle on Today) + Quick Add + */}
                       <div className="mb-1 flex items-center justify-between">
-                        <button
-                          type="button"
-                          data-testid={`calendar-add-${iso}`}
-                          onClick={() => onAddRow({ [activeDatePropId]: { start: iso } })}
-                          title={`Add item on ${iso}`}
-                          className="rounded p-0.5 opacity-0 transition yesson-hover group-hover/cell:opacity-100 focus:opacity-100 cursor-pointer"
-                          style={{ color: 'var(--yesson-text-muted)' }}
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
+                        <Tooltip content={`Add item on ${iso}`} side="top">
+                          <button
+                            type="button"
+                            data-testid={`calendar-add-${iso}`}
+                            onClick={() => onAddRow({ [activeDatePropId]: { start: iso } })}
+                            aria-label={`Add item on ${iso}`}
+                            className="rounded p-0.5 opacity-0 transition yesson-hover group-hover/cell:opacity-100 focus:opacity-100 cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </Tooltip>
                         <span
                           data-testid={isToday ? 'calendar-today-badge' : undefined}
-                          className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-medium ${
-                            isToday ? 'bg-[#EB5757] text-white' : ''
-                          }`}
+                          className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-medium"
                           style={
                             isToday
-                              ? undefined
+                              ? {
+                                  backgroundColor: 'var(--yesson-danger)',
+                                  color: 'var(--yesson-bg)',
+                                }
                               : {
                                   color:
                                     isCurrentMonth || calendarMode === 'week'

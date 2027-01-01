@@ -1,5 +1,5 @@
 import { type StatusGroupKey, StatusPropertyConfigSchema } from '@yesson/contracts';
-import { type PeekMode, Popover, Select, Switch } from '@yesson/ui';
+import { type PeekMode, Popover, Select, Switch, Tooltip } from '@yesson/ui';
 import {
   Bell,
   Calendar,
@@ -578,14 +578,16 @@ export function HomeView({
                       <span className="truncate">
                         {visitedAt ? formatRelativeTime(visitedAt) : 'Workspace'}
                       </span>
-                      <button
-                        type="button"
-                        title="Open in Side Peek"
-                        className="flex items-center gap-0.5 rounded p-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 yesson-hover transition-opacity cursor-pointer"
-                        onClick={() => onOpenPeek(page.id, 'side')}
-                      >
-                        <PanelRight size={11} />
-                      </button>
+                      <Tooltip content="Open in Side Peek" side="bottom">
+                        <button
+                          type="button"
+                          aria-label="Open in Side Peek"
+                          className="flex items-center gap-0.5 rounded p-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 yesson-hover transition-opacity cursor-pointer"
+                          onClick={() => onOpenPeek(page.id, 'side')}
+                        >
+                          <PanelRight size={11} />
+                        </button>
+                      </Tooltip>
                     </div>
                   </div>
                 </div>
@@ -647,8 +649,13 @@ export function HomeView({
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   No upcoming reminders. Type{' '}
-                  <code className="rounded bg-neutral-500/15 px-1 py-0.5">@remind</code> in any page
-                  to schedule one.
+                  <code
+                    className="rounded px-1 py-0.5"
+                    style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
+                  >
+                    @remind
+                  </code>{' '}
+                  in any page to schedule one.
                 </div>
               ) : (
                 <ul className="space-y-1.5">
@@ -673,9 +680,8 @@ export function HomeView({
                             style={{ color: 'var(--yesson-text-muted)' }}
                           >
                             <span
-                              className={
-                                isDue ? 'text-amber-600 dark:text-amber-400 font-medium' : ''
-                              }
+                              className={isDue ? 'font-medium' : ''}
+                              style={isDue ? { color: 'var(--yesson-status-warn-fg)' } : undefined}
                             >
                               {formatDueDateTime(rem.remindAt)}
                             </span>
@@ -683,14 +689,16 @@ export function HomeView({
                             <span className="truncate">{rem.pageTitle}</span>
                           </div>
                         </button>
-                        <button
-                          type="button"
-                          title="Dismiss reminder"
-                          className="rounded p-1 opacity-50 yesson-hover hover:opacity-100 cursor-pointer"
-                          onClick={() => onDismissReminder(rem.id)}
-                        >
-                          <X size={13} />
-                        </button>
+                        <Tooltip content="Dismiss reminder" side="bottom">
+                          <button
+                            type="button"
+                            aria-label="Dismiss reminder"
+                            className="rounded p-1 opacity-50 yesson-hover hover:opacity-100 cursor-pointer"
+                            onClick={() => onDismissReminder(rem.id)}
+                          >
+                            <X size={13} />
+                          </button>
+                        </Tooltip>
                       </li>
                     );
                   })}
@@ -912,10 +920,13 @@ export function HomeView({
                                     <span>·</span>
                                     <span
                                       className={`inline-flex items-center gap-0.5 ${
-                                        task.isOverdue
-                                          ? 'font-semibold text-red-600 dark:text-red-400'
-                                          : ''
+                                        task.isOverdue ? 'font-semibold' : ''
                                       }`}
+                                      style={
+                                        task.isOverdue
+                                          ? { color: 'var(--yesson-danger)' }
+                                          : undefined
+                                      }
                                     >
                                       <Calendar size={10} />
                                       {formatShortDate(task.dueDate)}

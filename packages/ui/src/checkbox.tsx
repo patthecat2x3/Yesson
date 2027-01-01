@@ -1,5 +1,38 @@
-import { type ReactNode, useId } from 'react';
+import { memo, type ReactNode, useId } from 'react';
 import { cn } from './utils.js';
+
+const INDETERMINATE_ICON = (
+  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+const CHECK_ICON = (
+  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path
+      d="M2.25 6.25L4.75 8.75L9.75 3.25"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const CHECKBOX_ACTIVE_STYLE = {
+  backgroundColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+  borderColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+  color: 'var(--yesson-accent-fg, #ffffff)',
+} as const;
+
+const CHECKBOX_INACTIVE_STYLE = {
+  backgroundColor: 'var(--yesson-bg)',
+  borderColor: 'var(--yesson-control-border, var(--yesson-border-strong))',
+  color: 'var(--yesson-accent-fg, #ffffff)',
+} as const;
+
+const CHECKBOX_BASE_CLASS =
+  'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--yesson-radius-xs,4px)] border cursor-pointer disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]';
 
 export interface CheckboxProps {
   id?: string | undefined;
@@ -14,7 +47,7 @@ export interface CheckboxProps {
   className?: string | undefined;
 }
 
-export function Checkbox({
+function LabeledCheckbox({
   id,
   checked,
   indeterminate = false,
@@ -28,54 +61,6 @@ export function Checkbox({
 }: CheckboxProps) {
   const generatedLabelId = useId();
   const isActive = checked || indeterminate;
-  const control = (
-    <button
-      id={id}
-      type="button"
-      role="checkbox"
-      aria-checked={indeterminate ? 'mixed' : checked}
-      aria-labelledby={label ? generatedLabelId : undefined}
-      aria-label={label ? undefined : ariaLabel}
-      data-testid={testId}
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (!disabled) onCheckedChange(!checked);
-      }}
-      className={cn(
-        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--yesson-radius-xs,4px)] border transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--yesson-focus-ring,#1868b7)]',
-        !label && className,
-      )}
-      style={{
-        backgroundColor: isActive
-          ? 'var(--yesson-accent-bg, var(--yesson-accent))'
-          : 'var(--yesson-bg)',
-        borderColor: isActive
-          ? 'var(--yesson-accent-bg, var(--yesson-accent))'
-          : 'var(--yesson-control-border, var(--yesson-border-strong))',
-        color: 'var(--yesson-accent-fg, #ffffff)',
-      }}
-    >
-      {indeterminate ? (
-        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-          <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      ) : checked ? (
-        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-          <path
-            d="M2.25 6.25L4.75 8.75L9.75 3.25"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      ) : null}
-    </button>
-  );
-
-  if (!label && !description) return control;
-
   return (
     <div
       className={cn(
@@ -87,7 +72,26 @@ export function Checkbox({
         if (!disabled) onCheckedChange(!checked);
       }}
     >
-      <span className="mt-[2px] inline-flex">{control}</span>
+      <span className="mt-[2px] inline-flex">
+        <button
+          id={id}
+          type="button"
+          role="checkbox"
+          aria-checked={indeterminate ? 'mixed' : checked}
+          aria-labelledby={label ? generatedLabelId : undefined}
+          aria-label={label ? undefined : ariaLabel}
+          data-testid={testId}
+          disabled={disabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!disabled) onCheckedChange(!checked);
+          }}
+          className={CHECKBOX_BASE_CLASS}
+          style={isActive ? CHECKBOX_ACTIVE_STYLE : CHECKBOX_INACTIVE_STYLE}
+        >
+          {indeterminate ? INDETERMINATE_ICON : checked ? CHECK_ICON : null}
+        </button>
+      </span>
       <span className="min-w-0">
         {label && (
           <span
@@ -110,6 +114,42 @@ export function Checkbox({
     </div>
   );
 }
+
+export const Checkbox = memo(function Checkbox(props: CheckboxProps) {
+  if (props.label || props.description) {
+    return <LabeledCheckbox {...props} />;
+  }
+  const {
+    id,
+    checked,
+    indeterminate = false,
+    onCheckedChange,
+    disabled = false,
+    ariaLabel,
+    'data-testid': testId,
+    className,
+  } = props;
+  const isActive = checked || indeterminate;
+  return (
+    <button
+      id={id}
+      type="button"
+      role="checkbox"
+      aria-checked={indeterminate ? 'mixed' : checked}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      disabled={disabled}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!disabled) onCheckedChange(!checked);
+      }}
+      className={className ? `${CHECKBOX_BASE_CLASS} ${className}` : CHECKBOX_BASE_CLASS}
+      style={isActive ? CHECKBOX_ACTIVE_STYLE : CHECKBOX_INACTIVE_STYLE}
+    >
+      {indeterminate ? INDETERMINATE_ICON : checked ? CHECK_ICON : null}
+    </button>
+  );
+});
 
 export interface RadioGroupOption<T extends string = string> {
   value: T;

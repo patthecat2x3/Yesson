@@ -210,8 +210,8 @@ export function ButtonActionEditor({
                   data-testid={`button-action-remove-${idx}`}
                   disabled={disabled}
                   onClick={() => removeAt(idx)}
-                  className="rounded p-0.5 hover:text-red-500 disabled:opacity-30 cursor-pointer"
-                  style={{ color: 'var(--yesson-text-muted)' }}
+                  className="rounded p-0.5 yesson-hover disabled:opacity-30 cursor-pointer"
+                  style={{ color: 'var(--yesson-danger)' }}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>

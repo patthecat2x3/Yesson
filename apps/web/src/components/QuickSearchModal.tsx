@@ -1149,7 +1149,8 @@ export function QuickSearchModal({
   return (
     <div
       data-testid="quick-search-modal"
-      className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center bg-black/45 pt-[10vh] p-4"
+      className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-start justify-center pt-[10vh] p-4"
+      style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.45))' }}
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >

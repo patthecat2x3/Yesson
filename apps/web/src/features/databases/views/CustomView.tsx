@@ -486,8 +486,8 @@ export function CustomView({
               srcDoc={srcDoc}
               sandbox={CUSTOM_VIEW_IFRAME_SANDBOX}
               referrerPolicy={CUSTOM_VIEW_IFRAME_REFERRER}
-              className="w-full border-0 bg-white"
-              style={{ height: `${cfg.height ?? 480}px` }}
+              className="w-full border-0"
+              style={{ height: `${cfg.height ?? 480}px`, backgroundColor: '#ffffff' }}
             />
             {canEditSchema && (
               <div

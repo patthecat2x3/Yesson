@@ -11,6 +11,7 @@ import {
   Popover,
   PortalParentContext,
   registerPortalLineage,
+  Tooltip,
 } from '@yesson/ui';
 import {
   ArrowRight,
@@ -758,28 +759,34 @@ export function BlockActionMenu({
                   </div>
                   <div className="grid grid-cols-5 gap-1">
                     {NOTION_COLOR_PALETTE.map((entry) => (
-                      <button
+                      <Tooltip
                         key={`btxt-${entry.hue}`}
-                        type="button"
-                        data-testid={`block-text-color-${entry.hue}`}
-                        title={`${entry.label} text`}
-                        className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                        style={{
-                          borderColor: 'var(--yesson-border)',
-                          color: theme === 'dark' ? entry.darkText : entry.lightText,
-                        }}
-                        onClick={() => {
-                          const hue = entry.hue as NotionColorHue;
-                          editor.commands.setBlocksColor(blockIds, { textColor: hue });
-                          saveLastUsedColor({ kind: 'text', value: hue });
-                          if (hue !== 'default') {
-                            pushRecentColor({ kind: 'text', hue, value: hue });
-                          }
-                          onClose();
-                        }}
+                        content={`${entry.label} text`}
+                        side="bottom"
+                        className="w-full"
                       >
-                        A
-                      </button>
+                        <button
+                          type="button"
+                          data-testid={`block-text-color-${entry.hue}`}
+                          aria-label={`${entry.label} text`}
+                          className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                          style={{
+                            borderColor: 'var(--yesson-border)',
+                            color: theme === 'dark' ? entry.darkText : entry.lightText,
+                          }}
+                          onClick={() => {
+                            const hue = entry.hue as NotionColorHue;
+                            editor.commands.setBlocksColor(blockIds, { textColor: hue });
+                            saveLastUsedColor({ kind: 'text', value: hue });
+                            if (hue !== 'default') {
+                              pushRecentColor({ kind: 'text', hue, value: hue });
+                            }
+                            onClose();
+                          }}
+                        >
+                          A
+                        </button>
+                      </Tooltip>
                     ))}
                   </div>
                 </div>
@@ -793,32 +800,38 @@ export function BlockActionMenu({
                   </div>
                   <div className="grid grid-cols-5 gap-1">
                     {NOTION_COLOR_PALETTE.map((entry) => (
-                      <button
+                      <Tooltip
                         key={`bbg-${entry.backgroundKey}`}
-                        type="button"
-                        data-testid={`block-bg-color-${entry.backgroundKey}`}
-                        title={`${entry.label} background`}
-                        className="flex h-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
-                        style={{
-                          borderColor: 'var(--yesson-border)',
-                          backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
-                        }}
-                        onClick={() => {
-                          const bg = entry.backgroundKey as NotionBackgroundColor;
-                          editor.commands.setBlocksColor(blockIds, { backgroundColor: bg });
-                          saveLastUsedColor({ kind: 'background', value: bg });
-                          if (bg !== 'default_background') {
-                            pushRecentColor({
-                              kind: 'background',
-                              hue: entry.hue as NotionColorHue,
-                              value: bg,
-                            });
-                          }
-                          onClose();
-                        }}
+                        content={`${entry.label} background`}
+                        side="bottom"
+                        className="w-full"
                       >
-                        A
-                      </button>
+                        <button
+                          type="button"
+                          data-testid={`block-bg-color-${entry.backgroundKey}`}
+                          aria-label={`${entry.label} background`}
+                          className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
+                          style={{
+                            borderColor: 'var(--yesson-border)',
+                            backgroundColor: theme === 'dark' ? entry.darkBg : entry.lightBg,
+                          }}
+                          onClick={() => {
+                            const bg = entry.backgroundKey as NotionBackgroundColor;
+                            editor.commands.setBlocksColor(blockIds, { backgroundColor: bg });
+                            saveLastUsedColor({ kind: 'background', value: bg });
+                            if (bg !== 'default_background') {
+                              pushRecentColor({
+                                kind: 'background',
+                                hue: entry.hue as NotionColorHue,
+                                value: bg,
+                              });
+                            }
+                            onClose();
+                          }}
+                        >
+                          A
+                        </button>
+                      </Tooltip>
                     ))}
                   </div>
                 </div>

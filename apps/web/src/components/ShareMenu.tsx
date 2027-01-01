@@ -1,5 +1,12 @@
 import { type EffectiveSecurityPolicy, PublishSlugSchema } from '@yesson/contracts';
-import { computeRovingIndex, Select, type SelectOption, Switch } from '@yesson/ui';
+import {
+  Checkbox,
+  computeRovingIndex,
+  Select,
+  type SelectOption,
+  Switch,
+  Tooltip,
+} from '@yesson/ui';
 import {
   Building2,
   Check,
@@ -320,9 +327,9 @@ export function ShareMenu({
 
   const generalIcon =
     shareState.generalAccess.mode === 'public_link' ? (
-      <Globe size={14} className="text-sky-500 shrink-0" />
+      <Globe size={14} className="shrink-0" style={{ color: 'var(--yesson-accent)' }} />
     ) : shareState.generalAccess.mode === 'workspace' ? (
-      <Building2 size={14} className="text-emerald-500 shrink-0" />
+      <Building2 size={14} className="shrink-0" style={{ color: 'var(--yesson-status-ok-fg)' }} />
     ) : (
       <Lock size={14} className="opacity-70 shrink-0" />
     );
@@ -423,7 +430,11 @@ export function ShareMenu({
         {shareState.restrictAccess && activeTab === 'share' && (
           <span
             data-testid="share-restricted-pill"
-            className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 shrink-0"
+            className="mb-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0"
+            style={{
+              backgroundColor: 'var(--yesson-status-warn-bg)',
+              color: 'var(--yesson-status-warn-fg)',
+            }}
           >
             <ShieldAlert size={11} />
             Restricted
@@ -460,7 +471,12 @@ export function ShareMenu({
           {publicSharingDisabled ? (
             <div
               data-testid="publish-disabled-banner"
-              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11.5px] text-amber-800 dark:text-amber-300"
+              className="flex items-start gap-2 rounded-lg border p-2.5 text-[11.5px]"
+              style={{
+                borderColor: 'var(--yesson-status-warn-border)',
+                backgroundColor: 'var(--yesson-status-warn-bg)',
+                color: 'var(--yesson-status-warn-fg)',
+              }}
             >
               <ShieldAlert size={14} className="mt-0.5 shrink-0" />
               <div>
@@ -619,7 +635,12 @@ export function ShareMenu({
                   <div>
                     <div>Allow duplicate as template</div>
                     {duplicateDisabledByPolicy && (
-                      <div className="text-[10.5px] text-amber-600">Blocked by security policy</div>
+                      <div
+                        className="text-[10.5px]"
+                        style={{ color: 'var(--yesson-status-warn-fg)' }}
+                      >
+                        Blocked by security policy
+                      </div>
                     )}
                   </div>
                   <Switch
@@ -686,44 +707,35 @@ export function ShareMenu({
                 className="flex flex-wrap items-center gap-3 rounded-lg border px-2.5 py-2 text-[11px]"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
-                <label className="flex items-center gap-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="publish-header-icon"
-                    checked={publishState?.header_config.show_icon ?? true}
-                    disabled={!canShare}
-                    onChange={(e) =>
-                      onPublishUpdate?.({ header_config: { show_icon: e.target.checked } })
-                    }
-                  />
-                  Icon
-                </label>
-                <label className="flex items-center gap-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="publish-header-breadcrumbs"
-                    checked={publishState?.header_config.show_breadcrumbs ?? true}
-                    disabled={!canShare}
-                    onChange={(e) =>
-                      onPublishUpdate?.({
-                        header_config: { show_breadcrumbs: e.target.checked },
-                      })
-                    }
-                  />
-                  Breadcrumbs
-                </label>
-                <label className="flex items-center gap-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="publish-header-search"
-                    checked={publishState?.header_config.show_search ?? true}
-                    disabled={!canShare}
-                    onChange={(e) =>
-                      onPublishUpdate?.({ header_config: { show_search: e.target.checked } })
-                    }
-                  />
-                  Page search
-                </label>
+                <Checkbox
+                  data-testid="publish-header-icon"
+                  checked={publishState?.header_config.show_icon ?? true}
+                  disabled={!canShare}
+                  onCheckedChange={(checked) =>
+                    onPublishUpdate?.({ header_config: { show_icon: checked } })
+                  }
+                  label={<span className="text-[11px]">Icon</span>}
+                />
+                <Checkbox
+                  data-testid="publish-header-breadcrumbs"
+                  checked={publishState?.header_config.show_breadcrumbs ?? true}
+                  disabled={!canShare}
+                  onCheckedChange={(checked) =>
+                    onPublishUpdate?.({
+                      header_config: { show_breadcrumbs: checked },
+                    })
+                  }
+                  label={<span className="text-[11px]">Breadcrumbs</span>}
+                />
+                <Checkbox
+                  data-testid="publish-header-search"
+                  checked={publishState?.header_config.show_search ?? true}
+                  disabled={!canShare}
+                  onCheckedChange={(checked) =>
+                    onPublishUpdate?.({ header_config: { show_search: checked } })
+                  }
+                  label={<span className="text-[11px]">Page search</span>}
+                />
               </div>
 
               {/* Unpublish */}
@@ -733,7 +745,11 @@ export function ShareMenu({
                   data-testid="publish-unpublish-btn"
                   disabled={!canShare}
                   onClick={() => onUnpublish?.()}
-                  className="rounded-md border border-red-500/30 px-2.5 py-1 text-[11.5px] font-medium text-red-600 hover:bg-red-500/10 disabled:opacity-40 cursor-pointer"
+                  className="rounded-md border px-2.5 py-1 text-[11.5px] font-medium yesson-hover disabled:opacity-40 cursor-pointer"
+                  style={{
+                    borderColor: 'var(--yesson-status-critical-border)',
+                    color: 'var(--yesson-danger)',
+                  }}
                 >
                   Unpublish
                 </button>
@@ -865,7 +881,13 @@ export function ShareMenu({
                           >
                             <span className="text-sm">{item.group.icon}</span>
                             <span className="flex-1 truncate font-medium">{item.group.name}</span>
-                            <span className="inline-flex items-center gap-0.5 rounded bg-neutral-500/15 px-1.5 py-0.5 text-[10px] opacity-75">
+                            <span
+                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px]"
+                              style={{
+                                backgroundColor: 'var(--yesson-bg-subtle)',
+                                color: 'var(--yesson-text-muted)',
+                              }}
+                            >
                               <Users size={10} /> Group ({item.group.memberCount})
                             </span>
                           </button>
@@ -915,7 +937,11 @@ export function ShareMenu({
                           onMouseEnter={() => setHighlightedIdx(idx)}
                           onClick={() => applySuggestionChoice(item)}
                         >
-                          <UserPlus size={13} className="text-sky-500 shrink-0" />
+                          <UserPlus
+                            size={13}
+                            className="shrink-0"
+                            style={{ color: 'var(--yesson-accent)' }}
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-medium">{item.email}</div>
                             <div
@@ -984,17 +1010,13 @@ export function ShareMenu({
                   Break inherited permissions from parent pages
                 </div>
               </div>
-              <label className="inline-flex items-center cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  aria-label="Restrict access"
-                  data-testid="share-restrict-toggle"
-                  disabled={!canShare}
-                  checked={shareState.restrictAccess}
-                  onChange={(e) => onToggleRestrictAccess(e.target.checked)}
-                  className="h-4 w-4 accent-amber-500 cursor-pointer disabled:opacity-50"
-                />
-              </label>
+              <Checkbox
+                ariaLabel="Restrict access"
+                data-testid="share-restrict-toggle"
+                disabled={!canShare}
+                checked={shareState.restrictAccess}
+                onCheckedChange={(checked) => onToggleRestrictAccess(checked)}
+              />
             </div>
           )}
 
@@ -1031,19 +1053,35 @@ export function ShareMenu({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="truncate font-medium">{entry.displayName}</span>
                           {entry.subjectType === 'group' && (
-                            <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--yesson-status-info-bg)',
+                                color: 'var(--yesson-status-info-fg)',
+                              }}
+                            >
                               Group
                             </span>
                           )}
                           {entry.subjectType === 'guest' && (
-                            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-300">
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--yesson-status-warn-bg)',
+                                color: 'var(--yesson-status-warn-fg)',
+                              }}
+                            >
                               {entry.pending ? 'Guest · Pending' : 'Guest'}
                             </span>
                           )}
                           {entry.inherited && (
                             <span
                               data-testid={`share-inherited-badge-${entry.subjectId}`}
-                              className="rounded bg-neutral-500/15 px-1.5 py-0.5 text-[10px] opacity-80"
+                              className="rounded px-1.5 py-0.5 text-[10px]"
+                              style={{
+                                backgroundColor: 'var(--yesson-bg-subtle)',
+                                color: 'var(--yesson-text-muted)',
+                              }}
                               title={`Inherited from "${entry.sourcePageTitle}"`}
                             >
                               Inherited from {entry.sourcePageTitle}
@@ -1076,16 +1114,18 @@ export function ShareMenu({
                       />
 
                       {canShare && !entry.inherited && (
-                        <button
-                          type="button"
-                          data-testid={`share-entry-remove-${entry.subjectId}`}
-                          aria-label={`Remove ${entry.displayName}`}
-                          title="Remove access"
-                          onClick={() => onRemoveEntry(entry.subjectType, entry.subjectId)}
-                          className="rounded p-1 opacity-60 hover:opacity-100 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <Tooltip content="Remove access" side="top">
+                          <button
+                            type="button"
+                            data-testid={`share-entry-remove-${entry.subjectId}`}
+                            aria-label={`Remove ${entry.displayName}`}
+                            onClick={() => onRemoveEntry(entry.subjectType, entry.subjectId)}
+                            className="rounded p-1 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-danger)' }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </Tooltip>
                       )}
                     </div>
                   </div>
@@ -1110,7 +1150,11 @@ export function ShareMenu({
                 shareState.generalAccess.inheritedFromTitle && (
                   <span
                     data-testid="share-general-inherited-badge"
-                    className="rounded bg-neutral-500/15 px-1.5 py-0.5 text-[10px] opacity-80"
+                    className="rounded px-1.5 py-0.5 text-[10px]"
+                    style={{
+                      backgroundColor: 'var(--yesson-bg-subtle)',
+                      color: 'var(--yesson-text-muted)',
+                    }}
                   >
                     Inherited from {shareState.generalAccess.inheritedFromTitle}
                   </span>
@@ -1178,7 +1222,11 @@ export function ShareMenu({
                 window.setTimeout(() => setCopiedLink(false), 1800);
               }}
             >
-              {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Link2 size={13} />}
+              {copiedLink ? (
+                <Check size={13} style={{ color: 'var(--yesson-status-ok-fg)' }} />
+              ) : (
+                <Link2 size={13} />
+              )}
               {copiedLink ? 'Link copied' : 'Copy link'}
             </button>
           </div>

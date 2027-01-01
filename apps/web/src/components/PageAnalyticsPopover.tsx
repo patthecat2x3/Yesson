@@ -164,10 +164,16 @@ export function PageAnalyticsPopover({
                   data-testid={`page-analytics-range-${windowDays}d`}
                   onClick={() => setDays(windowDays)}
                   className={`rounded px-1.5 py-0.5 cursor-pointer ${
-                    days === windowDays
-                      ? 'bg-[#2383e2] text-white font-semibold'
-                      : 'opacity-75 hover:opacity-100'
+                    days === windowDays ? 'font-semibold' : 'opacity-75 hover:opacity-100'
                   }`}
+                  style={
+                    days === windowDays
+                      ? {
+                          backgroundColor: 'var(--yesson-accent-bg)',
+                          color: 'var(--yesson-accent-fg)',
+                        }
+                      : undefined
+                  }
                 >
                   {windowDays}d
                 </button>

@@ -41,13 +41,13 @@ test.describe('P-M03-06 — CSV Import/Merge/Export & 100k-Row Virtualized Table
 
     // Verify automatic type inference across all 7 required types
     await expect(modal.getByTestId('csv-import-type-0')).toHaveText('Title');
-    await expect(modal.getByTestId('csv-import-type-1')).toHaveValue('number');
-    await expect(modal.getByTestId('csv-import-type-2')).toHaveValue('date');
-    await expect(modal.getByTestId('csv-import-type-3')).toHaveValue('checkbox');
-    await expect(modal.getByTestId('csv-import-type-4')).toHaveValue('select');
-    await expect(modal.getByTestId('csv-import-type-5')).toHaveValue('url');
-    await expect(modal.getByTestId('csv-import-type-6')).toHaveValue('email');
-    await expect(modal.getByTestId('csv-import-type-7')).toHaveValue('text');
+    await expect(modal.getByTestId('csv-import-type-1')).toContainText('Number');
+    await expect(modal.getByTestId('csv-import-type-2')).toContainText('Date');
+    await expect(modal.getByTestId('csv-import-type-3')).toContainText('Checkbox');
+    await expect(modal.getByTestId('csv-import-type-4')).toContainText('Select');
+    await expect(modal.getByTestId('csv-import-type-5')).toContainText('URL');
+    await expect(modal.getByTestId('csv-import-type-6')).toContainText('Email');
+    await expect(modal.getByTestId('csv-import-type-7')).toContainText('Text');
 
     // Rename column 1 and skip column 8 ("Unused")
     await modal.getByTestId('csv-import-name-1').fill('Est Budget');
@@ -91,10 +91,10 @@ test.describe('P-M03-06 — CSV Import/Merge/Export & 100k-Row Virtualized Table
     await expect(mergeModal.getByTestId('csv-merge-preview')).toBeVisible();
 
     // Verify matching & protection plan
-    await expect(mergeModal.getByTestId('csv-merge-action-0')).toHaveValue('match'); // Name
-    await expect(mergeModal.getByTestId('csv-merge-action-1')).toHaveValue('match'); // Points
-    await expect(mergeModal.getByTestId('csv-merge-action-2')).toHaveValue('skip'); // Score (protected formula!)
-    await expect(mergeModal.getByTestId('csv-merge-action-3')).toHaveValue('create'); // Region (new!)
+    await expect(mergeModal.getByTestId('csv-merge-action-0')).toContainText('Match existing'); // Name
+    await expect(mergeModal.getByTestId('csv-merge-action-1')).toContainText('Match existing'); // Points
+    await expect(mergeModal.getByTestId('csv-merge-action-2')).toContainText('Skip'); // Score (protected formula!)
+    await expect(mergeModal.getByTestId('csv-merge-action-3')).toContainText('Create new property'); // Region (new!)
 
     await mergeModal.getByTestId('csv-merge-confirm-btn').click();
     await expect(mergeModal).toBeHidden();

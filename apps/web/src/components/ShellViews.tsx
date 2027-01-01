@@ -1,5 +1,5 @@
 import type { SystemTemplateCategory, SystemTemplateId } from '@yesson/contracts';
-import { pushEscapeHandler } from '@yesson/ui';
+import { pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { CheckCircle2, Database, FileText, LayoutTemplate, Search, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CLIENT_SYSTEM_TEMPLATES } from '../features/databases/system-templates';
@@ -69,7 +69,8 @@ export function TemplatesModal({
       role="dialog"
       aria-modal="true"
       aria-label="Template Gallery"
-      className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-2 sm:p-4"
+      className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center p-2 sm:p-4"
+      style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.45))' }}
       onClick={onClose}
     >
       <div
@@ -213,27 +214,29 @@ export function TemplatesModal({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      data-testid={`template-item-${tpl.id}`}
-                      title={`Get ${tpl.name}`}
-                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium transition-opacity cursor-pointer ${
-                        isStacked
-                          ? 'opacity-100'
-                          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-                      }`}
-                      style={{
-                        backgroundColor: 'var(--yesson-accent-bg)',
-                        color: 'var(--yesson-accent-fg)',
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onInstallTemplate(tpl.id);
-                        onClose();
-                      }}
-                    >
-                      Get
-                    </button>
+                    <Tooltip content={`Get ${tpl.name}`} side="bottom">
+                      <button
+                        type="button"
+                        data-testid={`template-item-${tpl.id}`}
+                        aria-label={`Get ${tpl.name}`}
+                        className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium transition-opacity cursor-pointer ${
+                          isStacked
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                        }`}
+                        style={{
+                          backgroundColor: 'var(--yesson-accent-bg)',
+                          color: 'var(--yesson-accent-fg)',
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onInstallTemplate(tpl.id);
+                          onClose();
+                        }}
+                      >
+                        Get
+                      </button>
+                    </Tooltip>
                   </div>
                 );
               })

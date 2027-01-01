@@ -1,4 +1,4 @@
-import { Popover } from '@yesson/ui';
+import { Popover, Tooltip } from '@yesson/ui';
 import { Search, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
@@ -161,19 +161,21 @@ export function CalloutIconPopover({
             />
           </div>
           {allowClear && (
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('');
-                onOpenChange(false);
-              }}
-              title="Remove icon"
-              className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[11px] yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Trash2 className="h-3 w-3" />
-              Remove
-            </button>
+            <Tooltip content="Remove icon" side="top">
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect('');
+                  onOpenChange(false);
+                }}
+                aria-label="Remove icon"
+                className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[11px] yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Trash2 className="h-3 w-3" />
+                Remove
+              </button>
+            </Tooltip>
           )}
         </div>
 
@@ -188,24 +190,25 @@ export function CalloutIconPopover({
               </div>
               <div className="grid grid-cols-8 gap-0.5">
                 {filteredCallout.map((item) => (
-                  <button
-                    key={item.emoji}
-                    type="button"
-                    data-testid={`icon-picker-emoji-${item.emoji}`}
-                    title={item.label}
-                    onClick={() => {
-                      onSelect(item.emoji);
-                      onOpenChange(false);
-                    }}
-                    className="flex h-8 w-8 items-center justify-center rounded-[6px] text-base yesson-hover cursor-pointer"
-                    style={
-                      currentIcon === item.emoji
-                        ? { backgroundColor: 'var(--yesson-accent-subtle)' }
-                        : undefined
-                    }
-                  >
-                    {item.emoji}
-                  </button>
+                  <Tooltip key={item.emoji} content={item.label} side="top">
+                    <button
+                      type="button"
+                      data-testid={`icon-picker-emoji-${item.emoji}`}
+                      aria-label={item.label}
+                      onClick={() => {
+                        onSelect(item.emoji);
+                        onOpenChange(false);
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-[6px] text-base yesson-hover cursor-pointer"
+                      style={
+                        currentIcon === item.emoji
+                          ? { backgroundColor: 'var(--yesson-accent-subtle)' }
+                          : undefined
+                      }
+                    >
+                      {item.emoji}
+                    </button>
+                  </Tooltip>
                 ))}
               </div>
             </div>
@@ -221,24 +224,25 @@ export function CalloutIconPopover({
               </div>
               <div className="grid grid-cols-8 gap-0.5">
                 {group.items.map((item) => (
-                  <button
-                    key={item.emoji}
-                    type="button"
-                    data-testid={`icon-picker-emoji-${item.emoji}`}
-                    title={item.label}
-                    onClick={() => {
-                      onSelect(item.emoji);
-                      onOpenChange(false);
-                    }}
-                    className="flex h-8 w-8 items-center justify-center rounded-[6px] text-base yesson-hover cursor-pointer"
-                    style={
-                      currentIcon === item.emoji
-                        ? { backgroundColor: 'var(--yesson-accent-subtle)' }
-                        : undefined
-                    }
-                  >
-                    {item.emoji}
-                  </button>
+                  <Tooltip key={item.emoji} content={item.label} side="top">
+                    <button
+                      type="button"
+                      data-testid={`icon-picker-emoji-${item.emoji}`}
+                      aria-label={item.label}
+                      onClick={() => {
+                        onSelect(item.emoji);
+                        onOpenChange(false);
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-[6px] text-base yesson-hover cursor-pointer"
+                      style={
+                        currentIcon === item.emoji
+                          ? { backgroundColor: 'var(--yesson-accent-subtle)' }
+                          : undefined
+                      }
+                    >
+                      {item.emoji}
+                    </button>
+                  </Tooltip>
                 ))}
               </div>
             </div>

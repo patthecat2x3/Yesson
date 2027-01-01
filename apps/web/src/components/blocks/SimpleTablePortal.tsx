@@ -5,6 +5,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
+  Tooltip,
 } from '@yesson/ui';
 import {
   ArrowDown,
@@ -251,26 +252,30 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
   return createPortal(
     <>
       {/* Hover-only bottom + row bar (click or drag) */}
-      <button
-        type="button"
-        data-testid="table-add-row"
-        title="Click to add row, drag to add or remove rows"
-        onPointerDown={handleDragAddRows}
-        className="yesson-table-add-row-bar"
-      >
-        <Plus className="h-3 w-3" />
-      </button>
+      <Tooltip asChild content="Click to add row, drag to add or remove rows" side="bottom">
+        <button
+          type="button"
+          data-testid="table-add-row"
+          aria-label="Click to add row, drag to add or remove rows"
+          onPointerDown={handleDragAddRows}
+          className="yesson-table-add-row-bar"
+        >
+          <Plus className="h-3 w-3" />
+        </button>
+      </Tooltip>
 
       {/* Hover-only right + column bar (click or drag) */}
-      <button
-        type="button"
-        data-testid="table-add-col"
-        title="Click to add column, drag to add or remove columns"
-        onPointerDown={handleDragAddCols}
-        className="yesson-table-add-col-bar"
-      >
-        <Plus className="h-3 w-3" />
-      </button>
+      <Tooltip asChild content="Click to add column, drag to add or remove columns" side="right">
+        <button
+          type="button"
+          data-testid="table-add-col"
+          aria-label="Click to add column, drag to add or remove columns"
+          onPointerDown={handleDragAddCols}
+          className="yesson-table-add-col-bar"
+        >
+          <Plus className="h-3 w-3" />
+        </button>
+      </Tooltip>
 
       {/* Hover-only per-row ⋮⋮ pill handle */}
       {activeRowIdx !== null && activeRowMetric && (

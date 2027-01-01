@@ -322,17 +322,18 @@ export function TopBar({
         }`}
       >
         {isMobile ? (
-          <IconButton
-            data-testid="mobile-sidebar-open-btn"
-            aria-label="Open navigation menu"
-            title="Open menu"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenMobileSidebar?.();
-            }}
-          >
-            <Menu size={18} />
-          </IconButton>
+          <Tooltip content="Open menu" side="bottom" asChild>
+            <IconButton
+              data-testid="mobile-sidebar-open-btn"
+              aria-label="Open navigation menu"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenMobileSidebar?.();
+              }}
+            >
+              <Menu size={18} />
+            </IconButton>
+          </Tooltip>
         ) : (
           sidebarCollapsed &&
           !isDesktopShell && (
@@ -498,16 +499,21 @@ export function TopBar({
 
             {/* Compact Access / Locked Pill */}
             {isLocked ? (
-              <button
-                type="button"
-                data-testid="page-locked-badge"
-                title="Page is locked. Click to unlock"
-                onClick={onToggleLock}
-                className="ml-1 inline-flex h-6 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-medium text-amber-700 dark:text-amber-300 bg-amber-500/12 hover:bg-amber-500/20 cursor-pointer"
-              >
-                <Lock size={11.5} />
-                <span>Locked</span>
-              </button>
+              <Tooltip content="Page is locked. Click to unlock" side="bottom">
+                <button
+                  type="button"
+                  data-testid="page-locked-badge"
+                  onClick={onToggleLock}
+                  className="ml-1 inline-flex h-6 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-medium hover:brightness-95 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-status-warn-bg)',
+                    color: 'var(--yesson-status-warn-fg)',
+                  }}
+                >
+                  <Lock size={11.5} />
+                  <span>Locked</span>
+                </button>
+              </Tooltip>
             ) : (
               <button
                 ref={accessPillRef}
@@ -584,11 +590,18 @@ export function TopBar({
                   : 'Syncing offline changes…'
               }
               onClick={() => setOfflinePopoverOpen((v) => !v)}
-              className={`mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] font-medium transition-colors cursor-pointer ${
+              className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] font-medium transition-[filter,opacity] hover:brightness-95 cursor-pointer"
+              style={
                 offlineSyncState === 'offline'
-                  ? 'bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300'
-                  : 'bg-blue-500/12 text-blue-800 hover:bg-blue-500/20 dark:text-blue-300'
-              }`}
+                  ? {
+                      backgroundColor: 'var(--yesson-status-warn-bg)',
+                      color: 'var(--yesson-status-warn-fg)',
+                    }
+                  : {
+                      backgroundColor: 'var(--yesson-status-info-bg)',
+                      color: 'var(--yesson-status-info-fg)',
+                    }
+              }
             >
               {offlineSyncState === 'offline' ? (
                 <>
@@ -617,11 +630,16 @@ export function TopBar({
               >
                 <div className="flex items-center gap-2 font-medium">
                   {offlineSyncState === 'offline' ? (
-                    <WifiOff size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                    <WifiOff
+                      size={14}
+                      className="shrink-0"
+                      style={{ color: 'var(--yesson-status-warn-fg)' }}
+                    />
                   ) : (
                     <RefreshCw
                       size={14}
-                      className="shrink-0 animate-spin text-blue-600 dark:text-blue-400"
+                      className="shrink-0 animate-spin"
+                      style={{ color: 'var(--yesson-status-info-fg)' }}
                     />
                   )}
                   <span>
@@ -648,7 +666,7 @@ export function TopBar({
                     {pinnedOfflineCount} pinned offline
                   </span>
                   {pendingOfflineEdits > 0 && (
-                    <span className="font-medium text-amber-700 dark:text-amber-300">
+                    <span className="font-medium" style={{ color: 'var(--yesson-status-warn-fg)' }}>
                       {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'}{' '}
                       queued
                     </span>
@@ -671,17 +689,22 @@ export function TopBar({
             )}
 
             {suggestingMode && onToggleSuggestingMode && (
-              <button
-                type="button"
-                data-testid="topbar-suggesting-toggle"
-                aria-pressed="true"
-                title="Exit Suggesting mode"
-                onClick={onToggleSuggestingMode}
-                className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] bg-emerald-500/15 px-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-              >
-                <FileDiff size={12.5} />
-                <span>Suggesting</span>
-              </button>
+              <Tooltip content="Exit Suggesting mode" side="bottom">
+                <button
+                  type="button"
+                  data-testid="topbar-suggesting-toggle"
+                  aria-pressed="true"
+                  onClick={onToggleSuggestingMode}
+                  className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[12px] font-medium hover:brightness-95 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-status-ok-bg)',
+                    color: 'var(--yesson-status-ok-fg)',
+                  }}
+                >
+                  <FileDiff size={12.5} />
+                  <span>Suggesting</span>
+                </button>
+              </Tooltip>
             )}
 
             <span
@@ -777,7 +800,11 @@ export function TopBar({
                     {openCommentCount > 0 && (
                       <span
                         data-testid="topbar-comments-badge"
-                        className="ml-0.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white leading-tight"
+                        className="ml-0.5 rounded-full px-1 text-[9px] font-bold leading-tight"
+                        style={{
+                          backgroundColor: 'var(--yesson-status-warn-fg)',
+                          color: 'var(--yesson-bg)',
+                        }}
                       >
                         {openCommentCount}
                       </span>
@@ -799,8 +826,14 @@ export function TopBar({
               >
                 <Star
                   size={15}
-                  className={
-                    pageSettings.isFavorite ? 'fill-amber-400 text-amber-400' : 'opacity-70'
+                  className={pageSettings.isFavorite ? undefined : 'opacity-70'}
+                  style={
+                    pageSettings.isFavorite
+                      ? {
+                          fill: 'var(--yesson-status-warn-dot)',
+                          color: 'var(--yesson-status-warn-dot)',
+                        }
+                      : undefined
                   }
                 />
               </IconButton>

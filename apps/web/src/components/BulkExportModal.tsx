@@ -252,7 +252,12 @@ export function BulkExportModal({
       {exportDisabled && (
         <div
           data-testid="bulk-export-disabled-banner"
-          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300"
+          className="flex items-start gap-2 rounded-lg border px-3 py-2 text-[12px]"
+          style={{
+            borderColor: 'var(--yesson-status-warn-border)',
+            backgroundColor: 'var(--yesson-status-warn-bg)',
+            color: 'var(--yesson-status-warn-fg)',
+          }}
         >
           <ShieldAlert size={15} className="mt-0.5 shrink-0" />
           <span>Export is disabled by your workspace or teamspace security policy.</span>
@@ -265,12 +270,17 @@ export function BulkExportModal({
           <div
             data-testid="bulk-export-pdf-degraded-banner"
             role="status"
-            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11.5px]"
-            style={{ color: 'var(--yesson-text)' }}
+            className="flex items-start gap-2 rounded-lg border px-3 py-2 text-[11.5px]"
+            style={{
+              borderColor: 'var(--yesson-status-warn-border)',
+              backgroundColor: 'var(--yesson-status-warn-bg)',
+              color: 'var(--yesson-text)',
+            }}
           >
             <AlertTriangle
               size={14}
-              className="mt-0.5 shrink-0 text-amber-600"
+              className="mt-0.5 shrink-0"
+              style={{ color: 'var(--yesson-status-warn-fg)' }}
               aria-hidden="true"
             />
             <span>{pdfDegradedTooltip}</span>
@@ -288,7 +298,6 @@ export function BulkExportModal({
                 data-testid={`export-format-${opt.id}`}
                 data-pdf-degraded={isPdfDegraded ? 'true' : undefined}
                 disabled={exportDisabled || running || isPdfDegraded}
-                title={isPdfDegraded ? pdfDegradedTooltip : undefined}
                 onClick={() => {
                   if (isPdfDegraded) return;
                   setFormat(opt.id);
@@ -383,7 +392,12 @@ export function BulkExportModal({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-600 dark:text-red-400"
+          className="rounded-lg border px-3 py-2 text-[12px]"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
         >
           {error}
         </div>
@@ -401,7 +415,7 @@ export function BulkExportModal({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-medium">
               {activeJob.status === 'completed' ? (
-                <CheckCircle2 size={15} className="text-emerald-600" />
+                <CheckCircle2 size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
               ) : (
                 <Loader2 size={15} className="animate-spin" />
               )}
@@ -428,7 +442,11 @@ export function BulkExportModal({
                   data-testid="export-download-btn"
                   href={getBulkExportDownloadHref(activeJob.workspace_id, activeJob.id)}
                   download={activeJob.archive_filename ?? undefined}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium hover:brightness-95"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   <Download size={13} />
                   Download ZIP

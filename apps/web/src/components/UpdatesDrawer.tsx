@@ -200,13 +200,13 @@ export function UpdatesDrawer({
               >
                 <div className="mt-0.5 shrink-0">
                   {item.category === 'comment' ? (
-                    <MessageSquare size={14} className="text-amber-500" />
+                    <MessageSquare size={14} style={{ color: 'var(--yesson-status-warn-fg)' }} />
                   ) : item.category === 'suggestion' ? (
-                    <FileDiff size={14} className="text-purple-500" />
+                    <FileDiff size={14} style={{ color: 'var(--yesson-color-purple)' }} />
                   ) : item.category === 'permission' ? (
-                    <Shield size={14} className="text-blue-500" />
+                    <Shield size={14} style={{ color: 'var(--yesson-status-info-fg)' }} />
                   ) : (
-                    <Edit3 size={14} className="text-emerald-500" />
+                    <Edit3 size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
                   )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-0.5">

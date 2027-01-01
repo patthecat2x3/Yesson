@@ -600,7 +600,11 @@ export function MentionPopover({
             <button
               type="button"
               data-testid="mention-remind-confirm"
-              className="flex items-center gap-1 rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+              className="flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-medium hover:brightness-95 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
               onClick={() => confirmReminder()}
             >
               <Bell size={11} />
@@ -696,7 +700,11 @@ export function MentionPopover({
                       )}
                       {opt.kind === 'remind_trigger' && (
                         <>
-                          <Bell size={13} className="text-amber-500 shrink-0" />
+                          <Bell
+                            size={13}
+                            className="shrink-0"
+                            style={{ color: 'var(--yesson-status-warn-fg)' }}
+                          />
                           <span className="flex-1 truncate font-normal">
                             Remind — Set date & time
                           </span>
@@ -916,7 +924,11 @@ export function MentionDateEditPopover({
         <button
           type="button"
           data-testid="mention-date-edit-save"
-          className="rounded-[6px] bg-[#2383e2] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1b73cc] cursor-pointer"
+          className="rounded-[6px] px-2.5 py-1 text-[11px] font-medium hover:brightness-95 cursor-pointer"
+          style={{
+            backgroundColor: 'var(--yesson-accent-bg)',
+            color: 'var(--yesson-accent-fg)',
+          }}
           onClick={handleSave}
         >
           Save

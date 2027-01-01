@@ -12,7 +12,7 @@ import {
   type PropertyOptionColor,
   type PropertyType,
 } from '@yesson/contracts';
-import { Popover, Select } from '@yesson/ui';
+import { Popover, Select, Tooltip } from '@yesson/ui';
 import {
   BarChart3,
   Filter,
@@ -736,8 +736,11 @@ export function DashboardView({
                 type="button"
                 data-testid="dashboard-filter-apply-btn"
                 onClick={handleAddSharedFilter}
-                className="rounded-[6px] px-2.5 py-1.5 text-xs font-medium text-white cursor-pointer"
-                style={{ backgroundColor: '#2383E2' }}
+                className="rounded-[6px] px-2.5 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Apply filter
               </button>
@@ -760,8 +763,11 @@ export function DashboardView({
             disabled={collection.isLocked}
             data-testid="dashboard-add-widget-btn"
             onClick={() => setAddWidgetOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium text-white transition-opacity disabled:opacity-50 cursor-pointer"
-            style={{ backgroundColor: '#2383E2' }}
+            className="inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium transition-opacity hover:brightness-95 disabled:opacity-50 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--yesson-accent-bg)',
+              color: 'var(--yesson-accent-fg)',
+            }}
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add widget</span>
@@ -789,7 +795,10 @@ export function DashboardView({
               onClick={() => handleAddWidget('kpi')}
               className="flex w-full items-start gap-2.5 rounded-[6px] px-2 py-2 text-left yesson-hover cursor-pointer"
             >
-              <Hash className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
+              <Hash
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{ color: 'var(--yesson-status-info-fg)' }}
+              />
               <div>
                 <div className="text-xs font-medium">KPI Metric Card</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -803,7 +812,10 @@ export function DashboardView({
               onClick={() => handleAddWidget('chart')}
               className="flex w-full items-start gap-2.5 rounded-[6px] px-2 py-2 text-left yesson-hover cursor-pointer"
             >
-              <BarChart3 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+              <BarChart3
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{ color: 'var(--yesson-status-ok-fg)' }}
+              />
               <div>
                 <div className="text-xs font-medium">Chart Widget</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -817,7 +829,10 @@ export function DashboardView({
               onClick={() => handleAddWidget('linked_view')}
               className="flex w-full items-start gap-2.5 rounded-[6px] px-2 py-2 text-left yesson-hover cursor-pointer"
             >
-              <Table2 className="mt-0.5 h-4 w-4 shrink-0 text-purple-500" />
+              <Table2
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{ color: 'var(--yesson-color-purple)' }}
+              />
               <div>
                 <div className="text-xs font-medium">Embedded View</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -914,49 +929,60 @@ export function DashboardView({
                   <div className="flex shrink-0 items-center gap-1">
                     {!collection.isLocked && (
                       <>
-                        <button
-                          type="button"
-                          data-testid={`dashboard-widget-shrink-${widget.id}`}
-                          onClick={() => handleResizeWidget(widget, -2, 0)}
-                          title="Narrower"
-                          className="rounded p-1 yesson-hover cursor-pointer"
-                          style={{ color: 'var(--yesson-text-muted)' }}
-                        >
-                          <Minimize2 className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`dashboard-widget-expand-${widget.id}`}
-                          onClick={() => handleResizeWidget(widget, 2, 0)}
-                          title="Wider"
-                          className="rounded p-1 yesson-hover cursor-pointer"
-                          style={{ color: 'var(--yesson-text-muted)' }}
-                        >
-                          <Maximize2 className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`dashboard-widget-settings-${widget.id}`}
-                          onClick={() =>
-                            setEditingWidgetId((prev) => (prev === widget.id ? null : widget.id))
-                          }
-                          title="Configure widget"
-                          className="rounded p-1 yesson-hover cursor-pointer"
-                          style={{
-                            color: isEditing ? '#2383E2' : 'var(--yesson-text-muted)',
-                          }}
-                        >
-                          <Settings2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`dashboard-widget-delete-${widget.id}`}
-                          onClick={() => handleDeleteWidget(widget.id)}
-                          title="Remove widget"
-                          className="rounded p-1 text-red-500/80 hover:bg-red-500/10 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <Tooltip content="Narrower" side="top">
+                          <button
+                            type="button"
+                            data-testid={`dashboard-widget-shrink-${widget.id}`}
+                            onClick={() => handleResizeWidget(widget, -2, 0)}
+                            aria-label="Narrower"
+                            className="rounded p-1 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            <Minimize2 className="h-3 w-3" />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Wider" side="top">
+                          <button
+                            type="button"
+                            data-testid={`dashboard-widget-expand-${widget.id}`}
+                            onClick={() => handleResizeWidget(widget, 2, 0)}
+                            aria-label="Wider"
+                            className="rounded p-1 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            <Maximize2 className="h-3 w-3" />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Configure widget" side="top">
+                          <button
+                            type="button"
+                            data-testid={`dashboard-widget-settings-${widget.id}`}
+                            onClick={() =>
+                              setEditingWidgetId((prev) => (prev === widget.id ? null : widget.id))
+                            }
+                            aria-label="Configure widget"
+                            className="rounded p-1 yesson-hover cursor-pointer"
+                            style={{
+                              color: isEditing
+                                ? 'var(--yesson-accent)'
+                                : 'var(--yesson-text-muted)',
+                            }}
+                          >
+                            <Settings2 className="h-3.5 w-3.5" />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Remove widget" side="top">
+                          <button
+                            type="button"
+                            data-testid={`dashboard-widget-delete-${widget.id}`}
+                            onClick={() => handleDeleteWidget(widget.id)}
+                            aria-label="Remove widget"
+                            className="rounded p-1 yesson-hover cursor-pointer"
+                            style={{ color: 'var(--yesson-danger)' }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </Tooltip>
                       </>
                     )}
                   </div>
@@ -1209,18 +1235,19 @@ export function DashboardView({
 
                 {/* Bottom-Right Pointer Resize Handle */}
                 {!collection.isLocked && (
-                  <button
-                    type="button"
-                    data-testid={`dashboard-widget-resize-handle-${widget.id}`}
-                    onPointerDown={(e) => startPointerResize(e, widget)}
-                    title="Drag to resize widget"
-                    aria-label="Resize widget"
-                    className="absolute right-0.5 bottom-0.5 h-3.5 w-3.5 cursor-nwse-resize opacity-40 hover:opacity-100"
-                    style={{
-                      background:
-                        'linear-gradient(135deg, transparent 50%, var(--yesson-text-muted) 50%)',
-                    }}
-                  />
+                  <Tooltip asChild content="Drag to resize widget" side="top">
+                    <button
+                      type="button"
+                      data-testid={`dashboard-widget-resize-handle-${widget.id}`}
+                      onPointerDown={(e) => startPointerResize(e, widget)}
+                      aria-label="Resize widget"
+                      className="absolute right-0.5 bottom-0.5 h-3.5 w-3.5 cursor-nwse-resize opacity-40 hover:opacity-100"
+                      style={{
+                        background:
+                          'linear-gradient(135deg, transparent 50%, var(--yesson-text-muted) 50%)',
+                      }}
+                    />
+                  </Tooltip>
                 )}
               </div>
             );

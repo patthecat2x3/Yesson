@@ -201,6 +201,8 @@ export interface DialogProps {
   'data-testid'?: string | undefined;
   dismissOnBackdrop?: boolean | undefined;
   dismissOnEscape?: boolean | undefined;
+  /** Render edge-to-edge full viewport (e.g., mobile sheets) without backdrop padding or border radius. */
+  fullScreen?: boolean | undefined;
   /** Enable 8-way edge/corner resizing and maximize/restore support. */
   resizable?: boolean | undefined;
   defaultWidth?: number | undefined;
@@ -234,6 +236,7 @@ function DialogContent({
   'data-testid': testId,
   dismissOnBackdrop = true,
   dismissOnEscape = true,
+  fullScreen = false,
   resizable = false,
   defaultWidth,
   defaultHeight,
@@ -455,7 +458,11 @@ function DialogContent({
           aria-labelledby={ariaLabelledBy}
           aria-describedby={ariaDescribedBy}
           aria-label={ariaLabelledBy ? undefined : (title ?? 'Dialog')}
-          className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-4"
+          className={cn(
+            'yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center',
+            fullScreen ? 'p-0' : 'p-4',
+          )}
+          style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.45))' }}
           onClick={() => {
             if (dismissOnBackdrop) onOpenChange(false);
           }}
@@ -467,8 +474,11 @@ function DialogContent({
             data-maximized={resizable && isMaximized ? 'true' : undefined}
             data-resizing={isResizing ? 'true' : undefined}
             className={cn(
-              'yesson-animate-dialog-in relative w-full overflow-hidden rounded-[12px] border outline-none',
-              resizable ? 'max-w-none' : 'max-w-md',
+              'yesson-animate-dialog-in relative w-full overflow-hidden outline-none',
+              fullScreen
+                ? 'h-[100dvh] w-screen max-w-none rounded-none border-0'
+                : 'rounded-[12px] border',
+              !fullScreen && (resizable ? 'max-w-none' : 'max-w-md'),
               isResizing && 'select-none',
               className,
             )}

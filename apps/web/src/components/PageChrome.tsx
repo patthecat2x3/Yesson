@@ -540,16 +540,18 @@ export function PageChrome({
         {/* 78x78 Icon overlapping cover bottom-left by -42px */}
         {icon && (
           <div className={cover ? '-mt-[42px] relative z-10 mb-2 w-fit' : 'mb-2 w-fit'}>
-            <button
-              type="button"
-              data-testid="page-icon-trigger"
-              disabled={isLocked}
-              onClick={(e) => openIconPicker(e.currentTarget)}
-              className="flex h-[78px] w-[78px] items-center justify-center rounded-[10px] yesson-hover cursor-pointer disabled:cursor-default transition-colors"
-              title={isLocked ? 'Page is locked' : 'Change icon'}
-            >
-              <PageIconDisplay icon={icon} size="xl" />
-            </button>
+            <Tooltip content={isLocked ? 'Page is locked' : 'Change icon'} side="bottom">
+              <button
+                type="button"
+                data-testid="page-icon-trigger"
+                aria-label={isLocked ? 'Page is locked' : 'Change icon'}
+                disabled={isLocked}
+                onClick={(e) => openIconPicker(e.currentTarget)}
+                className="flex h-[78px] w-[78px] items-center justify-center rounded-[10px] yesson-hover cursor-pointer disabled:cursor-default transition-colors"
+              >
+                <PageIconDisplay icon={icon} size="xl" />
+              </button>
+            </Tooltip>
           </div>
         )}
 
@@ -642,17 +644,18 @@ export function PageChrome({
               })}
             </div>
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                data-testid="icon-random-btn"
-                title="Random icon"
-                className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] yesson-hover cursor-pointer"
-                style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={handleRandomIcon}
-              >
-                <Shuffle size={12} />
-                <span>Random</span>
-              </button>
+              <Tooltip content="Random icon" side="bottom">
+                <button
+                  type="button"
+                  data-testid="icon-random-btn"
+                  className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-1 text-[11.5px] yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                  onClick={handleRandomIcon}
+                >
+                  <Shuffle size={12} />
+                  <span>Random</span>
+                </button>
+              </Tooltip>
               {icon && (
                 <button
                   type="button"
@@ -688,18 +691,19 @@ export function PageChrome({
                 </div>
                 <div className="flex items-center gap-0.5" title="Skin tone">
                   {SKIN_TONES.map((tone) => (
-                    <button
-                      key={tone.id}
-                      type="button"
-                      data-testid={`icon-skin-tone-${tone.id}`}
-                      title={tone.label}
-                      className={`flex h-6 w-6 items-center justify-center rounded text-xs yesson-hover cursor-pointer ${
-                        skinTone === tone.modifier ? 'ring-1 ring-[#2383e2] bg-[#2383e2]/15' : ''
-                      }`}
-                      onClick={() => setSkinTone(tone.modifier)}
-                    >
-                      {tone.preview}
-                    </button>
+                    <Tooltip key={tone.id} content={tone.label} side="bottom">
+                      <button
+                        type="button"
+                        data-testid={`icon-skin-tone-${tone.id}`}
+                        aria-label={tone.label}
+                        className={`flex h-6 w-6 items-center justify-center rounded text-xs yesson-hover cursor-pointer ${
+                          skinTone === tone.modifier ? 'ring-1 ring-[#2383e2] bg-[#2383e2]/15' : ''
+                        }`}
+                        onClick={() => setSkinTone(tone.modifier)}
+                      >
+                        {tone.preview}
+                      </button>
+                    </Tooltip>
                   ))}
                 </div>
               </div>
@@ -809,42 +813,47 @@ export function PageChrome({
               </div>
               <div className="flex items-center gap-1.5">
                 {LUCIDE_ICON_COLORS.map((c) => (
-                  <button
-                    key={c.name}
-                    type="button"
-                    title={c.name}
-                    className={`h-4 w-4 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
-                      lucideColor === c.hex ? 'ring-2 ring-[#2383e2] ring-offset-1' : ''
-                    }`}
-                    style={{
-                      backgroundColor: c.hex ?? 'var(--yesson-text)',
-                      borderColor: 'var(--yesson-border)',
-                    }}
-                    onClick={() => setLucideColor(c.hex)}
-                  />
+                  <Tooltip key={c.name} content={c.name} side="bottom">
+                    <button
+                      type="button"
+                      aria-label={c.name}
+                      className={`h-4 w-4 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
+                        lucideColor === c.hex ? 'ring-2 ring-[#2383e2] ring-offset-1' : ''
+                      }`}
+                      style={{
+                        backgroundColor: c.hex ?? 'var(--yesson-text)',
+                        borderColor: 'var(--yesson-border)',
+                      }}
+                      onClick={() => setLucideColor(c.hex)}
+                    />
+                  </Tooltip>
                 ))}
               </div>
               <div className="grid grid-cols-9 gap-1 max-h-44 overflow-y-auto">
                 {filteredLucide.map((entry) => {
                   const IconCmp = entry.Icon;
                   return (
-                    <button
-                      key={entry.name}
-                      type="button"
-                      data-testid={`icon-lucide-${entry.name}`}
-                      title={entry.label}
-                      className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-                      onClick={() => {
-                        onChangeIcon({
-                          type: 'lucide',
-                          value: entry.name,
-                          ...(lucideColor ? { color: lucideColor } : {}),
-                        });
-                        setIconPickerOpen(false);
-                      }}
-                    >
-                      <IconCmp size={17} style={lucideColor ? { color: lucideColor } : undefined} />
-                    </button>
+                    <Tooltip key={entry.name} content={entry.label} side="bottom">
+                      <button
+                        type="button"
+                        data-testid={`icon-lucide-${entry.name}`}
+                        aria-label={entry.label}
+                        className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+                        onClick={() => {
+                          onChangeIcon({
+                            type: 'lucide',
+                            value: entry.name,
+                            ...(lucideColor ? { color: lucideColor } : {}),
+                          });
+                          setIconPickerOpen(false);
+                        }}
+                      >
+                        <IconCmp
+                          size={17}
+                          style={lucideColor ? { color: lucideColor } : undefined}
+                        />
+                      </button>
+                    </Tooltip>
                   );
                 })}
               </div>
@@ -968,28 +977,34 @@ export function PageChrome({
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {items.map((item) => (
-                        <button
+                        <Tooltip
                           key={item.id}
-                          type="button"
-                          data-testid={`cover-gallery-${item.id}`}
-                          title={item.label}
-                          className="group overflow-hidden rounded-[6px] border text-left transition-[box-shadow,border-color,transform] hover:ring-2 hover:ring-[#2383e2] cursor-pointer"
-                          style={{ borderColor: 'var(--yesson-border)' }}
-                          onClick={() => {
-                            onChangeCover({ type: item.type, value: item.value, position: 50 });
-                            setCoverPickerOpen(false);
-                          }}
+                          content={item.label}
+                          side="bottom"
+                          className="w-full"
                         >
-                          {item.type === 'gallery' ? (
-                            <img
-                              src={item.value}
-                              alt={item.label}
-                              className="h-14 w-full object-cover"
-                            />
-                          ) : (
-                            <div className="h-14 w-full" style={{ background: item.value }} />
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            data-testid={`cover-gallery-${item.id}`}
+                            aria-label={item.label}
+                            className="group w-full overflow-hidden rounded-[6px] border text-left transition-[box-shadow,border-color,transform] hover:ring-2 hover:ring-[#2383e2] cursor-pointer"
+                            style={{ borderColor: 'var(--yesson-border)' }}
+                            onClick={() => {
+                              onChangeCover({ type: item.type, value: item.value, position: 50 });
+                              setCoverPickerOpen(false);
+                            }}
+                          >
+                            {item.type === 'gallery' ? (
+                              <img
+                                src={item.value}
+                                alt={item.label}
+                                className="h-14 w-full object-cover"
+                              />
+                            ) : (
+                              <div className="h-14 w-full" style={{ background: item.value }} />
+                            )}
+                          </button>
+                        </Tooltip>
                       ))}
                     </div>
                   </div>

@@ -5,6 +5,7 @@ import {
   IconButton,
   type PeekMode,
   Popover,
+  Tooltip,
   useFocusTrap,
 } from '@yesson/ui';
 import {
@@ -118,10 +119,17 @@ export function PeekOverlay({
       data-panel-layout={isCenter ? 'overlay' : layoutMode}
       className={
         isCenter
-          ? 'yesson-animate-fade-in fixed inset-x-0 top-[var(--yesson-tabbar-height)] bottom-0 z-[var(--yesson-z-peek,45)] flex items-center justify-center bg-black/35 p-0 sm:p-6 dark:bg-black/55'
+          ? 'yesson-animate-fade-in fixed inset-x-0 top-[var(--yesson-tabbar-height)] bottom-0 z-[var(--yesson-z-peek,45)] flex items-center justify-center p-0 sm:p-6'
           : isSideOverlay
-            ? 'yesson-animate-fade-in fixed inset-x-0 top-[var(--yesson-tabbar-height)] bottom-0 z-[var(--yesson-z-peek,45)] flex justify-end bg-black/20 dark:bg-black/35'
+            ? 'yesson-animate-fade-in fixed inset-x-0 top-[var(--yesson-tabbar-height)] bottom-0 z-[var(--yesson-z-peek,45)] flex justify-end'
             : 'fixed top-[var(--yesson-tabbar-height)] bottom-0 right-0 z-[var(--yesson-z-peek,45)] flex max-w-full pointer-events-none'
+      }
+      style={
+        isCenter
+          ? { backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.45))' }
+          : isSideOverlay
+            ? { backgroundColor: 'var(--yesson-backdrop-subtle, rgba(0, 0, 0, 0.25))' }
+            : undefined
       }
       onClick={isCenter || isSideOverlay ? onClose : undefined}
     >
@@ -184,50 +192,50 @@ export function PeekOverlay({
           }}
         >
           <div className="flex items-center gap-0.5 min-w-0">
-            <IconButton
-              data-testid="peek-close-btn"
-              title="Close peek (Esc)"
-              aria-label="Close peek"
-              onClick={onClose}
-            >
-              {isCenter ? <X size={15} /> : <ChevronsRight size={16} />}
-            </IconButton>
+            <Tooltip content="Close peek (Esc)" side="bottom">
+              <IconButton data-testid="peek-close-btn" aria-label="Close peek" onClick={onClose}>
+                {isCenter ? <X size={15} /> : <ChevronsRight size={16} />}
+              </IconButton>
+            </Tooltip>
 
-            <IconButton
-              data-testid="peek-expand-full"
-              title="Open in full page"
-              aria-label="Open in full page"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onChangeMode('full')}
-            >
-              <Maximize2 size={14} />
-            </IconButton>
+            <Tooltip content="Open in full page" side="bottom">
+              <IconButton
+                data-testid="peek-expand-full"
+                aria-label="Open in full page"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onChangeMode('full')}
+              >
+                <Maximize2 size={14} />
+              </IconButton>
+            </Tooltip>
 
             <div className="mx-1 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
-            <IconButton
-              data-testid="peek-mode-side"
-              active={mode === 'side'}
-              aria-pressed={mode === 'side'}
-              title="Side peek"
-              aria-label="Side peek"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onChangeMode('side')}
-            >
-              <PanelRight size={14} />
-            </IconButton>
+            <Tooltip content="Side peek" side="bottom">
+              <IconButton
+                data-testid="peek-mode-side"
+                active={mode === 'side'}
+                aria-pressed={mode === 'side'}
+                aria-label="Side peek"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onChangeMode('side')}
+              >
+                <PanelRight size={14} />
+              </IconButton>
+            </Tooltip>
 
-            <IconButton
-              data-testid="peek-mode-center"
-              active={mode === 'center'}
-              aria-pressed={mode === 'center'}
-              title="Center peek"
-              aria-label="Center peek"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onChangeMode('center')}
-            >
-              <Square size={14} />
-            </IconButton>
+            <Tooltip content="Center peek" side="bottom">
+              <IconButton
+                data-testid="peek-mode-center"
+                active={mode === 'center'}
+                aria-pressed={mode === 'center'}
+                aria-label="Center peek"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onChangeMode('center')}
+              >
+                <Square size={14} />
+              </IconButton>
+            </Tooltip>
 
             <div className="ml-2 flex min-w-0 items-center gap-1.5">
               <PageIconDisplay icon={page.icon} size="sm" />
@@ -285,50 +293,67 @@ export function PeekOverlay({
             )}
 
             {onCopyLink && (
-              <IconButton
-                data-testid="peek-copy-link-btn"
-                title={copied ? 'Copied!' : 'Copy link'}
-                aria-label="Copy link"
-                onClick={() => {
-                  onCopyLink();
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1400);
-                }}
-              >
-                {copied ? <Check size={14} className="text-emerald-500" /> : <Link2 size={14} />}
-              </IconButton>
+              <Tooltip content={copied ? 'Copied!' : 'Copy link'} side="bottom">
+                <IconButton
+                  data-testid="peek-copy-link-btn"
+                  aria-label="Copy link"
+                  onClick={() => {
+                    onCopyLink();
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1400);
+                  }}
+                >
+                  {copied ? (
+                    <Check size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
+                  ) : (
+                    <Link2 size={14} />
+                  )}
+                </IconButton>
+              </Tooltip>
             )}
 
             {onToggleFavorite && (
-              <IconButton
-                data-testid="peek-favorite-btn"
-                title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                onClick={onToggleFavorite}
+              <Tooltip
+                content={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                side="bottom"
               >
-                <Star
-                  size={14}
-                  className={isFavorite ? 'fill-amber-400 text-amber-400' : undefined}
-                />
-              </IconButton>
+                <IconButton
+                  data-testid="peek-favorite-btn"
+                  aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                  onClick={onToggleFavorite}
+                >
+                  <Star
+                    size={14}
+                    style={
+                      isFavorite
+                        ? {
+                            color: 'var(--yesson-status-warn-dot)',
+                            fill: 'var(--yesson-status-warn-dot)',
+                          }
+                        : undefined
+                    }
+                  />
+                </IconButton>
+              </Tooltip>
             )}
 
             {rightActions}
 
             {(onToggleLock || onDuplicatePage || onDeletePage) && (
               <>
-                <IconButton
-                  ref={moreBtnRef}
-                  data-testid="peek-more-btn"
-                  title="Page actions"
-                  aria-label="Page actions"
-                  aria-haspopup="menu"
-                  aria-expanded={moreOpen}
-                  aria-controls={moreOpen ? moreMenuId : undefined}
-                  onClick={() => setMoreOpen((v) => !v)}
-                >
-                  <MoreHorizontal size={15} />
-                </IconButton>
+                <Tooltip content="Page actions" side="bottom">
+                  <IconButton
+                    ref={moreBtnRef}
+                    data-testid="peek-more-btn"
+                    aria-label="Page actions"
+                    aria-haspopup="menu"
+                    aria-expanded={moreOpen}
+                    aria-controls={moreOpen ? moreMenuId : undefined}
+                    onClick={() => setMoreOpen((v) => !v)}
+                  >
+                    <MoreHorizontal size={15} />
+                  </IconButton>
+                </Tooltip>
                 {moreOpen && (
                   <DropdownMenu
                     id={moreMenuId}

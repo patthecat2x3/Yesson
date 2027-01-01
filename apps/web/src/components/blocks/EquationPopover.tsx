@@ -116,7 +116,11 @@ export function EquationPopover({
               type="button"
               data-testid="equation-save-btn"
               onClick={handleSave}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] bg-[#2383e2] px-3 text-xs font-medium text-white transition-colors hover:bg-[#1b74ce] cursor-pointer"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-3 text-xs font-medium transition-[filter,opacity] hover:brightness-95 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               <span>Done</span>
               <CornerDownLeft className="h-3 w-3" />

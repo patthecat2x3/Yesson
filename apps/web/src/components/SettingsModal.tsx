@@ -583,6 +583,7 @@ export function SettingsModal({
       }}
       ariaLabelledBy={headingId}
       data-testid="settings-modal"
+      fullScreen={isStackedNav}
       resizable={!isStackedNav}
       defaultWidth={1020}
       defaultHeight={680}
@@ -592,9 +593,7 @@ export function SettingsModal({
       onMaximizedChange={setIsMaximized}
       storageKey="yesson:settings-dialog-size:v1"
       className={
-        isStackedNav
-          ? 'fixed inset-0 flex h-[100dvh] w-screen max-w-none flex-col overflow-hidden rounded-none border-0 p-0'
-          : 'flex flex-row overflow-hidden p-0'
+        isStackedNav ? 'flex flex-col overflow-hidden p-0' : 'flex flex-row overflow-hidden p-0'
       }
       style={{
         backgroundColor: 'var(--yesson-bg-elevated)',

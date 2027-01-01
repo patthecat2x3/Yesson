@@ -108,12 +108,23 @@ export function WikiVerificationPopover({
         data-status={verification ? verification.status : 'unverified'}
         onClick={() => setOpen(!open)}
         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
-          !verification
-            ? 'border-dashed opacity-75 hover:opacity-100'
-            : isExpired
-              ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+          !verification ? 'border-dashed opacity-75 hover:opacity-100' : ''
         }`}
+        style={
+          !verification
+            ? { borderColor: 'var(--yesson-border)' }
+            : isExpired
+              ? {
+                  borderColor: 'var(--yesson-status-warn-border)',
+                  backgroundColor: 'var(--yesson-status-warn-bg)',
+                  color: 'var(--yesson-status-warn-fg)',
+                }
+              : {
+                  borderColor: 'var(--yesson-status-ok-border)',
+                  backgroundColor: 'var(--yesson-status-ok-bg)',
+                  color: 'var(--yesson-status-ok-fg)',
+                }
+        }
       >
         {isExpired ? <ShieldAlert size={13} /> : <BadgeCheck size={13} />}
         <span>
@@ -142,9 +153,9 @@ export function WikiVerificationPopover({
           <div>
             <div className="font-semibold text-[13px] flex items-center gap-1.5">
               {isExpired ? (
-                <ShieldAlert size={14} className="text-amber-500" />
+                <ShieldAlert size={14} style={{ color: 'var(--yesson-status-warn-fg)' }} />
               ) : (
-                <BadgeCheck size={14} className="text-emerald-500" />
+                <BadgeCheck size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
               )}
               <span>{verification ? 'Wiki Verification' : 'Verify this page'}</span>
             </div>

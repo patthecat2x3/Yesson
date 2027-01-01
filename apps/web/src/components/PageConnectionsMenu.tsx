@@ -1,4 +1,5 @@
 import type { IntegrationApp, PageConnection } from '@yesson/contracts';
+import { Tooltip } from '@yesson/ui';
 import { Check, Plug, Search, Settings, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -117,7 +118,11 @@ export function PageConnectionsMenu({
         />
       </div>
 
-      {error && <div className="px-1.5 text-[11px] text-red-500">{error}</div>}
+      {error && (
+        <div className="px-1.5 text-[11px]" style={{ color: 'var(--yesson-danger)' }}>
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="px-2 py-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -142,7 +147,11 @@ export function PageConnectionsMenu({
                   style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Check size={12} className="text-emerald-600 shrink-0" />
+                    <Check
+                      size={12}
+                      className="shrink-0"
+                      style={{ color: 'var(--yesson-status-ok-fg)' }}
+                    />
                     <span className="truncate font-medium">{conn.name}</span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -153,16 +162,18 @@ export function PageConnectionsMenu({
                       {conn.level.replace('_', ' ')}
                     </span>
                     {canManage && (
-                      <button
-                        type="button"
-                        data-testid={`page-connection-disconnect-${conn.integration_app_id}`}
-                        disabled={busyId === conn.integration_app_id}
-                        onClick={() => void handleDisconnect(conn.integration_app_id)}
-                        title="Disconnect integration"
-                        className="rounded p-0.5 hover:bg-black/10"
-                      >
-                        <X size={11} />
-                      </button>
+                      <Tooltip content="Disconnect integration" side="bottom">
+                        <button
+                          type="button"
+                          data-testid={`page-connection-disconnect-${conn.integration_app_id}`}
+                          aria-label="Disconnect integration"
+                          disabled={busyId === conn.integration_app_id}
+                          onClick={() => void handleDisconnect(conn.integration_app_id)}
+                          className="rounded p-0.5 yesson-hover cursor-pointer"
+                        >
+                          <X size={11} />
+                        </button>
+                      </Tooltip>
                     )}
                   </div>
                 </div>
@@ -195,7 +206,7 @@ export function PageConnectionsMenu({
                   data-testid={`page-connection-add-${app.id}`}
                   disabled={!canManage || busyId === app.id}
                   onClick={() => void handleConnect(app.id)}
-                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-black/5 disabled:opacity-50"
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors yesson-hover cursor-pointer disabled:opacity-50"
                 >
                   <span className="flex items-center gap-1.5 truncate">
                     <Plug size={12} className="opacity-70 shrink-0" />
@@ -223,7 +234,7 @@ export function PageConnectionsMenu({
               onOpenManageSettings();
               onCloseMenu?.();
             }}
-            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] hover:bg-black/5"
+            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Settings size={12} />

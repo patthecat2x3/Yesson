@@ -79,7 +79,7 @@ export function Badge({
           style={{ backgroundColor: palette.dot }}
         />
       )}
-      <span className="truncate">{children}</span>
+      <span className="inline-flex min-w-0 items-center gap-1 truncate">{children}</span>
     </span>
   );
 }

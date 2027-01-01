@@ -41,7 +41,12 @@ export function PublicPagesSettingsPanel({
       {sharingDisabled && (
         <div
           data-testid="settings-public-pages-disabled-banner"
-          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-[12px] text-amber-800 dark:text-amber-300"
+          className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12px]"
+          style={{
+            borderColor: 'var(--yesson-status-warn-border)',
+            backgroundColor: 'var(--yesson-status-warn-bg)',
+            color: 'var(--yesson-status-warn-fg)',
+          }}
         >
           <ShieldAlert size={15} className="mt-0.5 shrink-0" />
           <div>

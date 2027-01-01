@@ -1,5 +1,5 @@
 import { createUuidV7 } from '@yesson/contracts';
-import { Popover, pushEscapeHandler } from '@yesson/ui';
+import { Popover, pushEscapeHandler, Tooltip } from '@yesson/ui';
 import {
   Check,
   CheckCircle2,
@@ -278,19 +278,21 @@ function ReactionPickerButton({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        data-testid={`comment-react-trigger-${msgId}`}
-        title="Add reaction"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className="rounded p-1 opacity-60 yesson-hover hover:opacity-100 cursor-pointer"
-      >
-        <SmilePlus size={12} />
-      </button>
+      <Tooltip content="Add reaction" side="bottom">
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid={`comment-react-trigger-${msgId}`}
+          aria-label="Add reaction"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((v) => !v);
+          }}
+          className="rounded p-1 opacity-60 yesson-hover hover:opacity-100 cursor-pointer"
+        >
+          <SmilePlus size={12} />
+        </button>
+      </Tooltip>
       <Popover
         open={open}
         onOpenChange={setOpen}
@@ -461,35 +463,45 @@ function ThreadCard({
             {anchorBadge}
           </span>
           {thread.status === 'resolved' && (
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+            <span
+              className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--yesson-status-ok-bg)',
+                color: 'var(--yesson-status-ok-fg)',
+              }}
+            >
               Resolved
             </span>
           )}
         </div>
 
         {canComment && (
-          <button
-            type="button"
-            data-testid={`comment-thread-status-btn-${thread.id}`}
-            title={thread.status === 'open' ? 'Resolve thread' : 'Reopen thread'}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSetStatus(thread.id, thread.status === 'open' ? 'resolved' : 'open');
-            }}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+          <Tooltip
+            content={thread.status === 'open' ? 'Resolve thread' : 'Reopen thread'}
+            side="bottom"
           >
-            {thread.status === 'open' ? (
-              <>
-                <CheckCircle2 size={12} className="text-emerald-600" />
-                Resolve
-              </>
-            ) : (
-              <>
-                <RotateCcw size={12} className="text-blue-600" />
-                Reopen
-              </>
-            )}
-          </button>
+            <button
+              type="button"
+              data-testid={`comment-thread-status-btn-${thread.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSetStatus(thread.id, thread.status === 'open' ? 'resolved' : 'open');
+              }}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
+            >
+              {thread.status === 'open' ? (
+                <>
+                  <CheckCircle2 size={12} style={{ color: 'var(--yesson-status-ok-fg)' }} />
+                  Resolve
+                </>
+              ) : (
+                <>
+                  <RotateCcw size={12} style={{ color: 'var(--yesson-accent)' }} />
+                  Reopen
+                </>
+              )}
+            </button>
+          </Tooltip>
         )}
       </div>
 
@@ -497,7 +509,8 @@ function ThreadCard({
       {thread.quotedText && (
         <div
           data-testid={`comment-thread-quote-${thread.id}`}
-          className="border-l-2 border-amber-400 pl-2 text-[11px] italic opacity-80 truncate"
+          className="border-l-2 pl-2 text-[11px] italic opacity-80 truncate"
+          style={{ borderColor: 'var(--yesson-status-warn-border)' }}
         >
           “{thread.quotedText}”
         </div>
@@ -532,36 +545,38 @@ function ThreadCard({
                       onPick={(emoji) => onToggleReaction(thread.id, msg.id, emoji)}
                     />
                     {isOwn && onEditMessage && (
-                      <button
-                        type="button"
-                        data-testid={`comment-edit-btn-${msg.id}`}
-                        title="Edit comment"
-                        aria-label="Edit comment"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingMsgId(msg.id);
-                          setEditingBody(msg.body);
-                        }}
-                        className="rounded p-1 opacity-0 group-hover/msg:opacity-70 hover:!opacity-100 yesson-hover cursor-pointer transition-opacity"
-                      >
-                        <Pencil size={11} />
-                      </button>
+                      <Tooltip content="Edit comment" side="bottom">
+                        <button
+                          type="button"
+                          data-testid={`comment-edit-btn-${msg.id}`}
+                          aria-label="Edit comment"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingMsgId(msg.id);
+                            setEditingBody(msg.body);
+                          }}
+                          className="rounded p-1 opacity-0 group-hover/msg:opacity-70 hover:!opacity-100 yesson-hover cursor-pointer transition-opacity"
+                        >
+                          <Pencil size={11} />
+                        </button>
+                      </Tooltip>
                     )}
                     {isOwn && onDeleteMessage && (
-                      <button
-                        type="button"
-                        data-testid={`comment-delete-btn-${msg.id}`}
-                        title="Delete comment"
-                        aria-label="Delete comment"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          revokeBlobUrls(msg.attachments);
-                          onDeleteMessage(thread.id, msg.id);
-                        }}
-                        className="rounded p-1 opacity-0 group-hover/msg:opacity-70 hover:!opacity-100 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer transition-opacity"
-                      >
-                        <Trash2 size={11} />
-                      </button>
+                      <Tooltip content="Delete comment" side="bottom">
+                        <button
+                          type="button"
+                          data-testid={`comment-delete-btn-${msg.id}`}
+                          aria-label="Delete comment"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            revokeBlobUrls(msg.attachments);
+                            onDeleteMessage(thread.id, msg.id);
+                          }}
+                          className="rounded p-1 opacity-0 group-hover/msg:opacity-70 hover:!opacity-100 hover:bg-[var(--yesson-danger-bg)] hover:text-[var(--yesson-danger)] cursor-pointer transition-opacity"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </Tooltip>
                     )}
                   </div>
                 )}
@@ -675,7 +690,8 @@ function ThreadCard({
               {replyAttachments.map((att) => (
                 <span
                   key={att.id}
-                  className="inline-flex items-center gap-1 rounded bg-neutral-500/10 px-1.5 py-0.5 text-[10px]"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]"
+                  style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
                 >
                   <Paperclip size={9} />
                   {att.name}
@@ -700,14 +716,16 @@ function ThreadCard({
               data-testid={`comment-reply-file-input-${thread.id}`}
               onChange={(e) => handleAttachFile(e.target.files)}
             />
-            <button
-              type="button"
-              title="Attach file"
-              onClick={() => fileInputRef.current?.click()}
-              className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
-            >
-              <Paperclip size={12} />
-            </button>
+            <Tooltip content="Attach file" side="bottom">
+              <button
+                type="button"
+                aria-label="Attach file"
+                onClick={() => fileInputRef.current?.click()}
+                className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
+              >
+                <Paperclip size={12} />
+              </button>
+            </Tooltip>
             <MentionComposerInput
               value={replyText}
               onChange={setReplyText}
@@ -717,20 +735,22 @@ function ThreadCard({
               placeholder="Reply… (type @ to mention)"
               testId={`comment-reply-input-${thread.id}`}
             />
-            <button
-              type="button"
-              data-testid={`comment-reply-submit-${thread.id}`}
-              disabled={replyText.trim().length === 0}
-              onClick={submitReply}
-              className="rounded p-1.5 disabled:opacity-40 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--yesson-accent-bg)',
-                color: 'var(--yesson-accent-fg)',
-              }}
-              title="Send reply"
-            >
-              <Send size={11} />
-            </button>
+            <Tooltip content="Send reply" side="bottom">
+              <button
+                type="button"
+                data-testid={`comment-reply-submit-${thread.id}`}
+                aria-label="Send reply"
+                disabled={replyText.trim().length === 0}
+                onClick={submitReply}
+                className="rounded p-1.5 disabled:opacity-40 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
+              >
+                <Send size={11} />
+              </button>
+            </Tooltip>
           </div>
         </div>
       )}
@@ -905,7 +925,8 @@ export function PageDiscussionsSection({
                   {attachments.map((att) => (
                     <span
                       key={att.id}
-                      className="inline-flex items-center gap-1 rounded bg-neutral-500/10 px-1.5 py-0.5 text-[10px]"
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]"
+                      style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
                     >
                       <Paperclip size={9} />
                       {att.name}
@@ -931,14 +952,16 @@ export function PageDiscussionsSection({
                   data-testid="page-comment-file-input"
                   onChange={(e) => handleAttach(e.target.files)}
                 />
-                <button
-                  type="button"
-                  title="Attach file"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
-                >
-                  <Paperclip size={13} />
-                </button>
+                <Tooltip content="Attach file" side="bottom">
+                  <button
+                    type="button"
+                    aria-label="Attach file"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
+                  >
+                    <Paperclip size={13} />
+                  </button>
+                </Tooltip>
                 <MentionComposerInput
                   value={body}
                   onChange={setBody}
@@ -1189,8 +1212,9 @@ export function CommentsSidebarPanel({
         {pendingDraft && canComment && (
           <div
             data-testid="comment-draft-composer"
-            className="rounded-lg border-2 border-amber-400/70 p-3 text-xs space-y-2 shadow-sm transition-[border-color,box-shadow,background-color]"
+            className="rounded-lg border-2 p-3 text-xs space-y-2 shadow-sm transition-[border-color,box-shadow,background-color]"
             style={{
+              borderColor: 'var(--yesson-status-warn-border)',
               backgroundColor: 'var(--yesson-bg)',
               marginTop: anchoredTopOffset > 0 ? `${anchoredTopOffset}px` : undefined,
             }}
@@ -1214,7 +1238,10 @@ export function CommentsSidebarPanel({
             </div>
 
             {pendingDraft.quotedText && (
-              <div className="border-l-2 border-amber-400 pl-2 text-[11px] italic opacity-80 truncate">
+              <div
+                className="border-l-2 pl-2 text-[11px] italic opacity-80 truncate"
+                style={{ borderColor: 'var(--yesson-status-warn-border)' }}
+              >
                 “{pendingDraft.quotedText}”
               </div>
             )}
@@ -1236,7 +1263,8 @@ export function CommentsSidebarPanel({
                 {draftAttachments.map((att) => (
                   <span
                     key={att.id}
-                    className="inline-flex items-center gap-1 rounded bg-neutral-500/10 px-1.5 py-0.5 text-[10px]"
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]"
+                    style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
                   >
                     <Paperclip size={9} />
                     {att.name}

@@ -1,6 +1,6 @@
 import type { ButtonAction, ButtonInsertBlockItem } from '@yesson/contracts';
 import type { Editor, JSONContent } from '@yesson/editor';
-import { Dialog, Select } from '@yesson/ui';
+import { Dialog, Select, Tooltip } from '@yesson/ui';
 import { Plus, Settings2, Trash2, X, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -421,25 +421,32 @@ export function ButtonBlockPortals({
               type="button"
               data-testid={`editor-button-block-${portal.blockId}`}
               onClick={() => void runActionsFromIndex(portal, portal.actions, 0)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 active:scale-[0.98] dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/40"
+              className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium shadow-2xs transition yesson-hover hover:border-[var(--yesson-accent)] active:scale-[0.98] cursor-pointer"
+              style={{
+                borderColor: 'var(--yesson-border-strong)',
+                backgroundColor: 'var(--yesson-bg-elevated)',
+                color: 'var(--yesson-text)',
+              }}
             >
               {portal.icon ? (
                 <span>{portal.icon}</span>
               ) : (
-                <Zap className="h-3.5 w-3.5 text-amber-500" />
+                <Zap className="h-3.5 w-3.5" style={{ color: 'var(--yesson-status-warn-fg)' }} />
               )}
               <span>{flashByBlock[portal.portalId] ?? portal.label}</span>
             </button>
-            <button
-              type="button"
-              data-testid={`editor-button-config-${portal.blockId}`}
-              onClick={() => openConfig(portal)}
-              title="Configure button actions"
-              className="rounded p-1 opacity-0 transition-opacity group-hover/btn:opacity-100 focus-visible:opacity-100 yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content="Configure button actions" side="bottom">
+              <button
+                type="button"
+                data-testid={`editor-button-config-${portal.blockId}`}
+                onClick={() => openConfig(portal)}
+                aria-label="Configure button actions"
+                className="rounded p-1 opacity-0 transition-opacity group-hover/btn:opacity-100 focus-visible:opacity-100 yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           </div>,
           portal.element,
           portal.portalId,
@@ -475,7 +482,11 @@ export function ButtonBlockPortals({
                 type="button"
                 data-testid="button-confirm-continue-btn"
                 onClick={pendingConfirm.onConfirm}
-                className="rounded-[6px] bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
+                className="rounded-[6px] px-3 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 {pendingConfirm.confirmLabel}
               </button>
@@ -607,7 +618,7 @@ export function ButtonBlockPortals({
                       <button
                         type="button"
                         onClick={() => setDraftActions((prev) => prev.filter((_, i) => i !== idx))}
-                        className="rounded p-0.5 hover:text-red-500 cursor-pointer"
+                        className="rounded p-0.5 hover:text-[var(--yesson-danger)] cursor-pointer"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -784,7 +795,11 @@ export function ButtonBlockPortals({
               <button
                 type="button"
                 onClick={saveConfig}
-                className="rounded-[6px] bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
+                className="rounded-[6px] px-3 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Save button
               </button>

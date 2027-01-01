@@ -7,7 +7,7 @@ import {
   parseCsv,
   planCsvMerge,
 } from '@yesson/contracts';
-import { Button, Dialog, Select } from '@yesson/ui';
+import { Button, Checkbox, Dialog, Select } from '@yesson/ui';
 import { FileSpreadsheet, ShieldCheck, Upload, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type ClientCollection, PROPERTY_TYPE_LABELS } from './types';
@@ -211,17 +211,17 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                         className={eff.skip ? 'opacity-50' : ''}
                       >
                         <td className="px-2.5 py-1.5">
-                          <input
-                            type="checkbox"
+                          <Checkbox
+                            ariaLabel={`Include ${eff.name}`}
                             disabled={eff.is_primary}
                             checked={!eff.skip}
                             data-testid={`csv-import-include-${col.source_index}`}
-                            onChange={(e) =>
+                            onCheckedChange={(checked) =>
                               setOverrides((prev) => ({
                                 ...prev,
                                 [col.source_index]: {
                                   ...prev[col.source_index],
-                                  skip: !e.target.checked,
+                                  skip: !checked,
                                 },
                               }))
                             }
@@ -283,12 +283,27 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                           )}
                         </td>
                         <td className="px-2.5 py-1.5">
-                          <input
-                            type="radio"
-                            name="csv-primary-col"
-                            checked={eff.is_primary}
-                            onChange={() => setPrimaryIdx(col.source_index)}
-                          />
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={eff.is_primary}
+                            aria-label={`Set ${eff.name} as primary column`}
+                            onClick={() => setPrimaryIdx(col.source_index)}
+                            className="inline-flex h-4 w-4 items-center justify-center rounded-full border cursor-pointer transition-colors"
+                            style={{
+                              borderColor: eff.is_primary
+                                ? 'var(--yesson-accent-bg)'
+                                : 'var(--yesson-control-border)',
+                              backgroundColor: 'var(--yesson-bg)',
+                            }}
+                          >
+                            {eff.is_primary && (
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: 'var(--yesson-accent-bg)' }}
+                              />
+                            )}
+                          </button>
                         </td>
                         <td
                           className="max-w-[220px] truncate px-2.5 py-1.5"

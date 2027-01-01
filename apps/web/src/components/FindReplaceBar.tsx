@@ -1,5 +1,5 @@
 import { type Editor, type FindReplaceState } from '@yesson/editor';
-import { pushEscapeHandler } from '@yesson/ui';
+import { pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { ChevronDown, ChevronRight, ChevronUp, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -72,24 +72,26 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
     >
       {/* Compact single-row Find bar */}
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          data-testid="find-replace-toggle"
-          title={replaceExpanded ? 'Hide replace' : 'Show replace'}
-          aria-expanded={replaceExpanded}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-          onClick={() => {
-            setReplaceExpanded((v) => {
-              const next = !v;
-              if (next) {
-                window.requestAnimationFrame(() => replaceInputRef.current?.focus());
-              }
-              return next;
-            });
-          }}
-        >
-          {replaceExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        </button>
+        <Tooltip content={replaceExpanded ? 'Hide replace' : 'Show replace'} side="bottom">
+          <button
+            type="button"
+            data-testid="find-replace-toggle"
+            aria-label={replaceExpanded ? 'Hide replace' : 'Show replace'}
+            aria-expanded={replaceExpanded}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+            onClick={() => {
+              setReplaceExpanded((v) => {
+                const next = !v;
+                if (next) {
+                  window.requestAnimationFrame(() => replaceInputRef.current?.focus());
+                }
+                return next;
+              });
+            }}
+          >
+            {replaceExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        </Tooltip>
 
         <div
           className="yesson-input-shell flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] border px-2 py-1"
@@ -127,52 +129,68 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
           </span>
         </div>
 
-        <button
-          type="button"
-          data-testid="find-case-toggle"
-          title="Case sensitive"
-          aria-pressed={caseSensitive}
-          className={`flex h-6 items-center justify-center rounded-[5px] border px-1.5 text-[11px] font-mono cursor-pointer ${
-            caseSensitive ? 'bg-[#2383e2]/15 border-[#2383e2] text-[#2383e2]' : 'yesson-hover'
-          }`}
-          style={{ borderColor: caseSensitive ? undefined : 'transparent' }}
-          onClick={handleToggleCase}
-        >
-          Aa
-        </button>
+        <Tooltip content="Case sensitive" side="bottom">
+          <button
+            type="button"
+            data-testid="find-case-toggle"
+            aria-label="Case sensitive"
+            aria-pressed={caseSensitive}
+            className={`flex h-6 items-center justify-center rounded-[5px] border px-1.5 text-[11px] font-mono cursor-pointer ${
+              caseSensitive ? '' : 'yesson-hover'
+            }`}
+            style={
+              caseSensitive
+                ? {
+                    backgroundColor: 'var(--yesson-accent-subtle)',
+                    borderColor: 'var(--yesson-accent)',
+                    color: 'var(--yesson-accent)',
+                  }
+                : { borderColor: 'transparent' }
+            }
+            onClick={handleToggleCase}
+          >
+            Aa
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          data-testid="find-prev"
-          title="Previous match (Shift+Enter)"
-          className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-          onClick={() => editor.commands.prevSearchMatch()}
-        >
-          <ChevronUp size={14} />
-        </button>
+        <Tooltip content="Previous match (Shift+Enter)" side="bottom">
+          <button
+            type="button"
+            data-testid="find-prev"
+            aria-label="Previous match"
+            className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+            onClick={() => editor.commands.prevSearchMatch()}
+          >
+            <ChevronUp size={14} />
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          data-testid="find-next"
-          title="Next match (Enter)"
-          className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-          onClick={() => editor.commands.nextSearchMatch()}
-        >
-          <ChevronDown size={14} />
-        </button>
+        <Tooltip content="Next match (Enter)" side="bottom">
+          <button
+            type="button"
+            data-testid="find-next"
+            aria-label="Next match"
+            className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+            onClick={() => editor.commands.nextSearchMatch()}
+          >
+            <ChevronDown size={14} />
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          data-testid="find-close"
-          title="Close (Esc)"
-          className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-          onClick={() => {
-            editor.commands.clearSearch();
-            onClose();
-          }}
-        >
-          <X size={14} />
-        </button>
+        <Tooltip content="Close (Esc)" side="bottom">
+          <button
+            type="button"
+            data-testid="find-close"
+            aria-label="Close find bar"
+            className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+            onClick={() => {
+              editor.commands.clearSearch();
+              onClose();
+            }}
+          >
+            <X size={14} />
+          </button>
+        </Tooltip>
       </div>
 
       {/* Collapsible Replace Row */}

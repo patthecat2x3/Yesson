@@ -6,7 +6,7 @@ import {
   type IntegrationKind,
   type UserInfoCapability,
 } from '@yesson/contracts';
-import { Button, Checkbox, Select } from '@yesson/ui';
+import { Button, Checkbox, Select, Tooltip } from '@yesson/ui';
 import {
   Check,
   Copy,
@@ -291,8 +291,12 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
       {error && (
         <div
           data-testid="connections-error"
-          className="rounded-md border px-3 py-2 text-[11px] text-red-600"
-          style={{ borderColor: 'rgba(220, 38, 38, 0.35)' }}
+          className="rounded-md border px-3 py-2 text-[11px]"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
         >
           {error}
         </div>
@@ -499,7 +503,13 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                       {app.kind === 'internal' ? 'Internal' : 'OAuth 2.1'}
                     </span>
                     {!app.is_active && (
-                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[10px]"
+                        style={{
+                          backgroundColor: 'var(--yesson-status-warn-bg)',
+                          color: 'var(--yesson-status-warn-fg)',
+                        }}
+                      >
                         Paused
                       </span>
                     )}
@@ -512,15 +522,12 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    title="Rotate secret"
-                    onClick={() => void handleRotate(app)}
-                  >
-                    <RefreshCw size={11} className="mr-1" />
-                    Rotate
-                  </Button>
+                  <Tooltip content="Rotate secret" side="bottom">
+                    <Button size="sm" variant="secondary" onClick={() => void handleRotate(app)}>
+                      <RefreshCw size={11} className="mr-1" />
+                      Rotate
+                    </Button>
+                  </Tooltip>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -528,14 +535,16 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                   >
                     {app.is_active ? 'Pause' : 'Resume'}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    title="Delete integration"
-                    onClick={() => void handleDelete(app)}
-                  >
-                    <Trash2 size={11} />
-                  </Button>
+                  <Tooltip content="Delete integration" side="bottom">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label="Delete integration"
+                      onClick={() => void handleDelete(app)}
+                    >
+                      <Trash2 size={11} />
+                    </Button>
+                  </Tooltip>
                 </div>
               </div>
 
@@ -579,7 +588,8 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
                       </span>
                       <button
                         type="button"
-                        className="text-red-500 hover:underline text-[11px]"
+                        className="hover:underline text-[11px] cursor-pointer"
+                        style={{ color: 'var(--yesson-danger)' }}
                         onClick={() => void handleRevokeGrant(grant.id)}
                       >
                         Revoke

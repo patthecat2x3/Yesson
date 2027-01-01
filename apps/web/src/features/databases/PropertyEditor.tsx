@@ -1,5 +1,5 @@
 import { ButtonPropertyConfigSchema, type PropertyOptionColor } from '@yesson/contracts';
-import { Dialog, Popover } from '@yesson/ui';
+import { Checkbox, Dialog, Popover } from '@yesson/ui';
 import {
   ArrowUpRight,
   Check,
@@ -186,12 +186,33 @@ function normalizeUrlHref(raw: string): string {
   return `https://${trimmed}`;
 }
 
+const CELL_CHECK_ICON = (
+  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path
+      d="M2.25 6.25L4.75 8.75L9.75 3.25"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+const CELL_CB_ACTIVE_STYLE = {
+  backgroundColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+  borderColor: 'var(--yesson-accent-bg, var(--yesson-accent))',
+  color: 'var(--yesson-accent-fg, #ffffff)',
+} as const;
+const CELL_CB_INACTIVE_STYLE = {
+  backgroundColor: 'var(--yesson-bg)',
+  borderColor: 'var(--yesson-control-border, var(--yesson-border-strong))',
+  color: 'var(--yesson-accent-fg, #ffffff)',
+} as const;
 const PANEL_RIGHT_ICON = <PanelRight className="h-3 w-3" />;
 const SIGMA_ICON = <Sigma className="h-3 w-3 shrink-0 opacity-70" />;
 const MAP_PIN_ICON = (
   <MapPin className="h-3 w-3 shrink-0" style={{ color: 'var(--yesson-danger)' }} />
 );
-const ZAP_ICON = <Zap className="h-3 w-3 text-amber-500" />;
+const ZAP_ICON = <Zap className="h-3 w-3" style={{ color: 'var(--yesson-status-warn-fg)' }} />;
 
 export function PropertyEditor(props: PropertyEditorProps) {
   const [engaged, setEngaged] = useState<{ rowId: string; mode: 'edit' | 'popover' } | null>(null);
@@ -265,18 +286,24 @@ export function PropertyEditor(props: PropertyEditorProps) {
   }
 
   if (property.type === 'checkbox') {
+    const isChecked = Boolean(value);
     return (
-      <label className="inline-flex cursor-pointer items-center">
-        <input
-          type="checkbox"
-          aria-label={property.name}
-          data-testid={`cell-checkbox-${evalRow.row.id}-${property.id}`}
-          checked={Boolean(value)}
-          disabled={readOnly}
-          onChange={(e) => onUpdateRow({ properties: { [property.id]: e.target.checked } })}
-          className="h-4 w-4 cursor-pointer rounded accent-[var(--yesson-accent-bg)]"
-        />
-      </label>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isChecked}
+        aria-label={property.name}
+        data-testid={`cell-checkbox-${evalRow.row.id}-${property.id}`}
+        disabled={readOnly}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!readOnly) onUpdateRow({ properties: { [property.id]: !isChecked } });
+        }}
+        style={isChecked ? CELL_CB_ACTIVE_STYLE : CELL_CB_INACTIVE_STYLE}
+        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border cursor-pointer disabled:pointer-events-none disabled:opacity-45"
+      >
+        {isChecked ? CELL_CHECK_ICON : null}
+      </button>
     );
   }
 
@@ -300,7 +327,9 @@ export function PropertyEditor(props: PropertyEditorProps) {
         onClick={() => {
           if (!readOnly) engage('edit');
         }}
-        className="flex min-h-[20px] w-full cursor-text items-center justify-end gap-2 text-xs tabular-nums"
+        className={`flex min-h-[20px] w-full cursor-text items-center gap-2 text-xs tabular-nums ${
+          compact ? 'justify-start' : 'justify-end'
+        }`}
         style={{ color: 'var(--yesson-text)' }}
       >
         {cfg.display === 'bar' && numVal !== null && (
@@ -473,16 +502,18 @@ export function PropertyEditor(props: PropertyEditorProps) {
             e.stopPropagation();
             if (!readOnly) engage('popover');
           }}
-          className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
+          className={`flex min-h-[22px] min-w-0 cursor-pointer items-center gap-1 ${
+            wrap ? 'flex-wrap' : 'flex-nowrap overflow-clip'
+          }`}
         >
           {selectedOpts.map((opt) => {
             const cls = OPTION_COLOR_CLASSES[opt.color];
             return (
               <span
                 key={opt.id}
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}
+                className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}
               >
-                {opt.name}
+                <span className="truncate">{opt.name}</span>
               </span>
             );
           })}
@@ -687,16 +718,15 @@ function PropertyEditorInteractive({
   if (property.type === 'checkbox') {
     const checked = Boolean(value);
     return (
-      <label className="inline-flex cursor-pointer items-center">
-        <input
-          type="checkbox"
+      <div className="inline-flex items-center">
+        <Checkbox
+          ariaLabel={property.name}
           data-testid={`cell-checkbox-${evalRow.row.id}-${property.id}`}
           checked={checked}
           disabled={readOnly}
-          onChange={(e) => onUpdateRow({ properties: { [property.id]: e.target.checked } })}
-          className="h-4 w-4 cursor-pointer rounded accent-[#2383e2]"
+          onCheckedChange={(next) => onUpdateRow({ properties: { [property.id]: next } })}
         />
-      </label>
+      </div>
     );
   }
 
@@ -739,7 +769,9 @@ function PropertyEditorInteractive({
               setEditing(false);
             }
           }}
-          className="w-full rounded px-1 py-0.5 text-right font-mono text-xs ring-1 ring-[#2383e2] focus:outline-none"
+          className={`w-full rounded px-1 py-0.5 font-mono text-xs ring-1 ring-[#2383e2] focus:outline-none ${
+            compact ? 'text-left' : 'text-right'
+          }`}
           style={{
             backgroundColor: 'var(--yesson-bg)',
             color: 'var(--yesson-text)',
@@ -764,7 +796,9 @@ function PropertyEditorInteractive({
             setEditing(true);
           }
         }}
-        className="flex min-h-[20px] w-full cursor-text items-center justify-end gap-2 text-xs tabular-nums"
+        className={`flex min-h-[20px] w-full cursor-text items-center gap-2 text-xs tabular-nums ${
+          compact ? 'justify-start' : 'justify-end'
+        }`}
         style={{ color: 'var(--yesson-text)' }}
       >
         {cfg.display === 'bar' && numVal !== null && (
@@ -1133,16 +1167,18 @@ function PropertyEditorInteractive({
               setPopoverOpen((v) => !v);
             }
           }}
-          className="flex min-h-[22px] cursor-pointer flex-wrap items-center gap-1"
+          className={`flex min-h-[22px] min-w-0 cursor-pointer items-center gap-1 ${
+            wrap ? 'flex-wrap' : 'flex-nowrap overflow-clip'
+          }`}
         >
           {selectedOpts.map((opt) => {
             const cls = OPTION_COLOR_CLASSES[opt.color];
             return (
               <span
                 key={opt.id}
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}
+                className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${cls.bg} ${cls.text}`}
               >
-                {opt.name}
+                <span className="truncate">{opt.name}</span>
               </span>
             );
           })}

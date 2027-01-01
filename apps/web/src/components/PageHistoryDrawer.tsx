@@ -1,5 +1,5 @@
 import { computeLineDiff } from '@yesson/editor';
-import { pushEscapeHandler } from '@yesson/ui';
+import { pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { Clock, PlusCircle, RotateCcw, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PageSnapshotEntry } from '../types/page';
@@ -271,21 +271,25 @@ export function PageHistoryDrawer({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  data-testid="history-restore-btn"
-                  disabled={isLocked}
-                  title={isLocked ? 'Unlock page to restore a snapshot' : 'Restore this version'}
-                  className="flex shrink-0 items-center gap-1 rounded px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--yesson-accent-bg)',
-                    color: 'var(--yesson-accent-fg)',
-                  }}
-                  onClick={() => onRestoreSnapshot(selectedSnapshot)}
+                <Tooltip
+                  content={isLocked ? 'Unlock page to restore a snapshot' : 'Restore this version'}
+                  side="bottom"
                 >
-                  <RotateCcw size={13} />
-                  Restore version
-                </button>
+                  <button
+                    type="button"
+                    data-testid="history-restore-btn"
+                    disabled={isLocked}
+                    className="flex shrink-0 items-center gap-1 rounded px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--yesson-accent-bg)',
+                      color: 'var(--yesson-accent-fg)',
+                    }}
+                    onClick={() => onRestoreSnapshot(selectedSnapshot)}
+                  >
+                    <RotateCcw size={13} />
+                    Restore version
+                  </button>
+                </Tooltip>
               </div>
 
               {viewMode === 'preview' ? (
@@ -315,12 +319,21 @@ export function PageHistoryDrawer({
                       key={idx}
                       data-diff-kind={line.kind}
                       className={`px-1.5 whitespace-pre-wrap break-words ${
-                        line.kind === 'added'
-                          ? 'bg-green-500/15 text-green-700 dark:text-green-300'
-                          : line.kind === 'removed'
-                            ? 'bg-red-500/15 text-red-700 dark:text-red-300'
-                            : 'opacity-75'
+                        line.kind === 'added' || line.kind === 'removed' ? '' : 'opacity-75'
                       }`}
+                      style={
+                        line.kind === 'added'
+                          ? {
+                              backgroundColor: 'var(--yesson-status-ok-bg)',
+                              color: 'var(--yesson-status-ok-fg)',
+                            }
+                          : line.kind === 'removed'
+                            ? {
+                                backgroundColor: 'var(--yesson-status-critical-bg)',
+                                color: 'var(--yesson-status-critical-fg)',
+                              }
+                            : undefined
+                      }
                     >
                       {line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '- ' : '  '}
                       {line.text || ' '}

@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor } from '@yesson/contracts';
-import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
+import { DropdownMenu, DropdownMenuItem, Tooltip } from '@yesson/ui';
 import {
   ChevronDown,
   ChevronRight,
@@ -335,19 +335,21 @@ export function ListView({
           )}
 
           {subItemsEnabled && onAddSubItem && (
-            <button
-              type="button"
-              data-testid={`list-add-subitem-btn-${evalRow.row.id}`}
-              title="Add sub-item"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddSubItem(evalRow.row.id);
-              }}
-              className="rounded p-0.5 opacity-0 transition yesson-hover group-hover/listrow:opacity-100 cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-            >
-              <Plus className="h-3 w-3" />
-            </button>
+            <Tooltip content="Add sub-item" side="top">
+              <button
+                type="button"
+                data-testid={`list-add-subitem-btn-${evalRow.row.id}`}
+                aria-label="Add sub-item"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddSubItem(evalRow.row.id);
+                }}
+                className="rounded p-0.5 opacity-0 transition yesson-hover group-hover/listrow:opacity-100 cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            </Tooltip>
           )}
         </div>
 

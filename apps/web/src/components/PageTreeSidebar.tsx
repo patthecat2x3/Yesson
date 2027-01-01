@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   computeRovingIndex,
   Dialog,
   DropdownMenu,
@@ -737,38 +738,40 @@ export function PageTreeSidebar({
               className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
               onClick={(e) => e.stopPropagation()}
             >
-              <button
-                type="button"
-                data-testid={`tree-more-${page.id}`}
-                aria-label={`Page actions for ${page.title || 'New page'}`}
-                aria-haspopup="menu"
-                aria-expanded={menuPageId === page.id}
-                aria-controls={menuPageId === page.id ? pageMenuDomId : undefined}
-                title="Page actions"
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                onClick={(e) => {
-                  pageMenuAnchorRef.current = e.currentTarget;
-                  setMenuPageId((prev) => (prev === page.id ? null : page.id));
-                }}
-              >
-                <MoreHorizontal size={13} />
-              </button>
-              <button
-                type="button"
-                data-testid={`tree-add-child-${page.id}`}
-                aria-label={`Add a page inside ${page.title || 'New page'}`}
-                title="Add a page inside"
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                onClick={() => {
-                  setExpanded((prev) => ({ ...prev, [page.id]: true }));
-                  onCreatePage(page.id, {
-                    section: page.section ?? 'private',
-                    teamspaceId: page.teamspaceId ?? null,
-                  });
-                }}
-              >
-                <Plus size={13} />
-              </button>
+              <Tooltip content="Page actions" side="top">
+                <button
+                  type="button"
+                  data-testid={`tree-more-${page.id}`}
+                  aria-label={`Page actions for ${page.title || 'New page'}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menuPageId === page.id}
+                  aria-controls={menuPageId === page.id ? pageMenuDomId : undefined}
+                  className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                  onClick={(e) => {
+                    pageMenuAnchorRef.current = e.currentTarget;
+                    setMenuPageId((prev) => (prev === page.id ? null : page.id));
+                  }}
+                >
+                  <MoreHorizontal size={13} />
+                </button>
+              </Tooltip>
+              <Tooltip content="Add a page inside" side="top">
+                <button
+                  type="button"
+                  data-testid={`tree-add-child-${page.id}`}
+                  aria-label={`Add a page inside ${page.title || 'New page'}`}
+                  className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                  onClick={() => {
+                    setExpanded((prev) => ({ ...prev, [page.id]: true }));
+                    onCreatePage(page.id, {
+                      section: page.section ?? 'private',
+                      teamspaceId: page.teamspaceId ?? null,
+                    });
+                  }}
+                >
+                  <Plus size={13} />
+                </button>
+              </Tooltip>
             </div>
           </div>
 
@@ -1079,17 +1082,18 @@ export function PageTreeSidebar({
             >
               <span>Teamspaces</span>
             </button>
-            <button
-              type="button"
-              data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
-              aria-label="New teamspace"
-              title="New teamspace"
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={openCreateTeamspaceModal}
-            >
-              <Plus size={13} />
-            </button>
+            <Tooltip content="New teamspace" side="top">
+              <button
+                type="button"
+                data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
+                aria-label="New teamspace"
+                className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onClick={openCreateTeamspaceModal}
+              >
+                <Plus size={13} />
+              </button>
+            </Tooltip>
           </div>
           {teamspacesOpen && (
             <div id={teamspacesListId} className="space-y-0.5">
@@ -1146,34 +1150,38 @@ export function PageTreeSidebar({
                         className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          data-testid={isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`}
-                          aria-label={`Manage ${ts.name}`}
-                          aria-haspopup="menu"
-                          aria-expanded={teamspaceMenuId === ts.id}
-                          aria-controls={teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined}
-                          title={`Manage ${ts.name}`}
-                          className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                          onClick={(e) => {
-                            teamspaceMenuAnchorRef.current = e.currentTarget;
-                            setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
-                          }}
-                        >
-                          <MoreHorizontal size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`}
-                          aria-label={`Add page to ${ts.name}`}
-                          title={`Add page to ${ts.name}`}
-                          className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                          onClick={() =>
-                            onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
-                          }
-                        >
-                          <Plus size={13} />
-                        </button>
+                        <Tooltip content={`Manage ${ts.name}`} side="top">
+                          <button
+                            type="button"
+                            data-testid={isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`}
+                            aria-label={`Manage ${ts.name}`}
+                            aria-haspopup="menu"
+                            aria-expanded={teamspaceMenuId === ts.id}
+                            aria-controls={
+                              teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined
+                            }
+                            className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                            onClick={(e) => {
+                              teamspaceMenuAnchorRef.current = e.currentTarget;
+                              setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
+                            }}
+                          >
+                            <MoreHorizontal size={13} />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content={`Add page to ${ts.name}`} side="top">
+                          <button
+                            type="button"
+                            data-testid={isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`}
+                            aria-label={`Add page to ${ts.name}`}
+                            className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                            onClick={() =>
+                              onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
+                            }
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </Tooltip>
                       </div>
                     </div>
 
@@ -1290,17 +1298,18 @@ export function PageTreeSidebar({
             >
               <span>Private</span>
             </button>
-            <button
-              type="button"
-              data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
-              aria-label="Add a private page"
-              title="Add a private page"
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={() => onCreatePage(null, { section: 'private' })}
-            >
-              <Plus size={13} />
-            </button>
+            <Tooltip content="Add a private page" side="top">
+              <button
+                type="button"
+                data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
+                aria-label="Add a private page"
+                className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onClick={() => onCreatePage(null, { section: 'private' })}
+              >
+                <Plus size={13} />
+              </button>
+            </Tooltip>
           </div>
           {privateOpen && (
             <div id={privateListId} className="space-y-0.5">
@@ -1343,39 +1352,41 @@ export function PageTreeSidebar({
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5">
-          <IconButton
-            data-testid={isFloatingPeek ? undefined : 'open-shortcuts-btn'}
-            aria-label="Help and keyboard shortcuts"
-            title="Help & shortcuts (?)"
-            onClick={onOpenShortcuts}
-          >
-            <HelpCircle size={15} className="opacity-70" />
-          </IconButton>
+          <Tooltip content="Help & shortcuts (?)" side="top">
+            <IconButton
+              data-testid={isFloatingPeek ? undefined : 'open-shortcuts-btn'}
+              aria-label="Help and keyboard shortcuts"
+              onClick={onOpenShortcuts}
+            >
+              <HelpCircle size={15} className="opacity-70" />
+            </IconButton>
+          </Tooltip>
 
-          <IconButton
-            ref={isFloatingPeek ? peekMoreBtnRef : moreBtnRef}
-            data-testid={isFloatingPeek ? 'hover-peek-more-btn' : 'sidebar-more-btn'}
-            aria-label="Settings, Templates and Trash"
-            aria-haspopup="menu"
-            aria-expanded={moreMenuOpen}
-            aria-controls={moreMenuOpen ? moreMenuId : undefined}
-            title="Settings, Templates & Trash"
-            active={moreMenuOpen}
-            onClick={(e) => {
-              activeMoreAnchorRef.current = e.currentTarget;
-              setMoreMenuOpen((v) => !v);
-            }}
-          >
-            <span className="relative inline-flex items-center justify-center">
-              <LayoutGrid size={15} className="opacity-70" />
-              {trashedPages.length > 0 && (
-                <span
-                  className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--yesson-text-muted)' }}
-                />
-              )}
-            </span>
-          </IconButton>
+          <Tooltip content="Settings, Templates & Trash" side="top">
+            <IconButton
+              ref={isFloatingPeek ? peekMoreBtnRef : moreBtnRef}
+              data-testid={isFloatingPeek ? 'hover-peek-more-btn' : 'sidebar-more-btn'}
+              aria-label="Settings, Templates and Trash"
+              aria-haspopup="menu"
+              aria-expanded={moreMenuOpen}
+              aria-controls={moreMenuOpen ? moreMenuId : undefined}
+              active={moreMenuOpen}
+              onClick={(e) => {
+                activeMoreAnchorRef.current = e.currentTarget;
+                setMoreMenuOpen((v) => !v);
+              }}
+            >
+              <span className="relative inline-flex items-center justify-center">
+                <LayoutGrid size={15} className="opacity-70" />
+                {trashedPages.length > 0 && (
+                  <span
+                    className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: 'var(--yesson-text-muted)' }}
+                  />
+                )}
+              </span>
+            </IconButton>
+          </Tooltip>
         </div>
       </div>
     </div>
@@ -1387,7 +1398,8 @@ export function PageTreeSidebar({
       {isMobile && mobileDrawerOpen && (
         <div
           data-testid="mobile-sidebar-backdrop"
-          className="fixed inset-0 z-[var(--yesson-z-drawer,40)] flex bg-black/40 backdrop-blur-[1px] transition-opacity"
+          className="fixed inset-0 z-[var(--yesson-z-drawer,40)] flex backdrop-blur-[1px] transition-opacity"
+          style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.4))' }}
           onClick={() => onMobileDrawerOpenChange?.(false)}
         >
           <aside
@@ -2102,25 +2114,27 @@ export function PageTreeSidebar({
                         </div>
                       </div>
                       <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                        <IconButton
-                          size="sm"
-                          title="Restore"
-                          aria-label="Restore"
-                          data-testid={`trash-restore-${item.id}`}
-                          onClick={() => onRestorePage(item.id)}
-                        >
-                          <RotateCcw size={13} />
-                        </IconButton>
-                        <IconButton
-                          size="sm"
-                          title="Delete permanently"
-                          aria-label="Delete permanently"
-                          data-testid={`trash-delete-permanent-${item.id}`}
-                          className="text-red-600 dark:text-red-400"
-                          onClick={() => onPermanentDeletePage(item.id)}
-                        >
-                          <Trash2 size={13} />
-                        </IconButton>
+                        <Tooltip content="Restore" side="top">
+                          <IconButton
+                            size="sm"
+                            aria-label="Restore"
+                            data-testid={`trash-restore-${item.id}`}
+                            onClick={() => onRestorePage(item.id)}
+                          >
+                            <RotateCcw size={13} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip content="Delete permanently" side="top">
+                          <IconButton
+                            size="sm"
+                            aria-label="Delete permanently"
+                            data-testid={`trash-delete-permanent-${item.id}`}
+                            style={{ color: 'var(--yesson-danger)' }}
+                            onClick={() => onPermanentDeletePage(item.id)}
+                          >
+                            <Trash2 size={13} />
+                          </IconButton>
+                        </Tooltip>
                       </div>
                     </div>
                   ))
@@ -2280,7 +2294,8 @@ export function PageTreeSidebar({
             </div>
 
             {tsVisibility !== 'private' && (
-              <label
+              <div
+                onClick={() => setTsIsDefault((v) => !v)}
                 className="flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 cursor-pointer"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
@@ -2290,13 +2305,13 @@ export function PageTreeSidebar({
                     Auto-join new workspace members into this teamspace.
                   </div>
                 </div>
-                <input
-                  type="checkbox"
+                <Checkbox
+                  ariaLabel="Default for new members"
                   data-testid="teamspace-default-checkbox"
                   checked={tsIsDefault}
-                  onChange={(e) => setTsIsDefault(e.target.checked)}
+                  onCheckedChange={setTsIsDefault}
                 />
-              </label>
+              </div>
             )}
 
             <div className="flex items-center justify-end gap-2 pt-1">

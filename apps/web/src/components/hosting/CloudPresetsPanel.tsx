@@ -299,6 +299,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 <Select
                   id={`${idPrefix}-vps-provider`}
                   data-testid="vps-provider-select"
+                  fullWidth
                   value={vpsConfig.provider}
                   onValueChange={(val) =>
                     setVpsConfig((prev) => ({
@@ -325,6 +326,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 <Select
                   id={`${idPrefix}-vps-ram`}
                   data-testid="vps-ram-select"
+                  fullWidth
                   value={String(vpsConfig.ramTierMb)}
                   onValueChange={(val) =>
                     setVpsConfig((prev) => ({
@@ -351,6 +353,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 <Select
                   id={`${idPrefix}-vps-preset`}
                   data-testid="vps-security-preset-select"
+                  fullWidth
                   value={vpsConfig.securityPreset}
                   onValueChange={(val) =>
                     setVpsConfig((prev) => ({
@@ -442,6 +445,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 <Select
                   id={`${idPrefix}-vps-storage`}
                   data-testid="vps-storage-select"
+                  fullWidth
                   value={vpsConfig.blobStorage}
                   onValueChange={(val) =>
                     setVpsConfig((prev) => ({

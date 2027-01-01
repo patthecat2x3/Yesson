@@ -1,5 +1,5 @@
 import type { Editor } from '@yesson/editor';
-import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@yesson/ui';
+import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Tooltip } from '@yesson/ui';
 import {
   ArrowLeft,
   ArrowRight,
@@ -168,19 +168,21 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
             );
           })}
 
-          <button
-            type="button"
-            data-testid="tabs-add-btn"
-            title="Add tab"
-            onClick={() => {
-              const pos = getLatestPos();
-              if (pos !== null) editor.commands.addTabPanel(pos);
-            }}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-0 transition-opacity group-hover/tabs:opacity-100 focus-visible:opacity-100 yesson-hover cursor-pointer"
-            style={{ color: 'var(--yesson-text-muted)' }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip content="Add tab" side="top">
+            <button
+              type="button"
+              data-testid="tabs-add-btn"
+              aria-label="Add tab"
+              onClick={() => {
+                const pos = getLatestPos();
+                if (pos !== null) editor.commands.addTabPanel(pos);
+              }}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-0 transition-opacity group-hover/tabs:opacity-100 focus-visible:opacity-100 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
 
           <DropdownMenu
             open={activeMenuTab !== null}

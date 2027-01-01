@@ -1,4 +1,5 @@
 import type { CollaboratorPresence } from '@yesson/editor';
+import { Tooltip } from '@yesson/ui';
 
 export interface PresenceAvatarStackProps {
   collaborators: readonly CollaboratorPresence[];
@@ -43,37 +44,41 @@ export function PresenceAvatarStack({
           : `${collab.name} — Viewing now`;
 
         return (
-          <button
-            key={`${collab.clientId}-${collab.id}`}
-            type="button"
-            data-testid={`presence-avatar-${collab.id}`}
-            data-active-block-id={collab.activeBlockId ?? ''}
-            title={title}
-            aria-label={title}
-            onClick={() => onJumpToCollaborator(collab)}
-            className="relative flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 transition-transform hover:z-10 hover:scale-110 cursor-pointer focus:outline-none focus:ring-2"
-            style={{
-              backgroundColor: collab.color,
-              boxShadow: `0 0 0 1.5px var(--yesson-bg), 0 0 0 3px ${collab.color}44`,
-            }}
-          >
-            {collab.avatarUrl ? (
-              <img
-                src={collab.avatarUrl}
-                alt={collab.name}
-                className="h-full w-full rounded-full object-cover"
-              />
-            ) : (
-              <span>{getInitials(collab.name)}</span>
-            )}
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-white"
+          <Tooltip key={`${collab.clientId}-${collab.id}`} content={title} side="bottom">
+            <button
+              type="button"
+              data-testid={`presence-avatar-${collab.id}`}
+              data-active-block-id={collab.activeBlockId ?? ''}
+              aria-label={title}
+              onClick={() => onJumpToCollaborator(collab)}
+              className="relative flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold ring-2 transition-transform hover:z-10 hover:scale-110 cursor-pointer focus:outline-none focus:ring-2"
               style={{
-                backgroundColor: collab.hasSelection ? '#22c55e' : collab.color,
+                backgroundColor: collab.color,
+                color: 'var(--yesson-tooltip-fg, #f1f1ef)',
+                boxShadow: `0 0 0 1.5px var(--yesson-bg), 0 0 0 3px ${collab.color}44`,
               }}
-            />
-          </button>
+            >
+              {collab.avatarUrl ? (
+                <img
+                  src={collab.avatarUrl}
+                  alt={collab.name}
+                  className="h-full w-full rounded-full object-cover"
+                />
+              ) : (
+                <span>{getInitials(collab.name)}</span>
+              )}
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border"
+                style={{
+                  backgroundColor: collab.hasSelection
+                    ? 'var(--yesson-status-ok-dot)'
+                    : collab.color,
+                  borderColor: 'var(--yesson-bg)',
+                }}
+              />
+            </button>
+          </Tooltip>
         );
       })}
 

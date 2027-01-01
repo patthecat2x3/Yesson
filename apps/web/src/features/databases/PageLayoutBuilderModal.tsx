@@ -3,7 +3,7 @@ import type {
   PageLayoutSection,
   PageLayoutSidePanelModule,
 } from '@yesson/contracts';
-import { Button, Dialog } from '@yesson/ui';
+import { Button, Checkbox, Dialog, Tooltip } from '@yesson/ui';
 import { LayoutPanelTop, Pin, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ClientCollection } from './types';
@@ -280,15 +280,12 @@ export function PageLayoutBuilderModal({
         <section className="border-t pt-4" style={{ borderColor: 'var(--yesson-border)' }}>
           <div className="mb-2 flex items-center justify-between">
             <div className="font-semibold">Property Sections & Tabs</div>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
-              <input
-                type="checkbox"
-                data-testid="layout-use-tabs-toggle"
-                checked={layout.use_tabs}
-                onChange={(e) => setLayout((prev) => ({ ...prev, use_tabs: e.target.checked }))}
-              />
-              <span>Display sections as tabs</span>
-            </label>
+            <Checkbox
+              data-testid="layout-use-tabs-toggle"
+              checked={layout.use_tabs}
+              onCheckedChange={(next) => setLayout((prev) => ({ ...prev, use_tabs: next }))}
+              label={<span className="text-[11px]">Display sections as tabs</span>}
+            />
           </div>
 
           <div className="space-y-2.5">
@@ -314,27 +311,27 @@ export function PageLayoutBuilderModal({
                     }}
                   />
                   {!layout.use_tabs && (
-                    <label
-                      className="inline-flex items-center gap-1 text-[11px]"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(section.collapsed_by_default)}
-                        onChange={() => toggleSectionCollapsedDefault(section.id)}
-                      />
-                      <span>Collapsed</span>
-                    </label>
+                    <Checkbox
+                      checked={Boolean(section.collapsed_by_default)}
+                      onCheckedChange={() => toggleSectionCollapsedDefault(section.id)}
+                      label={
+                        <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                          Collapsed
+                        </span>
+                      }
+                    />
                   )}
-                  <button
-                    type="button"
-                    onClick={() => removeSection(section.id)}
-                    className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                    title="Delete section"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <Tooltip content="Delete section" side="top">
+                    <button
+                      type="button"
+                      aria-label="Delete section"
+                      onClick={() => removeSection(section.id)}
+                      className="rounded p-1 yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-danger)' }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {nonPrimaryProps
@@ -401,9 +398,10 @@ export function PageLayoutBuilderModal({
           <div className="mb-2 font-semibold">Side-Panel Modules</div>
           <div className="space-y-1.5">
             {layout.side_panel_modules.map((mod) => (
-              <label
+              <div
                 key={mod.id}
                 data-testid={`layout-module-toggle-${mod.type}`}
+                onClick={() => toggleModule(mod.id)}
                 className="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 yesson-hover"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
@@ -416,12 +414,12 @@ export function PageLayoutBuilderModal({
                     {mod.type.replace(/_/g, ' ')}
                   </div>
                 </div>
-                <input
-                  type="checkbox"
+                <Checkbox
+                  ariaLabel={`Toggle ${mod.title}`}
                   checked={mod.enabled}
-                  onChange={() => toggleModule(mod.id)}
+                  onCheckedChange={() => toggleModule(mod.id)}
                 />
-              </label>
+              </div>
             ))}
           </div>
           {relationProps.length > 0 && (

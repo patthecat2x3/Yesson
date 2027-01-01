@@ -5,7 +5,7 @@ import {
   type PropertyOptionColor,
   type PropertyType,
 } from '@yesson/contracts';
-import { Popover, Select, Switch } from '@yesson/ui';
+import { Popover, Select, Switch, Tooltip } from '@yesson/ui';
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -417,7 +417,7 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               {copiedLink ? (
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                <Check className="h-3.5 w-3.5" style={{ color: 'var(--yesson-status-ok-fg)' }} />
               ) : (
                 <Link2 className="h-3.5 w-3.5 opacity-70" />
               )}
@@ -506,7 +506,7 @@ export function ViewSettingsPopover({
           <div className="flex items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px]">
             <span className="flex items-center gap-2">
               {collection.isLocked ? (
-                <Lock className="h-3.5 w-3.5 text-amber-500" />
+                <Lock className="h-3.5 w-3.5" style={{ color: 'var(--yesson-status-warn-fg)' }} />
               ) : (
                 <Unlock className="h-3.5 w-3.5 opacity-70" />
               )}
@@ -560,38 +560,48 @@ export function ViewSettingsPopover({
               )}
               {onExportCsv && (
                 <div className="grid grid-cols-2 gap-1 px-1 pt-0.5">
-                  <button
-                    type="button"
-                    data-testid="db-csv-export-view-btn"
-                    disabled={exportDisabled}
-                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                    onClick={() => {
-                      if (exportDisabled) return;
-                      onExportCsv('view');
-                      onOpenChange(false);
-                    }}
-                    className="flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    style={{ borderColor: 'var(--yesson-border)' }}
+                  <Tooltip
+                    className="w-full"
+                    content={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    side="top"
                   >
-                    <Download className="h-3 w-3" />
-                    Export view
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="db-csv-export-full-btn"
-                    disabled={exportDisabled}
-                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
-                    onClick={() => {
-                      if (exportDisabled) return;
-                      onExportCsv('full');
-                      onOpenChange(false);
-                    }}
-                    className="flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    style={{ borderColor: 'var(--yesson-border)' }}
+                    <button
+                      type="button"
+                      data-testid="db-csv-export-view-btn"
+                      disabled={exportDisabled}
+                      onClick={() => {
+                        if (exportDisabled) return;
+                        onExportCsv('view');
+                        onOpenChange(false);
+                      }}
+                      className="flex w-full items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      <Download className="h-3 w-3" />
+                      Export view
+                    </button>
+                  </Tooltip>
+                  <Tooltip
+                    className="w-full"
+                    content={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    side="top"
                   >
-                    <Download className="h-3 w-3" />
-                    Export full
-                  </button>
+                    <button
+                      type="button"
+                      data-testid="db-csv-export-full-btn"
+                      disabled={exportDisabled}
+                      onClick={() => {
+                        if (exportDisabled) return;
+                        onExportCsv('full');
+                        onOpenChange(false);
+                      }}
+                      className="flex w-full items-center justify-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] yesson-hover cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      style={{ borderColor: 'var(--yesson-border)' }}
+                    >
+                      <Download className="h-3 w-3" />
+                      Export full
+                    </button>
+                  </Tooltip>
                 </div>
               )}
             </>

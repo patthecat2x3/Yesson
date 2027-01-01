@@ -7,7 +7,14 @@ import {
   type MediaAlignment,
   type UploadedMediaAsset,
 } from '@yesson/editor';
-import { Dialog, DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Popover } from '@yesson/ui';
+import {
+  Dialog,
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  Popover,
+  Tooltip,
+} from '@yesson/ui';
 import {
   AlignCenter,
   AlignLeft,
@@ -459,16 +466,17 @@ function SingleMediaBlockView({
                 color: 'var(--yesson-text)',
               }}
             >
-              <button
-                type="button"
-                title="Caption"
-                data-testid={`media-caption-btn-${kind}`}
-                onClick={() => setEditingCaption(true)}
-                className="inline-flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[11px] yesson-hover cursor-pointer"
-              >
-                <Type className="h-3 w-3" />
-                <span>Caption</span>
-              </button>
+              <Tooltip content="Caption" side="top">
+                <button
+                  type="button"
+                  data-testid={`media-caption-btn-${kind}`}
+                  onClick={() => setEditingCaption(true)}
+                  className="inline-flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[11px] yesson-hover cursor-pointer"
+                >
+                  <Type className="h-3 w-3" />
+                  <span>Caption</span>
+                </button>
+              </Tooltip>
 
               {kind === 'imageBlock' && (
                 <>
@@ -476,38 +484,41 @@ function SingleMediaBlockView({
                     const Icon =
                       al === 'left' ? AlignLeft : al === 'right' ? AlignRight : AlignCenter;
                     return (
-                      <button
-                        key={al}
-                        type="button"
-                        title={`Align ${al}`}
-                        onClick={() => {
-                          const pos = getLatestPos();
-                          if (pos !== null)
-                            editor.commands.updateImageBlock(pos, { alignment: al });
-                        }}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
-                        style={
-                          alignment === al
-                            ? {
-                                backgroundColor: 'var(--yesson-accent-subtle)',
-                                color: 'var(--yesson-accent)',
-                              }
-                            : undefined
-                        }
-                      >
-                        <Icon className="h-3 w-3" />
-                      </button>
+                      <Tooltip key={al} content={`Align ${al}`} side="top">
+                        <button
+                          type="button"
+                          aria-label={`Align ${al}`}
+                          onClick={() => {
+                            const pos = getLatestPos();
+                            if (pos !== null)
+                              editor.commands.updateImageBlock(pos, { alignment: al });
+                          }}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
+                          style={
+                            alignment === al
+                              ? {
+                                  backgroundColor: 'var(--yesson-accent-subtle)',
+                                  color: 'var(--yesson-accent)',
+                                }
+                              : undefined
+                          }
+                        >
+                          <Icon className="h-3 w-3" />
+                        </button>
+                      </Tooltip>
                     );
                   })}
-                  <button
-                    type="button"
-                    title="Full screen"
-                    data-testid="media-fullscreen-btn"
-                    onClick={() => onOpenLightbox(effectiveSrc, caption)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                  </button>
+                  <Tooltip content="Full screen" side="top">
+                    <button
+                      type="button"
+                      aria-label="Full screen"
+                      data-testid="media-fullscreen-btn"
+                      onClick={() => onOpenLightbox(effectiveSrc, caption)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
+                    >
+                      <Maximize2 className="h-3 w-3" />
+                    </button>
+                  </Tooltip>
                 </>
               )}
 
@@ -527,29 +538,33 @@ function SingleMediaBlockView({
                 )}
               </a>
 
-              <button
-                type="button"
-                title="Replace"
-                data-testid={`media-replace-btn-${kind}`}
-                onClick={() => {
-                  setUrlDraft(primarySrc);
-                  setSourceTab(meta.supportsUpload ? 'upload' : 'embed');
-                  setSourcePopoverOpen(true);
-                }}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
-              >
-                <RefreshCw className="h-3 w-3" />
-              </button>
+              <Tooltip content="Replace" side="top">
+                <button
+                  type="button"
+                  aria-label="Replace"
+                  data-testid={`media-replace-btn-${kind}`}
+                  onClick={() => {
+                    setUrlDraft(primarySrc);
+                    setSourceTab(meta.supportsUpload ? 'upload' : 'embed');
+                    setSourcePopoverOpen(true);
+                  }}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                </button>
+              </Tooltip>
 
-              <button
-                ref={moreBtnRef}
-                type="button"
-                title="More options"
-                onClick={() => setMoreOpen((v) => !v)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
-              >
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </button>
+              <Tooltip content="More options" side="top">
+                <button
+                  ref={moreBtnRef}
+                  type="button"
+                  aria-label="More options"
+                  onClick={() => setMoreOpen((v) => !v)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
+                >
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
 
               <DropdownMenu
                 open={moreOpen}
@@ -935,7 +950,11 @@ function SingleMediaBlockView({
               type="submit"
               disabled={isBusy}
               data-testid="media-embed-submit-btn"
-              className="w-full rounded-[6px] bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
+              className="w-full rounded-[6px] px-3 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               {isBusy ? 'Loading...' : 'Embed link'}
             </button>
@@ -996,7 +1015,11 @@ export function MediaBlockPortals({
             <button
               type="button"
               onClick={() => setLightbox(null)}
-              className="self-end rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 cursor-pointer"
+              className="self-end rounded-full p-1.5 transition-opacity hover:opacity-90 cursor-pointer"
+              style={{
+                backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                color: 'var(--yesson-accent-fg)',
+              }}
               aria-label="Close lightbox"
             >
               <X className="h-4 w-4" />
@@ -1007,7 +1030,13 @@ export function MediaBlockPortals({
               className="max-h-[82vh] max-w-full rounded-[8px] object-contain shadow-2xl"
             />
             {lightbox.caption && (
-              <div className="rounded bg-black/65 px-3 py-1 text-xs text-white">
+              <div
+                className="rounded px-3 py-1 text-xs"
+                style={{
+                  backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
+              >
                 {lightbox.caption}
               </div>
             )}

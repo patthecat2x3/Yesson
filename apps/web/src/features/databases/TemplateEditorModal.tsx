@@ -10,7 +10,7 @@ import {
   readProseMirrorDocFromYDoc,
   Y,
 } from '@yesson/editor';
-import { Dialog, Popover, Select, Switch } from '@yesson/ui';
+import { Checkbox, Dialog, Popover, Select, Switch } from '@yesson/ui';
 import { FileText, Repeat, X } from 'lucide-react';
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import type { WorkspacePerson } from '../../types/inbox';
@@ -377,19 +377,12 @@ export function TemplateEditorModal({
             )}
           </Popover>
 
-          <label
-            className="inline-flex items-center gap-1.5 cursor-pointer"
-            style={{ color: 'var(--yesson-text)' }}
-          >
-            <input
-              type="checkbox"
-              data-testid="template-set-default-checkbox"
-              checked={setAsCollectionDefault}
-              onChange={(e) => setSetAsCollectionDefault(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#2383e2]"
-            />
-            <span>Default</span>
-          </label>
+          <Checkbox
+            data-testid="template-set-default-checkbox"
+            checked={setAsCollectionDefault}
+            onCheckedChange={setSetAsCollectionDefault}
+            label={<span className="text-xs">Default</span>}
+          />
 
           <button
             type="button"

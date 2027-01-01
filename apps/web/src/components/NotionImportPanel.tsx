@@ -321,11 +321,17 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           type="button"
           data-testid="import-mode-api"
           className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer transition-colors ${
-            mode === 'api'
-              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-              : 'hover:bg-neutral-500/10'
+            mode === 'api' ? '' : 'yesson-hover'
           }`}
-          style={mode === 'api' ? undefined : { borderColor: 'var(--yesson-border)' }}
+          style={
+            mode === 'api'
+              ? {
+                  borderColor: 'var(--yesson-accent)',
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }
+              : { borderColor: 'var(--yesson-border)' }
+          }
           onClick={() => {
             setMode('api');
             setError(null);
@@ -338,11 +344,17 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           type="button"
           data-testid="import-mode-zip"
           className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer transition-colors ${
-            mode === 'zip'
-              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-              : 'hover:bg-neutral-500/10'
+            mode === 'zip' ? '' : 'yesson-hover'
           }`}
-          style={mode === 'zip' ? undefined : { borderColor: 'var(--yesson-border)' }}
+          style={
+            mode === 'zip'
+              ? {
+                  borderColor: 'var(--yesson-accent)',
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }
+              : { borderColor: 'var(--yesson-border)' }
+          }
           onClick={() => {
             setMode('zip');
             setError(null);
@@ -355,11 +367,17 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           type="button"
           data-testid="import-mode-obsidian"
           className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer transition-colors ${
-            mode === 'obsidian'
-              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-              : 'hover:bg-neutral-500/10'
+            mode === 'obsidian' ? '' : 'yesson-hover'
           }`}
-          style={mode === 'obsidian' ? undefined : { borderColor: 'var(--yesson-border)' }}
+          style={
+            mode === 'obsidian'
+              ? {
+                  borderColor: 'var(--yesson-accent)',
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }
+              : { borderColor: 'var(--yesson-border)' }
+          }
           onClick={() => {
             setMode('obsidian');
             setError(null);
@@ -372,11 +390,17 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           type="button"
           data-testid="import-mode-html"
           className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer transition-colors ${
-            mode === 'html'
-              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-              : 'hover:bg-neutral-500/10'
+            mode === 'html' ? '' : 'yesson-hover'
           }`}
-          style={mode === 'html' ? undefined : { borderColor: 'var(--yesson-border)' }}
+          style={
+            mode === 'html'
+              ? {
+                  borderColor: 'var(--yesson-accent)',
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }
+              : { borderColor: 'var(--yesson-border)' }
+          }
           onClick={() => {
             setMode('html');
             setError(null);
@@ -391,7 +415,12 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
         <div
           role="alert"
           data-testid="notion-import-error"
-          className="rounded-md bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400 flex items-start gap-2"
+          className="rounded-md border px-3 py-2 flex items-start gap-2"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
         >
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>{error}</span>
@@ -413,7 +442,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               value={notionToken}
               onChange={(e) => setNotionToken(e.target.value)}
               autoComplete="off"
-              className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 font-mono"
+              className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)] font-mono"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
             <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -429,7 +458,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               placeholder="Leave blank to import all shared pages & databases"
               value={rootPageId}
               onChange={(e) => setRootPageId(e.target.value)}
-              className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 font-mono"
+              className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)] font-mono"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
           </label>
@@ -579,28 +608,35 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-medium">
               {activeJob.status === 'completed' ? (
-                <CheckCircle2 size={15} className="text-emerald-500" />
+                <CheckCircle2 size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
               ) : activeJob.status === 'failed' ? (
-                <ShieldAlert size={15} className="text-red-500" />
+                <ShieldAlert size={15} style={{ color: 'var(--yesson-danger)' }} />
               ) : (
-                <RefreshCw size={14} className="animate-spin text-blue-500" />
+                <RefreshCw
+                  size={14}
+                  className="animate-spin"
+                  style={{ color: 'var(--yesson-accent)' }}
+                />
               )}
               <span>{PHASE_LABELS[activeJob.phase] ?? activeJob.phase}</span>
             </div>
             <span className="font-mono text-[11px] opacity-70">{activeJob.stats.percent}%</span>
           </div>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-500/15">
+          <div
+            className="h-2 w-full overflow-hidden rounded-full"
+            style={{ backgroundColor: 'var(--yesson-bg-active)' }}
+          >
             <div
               data-testid="import-progress-bar-fill"
-              className={`h-full w-full origin-left transition-transform duration-300 ${
-                activeJob.status === 'failed'
-                  ? 'bg-red-500'
-                  : activeJob.status === 'completed'
-                    ? 'bg-emerald-500'
-                    : 'bg-blue-500'
-              }`}
+              className="h-full w-full origin-left transition-transform duration-300"
               style={{
+                backgroundColor:
+                  activeJob.status === 'failed'
+                    ? 'var(--yesson-danger)'
+                    : activeJob.status === 'completed'
+                      ? 'var(--yesson-status-ok-dot)'
+                      : 'var(--yesson-accent-bg)',
                 transform: `scaleX(${Math.min(100, Math.max(0, activeJob.stats.percent)) / 100})`,
               }}
             />
@@ -634,7 +670,14 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           </div>
 
           {activeJob.status === 'failed' && activeJob.source === 'notion_api' && (
-            <div className="flex items-center justify-between gap-2 rounded bg-red-500/10 px-2.5 py-2 text-red-600 dark:text-red-400">
+            <div
+              className="flex items-center justify-between gap-2 rounded border px-2.5 py-2"
+              style={{
+                borderColor: 'var(--yesson-status-critical-border)',
+                backgroundColor: 'var(--yesson-status-critical-bg)',
+                color: 'var(--yesson-status-critical-fg)',
+              }}
+            >
               <span className="truncate">{activeJob.error_message ?? 'Import interrupted'}</span>
               <Button
                 variant="secondary"
@@ -721,11 +764,12 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
                         <td className="px-2 py-1 font-mono">{fc.yesson_value ?? '—'}</td>
                         <td className="px-2 py-1">
                           <span
-                            className={
-                              fc.matched
-                                ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                : 'text-red-600 dark:text-red-400 font-medium'
-                            }
+                            className="font-medium"
+                            style={{
+                              color: fc.matched
+                                ? 'var(--yesson-status-ok-fg)'
+                                : 'var(--yesson-danger)',
+                            }}
                           >
                             {fc.matched ? 'PASS' : 'DIFF'}
                           </span>
@@ -745,7 +789,11 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               </div>
               <ul className="space-y-1 text-[11px] opacity-80">
                 {report.skipped_ai_blocks.map((sk) => (
-                  <li key={sk.external_block_id} className="rounded bg-amber-500/10 px-2 py-1">
+                  <li
+                    key={sk.external_block_id}
+                    className="rounded px-2 py-1"
+                    style={{ backgroundColor: 'var(--yesson-status-warn-bg)' }}
+                  >
                     <span className="font-mono">{sk.notion_type}</span> on{' '}
                     <span className="font-medium">{sk.page_title}</span> — {sk.reason}
                   </li>
@@ -759,7 +807,11 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               <div className="font-medium text-[11px]">Warnings ({report.warnings.length})</div>
               <ul className="space-y-1 text-[11px] opacity-80">
                 {report.warnings.map((w, idx) => (
-                  <li key={`${w.code}-${idx}`} className="rounded bg-neutral-500/10 px-2 py-1">
+                  <li
+                    key={`${w.code}-${idx}`}
+                    className="rounded px-2 py-1"
+                    style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
+                  >
                     <span className="font-mono">{w.code}</span>: {w.message}
                   </li>
                 ))}
@@ -778,7 +830,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
               <button
                 key={job.id}
                 type="button"
-                className="flex w-full items-center justify-between rounded border px-2.5 py-1.5 text-left text-[11px] hover:bg-neutral-500/10 cursor-pointer"
+                className="flex w-full items-center justify-between rounded border px-2.5 py-1.5 text-left text-[11px] yesson-hover cursor-pointer"
                 style={{ borderColor: 'var(--yesson-border)' }}
                 onClick={() => setActiveJob(job)}
               >

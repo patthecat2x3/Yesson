@@ -5,7 +5,7 @@ import {
   HTML_BLOCK_PRESETS,
   type HtmlBlockViewMode,
 } from '@yesson/editor';
-import { Dialog } from '@yesson/ui';
+import { Dialog, Tooltip } from '@yesson/ui';
 import { Code2, Download, FileCode2, Maximize2, Pencil, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -229,39 +229,44 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     ))}
                   </div>
 
-                  <button
-                    type="button"
-                    data-testid="html-edit-btn"
-                    onClick={() => openEditorDialog('write')}
-                    title="Edit or replace HTML"
-                    className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    <Pencil className="h-3 w-3" />
-                    <span>Edit</span>
-                  </button>
+                  <Tooltip content="Edit or replace HTML" side="top">
+                    <button
+                      type="button"
+                      data-testid="html-edit-btn"
+                      onClick={() => openEditorDialog('write')}
+                      className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <Pencil className="h-3 w-3" />
+                      <span>Edit</span>
+                    </button>
+                  </Tooltip>
 
-                  <button
-                    type="button"
-                    data-testid="html-fullscreen-btn"
-                    onClick={() => setFullscreenOpen(true)}
-                    title="Expand full screen"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  </button>
+                  <Tooltip content="Expand full screen" side="top">
+                    <button
+                      type="button"
+                      data-testid="html-fullscreen-btn"
+                      onClick={() => setFullscreenOpen(true)}
+                      aria-label="Expand full screen"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
 
-                  <button
-                    type="button"
-                    data-testid="html-download-btn"
-                    onClick={handleDownload}
-                    title="Download .html"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </button>
+                  <Tooltip content="Download .html" side="top">
+                    <button
+                      type="button"
+                      data-testid="html-download-btn"
+                      onClick={handleDownload}
+                      aria-label="Download .html"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
 
@@ -296,8 +301,8 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     srcDoc={html}
                     sandbox={HTML_BLOCK_IFRAME_SANDBOX}
                     referrerPolicy={HTML_BLOCK_IFRAME_REFERRER}
-                    style={{ height: `${displayHeight}px` }}
-                    className="block w-full border-0 bg-white"
+                    style={{ height: `${displayHeight}px`, backgroundColor: '#ffffff' }}
+                    className="block w-full border-0"
                   />
                 )}
               </div>
@@ -419,7 +424,11 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-2 rounded-[6px] bg-[#2383e2] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
+                className="mt-2 rounded-[6px] px-3 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 Choose .html file
               </button>
@@ -529,7 +538,11 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     commitHtml(draftHtml, draftTitle, draftPreset);
                     setDialogOpen(false);
                   }}
-                  className="rounded-[6px] bg-[#2383e2] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1b74ce] cursor-pointer"
+                  className="rounded-[6px] px-3.5 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--yesson-accent-bg)',
+                    color: 'var(--yesson-accent-fg)',
+                  }}
                 >
                   Save HTML
                 </button>
@@ -565,7 +578,8 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
           srcDoc={html}
           sandbox={HTML_BLOCK_IFRAME_SANDBOX}
           referrerPolicy={HTML_BLOCK_IFRAME_REFERRER}
-          className="block h-[75vh] w-full border-0 bg-white"
+          className="block h-[75vh] w-full border-0"
+          style={{ backgroundColor: '#ffffff' }}
         />
       </Dialog>
     </>

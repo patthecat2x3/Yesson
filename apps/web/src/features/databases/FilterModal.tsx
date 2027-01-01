@@ -1,5 +1,5 @@
 import type { DatabaseFilter, FilterCondition, FilterOperator } from '@yesson/contracts';
-import { Button, Dialog, Select } from '@yesson/ui';
+import { Button, Dialog, Select, Tooltip } from '@yesson/ui';
 import { FolderPlus, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -168,15 +168,17 @@ function FilterGroupEditor({
           <span style={{ color: 'var(--yesson-text-muted)' }}>of the following rules:</span>
         </div>
         {onRemoveSelf && (
-          <button
-            type="button"
-            onClick={onRemoveSelf}
-            className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
-            style={{ color: 'var(--yesson-text-muted)' }}
-            title="Remove group"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip content="Remove group" side="top">
+            <button
+              type="button"
+              onClick={onRemoveSelf}
+              className="rounded p-1 yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-danger)' }}
+              aria-label="Remove group"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
         )}
       </div>
 
@@ -325,15 +327,17 @@ function FilterGroupEditor({
                 </>
               )}
 
-              <button
-                type="button"
-                onClick={() => removeChild(idx)}
-                className="ml-auto rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
-                style={{ color: 'var(--yesson-text-muted)' }}
-                title="Remove rule"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <Tooltip content="Remove rule" side="top" className="ml-auto">
+                <button
+                  type="button"
+                  onClick={() => removeChild(idx)}
+                  className="rounded p-1 yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-danger)' }}
+                  aria-label="Remove rule"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
             </div>
           );
         })}
@@ -420,7 +424,7 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
           variant="ghost"
           size="sm"
           data-testid="filter-clear-all-btn"
-          className="text-red-500 hover:bg-red-500/10"
+          style={{ color: 'var(--yesson-danger)' }}
           onClick={() => {
             onApply(null);
             onClose();

@@ -1,4 +1,4 @@
-import type { PeekMode } from '@yesson/ui';
+import { type PeekMode, Tooltip } from '@yesson/ui';
 import {
   Archive,
   ArchiveRestore,
@@ -169,30 +169,32 @@ export function InboxView({
 
             <div className="flex items-center gap-1">
               {unreadCount > 0 && (
-                <button
-                  type="button"
-                  data-testid="inbox-mark-all-read"
-                  title="Mark all as read"
-                  className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                  onClick={onMarkAllRead}
-                >
-                  <CheckCheck size={12} />
-                  <span>Read all</span>
-                </button>
+                <Tooltip content="Mark all as read" side="bottom">
+                  <button
+                    type="button"
+                    data-testid="inbox-mark-all-read"
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                    onClick={onMarkAllRead}
+                  >
+                    <CheckCheck size={12} />
+                    <span>Read all</span>
+                  </button>
+                </Tooltip>
               )}
               {activeNonArchivedCount > 0 && filter !== 'archived' && (
-                <button
-                  type="button"
-                  data-testid="inbox-archive-all"
-                  title="Archive all notifications"
-                  className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                  onClick={handleArchiveAll}
-                >
-                  <Archive size={12} />
-                  <span>Archive all</span>
-                </button>
+                <Tooltip content="Archive all notifications" side="bottom">
+                  <button
+                    type="button"
+                    data-testid="inbox-archive-all"
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
+                    style={{ borderColor: 'var(--yesson-border)' }}
+                    onClick={handleArchiveAll}
+                  >
+                    <Archive size={12} />
+                    <span>Archive all</span>
+                  </button>
+                </Tooltip>
               )}
             </div>
           </div>
@@ -274,15 +276,21 @@ export function InboxView({
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <div className="mt-0.5 shrink-0">
                         {notif.kind === 'reminder' ? (
-                          <Bell size={14} className="text-amber-500" />
+                          <Bell size={14} style={{ color: 'var(--yesson-status-warn-fg)' }} />
                         ) : notif.kind === 'mention' ? (
-                          <AtSign size={14} className="text-blue-500" />
+                          <AtSign size={14} style={{ color: 'var(--yesson-accent)' }} />
                         ) : notif.kind === 'comment_reply' ? (
-                          <MessageSquare size={14} className="text-emerald-500" />
+                          <MessageSquare
+                            size={14}
+                            style={{ color: 'var(--yesson-status-ok-fg)' }}
+                          />
                         ) : notif.kind === 'suggestion' ? (
-                          <FileDiff size={14} className="text-purple-500" />
+                          <FileDiff size={14} style={{ color: 'var(--yesson-color-purple)' }} />
                         ) : notif.kind === 'verification_expired' ? (
-                          <ShieldAlert size={14} className="text-amber-500" />
+                          <ShieldAlert
+                            size={14}
+                            style={{ color: 'var(--yesson-status-warn-fg)' }}
+                          />
                         ) : (
                           <FileText size={14} className="opacity-65" />
                         )}
@@ -346,34 +354,39 @@ export function InboxView({
                     </div>
 
                     <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                      <button
-                        type="button"
-                        data-testid={`inbox-toggle-read-${notif.id}`}
-                        aria-label={notif.isRead ? 'Mark as unread' : 'Mark as read'}
-                        title={notif.isRead ? 'Mark as unread' : 'Mark as read'}
-                        className="rounded p-1 yesson-hover cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleRead(notif.id, !notif.isRead);
-                        }}
+                      <Tooltip
+                        content={notif.isRead ? 'Mark as unread' : 'Mark as read'}
+                        side="bottom"
                       >
-                        {notif.isRead ? <Mail size={13} /> : <MailOpen size={13} />}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`inbox-toggle-archive-${notif.id}`}
-                        aria-label={
-                          notif.isArchived ? 'Unarchive notification' : 'Archive notification'
-                        }
-                        title={notif.isArchived ? 'Unarchive' : 'Archive'}
-                        className="rounded p-1 yesson-hover cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleArchive(notif.id, !notif.isArchived);
-                        }}
-                      >
-                        {notif.isArchived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
-                      </button>
+                        <button
+                          type="button"
+                          data-testid={`inbox-toggle-read-${notif.id}`}
+                          aria-label={notif.isRead ? 'Mark as unread' : 'Mark as read'}
+                          className="rounded p-1 yesson-hover cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleRead(notif.id, !notif.isRead);
+                          }}
+                        >
+                          {notif.isRead ? <Mail size={13} /> : <MailOpen size={13} />}
+                        </button>
+                      </Tooltip>
+                      <Tooltip content={notif.isArchived ? 'Unarchive' : 'Archive'} side="bottom">
+                        <button
+                          type="button"
+                          data-testid={`inbox-toggle-archive-${notif.id}`}
+                          aria-label={
+                            notif.isArchived ? 'Unarchive notification' : 'Archive notification'
+                          }
+                          className="rounded p-1 yesson-hover cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleArchive(notif.id, !notif.isArchived);
+                          }}
+                        >
+                          {notif.isArchived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                        </button>
+                      </Tooltip>
                     </div>
                   </li>
                 );

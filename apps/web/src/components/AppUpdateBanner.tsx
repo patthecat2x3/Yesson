@@ -160,8 +160,12 @@ export function AppUpdateBanner({
       {error && !installing && (
         <div
           data-testid="app-update-error"
-          className="rounded-[6px] border px-2 py-1 text-[11px] text-red-600 dark:text-red-400"
-          style={{ borderColor: 'var(--yesson-border)' }}
+          className="rounded-[6px] border px-2 py-1 text-[11px]"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
         >
           {error}
         </div>
@@ -174,7 +178,11 @@ export function AppUpdateBanner({
               type="button"
               data-testid="app-update-install-btn"
               onClick={onInstallDesktopUpdate}
-              className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-[#1d6fcb] px-2.5 text-xs font-medium text-white hover:bg-[#165cad] cursor-pointer"
+              className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--yesson-accent-bg)',
+                color: 'var(--yesson-accent-fg)',
+              }}
             >
               <Download size={12} />
               <span>Update &amp; Restart</span>
@@ -185,7 +193,11 @@ export function AppUpdateBanner({
                 type="button"
                 data-testid="app-update-download-apk-btn"
                 onClick={() => onDownloadApk(safeDownloadUrl)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-[#1d6fcb] px-2.5 text-xs font-medium text-white hover:bg-[#165cad] cursor-pointer"
+                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-bg)',
+                  color: 'var(--yesson-accent-fg)',
+                }}
               >
                 <ExternalLink size={12} />
                 <span>Download Update APK</span>

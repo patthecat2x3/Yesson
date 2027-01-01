@@ -418,7 +418,8 @@ export function FormulaEditorPopover({
       content
     ) : (
       <div
-        className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/35 p-4"
+        className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center p-4"
+        style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.35))' }}
         onClick={onClose}
       >
         {content}

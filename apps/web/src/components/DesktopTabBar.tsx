@@ -493,7 +493,7 @@ export function DesktopTabBar({
             data-testid="desktop-window-close"
             aria-label="Close window"
             onClick={() => void desktopWindowClose()}
-            className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 hover:bg-[#e81123] hover:text-white cursor-pointer transition-colors"
+            className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 hover:bg-[var(--yesson-danger)] hover:text-[var(--yesson-accent-fg)] cursor-pointer transition-colors"
           >
             <X size={13.5} />
           </button>

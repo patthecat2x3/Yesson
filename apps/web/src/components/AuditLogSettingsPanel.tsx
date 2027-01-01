@@ -110,7 +110,7 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5 font-semibold text-sm">
-            <ShieldCheck size={15} className="text-emerald-500" />
+            <ShieldCheck size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
             <span>Immutable Audit Log</span>
           </div>
           <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -241,7 +241,14 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-600 dark:text-red-400">
+        <div
+          className="rounded-md border px-3 py-2"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
+        >
           {error}
         </div>
       )}

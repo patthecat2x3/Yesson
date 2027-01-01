@@ -118,7 +118,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     data-testid="global-toast-action"
-                    className="rounded px-2 py-0.5 text-[12px] font-semibold transition-colors hover:bg-white/10 cursor-pointer"
+                    className="rounded px-2 py-0.5 text-[12px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
                     style={{ color: '#6cb3f8' }}
                     onClick={() => {
                       toast.action?.onClick();
@@ -131,7 +131,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   aria-label="Dismiss notification"
-                  className="ml-0.5 rounded p-0.5 opacity-60 hover:bg-white/10 hover:opacity-100 cursor-pointer"
+                  className="ml-0.5 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100 cursor-pointer"
                   onClick={() => dismissToast(toast.id)}
                 >
                   ×

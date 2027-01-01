@@ -1,4 +1,4 @@
-import { Popover } from '@yesson/ui';
+import { Popover, Tooltip } from '@yesson/ui';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -199,30 +199,34 @@ export function RowPropertyStack({
 
         {/* Property-level Comment Button */}
         {canComment && onCommentProperty && (
-          <button
-            type="button"
-            data-testid={`row-prop-comment-btn-${slug}`}
-            title={`Comment on ${prop.name}`}
-            onClick={() => onCommentProperty(prop.id, prop.name)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition cursor-pointer ${
-              (propertyCommentCounts?.[prop.id] ?? 0) > 0
-                ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 yesson-hover'
-            }`}
-            style={{
-              backgroundColor:
-                (propertyCommentCounts?.[prop.id] ?? 0) > 0 ? 'var(--yesson-bg-yellow)' : undefined,
-              color:
+          <Tooltip content={`Comment on ${prop.name}`} side="top">
+            <button
+              type="button"
+              data-testid={`row-prop-comment-btn-${slug}`}
+              aria-label={`Comment on ${prop.name}`}
+              onClick={() => onCommentProperty(prop.id, prop.name)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition cursor-pointer ${
                 (propertyCommentCounts?.[prop.id] ?? 0) > 0
-                  ? 'var(--yesson-color-yellow)'
-                  : 'var(--yesson-text-muted)',
-            }}
-          >
-            <MessageSquare className="h-3 w-3" />
-            {(propertyCommentCounts?.[prop.id] ?? 0) > 0 && (
-              <span>{propertyCommentCounts?.[prop.id]}</span>
-            )}
-          </button>
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus:opacity-100 yesson-hover'
+              }`}
+              style={{
+                backgroundColor:
+                  (propertyCommentCounts?.[prop.id] ?? 0) > 0
+                    ? 'var(--yesson-bg-yellow)'
+                    : undefined,
+                color:
+                  (propertyCommentCounts?.[prop.id] ?? 0) > 0
+                    ? 'var(--yesson-color-yellow)'
+                    : 'var(--yesson-text-muted)',
+              }}
+            >
+              <MessageSquare className="h-3 w-3" />
+              {(propertyCommentCounts?.[prop.id] ?? 0) > 0 && (
+                <span>{propertyCommentCounts?.[prop.id]}</span>
+              )}
+            </button>
+          </Tooltip>
         )}
       </div>
     );
@@ -257,7 +261,11 @@ export function RowPropertyStack({
         {isOffline ? (
           <span
             data-testid="row-props-offline-readonly"
-            className="inline-flex items-center gap-1 rounded-[5px] bg-amber-500/12 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300"
+            className="inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[10.5px] font-medium"
+            style={{
+              backgroundColor: 'var(--yesson-status-warn-bg)',
+              color: 'var(--yesson-status-warn-fg)',
+            }}
           >
             <WifiOff className="h-3 w-3 shrink-0" />
             <span>Properties read-only offline</span>

@@ -51,7 +51,8 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts reference"
-      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center p-4"
+      style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.45))' }}
       onClick={onClose}
     >
       <div
@@ -74,7 +75,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           <button
             type="button"
             data-testid="close-shortcuts-modal"
-            className="rounded p-1 hover:bg-neutral-500/15 cursor-pointer"
+            className="rounded p-1 yesson-hover cursor-pointer"
             onClick={onClose}
             aria-label="Close keyboard shortcuts"
           >

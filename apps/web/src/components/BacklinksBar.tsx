@@ -1,5 +1,5 @@
 import type { BacklinksDisplayMode } from '@yesson/contracts';
-import { Popover } from '@yesson/ui';
+import { Popover, Tooltip } from '@yesson/ui';
 import { ArrowUpRight, ChevronDown, ChevronRight, Link2, PanelRightOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
@@ -63,20 +63,21 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
         )}
       </button>
 
-      <button
-        type="button"
-        data-testid={`backlink-peek-${item.sourcePageId}`}
-        title="Open in Side Peek (Ctrl+Click)"
-        aria-label={`Open ${item.sourceTitle || 'Untitled'} in Side Peek`}
-        className="mt-0.5 shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-80 yesson-hover hover:!opacity-100 cursor-pointer"
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpenPagePeek(item.sourcePageId);
-          setPopoverOpen(false);
-        }}
-      >
-        <PanelRightOpen size={13} />
-      </button>
+      <Tooltip content="Open in Side Peek (Ctrl+Click)" side="bottom">
+        <button
+          type="button"
+          data-testid={`backlink-peek-${item.sourcePageId}`}
+          aria-label={`Open ${item.sourceTitle || 'Untitled'} in Side Peek`}
+          className="mt-0.5 shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-80 yesson-hover hover:!opacity-100 cursor-pointer"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenPagePeek(item.sourcePageId);
+            setPopoverOpen(false);
+          }}
+        >
+          <PanelRightOpen size={13} />
+        </button>
+      </Tooltip>
     </div>
   );
 

@@ -1,5 +1,11 @@
 import { CODE_BLOCK_LANGUAGES, type Editor, type MermaidViewMode } from '@yesson/editor';
-import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, Popover } from '@yesson/ui';
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  Popover,
+  Tooltip,
+} from '@yesson/ui';
 import {
   Check,
   ChevronDown,
@@ -68,8 +74,8 @@ function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
     return (
       <div
         data-testid="mermaid-preview-error"
-        className="rounded-b-[6px] border-t px-3 py-2 font-mono text-xs text-red-500"
-        style={{ borderColor: 'var(--yesson-border)' }}
+        className="rounded-b-[6px] border-t px-3 py-2 font-mono text-xs"
+        style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-danger)' }}
       >
         Mermaid error: {error}
       </div>
@@ -325,42 +331,44 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               style={{ color: 'var(--yesson-text-muted)' }}
             >
               {copied ? (
-                <Check className="h-3 w-3 text-emerald-500" />
+                <Check className="h-3 w-3" style={{ color: 'var(--yesson-status-ok-fg)' }} />
               ) : (
                 <Copy className="h-3 w-3" />
               )}
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
 
-            <button
-              type="button"
-              data-testid={`code-caption-btn-${index}`}
-              onClick={() => setEditingCaption((v) => !v)}
-              className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              title="Add or edit caption"
-            >
-              <Type className="h-3 w-3" />
-              <span>Caption</span>
-            </button>
+            <Tooltip content="Add or edit caption" side="top">
+              <button
+                type="button"
+                data-testid={`code-caption-btn-${index}`}
+                onClick={() => setEditingCaption((v) => !v)}
+                className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
+                style={{ color: 'var(--yesson-text-muted)' }}
+              >
+                <Type className="h-3 w-3" />
+                <span>Caption</span>
+              </button>
+            </Tooltip>
 
-            <button
-              type="button"
-              data-testid={`code-wrap-btn-${index}`}
-              onClick={() => {
-                const latest = findBlockPosById(editor, 'codeBlock', blockId);
-                if (latest) editor.commands.toggleCodeBlockWrap(latest.pos);
-              }}
-              className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
-              style={{
-                color: wrap ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
-                backgroundColor: wrap ? 'var(--yesson-accent-subtle)' : undefined,
-              }}
-              title="Wrap code lines"
-            >
-              <WrapText className="h-3 w-3" />
-              <span>Wrap</span>
-            </button>
+            <Tooltip content="Wrap code lines" side="top">
+              <button
+                type="button"
+                data-testid={`code-wrap-btn-${index}`}
+                onClick={() => {
+                  const latest = findBlockPosById(editor, 'codeBlock', blockId);
+                  if (latest) editor.commands.toggleCodeBlockWrap(latest.pos);
+                }}
+                className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] yesson-hover cursor-pointer"
+                style={{
+                  color: wrap ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+                  backgroundColor: wrap ? 'var(--yesson-accent-subtle)' : undefined,
+                }}
+              >
+                <WrapText className="h-3 w-3" />
+                <span>Wrap</span>
+              </button>
+            </Tooltip>
 
             <button
               ref={moreBtnRef}

@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as maplibregl from 'maplibre-gl';
-import { Select, Switch } from '@yesson/ui';
+import { Select, Switch, Tooltip } from '@yesson/ui';
 import { Compass, Layers, MapPin, Plus, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -243,7 +243,10 @@ export function MapView({
       if (cluster.pins.length > 1) {
         el.setAttribute('data-testid', `map-cluster-${cluster.pins.length}`);
         el.className =
-          'flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-xs font-bold text-white shadow-md hover:scale-110 transition cursor-pointer';
+          'flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold shadow-md hover:scale-110 transition cursor-pointer';
+        el.style.backgroundColor = 'var(--yesson-accent-bg)';
+        el.style.color = 'var(--yesson-accent-fg)';
+        el.style.borderColor = 'var(--yesson-bg)';
         el.textContent = String(cluster.pins.length);
         el.title = `${cluster.pins.length} locations — click to zoom in`;
         el.addEventListener('click', (e) => {
@@ -256,7 +259,10 @@ export function MapView({
         const pin = cluster.pins[0]!;
         el.setAttribute('data-testid', `map-marker-${pin.rowId}`);
         el.className =
-          'flex items-center gap-1 rounded-full border-2 border-white bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white shadow-md hover:scale-105 transition cursor-pointer';
+          'flex items-center gap-1 rounded-full border-2 px-2 py-0.5 text-[11px] font-medium shadow-md hover:scale-105 transition cursor-pointer';
+        el.style.backgroundColor = 'var(--yesson-danger)';
+        el.style.color = 'var(--yesson-bg)';
+        el.style.borderColor = 'var(--yesson-bg)';
         el.textContent = cfg.showLabels ? `📍 ${pin.title}` : '📍';
         el.title = `${pin.title} (${pin.placeName})`;
         el.addEventListener('click', (e) => {
@@ -313,7 +319,7 @@ export function MapView({
         data-testid="db-map-view"
         className="flex flex-col items-center justify-center gap-3 p-10 text-center"
       >
-        <MapPin className="h-8 w-8 text-rose-500" />
+        <MapPin className="h-8 w-8" style={{ color: 'var(--yesson-danger)' }} />
         <div className="text-sm font-semibold">No Place property yet</div>
         <p className="max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
           Add a Place property with coordinates to plot your database rows on an OpenStreetMap /
@@ -323,7 +329,11 @@ export function MapView({
           type="button"
           data-testid="map-add-place-prop-btn"
           onClick={onAddPlaceProperty}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:brightness-95 cursor-pointer"
+          style={{
+            backgroundColor: 'var(--yesson-accent-bg)',
+            color: 'var(--yesson-accent-fg)',
+          }}
         >
           <Plus className="h-3.5 w-3.5" />
           <span>Add Place property</span>
@@ -389,36 +399,42 @@ export function MapView({
           >
             z{zoom}
           </span>
-          <button
-            type="button"
-            data-testid="map-fit-bounds-btn"
-            onClick={fitAllPins}
-            title="Fit all pins"
-            className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            <Compass className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            data-testid="map-zoom-in"
-            onClick={handleZoomIn}
-            title="Zoom in"
-            className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            data-testid="map-zoom-out"
-            onClick={handleZoomOut}
-            title="Zoom out"
-            className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip content="Fit all pins" side="top">
+            <button
+              type="button"
+              data-testid="map-fit-bounds-btn"
+              onClick={fitAllPins}
+              aria-label="Fit all pins"
+              className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <Compass className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Zoom in" side="top">
+            <button
+              type="button"
+              data-testid="map-zoom-in"
+              onClick={handleZoomIn}
+              aria-label="Zoom in"
+              className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Zoom out" side="top">
+            <button
+              type="button"
+              data-testid="map-zoom-out"
+              onClick={handleZoomOut}
+              aria-label="Zoom out"
+              className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
         </div>
       </div>
 
@@ -446,9 +462,15 @@ export function MapView({
                     key={cluster.id}
                     type="button"
                     data-testid={`map-cluster-${cluster.pins.length}`}
-                    style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      backgroundColor: 'var(--yesson-accent-bg)',
+                      color: 'var(--yesson-accent-fg)',
+                      borderColor: 'var(--yesson-bg)',
+                    }}
                     onClick={() => setZoom((z) => Math.min(14, z + 3))}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-xs font-bold text-white shadow-md hover:scale-110"
+                    className="absolute -translate-x-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold shadow-md hover:scale-110"
                   >
                     {cluster.pins.length}
                   </button>
@@ -460,11 +482,17 @@ export function MapView({
                   key={cluster.id}
                   type="button"
                   data-testid={`map-marker-${pin.rowId}`}
-                  style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                  style={{
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
+                    backgroundColor: 'var(--yesson-danger)',
+                    color: 'var(--yesson-bg)',
+                    borderColor: 'var(--yesson-bg)',
+                  }}
                   onClick={() => {
                     setSelectedPin(pin);
                   }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 rounded-full border-2 border-white bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white shadow-md hover:scale-105"
+                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 rounded-full border-2 px-2 py-0.5 text-[11px] font-medium shadow-md hover:scale-105"
                 >
                   <span>📍</span>
                   {cfg.showLabels && <span>{pin.title}</span>}

@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { DependencyShiftMode, PropertyOptionColor } from '@yesson/contracts';
-import { Popover, Select } from '@yesson/ui';
+import { Popover, Select, Tooltip } from '@yesson/ui';
 import {
   Calendar as CalendarIcon,
   ChevronDown,
@@ -586,15 +586,17 @@ export function TimelineView({
             className="inline-flex h-7 items-center rounded-[6px] border"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            <button
-              type="button"
-              data-testid="timeline-prev-btn"
-              title="Previous period"
-              onClick={() => setWindowOffsetDays((d) => d - cfg.panDays)}
-              className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content="Previous period" side="top" className="h-full">
+              <button
+                type="button"
+                data-testid="timeline-prev-btn"
+                aria-label="Previous period"
+                onClick={() => setWindowOffsetDays((d) => d - cfg.panDays)}
+                className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
             <button
               type="button"
               data-testid="timeline-today-btn"
@@ -604,15 +606,17 @@ export function TimelineView({
             >
               Today
             </button>
-            <button
-              type="button"
-              data-testid="timeline-next-btn"
-              title="Next period"
-              onClick={() => setWindowOffsetDays((d) => d + cfg.panDays)}
-              className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip content="Next period" side="top" className="h-full">
+              <button
+                type="button"
+                data-testid="timeline-next-btn"
+                aria-label="Next period"
+                onClick={() => setWindowOffsetDays((d) => d + cfg.panDays)}
+                className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           </div>
         </div>
 
@@ -845,19 +849,21 @@ export function TimelineView({
                     )}
 
                     {subItemsEnabled && onAddSubItem && (
-                      <button
-                        type="button"
-                        data-testid={`timeline-add-subitem-btn-${er.row.id}`}
-                        title="Add sub-item"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAddSubItem(er.row.id);
-                        }}
-                        className="rounded p-0.5 opacity-0 yesson-hover group-hover/trow:opacity-100 cursor-pointer"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
+                      <Tooltip content="Add sub-item" side="top">
+                        <button
+                          type="button"
+                          data-testid={`timeline-add-subitem-btn-${er.row.id}`}
+                          aria-label="Add sub-item"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAddSubItem(er.row.id);
+                          }}
+                          className="rounded p-0.5 opacity-0 yesson-hover group-hover/trow:opacity-100 cursor-pointer"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </Tooltip>
                     )}
                   </div>
                 );
@@ -1204,8 +1210,11 @@ export function TimelineView({
                               curY: y,
                             });
                           }}
-                          className="absolute -right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white opacity-0 transition group-hover/bar:opacity-100 cursor-crosshair"
-                          style={{ backgroundColor: 'var(--yesson-accent)' }}
+                          className="absolute -right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 opacity-0 transition group-hover/bar:opacity-100 cursor-crosshair"
+                          style={{
+                            backgroundColor: 'var(--yesson-accent)',
+                            borderColor: 'var(--yesson-bg)',
+                          }}
                         />
                       )}
                     </div>

@@ -106,6 +106,8 @@
   --yesson-status-neutral-border: rgba(15, 15, 15, 0.12);
   --yesson-status-neutral-dot: #9b9a97;
   --yesson-status-row-bg: rgba(255, 255, 255, 0.78);
+  --yesson-backdrop: rgba(15, 15, 15, 0.45);
+  --yesson-backdrop-subtle: rgba(15, 15, 15, 0.25);
 }
 
 [data-desktop-shell='true'] {
@@ -196,6 +198,8 @@
   --yesson-status-neutral-border: rgba(255, 255, 255, 0.14);
   --yesson-status-neutral-dot: #8c8c89;
   --yesson-status-row-bg: rgba(0, 0, 0, 0.28);
+  --yesson-backdrop: rgba(0, 0, 0, 0.62);
+  --yesson-backdrop-subtle: rgba(0, 0, 0, 0.35);
 }
 
 [data-high-contrast='true'] {

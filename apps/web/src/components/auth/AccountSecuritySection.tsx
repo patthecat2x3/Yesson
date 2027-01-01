@@ -490,8 +490,8 @@ export function AccountSecuritySection({
               {qrSvgMarkup && (
                 <div
                   data-testid="totp-qr-svg"
-                  className="shrink-0 rounded-lg border bg-white p-2"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+                  className="shrink-0 rounded-lg border p-2"
+                  style={{ borderColor: 'var(--yesson-border)', backgroundColor: '#ffffff' }}
                   // Safe: generated locally by deterministic qr-svg.ts with escaped attributes
                   dangerouslySetInnerHTML={{ __html: qrSvgMarkup }}
                 />

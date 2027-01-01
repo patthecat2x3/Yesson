@@ -164,13 +164,16 @@ export function WorkspaceAnalyticsPanel({
             className="flex items-center gap-1 text-[11px]"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            <BadgeCheck size={12} className="text-emerald-500" />
+            <BadgeCheck size={12} style={{ color: 'var(--yesson-status-ok-fg)' }} />
             <span>Verified pages</span>
           </div>
           <div data-testid="ws-analytics-verified-pages" className="mt-1 text-lg font-semibold">
             {effective.verified_pages}
             {effective.expired_verifications > 0 && (
-              <span className="ml-1 text-[10.5px] font-normal text-amber-500">
+              <span
+                className="ml-1 text-[10.5px] font-normal"
+                style={{ color: 'var(--yesson-status-warn-fg)' }}
+              >
                 ({effective.expired_verifications} expired)
               </span>
             )}
@@ -312,7 +315,7 @@ export function WorkspaceAnalyticsPanel({
                     {p.icon ? `${p.icon} ` : ''}
                     {p.title}
                   </span>
-                  <span className="shrink-0 text-amber-600 dark:text-amber-400">
+                  <span className="shrink-0" style={{ color: 'var(--yesson-status-warn-fg)' }}>
                     {p.days_since_edit}d ago
                   </span>
                 </li>

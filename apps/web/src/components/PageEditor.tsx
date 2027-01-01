@@ -35,7 +35,7 @@ import {
   type UploadedMediaAsset,
   Y,
 } from '@yesson/editor';
-import { useToast } from '@yesson/ui';
+import { Tooltip, useToast } from '@yesson/ui';
 import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_PAGE_TITLE_LENGTH } from '../hooks/usePagesController';
@@ -2884,6 +2884,8 @@ export function PageEditor({
   const isBodyEmpty =
     Boolean(editor) &&
     editor!.state.doc.childCount <= 1 &&
+    (editor!.state.doc.childCount === 0 ||
+      editor!.state.doc.firstChild?.type.name === 'paragraph') &&
     editor!.state.doc.textContent.trim().length === 0;
 
   const contentColumnClass = compact
@@ -2995,7 +2997,12 @@ export function PageEditor({
         {suggestingMode && canComment && !isLocked && (
           <div
             data-testid="suggesting-mode-banner"
-            className="mb-3 flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300"
+            className="mb-3 flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--yesson-status-ok-border)',
+              backgroundColor: 'var(--yesson-status-ok-bg)',
+              color: 'var(--yesson-status-ok-fg)',
+            }}
           >
             <span>
               <strong>Suggesting mode active</strong> — edits are tracked as suggestions for review.
@@ -3090,35 +3097,39 @@ export function PageEditor({
               left: hoveredBlock.left,
             }}
           >
-            <button
-              type="button"
-              data-testid="block-gutter-plus"
-              title="Click to add below · Alt+click to add above"
-              className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-pointer transition-opacity"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                e.stopPropagation();
-                editor
-                  .chain()
-                  .focus()
-                  .insertBlockRelative(hoveredBlock.blockId, e.altKey ? 'before' : 'after')
-                  .openSlashMenu()
-                  .run();
-              }}
-            >
-              <Plus size={15} strokeWidth={1.85} />
-            </button>
-            <button
-              type="button"
-              data-testid="block-gutter-drag"
-              title="Drag to move or create columns · Click to open menu"
-              className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onPointerDown={handleDragHandlePointerDown}
-            >
-              <GripVertical size={14} strokeWidth={1.85} />
-            </button>
+            <Tooltip content="Click to add below · Alt+click to add above" side="bottom">
+              <button
+                type="button"
+                data-testid="block-gutter-plus"
+                aria-label="Add block"
+                className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-pointer transition-opacity"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  editor
+                    .chain()
+                    .focus()
+                    .insertBlockRelative(hoveredBlock.blockId, e.altKey ? 'before' : 'after')
+                    .openSlashMenu()
+                    .run();
+                }}
+              >
+                <Plus size={15} strokeWidth={1.85} />
+              </button>
+            </Tooltip>
+            <Tooltip content="Drag to move or create columns · Click to open menu" side="bottom">
+              <button
+                type="button"
+                data-testid="block-gutter-drag"
+                aria-label="Drag block or open menu"
+                className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity"
+                style={{ color: 'var(--yesson-text-muted)' }}
+                onPointerDown={handleDragHandlePointerDown}
+              >
+                <GripVertical size={14} strokeWidth={1.85} />
+              </button>
+            </Tooltip>
           </div>
         )}
 
@@ -3209,12 +3220,14 @@ export function PageEditor({
         {marquee && (
           <div
             data-testid="marquee-selection-box"
-            className="pointer-events-none absolute z-40 rounded border border-blue-500 bg-blue-500/15"
+            className="pointer-events-none absolute z-40 rounded border"
             style={{
               left: Math.min(marquee.startX, marquee.currentX),
               top: Math.min(marquee.startY, marquee.currentY),
               width: Math.abs(marquee.currentX - marquee.startX),
               height: Math.abs(marquee.currentY - marquee.startY),
+              borderColor: 'var(--yesson-accent)',
+              backgroundColor: 'var(--yesson-accent-subtle)',
             }}
           />
         )}

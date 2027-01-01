@@ -7,7 +7,7 @@ import type {
   AutomationTrigger,
   AutomationValueSpec,
 } from '@yesson/contracts';
-import { Button, Dialog, Select } from '@yesson/ui';
+import { Button, Dialog, Select, Tooltip } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -303,7 +303,7 @@ export function AutomationsModal({
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <div className="flex items-center gap-2">
-          <Zap className="h-4 w-4 text-amber-500" />
+          <Zap className="h-4 w-4" style={{ color: 'var(--yesson-status-warn-fg)' }} />
           <h2 className="text-sm font-semibold">Automations — {collection.title}</h2>
         </div>
         <button
@@ -602,15 +602,17 @@ export function AutomationsModal({
                       <span className="font-medium">
                         {idx + 1}. {action.type.replace('_', ' ')}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => removeActionAt(idx)}
-                        className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                        title="Remove action"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <Tooltip content="Remove action" side="top">
+                        <button
+                          type="button"
+                          onClick={() => removeActionAt(idx)}
+                          className="rounded p-1 yesson-hover cursor-pointer"
+                          style={{ color: 'var(--yesson-danger)' }}
+                          aria-label="Remove action"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </Tooltip>
                     </div>
 
                     {action.type === 'edit_property' && (
@@ -723,8 +725,8 @@ export function AutomationsModal({
                                     assignments: action.assignments.filter((_, j) => j !== aIdx),
                                   })
                                 }
-                                className="rounded p-1 yesson-hover hover:text-red-500 disabled:opacity-30 cursor-pointer"
-                                style={{ color: 'var(--yesson-text-muted)' }}
+                                className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
+                                style={{ color: 'var(--yesson-danger)' }}
                               >
                                 <X className="h-3.5 w-3.5" />
                               </button>
@@ -977,8 +979,8 @@ export function AutomationsModal({
                                       assignments: action.assignments.filter((_, j) => j !== aIdx),
                                     })
                                   }
-                                  className="rounded p-1 yesson-hover hover:text-red-500 disabled:opacity-30 cursor-pointer"
-                                  style={{ color: 'var(--yesson-text-muted)' }}
+                                  className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
+                                  style={{ color: 'var(--yesson-danger)' }}
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
@@ -1119,7 +1121,7 @@ export function AutomationsModal({
             </div>
           ) : rules.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
-              <Zap className="mb-2 h-8 w-8 text-amber-400" />
+              <Zap className="mb-2 h-8 w-8" style={{ color: 'var(--yesson-status-warn-fg)' }} />
               <div className="text-sm font-medium">No automations yet</div>
               <p className="mt-1 max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
                 Automate property updates (with Formula 2.0), create pages, send notifications, or
@@ -1217,33 +1219,37 @@ export function AutomationsModal({
                     >
                       {rule.enabled ? 'On' : 'Off'}
                     </button>
-                    <button
-                      type="button"
-                      disabled={collection.isLocked}
-                      onClick={() => startEditRule(rule)}
-                      className="rounded p-1 yesson-hover disabled:opacity-40 cursor-pointer"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                      title="Edit rule"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={collection.isLocked}
-                      onClick={() => {
-                        setErrorMessage(null);
-                        void Promise.resolve(onDeleteRule(rule.id)).catch((err) =>
-                          setErrorMessage(
-                            err instanceof Error ? err.message : 'Failed to delete automation',
-                          ),
-                        );
-                      }}
-                      className="rounded p-1 hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40 cursor-pointer"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                      title="Delete rule"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <Tooltip content="Edit rule" side="top">
+                      <button
+                        type="button"
+                        disabled={collection.isLocked}
+                        onClick={() => startEditRule(rule)}
+                        className="rounded p-1 yesson-hover disabled:opacity-40 cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                        aria-label="Edit rule"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="Delete rule" side="top">
+                      <button
+                        type="button"
+                        disabled={collection.isLocked}
+                        onClick={() => {
+                          setErrorMessage(null);
+                          void Promise.resolve(onDeleteRule(rule.id)).catch((err) =>
+                            setErrorMessage(
+                              err instanceof Error ? err.message : 'Failed to delete automation',
+                            ),
+                          );
+                        }}
+                        className="rounded p-1 yesson-hover disabled:opacity-40 cursor-pointer"
+                        style={{ color: 'var(--yesson-danger)' }}
+                        aria-label="Delete rule"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </Tooltip>
                   </div>
                 </div>
               ))}
@@ -1284,11 +1290,20 @@ export function AutomationsModal({
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
                       )}
                       {log.status === 'succeeded' ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: 'var(--yesson-status-ok-fg)' }}
+                        />
                       ) : log.status === 'cycle_stopped' ? (
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: 'var(--yesson-status-warn-fg)' }}
+                        />
                       ) : (
-                        <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                        <XCircle
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: 'var(--yesson-danger)' }}
+                        />
                       )}
                       <span className="truncate font-medium">
                         {matchedRule?.name ??

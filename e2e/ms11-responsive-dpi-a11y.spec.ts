@@ -457,13 +457,16 @@ const VISUAL_SNAPSHOT_OPTIONS = {
 };
 
 async function setDeterministicTheme(page: Page, theme: 'light' | 'dark') {
-  await page.evaluate((nextTheme) => {
-    const root = document.documentElement;
-    root.setAttribute('data-theme', nextTheme);
-    root.setAttribute('data-theme-preference', nextTheme);
-    root.setAttribute('data-high-contrast', 'false');
-    root.classList.toggle('dark', nextTheme === 'dark');
-  }, theme);
+  const themeBtn = page.getByTestId(`theme-option-${theme}`);
+  if ((await themeBtn.count()) > 0 && (await themeBtn.isVisible())) {
+    await themeBtn.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    return;
+  }
+  const current = await page.locator('html').getAttribute('data-theme');
+  if (current !== theme) {
+    await page.keyboard.press('Control+Shift+L');
+  }
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 

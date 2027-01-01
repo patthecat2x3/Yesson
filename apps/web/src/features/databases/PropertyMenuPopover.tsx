@@ -453,8 +453,11 @@ export function PropertyMenuPopover({
                         onDeleteProperty();
                         onOpenChange(false);
                       }}
-                      className="flex-1 rounded-[5px] px-2 py-1 text-[11px] font-medium text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--yesson-danger)' }}
+                      className="flex-1 rounded-[5px] px-2 py-1 text-[11px] font-medium hover:brightness-95 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--yesson-danger)',
+                        color: 'var(--yesson-bg)',
+                      }}
                     >
                       Confirm delete
                     </button>

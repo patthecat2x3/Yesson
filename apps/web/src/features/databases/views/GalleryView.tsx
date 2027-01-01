@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { PropertyOptionColor } from '@yesson/contracts';
-import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
+import { DropdownMenu, DropdownMenuItem, Tooltip } from '@yesson/ui';
 import {
   Check,
   ChevronDown,
@@ -446,7 +446,11 @@ export function GalleryView({
                       setRepositioningRowId(row.id);
                       setRepositionDraft(row.coverPosition);
                     }}
-                    className="absolute right-2 top-2 hidden items-center gap-1 rounded bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs hover:bg-black/80 group-hover:inline-flex cursor-pointer"
+                    className="absolute right-2 top-2 hidden items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium backdrop-blur-xs transition-opacity hover:opacity-90 group-hover:inline-flex cursor-pointer"
+                    style={{
+                      backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                      color: 'var(--yesson-accent-fg)',
+                    }}
                   >
                     <MoveVertical className="h-3 w-3" />
                     Reposition
@@ -457,7 +461,11 @@ export function GalleryView({
                   <div
                     data-testid={`gallery-reposition-bar-${row.id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute inset-x-2 bottom-2 flex items-center gap-1.5 rounded-md bg-black/75 px-2 py-1 text-[10px] text-white backdrop-blur-xs"
+                    className="absolute inset-x-2 bottom-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] backdrop-blur-xs"
+                    style={{
+                      backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                      color: 'var(--yesson-accent-fg)',
+                    }}
                   >
                     <span className="shrink-0">Y: {repositionDraft}%</span>
                     <input
@@ -469,30 +477,38 @@ export function GalleryView({
                       onChange={(e) => setRepositionDraft(Number(e.target.value))}
                       className="h-1 flex-1 accent-[#2383e2]"
                     />
-                    <button
-                      type="button"
-                      data-testid={`gallery-reposition-save-${row.id}`}
-                      onClick={() => {
-                        onUpdateRow(row.id, { coverPosition: repositionDraft });
-                        setRepositioningRowId(null);
-                      }}
-                      className="rounded px-1.5 py-0.5 font-medium cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--yesson-accent-bg)',
-                        color: 'var(--yesson-accent-fg)',
-                      }}
-                      title="Save position"
-                    >
-                      <Check className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRepositioningRowId(null)}
-                      className="rounded bg-white/15 px-1 py-0.5 hover:bg-white/25 cursor-pointer"
-                      title="Cancel"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+                    <Tooltip content="Save position" side="top">
+                      <button
+                        type="button"
+                        data-testid={`gallery-reposition-save-${row.id}`}
+                        onClick={() => {
+                          onUpdateRow(row.id, { coverPosition: repositionDraft });
+                          setRepositioningRowId(null);
+                        }}
+                        className="rounded px-1.5 py-0.5 font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--yesson-accent-bg)',
+                          color: 'var(--yesson-accent-fg)',
+                        }}
+                        aria-label="Save position"
+                      >
+                        <Check className="h-3 w-3" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="Cancel" side="top">
+                      <button
+                        type="button"
+                        onClick={() => setRepositioningRowId(null)}
+                        className="rounded px-1 py-0.5 transition-opacity hover:opacity-85 cursor-pointer"
+                        style={{
+                          backgroundColor: 'rgba(255, 255, 255, 0.15)',
+                          color: 'var(--yesson-accent-fg)',
+                        }}
+                        aria-label="Cancel"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Tooltip>
                   </div>
                 )}
               </>

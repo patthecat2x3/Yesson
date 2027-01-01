@@ -153,12 +153,24 @@ export function SuggestionsMargin({
 
               <div className="space-y-1 text-[11px] leading-snug">
                 {s.deletedText && (
-                  <div className="rounded bg-rose-500/10 px-1.5 py-0.5 text-rose-700 dark:text-rose-300 line-through">
+                  <div
+                    className="rounded px-1.5 py-0.5 line-through"
+                    style={{
+                      backgroundColor: 'var(--yesson-status-critical-bg)',
+                      color: 'var(--yesson-status-critical-fg)',
+                    }}
+                  >
                     − {s.deletedText}
                   </div>
                 )}
                 {s.insertedText && (
-                  <div className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
+                  <div
+                    className="rounded px-1.5 py-0.5"
+                    style={{
+                      backgroundColor: 'var(--yesson-status-ok-bg)',
+                      color: 'var(--yesson-status-ok-fg)',
+                    }}
+                  >
                     + {s.insertedText}
                   </div>
                 )}
@@ -174,7 +186,11 @@ export function SuggestionsMargin({
                     data-testid={`suggestion-accept-${s.id}`}
                     data-action="accept-suggestion"
                     onClick={() => onAccept(s)}
-                    className="flex flex-1 items-center justify-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 cursor-pointer"
+                    className="flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium hover:brightness-95 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--yesson-status-ok-fg)',
+                      color: 'var(--yesson-bg)',
+                    }}
                   >
                     <Check size={12} />
                     Accept
@@ -184,8 +200,11 @@ export function SuggestionsMargin({
                     data-testid={`suggestion-reject-${s.id}`}
                     data-action="reject-suggestion"
                     onClick={() => onReject(s)}
-                    className="flex flex-1 items-center justify-center gap-1 rounded border px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
-                    style={{ borderColor: 'var(--yesson-border)' }}
+                    className="flex flex-1 items-center justify-center gap-1 rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
+                    style={{
+                      borderColor: 'var(--yesson-border)',
+                      color: 'var(--yesson-status-critical-fg)',
+                    }}
                   >
                     <X size={12} />
                     Reject

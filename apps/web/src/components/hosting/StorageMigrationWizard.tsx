@@ -282,12 +282,12 @@ export function StorageMigrationWizard({
           borderColor: 'var(--yesson-border)',
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ArrowRightLeft size={16} aria-hidden="true" />
-            <div>
-              <h2 className="text-sm font-semibold">Storage Migration</h2>
-              <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <ArrowRightLeft size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold">Active Storage &amp; Status</h2>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
                 Move attachments between local disk, S3-compatible storage, and Google Drive with
                 dry-run scanning and automatic SHA-256 verification.
               </p>
@@ -301,6 +301,7 @@ export function StorageMigrationWizard({
             data-testid="storage-refresh-btn"
             disabled={!canCallHostAdmin || loading}
             onClick={() => void loadMigrations()}
+            className="shrink-0"
           >
             <RefreshCw size={13} aria-hidden="true" />
             <span>{loading ? 'Refreshing…' : 'Refresh'}</span>

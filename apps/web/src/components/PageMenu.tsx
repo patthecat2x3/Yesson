@@ -815,7 +815,10 @@ export function PageMenu({
                 <DropdownMenuItem
                   data-testid="page-action-verify"
                   icon={
-                    <BadgeCheck size={14} className={isVerified ? 'text-emerald-500' : undefined} />
+                    <BadgeCheck
+                      size={14}
+                      style={isVerified ? { color: 'var(--yesson-status-ok-fg)' } : undefined}
+                    />
                   }
                   onClick={() => {
                     onOpenVerify();

@@ -4,7 +4,7 @@ import {
   type WebhookEventType,
   type WebhookSubscription,
 } from '@yesson/contracts';
-import { Button, Checkbox } from '@yesson/ui';
+import { Button, Checkbox, Tooltip } from '@yesson/ui';
 import {
   ChevronDown,
   ChevronRight,
@@ -14,7 +14,7 @@ import {
   Trash2,
   Webhook,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useState } from 'react';
 import {
   createIntegrationWebhook,
   deleteIntegrationWebhook,
@@ -42,16 +42,28 @@ const EVENT_LABELS: Record<WebhookEventType, string> = {
   'comment.created': 'Comment created',
 };
 
-function statusBadgeClasses(status: WebhookDelivery['status']): string {
+function statusBadgeStyle(status: WebhookDelivery['status']): CSSProperties {
   switch (status) {
     case 'succeeded':
-      return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+      return {
+        backgroundColor: 'var(--yesson-status-ok-bg)',
+        color: 'var(--yesson-status-ok-fg)',
+      };
     case 'retrying':
-      return 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+      return {
+        backgroundColor: 'var(--yesson-status-warn-bg)',
+        color: 'var(--yesson-status-warn-fg)',
+      };
     case 'failed':
-      return 'bg-red-500/15 text-red-600 dark:text-red-400';
+      return {
+        backgroundColor: 'var(--yesson-status-critical-bg)',
+        color: 'var(--yesson-status-critical-fg)',
+      };
     default:
-      return 'bg-slate-500/15 text-slate-600 dark:text-slate-300';
+      return {
+        backgroundColor: 'var(--yesson-status-neutral-bg)',
+        color: 'var(--yesson-status-neutral-fg)',
+      };
   }
 }
 
@@ -255,7 +267,14 @@ export function IntegrationWebhooksSection({
       </div>
 
       {expanded && error && (
-        <div className="rounded border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-600 dark:text-red-400">
+        <div
+          className="rounded border px-2.5 py-1.5 text-[11px]"
+          style={{
+            borderColor: 'var(--yesson-status-critical-border)',
+            backgroundColor: 'var(--yesson-status-critical-bg)',
+            color: 'var(--yesson-status-critical-fg)',
+          }}
+        >
           {error}
         </div>
       )}
@@ -353,7 +372,13 @@ export function IntegrationWebhooksSection({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <code className="font-mono text-[11px] break-all">{sub.url}</code>
                         {!sub.is_active && (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600">
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[10px]"
+                            style={{
+                              backgroundColor: 'var(--yesson-status-warn-bg)',
+                              color: 'var(--yesson-status-warn-fg)',
+                            }}
+                          >
                             Paused
                           </span>
                         )}
@@ -391,14 +416,16 @@ export function IntegrationWebhooksSection({
                       >
                         {logsOpen ? 'Hide logs' : 'Deliveries'}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Rotate signing secret"
-                        onClick={() => void handleRotate(sub)}
-                      >
-                        <RefreshCw size={11} />
-                      </Button>
+                      <Tooltip content="Rotate signing secret" side="bottom">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label="Rotate signing secret"
+                          onClick={() => void handleRotate(sub)}
+                        >
+                          <RefreshCw size={11} />
+                        </Button>
+                      </Tooltip>
                       <Button
                         size="sm"
                         variant="secondary"
@@ -406,14 +433,16 @@ export function IntegrationWebhooksSection({
                       >
                         {sub.is_active ? 'Pause' : 'Resume'}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Delete webhook"
-                        onClick={() => void handleDelete(sub)}
-                      >
-                        <Trash2 size={11} />
-                      </Button>
+                      <Tooltip content="Delete webhook" side="bottom">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label="Delete webhook"
+                          onClick={() => void handleDelete(sub)}
+                        >
+                          <Trash2 size={11} />
+                        </Button>
+                      </Tooltip>
                     </div>
                   </div>
 
@@ -471,7 +500,8 @@ export function IntegrationWebhooksSection({
                                 >
                                   <td className="py-1 pr-2">
                                     <span
-                                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${statusBadgeClasses(d.status)}`}
+                                      className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                      style={statusBadgeStyle(d.status)}
                                     >
                                       {d.status}
                                     </span>
@@ -496,15 +526,16 @@ export function IntegrationWebhooksSection({
                                     {d.last_error ?? d.last_response_preview ?? 'OK'}
                                   </td>
                                   <td className="py-1 text-right">
-                                    <button
-                                      type="button"
-                                      className="inline-flex items-center gap-1 text-[10px] hover:underline"
-                                      title="Queue redelivery"
-                                      onClick={() => void handleRedeliver(sub.id, d.id)}
-                                    >
-                                      <RotateCcw size={10} />
-                                      Redeliver
-                                    </button>
+                                    <Tooltip content="Queue redelivery" side="bottom">
+                                      <button
+                                        type="button"
+                                        className="inline-flex items-center gap-1 text-[10px] hover:underline cursor-pointer"
+                                        onClick={() => void handleRedeliver(sub.id, d.id)}
+                                      >
+                                        <RotateCcw size={10} />
+                                        Redeliver
+                                      </button>
+                                    </Tooltip>
                                   </td>
                                 </tr>
                               ))}
