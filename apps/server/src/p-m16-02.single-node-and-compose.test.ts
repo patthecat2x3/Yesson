@@ -280,7 +280,7 @@ describe('P-M16-02: Single-Node Static Serving (@fastify/static), Prod Compose &
     const composeText = fs.readFileSync(composePath, 'utf8');
 
     // Core services + hardened runtime + optional profiles
-    expect(composeText).toContain('image: postgres:17-alpine');
+    expect(composeText).toContain('image: pgvector/pgvector:pg17');
     expect(composeText).toContain('yesson-server:');
     expect(composeText).toContain('read_only: true');
     expect(composeText).toContain('- ALL');

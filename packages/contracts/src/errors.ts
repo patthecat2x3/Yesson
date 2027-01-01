@@ -26,7 +26,7 @@ export const ApiErrorEnvelopeSchema = z
     code: ApiErrorCodeSchema,
     message: z.string().min(1),
     request_id: z.string().optional(),
-    details: z.record(z.unknown()).optional(),
+    details: z.record(z.string(), z.unknown()).optional(),
   })
   .openapi('ApiErrorEnvelope');
 

@@ -154,7 +154,7 @@ export const RetrievalPageOutlineResponseSchema = z
     url: z.string(),
     deep_link_uri: z.string(),
     updated_at: z.string().datetime(),
-    properties: z.record(z.unknown()).optional(),
+    properties: z.record(z.string(), z.unknown()).optional(),
     headings: z.array(RetrievalOutlineHeadingSchema),
     child_pages: z.array(RetrievalOutlineChildPageSchema),
     block_count: z.number().int().nonnegative(),

@@ -2458,7 +2458,7 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     responses: {
       200: {
         description: 'Property item or paginated list',
-        content: { 'application/json': { schema: z.record(z.unknown()) } },
+        content: { 'application/json': { schema: z.record(z.string(), z.unknown()) } },
       },
     },
   });
@@ -3775,7 +3775,7 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     responses: {
       201: {
         description: 'Created comment thread',
-        content: { 'application/json': { schema: z.record(z.unknown()) } },
+        content: { 'application/json': { schema: z.record(z.string(), z.unknown()) } },
       },
     },
   });

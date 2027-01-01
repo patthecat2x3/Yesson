@@ -132,13 +132,13 @@ export type NotionDateObject = z.infer<typeof NotionDateObjectSchema>;
 // Strictly excludes Notion AI `agent` mentions per R1
 export const NotionMentionSchema = z
   .discriminatedUnion('type', [
-    z.object({ type: z.literal('user'), user: z.record(z.unknown()) }),
+    z.object({ type: z.literal('user'), user: z.record(z.string(), z.unknown()) }),
     z.object({ type: z.literal('page'), page: z.object({ id: z.string() }) }),
     z.object({ type: z.literal('database'), database: z.object({ id: z.string() }) }),
     z.object({ type: z.literal('date'), date: NotionDateObjectSchema }),
     z.object({ type: z.literal('link_preview'), link_preview: z.object({ url: z.string() }) }),
-    z.object({ type: z.literal('link_mention'), link_mention: z.record(z.unknown()) }),
-    z.object({ type: z.literal('custom_emoji'), custom_emoji: z.record(z.unknown()) }),
+    z.object({ type: z.literal('link_mention'), link_mention: z.record(z.string(), z.unknown()) }),
+    z.object({ type: z.literal('custom_emoji'), custom_emoji: z.record(z.string(), z.unknown()) }),
   ])
   .openapi('NotionMention');
 export type NotionMention = z.infer<typeof NotionMentionSchema>;
@@ -240,7 +240,7 @@ export const NotionPageSchema = z
     archived: z.boolean().optional(),
     in_trash: z.boolean(),
     is_locked: z.boolean().optional(),
-    properties: z.record(z.unknown()),
+    properties: z.record(z.string(), z.unknown()),
     url: z.string(),
     public_url: z.string().nullable().optional(),
   })
@@ -277,7 +277,7 @@ export const NotionDatabaseSchema = z
     description: z.array(NotionRichTextSchema),
     icon: NotionIconSchema,
     cover: NotionCoverSchema,
-    properties: z.record(z.unknown()),
+    properties: z.record(z.string(), z.unknown()),
     data_sources: z
       .array(
         z.object({
@@ -307,7 +307,7 @@ export const NotionDataSourceSchema = z
     title: z.array(NotionRichTextSchema),
     description: z.array(NotionRichTextSchema),
     icon: NotionIconSchema,
-    properties: z.record(z.unknown()),
+    properties: z.record(z.string(), z.unknown()),
     parent: NotionParentSchema,
     database_parent: NotionParentSchema.optional(),
     archived: z.boolean().optional(),
@@ -356,8 +356,8 @@ export const NotionCreatePageRequestSchema = z
       z.object({ type: z.literal('data_source_id').optional(), data_source_id: z.string() }),
       z.object({ type: z.literal('workspace').optional(), workspace: z.literal(true) }),
     ]),
-    properties: z.record(z.unknown()).optional().default({}),
-    children: z.array(z.record(z.unknown())).max(100).optional(),
+    properties: z.record(z.string(), z.unknown()).optional().default({}),
+    children: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
     icon: NotionIconSchema.optional(),
     cover: NotionCoverSchema.optional(),
   })
@@ -366,7 +366,7 @@ export type NotionCreatePageRequest = z.infer<typeof NotionCreatePageRequestSche
 
 export const NotionUpdatePageRequestSchema = z
   .object({
-    properties: z.record(z.unknown()).optional(),
+    properties: z.record(z.string(), z.unknown()).optional(),
     in_trash: z.boolean().optional(),
     archived: z.boolean().optional(),
     is_locked: z.boolean().optional(),
@@ -390,7 +390,7 @@ export type NotionMovePageRequest = z.infer<typeof NotionMovePageRequestSchema>;
 
 export const NotionAppendBlockChildrenRequestSchema = z
   .object({
-    children: z.array(z.record(z.unknown())).min(1).max(100),
+    children: z.array(z.record(z.string(), z.unknown())).min(1).max(100),
     after: z.string().optional(),
   })
   .openapi('NotionAppendBlockChildrenRequest');
@@ -406,10 +406,10 @@ export const NotionCreateDatabaseRequestSchema = z
     ]),
     title: z.array(NotionRichTextInputSchema).max(100).optional().default([]),
     description: z.array(NotionRichTextInputSchema).max(100).optional(),
-    properties: z.record(z.record(z.unknown())).optional().default({}),
+    properties: z.record(z.string(), z.record(z.string(), z.unknown())).optional().default({}),
     initial_data_source: z
       .object({
-        properties: z.record(z.record(z.unknown())).optional(),
+        properties: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
       })
       .optional(),
     icon: NotionIconSchema.optional(),
@@ -423,7 +423,7 @@ export const NotionUpdateDatabaseRequestSchema = z
   .object({
     title: z.array(NotionRichTextInputSchema).max(100).optional(),
     description: z.array(NotionRichTextInputSchema).max(100).optional(),
-    properties: z.record(z.record(z.unknown()).nullable()).optional(),
+    properties: z.record(z.string(), z.record(z.string(), z.unknown()).nullable()).optional(),
     icon: NotionIconSchema.optional(),
     cover: NotionCoverSchema.optional(),
     is_inline: z.boolean().optional(),
@@ -436,8 +436,8 @@ export type NotionUpdateDatabaseRequest = z.infer<typeof NotionUpdateDatabaseReq
 
 export const NotionQueryDatabaseRequestSchema = z
   .object({
-    filter: z.record(z.unknown()).optional(),
-    sorts: z.array(z.record(z.unknown())).max(10).optional(),
+    filter: z.record(z.string(), z.unknown()).optional(),
+    sorts: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
     start_cursor: z.string().max(4096).optional(),
     page_size: z.coerce.number().int().min(1).max(100).optional().default(100),
     filter_properties: z.array(z.string()).optional(),

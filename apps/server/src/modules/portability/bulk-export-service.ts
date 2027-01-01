@@ -12,7 +12,7 @@ import {
 } from '@yesson/contracts';
 import type { BlobStore } from '@yesson/storage';
 import type { Kysely } from 'kysely';
-import PgBoss from 'pg-boss';
+import { PgBoss } from 'pg-boss';
 import * as Y from 'yjs';
 import type {
   BlobAssetRow,

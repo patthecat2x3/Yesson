@@ -125,7 +125,7 @@ export const EditPagesActionSchema = z
     /** Defaults to the triggering collection when omitted. */
     target_collection_id: uuidV7Schema.nullable().optional(),
     /** Optional DatabaseFilter tree; when omitted, matches all active rows in target collection. */
-    filter: z.record(z.unknown()).nullable().optional(),
+    filter: z.record(z.string(), z.unknown()).nullable().optional(),
     assignments: z.array(AutomationPropertyAssignmentSchema).min(1).max(50),
     max_pages: z.number().int().min(1).max(500).optional().default(100),
   })
@@ -156,10 +156,10 @@ export const SendWebhookActionSchema = z
     secret: z.string().max(512).nullable().optional(),
     has_secret: z.boolean().optional(),
     secret_prefix: z.string().max(32).nullable().optional(),
-    headers: z.record(z.string().max(1000)).optional().default({}),
+    headers: z.record(z.string(), z.string().max(1000)).optional().default({}),
     redacted_header_keys: z.array(z.string().max(128)).optional(),
     include_row_properties: z.boolean().optional().default(true),
-    custom_payload: z.record(z.unknown()).optional().default({}),
+    custom_payload: z.record(z.string(), z.unknown()).optional().default({}),
   })
   .openapi('SendWebhookAction');
 export type SendWebhookAction = z.infer<typeof SendWebhookActionSchema>;
@@ -316,7 +316,7 @@ export const AutomationStepResultSchema = z
     duration_ms: z.number().nonnegative(),
     summary: z.string(),
     error: z.string().nullable().optional(),
-    details: z.record(z.unknown()).optional(),
+    details: z.record(z.string(), z.unknown()).optional(),
   })
   .openapi('AutomationStepResult');
 export type AutomationStepResult = z.infer<typeof AutomationStepResultSchema>;

@@ -80,7 +80,7 @@ export const ChartBucketSchema = z
     /** Raw row count contributing to this X bucket */
     count: z.number().int().nonnegative(),
     /** Per-series aggregated values keyed by series.key */
-    values: z.record(z.number()),
+    values: z.record(z.string(), z.number()),
   })
   .openapi('ChartBucket');
 export type ChartBucket = z.infer<typeof ChartBucketSchema>;
@@ -170,7 +170,7 @@ export type PublicFormMetaResponse = z.infer<typeof PublicFormMetaResponseSchema
 export const FormSubmitRequestSchema = z
   .object({
     /** Map of property_id (or question_id) -> submitted answer value */
-    answers: z.record(z.unknown()),
+    answers: z.record(z.string(), z.unknown()),
     submitter_name: z.string().trim().max(200).optional(),
     submitter_email: z.string().trim().email().max(320).optional(),
   })

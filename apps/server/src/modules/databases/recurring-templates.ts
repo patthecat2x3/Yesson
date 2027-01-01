@@ -5,7 +5,7 @@ import {
 } from '@yesson/contracts';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
-import PgBoss from 'pg-boss';
+import { PgBoss } from 'pg-boss';
 import * as Y from 'yjs';
 import type { Database, PropertyDefRow } from '../../db/types.js';
 

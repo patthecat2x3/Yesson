@@ -479,7 +479,7 @@ export type PasskeyListResponse = z.infer<typeof PasskeyListResponseSchema>;
 export const PasskeyChallengeOptionsResponseSchema = z
   .object({
     challenge_id: uuidV7Schema,
-    options: z.record(z.unknown()),
+    options: z.record(z.string(), z.unknown()),
   })
   .openapi('PasskeyChallengeOptionsResponse');
 
@@ -489,7 +489,7 @@ export const PasskeyRegisterVerifyRequestSchema = z
   .object({
     challenge_id: uuidV7Schema,
     label: z.string().trim().min(1).max(120).optional().default('Passkey'),
-    response: z.record(z.unknown()),
+    response: z.record(z.string(), z.unknown()),
   })
   .openapi('PasskeyRegisterVerifyRequest');
 
@@ -498,7 +498,7 @@ export type PasskeyRegisterVerifyRequest = z.infer<typeof PasskeyRegisterVerifyR
 export const PasskeyAuthVerifyRequestSchema = z
   .object({
     challenge_id: uuidV7Schema,
-    response: z.record(z.unknown()),
+    response: z.record(z.string(), z.unknown()),
   })
   .openapi('PasskeyAuthVerifyRequest');
 

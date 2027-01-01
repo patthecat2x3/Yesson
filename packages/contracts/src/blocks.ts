@@ -107,7 +107,7 @@ export const BlockSchema = z
     title: z.string(),
     icon_cover: IconCoverSchema,
     page_settings: PageSettingsSchema,
-    properties: z.record(z.unknown()),
+    properties: z.record(z.string(), z.unknown()),
     sort_key: z.string().min(1),
     is_locked: z.boolean(),
     restrict_access: z.boolean(),

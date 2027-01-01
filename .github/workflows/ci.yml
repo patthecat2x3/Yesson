@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: yesson
           POSTGRES_PASSWORD: yesson_dev_password_change_me
@@ -61,6 +61,9 @@ jobs:
 
       - name: Secret scan
         run: pnpm check:secrets
+
+      - name: UI design-system gate
+        run: pnpm check:ui
 
       - name: Typecheck
         run: pnpm typecheck

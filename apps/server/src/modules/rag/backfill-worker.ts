@@ -15,7 +15,7 @@ import {
   createUuidV7,
 } from '@yesson/contracts';
 import type { Kysely } from 'kysely';
-import PgBoss from 'pg-boss';
+import { PgBoss } from 'pg-boss';
 import type { Database, RagBackfillJobRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { ProjectionsWorker } from '../projections/worker.js';

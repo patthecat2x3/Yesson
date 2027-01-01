@@ -882,7 +882,7 @@ export const CsvImportColumnMappingSchema = z
     source_index: z.number().int().nonnegative(),
     name: z.string().trim().min(1).max(200),
     type: PropertyTypeSchema,
-    config: z.record(z.unknown()).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
     is_primary: z.boolean().optional().default(false),
     skip: z.boolean().optional().default(false),
   })
@@ -901,7 +901,7 @@ export const CsvImportPreviewColumnSchema = z
     source_index: z.number().int().nonnegative(),
     header: z.string(),
     inferred_type: PropertyTypeSchema,
-    inferred_config: z.record(z.unknown()),
+    inferred_config: z.record(z.string(), z.unknown()),
     is_primary: z.boolean(),
     sample_values: z.array(z.string()),
     non_empty_count: z.number().int().nonnegative(),
@@ -948,7 +948,7 @@ export const CsvMergeColumnMappingSchema = z
     target_property_id: uuidV7Schema.nullable().optional(),
     name: z.string().trim().min(1).max(200).optional(),
     type: PropertyTypeSchema.optional(),
-    config: z.record(z.unknown()).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
   })
   .openapi('CsvMergeColumnMapping');
 export type CsvMergeColumnMapping = z.infer<typeof CsvMergeColumnMappingSchema>;

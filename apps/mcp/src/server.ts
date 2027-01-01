@@ -154,7 +154,7 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
         title: z.string().min(1).describe('Title of the new page'),
         markdown: z.string().optional().describe('Optional Markdown body content'),
         properties: z
-          .record(z.unknown())
+          .record(z.string(), z.unknown())
           .optional()
           .describe('Optional Notion-formatted properties (for database rows)'),
       },
@@ -350,8 +350,8 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
         'Query rows of a connected database/data source with optional Notion filter and sort JSON.',
       inputSchema: {
         database_id: z.string().min(1).describe('Database or data_source UUID'),
-        filter: z.record(z.unknown()).optional(),
-        sorts: z.array(z.record(z.unknown())).optional(),
+        filter: z.record(z.string(), z.unknown()).optional(),
+        sorts: z.array(z.record(z.string(), z.unknown())).optional(),
         filter_properties: z.array(z.string()).optional(),
         page_size: z.number().int().min(1).max(100).optional(),
         start_cursor: z.string().optional(),
@@ -383,7 +383,7 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
         'Create a new row page in a connected database with Notion-formatted property values.',
       inputSchema: {
         database_id: z.string().min(1).describe('Target database UUID'),
-        properties: z.record(z.unknown()).describe('Notion-formatted property values'),
+        properties: z.record(z.string(), z.unknown()).describe('Notion-formatted property values'),
         markdown: z.string().optional().describe('Optional Markdown body for the row page'),
       },
     },
@@ -411,7 +411,7 @@ export function createYessonMcpServer(apiClient: YessonPublicApiClient): McpServ
       description: 'Update property values or trash status on an existing database row page.',
       inputSchema: {
         row_id: z.string().min(1).describe('Row page UUID'),
-        properties: z.record(z.unknown()).optional(),
+        properties: z.record(z.string(), z.unknown()).optional(),
         in_trash: z.boolean().optional(),
       },
     },

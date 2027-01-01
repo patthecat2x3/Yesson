@@ -179,7 +179,7 @@ export const DatabaseQueryRequestSchema = z
     sorts: z.array(DatabaseSortSchema).max(10).optional(),
     group_by: DatabaseGroupBySchema.nullable().optional(),
     sub_group_by: DatabaseGroupBySchema.nullable().optional(),
-    aggregations: z.record(SummaryCalculationSchema).optional(),
+    aggregations: z.record(z.string(), SummaryCalculationSchema).optional(),
     cursor: z.string().max(4096).nullable().optional(),
     page_size: z.number().int().min(1).max(1000).optional().default(100),
     include_total: z.boolean().optional().default(true),
@@ -224,7 +224,7 @@ export const DatabaseQueryResponseSchema = z
     has_more: z.boolean(),
     total: z.number().int().nonnegative().nullable(),
     groups: z.array(QueryGroupBucketSchema).optional(),
-    aggregations: z.record(z.unknown()).optional(),
+    aggregations: z.record(z.string(), z.unknown()).optional(),
     query_ms: z.number().nonnegative(),
   })
   .openapi('DatabaseQueryResponse');

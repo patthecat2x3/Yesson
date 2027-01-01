@@ -265,7 +265,7 @@ export const DatePropertyConfigSchema = z
   .openapi('DatePropertyConfig');
 export type DatePropertyConfig = z.infer<typeof DatePropertyConfigSchema>;
 
-export const EmptyPropertyConfigSchema = z.record(z.unknown()).default({});
+export const EmptyPropertyConfigSchema = z.record(z.string(), z.unknown()).default({});
 
 /**
  * Validates and normalizes a property definition's `config` object according to its `type`.

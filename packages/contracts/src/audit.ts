@@ -39,7 +39,7 @@ export const AuditEventSchema = z
     ip_address: z.string().nullable(),
     user_agent: z.string().nullable(),
     summary: z.string(),
-    metadata: z.record(z.unknown()),
+    metadata: z.record(z.string(), z.unknown()),
     occurred_at: z.string().datetime(),
     created_at: z.string().datetime(),
   })

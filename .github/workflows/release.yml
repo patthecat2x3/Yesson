@@ -35,7 +35,7 @@ jobs:
       dry_run: ${{ steps.meta.outputs.dry_run }}
     services:
       postgres:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: yesson
           POSTGRES_PASSWORD: yesson_dev_password_change_me
@@ -156,6 +156,9 @@ jobs:
 
       - name: Automated OSI License Check (pnpm + Cargo)
         run: pnpm check:licenses
+
+      - name: UI design-system gate
+        run: pnpm check:ui
 
       - name: Typecheck
         run: pnpm typecheck

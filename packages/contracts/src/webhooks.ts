@@ -119,7 +119,7 @@ export const WebhookDeliverySchema = z
     event_seq: z.string(),
     event_type: WebhookEventTypeSchema,
     entity_id: uuidV7Schema,
-    payload: z.record(z.unknown()),
+    payload: z.record(z.string(), z.unknown()),
     status: WebhookDeliveryStatusSchema,
     attempt_count: z.number().int().min(0),
     max_attempts: z.number().int().min(1),

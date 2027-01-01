@@ -61,10 +61,10 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run pnpm production audit (hard gate on critical advisories)
+      - name: Run pnpm dependency audit (0 high/critical advisories gate)
         run: |
           pnpm audit --prod --json > pnpm-audit-prod.json || true
-          pnpm audit --prod --audit-level=critical
+          pnpm audit --audit-level=high
 
       - name: Run Rust cargo audit (apps/desktop/src-tauri/Cargo.lock)
         uses: rustsec/audit-check@v2.0.0
@@ -158,7 +158,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: yesson
           POSTGRES_PASSWORD: yesson_dev_password_change_me

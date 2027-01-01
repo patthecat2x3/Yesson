@@ -5,3 +5,16 @@ packages:
 allowBuilds:
   esbuild: true
   '@swc/core': true
+
+minimumReleaseAgeExclude:
+  - pg-boss@12.44.1
+  - '@isaacs/nonrecursive-glob-match@1.1.15'
+  - glob@15.0.21
+  - minimatch@11.0.33
+
+overrides:
+  ws: '^8.23.4'
+  vitest: '^4.1.12'
+  'minimatch@>=11.0.0': '^11.0.33'
+  '@isaacs/nonrecursive-glob-match': '^1.1.15'
+  'glob@>=14.0.0': '^15.0.21'

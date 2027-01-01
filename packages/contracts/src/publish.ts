@@ -141,8 +141,8 @@ export const PublicPageViewResponseSchema = z
     page: z.object({
       id: uuidV7Schema,
       title: z.string(),
-      icon_cover: z.record(z.unknown()),
-      page_settings: z.record(z.unknown()),
+      icon_cover: z.record(z.string(), z.unknown()),
+      page_settings: z.record(z.string(), z.unknown()),
       html: z.string(),
       updated_at: z.string().datetime(),
     }),
