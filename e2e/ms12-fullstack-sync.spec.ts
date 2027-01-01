@@ -217,7 +217,7 @@ test.describe('P-M12-02: Full-Stack Server Persistence Bridge & Two-Context Sync
       await pageA.waitForTimeout(400);
 
       // 5. Context A creates a full-page database, adds a row, and publishes it to web
-      await pageA.getByTestId('topbar-comments-btn').click();
+      await pageA.getByTestId('right-panel-collapse-btn').click();
       await pageA.getByTestId(`tree-row-${rootPageId}`).click();
       const homeEditorA = pageA.locator('[data-testid="yesson-editor"] .ProseMirror');
       await homeEditorA.click();

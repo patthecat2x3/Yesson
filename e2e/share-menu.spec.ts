@@ -129,7 +129,7 @@ test.describe('P-M04-04: Share Menu UI (Members, Groups, Guests, General Access,
     await expect(page.getByTestId('share-entry-person-linh')).toHaveCount(0);
     await expect(page.getByTestId('share-general-mode')).toHaveAttribute('data-value', 'private');
     // Current owner retains explicit Full access
-    await expect(page.getByTestId('share-entry-person-alex')).toBeVisible();
+    await expect(page.getByTestId('share-entry-local-user')).toBeVisible();
 
     // Disable Restrict access -> inheritance resumes
     await restrictToggle.uncheck();

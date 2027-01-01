@@ -255,7 +255,18 @@ test.describe('P-M07-04 — Database 10-View Parity, Drill-Down Settings, Portal
     await page.getByTestId('place-lat-input').fill('35.6762');
     await page.getByTestId('place-lng-input').fill('139.6503');
     await page.getByTestId('place-save-btn').click();
-    await inlineDb.locator('[data-testid^="db-view-tab-"]').last().click();
+    const mapTab = inlineDb.locator('[data-testid="db-view-tab-map"]').first();
+    if (await mapTab.isVisible().catch(() => false)) {
+      await mapTab.click();
+    } else {
+      await inlineDb.getByTestId('db-view-tabs-overflow-btn').click();
+      await page
+        .getByTestId('db-view-overflow-popover')
+        .getByRole('button', { name: /Map/i })
+        .first()
+        .click();
+    }
+    await expect(inlineDb.getByTestId('db-map-view')).toBeVisible();
 
     const zoomBefore = (await inlineDb.getByTestId('map-zoom-level').innerText()).trim();
     await inlineDb.getByTestId('map-zoom-in').click();

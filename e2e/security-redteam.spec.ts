@@ -346,10 +346,15 @@ test.describe('TC-M15 Browser Adversarial Red-Team Suite (XSS, Sandboxes, CORS/C
       // Probe C: `CustomView` Sandbox Escape & Bridge Forgery (`allowWrites: false`)
       // -----------------------------------------------------------------------
       await victimPage.getByTestId('sidebar-new-page-btn').click();
+      const cvTitleInput = victimPage.getByTestId('page-title-input');
+      await expect(cvTitleInput).toHaveValue('', { timeout: 5_000 });
+      await victimPage.waitForTimeout(150);
       const cvEditor = victimPage.locator('[data-testid="yesson-editor"] .ProseMirror');
       await cvEditor.click();
       await victimPage.keyboard.type('/custom view', { delay: 15 });
-      await expect(victimPage.getByTestId('slash-option-db_view_custom')).toBeVisible();
+      await expect(victimPage.getByTestId('slash-option-db_view_custom')).toBeVisible({
+        timeout: 10_000,
+      });
       await victimPage.getByTestId('slash-option-db_view_custom').click();
 
       const customView = victimPage.getByTestId('db-custom-view').first();

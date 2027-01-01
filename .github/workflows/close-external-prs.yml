@@ -1,0 +1,39 @@
+name: Close External Pull Requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close-external-pr:
+    name: Auto-Close Non-Owner Pull Requests
+    if: github.event.pull_request.user.login != github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post polite notice and close external PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pull_number = context.payload.pull_request.number;
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: pull_number,
+              body: [
+                'Thanks for your interest in **Yesson**!',
+                '',
+                'This repository is public for transparency, downloads, and forking, and does not accept external pull requests.',
+                '',
+                'You are welcome to **fork** this repository and build or maintain your own version under the terms of the [AGPL-3.0 License](LICENSE).',
+              ].join('\n'),
+            });
+            await github.rest.pulls.update({
+              owner,
+              repo,
+              pull_number,
+              state: 'closed',
+            });

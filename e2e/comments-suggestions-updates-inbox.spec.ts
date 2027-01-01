@@ -91,7 +91,7 @@ test.describe('P-M04-03: Comments, Suggested Edits, Reactions, Updates Feed & In
     await expect(page.getByTestId('comments-tab-open')).toContainText('Open (1)');
 
     // Close comments sidebar & verify Inbox received the @mention / reply notifications
-    await page.getByTestId('comments-sidebar-close').click();
+    await page.getByTestId('right-panel-collapse-btn').click();
     await expect(page.getByTestId('sidebar-inbox-badge')).toBeVisible();
     await page.getByTestId('sidebar-nav-inbox').click();
     await expect(page.getByTestId('view-inbox')).toBeVisible();
@@ -164,12 +164,12 @@ test.describe('P-M04-03: Comments, Suggested Edits, Reactions, Updates Feed & In
     await expect(drawer).toContainText('Rejected suggested edit');
     await expect(drawer).toContainText('Switched active role');
 
-    // Toggle Follow -> Following -> Follow
+    // Toggle Follow -> Following -> Follow (Notion icon-only bell toggle with aria-pressed)
     const followBtn = page.getByTestId('page-follow-toggle');
-    await expect(followBtn).toContainText('Follow');
+    await expect(followBtn).toHaveAttribute('aria-pressed', 'false');
     await followBtn.click();
-    await expect(followBtn).toContainText('Following');
+    await expect(followBtn).toHaveAttribute('aria-pressed', 'true');
     await followBtn.click();
-    await expect(followBtn).toContainText('Follow');
+    await expect(followBtn).toHaveAttribute('aria-pressed', 'false');
   });
 });

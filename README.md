@@ -52,6 +52,10 @@ pnpm test              # Run unit and integration tests
 pnpm build             # Build all packages and apps
 ```
 
+## Contributions & Forking
+
+Yesson is public for transparency, releases, and forking, and **does not accept external pull requests or contributions** (see [CONTRIBUTING.md](CONTRIBUTING.md)). You are free to fork the repository and maintain your own version under AGPL-3.0.
+
 ## Security
 
 To report a security issue privately, see [SECURITY.md](SECURITY.md).
