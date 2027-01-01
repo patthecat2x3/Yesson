@@ -360,10 +360,10 @@ test.describe('MS-17 P-M17-03: Google Drive Tier-2/3 Production GA Hosting Porta
     await page.getByTestId('hosting-connect-btn').click();
     await expect(page.getByTestId('hosting-connected-pill')).toBeVisible();
 
-    // Open Google Drive (Tier-2/3) wizard tab
+    // Open Google Drive wizard tab
     await page.getByTestId('hosting-tab-gdrive').click();
     await expect(page.getByTestId('gdrive-wizard-panel')).toBeVisible();
-    await expect(page.getByTestId('gdrive-zero-casa-badge')).toContainText('$0 CASA');
+    await expect(page.getByTestId('gdrive-zero-casa-badge')).toContainText('Private OAuth');
 
     // Expand BYO OAuth 4-step guide and verify instructions
     await page.getByTestId('gdrive-byo-guide-toggle').click();

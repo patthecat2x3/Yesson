@@ -1,4 +1,4 @@
-import { Button, Select, Switch } from '@yesson/ui';
+import { Button, Select, Switch, Tabs } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -223,25 +223,26 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Cloud size={18} aria-hidden="true" />
-              Mode 4 — Low-Cost Cloud, VPS &amp; Zero-Port-Forward Tunnels
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Cloud size={16} aria-hidden="true" />
+              Cloud, VPS &amp; Tunnel Presets
             </h2>
-            <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-              Generate copy-ready, security-hardened configs for Ubuntu/Debian Docker VPS hosts,
-              persistent-volume PaaS platforms (Coolify, Railway, Fly.io, Render), or Home PC
-              tunnels (Cloudflare Tunnel / Tailscale Funnel) — zero ephemeral-serverless traps.
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+              Generate ready-to-run configs for Ubuntu/Debian Docker VPS hosts, persistent-volume
+              PaaS platforms (Coolify, Railway, Fly.io, Render), or Cloudflare and Tailscale
+              tunnels.
             </p>
           </div>
 
           <Button
             type="button"
+            size="sm"
             variant="secondary"
             data-testid="cloud-regenerate-secrets-btn"
             onClick={handleRegenerateSecrets}
           >
-            <KeyRound size={14} className="mr-1.5" aria-hidden="true" />
-            Regenerate Secrets
+            <KeyRound size={13} aria-hidden="true" />
+            <span>Regenerate secrets</span>
           </Button>
         </div>
 
@@ -287,7 +288,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         {/* (a) Docker VPS Form */}
         {category === 'docker_vps' && (
           <div data-testid="cloud-vps-form" className="space-y-4 pt-1">
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 md:grid-cols-2">
               <div className="md:col-span-2">
                 <label
                   htmlFor={`${idPrefix}-vps-provider`}
@@ -393,7 +394,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-vps-usercontent`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Isolated User-Content Origin (`USERCONTENT_ORIGIN`)
+                  Isolated user-content origin
                 </label>
                 <input
                   id={`${idPrefix}-vps-usercontent`}
@@ -606,7 +607,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 }}
               >
                 <div>
-                  <p className="text-xs font-semibold">Remote MCP (`/mcp`)</p>
+                  <p className="text-xs font-semibold">Remote MCP</p>
                   <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                     Streamable HTTP + OAuth 2.1
                   </p>
@@ -627,7 +628,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         {/* (b) Persistent-Volume PaaS Form */}
         {category === 'paas' && (
           <div data-testid="cloud-paas-form" className="space-y-4 pt-1">
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 md:grid-cols-2">
               <div className="md:col-span-2">
                 <label
                   htmlFor={`${idPrefix}-paas-platform`}
@@ -711,7 +712,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-paas-domain`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Custom Domain (`AUTH_BASE_URL`)
+                  Custom domain
                 </label>
                 <input
                   id={`${idPrefix}-paas-domain`}
@@ -881,7 +882,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         {/* (c) Home PC + Zero-Port-Forward Tunnel Form */}
         {category === 'tunnel' && (
           <div data-testid="cloud-tunnel-form" className="space-y-4 pt-1">
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 md:grid-cols-2">
               <div className="md:col-span-2">
                 <label
                   htmlFor={`${idPrefix}-tunnel-provider`}
@@ -979,8 +980,8 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="mb-1 block text-xs font-medium"
                 >
                   {tunnelConfig.provider === 'tailscale_funnel'
-                    ? 'Tailscale MagicDNS Hostname (`*.ts.net`)'
-                    : 'Public Domain (Cloudflare DNS)'}
+                    ? 'Tailscale MagicDNS hostname (*.ts.net)'
+                    : 'Public domain (Cloudflare DNS)'}
                 </label>
                 <input
                   id={`${idPrefix}-tun-domain`}
@@ -1000,7 +1001,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               {tunnelConfig.provider === 'cloudflare_tunnel' && (
                 <div className="md:col-span-2">
                   <label htmlFor={`${idPrefix}-tun-uc`} className="mb-1 block text-xs font-medium">
-                    Isolated User-Content Origin (`USERCONTENT_ORIGIN`)
+                    Isolated user-content origin
                   </label>
                   <input
                     id={`${idPrefix}-tun-uc`}
@@ -1064,7 +1065,8 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               <p key={w} className="flex items-start gap-2">
                 <AlertTriangle
                   size={14}
-                  className="mt-0.5 shrink-0 text-amber-600"
+                  className="mt-0.5 shrink-0"
+                  style={{ color: 'var(--yesson-status-warn-fg)' }}
                   aria-hidden="true"
                 />
                 <span>{w}</span>
@@ -1083,35 +1085,19 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="tablist"
-            aria-label="Generated preset files"
-          >
-            {activeFiles.map((file) => {
-              const selected = activeFile.id === file.id;
-              return (
-                <button
-                  key={file.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  data-testid={`cloud-file-tab-${file.id}`}
-                  onClick={() =>
-                    setActiveFileIdByCategory((prev) => ({ ...prev, [category]: file.id }))
-                  }
-                  className="rounded-md border px-2.5 py-1.5 text-xs font-mono cursor-pointer"
-                  style={{
-                    backgroundColor: selected ? 'var(--yesson-accent-bg)' : 'var(--yesson-bg)',
-                    color: selected ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
-                    borderColor: selected ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
-                  }}
-                >
-                  {file.filename}
-                </button>
-              );
-            })}
-          </div>
+          <Tabs
+            variant="segmented"
+            ariaLabel="Generated preset files"
+            value={activeFile.id}
+            onValueChange={(val) =>
+              setActiveFileIdByCategory((prev) => ({ ...prev, [category]: val }))
+            }
+            options={activeFiles.map((file) => ({
+              value: file.id,
+              label: file.filename,
+              'data-testid': `cloud-file-tab-${file.id}`,
+            }))}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -1176,7 +1162,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   <Terminal size={12} aria-hidden="true" />
-                  1-Command VPS Bootstrap (run after copying `bootstrap.sh` to your VPS)
+                  VPS bootstrap command (run after copying bootstrap.sh to your VPS)
                 </span>
                 <code
                   data-testid="vps-one-command-bootstrap"

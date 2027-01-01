@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import { cn } from './utils.js';
 
 export interface CheckboxProps {
@@ -26,6 +26,7 @@ export function Checkbox({
   'data-testid': testId,
   className,
 }: CheckboxProps) {
+  const generatedLabelId = useId();
   const isActive = checked || indeterminate;
   const control = (
     <button
@@ -33,6 +34,7 @@ export function Checkbox({
       type="button"
       role="checkbox"
       aria-checked={indeterminate ? 'mixed' : checked}
+      aria-labelledby={label ? generatedLabelId : undefined}
       aria-label={label ? undefined : ariaLabel}
       data-testid={testId}
       disabled={disabled}
@@ -88,7 +90,11 @@ export function Checkbox({
       <span className="mt-[2px] inline-flex">{control}</span>
       <span className="min-w-0">
         {label && (
-          <span className="block text-[13px] leading-snug" style={{ color: 'var(--yesson-text)' }}>
+          <span
+            id={generatedLabelId}
+            className="block text-[13px] leading-snug"
+            style={{ color: 'var(--yesson-text)' }}
+          >
             {label}
           </span>
         )}

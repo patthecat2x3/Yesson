@@ -4,7 +4,7 @@ import type {
   HostStatusResponse,
   HostUpgradeStatusResponse,
 } from '@yesson/contracts';
-import { Button, Switch } from '@yesson/ui';
+import { Badge, Button, CodeBlock, Input, Switch } from '@yesson/ui';
 import {
   Activity,
   AlertTriangle,
@@ -47,30 +47,13 @@ export interface HostHealthUpgradeConsoleProps {
 }
 
 function StatusPill({ label, tone }: { label: string; tone: 'ok' | 'warn' | 'fail' | 'neutral' }) {
-  const dotColor =
-    tone === 'ok'
-      ? '#16a34a'
-      : tone === 'warn'
-        ? '#d97706'
-        : tone === 'fail'
-          ? '#dc2626'
-          : '#737373';
+  const variant =
+    tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : tone === 'fail' ? 'critical' : 'neutral';
+  const normalizedLabel = label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Unknown';
   return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-      style={{
-        borderColor: 'var(--yesson-border)',
-        backgroundColor: 'var(--yesson-bg-subtle)',
-        color: 'var(--yesson-text)',
-      }}
-    >
-      <span
-        className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: dotColor }}
-        aria-hidden="true"
-      />
-      {label}
-    </span>
+    <Badge variant={variant} dot>
+      {normalizedLabel}
+    </Badge>
   );
 }
 
@@ -255,8 +238,8 @@ export function HostHealthUpgradeConsole({
         </div>
       )}
 
-      {/* 4 Live Posture Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* 4 Live Posture Cards (2-col spacious grid inside 840px Hosting pane) */}
+      <div className="grid gap-4 sm:grid-cols-2">
         {/* Card 1: Services & Engine */}
         <article
           data-testid="host-card-services"
@@ -332,11 +315,14 @@ export function HostHealthUpgradeConsole({
               <dt style={{ color: 'var(--yesson-text-muted)' }}>Total</dt>
               <dd className="font-mono">{formatBytes(hostStatus?.disk.total_bytes)}</dd>
             </div>
-            <div className="pt-1">
-              <dt className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Data Directory
+            <div className="flex justify-between gap-3">
+              <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
+                Data directory
               </dt>
-              <dd className="truncate font-mono text-[11px]" title={hostStatus?.disk.path ?? ''}>
+              <dd
+                className="truncate text-right font-mono text-[11px]"
+                title={hostStatus?.disk.path ?? ''}
+              >
                 {hostStatus?.disk.path ?? 'Not connected'}
               </dd>
             </div>
@@ -404,38 +390,45 @@ export function HostHealthUpgradeConsole({
               Security Posture
             </h3>
             <StatusPill
-              label={hostStatus?.server.active_security_preset ?? 'fail-closed'}
+              label={hostStatus?.server.active_security_preset ?? 'Protected'}
               tone={hostStatus ? 'ok' : 'neutral'}
             />
           </div>
-          <dl className="space-y-1 text-xs">
-            <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Auth Required</dt>
+          <dl className="space-y-1.5 text-xs">
+            <div className="flex justify-between gap-3">
+              <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
+                Auth required
+              </dt>
               <dd className="font-mono">
                 {hostStatus ? (hostStatus.server.require_auth ? 'Yes' : 'Loopback only') : 'n/a'}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Control Auth</dt>
-              <dd className="font-mono">
-                {hostStatus?.trust_boundary.auth_method ?? 'unauthenticated'}
+            <div className="flex justify-between gap-3">
+              <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
+                Control auth
+              </dt>
+              <dd className="truncate font-mono">
+                {hostStatus?.trust_boundary.auth_method ?? 'Unauthenticated'}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>WS Cookies</dt>
-              <dd className="font-mono font-semibold">Rejected (403)</dd>
+            <div className="flex justify-between gap-3">
+              <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
+                Workspace cookies
+              </dt>
+              <dd className="font-mono font-medium">Rejected (403)</dd>
             </div>
           </dl>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             data-testid="verify-workspace-isolation-btn"
             disabled={probingIsolation}
             onClick={() => void handleRunIsolationProbe()}
-            className="w-full rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
-            style={{ borderColor: 'var(--yesson-border)' }}
+            className="w-full"
           >
-            {probingIsolation ? 'Verifying…' : 'Verify Workspace-Admin Isolation'}
-          </button>
+            {probingIsolation ? 'Verifying…' : 'Verify admin isolation'}
+          </Button>
           {isolationResult && (
             <p
               data-testid="workspace-isolation-probe-result"
@@ -507,196 +500,186 @@ export function HostHealthUpgradeConsole({
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <ArrowUpCircle size={16} aria-hidden="true" />
-              Safe Upgrade &amp; 1-Click Rollback Pipeline
+              Safe Upgrade &amp; Rollback
             </h3>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Mandatory pre-upgrade snapshot is enforced before any upgrade can proceed. Rollback
-              verifies SHA-256 checksums before restoring.
+              A verified pre-upgrade snapshot is created before upgrading. Rollback checks SHA-256
+              checksums before restoring.
             </p>
           </div>
-          <span
-            data-testid="host-upgrade-phase-badge"
-            className="rounded-full border px-2.5 py-0.5 text-xs font-mono font-medium"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg-subtle)',
-            }}
-          >
+          <Badge variant="neutral" data-testid="host-upgrade-phase-badge">
             Phase: {upgradeStatus?.phase ?? 'idle'} · v{currentVersion}
-          </span>
+          </Badge>
         </div>
 
-        {/* 4-Step Pipeline Grid */}
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-          {/* Step 1: Mandatory Pre-Upgrade Snapshot */}
+        {/* 4-Step Pipeline Grid (2-col spacious layout with uniform bottom-aligned CTAs) */}
+        <div className="grid gap-3 md:grid-cols-2">
+          {/* Step 1: Pre-Upgrade Snapshot */}
           <div
-            className="rounded-md border p-3.5 space-y-2.5"
+            className="flex flex-col justify-between gap-3 rounded-[var(--yesson-radius-sm,6px)] border p-4"
             style={{
               backgroundColor: 'var(--yesson-bg-subtle)',
               borderColor: 'var(--yesson-border)',
             }}
           >
-            <div className="text-xs font-semibold">1. Mandatory Pre-Upgrade Snapshot</div>
-            <div>
-              <label htmlFor={`${idPrefix}-target-version`} className="mb-1 block text-[11px]">
-                Target Release Version
-              </label>
-              <div className="flex gap-1.5">
-                <input
-                  id={`${idPrefix}-target-version`}
-                  data-testid="upgrade-target-version-input"
-                  type="text"
-                  value={targetVersion}
-                  onChange={(e) => setTargetVersion(e.target.value)}
-                  className="min-w-0 flex-1 rounded border px-2 py-1 text-xs font-mono"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  data-testid="upgrade-check-updates-btn"
-                  onClick={handleCheckUpdates}
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold">1. Pre-Upgrade Snapshot</div>
+              <div>
+                <label
+                  htmlFor={`${idPrefix}-target-version`}
+                  className="mb-1 block text-xs"
+                  style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Check
-                </Button>
+                  Target release version
+                </label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`${idPrefix}-target-version`}
+                    inputSize="md"
+                    data-testid="upgrade-target-version-input"
+                    type="text"
+                    value={targetVersion}
+                    onChange={(e) => setTargetVersion(e.target.value)}
+                    className="font-mono"
+                  />
+                  <Button
+                    type="button"
+                    size="md"
+                    variant="secondary"
+                    data-testid="upgrade-check-updates-btn"
+                    onClick={handleCheckUpdates}
+                  >
+                    Check
+                  </Button>
+                </div>
               </div>
+              {updateCheckNote && (
+                <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+                  {updateCheckNote}
+                </p>
+              )}
             </div>
-            {updateCheckNote && (
-              <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                {updateCheckNote}
-              </p>
-            )}
             <Button
               type="button"
+              size="md"
               variant="primary"
               data-testid="upgrade-prepare-snapshot-btn"
               disabled={!canCallHostAdmin || preparingUpgrade}
               onClick={() => void handlePrepareUpgradeClick()}
               className="w-full"
             >
-              {preparingUpgrade ? 'Snapshotting…' : 'Create Pre-Upgrade Snapshot'}
+              {preparingUpgrade ? 'Creating snapshot…' : 'Create snapshot'}
             </Button>
           </div>
 
           {/* Step 2: Apply Update */}
           <div
-            className="rounded-md border p-3.5 space-y-2.5"
+            className="flex flex-col justify-between gap-3 rounded-[var(--yesson-radius-sm,6px)] border p-4"
             style={{
               backgroundColor: 'var(--yesson-bg-subtle)',
               borderColor: 'var(--yesson-border)',
             }}
           >
-            <div className="text-xs font-semibold">2. Apply Target Release</div>
-            <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              {hasPreparedSnapshot
-                ? `Pre-upgrade snapshot "${preUpgradeBackupId}" verified. Apply v${upgradeStatus?.target_version ?? targetVersion} via Docker pull/up or desktop updater.`
-                : 'Locked until Step 1 creates a SHA-256 verified pre-upgrade snapshot.'}
-            </p>
-            <code
-              className="block overflow-x-auto rounded border px-2 py-1 text-[10.5px] font-mono"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-border)',
-              }}
-            >
-              APP_VERSION={upgradeStatus?.target_version ?? targetVersion} docker compose -f
-              infra/docker-compose.prod.yml up -d
-            </code>
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold">2. Apply Target Release</div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+                {hasPreparedSnapshot
+                  ? `Snapshot "${preUpgradeBackupId}" verified. Apply v${upgradeStatus?.target_version ?? targetVersion} via Docker or the desktop updater.`
+                  : 'Locked until Step 1 creates a verified pre-upgrade snapshot.'}
+              </p>
+              <CodeBlock
+                label="Docker update command"
+                code={`APP_VERSION=${upgradeStatus?.target_version ?? targetVersion} docker compose -f infra/docker-compose.prod.yml up -d`}
+              />
+            </div>
             <Button
               type="button"
+              size="md"
               variant="secondary"
               data-testid="upgrade-mark-applied-btn"
               disabled={!hasPreparedSnapshot}
               onClick={() => setUpgradeAppliedStep(true)}
               className="w-full"
             >
-              {upgradeAppliedStep ? 'Release Applied — Verify Next' : 'Mark Update Applied'}
+              {upgradeAppliedStep ? 'Release applied — verify next' : 'Mark update applied'}
             </Button>
           </div>
 
           {/* Step 3: Verify /health */}
           <div
-            className="rounded-md border p-3.5 space-y-2.5"
+            className="flex flex-col justify-between gap-3 rounded-[var(--yesson-radius-sm,6px)] border p-4"
             style={{
               backgroundColor: 'var(--yesson-bg-subtle)',
               borderColor: 'var(--yesson-border)',
             }}
           >
-            <div className="text-xs font-semibold">
-              3. Live <code>/health</code> Verification
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold">3. Verify Server Health</div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+                Confirm HTTP 200 OK, PostgreSQL, and file storage health before retiring the
+                rollback snapshot.
+              </p>
+              {healthResult && (
+                <div
+                  data-testid="upgrade-health-result"
+                  className="rounded-[var(--yesson-radius-xs,4px)] border px-2.5 py-1.5 text-xs"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg)',
+                    borderColor: healthResult.ok ? 'var(--yesson-border)' : 'var(--yesson-danger)',
+                    color: healthResult.ok ? 'var(--yesson-text)' : 'var(--yesson-danger)',
+                  }}
+                >
+                  {healthResult.ok
+                    ? `PASS: HTTP ${healthResult.httpStatus} (${healthResult.latencyMs}ms, pg=${healthResult.postgres ?? 'ok'})`
+                    : `FAIL: ${healthResult.error}`}
+                </div>
+              )}
             </div>
-            <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Confirm HTTP 200 OK, PostgreSQL, and BlobStore health before retiring the rollback
-              snapshot.
-            </p>
             <Button
               type="button"
+              size="md"
               variant="secondary"
               data-testid="upgrade-verify-health-btn"
               disabled={verifyingHealth}
               onClick={() => void handleVerifyHealthClick()}
               className="w-full"
             >
-              <HeartPulse size={13} className="mr-1.5" aria-hidden="true" />
-              {verifyingHealth ? 'Verifying…' : 'Verify /health'}
+              <HeartPulse size={13} aria-hidden="true" />
+              <span>{verifyingHealth ? 'Verifying…' : 'Verify health'}</span>
             </Button>
-            {healthResult && (
-              <div
-                data-testid="upgrade-health-result"
-                className="rounded border px-2 py-1.5 text-[11px]"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: healthResult.ok ? 'var(--yesson-border)' : 'var(--yesson-danger)',
-                  color: healthResult.ok ? 'var(--yesson-text)' : 'var(--yesson-danger)',
-                }}
-              >
-                {healthResult.ok
-                  ? `PASS: HTTP ${healthResult.httpStatus} (${healthResult.latencyMs}ms, pg=${healthResult.postgres ?? 'ok'})`
-                  : `FAIL: ${healthResult.error}`}
-              </div>
-            )}
           </div>
 
-          {/* Step 4: 1-Click Rollback */}
+          {/* Step 4: Verified Rollback */}
           <div
-            className="rounded-md border p-3.5 space-y-2.5"
+            className="flex flex-col justify-between gap-3 rounded-[var(--yesson-radius-sm,6px)] border p-4"
             style={{
               backgroundColor: 'var(--yesson-bg-subtle)',
               borderColor: 'var(--yesson-border)',
             }}
           >
-            <div className="text-xs font-semibold">4. 1-Click Verified Rollback</div>
-            <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              {preUpgradeBackupId
-                ? `Target snapshot: ${preUpgradeBackupId}`
-                : 'Select any verified snapshot below or create a pre-upgrade snapshot in Step 1.'}
-            </p>
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold">4. Verified Rollback</div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+                {preUpgradeBackupId
+                  ? `Target snapshot: ${preUpgradeBackupId}`
+                  : 'Select any verified snapshot below or create a pre-upgrade snapshot in Step 1.'}
+              </p>
+            </div>
             <Button
               type="button"
-              variant="secondary"
+              size="md"
+              variant="destructive"
               data-testid="upgrade-rollback-btn"
               disabled={!canCallHostAdmin || !preUpgradeBackupId || rollingBackId !== null}
               onClick={() => {
                 if (preUpgradeBackupId) {
-                  void handleRollbackClick(
-                    preUpgradeBackupId,
-                    '1-click Hosting Portal rollback drill',
-                  );
+                  void handleRollbackClick(preUpgradeBackupId, 'Hosting Portal rollback drill');
                 }
               }}
               className="w-full"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-danger)',
-                color: 'var(--yesson-danger)',
-              }}
             >
-              <RotateCcw size={13} className="mr-1.5" aria-hidden="true" />
-              {rollingBackId ? 'Rolling back…' : '1-Click Rollback'}
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>{rollingBackId ? 'Rolling back…' : 'Rollback'}</span>
             </Button>
           </div>
         </div>

@@ -455,7 +455,11 @@ export function HostingPortalView({
                 color: 'var(--yesson-text-muted)',
               }}
             >
-              <CheckCircle2 size={12} className="text-emerald-500" aria-hidden="true" />
+              <CheckCircle2
+                size={12}
+                style={{ color: 'var(--yesson-status-ok-dot)' }}
+                aria-hidden="true"
+              />
               Connected ({hostStatus.trust_boundary.auth_method} ·{' '}
               {hostStatus.bootstrap_mode ? 'bootstrap' : hostStatus.mode})
             </span>
@@ -646,6 +650,8 @@ export function HostingPortalView({
                     </label>
                     <Select
                       id={`${idPrefix}-auth-channel`}
+                      size="md"
+                      fullWidth
                       data-testid="hosting-auth-channel-select"
                       value={authChannel}
                       onValueChange={(val) => setAuthChannel(val as 'host_token' | 'local_ipc')}

@@ -427,12 +427,12 @@ export function DrAndModeSwitchPanel({
             color: 'var(--yesson-text-muted)',
           }}
         >
-          Authenticate with `HOST_ADMIN_TOKEN` or Local IPC above to configure Tier-3 `rclone`
-          remotes, run 5-gate restore drills, or switch hosting modes.
+          Connect with your host admin token or Local IPC above to configure off-site backup
+          remotes, run restore drills, or switch hosting modes.
         </div>
       )}
 
-      {/* Section A: Tier-3 rclone Remote Configurator */}
+      {/* Section A: Off-Site rclone Remote Configurator */}
       <section
         data-testid="dr-rclone-section"
         className="rounded-lg border p-4 space-y-4"
@@ -445,10 +445,9 @@ export function DrAndModeSwitchPanel({
           <div className="flex items-center gap-2">
             <CloudUpload size={16} aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Tier-3 Off-Site `rclone` Backup Remotes</h2>
+              <h2 className="text-sm font-semibold">Off-Site Backup Remotes (rclone)</h2>
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Credentials are encrypted at rest via AES-256-GCM (`CryptoKeyring`) and strictly
-                redacted across API responses and server logs.
+                Credentials are encrypted at rest and redacted across API responses and server logs.
               </p>
             </div>
           </div>
@@ -836,7 +835,7 @@ export function DrAndModeSwitchPanel({
               Nightly Backups & Obsidian Export Mirror Schedule
             </h2>
             <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Automates `pg_dump -Fc -Z 9`, content-addressed blob snapshots, Tier-3 `rclone` sync,
+              Automates compressed PostgreSQL backups, attachment snapshots, off-site rclone sync,
               and plain-Markdown Obsidian vault mirrors.
             </p>
           </div>
@@ -934,7 +933,7 @@ export function DrAndModeSwitchPanel({
                 htmlFor={`${idPrefix}-sync-remote`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Target `rclone` Remote
+                Target rclone Remote
               </label>
               <Select
                 id={`${idPrefix}-sync-remote`}
@@ -1063,8 +1062,8 @@ export function DrAndModeSwitchPanel({
             <div>
               <h2 className="text-sm font-semibold">On-Demand 5-Gate Restore Drill Runner</h2>
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Verifies dump/manifest SHA-256, PostgreSQL restore readiness, core table row counts,
-                content-addressed blob integrity, and `/health` readiness.
+                Verifies snapshot checksums, PostgreSQL restore readiness, core table row counts,
+                attachment integrity, and server health readiness.
               </p>
             </div>
           </div>
@@ -1196,7 +1195,7 @@ export function DrAndModeSwitchPanel({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={`${idPrefix}-src-mode`} className="mb-1 block text-[11px] font-medium">
               Current Host Mode

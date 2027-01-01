@@ -286,18 +286,17 @@ export function StorageMigrationWizard({
           <div className="flex items-center gap-2">
             <ArrowRightLeft size={16} aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">
-                Visual Storage Migration Wizard (`local-fs` ↔ `s3` ↔ `gdrive`)
-              </h2>
+              <h2 className="text-sm font-semibold">Storage Migration</h2>
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Streams content-addressed blobs with dry-run scan, live byte/count progress,
-                mandatory SHA-256 readback (`--verify`), and a hard cutover lock (`failed === 0`).
+                Move attachments between local disk, S3-compatible storage, and Google Drive with
+                dry-run scanning and automatic SHA-256 verification.
               </p>
             </div>
           </div>
 
           <Button
             type="button"
+            size="sm"
             variant="secondary"
             data-testid="storage-refresh-btn"
             disabled={!canCallHostAdmin || loading}
@@ -318,8 +317,8 @@ export function StorageMigrationWizard({
               color: 'var(--yesson-text-muted)',
             }}
           >
-            Authenticate with `HOST_ADMIN_TOKEN` or Local IPC above to scan and migrate blobs on
-            this host.
+            Connect with your host admin token or Local IPC above to scan and migrate files on this
+            host.
           </div>
         ) : (
           <div
@@ -398,6 +397,8 @@ export function StorageMigrationWizard({
             </label>
             <Select
               id={`${idPrefix}-dest-driver`}
+              size="md"
+              fullWidth
               data-testid="storage-dest-driver-select"
               value={destDriver}
               onValueChange={(val) => setDestDriver(val as StorageDriver)}
@@ -419,7 +420,7 @@ export function StorageMigrationWizard({
               type="text"
               value={prefix}
               onChange={(e) => setPrefix(e.target.value)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
+              className="h-8 w-full rounded-md border px-2.5 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
                 borderColor: 'var(--yesson-border)',
@@ -445,7 +446,7 @@ export function StorageMigrationWizard({
               onChange={(e) =>
                 setConcurrency(Math.max(1, Math.min(16, Number(e.target.value) || 4)))
               }
-              className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
+              className="h-8 w-full rounded-md border px-2.5 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
                 borderColor: 'var(--yesson-border)',
@@ -659,37 +660,34 @@ export function StorageMigrationWizard({
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button
             type="button"
+            size="md"
             variant="secondary"
             data-testid="storage-dry-run-btn"
             disabled={!canCallHostAdmin || running}
             onClick={() => void handleRunMigration(true)}
           >
             <ScanSearch size={14} aria-hidden="true" />
-            <span>Step 2 · Dry-Run Scan</span>
+            <span>Dry-run scan</span>
           </Button>
 
           <Button
             type="button"
+            size="md"
             variant="primary"
             data-testid="storage-start-migration-btn"
             disabled={!canCallHostAdmin || running}
             onClick={() => void handleRunMigration(false)}
           >
             <Play size={14} aria-hidden="true" />
-            <span>
-              {running ? 'Migrating & Verifying…' : 'Step 3 · Run Verified Migration (--verify)'}
-            </span>
+            <span>{running ? 'Migrating & verifying…' : 'Run verified migration'}</span>
           </Button>
 
           <span
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              color: 'var(--yesson-text-muted)',
-            }}
+            className="inline-flex items-center gap-1.5 text-xs"
+            style={{ color: 'var(--yesson-text-muted)' }}
           >
-            <ShieldCheck size={12} aria-hidden="true" />
-            SHA-256 readback (`--verify`) enforced on all live migrations
+            <ShieldCheck size={13} aria-hidden="true" />
+            SHA-256 readback verified on every live migration
           </span>
         </div>
       </section>
@@ -764,7 +762,7 @@ export function StorageMigrationWizard({
           </div>
 
           {/* Metrics Grid */}
-          <div className="grid gap-2.5 text-xs grid-cols-2 sm:grid-cols-6">
+          <div className="grid gap-2.5 text-xs grid-cols-2 sm:grid-cols-3">
             <div
               className="rounded-md border p-2.5"
               style={{

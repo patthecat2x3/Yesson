@@ -1210,7 +1210,7 @@ export function generateNasDeploymentBundle(config: NasBundleConfig): GeneratedN
     networks:
       - yesson_internal`;
 
-  const dockerComposeYml = `# Yesson Hardened NAS / Internal Server Compose Stack (ADR-0009 / MS-16)
+  const dockerComposeYml = `# Yesson Hardened NAS / Internal Server Compose Stack
 # Generated for: https://${domain} (isolated blobs: https://${usercontentDomain})
 name: yesson-prod
 
@@ -1389,7 +1389,7 @@ volumes:
   yesson_caddy_config:
 `;
 
-  const caddyfile = `# Yesson NAS / Internal Server Caddyfile (ADR-0009 / MS-16)
+  const caddyfile = `# Yesson NAS / Internal Server Caddyfile
 {$YESSON_DOMAIN:${domain}} {
 	tls {$YESSON_TLS_DIRECTIVE:${tlsDirective}}
 	encode zstd gzip

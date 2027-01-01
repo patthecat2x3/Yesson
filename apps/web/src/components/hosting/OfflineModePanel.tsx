@@ -200,7 +200,7 @@ export function OfflineModePanel({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Laptop size={18} aria-hidden="true" />
-              <h2 className="text-base font-semibold">Mode 1 — Entirely Offline (Local-Only)</h2>
+              <h2 className="text-sm font-semibold">Offline Mode (Local-Only)</h2>
               <span
                 data-testid="offline-profile-status-badge"
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
@@ -228,7 +228,7 @@ export function OfflineModePanel({
             disabled={applyingProfile}
             onClick={() => void handleActivateLocalOnly()}
           >
-            {applyingProfile ? 'Activating…' : '1-Click Activate Local-Only Profile'}
+            {applyingProfile ? 'Activating…' : 'Activate Local-Only profile'}
           </Button>
         </div>
 

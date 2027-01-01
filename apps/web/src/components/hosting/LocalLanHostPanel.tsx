@@ -1,5 +1,5 @@
 import type { HostNetworkDiagnosticsResponse, LanTlsPath } from '@yesson/contracts';
-import { Button } from '@yesson/ui';
+import { Button, Checkbox } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -217,9 +217,7 @@ export function LocalLanHostPanel({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Wifi size={18} aria-hidden="true" />
-              <h2 className="text-base font-semibold">
-                Mode 2 — &ldquo;Host Right Here&rdquo; (Local / LAN Host)
-              </h2>
+              <h2 className="text-base font-semibold">Local / LAN Host</h2>
               <span
                 data-testid="lan-host-running-badge"
                 className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium"
@@ -346,13 +344,16 @@ export function LocalLanHostPanel({
           <div className="flex flex-col items-start gap-4 sm:flex-row">
             <div
               data-testid="lan-qr-code-container"
-              className="shrink-0 rounded-lg border bg-white p-2.5"
-              style={{ borderColor: 'var(--yesson-border)' }}
+              className="shrink-0 rounded-lg border p-2.5"
+              style={{ borderColor: 'var(--yesson-border)', backgroundColor: '#ffffff' }}
             >
               {qrSvg ? (
                 <div data-testid="lan-qr-svg" dangerouslySetInnerHTML={{ __html: qrSvg }} />
               ) : (
-                <div className="flex h-[184px] w-[184px] items-center justify-center text-xs text-neutral-700">
+                <div
+                  className="flex h-[184px] w-[184px] items-center justify-center text-xs"
+                  style={{ color: '#37352f' }}
+                >
                   Enter a valid LAN URL
                 </div>
               )}
@@ -462,31 +463,22 @@ export function LocalLanHostPanel({
                     borderColor: 'var(--yesson-border)',
                   }}
                 >
-                  <label className="flex cursor-pointer items-start gap-2.5 text-xs">
-                    <input
-                      type="checkbox"
-                      data-testid={`firewall-checkbox-${item.id}`}
-                      checked={checked}
-                      onChange={(e) =>
-                        setCheckedFirewallIds((prev) => ({
-                          ...prev,
-                          [item.id]: e.target.checked,
-                        }))
-                      }
-                      className="mt-0.5 h-4 w-4 cursor-pointer"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="font-semibold">
+                  <Checkbox
+                    data-testid={`firewall-checkbox-${item.id}`}
+                    checked={checked}
+                    onCheckedChange={(next) =>
+                      setCheckedFirewallIds((prev) => ({
+                        ...prev,
+                        [item.id]: next,
+                      }))
+                    }
+                    label={
+                      <span className="text-xs font-semibold">
                         [{item.os}] {item.title}
                       </span>
-                      <span
-                        className="mt-0.5 block text-[11.5px]"
-                        style={{ color: 'var(--yesson-text-muted)' }}
-                      >
-                        {item.description}
-                      </span>
-                    </span>
-                  </label>
+                    }
+                    description={item.description}
+                  />
                   <div className="flex items-center gap-2 pl-6">
                     <code
                       className="block min-w-0 flex-1 overflow-x-auto rounded border px-2 py-1 text-[11px] font-mono"

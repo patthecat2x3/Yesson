@@ -1,5 +1,5 @@
 import type { GDriveAuthMode, GDriveConfigResponse, GDriveTestResult } from '@yesson/contracts';
-import { Button } from '@yesson/ui';
+import { Badge, Button, Callout, Checkbox } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -173,7 +173,7 @@ export function GoogleDriveWizardPanel({
       setRcloneS3SecretAccessKey('');
       setCryptPassword('');
       onNotify(
-        `Google Drive Tier-2/3 config saved (${updated.secret_keys_configured.length} encrypted secret(s))`,
+        `Google Drive settings saved (${updated.secret_keys_configured.length} encrypted secret(s))`,
       );
     } catch (err) {
       setError(
@@ -268,9 +268,9 @@ export function GoogleDriveWizardPanel({
 
   return (
     <div data-testid="gdrive-wizard-panel" className="space-y-5">
-      {/* Architecture & Zero-CASA Banner */}
+      {/* Overview */}
       <section
-        className="rounded-lg border p-4 space-y-2.5"
+        className="rounded-lg border p-4 space-y-3"
         style={{
           backgroundColor: 'var(--yesson-bg-elevated)',
           borderColor: 'var(--yesson-border)',
@@ -279,58 +279,38 @@ export function GoogleDriveWizardPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <HardDrive size={16} aria-hidden="true" />
-            <h2 className="text-sm font-semibold">
-              Google Drive Tier-2/3 Production GA (Option A — Zero CASA)
-            </h2>
+            <h2 className="text-sm font-semibold">Google Drive Attachments &amp; Backups</h2>
           </div>
-          <span
-            data-testid="gdrive-zero-casa-badge"
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg-subtle)',
-            }}
-          >
-            <ShieldCheck size={12} aria-hidden="true" />
-            Zero Centralized OAuth App · $0 CASA Audit Costs
-          </span>
+          <div className="flex items-center gap-2">
+            <Badge variant="neutral" data-testid="gdrive-zero-casa-badge">
+              <ShieldCheck size={11} aria-hidden="true" />
+              <span>Private OAuth</span>
+            </Badge>
+            {canCallHostAdmin && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-testid="gdrive-refresh-btn"
+                disabled={loading}
+                onClick={() => void loadConfig()}
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                <span>{loading ? 'Loading…' : 'Refresh'}</span>
+              </Button>
+            )}
+          </div>
         </div>
 
         <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-          Keep live PostgreSQL 17 on your local SSD, NAS, or VPS disk (never inside a Google Drive
-          sync folder), while storing content-addressed Tier-2 attachments in{' '}
-          <code className="font-mono">GDriveBlobStore</code> or{' '}
-          <code className="font-mono">rclone serve s3 gdrive:</code> and syncing encrypted Tier-3
-          nightly dumps + Obsidian Markdown mirrors via{' '}
-          <code className="font-mono">rclone crypt</code>.
+          Store uploaded attachments and encrypted nightly backups on Google Drive while keeping
+          your live PostgreSQL database on your local SSD, NAS, or VPS.
         </p>
 
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-[11px]"
-          style={{
-            backgroundColor: 'var(--yesson-bg-subtle)',
-            borderColor: 'var(--yesson-border)',
-          }}
-        >
-          <span>
-            <strong>Architecture Note:</strong> Google Drive stores attachments (Tier-2 blobs) and
-            encrypted nightly backups &amp; Obsidian mirrors (Tier-3), while live workspace state
-            remains on local or server PostgreSQL for reliable relational queries and real-time
-            sync.
-          </span>
-          {canCallHostAdmin && (
-            <Button
-              type="button"
-              variant="secondary"
-              data-testid="gdrive-refresh-btn"
-              disabled={loading}
-              onClick={() => void loadConfig()}
-            >
-              <RefreshCw size={12} aria-hidden="true" />
-              <span>{loading ? 'Loading…' : 'Refresh'}</span>
-            </Button>
-          )}
-        </div>
+        <Callout variant="neutral" title="How storage is split">
+          Attachments and encrypted backups sync to Google Drive, while live workspace pages and
+          databases stay on PostgreSQL for fast queries and real-time sync.
+        </Callout>
       </section>
 
       {error && (
@@ -358,10 +338,9 @@ export function GoogleDriveWizardPanel({
         }}
       >
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold">1. Select Zero-CASA Integration Path</h3>
-          <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Both paths avoid Yesson-owned OAuth apps and protect secrets at rest with AES-256-GCM (
-            <code className="font-mono">CryptoKeyring</code>).
+          <h3 className="text-xs font-semibold">1. Choose connection method</h3>
+          <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
+            Both options use your own Google account and encrypt saved credentials at rest.
           </p>
         </div>
 
@@ -372,7 +351,7 @@ export function GoogleDriveWizardPanel({
             aria-checked={mode === 'byo_oauth'}
             data-testid="gdrive-mode-byo-oauth"
             onClick={() => setMode('byo_oauth')}
-            className="rounded-lg border p-3 text-left transition-colors cursor-pointer space-y-1"
+            className="rounded-lg border p-3.5 text-left transition-colors cursor-pointer space-y-1.5"
             style={{
               borderColor:
                 mode === 'byo_oauth' ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
@@ -381,16 +360,12 @@ export function GoogleDriveWizardPanel({
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">
-                Path A: BYO Google OAuth (<code className="font-mono">GDriveBlobStore</code>)
-              </span>
-              <span className="rounded-full border px-2 py-0.5 text-[10px] font-medium">
-                Native
-              </span>
+              <span className="text-xs font-semibold">Direct Google OAuth</span>
+              <Badge variant="neutral">Native</Badge>
             </div>
-            <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Connect Yesson directly to Drive API v3 with your own Google Cloud OAuth Client ID,
-              Client Secret, and Refresh Token (encrypted via AES-256-GCM keyring).
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+              Connect directly to Google Drive API v3 using your own Google Cloud OAuth Client ID,
+              Client Secret, and Refresh Token.
             </p>
           </button>
 
@@ -400,7 +375,7 @@ export function GoogleDriveWizardPanel({
             aria-checked={mode === 'rclone_s3_bridge'}
             data-testid="gdrive-mode-rclone-s3"
             onClick={() => setMode('rclone_s3_bridge')}
-            className="rounded-lg border p-3 text-left transition-colors cursor-pointer space-y-1"
+            className="rounded-lg border p-3.5 text-left transition-colors cursor-pointer space-y-1.5"
             style={{
               borderColor:
                 mode === 'rclone_s3_bridge' ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
@@ -409,17 +384,12 @@ export function GoogleDriveWizardPanel({
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">
-                Path B: <code className="font-mono">rclone serve s3 gdrive:</code> Bridge
-              </span>
-              <span className="rounded-full border px-2 py-0.5 text-[10px] font-medium">
-                Zero OAuth in App
-              </span>
+              <span className="text-xs font-semibold">Local rclone S3 Bridge</span>
+              <Badge variant="neutral">No app OAuth</Badge>
             </div>
-            <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Expose Google Drive locally as an S3 endpoint via{' '}
-              <code className="font-mono">rclone serve s3</code> and point Yesson&apos;s standard{' '}
-              <code className="font-mono">s3</code> driver at loopback.
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+              Expose Google Drive locally as an S3 endpoint using rclone and connect Yesson over
+              loopback.
             </p>
           </button>
         </div>
@@ -440,7 +410,7 @@ export function GoogleDriveWizardPanel({
               onClick={() => setShowGuide((prev) => !prev)}
               className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium cursor-pointer"
             >
-              <span>Step-by-step: Create Your Own Google Cloud OAuth Credentials ($0 CASA)</span>
+              <span>Step-by-step: Create your own Google Cloud OAuth credentials</span>
               {showGuide ? (
                 <ChevronDown size={14} aria-hidden="true" />
               ) : (
@@ -483,28 +453,19 @@ export function GoogleDriveWizardPanel({
 
         {/* Main Configuration Form */}
         <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
-          <div className="flex flex-wrap gap-4 text-xs">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                data-testid="gdrive-tier2-checkbox"
-                checked={tier2Enabled}
-                onChange={(e) => setTier2Enabled(e.target.checked)}
-              />
-              <span>Enable Tier-2 Blob Storage on Google Drive</span>
-            </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                data-testid="gdrive-tier3-checkbox"
-                checked={tier3Enabled}
-                onChange={(e) => setTier3Enabled(e.target.checked)}
-              />
-              <span>
-                Enable Tier-3 Encrypted <code className="font-mono">rclone</code> Backups &amp;
-                Mirror
-              </span>
-            </label>
+          <div className="flex flex-wrap gap-5 text-xs">
+            <Checkbox
+              data-testid="gdrive-tier2-checkbox"
+              checked={tier2Enabled}
+              onCheckedChange={setTier2Enabled}
+              label="Store attachments on Google Drive"
+            />
+            <Checkbox
+              data-testid="gdrive-tier3-checkbox"
+              checked={tier3Enabled}
+              onCheckedChange={setTier3Enabled}
+              label="Sync encrypted nightly backups & Markdown mirror"
+            />
           </div>
 
           {mode === 'byo_oauth' ? (
@@ -616,7 +577,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-access-token`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Optional Direct Access Token (Short-Lived Override / Testing Only)
+                  Optional Direct Access Token (short-lived override)
                 </label>
                 <input
                   id={`${idPrefix}-access-token`}
@@ -648,7 +609,7 @@ export function GoogleDriveWizardPanel({
                   ) : (
                     <ChevronRight size={12} aria-hidden="true" />
                   )}
-                  <span>Advanced OAuth/Drive API Base URL Overrides (Proxies / Local Tests)</span>
+                  <span>Advanced OAuth &amp; Drive API URL overrides</span>
                 </button>
                 {showAdvancedEndpoints && (
                   <div className="mt-2 grid gap-2.5 md:grid-cols-3">
@@ -917,37 +878,25 @@ export function GoogleDriveWizardPanel({
             </div>
 
             <div className="grid gap-3 md:grid-cols-2 items-end">
-              <div className="space-y-1.5 text-xs">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="gdrive-crypt-checkbox"
-                    checked={encryptWithCrypt}
-                    onChange={(e) => setEncryptWithCrypt(e.target.checked)}
-                  />
-                  <span>
-                    Encrypt Drive backup &amp; mirror payloads with{' '}
-                    <code className="font-mono">rclone crypt</code>
-                  </span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="gdrive-obsidian-mirror-checkbox"
-                    checked={obsidianMirrorEnabled}
-                    onChange={(e) => setObsidianMirrorEnabled(e.target.checked)}
-                  />
-                  <span>Sync nightly Obsidian-compatible Markdown mirror to Drive</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="gdrive-sync-dr-remote-checkbox"
-                    checked={syncDrRemote}
-                    onChange={(e) => setSyncDrRemote(e.target.checked)}
-                  />
-                  <span>Auto-sync this remote into DR & Restore Drill panel</span>
-                </label>
+              <div className="space-y-2.5 text-xs">
+                <Checkbox
+                  data-testid="gdrive-crypt-checkbox"
+                  checked={encryptWithCrypt}
+                  onCheckedChange={setEncryptWithCrypt}
+                  label="Encrypt Drive backups and mirror with rclone crypt"
+                />
+                <Checkbox
+                  data-testid="gdrive-obsidian-mirror-checkbox"
+                  checked={obsidianMirrorEnabled}
+                  onCheckedChange={setObsidianMirrorEnabled}
+                  label="Sync nightly Obsidian-compatible Markdown mirror to Drive"
+                />
+                <Checkbox
+                  data-testid="gdrive-sync-dr-remote-checkbox"
+                  checked={syncDrRemote}
+                  onCheckedChange={setSyncDrRemote}
+                  label="Auto-sync this remote into Backups & Recovery"
+                />
               </div>
 
               <div>

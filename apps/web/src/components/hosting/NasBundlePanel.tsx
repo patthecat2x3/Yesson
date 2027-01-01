@@ -1,5 +1,5 @@
 import type { SecurityPreset } from '@yesson/contracts';
-import { Button, Select, Switch } from '@yesson/ui';
+import { Button, Input, Select, SettingRow, Switch, Tabs } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -124,144 +124,147 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Server size={18} aria-hidden="true" />
-              Mode 3 — Own NAS / Internal Server (Docker Bundle Generator)
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Server size={16} aria-hidden="true" />
+              Docker Stack Configuration
             </h2>
-            <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-              Generate a hardened, non-root production Docker stack (<code>.env</code> +{' '}
-              <code>docker-compose.prod.yml</code> + <code>Caddyfile</code> + optional SeaweedFS or
-              Garage S3) for Synology, TrueNAS, Unraid, or any internal Linux server.
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+              Generate a production Docker Compose stack with Caddy HTTPS and optional S3 storage
+              for Synology, TrueNAS, Unraid, or any internal Linux server.
             </p>
           </div>
 
           <Button
             type="button"
+            size="sm"
             variant="secondary"
             data-testid="nas-regenerate-secrets-btn"
             onClick={handleRegenerateSecrets}
           >
-            <KeyRound size={14} className="mr-1.5" aria-hidden="true" />
-            Regenerate Secrets
+            <KeyRound size={13} aria-hidden="true" />
+            <span>Regenerate secrets</span>
           </Button>
         </div>
 
-        {/* Domain & Ports */}
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-          <div className="md:col-span-2 lg:col-span-2">
-            <label htmlFor={`${idPrefix}-nas-domain`} className="mb-1 block text-xs font-medium">
-              Primary Domain / LAN Hostname
-            </label>
-            <input
-              id={`${idPrefix}-nas-domain`}
-              data-testid="nas-domain-input"
-              type="text"
-              value={config.domain}
-              onChange={(e) => handleDomainChange(e.target.value)}
-              className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-border)',
-                color: 'var(--yesson-text)',
-              }}
-            />
+        {/* Domain & Ports (Clean 2-col / 3-col 32px form rows) */}
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${idPrefix}-nas-domain`} className="mb-1 block text-xs font-medium">
+                Primary domain / LAN hostname
+              </label>
+              <Input
+                id={`${idPrefix}-nas-domain`}
+                inputSize="md"
+                data-testid="nas-domain-input"
+                type="text"
+                value={config.domain}
+                onChange={(e) => handleDomainChange(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${idPrefix}-nas-usercontent-domain`}
+                className="mb-1 block text-xs font-medium"
+              >
+                Isolated user-content origin
+              </label>
+              <Input
+                id={`${idPrefix}-nas-usercontent-domain`}
+                inputSize="md"
+                data-testid="nas-usercontent-domain-input"
+                type="text"
+                value={config.usercontentDomain}
+                onChange={(e) =>
+                  setConfig((prev) => ({ ...prev, usercontentDomain: e.target.value }))
+                }
+                className="font-mono"
+              />
+            </div>
           </div>
 
-          <div className="md:col-span-2 lg:col-span-2">
-            <label
-              htmlFor={`${idPrefix}-nas-usercontent-domain`}
-              className="mb-1 block text-xs font-medium"
-            >
-              Isolated User-Content Origin (`USERCONTENT_ORIGIN`)
-            </label>
-            <input
-              id={`${idPrefix}-nas-usercontent-domain`}
-              data-testid="nas-usercontent-domain-input"
-              type="text"
-              value={config.usercontentDomain}
-              onChange={(e) =>
-                setConfig((prev) => ({ ...prev, usercontentDomain: e.target.value }))
-              }
-              className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
-              style={{
-                backgroundColor: 'var(--yesson-bg)',
-                borderColor: 'var(--yesson-border)',
-                color: 'var(--yesson-text)',
-              }}
-            />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor={`${idPrefix}-nas-tls`} className="mb-1 block text-xs font-medium">
+                HTTPS / TLS mode
+              </label>
+              <Select
+                id={`${idPrefix}-nas-tls`}
+                size="md"
+                fullWidth
+                data-testid="nas-tls-mode-select"
+                value={config.tlsMode}
+                onValueChange={(val) =>
+                  setConfig((prev) => ({ ...prev, tlsMode: val as NasTlsMode }))
+                }
+                options={[
+                  { value: 'internal', label: 'Caddy Local CA' },
+                  { value: 'acme', label: 'Automatic Let’s Encrypt' },
+                  { value: 'custom_cert', label: 'Custom TLS certificate' },
+                ]}
+              />
+            </div>
+
+            <div>
+              <label htmlFor={`${idPrefix}-nas-storage`} className="mb-1 block text-xs font-medium">
+                File storage
+              </label>
+              <Select
+                id={`${idPrefix}-nas-storage`}
+                size="md"
+                fullWidth
+                data-testid="nas-storage-profile-select"
+                value={config.objectStorage}
+                onValueChange={(val) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    objectStorage: val as NasObjectStorageProfile,
+                  }))
+                }
+                options={[
+                  { value: 'local-fs', label: 'Local Docker volume' },
+                  { value: 'seaweedfs', label: 'SeaweedFS S3' },
+                  { value: 'garage', label: 'Garage S3' },
+                ]}
+              />
+            </div>
+
+            <div>
+              <label htmlFor={`${idPrefix}-nas-preset`} className="mb-1 block text-xs font-medium">
+                Security preset
+              </label>
+              <Select
+                id={`${idPrefix}-nas-preset`}
+                size="md"
+                fullWidth
+                data-testid="nas-security-preset-select"
+                value={config.securityPreset}
+                onValueChange={(val) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    securityPreset: val as Exclude<SecurityPreset, 'local_only'>,
+                  }))
+                }
+                options={[
+                  { value: 'low', label: 'Low' },
+                  { value: 'medium', label: 'Medium (Default)' },
+                  { value: 'high', label: 'High' },
+                  { value: 'extreme', label: 'Extreme' },
+                ]}
+              />
+            </div>
           </div>
 
-          <div>
-            <label htmlFor={`${idPrefix}-nas-tls`} className="mb-1 block text-xs font-medium">
-              HTTPS / TLS Mode
-            </label>
-            <Select
-              id={`${idPrefix}-nas-tls`}
-              data-testid="nas-tls-mode-select"
-              value={config.tlsMode}
-              onValueChange={(val) =>
-                setConfig((prev) => ({ ...prev, tlsMode: val as NasTlsMode }))
-              }
-              options={[
-                { value: 'internal', label: 'Caddy Local CA (tls internal)' },
-                { value: 'acme', label: 'Automatic Let’s Encrypt (ACME)' },
-                { value: 'custom_cert', label: 'Custom TLS Certificate' },
-              ]}
-            />
-          </div>
-
-          <div>
-            <label htmlFor={`${idPrefix}-nas-storage`} className="mb-1 block text-xs font-medium">
-              Blob Storage Profile
-            </label>
-            <Select
-              id={`${idPrefix}-nas-storage`}
-              data-testid="nas-storage-profile-select"
-              value={config.objectStorage}
-              onValueChange={(val) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  objectStorage: val as NasObjectStorageProfile,
-                }))
-              }
-              options={[
-                { value: 'local-fs', label: 'Local Docker Volume (local-fs)' },
-                { value: 'seaweedfs', label: 'SeaweedFS S3 (Apache-2.0)' },
-                { value: 'garage', label: 'Garage S3 (AGPL-3.0)' },
-              ]}
-            />
-          </div>
-
-          <div>
-            <label htmlFor={`${idPrefix}-nas-preset`} className="mb-1 block text-xs font-medium">
-              Security Preset
-            </label>
-            <Select
-              id={`${idPrefix}-nas-preset`}
-              data-testid="nas-security-preset-select"
-              value={config.securityPreset}
-              onValueChange={(val) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  securityPreset: val as Exclude<SecurityPreset, 'local_only'>,
-                }))
-              }
-              options={[
-                { value: 'low', label: 'Low' },
-                { value: 'medium', label: 'Medium (Safe Default)' },
-                { value: 'high', label: 'High (Hardened)' },
-                { value: 'extreme', label: 'Extreme (Zero-Trust)' },
-              ]}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor={`${idPrefix}-nas-http`} className="mb-1 block text-xs font-medium">
-                HTTP Port
+                HTTP port
               </label>
-              <input
+              <Input
                 id={`${idPrefix}-nas-http`}
+                inputSize="md"
                 data-testid="nas-http-port-input"
                 type="number"
                 min={1}
@@ -270,20 +273,15 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, httpPort: Number(e.target.value) || 80 }))
                 }
-                className="w-full rounded-md border px-2 py-2 text-xs"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-border)',
-                  color: 'var(--yesson-text)',
-                }}
               />
             </div>
             <div>
               <label htmlFor={`${idPrefix}-nas-https`} className="mb-1 block text-xs font-medium">
-                HTTPS Port
+                HTTPS port
               </label>
-              <input
+              <Input
                 id={`${idPrefix}-nas-https`}
+                inputSize="md"
                 data-testid="nas-https-port-input"
                 type="number"
                 min={1}
@@ -292,12 +290,6 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, httpsPort: Number(e.target.value) || 443 }))
                 }
-                className="w-full rounded-md border px-2 py-2 text-xs"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-border)',
-                  color: 'var(--yesson-text)',
-                }}
               />
             </div>
           </div>
@@ -325,53 +317,39 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           </div>
         )}
 
-        {/* Optional Modular Compose Profiles */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div
-            className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5"
-            style={{
-              backgroundColor: 'var(--yesson-bg-subtle)',
-              borderColor: 'var(--yesson-border)',
-            }}
-          >
-            <div>
-              <p className="text-xs font-semibold">Enable Valkey 8 (`--profile valkey`)</p>
-              <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Optional for multi-replica realtime sync &amp; distributed rate limits (omit on
-                single-node NAS to save RAM).
-              </p>
-            </div>
-            <Switch
-              checked={config.enableValkey}
-              onCheckedChange={(checked) =>
-                setConfig((prev) => ({ ...prev, enableValkey: checked }))
-              }
-              ariaLabel="Enable Valkey profile"
-              data-testid="nas-valkey-switch"
-            />
-          </div>
-
-          <div
-            className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5"
-            style={{
-              backgroundColor: 'var(--yesson-bg-subtle)',
-              borderColor: 'var(--yesson-border)',
-            }}
-          >
-            <div>
-              <p className="text-xs font-semibold">Enable Remote MCP (`--profile mcp`)</p>
-              <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Exposes Streamable HTTP MCP under <code>/mcp</code> with OAuth 2.1 &amp; ACL
-                enforcement.
-              </p>
-            </div>
-            <Switch
-              checked={config.enableMcp}
-              onCheckedChange={(checked) => setConfig((prev) => ({ ...prev, enableMcp: checked }))}
-              ariaLabel="Enable MCP profile"
-              data-testid="nas-mcp-switch"
-            />
-          </div>
+        {/* Optional Modular Compose Profiles (flat hairline rows) */}
+        <div
+          className="divide-y divide-[var(--yesson-border-subtle)] border-t"
+          style={{ borderColor: 'var(--yesson-border-subtle)' }}
+        >
+          <SettingRow
+            title="Enable Valkey cache"
+            description="Optional for multi-replica realtime sync and distributed rate limits (omit on single-node NAS to save RAM)."
+            control={
+              <Switch
+                checked={config.enableValkey}
+                onCheckedChange={(checked) =>
+                  setConfig((prev) => ({ ...prev, enableValkey: checked }))
+                }
+                ariaLabel="Enable Valkey cache"
+                data-testid="nas-valkey-switch"
+              />
+            }
+          />
+          <SettingRow
+            title="Enable remote MCP"
+            description="Exposes Streamable HTTP MCP under /mcp with OAuth 2.1 and page-level access control."
+            control={
+              <Switch
+                checked={config.enableMcp}
+                onCheckedChange={(checked) =>
+                  setConfig((prev) => ({ ...prev, enableMcp: checked }))
+                }
+                ariaLabel="Enable remote MCP"
+                data-testid="nas-mcp-switch"
+              />
+            }
+          />
         </div>
 
         {bundle.warnings.length > 0 && (
@@ -403,40 +381,30 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="tablist"
-            aria-label="Generated NAS bundle files"
-          >
-            {(
-              [
-                { id: 'compose', label: 'docker-compose.prod.yml' },
-                { id: 'env', label: '.env' },
-                { id: 'caddy', label: 'Caddyfile' },
-                ...(bundle.garageToml ? [{ id: 'garage' as const, label: 'garage.toml' }] : []),
-              ] as ReadonlyArray<{ id: BundlePreviewTab; label: string }>
-            ).map((t) => {
-              const active = effectiveTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`nas-file-tab-${t.id}`}
-                  onClick={() => setActiveFileTab(t.id)}
-                  className="rounded-md border px-2.5 py-1.5 text-xs font-mono cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-bg)',
-                    color: active ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
-                    borderColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
-                  }}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
+          <Tabs
+            variant="segmented"
+            ariaLabel="Generated NAS bundle files"
+            value={effectiveTab}
+            onValueChange={(val) => setActiveFileTab(val as BundlePreviewTab)}
+            options={[
+              {
+                value: 'compose',
+                label: 'docker-compose.prod.yml',
+                'data-testid': 'nas-file-tab-compose',
+              },
+              { value: 'env', label: '.env', 'data-testid': 'nas-file-tab-env' },
+              { value: 'caddy', label: 'Caddyfile', 'data-testid': 'nas-file-tab-caddy' },
+              ...(bundle.garageToml
+                ? [
+                    {
+                      value: 'garage' as const,
+                      label: 'garage.toml',
+                      'data-testid': 'nas-file-tab-garage',
+                    },
+                  ]
+                : []),
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -525,8 +493,8 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           <h3 className="text-sm font-semibold">Live NAS / Server Connection Tester</h3>
         </div>
         <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-          Verify live `/health` reachability, latency, PostgreSQL/storage readiness, and HTTPS
-          origin posture before connecting clients.
+          Verify live server reachability, latency, PostgreSQL/storage readiness, and HTTPS posture
+          before connecting clients.
         </p>
 
         <div className="flex flex-col gap-2 sm:flex-row">
