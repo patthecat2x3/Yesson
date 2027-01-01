@@ -1,6 +1,6 @@
 # Yesson
 
-A free, open-source, self-hostable workspace for notes, docs, relational databases, and interactive knowledge graphs — with native Windows and Android apps, real-time CRDT collaboration, automatic version history, optional PostgreSQL `pgvector` Search & RAG for external AI clients via MCP, and full offline support.
+A free, open-source, self-hostable workspace for notes, docs, relational databases, and interactive knowledge graphs — with native Windows, Linux, and Android apps, real-time CRDT collaboration, automatic version history, optional PostgreSQL `pgvector` Search & RAG for external AI clients via MCP, and full offline support.
 
 ## Highlights
 
@@ -18,8 +18,9 @@ No terminal or server required to get started:
 
 1. Open the **[Latest Release](https://github.com/patthecat2x3/Yesson/releases/latest)**.
 2. **Windows:** Download **`Yesson_<version>_x64-setup.exe`** (or `.msi`), double-click to install, and launch Yesson.
-3. Choose **Use Local-Only on This Device** — your notes are stored privately on your PC, work offline, and the desktop app checks for updates automatically (you can turn off update checks anytime in **Settings → About & Updates** for strict air-gapped use).
-4. **Android:** Download **`yesson-<version>-android.apk`** on your phone and tap to install (enable _Install unknown apps_ if prompted).
+3. **Linux:** Download **`Yesson_<version>_amd64.AppImage`** (run `chmod +x` and launch) or install the **`.deb`** package (`sudo apt install ./Yesson_<version>_amd64.deb`).
+4. Choose **Use Local-Only on This Device** — your notes are stored privately on your PC, work offline, and the desktop app checks for updates automatically (you can turn off update checks anytime in **Settings → About & Updates** for strict air-gapped use).
+5. **Android:** Download **`yesson-<version>-android.apk`** on your phone and tap to install (enable _Install unknown apps_ if prompted).
 
 ## Sync Across Devices & Local/Server RAG (Optional)
 
@@ -45,7 +46,7 @@ pnpm format:check      # Check Prettier formatting
 pnpm check:ui          # Verify UI design-system & zero-jargon gate
 pnpm check:secrets     # Scan tracked files for accidental secrets
 pnpm check:licenses    # Verify 100% OSI licenses across pnpm & Cargo
-pnpm release:check     # Verify version synchronization across all 17 manifests
+pnpm release:check     # Verify version synchronization across all workspace manifests and installer scripts
 pnpm typecheck         # Type-check all packages
 pnpm lint              # Lint codebase
 pnpm test              # Run unit and integration tests

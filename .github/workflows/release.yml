@@ -372,6 +372,117 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  linux-desktop:
+    name: Linux Desktop (AppImage + DEB + Minisign Updater)
+    needs: [verify-release-gate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config \
+            patchelf
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-release-cargo-v2-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-cargo-v2-
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web frontend bundle
+        run: pnpm --filter @yesson/web... build
+
+      - name: Build Tauri v2 Linux AppImage & DEB bundles
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          YESSON_TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+          NO_STRIP: 'true'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          OVERRIDE_PATH="${RUNNER_TEMP}/tauri-linux-release-override.json"
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY}" ]]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not configured; building unsigned Linux bundles without .sig updater artifacts."
+            printf '{"bundle":{"createUpdaterArtifacts":false}}\n' > "${OVERRIDE_PATH}"
+          else
+            printf '{"bundle":{"createUpdaterArtifacts":true}}\n' > "${OVERRIDE_PATH}"
+          fi
+          pnpm --filter @yesson/desktop exec tauri build --bundles deb,appimage --config "${OVERRIDE_PATH}"
+
+      - name: Stage Linux artifacts and compute SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="release-artifacts/linux"
+          mkdir -p "${OUT_DIR}"
+
+          APPIMAGE_DIR="apps/desktop/src-tauri/target/release/bundle/appimage"
+          DEB_DIR="apps/desktop/src-tauri/target/release/bundle/deb"
+
+          STAGED=0
+          if [[ -d "${APPIMAGE_DIR}" ]]; then
+            while IFS= read -r -d '' f; do
+              cp -f "${f}" "${OUT_DIR}/$(basename "${f}")"
+              sha256sum "${OUT_DIR}/$(basename "${f}")"
+              STAGED=$((STAGED + 1))
+            done < <(find "${APPIMAGE_DIR}" -maxdepth 1 -type f \( -name '*.AppImage' -o -name '*.AppImage.sig' \) -print0)
+          fi
+          if [[ -d "${DEB_DIR}" ]]; then
+            while IFS= read -r -d '' f; do
+              cp -f "${f}" "${OUT_DIR}/$(basename "${f}")"
+              sha256sum "${OUT_DIR}/$(basename "${f}")"
+              STAGED=$((STAGED + 1))
+            done < <(find "${DEB_DIR}" -maxdepth 1 -type f -name '*.deb' -print0)
+          fi
+
+          if [[ "${STAGED}" -eq 0 ]]; then
+            echo "ERROR: No Linux AppImage/DEB artifacts found after tauri build." >&2
+            exit 1
+          fi
+
+      - name: Upload Linux desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-desktop-artifacts
+          path: release-artifacts/linux/
+          if-no-files-found: error
+          retention-days: 14
+
   android-apk:
     name: Android Native APK (Tauri v2 aarch64)
     needs: [verify-release-gate]
@@ -523,7 +634,7 @@ jobs:
 
   publish-release:
     name: Generate Manifests (latest.json, release-manifest.json, SHA256SUMS) & Publish Release
-    needs: [verify-release-gate, docker-multiarch, windows-desktop, android-apk]
+    needs: [verify-release-gate, docker-multiarch, windows-desktop, linux-desktop, android-apk]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -536,6 +647,12 @@ jobs:
         with:
           name: windows-desktop-artifacts
           path: release-staging/windows
+
+      - name: Download Linux desktop artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-desktop-artifacts
+          path: release-staging/linux
 
       - name: Download Android APK artifacts
         uses: actions/download-artifact@v4
@@ -582,6 +699,7 @@ jobs:
           };
 
           const winFiles = copyFromDir('release-staging/windows');
+          const linuxFiles = copyFromDir('release-staging/linux');
           const androidFiles = copyFromDir('release-staging/android');
 
           const sha256File = (filePath) => {
@@ -593,12 +711,17 @@ jobs:
           const nsisExe = winFiles.find((f) => f.endsWith('-setup.exe') || f.endsWith('.exe'));
           const nsisSig = nsisExe ? winFiles.find((f) => f === `${nsisExe}.sig`) : null;
           const msiFile = winFiles.find((f) => f.endsWith('.msi'));
+          const linuxAppImage = linuxFiles.find((f) => f.endsWith('.AppImage'));
+          const linuxAppImageSig = linuxAppImage
+            ? linuxFiles.find((f) => f === `${linuxAppImage}.sig`)
+            : null;
+          const linuxDeb = linuxFiles.find((f) => f.endsWith('.deb'));
           const androidApk = androidFiles.find((f) => f.endsWith('.apk'));
 
           const pubDate = new Date().toISOString();
           const releaseNotes = `Yesson ${tag} stable release. See https://github.com/${repo}/releases/tag/${tag} for full changelog.`;
 
-          // 1. Tauri v2 Windows Auto-Updater manifest (latest.json)
+          // 1. Tauri v2 Desktop Auto-Updater manifest (latest.json)
           const latestPlatforms = {};
           if (nsisExe) {
             const signature = nsisSig
@@ -610,6 +733,15 @@ jobs:
             };
             latestPlatforms['windows-x86_64'] = entry;
             latestPlatforms['windows-x86_64-nsis'] = entry;
+          }
+          if (linuxAppImage) {
+            const signature = linuxAppImageSig
+              ? fs.readFileSync(path.join(bundleDir, linuxAppImageSig), 'utf8').trim()
+              : '';
+            latestPlatforms['linux-x86_64'] = {
+              signature,
+              url: `${baseDownloadUrl}/${encodeURIComponent(linuxAppImage)}`,
+            };
           }
 
           const latestJson = {
@@ -639,6 +771,19 @@ jobs:
             manifestPlatforms['windows-x86_64-msi'] = {
               url: `${baseDownloadUrl}/${encodeURIComponent(msiFile)}`,
               sha256: sha256File(path.join(bundleDir, msiFile)),
+            };
+          }
+          if (linuxAppImage) {
+            manifestPlatforms['linux-x86_64'] = {
+              url: `${baseDownloadUrl}/${encodeURIComponent(linuxAppImage)}`,
+              sha256: sha256File(path.join(bundleDir, linuxAppImage)),
+              signedUpdater: Boolean(linuxAppImageSig),
+            };
+          }
+          if (linuxDeb) {
+            manifestPlatforms['linux-x86_64-deb'] = {
+              url: `${baseDownloadUrl}/${encodeURIComponent(linuxDeb)}`,
+              sha256: sha256File(path.join(bundleDir, linuxDeb)),
             };
           }
           if (androidApk) {

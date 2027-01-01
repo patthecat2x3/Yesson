@@ -111,9 +111,9 @@ const WEB_PKG_VERSION = (() => {
   try {
     const pkgPath = path.resolve(import.meta.dirname, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
-    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '2.1.7';
+    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '2.2.0';
   } catch {
-    return '2.1.7';
+    return '2.2.0';
   }
 })();
 

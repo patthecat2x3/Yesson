@@ -319,7 +319,7 @@ describe('CI Gate: Tag-Only Release Workflow (.github/workflows/release.yml)', (
     expect(inputs.dry_run.default).toBe(true);
   });
 
-  it('defines all 5 release jobs with proper dependency DAG and dry-run publish guard', () => {
+  it('defines all 6 release jobs with proper dependency DAG and dry-run publish guard', () => {
     const raw = fs.readFileSync(releasePath, 'utf8');
     const doc = parseWorkflowYaml(raw);
     const jobs = doc.jobs as Record<string, Record<string, YamlValue>>;
@@ -328,6 +328,7 @@ describe('CI Gate: Tag-Only Release Workflow (.github/workflows/release.yml)', (
       'verify-release-gate',
       'docker-multiarch',
       'windows-desktop',
+      'linux-desktop',
       'android-apk',
       'publish-release',
     ]);
@@ -336,12 +337,15 @@ describe('CI Gate: Tag-Only Release Workflow (.github/workflows/release.yml)', (
     expect(jobs['docker-multiarch'].needs).toEqual(['verify-release-gate']);
     expect(jobs['windows-desktop']['runs-on']).toBe('windows-latest');
     expect(jobs['windows-desktop'].needs).toEqual(['verify-release-gate']);
+    expect(jobs['linux-desktop']['runs-on']).toBe('ubuntu-latest');
+    expect(jobs['linux-desktop'].needs).toEqual(['verify-release-gate']);
     expect(jobs['android-apk']['runs-on']).toBe('ubuntu-latest');
     expect(jobs['android-apk'].needs).toEqual(['verify-release-gate']);
     expect(jobs['publish-release'].needs).toEqual([
       'verify-release-gate',
       'docker-multiarch',
       'windows-desktop',
+      'linux-desktop',
       'android-apk',
     ]);
 
@@ -359,6 +363,8 @@ describe('CI Gate: Tag-Only Release Workflow (.github/workflows/release.yml)', (
     expect(raw).toContain('docker/setup-buildx-action@v3');
     expect(raw).toContain('linux/amd64,linux/arm64');
     expect(raw).toContain('TAURI_SIGNING_PRIVATE_KEY');
+    expect(raw).toContain('tauri build --bundles deb,appimage');
+    expect(raw).toContain('linux-x86_64');
     expect(raw).toContain('aarch64-linux-android');
     expect(raw).toContain('tauri android init');
     expect(raw).toContain('tauri android build --apk');
@@ -424,6 +430,14 @@ describe('CI Gate: Version-Sync CLI (infra/scripts/bump-version.mjs)', () => {
         'services:\n  yesson-server:\n    image: ghcr.io/patthecat2x3/yesson-server:${YESSON_VERSION:-v0.1.0}\n    environment:\n      APP_VERSION: ${APP_VERSION:-${YESSON_VERSION:-v0.1.0}}\n',
       );
       write('infra/docker/Dockerfile.server', 'FROM node:22-alpine\nARG APP_VERSION=0.1.0\n');
+      write(
+        'apps/web/src/lib/hosting-presets.ts',
+        "export const DEFAULT_STABLE_VERSION = '0.1.0';\n",
+      );
+      write(
+        'infra/scripts/install-server.sh',
+        'YESSON_VERSION="${YESSON_VERSION:-v0.1.0}"\n  --version <vX.Y.Z> (default: v0.1.0)\n',
+      );
 
       const summary = bumpVersions(tmpDir, 'v2.4.1');
       expect(summary.version).toBe('2.4.1');
@@ -432,6 +446,12 @@ describe('CI Gate: Version-Sync CLI (infra/scripts/bump-version.mjs)', () => {
       expect(checkVersions(tmpDir)).toMatchObject({ ok: true, expected: '2.4.1', mismatches: [] });
       expect(checkVersions(tmpDir, { expectVersion: 'v2.4.1' }).ok).toBe(true);
       expect(checkVersions(tmpDir, { expectVersion: 'v9.9.9' }).ok).toBe(false);
+      expect(
+        fs.readFileSync(path.join(tmpDir, 'apps/web/src/lib/hosting-presets.ts'), 'utf8'),
+      ).toContain("DEFAULT_STABLE_VERSION = '2.4.1'");
+      expect(
+        fs.readFileSync(path.join(tmpDir, 'infra/scripts/install-server.sh'), 'utf8'),
+      ).toContain('YESSON_VERSION:-v2.4.1');
 
       // Dependency versions in Cargo.toml & Cargo.lock must NOT be touched
       expect(

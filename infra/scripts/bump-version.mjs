@@ -11,6 +11,8 @@
  *  - `apps/desktop/src-tauri/tauri.conf.json`
  *  - `infra/docker-compose.prod.yml` (`${YESSON_VERSION:-vX.Y.Z}` defaults)
  *  - `infra/docker/Dockerfile.server` & `infra/docker/Dockerfile.mcp` (`ARG APP_VERSION=X.Y.Z`, if present)
+ *  - `apps/web/src/lib/hosting-presets.ts`, `apps/web/src/lib/app-version.ts`, `apps/web/vite.config.ts`
+ *  - `infra/scripts/install-server.ps1`, `infra/scripts/install-server.sh`, `infra/scripts/yesson-update.sh`
  *
  * Usage:
  *   node infra/scripts/bump-version.mjs 2.1.0
@@ -263,6 +265,35 @@ function writeDockerfileAppVersion(filePath, version) {
   return { changed: true, previous };
 }
 
+function readPatternVersions(filePath, pattern) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const re = new RegExp(
+    pattern.source,
+    pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`,
+  );
+  return [...raw.matchAll(re)].map((m) => m[2]);
+}
+
+function writePatternVersions(filePath, pattern, version, useTag) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const desired = useTag ? `v${version}` : version;
+  const found = readPatternVersions(filePath, pattern);
+  if (found.length === 0) {
+    throw new Error(`Could not locate version pattern in ${filePath}`);
+  }
+  const previous = found[0];
+  if (found.every((v) => v === desired)) {
+    return { changed: false, previous };
+  }
+  const re = new RegExp(
+    pattern.source,
+    pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`,
+  );
+  const updated = raw.replace(re, `$1${desired}$3`);
+  fs.writeFileSync(filePath, updated, 'utf8');
+  return { changed: true, previous };
+}
+
 function collectVersionTargets(rootDir) {
   const targets = [
     { rel: 'package.json', kind: 'json', required: true },
@@ -287,6 +318,48 @@ function collectVersionTargets(rootDir) {
     { rel: 'infra/docker-compose.prod.yml', kind: 'compose', required: true },
     { rel: 'infra/docker/Dockerfile.server', kind: 'dockerfile', required: false },
     { rel: 'infra/docker/Dockerfile.mcp', kind: 'dockerfile', required: false },
+    {
+      rel: 'apps/web/src/lib/hosting-presets.ts',
+      kind: 'pattern',
+      pattern: /(export const DEFAULT_STABLE_VERSION = ')(\d+\.\d+\.\d+)(';)/g,
+      useTag: false,
+      required: false,
+    },
+    {
+      rel: 'apps/web/src/lib/app-version.ts',
+      kind: 'pattern',
+      pattern: /(:\s*')(\d+\.\d+\.\d+)(';)/g,
+      useTag: false,
+      required: false,
+    },
+    {
+      rel: 'apps/web/vite.config.ts',
+      kind: 'pattern',
+      pattern: /((?:\?\s*pkg\.version\.trim\(\)\s*:\s*|return\s+)')(\d+\.\d+\.\d+)(')/g,
+      useTag: false,
+      required: false,
+    },
+    {
+      rel: 'infra/scripts/install-server.ps1',
+      kind: 'pattern',
+      pattern: /((?:\[string\]\$Version = "|Get-EnvVal "YESSON_VERSION" "))(v\d+\.\d+\.\d+)(")/g,
+      useTag: true,
+      required: false,
+    },
+    {
+      rel: 'infra/scripts/install-server.sh',
+      kind: 'pattern',
+      pattern: /((?:\$\{YESSON_VERSION:-|\(default: ))(v\d+\.\d+\.\d+)([})])/g,
+      useTag: true,
+      required: false,
+    },
+    {
+      rel: 'infra/scripts/yesson-update.sh',
+      kind: 'pattern',
+      pattern: /(read_env_var YESSON_VERSION )(v\d+\.\d+\.\d+)(\))/g,
+      useTag: true,
+      required: false,
+    },
   ];
   return targets;
 }
@@ -390,6 +463,18 @@ export function checkVersions(rootDir, options = {}) {
           reason: 'Dockerfile ARG APP_VERSION mismatch',
         });
       }
+    } else if (target.kind === 'pattern') {
+      const values = readPatternVersions(absPath, target.pattern);
+      const want = target.useTag ? expectedTag : expected;
+      checked.push({ file: target.rel, actual: values.join(', ') || '<none>' });
+      if (values.length === 0 || !values.every((v) => v === want)) {
+        mismatches.push({
+          file: target.rel,
+          expected: want,
+          actual: values.length > 0 ? [...new Set(values)].join(', ') : '<missing>',
+          reason: 'Hardcoded default version mismatch',
+        });
+      }
     }
   }
 
@@ -426,13 +511,18 @@ export function bumpVersions(rootDir, rawVersion) {
       res = writeComposeDefaultVersions(absPath, version);
     } else if (target.kind === 'dockerfile') {
       res = writeDockerfileAppVersion(absPath, version);
+    } else if (target.kind === 'pattern') {
+      res = writePatternVersions(absPath, target.pattern, version, target.useTag);
     }
 
     results.push({
       file: target.rel,
       changed: res.changed,
       previous: res.previous,
-      current: target.kind === 'compose' ? `v${version}` : version,
+      current:
+        target.kind === 'compose' || (target.kind === 'pattern' && target.useTag)
+          ? `v${version}`
+          : version,
     });
   }
 

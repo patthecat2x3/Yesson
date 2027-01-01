@@ -1,6 +1,6 @@
 # Yesson Installation & Sync Guide
 
-This guide walks through installing Yesson on **Windows**, **Android**, and (optionally) setting up an **always-on server** so all your devices stay in sync.
+This guide walks through installing Yesson on **Windows**, **Linux**, **Android**, and (optionally) setting up an **always-on server** so all your devices stay in sync.
 
 ---
 
@@ -16,6 +16,12 @@ If you just want to download Yesson and start taking notes immediately:
 4. On the welcome screen, click **Use Local-Only on This Device**.
 
 You're ready to go. All your notes live locally on your computer, and you can connect to a sync server later at any time by clicking the **Connect** button in the top bar.
+
+### Linux
+
+1. Open the **[Latest Release](https://github.com/patthecat2x3/Yesson/releases/latest)** on GitHub.
+2. Download **`Yesson_<version>_amd64.AppImage`** (`chmod +x Yesson_*.AppImage && ./Yesson_*.AppImage`) or **`Yesson_<version>_amd64.deb`** (`sudo apt install ./Yesson_*.deb`).
+3. On the welcome screen, click **Use Local-Only on This Device** (or **Connect to Always-On Server** if you already have a server).
 
 ### Android
 
@@ -90,7 +96,7 @@ The script installs Docker if needed, configures automatic HTTPS via Caddy, gene
 
 ### Updating Desktop & Android Apps
 
-- **Windows Desktop:** Checks for updates automatically on startup (including in Local-Only mode) and shows an **Update & Restart** prompt when a new release is available — also accessible anytime in **Settings → About & Updates**. Strict air-gapped users can turn off **Allow app update checks** in **Settings → About & Updates**.
+- **Windows & Linux Desktop:** Check for updates automatically on startup (including in Local-Only mode) and show an **Update & Restart** prompt when a new release is available — also accessible anytime in **Settings → About & Updates**. Strict air-gapped users can turn off **Allow app update checks** in **Settings → About & Updates**.
 - **Android APK:** Checks for updates in Local-Only and connected modes (with the same opt-out toggle in **Settings → About & Updates**). Tap **Download Update APK** to install the new version in place without losing your data.
 - **Android / Web PWA:** Updates automatically on reload whenever your server updates.
 
