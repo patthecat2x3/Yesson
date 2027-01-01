@@ -52,7 +52,7 @@ const FORMAT_OPTIONS: ReadonlyArray<{
   {
     id: 'markdown_csv',
     label: 'Markdown & CSV',
-    description: 'Obsidian-ready .md pages, RFC-4180 database CSVs & bundled assets',
+    description: 'Obsidian-compatible .md pages, standard CSV tables & bundled assets',
     icon: FileArchive,
   },
   {
@@ -64,7 +64,7 @@ const FORMAT_OPTIONS: ReadonlyArray<{
   {
     id: 'pdf',
     label: 'PDF',
-    description: 'Print-fidelity PDFs rendered via headless Chromium (ZIP archive)',
+    description: 'Print-ready PDF files bundled in a ZIP archive',
     icon: FileText,
   },
 ];

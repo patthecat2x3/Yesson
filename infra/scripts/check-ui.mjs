@@ -26,7 +26,7 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const BANNED_JARGON_REGEX =
-  /\b(?:ADR-\d{4}|MS-\d{2}[A-Z]?|Zero-CASA|Production GA|Tier-2\/3|Architecture Note|1-Click|CryptoKeyring|GDriveBlobStore|ephemeral-serverless|Testing Only|Local Tests|fail-closed)\b|\$0 CASA|Mode [1-4]\s+[—–-]|failed === 0/i;
+  /\b(?:ADR-\d{4}|MS-\d{2}[A-Z]?|Zero-CASA|Production GA|Tier-2\/3|Architecture Note|1-Click|CryptoKeyring|GDriveBlobStore|ephemeral-serverless|Testing Only|Local Tests|fail-closed|tightening-only|Reciprocal Rank Fusion|AES-256-GCM|never Public Wi-Fi|RFC 9728|RFC-4180|headless Chromium|5-Gate|HOST_ADMIN_LOOPBACK_ONLY|REQUIRE_AUTH=true|PostgreSQL 17 sidecar)\b|\$0 CASA|Mode [1-4]\s+[—–-]|failed === 0/i;
 
 const HARDCODED_PALETTE_REGEX =
   /\b(?:(?:dark|hover|focus|active):)*(?:bg|text|border)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|100|200|300|400|500|600|700|800|900|950)(?:\/\d+)?)\b/;
@@ -70,6 +70,7 @@ export function scanUiFile(relPath, content) {
       !trimmed ||
       trimmed.startsWith('//') ||
       trimmed.startsWith('*') ||
+      trimmed.startsWith('/*') ||
       trimmed.startsWith('{/*')
     ) {
       continue;
@@ -92,14 +93,24 @@ export function scanUiFile(relPath, content) {
     }
 
     // 3. Literal Markdown backticks in JSX text (single-line or multi-line prose)
+    const isLikelyJsCodeLine =
+      /^(?:const|let|var|return|throw|export|import|case|default|if|else|for|while|switch|type|interface)\b/.test(
+        trimmed,
+      ) ||
+      /[=({[?:,]$/.test(trimmed) ||
+      /\$\{/.test(line) ||
+      /(?:className|style|href|src|key|id|data-testid|aria-[a-z-]+|placeholder|value|label|description|title|content|message|code|command|snippet|pattern|test|replace|match|split)\s*[:=]/.test(
+        line,
+      ) ||
+      /^\s*`[^`]*`[,;)}\]]*\s*$/.test(line) ||
+      /=>\s*`/.test(line) ||
+      /\(\s*`/.test(line) ||
+      /\?\s*`/.test(line) ||
+      /:\s*`/.test(line);
+
     if (
-      />[^<{}]*`[A-Za-z0-9_./:@=-]+`[^<{}]*</.test(line) ||
-      (!/[=({[?:,]$/.test(trimmed) &&
-        !/^(?:const|let|var|return|throw|export|import|case|default)\b/.test(trimmed) &&
-        !/\$\{/.test(line) &&
-        /`(?:--[a-z-]+|local-fs|s3|gdrive|HOST_ADMIN_TOKEN|USERCONTENT_ORIGIN|\/mcp|rclone|pg_dump|CryptoKeyring|failed === 0)`/.test(
-          line,
-        ))
+      />[^<{}]*`[A-Za-z0-9_./:*@=-]+`[^<{}]*</.test(line) ||
+      (!isLikelyJsCodeLine && /`[A-Za-z0-9_./:*@=-]+`/.test(line))
     ) {
       violations.push({ rule: 'no-jsx-backticks', file: relPath, line: lineNo, snippet: trimmed });
     }

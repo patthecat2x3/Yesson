@@ -5,7 +5,7 @@ import path from 'node:path';
 const QA_SCREENSHOT_DIR = process.env['QA_SCREENSHOT_DIR'] ?? '';
 
 const BANNED_VISIBLE_TEXT_REGEX =
-  /\b(?:ADR-\d{4}|MS-\d{2}[A-Z]?|Zero-CASA|Production GA|Tier-2\/3|Architecture Note|1-Click|CryptoKeyring|GDriveBlobStore|ephemeral-serverless|Testing Only|Local Tests|fail-closed)\b|\$0 CASA|Mode [1-4]\s+[—–-]|failed === 0|`(?:--[a-z-]+|local-fs|s3|gdrive|HOST_ADMIN_TOKEN|USERCONTENT_ORIGIN|\/mcp)`/i;
+  /\b(?:ADR-\d{4}|MS-\d{2}[A-Z]?|Zero-CASA|Production GA|Tier-2\/3|Architecture Note|1-Click|CryptoKeyring|GDriveBlobStore|ephemeral-serverless|Testing Only|Local Tests|fail-closed|tightening-only|Reciprocal Rank Fusion|AES-256-GCM|never Public Wi-Fi|RFC 9728|RFC-4180|headless Chromium|5-Gate|HOST_ADMIN_LOOPBACK_ONLY|REQUIRE_AUTH=true|PostgreSQL 17 sidecar)\b|\$0 CASA|Mode [1-4]\s+[—–-]|failed === 0|`(?:--[a-z-]+|local-fs|s3|gdrive|HOST_ADMIN_TOKEN|USERCONTENT_ORIGIN|\/mcp|\/host-admin\/\*|rclone|pg_dump)`/i;
 
 // 1x1 blue PNG for real custom workspace emoji upload testing
 const TINY_PNG_BUFFER = Buffer.from(
@@ -77,7 +77,12 @@ async function assertGeometryAndCopyClean(page: Page, surfaceName: string) {
       }
     }
 
-    const visibleText = document.body.innerText ?? '';
+    // Exclude generated config-file <pre> blocks (e.g. docker-compose.yml / .env) when checking prose for env-var jargon
+    const proseClone = document.body.cloneNode(true) as HTMLElement;
+    for (const pre of Array.from(proseClone.querySelectorAll('pre'))) {
+      pre.remove();
+    }
+    const visibleText = proseClone.innerText ?? '';
     return {
       viewportOverflow,
       overflowingButtons,
@@ -164,13 +169,39 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     }
 
-    // 1. Desktop Editor + Sidebar (zero duplicate chrome)
+    // 1. Desktop Editor + Sidebar (zero duplicate chrome & zero '✦' sparkle workspace icon)
     await expect(page.getByTestId('sidebar-collapse-btn')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-nav-inbox')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-new-page-btn')).toHaveCount(0);
     await expect(page.getByTestId('nav-back-btn')).toHaveCount(0);
+    await expect(page.getByTestId('workspace-switcher-btn')).not.toContainText('✦');
     await assertGeometryAndCopyClean(page, 'Desktop Editor (Dark 1440)');
     await maybeCapture(page, '01-desktop-editor-dark-1440.png');
+
+    // 1b. Screenshot 1: Page Analytics Popover (clean hover, bounded tooltip, zero dark focus box)
+    await page.getByTestId('topbar-analytics-btn').click();
+    await expect(page.getByTestId('page-analytics-popover')).toBeVisible();
+    await expect(page.getByTestId('page-analytics-popover')).toContainText('Daily views & edits');
+    const chartEl = page.getByTestId('page-analytics-chart');
+    const chartBox = await chartEl.boundingBox();
+    if (chartBox) {
+      await page.mouse.move(chartBox.x + chartBox.width - 20, chartBox.y + chartBox.height / 2);
+      await page.mouse.click(chartBox.x + chartBox.width - 20, chartBox.y + chartBox.height / 2);
+      await page.waitForTimeout(80);
+    }
+    await assertGeometryAndCopyClean(page, 'Page Analytics Popover (Dark 1440)');
+    await maybeCapture(page, '20-page-analytics-dark-1440.png');
+    await page.keyboard.press('Escape');
+
+    // 1c. Screenshot 2 & 3: Toast SVG close button + Workspace Switcher monogram
+    await page.getByTestId('workspace-switcher-btn').click();
+    await expect(page.getByTestId('workspace-switcher-popover')).toBeVisible();
+    await page.getByTestId('switcher-signout-btn').click();
+    await expect(page.getByTestId('global-toast')).toBeVisible();
+    await expect(page.getByTestId('global-toast')).not.toContainText('×');
+    await expect(page.locator('[data-testid="global-toast-dismiss"] svg')).toHaveCount(1);
+    await maybeCapture(page, '21-toast-and-workspace-switcher-dark-1440.png');
+    await page.getByTestId('global-toast-dismiss').click();
 
     // 2. Desktop NewTabView
     await page.getByTestId('desktop-new-tab-btn').click();
@@ -225,6 +256,43 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await page.getByTestId('settings-tab-about').click();
     await assertGeometryAndCopyClean(page, 'Settings About (Dark 1440)');
     await maybeCapture(page, '08-settings-about-dark-1440.png');
+
+    // Screenshot 4: System Diagnostics in Local-Only mode (clean local status, zero JSON parse error)
+    await page.getByTestId('settings-tab-workspace').click();
+    await page.getByTestId('settings-diagnostics-toggle').click();
+    await expect(page.getByTestId('settings-local-diagnostics')).toBeVisible();
+    await expect(page.getByTestId('settings-system-diagnostics')).not.toContainText(
+      /Unexpected token|<!DOCTYPE/i,
+    );
+    await assertGeometryAndCopyClean(page, 'Settings System Diagnostics Local (Dark 1440)');
+    await maybeCapture(page, '22-system-diagnostics-local-dark-1440.png');
+
+    // Verify MCP stub tab is folded into Connections (0 settings-tab-mcp entries)
+    const showServerBtn = page.getByTestId('settings-toggle-server-tabs-btn');
+    if (await showServerBtn.isVisible()) {
+      await showServerBtn.click();
+    }
+    await expect(page.getByTestId('settings-tab-mcp')).toHaveCount(0);
+
+    // Screenshots 5 & 6: Security Preset dropdown + `?` measures popup + clean Security view
+    await page.getByTestId('settings-tab-security').click();
+    await expect(page.getByTestId('security-settings-panel')).toBeVisible();
+    await expect(page.getByTestId('security-preset-select')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Settings Security Clean View (Dark 1440)');
+    await maybeCapture(page, '24-security-clean-view-dark-1440.png');
+
+    await page.getByTestId('security-preset-help-btn').click();
+    await expect(page.getByTestId('security-preset-help-popover')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Settings Security Preset ? Popup (Dark 1440)');
+    await maybeCapture(page, '23-security-preset-dropdown-help-dark-1440.png');
+    await page.keyboard.press('Escape');
+
+    // Screenshot 7: Search & Indexing Simple view
+    await page.getByTestId('settings-tab-search-rag').click();
+    await expect(page.getByTestId('search-rag-admin-panel')).toBeVisible();
+    await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Ready');
+    await assertGeometryAndCopyClean(page, 'Settings Search & Indexing Simple (Dark 1440)');
+    await maybeCapture(page, '25-search-rag-simple-dark-1440.png');
 
     await page.getByTestId('close-settings-modal').click();
     await expect(page.getByTestId('settings-modal')).toHaveCount(0);
@@ -292,5 +360,49 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await expect(page.getByTestId('table-mobile-stack').first()).toBeVisible();
     await assertGeometryAndCopyClean(page, 'Mobile Database (375px)');
     await maybeCapture(page, '19-mobile-database-light-375.png');
+  });
+
+  test('audits interactive Security dropdown/? popup and Search & Indexing Simple + Advanced views (Dark 1440)', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.getByTestId('workspace-topbar')).toBeVisible();
+
+    const curTheme = await page.locator('html').getAttribute('data-theme');
+    if (curTheme !== 'dark') {
+      await page.keyboard.press('Control+Shift+L');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    }
+
+    await page.getByTestId('sidebar-more-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await expect(page.getByTestId('settings-modal')).toBeVisible();
+
+    // Interactive Security Preset dropdown + `?` popup
+    await page.getByTestId('settings-tab-security').click();
+    await expect(page.getByTestId('security-preset-select')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Interactive Security Clean (Dark 1440)');
+    await maybeCapture(page, '24-security-interactive-clean-dark-1440.png');
+    await page.getByTestId('security-preset-help-btn').click();
+    await expect(page.getByTestId('security-preset-help-popover')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Interactive Security ? Popup (Dark 1440)');
+    await maybeCapture(page, '23-security-interactive-help-dark-1440.png');
+    await page.keyboard.press('Escape');
+
+    // Interactive Search & Indexing: Simple view (toggle ON -> Ollama / Cloud presets + Unsaved badge) & Advanced view
+    await page.getByTestId('settings-tab-search-rag').click();
+    await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Ready');
+    await page.getByTestId('rag-enabled-switch').click();
+    await expect(page.getByTestId('rag-unsaved-badge')).toBeVisible();
+    await expect(page.getByTestId('rag-preset-ollama')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Interactive Search & Indexing Simple (Dark 1440)');
+    await maybeCapture(page, '25-search-rag-interactive-simple-dark-1440.png');
+
+    await page.getByTestId('rag-advanced-settings-trigger').click();
+    await expect(page.getByTestId('rag-embedding-base-url')).toBeVisible();
+    await assertGeometryAndCopyClean(page, 'Interactive Search & Indexing Advanced (Dark 1440)');
+    await maybeCapture(page, '26-search-rag-interactive-advanced-dark-1440.png');
   });
 });

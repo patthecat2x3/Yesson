@@ -461,7 +461,7 @@ test.describe('TC-M16: Standalone Hosting Portal UI, Bootstrap Mode, Workspace-A
       await page.getByTestId('upgrade-target-version-input').fill('0.2.0');
       await page.getByTestId('upgrade-prepare-snapshot-btn').click();
       await expect(page.getByTestId('host-upgrade-phase-badge')).toContainText(
-        'Phase: backup_created',
+        'Status: Backup created',
         { timeout: 10_000 },
       );
 
@@ -479,7 +479,7 @@ test.describe('TC-M16: Standalone Hosting Portal UI, Bootstrap Mode, Workspace-A
         { timeout: 10_000 },
       );
       await expect(page.getByTestId('host-upgrade-phase-badge')).toContainText(
-        'Phase: rolled_back',
+        'Status: Rolled back',
       );
 
       // ---------------------------------------------------------------------

@@ -9,7 +9,7 @@ import type {
   RcloneRemoteType,
   StorageDriver,
 } from '@yesson/contracts';
-import { Button, Select, Switch } from '@yesson/ui';
+import { Button, HelpTip, Select, Switch } from '@yesson/ui';
 import {
   AlertTriangle,
   ArrowRight,
@@ -1060,10 +1060,22 @@ export function DrAndModeSwitchPanel({
           <div className="flex items-center gap-2">
             <ShieldCheck size={16} aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">On-Demand 5-Gate Restore Drill Runner</h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold">Test backup restore</h2>
+                <HelpTip
+                  title="Automated restore verification checks"
+                  items={[
+                    'Backup file integrity checksum',
+                    'Database archive structure check',
+                    'Core table row counts match',
+                    'Uploaded attachments integrity',
+                    'Server health readiness check',
+                  ]}
+                  ariaLabel="About backup restore verification"
+                />
+              </div>
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Verifies snapshot checksums, PostgreSQL restore readiness, core table row counts,
-                attachment integrity, and server health readiness.
+                Verify that your latest backup can be restored cleanly without touching live data.
               </p>
             </div>
           </div>
@@ -1086,7 +1098,7 @@ export function DrAndModeSwitchPanel({
               onClick={() => void handleRunRestoreDrill()}
             >
               <Play size={14} aria-hidden="true" />
-              <span>{runningDrill ? 'Running 5-Gate Drill…' : 'Run 5-Gate Restore Drill'}</span>
+              <span>{runningDrill ? 'Running restore test…' : 'Test backup restore'}</span>
             </Button>
           </div>
         </div>

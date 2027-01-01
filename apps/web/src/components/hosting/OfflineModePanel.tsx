@@ -1,5 +1,5 @@
 import type { HostStatusResponse } from '@yesson/contracts';
-import { Button, Select, Switch } from '@yesson/ui';
+import { Button, HelpTip, Select, Switch } from '@yesson/ui';
 import {
   CheckCircle2,
   Copy,
@@ -257,10 +257,14 @@ export function OfflineModePanel({
           <div>
             <label
               htmlFor={`${idPrefix}-data-dir`}
-              className="mb-1 block text-xs font-medium"
+              className="mb-1 flex items-center gap-1.5 text-xs font-medium"
               style={{ color: 'var(--yesson-text)' }}
             >
-              Local PostgreSQL 17 Sidecar &amp; Blob Data Directory
+              <span>Local data folder</span>
+              <HelpTip
+                content="Folder where Yesson stores its local database and uploaded attachments on this computer."
+                ariaLabel="About local data folder"
+              />
             </label>
             <input
               id={`${idPrefix}-data-dir`}

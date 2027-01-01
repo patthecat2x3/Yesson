@@ -151,7 +151,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
 
         <div>
           <label className="mb-1 block font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-            Or paste RFC-4180 CSV content
+            Or paste CSV content
           </label>
           <textarea
             data-testid="csv-import-textarea"

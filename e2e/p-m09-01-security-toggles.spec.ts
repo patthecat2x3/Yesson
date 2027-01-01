@@ -48,9 +48,9 @@ test.describe('P-M09-01: Security & SSO Settings + UI Security Toggle Enforcemen
       'true',
     );
 
-    // Verify Admin -> Teamspaces shows "(Enforced by workspace)" disabled switches
+    // Verify Admin -> Teamspaces shows "Enforced by workspace policy" disabled switches
     await page.getByTestId('settings-tab-teamspaces').click();
-    await expect(page.getByTestId('settings-modal')).toContainText('(Enforced by workspace)');
+    await expect(page.getByTestId('settings-modal')).toContainText('Enforced by workspace policy');
 
     await page.getByTestId('close-settings-modal').click();
 

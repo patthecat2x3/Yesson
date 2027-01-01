@@ -1,5 +1,5 @@
 import type { GDriveAuthMode, GDriveConfigResponse, GDriveTestResult } from '@yesson/contracts';
-import { Badge, Button, Callout, Checkbox } from '@yesson/ui';
+import { Badge, Button, Callout, Checkbox, HelpTip } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -190,7 +190,7 @@ export function GoogleDriveWizardPanel({
 
   const handleTestConnectivity = async () => {
     if (!canCallHostAdmin) {
-      setError('Connect to /host-admin/* above before running a live connectivity & quota test.');
+      setError('Connect your host above before running a live connectivity & storage test.');
       return;
     }
     setTesting(true);
@@ -521,7 +521,13 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-client-secret`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  BYO OAuth Client Secret (Write-Only, AES-256-GCM Encrypted)
+                  <span className="inline-flex items-center gap-1">
+                    <span>OAuth Client Secret (Encrypted at rest)</span>
+                    <HelpTip
+                      content="Write-only secret stored encrypted on your server and never displayed again."
+                      ariaLabel="About OAuth client secret storage"
+                    />
+                  </span>
                 </label>
                 <input
                   id={`${idPrefix}-client-secret`}
@@ -549,7 +555,13 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-refresh-token`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  BYO OAuth Refresh Token (Write-Only, AES-256-GCM Encrypted)
+                  <span className="inline-flex items-center gap-1">
+                    <span>OAuth Refresh Token (Encrypted at rest)</span>
+                    <HelpTip
+                      content="Write-only token stored encrypted on your server and never displayed again."
+                      ariaLabel="About OAuth refresh token storage"
+                    />
+                  </span>
                 </label>
                 <input
                   id={`${idPrefix}-refresh-token`}
@@ -794,12 +806,11 @@ export function GoogleDriveWizardPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-semibold">
-                2. Tier-3 Encrypted <code className="font-mono">rclone</code> Backups &amp; Obsidian
-                Mirror
+                2. Encrypted <code className="font-mono">rclone</code> Backups &amp; Obsidian Mirror
               </h4>
               <span className="inline-flex items-center gap-1 text-[11px]">
                 <Lock size={11} aria-hidden="true" />
-                Client-side <code className="font-mono">rclone crypt</code> + AES-256-GCM Keyring
+                Client-side encrypted before upload
               </span>
             </div>
 

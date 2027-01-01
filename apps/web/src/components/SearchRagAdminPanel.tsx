@@ -761,6 +761,7 @@ export function SearchRagAdminPanel({
                       <Input
                         type="password"
                         inputSize="md"
+                        aria-label={`${activeCloudPresetInfo.label} API key`}
                         data-testid="rag-simple-api-key"
                         value={embeddingApiKeyDraft}
                         onChange={(e) => {
@@ -946,6 +947,7 @@ export function SearchRagAdminPanel({
                 <Input
                   type="number"
                   inputSize="md"
+                  aria-label="Vector dimensions"
                   data-testid="rag-embedding-dimensions"
                   min={1}
                   max={8192}
@@ -961,6 +963,7 @@ export function SearchRagAdminPanel({
                 <Input
                   type="url"
                   inputSize="md"
+                  aria-label="Embedding endpoint base URL"
                   data-testid="rag-embedding-base-url"
                   disabled={embeddingMode === 'disabled'}
                   value={embeddingBaseUrl}
@@ -978,6 +981,7 @@ export function SearchRagAdminPanel({
                 <Input
                   type="text"
                   inputSize="md"
+                  aria-label="Embedding model name"
                   data-testid="rag-embedding-model"
                   disabled={embeddingMode === 'disabled'}
                   value={embeddingModel}
@@ -994,6 +998,7 @@ export function SearchRagAdminPanel({
                 <Input
                   type="password"
                   inputSize="md"
+                  aria-label="Embedding API key"
                   data-testid="rag-embedding-api-key"
                   value={embeddingApiKeyDraft}
                   onChange={(e) => {
@@ -1059,6 +1064,7 @@ export function SearchRagAdminPanel({
                 <Input
                   type="text"
                   inputSize="md"
+                  aria-label="Reranker model name"
                   data-testid="rag-rerank-model"
                   disabled={rerankMode === 'disabled'}
                   value={rerankModel}
@@ -1074,6 +1080,7 @@ export function SearchRagAdminPanel({
                     <Input
                       type="url"
                       inputSize="md"
+                      aria-label="Reranker endpoint URL"
                       data-testid="rag-rerank-base-url"
                       value={rerankBaseUrl}
                       onChange={(e) => setRerankBaseUrl(e.target.value)}
@@ -1086,6 +1093,7 @@ export function SearchRagAdminPanel({
                       <Input
                         type="password"
                         inputSize="md"
+                        aria-label="Reranker API key"
                         data-testid="rag-rerank-api-key"
                         value={rerankApiKeyDraft}
                         onChange={(e) => {
@@ -1151,6 +1159,7 @@ export function SearchRagAdminPanel({
                     <Input
                       type="url"
                       inputSize="md"
+                      aria-label="Qdrant URL"
                       data-testid="rag-vector-store-url"
                       value={vectorStoreUrl}
                       onChange={(e) => setVectorStoreUrl(e.target.value)}
@@ -1162,6 +1171,7 @@ export function SearchRagAdminPanel({
                     <Input
                       type="text"
                       inputSize="md"
+                      aria-label="Qdrant collection name"
                       data-testid="rag-vector-store-collection"
                       value={vectorStoreCollection}
                       onChange={(e) => setVectorStoreCollection(e.target.value)}
@@ -1174,6 +1184,7 @@ export function SearchRagAdminPanel({
                       <Input
                         type="password"
                         inputSize="md"
+                        aria-label="Qdrant API key"
                         data-testid="rag-vector-store-api-key"
                         value={vectorStoreApiKeyDraft}
                         onChange={(e) => {
@@ -1251,6 +1262,7 @@ export function SearchRagAdminPanel({
                   <Input
                     type="text"
                     inputSize="md"
+                    aria-label="Approved outbound domains"
                     data-testid="rag-allowed-domains-input"
                     value={allowedDomainsText}
                     onChange={(e) => setAllowedDomainsText(e.target.value)}
@@ -1302,6 +1314,7 @@ export function SearchRagAdminPanel({
                 <Input
                   type="number"
                   inputSize="md"
+                  aria-label="Backfill rate limit requests per minute"
                   data-testid="rag-backfill-rpm-input"
                   min={1}
                   max={10000}
@@ -1426,7 +1439,7 @@ export function SearchRagAdminPanel({
                         style={{ backgroundColor: 'var(--yesson-border)' }}
                       >
                         <div
-                          className="h-full transition-all"
+                          className="h-full transition-opacity"
                           style={{
                             width: `${pct}%`,
                             backgroundColor: 'var(--yesson-accent)',

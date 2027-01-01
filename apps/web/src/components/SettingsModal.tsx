@@ -1904,12 +1904,7 @@ export function SettingsModal({
 
                 <SettingSection
                   title="Global shortcuts"
-                  description={
-                    <>
-                      Trigger Yesson from anywhere on your desktop (for example{' '}
-                      <code className="font-mono text-[11px]">CmdOrControl+Shift+Space</code>).
-                    </>
-                  }
+                  description="Open Yesson from anywhere on your computer (for example Ctrl+Shift+Space on Windows/Linux or ⌘+Shift+Space on macOS)."
                 >
                   <div className="py-3 space-y-3">
                     <div className={`grid gap-3 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>

@@ -1,5 +1,5 @@
 import { isUuidV7, type AuditEvent, type AuditEventCategory } from '@yesson/contracts';
-import { Button, Select } from '@yesson/ui';
+import { AdvancedDisclosure, Button, HelpTip, Select } from '@yesson/ui';
 import { Download, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { buildAuditLogExportUrl, queryAuditLog } from '../lib/governance';
@@ -111,11 +111,14 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
         <div>
           <div className="flex items-center gap-1.5 font-semibold text-sm">
             <ShieldCheck size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
-            <span>Immutable Audit Log</span>
+            <span>Audit Log</span>
+            <HelpTip
+              content="Append-only record of sign-ins, permission changes, exports, sharing, and deletions."
+              ariaLabel="About audit log"
+            />
           </div>
           <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Append-only ledger of logins, SSO/SCIM provisioning, permission edits, exports, public
-            sharing, deletions, and API token events.
+            Track workspace activity, sign-ins, sharing changes, and exports.
           </p>
         </div>
 
@@ -154,90 +157,100 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
 
       {/* Filters */}
       <div
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 rounded-lg border p-3"
+        className="space-y-2.5 rounded-lg border p-3"
         style={{
           borderColor: 'var(--yesson-border)',
           backgroundColor: 'var(--yesson-bg-subtle)',
         }}
       >
-        <div className="relative">
-          <Search
-            size={12}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 opacity-60"
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div className="relative">
+            <Search
+              size={12}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 opacity-60"
+            />
+            <input
+              type="text"
+              data-testid="audit-filter-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search summary, email, event..."
+              className="w-full rounded-[6px] border bg-transparent pl-7 pr-2 py-1.5 text-xs outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+          </div>
+
+          <Select
+            data-testid="audit-filter-category"
+            ariaLabel="Audit event category"
+            value={category}
+            onValueChange={(val) => setCategory(val as '' | AuditEventCategory)}
+            className="h-8 min-w-[160px] text-xs"
+            options={AUDIT_CATEGORIES.map((c) => ({
+              value: c.id,
+              label: c.label,
+            }))}
           />
-          <input
-            type="text"
-            data-testid="audit-filter-search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search summary, email, event..."
-            className="w-full rounded-[6px] border bg-transparent pl-7 pr-2 py-1.5 text-xs outline-none"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          />
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              data-testid="audit-filter-date-from"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Date from"
+              className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+            <input
+              type="date"
+              data-testid="audit-filter-date-to"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Date to"
+              className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+          </div>
         </div>
 
-        <Select
-          data-testid="audit-filter-category"
-          ariaLabel="Audit event category"
-          value={category}
-          onValueChange={(val) => setCategory(val as '' | AuditEventCategory)}
-          className="h-8 min-w-[160px] text-xs"
-          options={AUDIT_CATEGORIES.map((c) => ({
-            value: c.id,
-            label: c.label,
-          }))}
-        />
+        <AdvancedDisclosure
+          label="Advanced filters"
+          description="Filter by event type, user ID, or item ID"
+          data-testid="audit-advanced-filters"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input
+              type="text"
+              data-testid="audit-filter-event-type"
+              value={eventType}
+              onChange={(e) => setEventType(e.target.value)}
+              placeholder="Event type (e.g. auth.login_succeeded)"
+              className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
 
-        <input
-          type="text"
-          data-testid="audit-filter-event-type"
-          value={eventType}
-          onChange={(e) => setEventType(e.target.value)}
-          placeholder="Event type (e.g. auth.login_succeeded)"
-          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        />
+            <input
+              type="text"
+              data-testid="audit-filter-actor"
+              value={actorFilter}
+              onChange={(e) => setActorFilter(e.target.value)}
+              placeholder="Actor ID"
+              className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
 
-        <input
-          type="text"
-          data-testid="audit-filter-actor"
-          value={actorFilter}
-          onChange={(e) => setActorFilter(e.target.value)}
-          placeholder="Actor UUID"
-          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        />
-
-        <input
-          type="text"
-          data-testid="audit-filter-target"
-          value={targetFilter}
-          onChange={(e) => setTargetFilter(e.target.value)}
-          placeholder="Target ID (page, token, teamspace)"
-          className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
-          style={{ borderColor: 'var(--yesson-border)' }}
-        />
-
-        <div className="flex items-center gap-1.5">
-          <input
-            type="date"
-            data-testid="audit-filter-date-from"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            aria-label="Date from"
-            className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          />
-          <input
-            type="date"
-            data-testid="audit-filter-date-to"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            aria-label="Date to"
-            className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
-            style={{ borderColor: 'var(--yesson-border)' }}
-          />
-        </div>
+            <input
+              type="text"
+              data-testid="audit-filter-target"
+              value={targetFilter}
+              onChange={(e) => setTargetFilter(e.target.value)}
+              placeholder="Target ID (page, token, teamspace)"
+              className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
+              style={{ borderColor: 'var(--yesson-border)' }}
+            />
+          </div>
+        </AdvancedDisclosure>
       </div>
 
       {error && (

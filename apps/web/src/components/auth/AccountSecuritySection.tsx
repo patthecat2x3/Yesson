@@ -147,8 +147,8 @@ export function AccountSecuritySection({
         </div>
         <p style={{ color: 'var(--yesson-text-muted)' }}>
           {serverOnline
-            ? 'Sign in to manage two-step verification (TOTP), passkeys, and active device sessions.'
-            : 'Two-step verification (TOTP), passkeys, and active device sessions are managed when connected to a live Yesson server.'}
+            ? 'Sign in to manage authenticator app verification, passkeys, and active device sessions.'
+            : 'Authenticator app verification, passkeys, and active device sessions are managed when connected to a live Yesson server.'}
         </p>
         {serverOnline && onRequestSignIn && (
           <Button

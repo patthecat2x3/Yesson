@@ -160,7 +160,7 @@ export function HostHealthUpgradeConsole({
     try {
       await onRollbackToBackup(backupId, reason);
       setLastRollbackSummary(
-        `Rolled back to SHA-256 verified snapshot "${backupId}". Upgrade state reset to rolled_back.`,
+        `Rolled back to SHA-256 verified snapshot "${backupId}". Upgrade status reset to Rolled back.`,
       );
       setUpgradeAppliedStep(false);
     } catch (err) {
@@ -508,7 +508,18 @@ export function HostHealthUpgradeConsole({
             </p>
           </div>
           <Badge variant="neutral" data-testid="host-upgrade-phase-badge">
-            Phase: {upgradeStatus?.phase ?? 'idle'} · v{currentVersion}
+            Status:{' '}
+            {(
+              {
+                idle: 'Ready',
+                backup_created: 'Backup created',
+                applying: 'Applying upgrade',
+                verified: 'Verified',
+                rolled_back: 'Rolled back',
+                failed: 'Failed',
+              } as Record<string, string>
+            )[upgradeStatus?.phase ?? 'idle'] ?? 'Ready'}{' '}
+            · v{currentVersion}
           </Badge>
         </div>
 

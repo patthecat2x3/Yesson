@@ -892,7 +892,7 @@ export function buildFirewallChecklist(port: number, httpsPort = 443): FirewallC
       id: 'fw-windows',
       os: 'Windows',
       title: `Allow Private LAN inbound TCP ${safeHttps} & ${safePort}`,
-      description: 'Open Windows Defender Firewall for Private networks only (never Public Wi-Fi).',
+      description: 'Open Windows Defender Firewall for Private networks only.',
       command: `New-NetFirewallRule -DisplayName "Yesson Local Host" -Direction Inbound -Protocol TCP -LocalPort ${safeHttps},${safePort} -Profile Private -Action Allow`,
     },
     {
@@ -908,7 +908,7 @@ export function buildFirewallChecklist(port: number, httpsPort = 443): FirewallC
       id: 'fw-linux',
       os: 'Linux',
       title: `Allow LAN subnet on TCP ${safeHttps} & ${safePort} via UFW`,
-      description: 'Restrict inbound access to your private RFC1918 LAN CIDR.',
+      description: 'Allow connections from your private home or office network only.',
       command: `sudo ufw allow from 192.168.0.0/16 to any port ${safeHttps},${safePort} proto tcp comment "Yesson LAN"`,
     },
   ];

@@ -1,5 +1,5 @@
 import type { HostNetworkDiagnosticsResponse, LanTlsPath } from '@yesson/contracts';
-import { Button, Checkbox } from '@yesson/ui';
+import { AdvancedDisclosure, Button, Checkbox, HelpTip } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -149,7 +149,7 @@ export function LocalLanHostPanel({
           });
           const snap = await hostStart();
           if (snap) onDesktopStatusChanged?.(snap);
-          setLifecycleNotice('Local LAN host started with REQUIRE_AUTH=true enforced.');
+          setLifecycleNotice('Local network host started with account sign-in required.');
         } else if (action === 'stop') {
           const snap = await hostStop();
           if (snap) onDesktopStatusChanged?.(snap);
@@ -163,7 +163,7 @@ export function LocalLanHostPanel({
         if (action === 'start') {
           setWebSimRunning(true);
           setLifecycleNotice(
-            'LAN host mode ready. In the Tauri Desktop app this button directly starts/stops the bundled PostgreSQL 17 sidecar and Yesson server on 0.0.0.0 with REQUIRE_AUTH=true.',
+            'Local network mode ready. In the desktop app, this button starts and stops the bundled local database and server for your private network with sign-in required.',
           );
         } else if (action === 'stop') {
           setWebSimRunning(false);
@@ -236,8 +236,8 @@ export function LocalLanHostPanel({
               </span>
             </div>
             <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-              Share Yesson from this machine to phones, tablets, and laptops on your home or office
-              LAN. Enforces <code>REQUIRE_AUTH=true</code> whenever binding beyond loopback.
+              Share Yesson from this computer to phones, tablets, and laptops on your private home
+              or office network. Account sign-in is always required.
             </p>
           </div>
 
@@ -295,7 +295,7 @@ export function LocalLanHostPanel({
         >
           <span className="inline-flex items-center gap-1.5 font-medium">
             <Lock size={13} aria-hidden="true" />
-            LAN Auth Guard: <code>REQUIRE_AUTH=true</code> mandatory
+            <span>Sign-in required for all network devices</span>
           </span>
           <span aria-hidden="true">·</span>
           <span data-testid="lan-pwa-readiness-status" className="inline-flex items-center gap-1.5">
@@ -396,31 +396,33 @@ export function LocalLanHostPanel({
                   ))}
                 </ul>
               </div>
-
-              <div>
-                <label
-                  htmlFor={`${idPrefix}-manual-lan-ip`}
-                  className="mb-1 block text-xs font-medium"
-                >
-                  Override LAN IP / Hostname (Optional)
-                </label>
-                <input
-                  id={`${idPrefix}-manual-lan-ip`}
-                  data-testid="lan-manual-ip-input"
-                  type="text"
-                  value={manualLanIp}
-                  onChange={(e) => setManualLanIp(e.target.value)}
-                  placeholder="e.g. 192.168.1.42"
-                  className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
-                  style={{
-                    backgroundColor: 'var(--yesson-bg)',
-                    borderColor: 'var(--yesson-border)',
-                    color: 'var(--yesson-text)',
-                  }}
-                />
-              </div>
             </div>
           </div>
+
+          <AdvancedDisclosure label="Custom IP or hostname override">
+            <div>
+              <label
+                htmlFor={`${idPrefix}-manual-lan-ip`}
+                className="mb-1 block text-xs font-medium"
+              >
+                Override LAN IP / Hostname (Optional)
+              </label>
+              <input
+                id={`${idPrefix}-manual-lan-ip`}
+                data-testid="lan-manual-ip-input"
+                type="text"
+                value={manualLanIp}
+                onChange={(e) => setManualLanIp(e.target.value)}
+                placeholder="e.g. 192.168.1.42"
+                className="w-full rounded-md border px-2.5 py-1.5 text-xs font-mono"
+                style={{
+                  backgroundColor: 'var(--yesson-bg)',
+                  borderColor: 'var(--yesson-border)',
+                  color: 'var(--yesson-text)',
+                }}
+              />
+            </div>
+          </AdvancedDisclosure>
         </section>
 
         {/* Firewall Prompt Checklist */}
@@ -446,9 +448,16 @@ export function LocalLanHostPanel({
             </span>
           </div>
 
-          <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-            Allow inbound connections strictly on Private LAN profiles—never Public Wi-Fi.
-          </p>
+          <div
+            className="flex items-center gap-1.5 text-xs"
+            style={{ color: 'var(--yesson-text-muted)' }}
+          >
+            <span>Allow inbound connections on private networks only.</span>
+            <HelpTip
+              content="Keep Public Wi-Fi blocked in your firewall so unknown devices on shared networks cannot reach your server."
+              ariaLabel="About private network firewall rules"
+            />
+          </div>
 
           <div className="space-y-2.5">
             {firewallItems.map((item) => {
@@ -674,42 +683,45 @@ export function LocalLanHostPanel({
 
         {/* Optional Tauri Desktop Structured Log Tail */}
         {isDesktop && (
-          <div className="pt-2">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                <Terminal size={14} aria-hidden="true" />
-                Desktop Host Process Logs (Secret-Redacted)
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={logsLoading}
-                onClick={() => void handleLoadDesktopLogs()}
-              >
-                <RefreshCw
-                  size={12}
-                  className={`mr-1.5 ${logsLoading ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                Refresh Logs
-              </Button>
-            </div>
-            {desktopLogs.length > 0 && (
-              <div
-                className="mt-2 max-h-48 overflow-y-auto rounded-md border p-2.5 font-mono text-[11px]"
-                style={{
-                  backgroundColor: 'var(--yesson-bg)',
-                  borderColor: 'var(--yesson-border)',
-                }}
-              >
-                {desktopLogs.map((entry) => (
-                  <div key={entry.seq} className="leading-relaxed">
-                    [{entry.component}:{entry.level}] {entry.message}
-                  </div>
-                ))}
+          <AdvancedDisclosure label="Host process logs">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                  <Terminal size={13} aria-hidden="true" />
+                  Recent server logs (secrets automatically hidden)
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={logsLoading}
+                  onClick={() => void handleLoadDesktopLogs()}
+                >
+                  <RefreshCw
+                    size={12}
+                    className={logsLoading ? 'animate-spin' : ''}
+                    aria-hidden="true"
+                  />
+                  Refresh logs
+                </Button>
               </div>
-            )}
-          </div>
+              {desktopLogs.length > 0 && (
+                <div
+                  className="max-h-48 overflow-y-auto rounded-md border p-2.5 font-mono text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--yesson-bg)',
+                    borderColor: 'var(--yesson-border)',
+                  }}
+                >
+                  {desktopLogs.map((entry) => (
+                    <div key={entry.seq} className="leading-relaxed">
+                      [{entry.component}:{entry.level}] {entry.message}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </AdvancedDisclosure>
         )}
 
         {networkDiagnostics?.tls_status === 'insecure_lan_http' && (
@@ -723,8 +735,8 @@ export function LocalLanHostPanel({
           >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              Live server currently reports <code>insecure_lan_http</code>. Apply one of the HTTPS
-              configurations above before onboarding mobile LAN clients.
+              Your local server is currently using unencrypted HTTP. Enable one of the HTTPS options
+              above before connecting mobile devices.
             </span>
           </div>
         )}

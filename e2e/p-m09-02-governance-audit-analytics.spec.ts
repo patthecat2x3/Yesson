@@ -52,6 +52,7 @@ test.describe('P-M09-02: Teamspaces Governance, Wiki Verification, Audit Log, An
     const auditPanel = page.getByTestId('audit-log-panel');
     await expect(auditPanel).toBeVisible();
     await expect(page.getByTestId('audit-filter-category')).toBeVisible();
+    await page.getByTestId('audit-advanced-filters-trigger').click();
     await expect(page.getByTestId('audit-filter-actor')).toBeVisible();
     await expect(page.getByTestId('audit-filter-target')).toBeVisible();
     await expect(page.getByTestId('audit-export-csv')).toBeVisible();

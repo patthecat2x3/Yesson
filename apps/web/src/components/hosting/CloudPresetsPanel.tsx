@@ -1,4 +1,4 @@
-import { Button, Select, Switch, Tabs } from '@yesson/ui';
+import { Button, HelpTip, Select, Switch, Tabs } from '@yesson/ui';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1034,12 +1034,17 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               }}
             >
               <div>
-                <p className="text-xs font-semibold">
-                  Lock `/host-admin/*` Control Plane to Local Home PC Loopback
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-xs font-semibold">
+                    Keep host administration restricted to this computer
+                  </p>
+                  <HelpTip
+                    content="Blocks host management routes over the public tunnel so server administration stays local."
+                    ariaLabel="About local-only host administration"
+                  />
+                </div>
                 <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Sets <code>HOST_ADMIN_LOOPBACK_ONLY=true</code> so host administration is never
-                  exposed through the public tunnel.
+                  Prevents host management actions from being reached through the public tunnel.
                 </p>
               </div>
               <Switch
