@@ -18,6 +18,7 @@ import type { ClientBacklinkItem } from '../../lib/link-graph';
 import type { WorkspacePerson } from '../../types/inbox';
 import { AddPropertyPopover } from './AddPropertyPopover';
 import { FormulaEditorPopover } from './FormulaEditorPopover';
+import { isDatabaseOfflineReadOnly } from './offline-lock';
 import { PageLayoutBuilderModal } from './PageLayoutBuilderModal';
 import { PropertyEditor } from './PropertyEditor';
 import { PropertyMenuPopover } from './PropertyMenuPopover';
@@ -100,7 +101,8 @@ export function RowPropertyStack({
 
   if (!collection || !evalRow) return null;
 
-  const effectiveLocked = isLocked || isOffline;
+  const isDbOfflineLocked = isDatabaseOfflineReadOnly(isOffline, store.isServerConnected);
+  const effectiveLocked = isLocked || isDbOfflineLocked;
   const nonPrimaryProps = collection.properties.filter((p) => !p.isPrimary);
 
   const visibleProps = nonPrimaryProps.filter((prop) => {
@@ -258,7 +260,7 @@ export function RowPropertyStack({
         <span>
           {collection.icon} {collection.title}
         </span>
-        {isOffline ? (
+        {isDbOfflineLocked ? (
           <span
             data-testid="row-props-offline-readonly"
             className="inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[10.5px] font-medium"

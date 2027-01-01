@@ -13,6 +13,7 @@ import { buildClientCsvExport, triggerCsvDownload } from './csv-client';
 import { CsvImportModal, CsvMergeModal } from './CsvWorkflowModals';
 import { FilterModal } from './FilterModal';
 import { FormulaEditorPopover } from './FormulaEditorPopover';
+import { isDatabaseOfflineReadOnly, shouldPersistDatabaseSliceCache } from './offline-lock';
 import { PageLayoutBuilderModal } from './PageLayoutBuilderModal';
 import { evaluateCollectionRows, evaluateFilterTree, sortEvaluatedRows } from './query-client';
 import { useDatabaseStore } from './store';
@@ -76,16 +77,19 @@ export function DatabaseViewContainer({
   securityPolicy,
 }: DatabaseViewContainerProps) {
   const store = useDatabaseStore();
+  const { isServerConnected, loadCollectionAutomations } = store;
+  const isDbOfflineLocked = isDatabaseOfflineReadOnly(isOffline, isServerConnected);
+  const canPersistSliceCache = shouldPersistDatabaseSliceCache(isOffline, isServerConnected);
   const { pushToast } = useToast();
   const isLinked = mode === 'linked';
 
   const blockIfOffline = useCallback((): boolean => {
-    if (!isOffline) return false;
+    if (!isDbOfflineLocked) return false;
     pushToast({
       message: 'Read-only offline — reconnect to edit database rows or schema.',
     });
     return true;
-  }, [isOffline, pushToast]);
+  }, [isDbOfflineLocked, pushToast]);
 
   // Ensure inline collections exist if created via raw slash command
   useEffect(() => {
@@ -104,7 +108,7 @@ export function DatabaseViewContainer({
   useDatabaseRealtime({
     workspaceId,
     collectionId,
-    isOnline: !isOffline,
+    isOnline: !isOffline && isServerConnected,
     onEvent: store.applyRemoteDatabaseEvent,
   });
   const views = useMemo(
@@ -135,7 +139,6 @@ export function DatabaseViewContainer({
     nonce: number;
   } | null>(null);
   const [automationsOpen, setAutomationsOpen] = useState(false);
-  const { isServerConnected, loadCollectionAutomations } = store;
 
   useEffect(() => {
     if (!automationsOpen || !collection?.id || !isServerConnected) return;
@@ -160,20 +163,27 @@ export function DatabaseViewContainer({
     return views.find((v) => v.id === activeViewId) ?? views[0]!;
   }, [activeViewId, views]);
 
-  // Cache recently viewed database slice in IndexedDB whenever online & viewed/changed
+  // Cache recently viewed database slice in IndexedDB whenever online or in local-only mode
   const { cacheCollectionSlice, activeWorkspaceId: storeWorkspaceId } = store;
   useEffect(() => {
-    if (!collection || isOffline) return;
+    if (!collection || !canPersistSliceCache) return;
     const timer = window.setTimeout(() => {
       cacheCollectionSlice(workspaceId || storeWorkspaceId, collection.id, activeView?.id ?? null);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [activeView?.id, cacheCollectionSlice, collection, isOffline, storeWorkspaceId, workspaceId]);
+  }, [
+    activeView?.id,
+    cacheCollectionSlice,
+    canPersistSliceCache,
+    collection,
+    storeWorkspaceId,
+    workspaceId,
+  ]);
 
   const effectiveCollection = useMemo(() => {
     if (!collection) return undefined;
-    return isOffline ? { ...collection, isLocked: true } : collection;
-  }, [collection, isOffline]);
+    return isDbOfflineLocked ? { ...collection, isLocked: true } : collection;
+  }, [collection, isDbOfflineLocked]);
 
   const cachedAtIso = collection ? store.cachedAtByCollection[collection.id] : undefined;
 
@@ -445,14 +455,14 @@ export function DatabaseViewContainer({
       }
       data-db-mode={mode}
       data-collection-id={collection.id}
-      data-offline-readonly={isOffline ? 'true' : 'false'}
+      data-offline-readonly={isDbOfflineLocked ? 'true' : 'false'}
       className={mode === 'full-page' ? 'flex h-full min-h-0 flex-col' : 'my-4 flex flex-col'}
       style={{
         backgroundColor: 'var(--yesson-bg)',
         color: 'var(--yesson-text)',
       }}
     >
-      {isOffline && (
+      {isDbOfflineLocked && (
         <div
           data-testid="db-offline-readonly-banner"
           role="status"
@@ -486,7 +496,7 @@ export function DatabaseViewContainer({
         activeView={activeView}
         mode={mode}
         isLinked={isLinked}
-        isOffline={isOffline}
+        isOffline={isDbOfflineLocked}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSelectView={(id) => setActiveViewId(id)}
@@ -640,7 +650,7 @@ export function DatabaseViewContainer({
           }
         }}
         onRenameCollection={
-          mode !== 'linked' && !isOffline
+          mode !== 'linked' && !isDbOfflineLocked
             ? (title) => store.updateCollection(collection.id, { title })
             : undefined
         }
@@ -1023,7 +1033,7 @@ export function DatabaseViewContainer({
           view={activeView}
           rows={filteredAndSortedRows}
           visibleProperties={visibleProperties}
-          permissionLevel={isOffline ? 'can_view' : permissionLevel}
+          permissionLevel={isDbOfflineLocked ? 'can_view' : permissionLevel}
           onUpdateView={(updater) =>
             store.updateView(collection.id, activeView.id, updater, scopeLinkedId)
           }

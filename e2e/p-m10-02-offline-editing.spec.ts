@@ -252,7 +252,7 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
     }
   });
 
-  test('supports explicit Available offline toggle (+ sub-pages) and read-only offline database browsing', async ({
+  test('supports explicit Available offline toggle (+ sub-pages) and editable local-only databases while offline', async ({
     browser,
   }) => {
     const context = await browser.newContext();
@@ -263,7 +263,7 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
     });
 
     try {
-      await page.goto('/');
+      await page.goto('/?mode=local');
       const editor = page.locator('[data-testid="yesson-editor"] .ProseMirror');
       await expect(editor).toBeVisible();
 
@@ -287,7 +287,7 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
       await expect(page.getByTestId('tree-offline-badge-page-1')).toBeVisible();
       await expect(page.getByTestId('tree-offline-badge-page-2')).toBeVisible();
 
-      // Create an inline database via slash menu and wait for slice cache
+      // Create an inline database via slash menu
       await editor.click();
       await page.keyboard.press('End');
       await page.keyboard.press('Enter');
@@ -298,27 +298,102 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
 
       const inlineDb = page.locator('[data-db-mode="inline"]').first();
       await expect(inlineDb).toBeVisible();
+      const collectionId = await inlineDb.getAttribute('data-collection-id');
+      expect(collectionId).toBeTruthy();
       await page.waitForTimeout(400);
 
-      // Go offline
+      // Go offline — local-only databases remain fully editable
       await context.setOffline(true);
 
-      // Subtle TopBar Offline badge + clear read-only database indicators appear
+      // Subtle TopBar Offline badge still appears for network status
       await expect(page.getByTestId('topbar-offline-badge')).toBeVisible();
       await expect(page.getByTestId('topbar-offline-badge')).toHaveAttribute(
         'data-sync-state',
         'offline',
       );
-      await expect(inlineDb.getByTestId('db-offline-readonly-banner')).toBeVisible();
-      await expect(inlineDb.getByTestId('db-toolbar-offline-pill')).toBeVisible();
-      await expect(inlineDb.getByTestId('db-new-row-btn')).toBeDisabled();
-      await expect(inlineDb.getByTestId('db-add-view-btn')).toBeDisabled();
+      await expect(inlineDb).toHaveAttribute('data-offline-readonly', 'false');
+      await expect(inlineDb.getByTestId('db-offline-readonly-banner')).toHaveCount(0);
+      await expect(inlineDb.getByTestId('db-toolbar-offline-pill')).toHaveCount(0);
+      await expect(inlineDb.getByTestId('db-new-row-btn')).toBeEnabled();
+      await expect(inlineDb.getByTestId('db-add-view-btn')).toBeEnabled();
 
-      // Read-only browsing (switching views & searching) still works offline!
-      await inlineDb.getByTestId('db-search-btn').click();
-      await inlineDb.getByTestId('db-search-input').fill('Virtualized');
-      await expect(inlineDb).toContainText('Virtualized table engine');
-      await inlineDb.getByTestId('db-search-input').press('Escape');
+      // Add a new row while offline and edit its title
+      const initialRowCount = await inlineDb.locator('[data-testid^="table-row-"]').count();
+      await inlineDb.getByTestId('db-new-row-btn').click();
+      await expect(inlineDb.locator('[data-testid^="table-row-"]')).toHaveCount(
+        initialRowCount + 1,
+      );
+      const createdRow = inlineDb.locator('[data-testid^="table-row-"]').last();
+      const createdRowTestId = await createdRow.getAttribute('data-testid');
+      const createdRowId = createdRowTestId!.replace('table-row-', '');
+      const createdTitleCell = createdRow.locator('[data-testid^="table-cell-"]').first();
+      await createdTitleCell.click();
+      const titleInput = createdTitleCell.locator('input').first();
+      await titleInput.fill('Offline local row');
+      await titleInput.press('Enter');
+      await expect(inlineDb).toContainText('Offline local row');
+
+      // Open row peek while offline -> properties remain editable with zero read-only badge
+      await createdTitleCell.hover();
+      await createdTitleCell.getByTestId(`open-row-btn-${createdRowId}`).click();
+      const propStack = page.getByTestId('row-property-stack');
+      await expect(propStack).toBeVisible();
+      await expect(propStack.getByTestId('row-props-offline-readonly')).toHaveCount(0);
+
+      const pointsItem = propStack.getByTestId('row-prop-item-points');
+      await pointsItem.click();
+      const pointsInput = pointsItem.locator('input[type="number"]');
+      await expect(pointsInput).toBeVisible();
+      await pointsInput.fill('77');
+      await pointsInput.press('Enter');
+      await expect(pointsItem).toContainText('77');
+
+      // Close peek drawer before continuing
+      await page.keyboard.press('Escape');
+
+      // Verify offline edits are persisted to IndexedDB `db_slices`
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(async (targetCollectionId) => {
+              const db = await new Promise<IDBDatabase | null>((resolve) => {
+                const req = indexedDB.open('yesson-offline-cache-v1', 1);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+              });
+              if (!db) return null;
+              try {
+                const records = await new Promise<
+                  Array<{
+                    collectionId?: string;
+                    collection?: {
+                      rows?: Array<{
+                        id?: string;
+                        title?: string;
+                        properties?: Record<string, unknown>;
+                      }>;
+                    };
+                  }>
+                >((resolve) => {
+                  const tx = db.transaction('db_slices', 'readonly');
+                  const req = tx.objectStore('db_slices').getAll();
+                  req.onsuccess = () => resolve((req.result ?? []) as typeof records);
+                  req.onerror = () => resolve([]);
+                });
+                const match = records.find((r) => r.collectionId === targetCollectionId);
+                const row = match?.collection?.rows?.find((r) => r.title === 'Offline local row');
+                if (!row) return null;
+                return {
+                  title: row.title,
+                  hasPoints77: Object.values(row.properties ?? {}).includes(77),
+                };
+              } finally {
+                db.close();
+              }
+            }, collectionId),
+          { timeout: 10_000, intervals: [200, 350, 500] },
+        )
+        .toEqual({ title: 'Offline local row', hasPoints77: true });
 
       // Navigate via cached sidebar tree to child page and edit page text offline
       await page.getByTestId('tree-row-page-2').click();
@@ -328,16 +403,148 @@ test.describe('P-M10-02: Offline Page Editing, Read-Only DB Cache & Reconnect Me
       await page.keyboard.type('Edited child page while offline');
       await expect(childEditor).toContainText('Edited child page while offline');
 
-      // Return online -> read-only indicator clears and DB mutations re-enable
+      // Return online -> TopBar offline badge clears and offline local edits stay intact
       await context.setOffline(false);
       await page.getByTestId('tree-row-page-1').click();
       await expect(page.getByTestId('topbar-offline-badge')).toHaveCount(0, { timeout: 5_000 });
-      await expect(inlineDb.getByTestId('db-offline-readonly-banner')).toHaveCount(0);
+      await expect(inlineDb).toContainText('Offline local row');
       await expect(inlineDb.getByTestId('db-new-row-btn')).toBeEnabled();
 
       expect(consoleErrors).toEqual([]);
     } finally {
       await context.close();
+    }
+  });
+
+  test('locks server-api databases read-only while offline and re-enables mutations on reconnect', async ({
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+
+    const apiPort = await getFreePort();
+    const wsPort = await getFreePort();
+    const workspaceId = createUuidV7();
+    const pageId = createUuidV7();
+
+    const pool = new Pool({ connectionString: DATABASE_URL });
+    let serverProc: ChildProcess | null = null;
+    const context = await browser.newContext();
+
+    try {
+      await pool.query(`INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $3)`, [
+        workspaceId,
+        `offline-db-ro-${workspaceId.slice(-8)}`,
+        'Offline Server DB Workspace',
+      ]);
+      await pool.query(
+        `INSERT INTO block (id, workspace_id, type, title, sort_key) VALUES ($1, $2, 'page', $3, 'a0')`,
+        [pageId, workspaceId, 'Server Offline DB Page'],
+      );
+
+      const serverLogs: string[] = [];
+      serverProc = spawn(
+        process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
+        ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
+        {
+          cwd: REPO_ROOT,
+          shell: process.platform === 'win32',
+          env: {
+            ...process.env,
+            NODE_ENV: 'test',
+            HOST: '127.0.0.1',
+            PORT: String(apiPort),
+            ENABLE_HOCUSPOCUS: 'true',
+            HOCUSPOCUS_PORT: String(wsPort),
+            DATABASE_URL,
+            REQUIRE_AUTH: 'false',
+            CORS_ALLOWED_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173',
+            AUTH_TRUSTED_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173',
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      serverProc.stdout?.on('data', (d) => serverLogs.push(String(d)));
+      serverProc.stderr?.on('data', (d) => serverLogs.push(String(d)));
+
+      const apiOrigin = `http://127.0.0.1:${apiPort}`;
+      const wsOrigin = `ws://127.0.0.1:${wsPort}`;
+      try {
+        await waitForHttpOk(`${apiOrigin}/health`, 35_000);
+      } catch (err) {
+        throw new Error(
+          `${err instanceof Error ? err.message : String(err)}\nServer logs:\n${serverLogs.join('')}`,
+        );
+      }
+
+      const page = await context.newPage();
+      const appUrl = `/?ws=${workspaceId}&p=${pageId}&api=${encodeURIComponent(apiOrigin)}&wsUrl=${encodeURIComponent(wsOrigin)}`;
+      await page.goto(appUrl);
+
+      await expect(page.locator('[data-adapter-mode="server-api"]')).toBeVisible({
+        timeout: 15_000,
+      });
+
+      const editor = page.locator('[data-testid="yesson-editor"] .ProseMirror');
+      await expect(editor).toBeVisible();
+
+      // Create an inline database while online in server-api mode
+      await editor.click();
+      await page.keyboard.type('/database', { delay: 15 });
+      const inlineDbOption = page.getByTestId('slash-option-database_inline');
+      await expect(inlineDbOption).toBeVisible();
+      await inlineDbOption.click();
+
+      const inlineDb = page.locator('[data-db-mode="inline"]').first();
+      await expect(inlineDb).toBeVisible({ timeout: 10_000 });
+      await expect(inlineDb).toHaveAttribute('data-offline-readonly', 'false');
+      await expect(inlineDb.getByTestId('database-title-input')).toBeVisible();
+      await page.waitForTimeout(450);
+
+      // Go offline -> server-api database locks read-only
+      await context.setOffline(true);
+
+      await expect(page.getByTestId('topbar-offline-badge')).toBeVisible();
+      await expect(page.getByTestId('topbar-offline-badge')).toHaveAttribute(
+        'data-sync-state',
+        'offline',
+      );
+      await expect(inlineDb).toHaveAttribute('data-offline-readonly', 'true');
+      await expect(inlineDb.getByTestId('db-offline-readonly-banner')).toBeVisible();
+      await expect(inlineDb.getByTestId('db-toolbar-offline-pill')).toBeVisible();
+      await expect(inlineDb.getByTestId('db-new-row-btn')).toBeDisabled();
+      await expect(inlineDb.getByTestId('db-add-view-btn')).toBeDisabled();
+      await expect(inlineDb.getByTestId('database-title-input')).toHaveCount(0);
+
+      // Read-only browsing (searching) still works offline
+      await inlineDb.getByTestId('db-search-btn').click();
+      await inlineDb.getByTestId('db-search-input').fill('Virtualized');
+      await expect(inlineDb).toContainText('Virtualized table engine');
+      await inlineDb.getByTestId('db-search-input').press('Escape');
+
+      // Opening a row in Side Peek shows the offline read-only properties badge
+      const firstRow = inlineDb.locator('[data-testid^="table-row-"]').first();
+      const firstRowTestId = await firstRow.getAttribute('data-testid');
+      const firstRowId = firstRowTestId!.replace('table-row-', '');
+      const firstTitleCell = firstRow.locator('[data-testid^="table-cell-"]').first();
+      await firstTitleCell.hover();
+      await firstTitleCell.getByTestId(`open-row-btn-${firstRowId}`).click();
+      await expect(page.getByTestId('row-props-offline-readonly')).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      // Reconnect -> read-only lock clears and mutations re-enable
+      await context.setOffline(false);
+      await expect(page.getByTestId('topbar-offline-badge')).toHaveCount(0, { timeout: 15_000 });
+      await expect(inlineDb).toHaveAttribute('data-offline-readonly', 'false');
+      await expect(inlineDb.getByTestId('db-offline-readonly-banner')).toHaveCount(0);
+      await expect(inlineDb.getByTestId('db-toolbar-offline-pill')).toHaveCount(0);
+      await expect(inlineDb.getByTestId('db-new-row-btn')).toBeEnabled();
+      await expect(inlineDb.getByTestId('db-add-view-btn')).toBeEnabled();
+      await expect(inlineDb.getByTestId('database-title-input')).toBeVisible();
+    } finally {
+      await context.close();
+      await stopChildProcess(serverProc);
+      await pool.query(`DELETE FROM workspace WHERE id = $1`, [workspaceId]).catch(() => {});
+      await pool.end();
     }
   });
 
